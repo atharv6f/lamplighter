@@ -37,7 +37,7 @@ REVEALS = {
     "adapters/fake_model_list.py",
     "adapters/git_remote/remote.py",
     "adapters/github_repos.py",
-    "adapters/github_token_end.py",
+    "adapters/github_account.py",
     "adapters/gmail_mailbox.py",
     "adapters/heartbeat_ping.py",
     "adapters/keychain.py",

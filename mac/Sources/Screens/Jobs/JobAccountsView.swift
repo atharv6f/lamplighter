@@ -27,7 +27,8 @@ struct JobAccountsGroup: View {
             }
         case .loaded(let listed):
             let accounts = jobAccounts(
-                listed, chosen: flow.values.connectorTools ?? [], zone: context.zone)
+                listed, chosen: flow.values.connectorTools ?? [],
+                isPrivate: flow.values.isPrivate, zone: context.zone)
             if !accounts.isEmpty {
                 SettingsGroup(JobAccountsWords.accounts) {
                     ForEach(accounts) { account in
@@ -39,9 +40,20 @@ struct JobAccountsGroup: View {
     }
 }
 
+extension ReadLoader {
+    /// The owner's accounts, once they are read, so a job's card can say which
+    /// one of several it means. It says the app alone until then.
+    var ownersAccounts: [Connector] {
+        guard case .loaded(let listed) = state(Calls.connectorList, ConnectorListParams()) else {
+            return []
+        }
+        return listed.connectors
+    }
+}
+
 extension View {
-    /// Holds what `JobAccountsGroup` shows, while a page that has it is on
-    /// screen.
+    /// Holds the owner's accounts, while a page or a card that names them is
+    /// on screen.
     func holdingAccounts(in loader: ReadLoader) -> some View {
         holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
     }
@@ -60,7 +72,7 @@ private struct JobAccountRow: View {
         let loader = context.source.loader
         let state = loader.state(Calls.connectorGet, read)
         SettingsRow {
-            RecordTextView(account.head.title, role: .itemTitle)
+            RecordTextView(account.title, role: .itemTitle)
         } detail: {
             if let problem = account.problem {
                 HStack(spacing: Space.related) {
@@ -77,7 +89,7 @@ private struct JobAccountRow: View {
                     set: { flow.values.setAccount(account.id, tools: $0 ? tools(state) ?? [] : []) }
                 )
             ) {
-                Text(MemoryLineText.drawn([.record(account.head.title)]))
+                Text(MemoryLineText.drawn([.record(account.title)]))
             }
             .toggleStyle(.canvasSwitch)
             .labelsHidden()

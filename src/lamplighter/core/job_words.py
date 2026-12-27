@@ -24,6 +24,7 @@ from lamplighter.ports import (
     ScheduledJob,
     Start,
     awaited_account,
+    name_of_account,
 )
 
 _REFUSED = {
@@ -50,15 +51,16 @@ _SKIPPED = {
 _CHECK = "check:"
 
 
-def schedule_words(job: ScheduledJob) -> str:
+def schedule_words(job: ScheduledJob, connected: Mapping[str, Sequence[str]]) -> str:
     """Give when a job runs, each of its starts in turn.
 
     One reads `at 09:00 on mon, fri`, `every 30 minutes`, `once, at ...` or
     `when new email from anyone comes into gmail`.
     Every day is said as such, since a model took a job with no days
-    named for one it had to ask about.
+    named for one it had to ask about. `connected` holds the tools of each
+    account connected now, by the name a chat calls it by.
     """
-    return ", and ".join(map(_start_words, job.starts))
+    return ", and ".join(_start_words(start, connected) for start in job.starts)
 
 
 def off_words(job: ScheduledJob, now: datetime) -> str | None:
@@ -73,7 +75,7 @@ def off_words(job: ScheduledJob, now: datetime) -> str | None:
             return "ENDED: it doesn't run any more, unless it is turned back on."
 
 
-def _start_words(start: Start) -> str:
+def _start_words(start: Start, connected: Mapping[str, Sequence[str]]) -> str:
     match start:
         case AtTimes(times, days):
             on = "every day" if days == WEEKDAYS else f"on {', '.join(days)}"
@@ -84,7 +86,8 @@ def _start_words(start: Start) -> str:
             return f"once, at {at}"
         case OnEmail(account, senders):
             whose = ", ".join(senders) or "anyone"
-            return f"when new email from {whose} comes into {account}"
+            into = name_of_account(account, connected)
+            return f"when new email from {whose} comes into {into}"
 
 
 def time_words(at: str, zone: ZoneInfo) -> str:

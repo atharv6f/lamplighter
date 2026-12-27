@@ -104,7 +104,7 @@ def tool(
         saved or saved_at(store),
         lambda: zone,
         lambda: phone_paired,
-        lambda: accounts,
+        lambda private: accounts,
         skills,
         FakeClock(),
     )
@@ -199,7 +199,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         saved_at(tmp_path),
         lambda: zones[0],
         lambda: True,
-        dict,
+        lambda private: {},
         any_skill,
         FakeClock(),
     )
@@ -284,10 +284,10 @@ def test_the_question_says_whose_email_starts_the_job(tmp_path: Path) -> None:
         return plan.said
 
     start: JsonObject = {"account": "Gmail: Work", "senders": []}
-    assert said(on_mail(start)) == "New email from anyone in gmail2 starts it."
+    assert said(on_mail(start)) == "New email from anyone in Gmail: Work starts it."
     two: JsonObject = {**start, "senders": ["jo@larkspur.example", "rowan.example"]}
     assert said(on_mail(two)) == (
-        "New email from jo@larkspur.example, rowan.example in gmail2 starts it."
+        "New email from jo@larkspur.example, rowan.example in Gmail: Work starts it."
     )
     assert said(proposed()) is None
 

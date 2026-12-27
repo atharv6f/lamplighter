@@ -11,7 +11,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.app.chat import Connectors
 from lamplighter.app.mail_watch import LOOK_S, RETRY_S, MailWatch, MailWatchParts
-from lamplighter.core import MailLook, MailPlace
+from lamplighter.core import Account, GrantedSet, MailLook, MailPlace
 from lamplighter.ports import (
     Every,
     Failure,
@@ -279,6 +279,21 @@ def test_an_account_that_is_not_gmail_s_own_is_never_asked() -> None:
     watch.look()
     assert watch.mailbox.asked == []
     assert "gmail is not Google's own Gmail" in watch.told()[0]
+
+
+def test_an_account_is_told_by_the_name_you_gave_it() -> None:
+    watch = Watch(mail_job())
+    yours = (
+        Account("gmail", "gmail", "Gmail", "Work"),
+        Account("gmail2", "gmail", "Gmail", "Personal"),
+    )
+    sets = tuple(
+        GrantedSet(f"{each.id}.read", "", (f"{each.id}__get_message",), each)
+        for each in yours
+    )
+    watch.connectors = Connectors(sets=sets)
+    watch.look()
+    assert "Its account Gmail: Work is not Google's own Gmail" in watch.told()[0]
 
 
 def test_a_private_job_s_id_is_in_no_notice() -> None:

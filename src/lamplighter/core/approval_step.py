@@ -779,7 +779,7 @@ async def ask(
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
     summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, shown
+        action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
     if plan is not None and plan.said is not None:
         summary = f"{summary}\n  {escaped(plan.said)}"

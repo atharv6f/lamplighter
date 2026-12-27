@@ -168,9 +168,10 @@ class JobLookup:
         self, job: ScheduledJob, newest: Sequence[OccurrenceRow], listed_in: str
     ) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
-        accounts = accounts_words(job, self._parts.account_tools())
+        connected = self._parts.account_tools(job.private)
+        accounts = accounts_words(job, connected)
         uses = "" if accounts is None else f" Uses {accounts}."
-        when = f"{schedule_words(job)}. {self._next_words(job)}"
+        when = f"{schedule_words(job, connected)}. {self._next_words(job)}"
         named = job.id if job.outside else f'{job.id} ("{job.name}")'
         lines = [f"- {named}: {when}{uses}"]
         if job.zone != listed_in:
@@ -194,11 +195,12 @@ class JobLookup:
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
 
     def _setup(self, job: ScheduledJob) -> ToolResult:
-        accounts = accounts_words(job, self._parts.account_tools())
+        connected = self._parts.account_tools(job.private)
+        accounts = accounts_words(job, connected)
         lines = [
             self._now_line(job.zone),
-            f'Job {job.id}, named "{job.name}", runs {schedule_words(job)}.'
-            f" {self._next_words(job)}",
+            f'Job {job.id}, named "{job.name}", runs'
+            f" {schedule_words(job, connected)}. {self._next_words(job)}",
             *_until_lines(job),
             f"Accounts it may use: {accounts or 'none'}.",
             f"Its replies go to {_PLACES[job.channel]}.",

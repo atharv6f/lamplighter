@@ -8,27 +8,33 @@ import TestKit
 
 @testable import Core
 
-/// A made-up connector, ready unless a state is given.
+/// A made-up account, ready unless a state is given, and the only one of its
+/// app unless one is named.
 func madeUpConnector(
-    _ server: String, _ state: ConnectorState = .ready, tools: Int = 4,
+    _ server: String, _ state: ConnectorState = .ready, of service: String? = nil,
+    name: String = "Personal", address: String? = "jo@larkspur.example",
+    use: AccountUse = .fits, main: Bool = true, tools: Int = 4,
     approved: Time? = memoryDaysAgo(30), signedIn: Time? = memoryDaysAgo(40),
     ends: Time? = nil, hash: String = "tools-1"
 ) -> Connector {
     Connector(
-        server: server, state: state, signedInSince: signedIn, signInEnds: ends,
+        server: server, service: service ?? server, title: "Made-up \(service ?? server)",
+        name: name, address: address, use: use, main: main, state: state, signedInSince: signedIn,
+        signInEnds: ends,
         approvedAt: approved, tools: tools, toolsHash: Hash(rawValue: hash))
 }
 
 /// A made-up tool, a read that nobody else sees unless told otherwise.
 func madeUpTool(
     _ name: String, _ actionClass: ActionClass = .read, change: ToolChange = .same,
-    on: Bool = true, seenByOthers: Bool = false, canUndo: Bool = false, allows: String? = nil,
+    answer: AccountAnswer = .allow, mayAllow: Bool = true, seenByOthers: Bool = false,
+    canUndo: Bool = false, allows: String? = nil,
     description: String = "Made-up words from the server.", approved: String? = nil,
     otherChanges: String? = nil
 ) -> ConnectorTool {
     ConnectorTool(
         name: name, serverTool: name, actionClass: actionClass, seenByOthers: seenByOthers,
-        canUndo: canUndo, on: on, change: change,
+        canUndo: canUndo, answer: answer, mayAllow: mayAllow, change: change,
         allows: allows.map { memoryWords($0, source: .harness) },
         description: memoryWords(description, source: .outside),
         approvedDescription: approved.map { memoryWords($0, source: .outside) },
@@ -51,14 +57,15 @@ func accountList(_ connectors: [Connector], offered: [OfferedConnector]? = nil) 
             connectors: connectors, offered: offered, rev: Rev(rawValue: "c-1"), atPos: 3))
 }
 
-/// An account on offer, with one step unless others are given.
+/// An app on offer, with one step unless others are given.
 func madeUpOffer(
-    _ server: String, added: Bool = false, needs: SignInNeeds = .nothing,
-    steps: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")]
+    _ service: String, keysOf: [String] = [], needs: SignInNeeds = .nothing,
+    steps: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")],
+    again: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")]
 ) -> OfferedConnector {
     OfferedConnector(
-        server: server, title: "Made-up \(server)", added: added,
-        needs: needs, steps: steps)
+        service: service, title: "Made-up \(service)", keysOf: keysOf,
+        needs: needs, steps: steps, again: again)
 }
 
 /// A made-up repository.

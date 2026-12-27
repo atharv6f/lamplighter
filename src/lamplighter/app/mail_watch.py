@@ -13,7 +13,7 @@ from datetime import timedelta
 from lamplighter.app.chat import Connectors
 from lamplighter.app.link.tell import Telling, Told
 from lamplighter.app.saved_jobs import set_up_jobs
-from lamplighter.core import MailLook, MailPlace, mail_starts
+from lamplighter.core import MailLook, MailPlace, mail_starts, named_account
 from lamplighter.core.job_state import job_state
 from lamplighter.ports import (
     SIGN_IN_NEEDED,
@@ -220,7 +220,9 @@ class MailWatch:
     async def _asked(self, start: OnEmail, mark: MailMark) -> NewMail | Failure:
         connectors = self.parts.connectors()
         if connectors.mailbox is None or start.account not in connectors.mail_accounts:
-            message = _NOT_GMAIL.format(account=start.account)
+            message = _NOT_GMAIL.format(
+                account=named_account(connectors.sets, start.account)
+            )
             return Failure("denied", "none", message, "MailWatch")
         return await connectors.mailbox.since(start.account, mark, start.senders)
 

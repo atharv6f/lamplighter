@@ -110,7 +110,8 @@ _SPEC = ToolSpec(
             _ACCOUNTS: {
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
-                " such as gmail, or [] for none.",
+                " such as gmail, or [] for none. Of two of one app, each has a name,"
+                " such as Gmail: Work.",
             },
             "skill": {
                 "type": "string",
@@ -211,7 +212,7 @@ class JobChanges:
                 "replaces": before,
             },
             press_is_enough=only_pauses(change.before, change.after, now),
-            said=_starts_words(change),
+            said=_starts_words(change, self._parts.account_tools(change.after.private)),
         )
 
     async def apply(
@@ -271,7 +272,7 @@ class JobChanges:
         before = job_named(self._parts, jobs, job_id)
         if before is None:
             return no_such_job(self._parts, jobs, job_id)
-        tools = self._tools_of(arguments)
+        tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
         given = self._given_in(arguments, before)
@@ -302,15 +303,18 @@ class JobChanges:
         if told_text(before) == str(given.get("brief", "")).strip():
             # The same words back keep the lines they are, and their check.
             del given["brief"]
-        named = mail_accounts_named(given, self._parts.account_tools())
+        named = mail_accounts_named(given, self._parts.account_tools(before.private))
         return named if isinstance(named, str) else dict(named)
 
-    def _tools_of(self, arguments: JsonObject) -> Sequence[str] | None | str:
+    def _tools_of(
+        self, arguments: JsonObject, job: ScheduledJob
+    ) -> Sequence[str] | None | str:
         # The tools of every account named, None when none was given, or why
-        # an account can't be used.
+        # an account can't be used. The job's own privacy decides, not this
+        # chat's: an account only for private chats would stop any other job.
         if _ACCOUNTS not in arguments:
             return None
-        connected: Mapping[str, Sequence[str]] = self._parts.account_tools()
+        connected = self._parts.account_tools(job.private)
         names = [str(each) for each in cast(list[JsonValue], arguments[_ACCOUNTS])]
         for name in names:
             if name not in connected:
@@ -326,21 +330,24 @@ class JobChanges:
         if off is not None:
             return off
         at = next_after(job, now)
-        runs = f"It runs {schedule_words(job)} ({job.zone})."
+        connected = self._parts.account_tools(job.private)
+        runs = f"It runs {schedule_words(job, connected)} ({job.zone})."
         if at is None:
             return runs
         return f"{runs} Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."
 
 
-def _starts_words(change: _Change) -> str | None:
+def _starts_words(
+    change: _Change, connected: Mapping[str, Sequence[str]]
+) -> str | None:
     # What starts the job before and after. The arguments name only what is new,
     # and an empty list in them does not say that it lets anyone in.
     before, after = change.before, change.after
     if before.starts == after.starts:
         return None
     return (
-        f"It runs {schedule_words(before)} now, and {schedule_words(after)} after"
-        " your yes."
+        f"It runs {schedule_words(before, connected)} now, and"
+        f" {schedule_words(after, connected)} after your yes."
     )
 
 

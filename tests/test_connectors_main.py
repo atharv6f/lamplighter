@@ -297,7 +297,9 @@ def test_only_google_s_own_gmail_is_asked_for_new_email(tmp_path: Path) -> None:
     assert isinstance(mapping, MappingFile)
     signs_in = mapping.sign_in
     assert isinstance(signs_in, OAuthSignIn)
-    gmail = ConnectorServer("x", mapping.transport, signs_in, 60, (), (), {}, None)
+    gmail = ConnectorServer(
+        "x", "gmail", mapping.transport, signs_in, 60, (), (), {}, None
+    )
     assert is_gmail(gmail)
     elsewhere = HttpServer("http", "https://gmailmcp.example.com/mcp/v1self")
     other = dataclasses.replace(signs_in, issuer="https://accounts.example.com")

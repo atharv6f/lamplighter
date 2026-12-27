@@ -173,6 +173,18 @@ def mail_accounts_named(
     return {**given, "on_email": named} if "on_email" in given else given
 
 
+def name_of_account(account: str, connected: Mapping[str, Sequence[str]]) -> str:
+    """Give the name a chat calls an account by, or its id when it has none now.
+
+    `connected` holds the tools of each account connected now, by that name.
+    """
+    of_it = f"{account}__"
+    return next(
+        (n for n, tools in connected.items() if tools and tools[0].startswith(of_it)),
+        account,
+    )
+
+
 def _listed(value: JsonValue) -> list[JsonValue]:
     # Anything else is taken as one item, which is then refused as no start.
     return value if isinstance(value, list) else [value]

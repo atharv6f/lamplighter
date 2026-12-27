@@ -11,7 +11,8 @@ is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
 
 Times of the day, and new email in a connected account, may start it.
-A job names the connected accounts it uses by their names, as `gmail`.
+A job names the connected accounts it uses by their names, as `gmail`, or
+`Gmail: Work` where the app has several.
 The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
@@ -47,6 +48,7 @@ from lamplighter.ports import (
     mail_accounts_named,
     micro_dollars,
     name_from_id,
+    name_of_account,
     run_that_calls,
     starts_asked,
     utc_text,
@@ -169,7 +171,8 @@ _SCHEMA: JsonObject = {
         _ACCOUNTS: {
             "type": "array",
             "description": "The connected accounts the brief needs, such as"
-            " gmail for open_gmail, or [] for none. A run can use no other.",
+            " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
+            " such as Gmail: Work. A run can use no other.",
         },
         _SKILL: {
             "type": "string",
@@ -234,8 +237,9 @@ class JobProposals:
     `store` is the store's folder, which holds the checks folder, and `saved`
     keeps the jobs. `zone` gives the zone a job's times are read in, as you
     set it now, and None means no zone is known. `phone_paired` says whether a
-    job's replies can go to your phone. `account_tools` gives the names of the
-    tools of each account connected now, by the account's name.
+    job's replies can go to your phone. `account_tools(private)` gives the
+    names of the tools of each account connected now, by what a private chat,
+    or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
     """
 
@@ -245,7 +249,7 @@ class JobProposals:
         saved: JobStore,
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
-        account_tools: Callable[[], Mapping[str, Sequence[str]]],
+        account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
         clock: Clock,
     ) -> None:
@@ -323,7 +327,7 @@ class JobProposals:
                 "check": _script_text(arguments, "check"),
                 "first_look": _script_text(arguments, "wake_test"),
             },
-            said=_mail_words(job),
+            said=_mail_words(job, self._account_tools(job.private)),
         )
 
     def _unfit(self, arguments: JsonObject) -> str | None:
@@ -356,7 +360,7 @@ class JobProposals:
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot use the accounts it names, or None.
-        connected = self._account_tools()
+        connected = self._account_tools(arguments.get("private") is True)
         for name in _accounts_of(arguments):
             if name not in connected:
                 others = ", ".join(sorted(connected)) or "none"
@@ -387,7 +391,7 @@ class JobProposals:
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
         # The job as it is saved, or why it has no start or no such limit.
-        connected = self._account_tools()
+        connected = self._account_tools(arguments.get("private") is True)
         given = {key: arguments[key] for key in START_FIELDS if key in arguments}
         named_starts = mail_accounts_named(given, connected)
         if isinstance(named_starts, str):
@@ -612,11 +616,14 @@ def _refused(text: str) -> ToolResult:
     return ToolResult(text, is_error=True, effect="none")
 
 
-def _mail_words(job: ScheduledJob) -> str | None:
+def _mail_words(
+    job: ScheduledJob, connected: Mapping[str, Sequence[str]]
+) -> str | None:
     # The arguments don't say that an empty list of senders lets anyone in.
     said = [
         MAIL_STARTS_IT.format(
-            senders=", ".join(start.senders) or "anyone", account=start.account
+            senders=", ".join(start.senders) or "anyone",
+            account=name_of_account(start.account, connected),
         )
         for start in job.starts
         if isinstance(start, OnEmail)

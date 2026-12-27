@@ -56,6 +56,8 @@ MOST_UNTIL_CHARS = 200
 _MOST_STEPS = 10_000
 _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
+# Room for every tool of several accounts of each app.
+_MOST_CONNECTOR_TOOLS = 512
 _MICRO = 1_000_000
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
@@ -467,9 +469,12 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     (
         "connector_tools",
         _where(
-            _is_set_of(64, lambda name: bool(_CONNECTOR_TOOL.fullmatch(name))),
-            "connector_tools must be a list of 0 to 64 different connector tool"
-            " names, each <server>__<tool>",
+            _is_set_of(
+                _MOST_CONNECTOR_TOOLS,
+                lambda name: bool(_CONNECTOR_TOOL.fullmatch(name)),
+            ),
+            f"connector_tools must be a list of 0 to {_MOST_CONNECTOR_TOOLS} different"
+            " connector tool names, each <server>__<tool>",
         ),
     ),
     (

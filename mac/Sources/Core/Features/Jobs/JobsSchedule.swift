@@ -6,9 +6,12 @@
 import LinkRecords
 import Words
 
-/// When the job runs, without what is next.
-public func jobsSchedule(_ job: Job, ownerZone: DrawingZone) -> JobsLine {
-    var line = jobsRhythm(job)
+/// When the job runs, without what is next. `accounts` are the owner's accounts,
+/// so that one of several of an app is said by name.
+public func jobsSchedule(
+    _ job: Job, accounts: [Connector] = [], ownerZone: DrawingZone
+) -> JobsLine {
+    var line = jobsRhythm(job, accounts: accounts)
     if let look = job.firstLook {
         line =
             line
@@ -22,9 +25,10 @@ public func jobsSchedule(_ job: Job, ownerZone: DrawingZone) -> JobsLine {
 }
 
 /// The days and times, the interval, the one time, or each of its several starts.
-func jobsRhythm(_ job: Job) -> JobsLine {
+func jobsRhythm(_ job: Job, accounts: [Connector] = []) -> JobsLine {
     if let starts = job.starts, starts.count > 1 || jobsStartsOnEmail(job) {
-        return JobsLine.joined(starts.map { jobsStart($0, of: job) }, separator: ". ")
+        return JobsLine.joined(
+            starts.map { jobsStart($0, of: job, among: accounts) }, separator: ". ")
     }
     if let minutes = job.everyMinutes {
         return JobsLine(jobsInterval(minutes))
@@ -38,24 +42,30 @@ func jobsRhythm(_ job: Job) -> JobsLine {
 }
 
 /// One of a job's several starts: "Fridays at 6:00 PM", "When new email arrives".
-private func jobsStart(_ start: JobStart, of job: Job) -> JobsLine {
+private func jobsStart(
+    _ start: JobStart, of job: Job, among accounts: [Connector]
+) -> JobsLine {
     switch start {
     case .times(let at):
         return JobsLine(jobsDays(at.days)) + " at " + jobsList(at.times.map(jobsTimeShown))
     case .every(let every): return JobsLine(jobsInterval(every.minutes))
     case .once(let once): return JobsLine("Once, on ") + jobsOnceShown(once.at)
-    case .email(let email): return jobsEmailStart(email, of: job)
+    case .email(let email): return jobsEmailStart(email, of: job, among: accounts)
     case .unknown: return JobsLine("In a way this app does not know")
     }
 }
 
 /// "When new email arrives from larkspur.example", with the account when the job
 /// uses several of the same service, so it is clear which one it means.
-private func jobsEmailStart(_ start: EmailStart, of job: Job) -> JobsLine {
+private func jobsEmailStart(
+    _ start: EmailStart, of job: Job, among accounts: [Connector]
+) -> JobsLine {
     var line = JobsLine("When new email arrives")
-    let accounts = Set(job.connectorTools.compactMap { $0.components(separatedBy: "__").first })
-    if accounts.filter({ $0.hasPrefix("gmail") }).count > 1 {
-        line = line + " in " + JobsLine([.record(RecordText(start.account))])
+    let service = serviceOfAccount(start.account)
+    let used = Set(job.connectorTools.compactMap(serverOfTool))
+    if used.filter({ serviceOfAccount($0) == service }).count > 1 {
+        let name = jobAccountName(start.account, among: accounts)
+        line = line + " in " + JobsLine([.record(RecordText(name))])
     }
     guard !start.senders.isEmpty else { return line }
     return line + " from " + jobsList(start.senders.map { JobsLine([.record(RecordText($0))]) })

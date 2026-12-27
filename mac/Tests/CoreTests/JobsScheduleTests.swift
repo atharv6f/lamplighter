@@ -112,7 +112,14 @@ private func email(in account: String = "gmail", from senders: [String] = []) ->
     let two = started(
         [email(in: "gmail2")], tools: ["gmail__get_message", "gmail2__get_message"])
     #expect(
-        marked(jobsSchedule(two, ownerZone: london)) == "When new email arrives in [gmail2]")
+        marked(jobsSchedule(two, ownerZone: london))
+            == "When new email arrives in [Gmail (gmail2)]")
+    let accounts = [
+        madeUpConnector("gmail"), madeUpConnector("gmail2", of: "gmail", name: "Work"),
+    ]
+    #expect(
+        marked(jobsSchedule(two, accounts: accounts, ownerZone: london))
+            == "When new email arrives in [Gmail (Work)]")
 }
 
 @Test func aJobWithSeveralStartsSaysEach() {

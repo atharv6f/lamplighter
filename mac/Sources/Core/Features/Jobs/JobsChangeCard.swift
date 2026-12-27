@@ -24,11 +24,12 @@ func jobsChangeYes(_ draft: JobDraft) -> AppWords {
 
 /// The lines of a changed job's card.
 func jobsChangeLines(
-    _ draft: JobDraft, before: Job, brief: MarkedText?, zone: DrawingZone
+    _ draft: JobDraft, before: Job, brief: MarkedText?, accounts: [Connector] = [],
+    zone: DrawingZone
 ) -> [JobsCardLine] {
     let after = draft.job
     let does = JobsCardValue.marked(brief ?? after.brief)
-    let when = JobsCardValue.line(jobsSchedule(after, ownerZone: zone))
+    let when = JobsCardValue.line(jobsSchedule(after, accounts: accounts, ownerZone: zone))
     guard draft.changed != ["enabled"] else {
         return [JobsCardLine(name: "Does", value: does), JobsCardLine(name: "When", value: when)]
     }
@@ -36,7 +37,7 @@ func jobsChangeLines(
     if before.brief.text != after.brief.text {
         lines += jobsChange("Does", from: [.marked(before.brief)], to: [does])
     }
-    let whenBefore = JobsCardValue.line(jobsSchedule(before, ownerZone: zone))
+    let whenBefore = JobsCardValue.line(jobsSchedule(before, accounts: accounts, ownerZone: zone))
     if whenBefore != when {
         lines += jobsChange("When", from: [whenBefore], to: [when])
     }
@@ -46,7 +47,8 @@ func jobsChangeLines(
     }
     if before.connectorTools != after.connectorTools {
         lines += jobsChange(
-            "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
+            "May use", from: jobsUses(before.connectorTools, among: accounts),
+            to: jobsUses(after.connectorTools, among: accounts))
     }
     if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(
@@ -80,8 +82,8 @@ private func jobsChange(
 }
 
 /// One line for each account a job may use, or that it may use none.
-private func jobsUses(_ tools: [String]) -> [JobsCardValue] {
-    let accounts = jobsCardAccounts(tools).map { JobsCardValue.line($0) }
+private func jobsUses(_ tools: [String], among accounts: [Connector]) -> [JobsCardValue] {
+    let accounts = jobsCardAccounts(tools, among: accounts).map { JobsCardValue.line($0) }
     return accounts.isEmpty ? [.line(JobsLine("No account"))] : accounts
 }
 

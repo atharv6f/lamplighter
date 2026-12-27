@@ -533,6 +533,18 @@ def test_a_change_refused_by_its_plan_asks_nothing(tmp_path: Path) -> None:
     assert NOTHING_NEW in str(result.payload["text"])
 
 
+def test_a_job_is_given_an_account_by_its_own_privacy_and_not_the_chat_s(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    bench.private_accounts["diary"] = ("diary__find",)
+    tool = JobChanges(bench.parts("private_run"))
+    refusal = planned(tool, "morning-mail", accounts=["diary"])
+    assert isinstance(refusal, str) and refusal.startswith("No account named diary")
+    changed(tool, "old-letters", accounts=["diary"])
+    assert bench.job("old-letters").connector_tools == ("diary__find",)
+
+
 def test_a_new_name_leaves_the_id_and_the_words(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     before = bench.job("tide-watch")
@@ -594,7 +606,7 @@ def test_new_email_is_added_to_the_times_and_each_kind_changes_apart(
 def test_the_question_says_what_starts_the_job_before_and_after(
     tmp_path: Path,
 ) -> None:
-    _, tool = with_mail(tmp_path)
+    bench, tool = with_mail(tmp_path)
 
     def said(**fields: JsonValue) -> str | None:
         plan = planned(tool, "tide-watch", **fields)
@@ -607,6 +619,14 @@ def test_the_question_says_what_starts_the_job_before_and_after(
         " anyone comes into gmail after your yes."
     )
     assert said(name="Tides") is None
+    # With two accounts of Gmail it says which one, by the name you gave it.
+    bench.accounts = {
+        "Gmail: Personal": ("gmail__get_message",),
+        "Gmail: Work": ("gmail2__get_message",),
+    }
+    work: JsonObject = {"account": "Gmail: Work", "senders": []}
+    asked = said(accounts=["Gmail: Work"], on_email=[work])
+    assert asked is not None and "anyone comes into Gmail: Work after" in asked
 
 
 def test_senders_are_words_of_the_chat_that_gives_them(tmp_path: Path) -> None:
