@@ -27,7 +27,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "chat_model", calls: ["session.set_model"], after: ["sessions", "models"]),
     CapabilityRow(name: "safe_mode_messages", calls: ["session.take_back", "service.resume"], after: ["sessions"]),
     CapabilityRow(name: "coding", calls: ["code.start", "code.review", "code.carry_on", "copy.list", "copy.changes", "copy.discard", "repo.list"], after: ["sessions"]),
-    CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.add", "connector.approve", "connector.set_tool", "connector.check", "connector.sign_out", "connector.remove"], after: ["sessions"]),
+    CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.add", "connector.approve", "connector.set_answers", "connector.change", "connector.check", "connector.sign_out", "connector.remove"], after: ["sessions"]),
     CapabilityRow(name: "sites", calls: ["site.list", "site.sign_out", "site.took_sign_in"], after: ["sessions"]),
     CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "record.day", "machinery.get"], after: ["run_record"]),
     CapabilityRow(name: "reruns", calls: ["record.compare", "record.first_failure", "rerun.ask_again", "rerun.from_step"], after: ["developer", "operations", "rehearsal"]),

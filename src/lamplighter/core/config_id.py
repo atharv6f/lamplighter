@@ -114,13 +114,27 @@ def config_id(
     if browser is not None:
         hashed["browser"] = browser
     if connector_sets:
-        hashed["connector_sets"] = connector_sets
+        hashed["connector_sets"] = [_hashed_set(each) for each in connector_sets]
     if preloaded_sets:
         hashed["preloaded_sets"] = preloaded_sets
     if screen != DEFAULT_SCREEN:
         hashed["screen"] = screen
     text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _hashed_set(granted: GrantedSet) -> object:
+    # What you call an account and which is the main one are not hashed: a new
+    # name must not end a run that is open.
+    return {
+        "name": granted.name,
+        "about": granted.about,
+        "tools": granted.tools,
+        "reach": granted.reach,
+        "answers": granted.answers,
+        "service": granted.whose.service,
+        "use": granted.whose.use,
+    }
 
 
 def _hashed_entry(entry: ToolEntry) -> JsonValue:

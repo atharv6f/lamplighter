@@ -297,7 +297,7 @@ type JobTools = Callable[
         JobLedger,
         Callable[[], str | None],
         Callable[[], bool],
-        Callable[[], Mapping[str, Sequence[str]]],
+        Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
     ],
     ToolProvider,
@@ -1628,6 +1628,7 @@ class _Service:
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
+            changes_made=stores.changes_made,
             folder_turns=self._folder_turns,
         )
 
@@ -1844,7 +1845,9 @@ class _Service:
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
-                account_tools=lambda: account_tools(self._connectors.sets),
+                account_tools=lambda private: account_tools(
+                    self._connectors.sets, private
+                ),
                 skill_problem=self._skill_problem,
                 asker="private_run",
             ),

@@ -212,6 +212,15 @@ def is_set_aside(own_dir: str, server: str) -> bool:
     return path.with_name(f"{path.name}.removed").is_file()
 
 
+def ids_with_a_file(own_dir: str) -> frozenset[str]:
+    """Give each name a file has or had: one in use, or one set aside."""
+    aside = Path(own_dir) / "connectors"
+    removed = (
+        path.name.removesuffix(".toml.removed") for path in aside.glob("*.toml.removed")
+    )
+    return frozenset((*server_names(own_dir), *removed))
+
+
 def server_names(own_dir: str) -> list[str]:
     """Give the name of each file in your connectors folder, without `.toml`, sorted.
 
@@ -234,6 +243,16 @@ def mapping_bytes(own_dir: str, server: str) -> bytes | str:
     if not path.is_file():
         return f"There is no connectors/{server}.toml in your folder."
     return path.read_bytes()
+
+
+def service_of_file(own_dir: str, server: str, limits: FileLimits) -> str:
+    """Give the app a file's account is of: the file's name when it can't be read."""
+    try:
+        text = mapping_bytes(own_dir, server)
+    except OSError:
+        return server
+    mapping = text if isinstance(text, str) else read_mapping(server, text, limits)
+    return server if isinstance(mapping, str) else mapping.service
 
 
 def read_mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile | str:

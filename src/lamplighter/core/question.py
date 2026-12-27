@@ -8,6 +8,8 @@ it, or pass one letter for another.
 
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
+    ACCOUNT_ANSWER,
+    COMPANY_ACCOUNT,
     NO_RULE,
     PRIVATE_DETAIL,
     READER_CHANGE,
@@ -157,24 +159,26 @@ def stays_open_text(expires_at: str) -> str:
     )
 
 
+# What the question says when one of these rules asks, whatever the call is.
+_SAID_BY_RULE = {
+    TAINTED_OUTWARD: "This session has read text from outside.",
+    TAINTED_STANDING: "This session has read text from outside, and this sets up or"
+    " changes a job or a skill.",
+    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
+    READER_CHANGE: "A reader asks before each step that can act as you.",
+    REPEATED_CHANGE: "An earlier try of this job already did this.",
+    ACCOUNT_ANSWER: "You said to ask first in this account.",
+    COMPANY_ACCOUNT: "An organization runs this account, so every change in it asks.",
+    NO_RULE: "No rule allows it.",
+}
+
+
 def _why(decision: Decision) -> str:
-    if decision.rule_id == TAINTED_OUTWARD:
-        return "This session has read text from outside."
-    if decision.rule_id == TAINTED_STANDING:
-        return (
-            "This session has read text from outside, and this sets up or changes"
-            " a job or a skill."
-        )
-    if decision.rule_id == STANDING_CHANGE:
-        return "A job or a skill outlasts this session, so it always asks."
-    if decision.rule_id == READER_CHANGE:
-        return "A reader asks before each step that can act as you."
-    if decision.rule_id == REPEATED_CHANGE:
-        return "An earlier try of this job already did this."
+    said = _SAID_BY_RULE.get(decision.rule_id)
+    if said is not None:
+        return said
     if decision.rule_id == PRIVATE_DETAIL:
         return escaped(f"I{decision.reason[1:]}.")
-    if decision.rule_id == NO_RULE:
-        return "No rule allows it."
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
     if decision.reason == not_plain_reason(decision.rule_id):

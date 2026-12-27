@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.connector_servers import ready_servers
 from lamplighter.app.connector_switches import (
     read_switched_off,
@@ -11,7 +12,6 @@ from lamplighter.app.connector_switches import (
     switches_path,
     write_switched_off,
 )
-from lamplighter.app.main import connector_limits
 from tests.test_chat_connectors import with_folders
 from tests.test_connector_approval import copy_text
 

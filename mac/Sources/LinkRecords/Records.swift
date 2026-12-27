@@ -966,10 +966,32 @@ public struct Repo: Codable, Sendable, Equatable {
     }
 }
 
-/// One connector server.
+/// One account the owner connected: a Gmail address, a Slack workspace.
 public struct Connector: Codable, Sendable, Equatable {
-    /// Its name.
+    /// Its id, which never changes and is never given again. The first account of an app has the
+    /// app's own name.
     public let server: String
+
+    /// The app it is an account of, as `connector.list`'s `offered` names it. An account of a
+    /// server the owner added is an app of its own.
+    public let service: String
+
+    /// What the app is called, such as Google Calendar.
+    public let title: String
+
+    /// What the owner calls the account, such as Work. Until they have named it, a name to offer
+    /// them.
+    public let name: String
+
+    /// Whose account it is, as the service says: an email address, a workspace or a login. Left out
+    /// when it isn't known.
+    public let address: String?
+
+    /// When it is used.
+    public let use: AccountUse
+
+    /// Whether it is the app's main account, used when nothing else decides.
+    public let main: Bool
 
     /// Whether it can be used.
     public let state: ConnectorState
@@ -990,8 +1012,14 @@ public struct Connector: Codable, Sendable, Equatable {
     public let toolsHash: Hash
 
     /// Makes the record from its fields.
-    public init(server: String, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
+    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
         self.server = server
+        self.service = service
+        self.title = title
+        self.name = name
+        self.address = address
+        self.use = use
+        self.main = main
         self.state = state
         self.signedInSince = signedInSince
         self.signInEnds = signInEnds
@@ -1002,6 +1030,12 @@ public struct Connector: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case server
+        case service
+        case title
+        case name
+        case address
+        case use
+        case main
         case state
         case signedInSince = "signed_in_since"
         case signInEnds = "sign_in_ends"
@@ -1036,39 +1070,46 @@ public struct SetUpStep: Codable, Sendable, Equatable {
     }
 }
 
-/// One account Lamplighter knows how to connect to, whether or not it is connected.
+/// One app Lamplighter knows how to connect to, whether or not an account of it is connected.
 public struct OfferedConnector: Codable, Sendable, Equatable {
-    /// The name of its connector.
-    public let server: String
+    /// The app.
+    public let service: String
 
     /// What the owner calls it, such as Google Calendar.
     public let title: String
 
-    /// Whether its connector is there already.
-    public let added: Bool
+    /// The accounts whose key a new account of this app may use, by id. The sign-in must then be
+    /// the same person's. Empty when no key is asked for.
+    public let keysOf: [String]
 
-    /// What the owner gives to sign in, as things stand now.
+    /// What the owner gives to sign in to one more account of it with no other account's key.
     public let needs: SignInNeeds
 
     /// What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the
     /// one before it is where the owner gives it.
     public let steps: [SetUpStep]
 
+    /// What the owner does to sign in with a key given before: again to an account they had, or
+    /// with the key of one of `keys_of`.
+    public let again: [SetUpStep]
+
     /// Makes the record from its fields.
-    public init(server: String, title: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
-        self.server = server
+    public init(service: String, title: String, keysOf: [String], needs: SignInNeeds, steps: [SetUpStep], again: [SetUpStep]) {
+        self.service = service
         self.title = title
-        self.added = added
+        self.keysOf = keysOf
         self.needs = needs
         self.steps = steps
+        self.again = again
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server
+        case service
         case title
-        case added
+        case keysOf = "keys_of"
         case needs
         case steps
+        case again
     }
 }
 
@@ -1090,8 +1131,12 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     /// Whether the mapping gives a way to put it back.
     public let canUndo: Bool
 
-    /// Whether the owner has it switched on.
-    public let on: Bool
+    /// Whether a run may use it, as the owner's answers and rules stand.
+    public let answer: AccountAnswer
+
+    /// Whether the owner may allow it without asking. A change others can see, one with no way back
+    /// and any change in an account an organization runs always ask.
+    public let mayAllow: Bool
 
     /// How it differs from the approved copy.
     public let change: ToolChange
@@ -1110,13 +1155,14 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     public let otherChanges: MarkedText?
 
     /// Makes the record from its fields.
-    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
+    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, answer: AccountAnswer, mayAllow: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
         self.name = name
         self.serverTool = serverTool
         self.actionClass = actionClass
         self.seenByOthers = seenByOthers
         self.canUndo = canUndo
-        self.on = on
+        self.answer = answer
+        self.mayAllow = mayAllow
         self.change = change
         self.allows = allows
         self.description = description
@@ -1130,7 +1176,8 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         case actionClass = "action_class"
         case seenByOthers = "seen_by_others"
         case canUndo = "can_undo"
-        case on
+        case answer
+        case mayAllow = "may_allow"
         case change
         case allows
         case description
@@ -1166,6 +1213,26 @@ public struct Site: Codable, Sendable, Equatable {
         case signedIn = "signed_in"
         case signedInSince = "signed_in_since"
         case signInEnds = "sign_in_ends"
+    }
+}
+
+/// The owner's answer for one tool of an account.
+public struct ToolAnswer: Codable, Sendable, Equatable {
+    /// Which tool, by the name the model sees.
+    public let tool: String
+
+    /// What a run may do.
+    public let answer: AccountAnswer
+
+    /// Makes the record from its fields.
+    public init(tool: String, answer: AccountAnswer) {
+        self.tool = tool
+        self.answer = answer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tool
+        case answer
     }
 }
 

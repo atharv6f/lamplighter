@@ -5,6 +5,7 @@ from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
     SqliteFolderStore,
 )
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_memory import wire_memory
@@ -33,7 +34,11 @@ def wire_things(sources: WireSources) -> Things:
                 SqliteFolderStore(stores.connection),
                 SqliteChangeStore(stores.connection),
             ),
-            "account": AccountReader(sources.config.context.own_dir),
+            "account": AccountReader(
+                sources.config.context.own_dir,
+                sources.config.store.dir,
+                connector_limits(sources.config),
+            ),
             "artifact": ArtifactReader(SqliteArtifactLibrary(stores.connection)),
         }
     )

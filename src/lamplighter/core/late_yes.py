@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from lamplighter.core.connector_grant import is_connector_name, server_of
+from lamplighter.core.accounts import is_connector_name, server_of
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT, USER_MESSAGE
 from lamplighter.ports import Action, ActionClass, Event
 

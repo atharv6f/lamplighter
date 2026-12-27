@@ -99,6 +99,7 @@ from lamplighter.ports.blob_check import (
     is_blob_damage,
 )
 from lamplighter.ports.blob_store import ANY_BYTES, BlobHandle, BlobStore
+from lamplighter.ports.changes_made import ChangesMade, MadeChange
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
@@ -693,6 +694,7 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "MadeChange",
     "check_artifact_change",
     "check_comment",
     "check_comment_line",
@@ -963,6 +965,7 @@ __all__ = [
     "ByRun",
     "ByYou",
     "ChangedBy",
+    "ChangesMade",
     "ChangeStore",
     "ChangeWord",
     "ThingChange",

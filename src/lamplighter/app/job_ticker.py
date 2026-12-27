@@ -46,6 +46,7 @@ from lamplighter.core import (
     repair_inbound,
     run_is_open,
     server_of,
+    sets_for,
     settle,
     tick,
 )
@@ -468,7 +469,10 @@ class JobTicker:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
-        offered = {tool for each in connectors.sets for tool in each.tools}
+        # An account you since made only for private chats is not there for
+        # any other job.
+        sets = sets_for(connectors.sets, job.private)
+        offered = {tool for each in sets for tool in each.tools}
         # One you switched off since the job was saved is left out of its
         # runs, as it is out of your chats. A server that offers none of
         # those named is not connected, so its part of the job can't be done.

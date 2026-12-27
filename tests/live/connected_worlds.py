@@ -20,7 +20,7 @@ from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_offers import (
     OFFERS,
     REACHES,
-    TITLES,
+    accounts_with_no_name,
     offer_named,
     offered_file,
 )
@@ -117,7 +117,9 @@ class ConnectedWorlds:
 
     def sets(self) -> tuple[GrantedSet, ...]:
         """Give every set of the accounts, as the app grants them."""
-        return granted_sets(self.records, TITLES, REACHES)
+        return granted_sets(
+            self.records, accounts_with_no_name(self.records), REACHES, {}
+        )
 
     async def close(self) -> None:
         """End every session."""

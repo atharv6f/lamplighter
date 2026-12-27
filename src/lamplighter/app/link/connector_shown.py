@@ -18,39 +18,25 @@ A tool is one row of your file. How it differs from the approved copy:
 import difflib
 import hashlib
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from lamplighter.adapters.broker import SavedSignIn
-from lamplighter.app.connector_approval import (
-    ApprovedCopy,
-    approved,
-    copy_path,
-    read_copy,
-)
-from lamplighter.app.connector_file import (
-    FileLimits,
-    MappedRow,
-    MappingFile,
-    mapping_bytes,
-    read_mapping,
-    server_names,
-)
+from lamplighter.app.connector_approval import ApprovedCopy, approved
+from lamplighter.app.connector_file import FileLimits, MappedRow, MappingFile
 from lamplighter.app.connector_save import rows_before
-from lamplighter.app.connector_switches import read_switched_off
-from lamplighter.core import CLASS_WORDS, escaped
+from lamplighter.app.link.account_files import ServerFiles
+from lamplighter.core import CLASS_WORDS, Account, Rule, shown_answer
 from lamplighter.core.link import marked, marked_up_to_limit
 from lamplighter.ports import (
     Failure,
     JsonObject,
     canonical_json,
-    is_account_id,
     utc_text,
 )
 from lamplighter.ports import definition_hash as tool_hash
-from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    AccountAnswer,
     Connector,
     ConnectorState,
     ConnectorTool,
@@ -58,50 +44,6 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     ToolChange,
 )
-
-
-@dataclass(frozen=True)
-class ServerFiles:
-    """What your folder and the store hold of one server, read at one time.
-
-    `text` is your file's bytes, or None when it is not there to read.
-    `mapping` is the file read, or the line that says why it does not.
-    `copy` is the approved copy, None when there is none, or the line that
-    says it does not read. `off` is the tools switched off, or the line
-    that says the list does not read.
-    """
-
-    server: str
-    text: bytes | None
-    mapping: MappingFile | str
-    copy: ApprovedCopy | None | str
-    off: frozenset[str] | str
-
-
-def server_files(
-    own_dir: str, store_dir: str, server: str, limits: FileLimits
-) -> ServerFiles:
-    """Read a server's file, its approved copy and its switches."""
-    try:
-        text = mapping_bytes(own_dir, server)
-    except OSError as error:
-        text = f"{server}: its file could not be read: {error.strerror}"
-    if isinstance(text, str):
-        found: tuple[bytes | None, MappingFile | str] = (None, text)
-    else:
-        found = (text, read_mapping(server, text, limits))
-    return ServerFiles(
-        server, found[0], found[1], _copy(store_dir, server), _off(store_dir, server)
-    )
-
-
-def named_files(
-    own_dir: str, store_dir: str, server: str, limits: FileLimits
-) -> ServerFiles | Refusal:
-    """Read the files of the server a call names, or refuse a name no file has."""
-    if not is_account_id(server) or server not in server_names(own_dir):
-        return refusal("no_such", f"No connector is named {escaped(server)}.")
-    return server_files(own_dir, store_dir, server, limits)
 
 
 def connector_state(
@@ -125,7 +67,7 @@ def connector_state(
     approved is held back: a run refuses it, and an approval would cover
     the changed tool, so you look at the change before you allow anything.
     """
-    if files.copy is not None and not _usable(files):
+    if files.unread is not None or (files.copy is not None and not _usable(files)):
         return "held_back"
     if called is not None:
         return called
@@ -162,8 +104,15 @@ def connector_record(
     mapping, copy = files.mapping, files.copy
     saved = sign_in if isinstance(sign_in, SavedSignIn) else None
     ends = None if saved is None else saved.ends
+    account = files.account
     return Connector(
         server=files.server,
+        service=account.service,
+        title=account.title,
+        name=account.name,
+        address=account.address,
+        use=account.use,
+        main=account.main,
         state=state,
         signed_in_since=None if saved is None else utc_text(saved.since),
         sign_in_ends=None if ends is None else utc_text(ends),
@@ -177,13 +126,15 @@ def tools_hash(files: ServerFiles, definitions: Mapping[str, JsonObject]) -> Has
     """Give the hash of the tools as the owner is shown them.
 
     It covers your file's bytes, the hash of each definition its rows use,
-    and the tools switched off. The definitions are the live list's when
+    and what you said of its tools. The definitions are the live list's when
     one was read, else the approved copy's.
     """
     shown = {
         "file": None if files.text is None else hashlib.sha256(files.text).hexdigest(),
         "definitions": {name: tool_hash(tool) for name, tool in definitions.items()},
-        "off": files.off if isinstance(files.off, str) else sorted(files.off),
+        "answers": files.answers
+        if isinstance(files.answers, str)
+        else dict(files.answers),
     }
     return hashlib.sha256(canonical_json(shown).encode("utf-8")).hexdigest()
 
@@ -197,11 +148,13 @@ def tool_records(
     files: ServerFiles,
     live: Mapping[str, JsonObject] | None,
     limits: FileLimits,
+    rules: Sequence[Rule],
 ) -> tuple[ConnectorTool, ...]:
     """Give each row of your file as a tool, in the file's order.
 
     `live` is each definition the rows use from the server's live list,
-    or None when the list was not read.
+    or None when the list was not read. `rules` are yours, in the settings:
+    with your answers they say whether a run asks before it uses a tool.
     """
     mapping = files.mapping
     if not isinstance(mapping, MappingFile):
@@ -209,11 +162,35 @@ def tool_records(
     copy = files.copy if isinstance(files.copy, ApprovedCopy) else None
     before = rows_before(files.copy, limits)
     now = copy_definitions(files) if live is None else live
-    off: frozenset[str] = frozenset() if isinstance(files.off, str) else files.off
     return tuple(
-        _tool(row, _change(row, before, copy, live), now, copy, off)
+        _tool(
+            row,
+            _change(row, before, copy, live),
+            now,
+            copy,
+            _answer(files, row, rules),
+            may_allow(row, files.account),
+        )
         for row in mapping.rows
     )
+
+
+def may_allow(row: MappedRow, account: Account) -> bool:
+    """Say whether you may let a run use the tool without asking.
+
+    A change that others see, that nothing puts back or that is made in an
+    account of an organization is yours to look at each time.
+    """
+    if row.action_class == "read":
+        return True
+    return not row.seen_by_others and row.undo is not None and not account.company
+
+
+def _answer(files: ServerFiles, row: MappedRow, rules: Sequence[Rule]) -> AccountAnswer:
+    said = None if isinstance(files.answers, str) else files.answers.get(row.model_name)
+    if said == "never":
+        return "never"
+    return shown_answer(rules, files.account, (row.model_name, row.action_class), said)
 
 
 def _tool(
@@ -221,7 +198,8 @@ def _tool(
     change: ToolChange,
     now: Mapping[str, JsonObject],
     copy: ApprovedCopy | None,
-    off: frozenset[str],
+    answer: AccountAnswer,
+    allowed: bool,
 ) -> ConnectorTool:
     said = _description(now.get(row.server_tool))
     was = None if copy is None else _description(copy.definitions.get(row.server_tool))
@@ -231,7 +209,8 @@ def _tool(
         action_class=row.action_class,
         seen_by_others=row.seen_by_others,
         can_undo=row.undo is not None,
-        on=row.model_name not in off,
+        answer=answer,
+        may_allow=allowed,
         change=change,
         allows=marked(allows_line(row), "harness"),
         description=marked(said, "outside"),
@@ -327,25 +306,6 @@ def _usable(files: ServerFiles) -> bool:
         return False
     if text is None or hashlib.sha256(text).hexdigest() != copy.file_sha256:
         return False
-    if isinstance(files.off, str):
+    if isinstance(files.answers, str):
         return False
     return not isinstance(approved(mapping, copy.definitions), str)
-
-
-def _copy(store_dir: str, server: str) -> ApprovedCopy | None | str:
-    path = copy_path(store_dir, server)
-    try:
-        text = path.read_bytes()
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        return f"{server}: its approved copy could not be read: {error.strerror}"
-    found = read_copy(server, text)
-    return found if found is not None else f"{server}: its approved copy does not read"
-
-
-def _off(store_dir: str, server: str) -> frozenset[str] | str:
-    try:
-        return read_switched_off(store_dir, server)
-    except OSError as error:
-        return f"{server}: its switches could not be read: {error.strerror}"

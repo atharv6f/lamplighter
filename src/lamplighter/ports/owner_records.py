@@ -303,6 +303,22 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
     "gone",
 )
 
+# When Lamplighter uses an account.
+type AccountUse = Literal["fits", "named", "private"]
+ACCOUNT_USE_VALUES: tuple[AccountUse, ...] = (
+    "fits",
+    "named",
+    "private",
+)
+
+# Whether a run may use one tool of an account.
+type AccountAnswer = Literal["allow", "ask", "never"]
+ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
+    "allow",
+    "ask",
+    "never",
+)
+
 # What kind of thing a candidate changes.
 type Surface = Literal["skill", "tool_description", "instructions", "settings"]
 SURFACE_VALUES: tuple[Surface, ...] = (
@@ -1384,10 +1400,32 @@ class Repo:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Connector:
-    """One connector server."""
+    """One account the owner connected: a Gmail address, a Slack workspace."""
 
-    # Its name.
+    # Its id, which never changes and is never given again. The first account of an app
+    # has the app's own name.
     server: str
+
+    # The app it is an account of, as `connector.list`'s `offered` names it. An account
+    # of a server the owner added is an app of its own.
+    service: str
+
+    # What the app is called, such as Google Calendar.
+    title: str
+
+    # What the owner calls the account, such as Work. Until they have named it, a name
+    # to offer them.
+    name: str
+
+    # Whose account it is, as the service says: an email address, a workspace or a
+    # login. Left out when it isn't known.
+    address: str | None = None
+
+    # When it is used.
+    use: AccountUse
+
+    # Whether it is the app's main account, used when nothing else decides.
+    main: bool
 
     # Whether it can be used.
     state: ConnectorState
@@ -1424,24 +1462,30 @@ class SetUpStep:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OfferedConnector:
-    """One account Lamplighter knows how to connect to, whether or not it is
-    connected."""
+    """One app Lamplighter knows how to connect to, whether or not an account of it
+    is connected."""
 
-    # The name of its connector.
-    server: str
+    # The app.
+    service: str
 
     # What the owner calls it, such as Google Calendar.
     title: str
 
-    # Whether its connector is there already.
-    added: bool
+    # The accounts whose key a new account of this app may use, by id. The sign-in must
+    # then be the same person's. Empty when no key is asked for.
+    keys_of: tuple[str, ...]
 
-    # What the owner gives to sign in, as things stand now.
+    # What the owner gives to sign in to one more account of it with no other account's
+    # key.
     needs: SignInNeeds
 
     # What the owner does, in order. The last is the sign-in. When `needs` is not
     # `nothing`, the one before it is where the owner gives it.
     steps: tuple[SetUpStep, ...]
+
+    # What the owner does to sign in with a key given before: again to an account they
+    # had, or with the key of one of `keys_of`.
+    again: tuple[SetUpStep, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1464,8 +1508,12 @@ class ConnectorTool:
     # Whether the mapping gives a way to put it back.
     can_undo: bool
 
-    # Whether the owner has it switched on.
-    on: bool
+    # Whether a run may use it, as the owner's answers and rules stand.
+    answer: AccountAnswer
+
+    # Whether the owner may allow it without asking. A change others can see, one with
+    # no way back and any change in an account an organization runs always ask.
+    may_allow: bool
 
     # How it differs from the approved copy.
     change: ToolChange
@@ -1499,6 +1547,17 @@ class Site:
 
     # When the sign-in ends, when that is known.
     sign_in_ends: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolAnswer:
+    """The owner's answer for one tool of an account."""
+
+    # Which tool, by the name the model sees.
+    tool: str
+
+    # What a run may do.
+    answer: AccountAnswer
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5734,12 +5793,12 @@ class ConnectorGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorAddParams:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
+    """Add an account of an app Lamplighter offers. It is used by no run until the
+    owner signs in and approves its tools. One added before that was never signed in
+    to or approved is given again, so a repeat adds no second one."""
 
-    # Which, from `connector.list`'s `offered`.
-    server: str
+    # Which app, from `connector.list`'s `offered`.
+    service: str
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5751,9 +5810,12 @@ class ConnectorAddParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorAddReturns:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
+    """Add an account of an app Lamplighter offers. It is used by no run until the
+    owner signs in and approves its tools. One added before that was never signed in
+    to or approved is given again, so a repeat adds no second one."""
+
+    # The new account's id.
+    server: str
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -5771,9 +5833,13 @@ class ConnectorApproveParams:
     # The tools as the owner saw them.
     tools_hash: Hash
 
-    # The tools the owner leaves off, and every other is on. When it is left out, each
-    # tool stays as it is, and one that is new since an earlier approval is off.
-    off: tuple[str, ...] | None = None
+    # The owner's answers. A tool that is left out stays as it is, and one that is new
+    # since an earlier approval is never used.
+    answers: tuple[ToolAnswer, ...] | None = None
+
+    # What the owner calls the account. Left out, it keeps the name `connector.get`
+    # showed.
+    name: str | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5794,18 +5860,15 @@ class ConnectorApproveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolParams:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
+class ConnectorSetAnswersParams:
+    """Say what a run may do with tools of an account: use them without asking, use
+    them after asking, or never use them."""
 
-    # Which connector.
+    # Which account.
     server: str
 
-    # Which tool.
-    tool: str
-
-    # On or off.
-    on: bool
+    # The answers. A tool that is left out stays as it is.
+    answers: tuple[ToolAnswer, ...]
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5816,9 +5879,46 @@ class ConnectorSetToolParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolReturns:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
+class ConnectorSetAnswersReturns:
+    """Say what a run may do with tools of an account: use them without asking, use
+    them after asking, or never use them."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorChangeParams:
+    """Change what an account is called, when it is used, or make it the app's main
+    one. The main account is one that is used when it fits: when it stops being so,
+    the oldest that is takes its place."""
+
+    # Which account.
+    server: str
+
+    # What to call it. No two accounts of one app have the same name.
+    name: str | None = None
+
+    # When it is used.
+    use: AccountUse | None = None
+
+    # True makes it the app's main account.
+    main: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorChangeReturns:
+    """Change what an account is called, when it is used, or make it the app's main
+    one. The main account is one that is used when it fits: when it stops being so,
+    the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10098,17 +10198,31 @@ CALLS = {
         reasons=(
             "confirmation_needed",
             "changed_since_shown",
+            "name_taken",
         ),
     ),
-    "connector.set_tool": CallRow(
-        name="connector.set_tool",
+    "connector.set_answers": CallRow(
+        name="connector.set_answers",
         kind="act",
         capability="connectors",
-        params=ConnectorSetToolParams,
-        returns=ConnectorSetToolReturns,
+        params=ConnectorSetAnswersParams,
+        returns=ConnectorSetAnswersReturns,
         confirm="service",
         safe_mode="works",
         reasons=("confirmation_needed",),
+    ),
+    "connector.change": CallRow(
+        name="connector.change",
+        kind="act",
+        capability="connectors",
+        params=ConnectorChangeParams,
+        returns=ConnectorChangeReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "name_taken",
+        ),
     ),
     "connector.check": CallRow(
         name="connector.check",
@@ -11625,7 +11739,8 @@ CAPABILITIES = {
             "connector.get",
             "connector.add",
             "connector.approve",
-            "connector.set_tool",
+            "connector.set_answers",
+            "connector.change",
             "connector.check",
             "connector.sign_out",
             "connector.remove",
@@ -12006,6 +12121,7 @@ REASONS = {
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),
     "changed_since_shown": ReasonRow("changed_since_shown", "conflict", False),
+    "name_taken": ReasonRow("name_taken", "conflict", False),
     "safe_mode": ReasonRow("safe_mode", "unavailable", True),
     "read_only_reader": ReasonRow("read_only_reader", "unavailable", True),
     "not_ready": ReasonRow("not_ready", "unavailable", True),

@@ -25,7 +25,6 @@ from lamplighter.adapters.sign_in_lock import release_file_lock, take_file_lock
 from lamplighter.app.account_who import (
     ALL_ACCOUNTS,
     accounts_folder,
-    not_this_account,
     write_who,
 )
 from lamplighter.app.connector_approval import copy_path, read_connector
@@ -38,6 +37,7 @@ from lamplighter.app.connector_file import (
     server_names,
 )
 from lamplighter.app.connector_review import LinkFor, listed_tools
+from lamplighter.app.right_account import not_this_account
 from lamplighter.core import escaped
 from lamplighter.ports import (
     Clock,

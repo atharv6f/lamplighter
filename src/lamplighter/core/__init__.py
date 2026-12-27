@@ -1,6 +1,18 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.account_rules import (
+    described_for_accounts,
+    rules_with_accounts,
+    shown_answer,
+)
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.audit_due import audit_due
@@ -46,9 +58,8 @@ from lamplighter.core.connector_grant import (
     GrantedSet,
     account_tools,
     granted_sets,
-    is_connector_name,
     narrowed_sets,
-    server_of,
+    sets_for,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -462,6 +473,9 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "described_for_accounts",
+    "rules_with_accounts",
+    "shown_answer",
     "NO_LIMITS",
     "RunLimits",
     "held_to",
@@ -910,6 +924,10 @@ __all__ = [
     "read_losses",
     "granted_sets",
     "is_connector_name",
+    "full_name",
+    "tool_of",
+    "sets_for",
+    "Account",
     "narrowed_sets",
     "server_of",
     "WantedAction",

@@ -17,6 +17,7 @@ from typing import cast
 
 from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
+from lamplighter.core.account_picks import picks_by_reply
 from lamplighter.core.cache_hints import hints_for, worth_keeping
 from lamplighter.core.connector_grant import opening_results
 from lamplighter.core.context_settings import ContextSettings
@@ -466,6 +467,7 @@ class _Walk:
         # the summary message as the step's request does.
         self.whole = whole
         self.tools = front.tools
+        self.picks = picks_by_reply(whole)
         self.context = context
         self.rules = rules
         self.fixed = fixed_rate(context.estimate_bytes_per_token)
@@ -612,7 +614,9 @@ class _Walk:
             self.result_cap = self.levels.get(event.seq, self.cap_tokens)
             self.image_room = self.cap_tokens
             self._close_user_side()
-            message = as_model_called(as_sent_back(reply.message), self.tools)
+            message = as_model_called(
+                as_sent_back(reply.message), self.tools, self.picks.get(event.seq, {})
+            )
             # A reply whose request is not in the log answered something
             # unknown, so it goes back with no reasoning.
             asked_at = self.asked_at.get(event.cause or "", 0)

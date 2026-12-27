@@ -94,7 +94,8 @@ _SPEC = ToolSpec(
             _ACCOUNTS: {
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
-                " such as gmail, or [] for none.",
+                " such as gmail, or [] for none. Of two of one app, each has a name,"
+                " such as Gmail: Work.",
             },
             "skill": {
                 "type": "string",
@@ -298,7 +299,7 @@ class JobChanges:
         # an account can't be used.
         if _ACCOUNTS not in arguments:
             return None
-        connected: Mapping[str, Sequence[str]] = self._parts.account_tools()
+        connected: Mapping[str, Sequence[str]] = self._parts.accounts()
         names = [str(each) for each in cast(list[JsonValue], arguments[_ACCOUNTS])]
         for name in names:
             if name not in connected:
