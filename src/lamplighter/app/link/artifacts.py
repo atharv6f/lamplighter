@@ -46,6 +46,10 @@ async def artifact_get(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
+    # Taken before the artifact is read, so a change in between is read again.
+    rev = await context.own.get(ArtifactParts).library.mark()
+    if isinstance(rev, Failure):
+        return rev
     found = await artifact_at(context, params.artifact, params.version)
     if isinstance(found, Refusal | Failure):
         return found
@@ -60,6 +64,7 @@ async def artifact_get(
         look=_look_shown(found.look),
         parts=text[offset:end],
         next_offset=end if end < len(text) else None,
+        rev=rev,
         at_pos=at_pos,
     )
 

@@ -507,7 +507,7 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     """Kill the process as the call has saved, start again, and give its result."""
     world = chat.world
     store: Any = DiesOnce(world.store)
-    chat.loop.artifacts = ArtifactParts(store, world.library, FORMS)
+    chat.loop.artifacts = ArtifactParts(store, world.library, world.comments, FORMS)
     with pytest.raises(Killed):
         chat.run(asked)
     if meanwhile is not None:

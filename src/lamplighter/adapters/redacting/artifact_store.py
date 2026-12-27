@@ -120,6 +120,22 @@ class RedactingArtifactComments:
         """Give what `inner` gives."""
         return await self._inner.on(artifact_id)
 
+    async def get(self, comment_id: str) -> ArtifactComment | None | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.get(comment_id)
+
+    async def waiting(self) -> tuple[ArtifactComment, ...] | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.waiting()
+
+    async def mark(self) -> str | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.mark()
+
+    async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.in_chat(session_id)
+
 
 def _scrubbed[T: "DataclassInstance"](
     redaction: Redaction, store: str, record: T

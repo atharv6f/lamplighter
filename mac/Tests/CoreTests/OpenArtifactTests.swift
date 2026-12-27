@@ -29,7 +29,7 @@ private func onePage(_ html: String) -> String {
 private func piece(_ parts: String, version: Int = 1, next: Int? = nil) -> ArtifactGetReturns {
     ArtifactGetReturns(
         artifact: artifact(version: version), version: version, look: look, parts: parts,
-        nextOffset: next, atPos: 1)
+        nextOffset: next, rev: Rev(rawValue: "r\(version)"), atPos: 1)
 }
 
 /// The params of a line the client sent.
