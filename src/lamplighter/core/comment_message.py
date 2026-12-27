@@ -139,16 +139,20 @@ def _near(at: ArtifactAt, form: ArtifactForm, scope: Sequence[str]) -> tuple[str
         return len(form.written(at, around(before, after))) <= MOST_SHOWN
 
     most = len(blocks)
-    both = _most_that(lambda more: fits(more, more), most)
-    before = _most_that(lambda more: fits(more, both), most)
-    after = _most_that(lambda more: fits(before, more), most)
+    both = _most_that(lambda more: fits(more, more), 0, most)
+    before = _most_that(lambda more: fits(more, both), both, most)
+    after = _most_that(lambda more: fits(before, more), both, most)
     return around(before, after)
 
 
-def _most_that(fits: Callable[[int], bool], most: int) -> int:
-    # The largest number up to `most` that fits, found by halving, since a table
-    # can have thousands of rows. What fits still fits with less.
-    fit, over = 0, most + 1
+def _most_that(fits: Callable[[int], bool], fit: int, most: int) -> int:
+    # The largest number from `fit` to `most` that fits, found by doubling and then by
+    # halving, since a table can have thousands of rows and few of them fit.
+    # What fits still fits with less.
+    step = 1
+    while fit + step <= most and fits(fit + step):
+        fit, step = fit + step, step * 2
+    over = min(fit + step, most + 1)
     while over - fit > 1:
         middle = (fit + over) // 2
         if fits(middle):

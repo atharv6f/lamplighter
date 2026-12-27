@@ -77,20 +77,47 @@ class CommentChange:
     async def edits(self, text: str) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that make the parts say `text`, or take the part out."""
         if self.part_id is not None and not text.strip():
-            # An empty row of a sheet or an empty whiteboard can't be read. What
-            # goes with a part is also less than its scope: a box alone, and
-            # not the board it is on.
-            gone = set(self.form.carried(self.at, self.part_id))
+            # An empty row of a sheet or an empty whiteboard can't be read.
+            gone = self._gone(self.part_id)
             if gone:
-                return tuple(
-                    TakeOutPart(part.part_id, self.at.version)
-                    for part in self.at.parts
-                    if part.part_id in gone and part.parent not in gone
-                )
+                return await self._with_what_joins_it(self.part_id, gone)
+        return await self._rewrite(self.at, self.scope, text)
+
+    def _gone(self, part_id: str) -> tuple[ArtifactEdit, ...]:
+        # What goes with a part is less than its scope: a box alone, and not
+        # the board it is on. Parts that an earlier answer to the same comment
+        # added go too, since the helper was shown them as part of this one.
+        form, at = self.form, self.at
+        added = set(self.scope) - set(form.scope(at, part_id))
+        gone = {id for each in (part_id, *added) for id in form.carried(at, each)}
+        return tuple(
+            TakeOutPart(part.part_id, at.version)
+            for part in at.parts
+            if part.part_id in gone and part.parent not in gone
+        )
+
+    async def _with_what_joins_it(
+        self, part_id: str, gone: tuple[ArtifactEdit, ...]
+    ) -> tuple[ArtifactEdit, ...]:
+        # Where a change of one part may touch others, those may need it. The
+        # arrows of a box go in the same save as the box, so one Undo brings
+        # all of them back.
+        form, at = self.form, self.at
+        if set(form.scope(at, part_id)) == set(form.carried(at, part_id)):
+            return gone
+        left = with_edits(at, gone)
+        text = form.written(left, form.scope(left, None))
+        edits = await self._rewrite(at, form.scope(at, None), text)
+        # What is left can't be read when its last part went.
+        return edits if isinstance(edits, tuple) else gone
+
+    async def _rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         numbers = count(1)
         return await self.form.rewrite(
-            self.at,
-            self.scope,
+            at,
+            scope,
             text,
             lambda: artifact_part_id_for(self.message_id, next(numbers)),
         )

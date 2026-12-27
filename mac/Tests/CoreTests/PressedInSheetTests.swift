@@ -25,11 +25,11 @@ private func pressed(_ part: String?, _ says: String = "", words: String = "", i
         ("p-00000000000e", "Amount", "p-00000000000e", "Amount", nil),
         ("p-000000000010", "Meals $54.80", "p-000000000010", "Meals", "$54.80"),
         (row, "", row, "Pastries", nil),
-        ("\(row).p-00000000000a", "", row, "Pastries", "What: Pastries"),
-        ("\(row).p-00000000000e", "", row, "Amount of Pastries", "Amount: $54.80"),
+        ("\(row).p-00000000000a", "Pastries", row, "Pastries", "What: Pastries"),
+        ("\(row).p-00000000000e", "$54.80", row, "Pastries", "Amount: $54.80"),
         // What a formula fills is changed in its column.
         (
-            "\(row).p-00000000000f", "", "p-00000000000f", "Each of Pastries",
+            "\(row).p-00000000000f", "Can't divide by zero", "p-00000000000f", "Each",
             "Pastries: Can't divide by zero"
         ),
     ] as [(String, String, String, String, String?)])
@@ -40,7 +40,8 @@ func aPressOnASheetIsOnTheSmallestPartThatHoldsIt(
     #expect(found.part.rawValue == part)
     #expect(found.label == RecordText(name))
     #expect(found.marked?.words == about)
-    #expect(found.shownMarked == nil)
+    // What goes along is shown before it goes.
+    #expect(found.shownMarked == about.map { RecordText($0) })
     #expect(found.version == 3)
 }
 

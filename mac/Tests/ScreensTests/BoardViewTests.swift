@@ -158,8 +158,11 @@ private func shownBoard() throws -> ShownArtifact {
                 if case .pressed(let press) = SaidByPage($0) { press } else { nil }
             }
         }
+        // Words that were marked before are not what the drag or the press is on.
+        _ = try await ask(view, "getSelection().selectAllChildren(document.querySelector('h1'))")
         try await drag(view, right: 60, down: 10, endingWith: .leftMouseUp)
         #expect(try await comesTrue { !moves.texts.isEmpty })
+        try await Task.sleep(for: .milliseconds(200))
         #expect(presses() == [])
 
         // The page isn't told of a new drawing here, so the box stays moved.
@@ -167,6 +170,7 @@ private func shownBoard() throws -> ShownArtifact {
         #expect(try await comesTrue { presses().count == 1 })
         #expect(presses().last?.part == "p-000000000002")
         #expect(presses().last?.label == "Pack the kitchen")
+        #expect(presses().last?.words == "")
         #expect(moves.texts.count == 1)
 
         // The line of an arrow is thin, and a press beside it still counts.
@@ -194,7 +198,7 @@ private func shownBoard() throws -> ShownArtifact {
         ).text
         _ = try await page.call("mark", of: CommentScript.name, with: marks)
         let lines = """
-            return ['[data-key="b1"] rect', '[data-key="b2"] rect', '.arrow path', '.arrow .near']
+            return ['[data-key="b1"] rect', '[data-key="b2"] rect', '.arrow path', '.near']
                 .map(each => getComputedStyle(document.querySelector(each)).strokeWidth).join()
             """
         #expect(try await ask(view, lines) == "3px,1.2px,2px,14px")

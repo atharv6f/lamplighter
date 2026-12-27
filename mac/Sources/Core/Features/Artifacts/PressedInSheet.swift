@@ -5,10 +5,10 @@
 struct PressedInSheet: Equatable {
     /// The id of the table, column, number or row.
     let part: String
-    /// A few words that name what was pressed, such as "Amount of Alma".
+    /// A few words that name the part, such as what a row holds first.
     let name: String
-    /// Which cell or total of the part was pressed, with what it says. Nil
-    /// for the whole part.
+    /// Which cell or total of the part was pressed, with what it says on the
+    /// page. Nil for the whole part.
     let about: String?
 
     /// Finds what the page says was pressed: a part's id, or a row's and a
@@ -18,7 +18,7 @@ struct PressedInSheet: Equatable {
             .map(String.init)
         let found = tables.lazy.compactMap { table in
             ids.count == 2
-                ? Self.cell(row: ids[0], column: ids[1], of: table)
+                ? Self.cell(row: ids[0], column: ids[1], says: said.label, of: table)
                 : ids.count == 1 ? Self.whole(ids[0], says: said.label, of: table) : nil
         }.first
         guard let found else { return nil }
@@ -31,20 +31,18 @@ struct PressedInSheet: Equatable {
         self.about = about
     }
 
-    private static func cell(row: String, column: String, of table: ShownTable) -> Self? {
+    private static func cell(
+        row: String, column: String, says text: String, of table: ShownTable
+    ) -> Self? {
         guard let row = table.rows.first(where: { $0.id == row }),
-            let at = table.columns.firstIndex(where: { $0.id == column }), at < row.cells.count
+            let column = table.columns.first(where: { $0.id == column })
         else { return nil }
-        let column = table.columns[at]
-        let text = row.cells[at].text
         let rowName = name(of: row)
-        let name =
-            if rowName.isEmpty { column.name } else if text == rowName { rowName } else {
-                "\(column.name) of \(rowName)"
-            }
         return column.worked
-            ? Self(part: column.id, name: name, about: "\(rowName): \(text)")
-            : Self(part: row.id, name: name, about: "\(column.name): \(text)")
+            ? Self(part: column.id, name: column.name, about: "\(rowName): \(text)")
+            : Self(
+                part: row.id, name: rowName.isEmpty ? column.name : rowName,
+                about: "\(column.name): \(text)")
     }
 
     private static func whole(_ id: String, says text: String, of table: ShownTable) -> Self? {
@@ -63,6 +61,6 @@ struct PressedInSheet: Equatable {
 
     /// What a row holds first.
     private static func name(of row: ShownTable.Row) -> String {
-        row.cells.first { !$0.text.isEmpty }?.text ?? ""
+        String((row.cells.first { !$0.text.isEmpty }?.text ?? "").prefix(PressedPart.mostInLabel))
     }
 }

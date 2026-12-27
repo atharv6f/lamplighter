@@ -70,7 +70,7 @@ public struct PressedPart: Sendable, Equatable {
             marked = about.map {
                 MarkedWords(before: "", words: String($0.prefix(Self.mostMarked)), after: "")
             }
-            shownMarked = nil
+            shownMarked = about.flatMap { name.hasPrefix($0) ? nil : RecordText($0) }
         }
     }
 

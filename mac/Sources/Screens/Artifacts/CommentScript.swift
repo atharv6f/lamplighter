@@ -55,8 +55,12 @@ enum CommentScript {
         // A press on something of the page's own is for the page.
         const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button]'
         // A drawing has each line of its words by itself, or only says what it is.
-        const drawnText = node =>
-            [...allUnder(node, 'text')].map(textOf).join(' ') || read(node, 'aria-label') || ''
+        const drawnText = node => {
+            const line = closest(node, 'text')
+            return line ? textOf(line)
+                : [...allUnder(node, 'text')].map(textOf).join(' ') || textOf(node).trim()
+                    || read(node, 'aria-label') || ''
+        }
         const nameOf = node =>
             (node instanceof SVGElement ? drawnText(node) : seenText(node)).trim().slice(0, 200)
         const wordsOf = range => range ? range.toString().trim().slice(0, 4000) : ''
@@ -64,8 +68,9 @@ enum CommentScript {
             const now = getSelection()
             return now?.rangeCount && !now.isCollapsed ? now.getRangeAt(0).cloneRange() : null
         }
-        let began = null, letGoes = 0
+        let began = null, letGoes = 0, stood = null
         addEventListener('mousedown', event => {
+            stood = picked()
             // On slides a press chooses a thing to move. They call `press`.
             began = !lamplighter.slides && event.isTrusted && event.button === 0 && event.target instanceof Element
                 ? started(event) : null
@@ -80,14 +85,26 @@ enum CommentScript {
                 again: event.detail > 1,
             }
         }
+        const isFar = (start, event) =>
+            Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
+        // Also when it comes back to where it began.
+        addEventListener('mousemove', event => {
+            if (began && event.isTrusted && isFar(began, event)) began.far = true
+        }, true)
+        const isSame = (one, other) =>
+            one.startContainer === other.startContainer && one.startOffset === other.startOffset
+            && one.endContainer === other.endContainer && one.endOffset === other.endOffset
         addEventListener('mouseup', event => {
             const start = began
             began = null
             if (!event.isTrusted || !start) return
-            const far = Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
+            const far = start.far || isFar(start, event)
             // A press on marked words clears them only once it is over. Words
-            // that the page marks meanwhile are not the owner's.
-            const range = picked(), words = wordsOf(range)
+            // that the page marks meanwhile are not the owner's. Nor are those
+            // that stood marked before, which a page that takes the press for
+            // itself leaves as they are.
+            const now = picked(), range = now && stood && isSame(now, stood) ? null : now
+            const words = wordsOf(range)
             const then = letGoes
             setTimeout(() => {
                 if (letGoes === then)
@@ -140,10 +157,9 @@ enum CommentScript {
                 border-radius: 3px;
             }
             /* A drawing has no background, so its lines are drawn anew. */
-            g[${attribute}] > :is(rect, path:not(.near)) {
-                stroke: rgb(74 134 146) !important; stroke-width: 3 !important;
-            }
-            g[${attribute}] > path:not(.near) { stroke-width: 2 !important }
+            g[${attribute}] > :is(rect, path) { stroke: rgb(74 134 146) !important }
+            g[${attribute}] > rect { stroke-width: 3 !important }
+            g[${attribute}] > path { stroke-width: 2 !important }
             [${attribute}~=working] { animation: lamplighter-working 1.6s ease-in-out infinite }
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
