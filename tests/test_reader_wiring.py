@@ -55,6 +55,7 @@ from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import PROVIDERS, ServerPlace
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings, none_coming
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
@@ -459,6 +460,7 @@ class _MadeUpParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = frozenset
     file_sweep: FileSweep | None = None
+    page_layouts: PageLayouts | None = None
 
 
 @pytest.mark.parametrize(
