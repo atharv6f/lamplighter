@@ -274,6 +274,18 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     assert plain_text(third).endswith("in nothing you were given: 52.")
 
 
+def test_nothing_is_made_before_the_model_was_told_how(chat: ArtifactChat) -> None:
+    _, early, now_made = chat.run(
+        call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
+    )
+    assert early["is_error"] is True and "artifact" not in early
+    assert plain_text(early).startswith("Nothing was made.")
+    assert plain_text(early).endswith(DOCUMENTS.how_to)
+    assert now_made["is_error"] is False
+    heads = asyncio.run(chat.world.library.all(True))
+    assert not isinstance(heads, Failure) and len(heads) == 1
+
+
 def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
     (result,) = chat.run(make(PLAN))
     assert "read it once more" not in plain_text(result)

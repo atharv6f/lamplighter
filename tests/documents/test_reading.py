@@ -234,3 +234,14 @@ def _random_text(draw: random.Random) -> str:
 def _document(*drafts: PartDraft) -> ArtifactAt:
     empty = replace(made(FORM, "x"), parts=())
     return with_edits(empty, added(drafts, None, "last", ids_from(50)))
+
+
+@pytest.mark.parametrize(
+    "second", ["| What | EUR |\n| --- | ---: |\n", "| --- | --- |\n"]
+)
+def test_a_table_written_into_a_table_has_its_names_once(second: str) -> None:
+    head = "| What | EUR |\n| --- | ---: |\n"
+    (table,) = drafts(f"{head}{second}| Rope | 14 |\n| - | -- |")
+    rows = table.body["rows"]
+    assert isinstance(rows, list)
+    assert [words_of(row) for row in rows] == [["Rope", "14"], ["-", "--"]]

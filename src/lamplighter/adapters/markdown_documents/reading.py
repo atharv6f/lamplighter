@@ -8,7 +8,7 @@ moves, changes and is commented on by itself.
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
-from typing import Final
+from typing import Final, cast
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -42,6 +42,7 @@ DEEPEST_ITEM = 5
 # line end that `shown` puts there goes with it.
 _ID_MARK = re.compile(r"^([ \t]*)\[p-[0-9a-f]{12}\](?:[ \n]|$)", re.MULTILINE)
 _MARKDOWN = ("markdown", "md")
+_DASHES = re.compile(r":?-{3,}:?")
 _BOX = re.compile(r"\[([ xX])\](?:[ \t]+|$)")
 _NOTE_MARK = re.compile(r"\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*")
 _BAR = re.compile(r"(?<!\\)\|")
@@ -264,7 +265,24 @@ class _Reader:
                 names = row
             elif token.type == "tr_close" and names:
                 rows.append(row)
-        return table_part(names, rows, align)
+        return table_part(names, _without_second_head(names, rows), align)
+
+
+def _without_second_head(
+    names: JsonValue, rows: Sequence[JsonValue]
+) -> list[JsonValue]:
+    """Give the rows without the names again and the line of dashes under them.
+
+    A model that puts a whole table in place of one of its rows writes both.
+    """
+    left: list[JsonValue] = []
+    for row in rows:
+        cells = cast("Sequence[Sequence[Run]]", row)
+        if any(_DASHES.fullmatch(plain(cell)) is None for cell in cells):
+            left.append(row)
+        elif left and left[-1] == names:
+            left.pop()
+    return left
 
 
 def _in_one_line(run: Run) -> str:

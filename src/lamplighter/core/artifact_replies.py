@@ -31,6 +31,10 @@ LOOK_CHANGED = (
     "Somebody changed the look's {name} since version {version}. Leave it as it is,"
     " unless the user asks you again."
 )
+READ_HOW_FIRST = (
+    "You were not told yet how to write one. Read this, then make it again, written"
+    " this way."
+)
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."

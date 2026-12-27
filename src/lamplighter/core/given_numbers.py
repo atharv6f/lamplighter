@@ -3,12 +3,13 @@
 A number a model gets wrong looks as sure as a right one, and code can look
 for it where the model can't: in the user's words and in the results of the
 run. A number may also be a sum, a difference or a share of two that are
-there, since a document is asked for such things.
+there, or the sum of several in a row, since a document is asked for such
+things.
 """
 
 import re
-from collections.abc import Iterable
-from itertools import product
+from collections.abc import Iterable, Sequence
+from itertools import accumulate, product
 
 _NUMBER = re.compile(r"\d+(?:[.:]\d+)?")
 # "1,200" and "1 200" are one number, with any of the spaces used for that.
@@ -17,11 +18,14 @@ _THOUSANDS = re.compile(r"(?<=\d)[,\u202f\u2009\u00a0 ](?=\d{3}\b)")
 _SMALL = 10
 # With more, two of them explain nearly every number, so pairs say nothing.
 _MOST_PAIRED = 120
+# A longer line is no list that anybody adds up by eye.
+_MOST_IN_A_ROW = 60
 
 
 def not_given(text: str, given: Iterable[str]) -> tuple[str, ...]:
     """Give the numbers in `text` that `given` doesn't hold or explain, in order."""
-    known = {number for each in given for number in _numbers(each)}
+    lines = [_numbers(line) for each in given for line in each.splitlines()]
+    known = {number for line in lines for number in line}
     asked = [
         number
         for number in dict.fromkeys(_numbers(text))
@@ -29,7 +33,9 @@ def not_given(text: str, given: Iterable[str]) -> tuple[str, ...]:
     ]
     if not asked:
         return ()
-    explained = _from_two(known) | _between_clocks(known)
+    explained = _from_two(known) | _between_clocks(known) | _sums_in_a_row(lines)
+    # "7 PM" is written as 7:00 too.
+    explained |= {f"{number}:00" for number in known}
     return tuple(number for number in asked if number not in explained)
 
 
@@ -58,6 +64,22 @@ def _from_two(known: Iterable[str]) -> set[str]:
             found |= {
                 f"{float(f'{share:.{n}f}'):.10g}" for share in shares for n in (0, 1)
             }
+    return found
+
+
+def _sums_in_a_row(lines: Iterable[Sequence[str]]) -> set[str]:
+    """Give the sums of three or more numbers in a row, as of a list with a total.
+
+    A list such as "week 1 22, week 2 35" has a number to each name, so every
+    other one is added up as well.
+    """
+    found: set[str] = set()
+    for line in lines:
+        values = [float(number) for number in line if ":" not in number]
+        for row in (values, values[::2], values[1::2]):
+            for first in range(len(row) if len(row) <= _MOST_IN_A_ROW else 0):
+                sums = list(accumulate(row[first:]))
+                found |= {f"{total:.10g}" for total in sums[2:]}
     return found
 
 

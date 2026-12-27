@@ -125,7 +125,10 @@ def _make(types: Sequence[ArtifactType]) -> ToolSpec:
             {
                 "type": {"type": "string", "enum": list(types)},
                 "title": _text("What it is called, in a few words.", _MOST_TITLE_CHARS),
-                "text": _text("All of it, written as you were told.", _MOST_TEXT_CHARS),
+                "text": _text(
+                    "All of it, written as you were told. Leave it out until you were.",
+                    _MOST_TEXT_CHARS,
+                ),
                 "look": _look(),
             },
             "type",

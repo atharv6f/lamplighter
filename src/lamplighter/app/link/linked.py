@@ -145,7 +145,7 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
         )
         return FoundLink(link, (), len(thing.title), thing.private)
     if name.kind == "artifact":
-        version = int(thing.version)
+        version = None if thing.version is None else int(thing.version)
         link = SentLink("artifact", name.id, thing.title, "", thing.outside, version)
         return FoundLink(link, (), 0, thing.private)
     events = await context.log.read(name.id, 0)

@@ -234,6 +234,9 @@ async def _make(work: _Call) -> _Did:
         return _Did(_told(form.how_to))
     if title is None:
         return _not_made("Give it a title.")
+    # Without its rules a model draws a chart with signs in place of a chart.
+    if not any(form.how_to in (call.result or "") for call in work.view.calls):
+        return _not_made(f"{replies.READ_HOW_FIRST}\n\n{form.how_to}")
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)

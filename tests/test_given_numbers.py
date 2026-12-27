@@ -25,6 +25,23 @@ def test_numbers_that_are_given_or_follow_from_two_are_not_named(text: str) -> N
     assert not_given(text, GIVEN) == ()
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Sales: Mon 14, Tue 41, Wed 23, Thu 12.",
+        "week 1 14, week 2 41, week 3 23, week 4 12",
+    ],
+)
+def test_the_sum_of_a_list_is_not_named(line: str) -> None:
+    assert not_given("90 in all, 78 by Wednesday, 1,234 hoped for.", [line]) == (
+        "1234",
+    )
+
+
+def test_a_whole_hour_is_the_same_with_its_minutes() -> None:
+    assert not_given("At 7:00 or 8:00.", ["It starts at 7 PM."]) == ("8:00",)
+
+
 def test_the_others_are_named_once_and_in_order() -> None:
     text = "In 1939 there were 1,300 guests, 121 on Saturday at 9:45, and 1300 again."
     assert not_given(text, GIVEN) == ("1939", "1300", "121", "9:45")

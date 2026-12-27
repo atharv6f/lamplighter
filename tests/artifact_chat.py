@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -58,7 +58,9 @@ class ArtifactChat:
     ) -> list[JsonObject]:
         """Send a message whose run makes these calls, and give their results.
 
-        A call may be worked out from the text of the result before it.
+        A call may be worked out from the text of the result before it. The
+        first one that makes something is told how before, and that result is
+        left out.
         """
         self.messages += 1
         sent = inbound(f"m{self.messages}", "Go on.", session)
@@ -66,10 +68,13 @@ class ArtifactChat:
         assert not isinstance(accepted, Failure), accepted
         before = len(self.results(session))
         self.carry_on(*calls, session=session)
-        return self.results(session)[before:]
+        results = self.results(session)[before:]
+        first = _first_made(calls)
+        return results if first is None else results[:first] + results[first + 1 :]
 
     def carry_on(self, *calls: ToolCallPart | Say, session: str = SESSION) -> None:
         """Run the session on, as after a kill when a call is still open."""
+        calls = _told_how(calls)
 
         def choose(request: ModelRequest) -> ScriptedReply:
             told = _results_since_you(request)
@@ -94,6 +99,25 @@ class ArtifactChat:
         """Make one call, and give its text, out of the wrapper for outside text."""
         (result,) = self.run(asked, session=session)
         return plain_text(result)
+
+
+def _first_made(calls: Sequence[ToolCallPart | Say]) -> int | None:
+    """Give the place of the first call that makes something, unless it asks how."""
+    for place, asked in enumerate(calls):
+        if isinstance(asked, ToolCallPart) and asked.name == "make_artifact":
+            return place if "text" in (asked.arguments or {}) else None
+    return None
+
+
+def _told_how(calls: tuple[ToolCallPart | Say, ...]) -> tuple[ToolCallPart | Say, ...]:
+    """Put the call that asks how to write one before the first that makes one."""
+    first = _first_made(calls)
+    if first is None:
+        return calls
+    asked = calls[first]
+    assert isinstance(asked, ToolCallPart) and asked.arguments is not None
+    how = call("make_artifact", type=asked.arguments["type"])
+    return (*calls[:first], how, *calls[first:])
 
 
 def plain_text(result: JsonObject) -> str:
