@@ -30,6 +30,7 @@ async def why_not_pressed(
         return refusal("not_open", ALREADY_CLOSED)
     if params.text not in (SKIPPED, *(answer.text for answer in choice.answers)):
         return refusal("bad_request", NOT_AN_ANSWER)
-    if params.images or params.files or params.skill or params.replaces:
+    attached = params.images or params.files or params.links
+    if attached or params.skill or params.replaces:
         return refusal("bad_request", NOTHING_WITH_IT)
     return None

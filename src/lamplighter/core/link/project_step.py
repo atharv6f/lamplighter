@@ -43,6 +43,7 @@ LABELS = {
     "search_chats": "searched_chats",
     "ask_you": "asked_you",
     "hand_over": "handed_over",
+    "read_chat": "read_chat",
     "shell": "ran_command",
     "read_only_shell": "ran_command",
     "read_output": "read_output",
@@ -96,6 +97,8 @@ _ASKED_FOR = {
     "hand_over": "what",
     "research_web": "task",
     "search_chats": "words",
+    # A chat's id, which the app turns into its title.
+    "read_chat": "chat",
     "browser_press": "element",
     "load_skill": "name",
     "remember": "text",

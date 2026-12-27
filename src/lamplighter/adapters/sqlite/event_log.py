@@ -250,8 +250,8 @@ def insert_events(
         for place, event in enumerate(events)
     ]
     connection.executemany(_INSERT, rows)
-    for event in events:
-        for links in links_in(event):
+    for seq, event in enumerate(events, start=after_seq + 1):
+        for links in links_in(session_id, seq, event):
             set_links(connection, links)
     return after_seq + len(rows)
 
