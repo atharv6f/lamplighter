@@ -1,6 +1,6 @@
 """`copy.discard`: a copy goes, as you were shown it, with no turn going on.
 
-The runner holds both lanes from this plan to the discard, as the act's
+The runner holds every lane from this plan to the discard, as the act's
 row says, so no turn works in the copy, or takes it, between the checks
 here and the copy going.
 """

@@ -145,7 +145,7 @@ def test_a_turn_going_on_too_long_refuses_it_with_nothing_saved(
     link, _ = _wrote(tmp_path)
     plan = link.shown()
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
     link.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (), clock=FakeClock())
     )

@@ -107,14 +107,14 @@ def test_a_commit_is_checked_and_its_output_kept(queue: Queue) -> None:
     assert "waits" in queue.ask("add", good, "app", "--asked-by", "A thread")
     queue.ask("add", bad, "app", "--asked-by", "Another thread")
 
-    said = queue.ask("run")
+    said = queue.ask("run", "mac")
 
     assert "app: passed" in said.split(f"2  {bad[:12]}")[0]
     assert "app: failed" in said
     output = queue.folder / "output"
-    assert "built it" in (output / "1" / "app.txt").read_text()
-    assert "broke it" in (output / "2" / "app.txt").read_text()
-    shown = queue.ask("show")
+    assert "built it" in (output / "mac" / "1" / "app.txt").read_text()
+    assert "broke it" in (output / "mac" / "2" / "app.txt").read_text()
+    shown = queue.ask("show", "mac")
     assert "for A thread" in shown and "for Another thread" in shown
 
 
@@ -129,7 +129,7 @@ def test_a_commit_starts_clean_and_its_checks_share_what_they_build(
     for _ in range(2):
         queue.ask("add", commit, "app", "link", "--asked-by", "A thread")
 
-    assert queue.ask("run").count(": passed") == 4
+    assert queue.ask("run", "mac").count(": passed") == 4
 
 
 def test_a_second_run_leaves_the_work_to_the_first(queue: Queue) -> None:
@@ -138,11 +138,11 @@ def test_a_second_run_leaves_the_work_to_the_first(queue: Queue) -> None:
         f"mac-check:\n\t@while ! test -e {go_on}; do sleep 0.05; done\n"
     )
     queue.ask("add", commit, "app", "--asked-by", "A thread")
-    first = queue.start("run")
-    wait_for(lambda: "running" in queue.ask("show"))
+    first = queue.start("run", "mac")
+    wait_for(lambda: "running" in queue.ask("show", "mac"))
     queue.ask("add", commit, "app", "--asked-by", "Another thread")
 
-    assert "A run is going on" in queue.ask("run")
+    assert "A run is going on" in queue.ask("run", "mac")
 
     go_on.touch()
     assert first.communicate(timeout=20)[0].count("app: passed") == 2
@@ -151,8 +151,8 @@ def test_a_second_run_leaves_the_work_to_the_first(queue: Queue) -> None:
 def test_a_check_gets_no_key_from_the_shell(queue: Queue) -> None:
     commit = queue.commit("mac-check:\n\t@env\n")
     queue.ask("add", commit, "app", "--asked-by", "A thread")
-    queue.ask("run")
-    printed = (queue.folder / "output" / "1" / "app.txt").read_text()
+    queue.ask("run", "mac")
+    printed = (queue.folder / "output" / "mac" / "1" / "app.txt").read_text()
     assert "HOME=" in printed
     assert "made-up-key" not in printed
 
@@ -170,7 +170,7 @@ def test_a_commit_on_no_branch_is_refused(queue: Queue) -> None:
     said = queue.ask("add", stranger, "app", "--asked-by", "A stranger")
 
     assert "No branch on GitHub holds" in said
-    assert "waits" not in queue.ask("show")
+    assert "waits" not in queue.ask("show", "mac")
 
 
 def test_a_run_that_is_stopped_stops_its_check_and_the_commit_waits_again(
@@ -181,16 +181,16 @@ def test_a_run_that_is_stopped_stops_its_check_and_the_commit_waits_again(
     stays = f"echo $$$$ >> {marks}; test `wc -l < {marks}` -gt 1 || sleep 60"
     commit = queue.commit(f"mac-check:\n\t@{stays}\n")
     queue.ask("add", commit, "app", "--asked-by", "A thread")
-    first = queue.start("run")
+    first = queue.start("run", "mac")
     wait_for(lambda: marks.exists() and bool(marks.read_text()))
-    assert "running" in queue.ask("show")
+    assert "running" in queue.ask("show", "mac")
 
     first.send_signal(signal.SIGTERM)
     first.communicate(timeout=20)
-    assert "stopped, and waits for a run" in queue.ask("show")
+    assert "stopped, and waits for a run" in queue.ask("show", "mac")
 
     wait_for(lambda: not is_running(int(marks.read_text())))
-    assert "app: passed" in queue.ask("run")
+    assert "app: passed" in queue.ask("run", "mac")
 
 
 def test_pictures_that_are_new_or_differ_are_kept(queue: Queue) -> None:
@@ -207,9 +207,9 @@ def test_pictures_that_are_new_or_differ_are_kept(queue: Queue) -> None:
     commit = queue.commit("")
     queue.ask("add", commit, "pictures", "--asked-by", "A thread")
 
-    assert "pictures: failed" in queue.ask("run")
+    assert "pictures: failed" in queue.ask("run", "mac")
 
-    pictures = queue.folder / "output" / "1" / "pictures"
+    pictures = queue.folder / "output" / "mac" / "1" / "pictures"
     kept = {str(file.relative_to(pictures)) for file in pictures.rglob("*.png")}
     assert kept == {"new/screens/New.png", "differing/Saved.png"}
 
@@ -221,7 +221,7 @@ def test_a_check_that_cannot_start_ends_its_own_commit_and_not_the_queue(
     queue.ask("add", commit, "pictures", "--asked-by", "A thread")
     queue.ask("add", commit, "app", "--asked-by", "Another thread")
 
-    said = queue.ask("run")
+    said = queue.ask("run", "mac")
 
     assert "pictures: could not run: " in said and "mac/Gallery" in said
     assert "app: passed" in said
@@ -248,8 +248,8 @@ def test_commits_added_at_the_same_moment_each_get_a_place(queue: Queue) -> None
     ]
     for one in adding:
         one.communicate(timeout=60)
-    shown = queue.ask("show")
-    assert [line.split()[0] for line in shown.splitlines()] == ["1", "2", "3", "4"]
+    shown = queue.ask("show", "mac")
+    assert [line.split()[1] for line in shown.splitlines()] == ["1", "2", "3", "4"]
 
 
 def test_a_run_started_to_outlive_its_terminal_does(queue: Queue) -> None:
@@ -260,13 +260,190 @@ def test_a_run_started_to_outlive_its_terminal_does(queue: Queue) -> None:
     queue.ask("add", commit, "app", "--asked-by", "A thread")
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
     try:
-        running = queue.start("run")
+        running = queue.start("run", "mac")
     finally:
         signal.signal(signal.SIGHUP, before)
-    wait_for((queue.folder / "output" / "1" / "app.txt").exists)
+    wait_for((queue.folder / "output" / "mac" / "1" / "app.txt").exists)
     running.send_signal(signal.SIGHUP)
     go_on.touch()
     assert "app: passed" in running.communicate(timeout=20)[0]
+
+
+# A gallery that draws what the commit's own file says for each of two
+# pictures, and is told by the checkout which of them are not as saved.
+GALLERY = """
+mkdir -p "$SNAPSHOT_ARTIFACTS"
+for name in Diagram Chat; do
+    test -e $name.txt && cp $name.txt "$SNAPSHOT_ARTIFACTS/$name.png"
+done
+run="Test run with 65 tests in 0 suites"
+echo "$run failed after 2.1 seconds with $(cat issues) issues."
+exit 1
+"""
+
+
+def drawn(queue: Queue, branch: str, issues: int, **pictures: str) -> str:
+    gallery = queue.github / "mac" / "Gallery"
+    gallery.mkdir(parents=True, exist_ok=True)
+    (gallery / "issues").write_text(str(issues))
+    for name, text in pictures.items():
+        (gallery / f"{name}.txt").write_text(text)
+    return queue.commit("", branch=branch)
+
+
+@pytest.mark.parametrize(
+    ("issues", "chat", "said"),
+    [
+        (2, "old", "passed, with 2 pictures drawn as before this commit"),
+        (2, "new", "failed, with 1 pictures drawn as before this commit"),
+        # Another test of the gallery failed beside the two pictures.
+        (3, "old", "failed, with 2 pictures drawn as before this commit"),
+    ],
+)
+def test_a_picture_this_mac_draws_its_own_way_is_told_from_a_changed_one(
+    queue: Queue, issues: int, chat: str, said: str
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    drawn(queue, "next", 2, Diagram="smooth", Chat="old")
+    commit = drawn(queue, "work", issues, Diagram="smooth", Chat=chat)
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    assert f"pictures: {said}" in queue.ask("run", "mac")
+
+    pictures = queue.folder / "output" / "mac" / "1" / "pictures"
+    left = {file.name for file in (pictures / "differing").rglob("*.png")}
+    assert left == ({"Chat.png"} if chat == "new" else set())
+
+
+def test_a_saved_picture_the_commit_changed_is_never_put_down_to_this_mac(
+    queue: Queue,
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    saved = queue.github / "mac" / "Gallery" / "blocks" / "Diagram.png"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"saved")
+    drawn(queue, "next", 1, Diagram="smooth")
+    saved.write_bytes(b"blank")
+    commit = drawn(queue, "work", 1, Diagram="smooth")
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, with 0 pictures drawn as before this commit" in said
+
+
+def test_pictures_of_a_commit_next_holds_are_not_compared_with_themselves(
+    queue: Queue,
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    commit = drawn(queue, "next", 1, Diagram="wrong")
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, compared with nothing: `next` holds this" in said
+
+
+@pytest.mark.parametrize(
+    ("at_the_branch_point", "why"),
+    [
+        # Its gallery does not compile, so it counts nothing.
+        ("broken", "the branch point's drawing broke"),
+        # It has no gallery to start in.
+        ("missing", "mac/Gallery"),
+    ],
+)
+def test_a_branch_point_that_cannot_be_drawn_is_said_and_stops_no_other_check(
+    queue: Queue, at_the_branch_point: str, why: str
+) -> None:
+    program(queue.home / "programs", "swift", "test -e broken && exit 1\n" + GALLERY)
+    if at_the_branch_point == "broken":
+        drawn(queue, "next", 1, Diagram="smooth", broken="")
+        broken = queue.github / "mac" / "Gallery" / "broken.txt"
+        broken.rename(broken.with_suffix(""))
+        git(queue.github, "add", "-A")
+        git(queue.github, "commit", "-q", "-m", "Made up")
+        broken.with_suffix("").unlink()
+    drawn(queue, "work", 1, Diagram="smooth")
+    commit = queue.commit("mac-link-check:\n", branch="work")
+    queue.ask("add", commit, "pictures", "link", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, compared with nothing: " in said and why in said
+    assert "link: passed" in said
+    assert not (queue.folder / "output" / "mac" / "1" / "before" / "copy").exists()
+
+
+def test_apps_a_commit_only_links_to_are_left_alone(tmp_path: Path) -> None:
+    app = tmp_path / "Applications" / "Mine.app"
+    app.mkdir(parents=True)
+    copy = tmp_path / "copy"
+    (copy / "mac").mkdir(parents=True)
+    (copy / "mac" / "build").symlink_to(app.parent)
+    checking.forget_built_apps(copy)
+    assert app.exists()
+
+
+# Stands in for Tart, with a folder as the machine's home. It writes down each
+# call, and runs what `exec` is given on this machine.
+TART = """
+echo "$@" >> "$HOME/calls"
+machine="$HOME/machine"
+case "$1" in
+clone) test ! -e "$machine" && mkdir "$machine" ;;
+delete) test -e "$machine" && rm -r "$machine" ;;
+run)
+    for option; do
+        case "$option" in
+        --dir=code:*:ro) echo "$option" | cut -d: -f2 > "$HOME/shared" ;;
+        esac
+    done
+    sleep 60 ;;
+exec)
+    shift
+    case "$2 $4" in
+    pgrep*) ;;
+    *launchctl*) ;;
+    *xcresulttool*) echo "how many ran, and which failed" ;;
+    *)
+        shared="$(cat "$HOME/shared")"
+        given="$(echo "$4" | sed "s|/Volumes/My Shared Files/code|$shared|")"
+        cd "$machine" && exec sh -c "$given" ;;
+    esac ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(("ends", "said"), [(0, "passed"), (1, "failed")])
+def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
+    queue: Queue, ends: int, said: str
+) -> None:
+    program(queue.home / "programs", "tart", TART)
+    # What a check that was stopped left behind.
+    (queue.home / "machine" / "check").mkdir(parents=True)
+    commit = queue.commit(f"mac-ui-test:\n\t@pwd; exit {ends}\n")
+    queue.ask("add", commit, "screens", "--asked-by", "A thread")
+
+    assert f"screens: {said}" in queue.ask("run", "machine")
+
+    printed = (queue.folder / "output" / "machine" / "1" / "screens.txt").read_text()
+    assert str(queue.home / "machine" / "check") in printed
+    assert "how many ran, and which failed" in printed
+    assert not (queue.home / "machine").exists()
+    calls = (queue.home / "calls").read_text().splitlines()
+    assert [call for call in calls if "launchctl bootout" in call]
+    assert calls[-2:] == ["stop screen-check", "delete screen-check"]
+
+
+def test_the_screen_tests_hold_up_no_other_check(queue: Queue) -> None:
+    commit = queue.commit("mac-check:\n")
+    said = queue.ask("add", commit, "screens", "app", "--asked-by", "A thread")
+    assert "mac 1" in said and "machine 1" in said
+
+    assert "app: passed" in queue.ask("run", "mac")
+
+    assert "screens  for A thread: waits" in queue.ask("show", "machine")
 
 
 def test_the_built_apps_are_taken_out_of_the_macs_list(
@@ -377,7 +554,7 @@ def test_a_second_stop_waits_until_all_a_check_started_has_ended(
     pid = queue.home / "pid"
     commit = queue.commit(f"mac-check:\n\t@echo $$$$ > {pid}; exec sleep 60\n")
     queue.ask("add", commit, "app", "--asked-by", "A thread")
-    running = queue.start("run")
+    running = queue.start("run", "mac")
     wait_for(lambda: pid.exists() and bool(pid.read_text()))
 
     running.send_signal(signal.SIGTERM)

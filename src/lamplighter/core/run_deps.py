@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import tzinfo
 
 from lamplighter.core.day_tally import CapsReached, never_reached
+from lamplighter.core.folder_turns import FolderTurns
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
@@ -96,6 +97,9 @@ class Deps:
     `name_finder` tells the full names in what a search would send. A caller
     that leaves it out looks for none, such as a trial of the bench, whose
     files are made up, or the memory test, whose tools reach no web.
+    `folder_turns` lets one change at a time into the work folder. A caller
+    whose runs share their folder with no other run leaves it out, as a run
+    in a copy of its own does.
     """
 
     log: EventLog
@@ -129,3 +133,4 @@ class Deps:
     sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
+    folder_turns: FolderTurns | None = None
