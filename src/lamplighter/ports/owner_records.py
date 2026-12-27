@@ -168,6 +168,7 @@ type AttentionKind = Literal[
     "connect",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -181,6 +182,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "connect",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -1063,9 +1065,13 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found. For a held fact, the fact. For
-    # an app a job needs, why, in the model's words.
+    # harness's sentence, or else what its check found. For something the owner has to
+    # do, what it is. For a held fact, the fact. For an app a job needs, why, in the
+    # model's words.
     said: MarkedText | None = None
+
+    # What goes wrong if the owner doesn't, when a job's run said so.
+    otherwise: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
     # ends.
@@ -2377,6 +2383,14 @@ class JobEnding:
     # What it did, or what was missing, in one line of at most 120 characters. The model
     # wrote it, so its source is `model`.
     headline: MarkedText
+
+    # What only the owner can do now, in the model's words, at most 120 characters. Null
+    # when the run brought only news.
+    user_must: MarkedText | None = None
+
+    # What goes wrong if they don't, in the model's words, at most 120 characters. Null
+    # when `user_must` is.
+    otherwise: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5377,7 +5391,7 @@ class DeliveryShownReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListParams:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -5385,7 +5399,7 @@ class AttentionListParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListReturns:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # Oldest first.
     entries: tuple[AttentionEntry, ...]

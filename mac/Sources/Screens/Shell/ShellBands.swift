@@ -46,9 +46,7 @@ struct ShellBands: View {
     @ViewBuilder private func bandView(_ band: ShellBand) -> some View {
         switch band {
         case .reading:
-            Band(.calm, band.words(in: zone)) {
-                TextLink(BandWords.whichRuns) { navigation.openTop(.activity) }
-            }
+            Band(.calm, band.words(in: zone)) { EmptyView() }
         case .safeMode:
             Band(.safe, band.words(in: zone)) {
                 if opens(.leaveSafeMode) {
@@ -106,7 +104,6 @@ struct ShellBands: View {
 
 /// The bands' words.
 enum BandWords {
-    static let whichRuns: AppWords = "Which runs"
     static let whatHappened: AppWords = "What happened"
     static let leaveSafeMode: AppWords = "Leave safe mode"
     static let startLamplighter: AppWords = "Start Lamplighter"

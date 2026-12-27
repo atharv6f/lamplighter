@@ -10,7 +10,7 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: Radius.large)
         return self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(Palette.bg).dropShadow(.card))
+            .background(shape.fill(Palette.sheet).dropShadow(.card))
             .overlay(shape.strokeBorder(Palette.line))
     }
 

@@ -126,9 +126,12 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let line: MarkedText
 
     /// What a run that couldn't finish said was missing, or why a run failed: the harness's
-    /// sentence, or else what its check found. For a held fact, the fact. For an app a job needs,
-    /// why, in the model's words.
+    /// sentence, or else what its check found. For something the owner has to do, what it is. For a
+    /// held fact, the fact. For an app a job needs, why, in the model's words.
     public let said: MarkedText?
+
+    /// What goes wrong if the owner doesn't, when a job's run said so.
+    public let otherwise: MarkedText?
 
     /// When it is too late: an open question closes, or a sign-in ends. Null when nothing ends.
     public let due: Time?
@@ -168,12 +171,13 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let app: AppNeeded?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil, app: AppNeeded? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, otherwise: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil, app: AppNeeded? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
         self.line = line
         self.said = said
+        self.otherwise = otherwise
         self.due = due
         self.putOffUntil = putOffUntil
         self.session = session
@@ -194,6 +198,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case since
         case line
         case said
+        case otherwise
         case due
         case putOffUntil = "put_off_until"
         case session
@@ -2509,15 +2514,27 @@ public struct JobEnding: Codable, Sendable, Equatable {
     /// so its source is `model`.
     public let headline: MarkedText
 
+    /// What only the owner can do now, in the model's words, at most 120 characters. Null when the
+    /// run brought only news.
+    public let userMust: MarkedText?
+
+    /// What goes wrong if they don't, in the model's words, at most 120 characters. Null when
+    /// `user_must` is.
+    public let otherwise: MarkedText?
+
     /// Makes the record from its fields.
-    public init(ending: JobEndingKind, headline: MarkedText) {
+    public init(ending: JobEndingKind, headline: MarkedText, userMust: MarkedText? = nil, otherwise: MarkedText? = nil) {
         self.ending = ending
         self.headline = headline
+        self.userMust = userMust
+        self.otherwise = otherwise
     }
 
     private enum CodingKeys: String, CodingKey {
         case ending
         case headline
+        case userMust = "user_must"
+        case otherwise
     }
 }
 

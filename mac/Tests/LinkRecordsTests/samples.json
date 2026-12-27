@@ -98,6 +98,18 @@
       "source": "outside",
       "text": "made-up text",
       "unseen": []
+     },
+     "otherwise": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "user_must": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
      }
     },
     "label": "made-up text",
@@ -194,6 +206,16 @@
      }
     },
     "memory": "made-up MemoryId",
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
@@ -503,6 +525,22 @@
    }
   },
   "memory": "made-up MemoryId",
+  "otherwise": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "put_off_until": "2026-12-09T22:15:04Z",
   "question": "made-up QuestionId",
   "run": "made-up RunId",
@@ -558,6 +596,16 @@
      }
     },
     "memory": "made-up MemoryId",
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
@@ -666,6 +714,26 @@
    "job_ending": {
     "ending": "could_not_finish",
     "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "user_must": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -3915,6 +3983,38 @@
     "bytes": 7,
     "id": "made-up text"
    }
+  },
+  "otherwise": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "user_must": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
   }
  },
  "JobForm": {
@@ -4580,6 +4680,18 @@
     "job_ending": {
      "ending": "could_not_finish",
      "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "otherwise": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "user_must": {
       "cut": true,
       "source": "outside",
       "text": "made-up text",
@@ -8033,6 +8145,18 @@
       "source": "outside",
       "text": "made-up text",
       "unseen": []
+     },
+     "otherwise": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "user_must": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
      }
     },
     "label": "made-up text",
@@ -8328,6 +8452,26 @@
    "job_ending": {
     "ending": "could_not_finish",
     "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "user_must": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -8872,6 +9016,38 @@
      "bytes": 7,
      "id": "made-up text"
     }
+   },
+   "otherwise": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "user_must": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
    }
   },
   "label": "made-up text",
@@ -9011,6 +9187,26 @@
    "job_ending": {
     "ending": "could_not_finish",
     "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "user_must": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -9274,6 +9470,26 @@
    "job_ending": {
     "ending": "could_not_finish",
     "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "user_must": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -11089,6 +11305,18 @@
     "job_ending": {
      "ending": "could_not_finish",
      "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "otherwise": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "user_must": {
       "cut": true,
       "source": "outside",
       "text": "made-up text",
@@ -13588,6 +13816,16 @@
      }
     },
     "memory": "made-up MemoryId",
+    "otherwise": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",

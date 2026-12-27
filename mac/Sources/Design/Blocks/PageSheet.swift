@@ -59,7 +59,7 @@ public struct PageSheet<Title: View, Content: View>: View {
         .padding(Space.cards)
         .frame(maxWidth: 560, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.menu))
+            RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet).dropShadow(.menu))
     }
 }
 
