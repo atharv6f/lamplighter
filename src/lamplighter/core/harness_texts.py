@@ -911,8 +911,6 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
-        "- Reminders: set_reminder puts one in the user's own Reminders app. A"
-        " reminder is for what they do themselves; a job is work you do.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
