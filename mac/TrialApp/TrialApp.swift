@@ -73,6 +73,7 @@ struct TrialApp: App {
                     await Walker(file: URL(fileURLWithPath: path), shell: shell).run()
                 }
             }
+            .task { await checkPageWalls() }
             .drawsText(atScale: textScale)
             .biggerOnCommandEquals($textScale)
         }
