@@ -4,6 +4,7 @@ import base64
 import dataclasses
 import json
 from collections.abc import Iterator
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -360,6 +361,25 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     # The policy stands in front of everything the page wrote.
     assert file.count("default-src 'none'") == 1
     assert file.index("default-src &#x27;none&#x27;") < file.index("What I lifted")
+
+
+def test_a_web_page_loses_direct_connections_before_the_page_runs(
+    world: World,
+) -> None:
+    file = unescape(web_page(world))
+    page = file.index("What I lifted")
+    for closed in ("(webkit|moz)?RTC", "iframe, frame, object", "clonable: false"):
+        assert file.index(closed) < page
+    # Without this the browser never asks before a move to a script's address.
+    assert file.index("require-trusted-types-for 'script'") < page
+
+
+def test_a_web_page_has_no_part_that_can_t_be_looked_into(empty: World) -> None:
+    text = '<p>Lifts</p><div><template ShadowRootMode="closed">x</template></div>'
+    make_sheet(empty.store)
+    make_page(empty.store, empty.library, text)
+    file = unescape(web_page(empty))
+    assert "shadowrootmode" not in file.lower() and 'data-closed="closed"' in file
 
 
 def test_a_row_can_t_end_the_script_it_is_in(empty: World) -> None:
