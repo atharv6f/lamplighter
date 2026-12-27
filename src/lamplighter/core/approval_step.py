@@ -64,6 +64,7 @@ from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     child_question_text,
     closed_text,
+    escaped,
     question_text,
     server_asks_decision,
     server_lines,
@@ -596,6 +597,7 @@ def _decided(
         protected=spec.protected,
         standing=entry.standing,
         frozen=spec.frozen,
+        started_by_mail=spec.started_by_mail,
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
         reads_off_mac=spec.reads_off_mac,
@@ -840,6 +842,8 @@ async def ask(
     summary = summary_of(
         action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
+    if plan is not None and plan.said is not None:
+        summary = f"{summary}\n  {escaped(plan.said)}"
     saved = _saved_for(entry, view, spec)
     if saved is not None:
         room = MOST_SUMMARY_CHARS - len(summary) - 1
@@ -870,13 +874,8 @@ async def ask(
         **_told(action, shown),
         **_details_kept(decision),
     }
-    kept = command_to_allow(action, shown, spec.rules)
-    # A rule gives more power, so it is offered only where the yes takes your
-    # touch, and never where a page or someone else's skill may have chosen the
-    # command.
-    others_words = view.tainted or view.others_skill
-    if kept is not None and needed.reason is not None and not others_words:
-        asked = {**asked, "always": list(kept)}
+    if needed.reason is not None:
+        asked = {**asked, **_rule_offered(action, shown, view, spec)}
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:
@@ -900,6 +899,21 @@ async def ask(
             )
         )
     return await _append(session_id, view, batch, deps)
+
+
+def _rule_offered(
+    action: Action, shown: Decision, view: RunView, spec: RunSpec
+) -> JsonObject:
+    """Give the rule an "Always allow" would add, or nothing where none is offered.
+
+    A rule gives more power, so it is offered only where the yes takes your
+    touch, and never where a page or someone else's skill may have chosen the
+    command.
+    """
+    kept = command_to_allow(action, shown, spec.rules)
+    if kept is None or view.tainted or view.others_skill:
+        return {}
+    return {"always": list(kept)}
 
 
 async def _saved_shown(

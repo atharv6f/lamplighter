@@ -33,6 +33,7 @@ from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.mail_start_kit import mail_job
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, paused
 from tests.skipping_ledger import SkippingLedger
@@ -273,3 +274,13 @@ def test_a_link_with_no_jobs_wired_marks_them_as_none(tmp_path: Path) -> None:
     context = dataclasses.replace(Bench(tmp_path).context(), own=OwnParts())
     found = asyncio.run(marks_of(context, ["jobs"]))
     assert found == {"jobs": jobs_mark((), (), ())}
+
+
+def test_a_job_that_new_email_starts_says_how_and_has_no_time(tmp_path: Path) -> None:
+    jobs = (mail_job(senders=("jo@larkspur.example",)),)
+    (job,) = Bench(tmp_path, jobs).listed().jobs
+    assert job.starts == (
+        records.EmailStart(account="gmail", senders=("jo@larkspur.example",)),
+    )
+    older = (job.times, job.days, job.every_minutes, job.once, job.next_due)
+    assert older == (None,) * 5 and job.enabled

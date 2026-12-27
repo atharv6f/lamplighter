@@ -5,11 +5,12 @@ has moved since the plan. The question shows the job as it is and as it would be
 """
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from lamplighter.adapters import MORE_TIMES, ON_EMAIL
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
@@ -20,6 +21,7 @@ from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import changed_job, only_pauses, turned_on
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
+from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
@@ -28,6 +30,7 @@ from lamplighter.ports import (
     JobPut,
     JsonObject,
     JsonValue,
+    OnEmail,
     Plan,
     ScheduledJob,
     ToolEntry,
@@ -36,6 +39,7 @@ from lamplighter.ports import (
     job_hash,
     job_json,
     job_with_id,
+    mail_accounts_named,
     run_that_calls,
     told_text,
     utc_text,
@@ -86,7 +90,8 @@ _SPEC = ToolSpec(
             "times": {
                 "type": "array",
                 "description": "All its local times HH:MM, such as 08:30. Its days"
-                " stay unless you give days too.",
+                " stay unless you give days too. [] when only on_email is to start"
+                " it.",
             },
             "days": {
                 "type": "array",
@@ -100,6 +105,8 @@ _SPEC = ToolSpec(
                 "type": "string",
                 "description": "In place of times: YYYY-MM-DD HH:MM, local.",
             },
+            "more_times": MORE_TIMES,
+            "on_email": ON_EMAIL,
             _ACCOUNTS: {
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
@@ -205,6 +212,7 @@ class JobChanges:
                 "replaces": before,
             },
             press_is_enough=only_pauses(change.before, change.after, now),
+            said=_starts_words(change, self._parts.account_tools(change.after.private)),
         )
 
     async def apply(
@@ -267,10 +275,9 @@ class JobChanges:
         tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
-        given = {key: arguments[key] for key in _FIELDS if key in arguments}
-        if told_text(before) == str(given.get("brief", "")).strip():
-            # The same words back keep the lines they are, and their check.
-            del given["brief"]
+        given = self._given_in(arguments, before)
+        if isinstance(given, str):
+            return refused(given)
         came_from = {key: arguments[key] for key in _CAME_FROM if key in arguments}
         after = changed_job(before, {**given, **came_from}, tools, now)
         if isinstance(after, str):
@@ -286,6 +293,18 @@ class JobChanges:
         if any(key in given for key in START_FIELDS) and _never_runs(after, now):
             return refused(TIME_PASSED)
         return _Change(before, after)
+
+    def _given_in(
+        self, arguments: JsonObject, before: ScheduledJob
+    ) -> dict[str, JsonValue] | str:
+        # What the call changes, each account of email by its id, or why one
+        # can't start a job.
+        given = {key: arguments[key] for key in _FIELDS if key in arguments}
+        if told_text(before) == str(given.get("brief", "")).strip():
+            # The same words back keep the lines they are, and their check.
+            del given["brief"]
+        named = mail_accounts_named(given, self._parts.account_tools(before.private))
+        return named if isinstance(named, str) else dict(named)
 
     def _tools_of(
         self, arguments: JsonObject, job: ScheduledJob
@@ -311,10 +330,30 @@ class JobChanges:
         if off is not None:
             return off
         at = next_after(job, now)
-        runs = f"It runs {schedule_words(job)} ({job.zone})."
+        connected = self._parts.account_tools(job.private)
+        runs = f"It runs {schedule_words(job, connected)} ({job.zone})."
         if at is None:
             return runs
         return f"{runs} Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."
+
+
+def _starts_words(
+    change: _Change, connected: Mapping[str, Sequence[str]]
+) -> str | None:
+    # What starts the job before and after. The arguments name only what is new,
+    # and an empty list in them does not say that it lets anyone in.
+    before, after = change.before, change.after
+    if before.starts == after.starts:
+        return None
+    return (
+        f"It runs {schedule_words(before, connected)} now, and"
+        f" {schedule_words(after, connected)} after your yes."
+    )
+
+
+def _senders(job: ScheduledJob) -> set[str]:
+    mail = (start for start in job.starts if isinstance(start, OnEmail))
+    return {sender for start in mail for sender in start.senders}
 
 
 def _with_words(
@@ -323,10 +362,12 @@ def _with_words(
     # The changed job with the marks its new words give it, or why this chat
     # may not write them. Nothing to do when none of its words are new.
     named, told = after.name != before.name, after.told != before.told
-    if not named and not told:
+    senders = not _senders(after) <= _senders(before)
+    if not named and not told and not senders:
         return after
     if arguments.get("private") is True and not before.private:
-        return WORDS_STAY_PRIVATE.format(field="brief" if told else "name")
+        field = "brief" if told else "name" if named else "senders"
+        return WORDS_STAY_PRIVATE.format(field=field)
     # Words written after the chat read outside text may hold it, so the
     # job's runs start as ones that read it too.
     outside = before.outside or arguments.get("outside") is True
@@ -339,4 +380,4 @@ def _with_words(
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:
     # One that is paused or over is asked about as if it were on: its new
     # times are for when it is.
-    return next_after(turned_on(job, now), now) is None
+    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None

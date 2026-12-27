@@ -493,7 +493,7 @@ def linked_artifact() -> str:
 def linked_job() -> str:
     """Give the note beside a job you linked, whose name follows it."""
     return (
-        "The user linked this job of theirs, which runs on its own at set times."
+        "The user linked this job of theirs, which runs on its own."
         " look_at_jobs gives its setup and its results."
     )
 
@@ -937,8 +937,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
-        " watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule or on new"
+        " email, with nobody watching. look_at_jobs tells what they are and"
+        " what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"

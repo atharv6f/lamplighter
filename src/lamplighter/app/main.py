@@ -107,6 +107,7 @@ from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.gmail_mailbox import GmailMailbox
 from lamplighter.adapters.google_tools import (
     CalendarTools,
     ExtraTools,
@@ -581,6 +582,7 @@ from lamplighter.ports import (
     KeepImage,
     ModelClient,
     ModelProfile,
+    OAuthSignIn,
     OperationStore,
     Screen,
     Secret,
@@ -3084,10 +3086,13 @@ def copy_tooling(
 
 # The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
+# What Gmail's shipped file gives: Google's own address, and who signs you in.
+GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+GOOGLE_SIGN_IN = "https://accounts.google.com"
 # Google's own addresses, and no other: the tools beside each use its sign-in
 # on Google's web API, so no other server's token may ever get there.
 EXTRA_TOOLS: Mapping[str, ExtraTools] = {
-    "https://gmailmcp.googleapis.com/mcp/v1self": GmailTools(),
+    GMAIL_SERVER: GmailTools(),
     "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
 }
 
@@ -3277,6 +3282,18 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
+def is_gmail(server: ConnectorServer) -> bool:
+    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+
+    A file of yours that signs in elsewhere is not, whatever its name.
+    """
+    return (
+        server.transport == HttpServer("http", GMAIL_SERVER)
+        and isinstance(server.sign_in, OAuthSignIn)
+        and server.sign_in.issuer == GOOGLE_SIGN_IN
+    )
+
+
 def _connectors_of(
     config: Config,
     secrets: SecretStore,
@@ -3332,6 +3349,8 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        mailbox=GmailMailbox(broker.token, broker.renew, clock),
+        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere

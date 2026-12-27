@@ -24,6 +24,7 @@ from lamplighter.ports import Failure, Plan, ToolResult, Until
 from tests.job_tools_kit import JOBS, JobsBench
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.mail_start_kit import mail_job
 
 
 def look(tool: JobLookup, show: str, **arguments: str) -> ToolResult:
@@ -322,3 +323,17 @@ def test_the_tool_changes_nothing(tmp_path: Path) -> None:
     for found in (planned, applied):
         assert isinstance(found, ToolResult) and found.is_error
     assert asyncio.run(tool.check({"kind": "job_changed"})) is None
+
+
+def test_a_job_that_new_email_starts_says_so_in_place_of_a_time(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.save(mail_job(senders=("jo@larkspur.example",)))
+    found = look(JobLookup(bench.parts()), "all").text
+    assert (
+        '"): when new email from jo@larkspur.example comes into gmail.'
+        " It waits for new email."
+    ) in found
+    bench.accounts = {"Gmail: Work": ("gmail__get_message",)}
+    listed = look(JobLookup(bench.parts()), "all").text
+    setup = look(JobLookup(bench.parts()), "setup", job="post-room").text
+    assert all("comes into Gmail: Work" in each for each in (listed, setup))
