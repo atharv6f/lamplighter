@@ -8,6 +8,7 @@ from collections.abc import Collection, Sequence
 from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
+from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
@@ -35,6 +36,11 @@ READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
 )
+CHECK_AGAINST_HOW = (
+    "You wrote this before you were told how. The rules follow. Put right with"
+    " change_artifact what breaks one of them too, such as a chart drawn with signs."
+    " Don't write all of it again."
+)
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
@@ -61,14 +67,20 @@ put right. Then answer."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
-_FROM_FILE = "Every row of {name} is in it. The file itself is as it was."
+_FROM_FILE = {
+    "sheet": "Every row of {name} is in it. The file itself is as it was.",
+    "document": "All the text of {name} is in it. The file itself is as it was.",
+}
 _ADD_THE_REST = (
     "If the user asked for more than a copy, read it and add that now with"
     " change_artifact."
 )
 _LEFT_OUT = "Tell the user what is not as in the file:"
 TEXT_OR_FILE = "Give text or file, and not both."
-ONLY_SHEETS = "Only a sheet is made from a file. Read the file, and write the text."
+NOT_FROM_FILE = (
+    "Only a sheet and a document are made from a file."
+    " Read the file, and write the text."
+)
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
@@ -140,9 +152,9 @@ def results_text(results: Sequence[str]) -> str:
     return "\n".join([_RESULTS, *lines])
 
 
-def from_file_text(name: str, left_out: Sequence[str]) -> str:
-    """Say that the rows are the file's, and what of it did not come along."""
-    lines = [_FROM_FILE.format(name=name)]
+def from_file_text(made: str, name: str, left_out: Sequence[str]) -> str:
+    """Say that it holds what the file does, and what of it did not come along."""
+    lines = [_FROM_FILE[made].format(name=name)]
     if left_out:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
     lines.append(_ADD_THE_REST)
@@ -168,13 +180,21 @@ def read_again_text(strange: Sequence[str]) -> str:
     return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
 
 
+def was_told(calls: Sequence[CallRecord], text: str) -> bool:
+    """Say whether a result of this run held the text."""
+    return any(text in result_text(call) for call in calls)
+
+
+def result_text(call: CallRecord) -> str:
+    """Give what the result of a call says, or nothing while it has none."""
+    return shown_words({"text": call.result})
+
+
 def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
     """Say whether this run was already asked for a second reading of the artifact."""
     return any(
-        call.result is not None
-        and _READ_AGAIN in call.result
-        and artifact_id in call.result
-        for call in calls
+        _READ_AGAIN in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 
@@ -186,10 +206,8 @@ def not_checked_text(kind: str) -> str:
 def rounds_told(calls: Sequence[CallRecord], artifact_id: str) -> int:
     """Count the saves of an artifact in this run that were told of faults."""
     return sum(
-        call.result is not None
-        and _FAULTS in call.result
-        and artifact_id in call.result
-        for call in calls
+        _FAULTS in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 

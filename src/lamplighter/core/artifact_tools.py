@@ -118,8 +118,9 @@ def _make(types: Sequence[ArtifactType]) -> ToolSpec:
             "Make something for the user to keep, open beside the chat and send on:"
             f" {kinds}. Use it when what they want is longer than an answer or is"
             " meant to be used again. Call it with type alone first: the answer says"
-            " how to write one. To make a sheet from an Excel or CSV file the user"
-            " added, give file and no text: code copies every row and formula."
+            " how to write one. To make a sheet from an Excel or CSV file, or a"
+            " document from a Word file, that the user added, give file and no text:"
+            " code copies every row and formula, or every word."
             " Do so too when they want more in it, such as a new row or a sum for"
             " each kind, and add that next with change_artifact. It"
             " asks nothing and sends nothing. Afterwards say in one line what you"
@@ -136,7 +137,7 @@ def _make(types: Sequence[ArtifactType]) -> ToolSpec:
                 "file": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "The number of the file to make a sheet from.",
+                    "description": "The number of the file to make it from.",
                 },
                 "look": _look(),
             },
