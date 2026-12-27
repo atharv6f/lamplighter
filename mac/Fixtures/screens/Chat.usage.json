@@ -424,13 +424,13 @@
             },
             {
               "label": {
-                "text": "Morning email",
+                "text": "Trip to Porto",
                 "source": "you",
                 "unseen": [],
                 "cut": false
               },
               "amount": 3900000,
-              "opens": "lamplighter://job/job_made_up_1"
+              "opens": "lamplighter://chat/ses_made_up_4"
             },
             {
               "label": {
@@ -472,7 +472,7 @@
           "at": "2026-12-09T14:03:06Z",
           "reply_kind": "reply",
           "text": {
-            "text": "Most of it went to **Invoices for 2026**, 1 h 29 min. Your job Morning email came next with 1 h 5 min.",
+            "text": "Most of it went to **Invoices for 2026**, 1 h 29 min. Trip to Porto came next with 1 h 5 min.",
             "source": "model",
             "unseen": [],
             "cut": false

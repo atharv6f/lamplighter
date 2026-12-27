@@ -16,6 +16,7 @@ extension MemoryListReturns: MarkedAnswer {}
 extension SkillListReturns: MarkedAnswer {}
 extension ImprovementGetReturns: MarkedAnswer {}
 extension ConnectorListReturns: MarkedAnswer {}
+extension PageLayoutWantedReturns: MarkedAnswer {}
 extension SiteListReturns: MarkedAnswer {}
 extension CopyListReturns: MarkedAnswer {}
 extension ModelListReturns: MarkedAnswer {}
@@ -24,6 +25,8 @@ extension ModelTestsReturns: MarkedAnswer {}
 extension SettingsGetReturns: MarkedAnswer {}
 extension SecretListReturns: MarkedAnswer {}
 extension PhoneGetReturns: MarkedAnswer {}
+extension ArtifactGetReturns: MarkedAnswer {}
+extension ArtifactCommentsReturns: MarkedAnswer {}
 extension FolderListReturns: MarkedAnswer {}
 extension DeletedListReturns: MarkedAnswer {}
 extension OperationListReturns: MarkedAnswer {}

@@ -76,6 +76,7 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("copy.changes", ["copies"]),
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
+    .marks("session.comments", ["comments"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.limits", ["settings"]),

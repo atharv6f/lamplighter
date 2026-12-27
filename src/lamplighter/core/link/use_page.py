@@ -162,6 +162,8 @@ def _groups_of(place: Place, tally: UseTally, names: UseNames) -> tuple[_Group, 
     """Give the row a place has in the list of chats and jobs, and of folders."""
     if place.kind == "deleted":
         return _Group("deleted_chats"), _Group("deleted_chats")
+    if place.kind == "comment":
+        return _Group("comments"), _Group("comments")
     told = names.told(place, tally)
     if place.kind == "job":
         if told.name is None:

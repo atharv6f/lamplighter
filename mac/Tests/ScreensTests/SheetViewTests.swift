@@ -1,0 +1,166 @@
+// A sheet beside its chat, in the app's whole window: a pressed number shows
+// what is behind it, and a cell can be typed in with the mouse and the keys.
+
+import AppKit
+import Core
+import Foundation
+import LinkRecords
+import SwiftUI
+import TestKit
+import Testing
+import WebKit
+
+@testable import Screens
+
+private let chatFixture = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // ScreensTests
+    .deletingLastPathComponent()  // Tests
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/screens/Chat.json")
+
+private let tables = #"""
+    [{"id":"p-000000000001","name":"Receipts","note":"January","columns":[
+    {"id":"p-00000000000a","name":"Where","type":"text","choices":[],"right":false,"worked":false},
+    {"id":"p-00000000000b","name":"Amount","type":"money","choices":[],"right":true,"worked":false,
+    "total":{"text":"$77.50"}}],
+    "numbers":[{"id":"p-00000000000c","name":"Meals","value":{"text":"$46.50"}}],
+    "rows":[{"id":"p-000000000021","cells":[{"text":"Alma"},{"text":"46.50"}]},
+    {"id":"p-000000000022","cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
+    "rows_left":0}]
+    """#
+
+/// The reads of the sheet, each with its answer.
+private func answers() -> [HeldAnswer] {
+    let sheet: Json = .object([
+        "artifact": .object([
+            "id": .string("a-00000000000a"), "type": .string("sheet"),
+            "title": .string("Receipts"), "private": .bool(false), "outside": .bool(false),
+            "version": .int(1),
+        ]),
+        "version": .int(1),
+        "look": .object([
+            "name": .string("Plain"), "page_color": .string("#ffffff"),
+            "text_color": .string("#111111"), "quiet_color": .string("#777777"),
+            "accent_color": .string("#3355cc"), "heading_font": .string("Avenir Next"),
+            "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
+            "spacing": .string("normal"), "corners": .int(6),
+        ]),
+        "parts": .string("[]"), "next_offset": .null, "rev": .string("r1"), "at_pos": .int(1),
+    ])
+    let behind: Json = .object([
+        "name": .string("Meals"), "shown": .string("$46.50"),
+        "parts": .array([
+            .object([
+                "words": .string("Total"), "shown": .string("$46.50"), "count": .int(1),
+                "rows": .array([
+                    .object([
+                        "part": .string("p-000000000021"),
+                        "cells": .array([.string("Alma"), .string("$46.50")]),
+                    ])
+                ]),
+            ])
+        ]),
+        "came_from": .array([
+            .object(["kind": .string("email"), "count": .int(1), "titles": .array([])])
+        ]),
+        "at_pos": .int(1),
+    ])
+    let values: Json = .object([
+        "version": .int(1), "tables": .string(tables), "next_offset": .null, "at_pos": .int(1),
+    ])
+    return [
+        HeldAnswer(method: "artifact.get", params: [:], answer: .result(sheet)),
+        HeldAnswer(method: "sheet.values", params: [:], answer: .result(values)),
+        HeldAnswer(
+            method: "sheet.behind", params: ["part": .string("p-00000000000c")],
+            answer: .result(behind)),
+    ]
+}
+
+/// The app's window at the sheet beside the made-up chat of the pictures.
+@MainActor private func windowShown() throws -> NSWindow {
+    let data = try Data(contentsOf: chatFixture)
+    guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
+        case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
+        case .object(var hello)? = fields["hello"],
+        case .array(let offered)? = hello["capabilities"]
+    else { throw CocoaError(.fileReadCorruptFile) }
+    shown["artifact"] = .string("a-00000000000a")
+    fields["route"] = .object(["artifact": .object(shown)])
+    hello["capabilities"] = .array(offered + [.string("artifacts")])
+    fields["hello"] = .object(hello)
+    let fixture = try JSONDecoder().decode(
+        Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
+    let frame = fixture.pictureFrame()
+    frame.source.loader.holdAnswers(answers())
+    let window = NSWindow(
+        contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(
+        rootView: ShellWindow.picture(of: frame).frame(width: 1440, height: 900))
+    window.orderFrontRegardless()
+    return window
+}
+
+@MainActor private func page(in view: NSView?) -> WalledWebView? {
+    guard let view else { return nil }
+    if let page = view as? WalledWebView { return page }
+    return view.subviews.lazy.compactMap { page(in: $0) }.first
+}
+
+@MainActor private func ask(_ page: WalledWebView?, _ script: String) async -> String? {
+    try? await page?.callAsyncJavaScript(script, arguments: [:], contentWorld: .page) as? String
+}
+
+/// The sheet's page once it is drawn and its script has it.
+@MainActor private func drawn(in window: NSWindow) async throws -> WalledWebView {
+    #expect(
+        try await comesTrue {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let reached = "return document.querySelector('td[tabindex=\"0\"]')?.textContent"
+            return await ask(page(in: window.contentView), reached) == "Alma"
+        })
+    let found = try #require(page(in: window.contentView))
+    found.configuration.preferences.inactiveSchedulingPolicy = .none
+    return found
+}
+
+@Suite(.serialized) @MainActor struct SheetViewTests {
+    @Test(.timeLimit(.minutes(2))) func aPressedNumberShowsWhatIsBehindIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let card = "return document.querySelector('.card')?.innerText.replace(/\\s+/g, ' ') ?? ''"
+        // A press the page makes up shows nothing.
+        _ = await ask(page, "document.querySelector('.number').click()")
+        #expect(await ask(page, card) == "")
+        try await press(".number", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, card) == "Meals, $46.50 Alma $46.50 From 1 email"
+            })
+        // A press beside it closes it.
+        try await press("h1", in: page)
+        #expect(try await comesTrue { await ask(page, card) == "" })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aCellIsTypedInAndSaysWhenItIsNotSaved() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let cell = "td[data-part=\"p-000000000021.p-00000000000b\"]"
+        try await press(cell, in: page, clicks: 2)
+        let field = "return document.querySelector('td input')?.value"
+        #expect(try await comesTrue { await ask(page, field) == "46.50" })
+        _ = await ask(page, "document.querySelector('td input').value = '48'")
+        // The made-up service takes no act, and what was typed stays.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card')?.innerText")
+                    == ActWords.notRunning.text
+            })
+        #expect(await ask(page, field) == "48")
+    }
+}

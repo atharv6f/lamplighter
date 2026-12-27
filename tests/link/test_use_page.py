@@ -8,8 +8,8 @@ import pytest
 from lamplighter.core.link import use_page
 from lamplighter.core.link.use_names import JobFacts, UseNames
 from lamplighter.core.link.use_page import UsePick, UseShown, use_shown
+from lamplighter.ports import COMMENT_CHANNEL, side_log_id
 from lamplighter.ports import owner_records as records
-from lamplighter.ports import side_log_id
 from tests.link.test_use_answer import tallied
 from tests.span_kit import START_MS, MadeUpLog
 
@@ -180,3 +180,14 @@ def test_a_list_stops_at_the_most_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     found = shown(two_days())
     assert len(found.things) == 2
     assert found.total.cost == 1_562
+
+
+def test_work_on_comments_is_one_row_of_its_own() -> None:
+    log = MadeUpLog()
+    for session, cost in (("one", 3), ("two", 4)):
+        started = {"channel": COMMENT_CHANNEL, "mode": None}
+        log.add(session, None, "session_started", started, at_ms=MORNING)
+        works(log, session, MORNING, cost)
+    found = shown(log)
+    assert rows(found.things) == [("comments", None, 7)]
+    assert rows(found.folders) == [("comments", None, 7)]

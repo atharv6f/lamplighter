@@ -357,7 +357,7 @@
           "tokens_in": 36700,
           "tokens_cached": 34400,
           "tokens_out": 410,
-          "cost": 23000,
+          "cost": 20000,
           "cost_at_least": 23000,
           "models": [
             "made-up-paid"
@@ -623,7 +623,7 @@
             }
           ],
           "totals": {
-            "cost": 190000,
+            "cost": 180000,
             "unpriced_calls": 0,
             "work_ms": 226900,
             "waited_ms": 65000,
@@ -641,7 +641,7 @@
                 "unseen": [],
                 "cut": false
               },
-              "cost": 23000,
+              "cost": 20000,
               "unpriced_calls": 0,
               "work_ms": 15900
             },
@@ -654,7 +654,7 @@
                 "unseen": [],
                 "cut": false
               },
-              "cost": 61000,
+              "cost": 60000,
               "unpriced_calls": 0,
               "work_ms": 74000
             },
@@ -667,7 +667,7 @@
                 "unseen": [],
                 "cut": false
               },
-              "cost": 94000,
+              "cost": 90000,
               "unpriced_calls": 0,
               "work_ms": 128000
             },
@@ -680,7 +680,7 @@
                 "unseen": [],
                 "cut": false
               },
-              "cost": 12000,
+              "cost": 10000,
               "unpriced_calls": 0,
               "work_ms": 9000
             }

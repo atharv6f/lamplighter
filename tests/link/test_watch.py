@@ -254,7 +254,9 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert (snapshot.questions, snapshot.attention) == ((), ())
     # Only the collections whose capability is built have a mark.
     assert set(snapshot.revs) == {
+        "artifacts",
         "attention",
+        "comments",
         "deleted",
         "connectors",
         "copies",
@@ -268,6 +270,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "model_tests",
         "models",
         "operations",
+        "page_layouts",
         "phone",
         "secrets",
         "settings",

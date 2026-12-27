@@ -8,10 +8,11 @@ from lamplighter.adapters import FakeSecrets
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
-from lamplighter.app.service import ServiceStores
+from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, NewEvent
 from lamplighter.ports import owner_records as records
+from tests.artifact_forms import made
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import (
     hearing,
@@ -24,6 +25,7 @@ from tests.link.test_status_record import FACTS
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import place_of, service_config
+from tests.slides.kit import DECK
 from tests.store_samples import inbound
 
 STATUS = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
@@ -31,9 +33,10 @@ STATUS = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
 WAIT_S = 5.0
 
 
-def opened(folder: Path) -> ServiceStores:
+def built_in(folder: Path) -> ServiceParts:
     config = service_config(folder)
-    built = service_parts(
+    Path(config.store.dir).mkdir(parents=True, exist_ok=True)
+    return service_parts(
         config,
         place_of(config),
         held_keys(),
@@ -44,9 +47,14 @@ def opened(folder: Path) -> ServiceStores:
         FakeClock(),
         no_reader,
     )
-    store = Path(config.store.dir)
-    store.mkdir(parents=True, exist_ok=True)
-    found = built.open_stores(store)
+
+
+def opened(folder: Path) -> ServiceStores:
+    return stores_of(built_in(folder), folder)
+
+
+def stores_of(built: ServiceParts, folder: Path) -> ServiceStores:
+    found = built.open_stores(Path(service_config(folder).store.dir))
     assert isinstance(found, ServiceStores), found
     return found
 
@@ -147,3 +155,23 @@ def test_a_message_the_inbox_takes_moves_the_attention_list(short_tmp: Path) -> 
 
     asyncio.run(scene())
     assert heard == [records.CollectionSignal(name="attention", rev="a1")]
+
+
+def test_a_deck_is_checked_through_the_pages_the_owner_link_gives_the_app(
+    short_tmp: Path,
+) -> None:
+    built = built_in(short_tmp)
+    form = stores_of(built, short_tmp).artifacts.forms["slides"]
+    pages = built.page_layouts
+    assert pages is not None
+    laid_out: list[tuple[str, int]] = []
+
+    def app_answers() -> None:
+        for wanted in pages.wanted():
+            laid_out.append((wanted.artifact_id, wanted.version))
+            pages.answer(wanted.layout_id, '{"slides": []}')
+
+    pages.connect(watched=lambda: True, changed=app_answers)
+    deck = made(form, DECK, version=4)
+    assert asyncio.run(form.faults(deck)) == ()
+    assert laid_out == [(deck.head.artifact_id, 4)]

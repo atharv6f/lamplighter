@@ -233,6 +233,15 @@ def sub_session_id(parent_session_id: str, intent_seq: int) -> str:
     return "c" + hashlib.sha256(data).hexdigest()[:24]
 
 
+def comment_session_id(comment_id: str) -> str:
+    """Give the session of the helper that works on one comment.
+
+    It is worked out from the comment, so after a kill the same helper goes
+    on, and your reply reaches the one that knows what came before.
+    """
+    return _hash(["comment_session", comment_id])
+
+
 def automatic_answer_id(approval_id: str) -> str:
     """Give the event id of the answer saved with a question nobody answers.
 

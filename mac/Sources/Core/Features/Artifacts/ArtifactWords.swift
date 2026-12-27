@@ -1,5 +1,6 @@
 // The words in an artifact's place when its page isn't there.
 
+import LinkRecords
 import Words
 
 /// The words in an artifact's place when its page isn't there.
@@ -18,6 +19,30 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// What was typed isn't saved, since the same place was changed elsewhere.
+    static let changedWhileTyping: AppWords =
+        "This changed while you were typing. Your words are still here, but not saved yet."
+    /// Both the owner and somebody else wrote the same words anew.
+    static let bothWereKept: AppWords =
+        "This changed while you were typing. What you typed stands right after it."
+    /// A document's chart isn't written so that it can be drawn.
+    static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
+    /// A box dragged on a whiteboard couldn't be saved in its new place.
+    static func boxNotSaved(_ state: ActState) -> String {
+        let back: AppWords = "The box went back."
+        return switch state {
+        case .refused(let refused):
+            (refused.refusal?.message.text ?? ActWords.didNotWork.text + ".") + " " + back.text
+        case .ended(.notSent): ActWords.notRunning.text + " " + back.text
+        default: ActWords.notConfirmed.text + ". " + back.text
+        }
+    }
+    /// The button and the menu of the files an artifact can be saved as.
+    public static let saveAs: AppWords = "Save as"
+    /// The tooltip of that button.
+    public static let saveAsTip: AppWords = "Save a copy as a file on this Mac."
+    /// The file couldn't be made.
+    public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 }

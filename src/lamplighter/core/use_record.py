@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.counted_runs import counts_as_a_run
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
@@ -42,8 +43,6 @@ class ModelName:
     label: str
 
 
-# What starts a rehearsal's run. It costs what it costs, and is no use of yours.
-REHEARSAL = "shadow"
 # Who answers a question that is never put to you: a rehearsal, and the bench.
 _HARNESS_ANSWERS = ("shadow", "bench")
 UNNAMED_MODEL = ModelName("", "unknown")
@@ -112,8 +111,8 @@ class RunUse:
 
     @property
     def counts_as_one(self) -> bool:
-        """Say whether the day's limit on runs counts it, as all but a rehearsal's."""
-        return self.trigger != REHEARSAL
+        """Say whether the day's limit on runs counts it."""
+        return counts_as_a_run({"trigger": self.trigger})
 
     def add(self, event: Event) -> None:
         """Take in the run's next event. One of no use here changes nothing."""

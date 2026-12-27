@@ -8,7 +8,8 @@
     "folder": "The chats in a folder.",
     "no_folder": "The chats in no folder.",
     "jobs": "All jobs.",
-    "deleted_chats": "All chats deleted since. Their names are gone.",
+    "comments": "Work on comments on artifacts.",
+    "deleted_chats": "All chats and comments deleted since. Their names are gone.",
     "deleted_jobs": "All jobs deleted since.",
     "model": "A model.",
     "other": "Work of no chat or job, or money the service spent on no named model."

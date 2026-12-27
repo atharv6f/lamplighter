@@ -19,7 +19,10 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
 @MainActor private func chat(_ screen: String, version: String? = nil) throws -> ChatState {
     let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
     let frame = fixture.pictureFrame()
-    guard case .chat(let session) = frame.navigation.current else {
+    let session: SessionId
+    switch frame.navigation.current {
+    case .chat(let shown), .artifact(let shown, _): session = shown
+    default:
         Issue.record("\(screen) is not a chat")
         throw FixtureNotAChat()
     }
@@ -232,9 +235,10 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no details of the chat")
         return
     }
-    #expect(use.figures.map(\.value) == ["$0.19", "4 min", "1 min"])
+    #expect(use.figures.map(\.value) == ["$0.18", "4 min", "1 min"])
     #expect(use.answers.map(\.took) == ["$0.02", "$0.06", "$0.09", "$0.01"])
     #expect(use.sources.count == 4)
+    #expect(use.created.map(\.title.text) == ["Dinner with Sam: the plan"])
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {
@@ -530,4 +534,13 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(line.tookOver.map(atWork.loader.modelName) == RecordText("Qwen4 35B"))
+}
+
+@MainActor @Test func aCommentsRowsStandAmongTheChatsWithTheirAnswers() throws {
+    let rows = try chat("Chat.manyComments").rows.compactMap { row -> CommentRow? in
+        if case .comment(let comment) = row { comment } else { nil }
+    }
+    #expect(rows.count == 4)
+    #expect(rows.filter { $0.answer == nil }.count == 1)
+    #expect(rows.first?.label == RecordText("What to ask"))
 }

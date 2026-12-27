@@ -105,6 +105,7 @@ struct ChatView: View {
                 Calls.sessionGet, SessionGetParams(session: chat.session),
                 in: context.source.loader
             )
+            .modifier(CommentsRead(comments: chat.comments, context: context))
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
@@ -275,7 +276,10 @@ struct ChatView: View {
             }
         } panel: {
             if let artifact {
-                ArtifactPanel(artifact: artifact, context: context) {
+                ArtifactPanel(
+                    artifact: artifact, comments: chat.comments, context: context,
+                    ask: { await chat.ask($0) }
+                ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
                 // Another artifact starts afresh.
@@ -292,7 +296,7 @@ struct ChatView: View {
     @ViewBuilder private func composer(_ state: ChatState) -> some View {
         ChatComposerView(
             chat: chat, composer: state.composer, isPrivate: state.isPrivate,
-            context: context,
+            isBesideArtifact: artifact != nil, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
             pickModel: {
                 chat.model.openList()
@@ -302,6 +306,9 @@ struct ChatView: View {
         )
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
+        }
+        if let part = chat.comments.pressed {
+            PressedPartLine(part: part) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -341,6 +348,21 @@ extension ChatView {
     /// the stretch.
     fileprivate func goToNewest() {
         context.navigation.open(.chat(chat.session))
+    }
+}
+
+/// Holds the read of the chat's comments on artifacts, where the service has
+/// artifacts.
+private struct CommentsRead: ViewModifier {
+    let comments: ChatComments
+    let context: ScreenContext
+
+    func body(content: Content) -> some View {
+        let offered = context.source.store.facts?.offers("artifacts") == true
+        content.task(id: offered) {
+            guard offered else { return }
+            await context.source.loader.holdUntilCancelled(Calls.sessionComments, comments.read)
+        }
     }
 }
 
@@ -467,6 +489,9 @@ private struct ChatAbove: View {
                 .buttonStyle(.canvas(.line, height: .small))
             }
         }
+        if let refused = chat.comments.refused {
+            ActAfterLines(refused, drawing: []) { _ in }
+        }
         if let again = chat.carryOnHere {
             // The card of an act the chat's own rows started sits at the end
             // of the list, above the composer.
@@ -499,6 +524,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
     let isPrivate: Bool
+    /// Whether an artifact is open beside the chat, which a message can
+    /// change.
+    let isBesideArtifact: Bool
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
@@ -521,13 +549,17 @@ private struct ChatComposerView<Plugged: View>: View {
         return menu?.own == nil ? context.openModels : nil
     }
 
+    private var prompt: AppWords {
+        isBesideArtifact && composer.stops == nil ? CommentWords.prompt : composer.prompt
+    }
+
     private var canSend: Bool {
         chat.canSend && note?.holdsMessage != true
     }
 
     var body: some View {
         Composer(
-            ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
+            ChatWords.message, prompt: prompt, text: $chat.draft, onReturn: send,
             added: {
                 DraftLinksRow(links: chat.links)
                 DraftAttachments(added: chat.attachments, context: context)
@@ -542,7 +574,7 @@ private struct ChatComposerView<Plugged: View>: View {
                 plugged
             },
             send: {
-                if let run = composer.stops, !chat.hasDraft {
+                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
@@ -555,6 +587,10 @@ private struct ChatComposerView<Plugged: View>: View {
         )
         .composerTakesTheKeyboard()
         .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
+        // With no part pressed, Escape is for whatever else takes it.
+        .onExitCommand(
+            perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }
+        )
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }

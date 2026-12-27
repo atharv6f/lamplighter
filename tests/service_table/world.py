@@ -48,6 +48,7 @@ from lamplighter.adapters import (
     FakeExecutor,
     FakeNameFinder,
     FakeProofs,
+    FakeWorkbookReader,
     FileLedger,
     HeldCheck,
     JobProposals,
@@ -148,6 +149,7 @@ from lamplighter.core import (
 from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link.use_tally import OwnUse
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
@@ -282,6 +284,7 @@ from tests.service_table.scripted_work import (
     ask_for_work,
     made_up_try,
 )
+from tests.sheet_kit import NO_SHEETS
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import (
@@ -1321,7 +1324,10 @@ def _parts(
             SqliteFolderStore(connection),
             OwnUse(told.log),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, world.redaction)
+                artifact_stores_on(connection, config, clock, world.redaction),
+                NO_SHEETS,
+                PageLayouts(HexIds()),
+                FakeWorkbookReader(),
             ),
         )
 

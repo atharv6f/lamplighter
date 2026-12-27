@@ -10,7 +10,8 @@ from lamplighter.ports import Asker, ThingName, may_know
 OTHER_CHATS = "Other chats"
 OTHER_JOBS = "Other jobs"
 DELETED_JOBS = "Deleted jobs"
-DELETED_CHATS = "Deleted chats"
+DELETED_CHATS = "Deleted chats and comments"
+COMMENTS = "Comments on artifacts"
 OTHER_WORK = "Other work"
 _NO_TITLE = "A chat with no name"
 
@@ -53,6 +54,8 @@ class UseNames:
                 return self._chat(place.id, tally)
             case "job":
                 return self._job(place.id)
+            case "comment":
+                return Told(COMMENTS)
             case "deleted":
                 return Told(DELETED_CHATS)
             case "other":

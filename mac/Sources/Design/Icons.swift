@@ -55,6 +55,7 @@ public enum Icon: CaseIterable, Sendable {
     case onHold
     case tool
     case page
+    case table
     case messages
     case look
     case star
@@ -118,6 +119,7 @@ extension Icon {
         case .onHold: "pause.fill"
         case .tool: "wrench.and.screwdriver"
         case .page: "doc.plaintext"
+        case .table: "tablecells"
         case .messages: "bubble.left.and.bubble.right"
         case .look: "eye"
         case .star: "star"

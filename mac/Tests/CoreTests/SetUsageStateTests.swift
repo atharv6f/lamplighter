@@ -173,7 +173,7 @@ private func page(
             .page(.chatDetails(SessionId(rawValue: "s3"))),
         ])
     #expect(read?.rows[2].thing.name == .words("A chat"))
-    #expect(read?.rows[3].thing.name == .words("Deleted chats"))
+    #expect(read?.rows[3].thing.name == .words("Deleted chats and comments"))
     var whole = UsageChoice()
     whole.wholeList = true
     #expect(page(whole)?.rows.count == 6)

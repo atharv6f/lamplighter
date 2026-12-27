@@ -390,7 +390,7 @@ extension UsageKept {
     /// The icon of its kind.
     var icon: Icon {
         switch key.kind {
-        case .chat, .deletedChats: .talk
+        case .chat, .comments, .deletedChats: .talk
         case .job, .jobs, .deletedJobs: .clock
         case .folder, .noFolder: .folder
         case .model: .model
