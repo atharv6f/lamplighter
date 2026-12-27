@@ -61,11 +61,13 @@ WAITING = dataclasses.replace(
 class ClubTools:
     """A made-up chat app's two tools, and notes. Satisfies ToolProvider.
 
-    `texts` is what each read gives, by the tool's name.
+    `texts` is what each read gives, by the tool's name. `reached` names each tool
+    that was carried out.
     """
 
     def __init__(self, world: MadeUpWorld, clock: JumpingClock) -> None:
         self.texts = {READ: TOLD, NOTES: "Nothing here."}
+        self.reached: list[str] = []
         self._world = WorldTools(world, clock)
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
@@ -87,7 +89,8 @@ class ClubTools:
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return ToolResult(self.texts[name], is_error=False, effect="none")
+        self.reached.append(name)
+        return ToolResult(self.texts.get(name, "Hello."), is_error=False, effect="none")
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -97,6 +100,7 @@ class ClubTools:
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
+        self.reached.append(name)
         return await self._world.apply("post", arguments, plan)
 
     async def check(self, probe: JsonObject) -> bool | None:
@@ -110,12 +114,14 @@ def _named(entry: ToolEntry, name: str) -> ToolEntry:
 class Club(JobLife):
     """The job, its runs, and what was posted."""
 
-    def __init__(self, spec: RunSpec = WAITING) -> None:
+    def __init__(
+        self, spec: RunSpec = WAITING, provider: type[ClubTools] = ClubTools
+    ) -> None:
         self.world = MadeUpWorld(texts={})
         self.tools: ClubTools
 
         def tools(clock: JumpingClock) -> ClubTools:
-            self.tools = ClubTools(self.world, clock)
+            self.tools = provider(self.world, clock)
             return self.tools
 
         super().__init__(job=CLUB_JOB, tools=tools, spec=spec)
