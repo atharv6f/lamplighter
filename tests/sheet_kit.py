@@ -4,6 +4,7 @@ import asyncio
 from datetime import date
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core.sheet import (
     CellForm,
     RowSource,
@@ -17,6 +18,9 @@ from lamplighter.core.sheet_values import TableValues, work_out
 from tests.artifact_kit import part_id
 
 TODAY = date(2026, 1, 12)
+# The form for a test that gives a run what it makes artifacts with, and works
+# out no sheet: its calculator has no wall to run behind.
+NO_SHEETS = SheetForm(IronCalcCalculator(()), lambda: TODAY)
 MONEY = CellForm("money", currency="$")
 TABLE, DAY, WHERE, KIND, AMOUNT = map(part_id, range(1, 6))
 IDS = {"Date": DAY, "Where": WHERE, "What for": KIND, "Amount": AMOUNT}

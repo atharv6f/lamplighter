@@ -11,6 +11,7 @@ from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.ports import (
+    FIRST,
     LAST,
     AddPart,
     ArtifactAt,
@@ -18,6 +19,7 @@ from lamplighter.ports import (
     ArtifactForm,
     ArtifactHead,
     Failure,
+    JsonValue,
     MovePart,
     NewPartId,
     Place,
@@ -181,7 +183,7 @@ def test_a_long_table_is_shown_in_pieces_and_never_cut_by_a_rewrite() -> None:
     assert f"Read the part {row(at, 100)}" in text
     more = run(FORM.shown(at, row(at, 100)))
     assert isinstance(more, str)
-    assert "Rows 101 to 200 of 250" in more and f'{row(at, 100)} ["100"]' in more
+    assert "Rows 101 to 200 of 250" in more and f"{row(at, 100)} [100]" in more
     few = {**many, "rows": [{"N": n} for n in range(100)]}
     assert "leaves out 150" in problems(rewritten(at, None, few))
     renamed = after(at, rewritten(at, None, {"name": "Longer"}))
@@ -413,7 +415,7 @@ def test_only_the_first_problems_are_told() -> None:
     text = {**json.loads(RECEIPTS), "rows": [{"Amount": "?"}] * 40}
     found = FORM.read(json.dumps(text), ids_from(1))
     assert isinstance(found, Unreadable)
-    assert len(found.problems) == 13 and found.problems[-1].startswith("28 more")
+    assert len(found.problems) == 14 and found.problems[12].startswith("28 more")
 
 
 @pytest.mark.parametrize(
@@ -509,3 +511,86 @@ def test_the_store_takes_a_sheet_and_every_kind_of_change(tmp_path: Path) -> Non
     assert [part.part_id for part in now.parts] == [
         part.part_id for part in with_edits(at, edits).parts
     ]
+
+
+def test_a_bare_list_of_cells_goes_by_the_order_of_the_columns() -> None:
+    at = made(RECEIPTS)
+    written: list[JsonValue] = ["2026-01-08", "City Taxi", 24]
+    assert cells(after(at, rewritten(at, row(at, 1), written)))[1][:3] == written
+    # With a place for the column that is worked out, which is left aside.
+    assert rewritten(at, row(at, 1), [*written, 0.5]) == rewritten(
+        at, row(at, 1), written
+    )
+    assert "The row has 2 cells, and the table has 4 columns" in problems(
+        rewritten(at, row(at, 1), ["City Taxi", 24])
+    )
+
+
+def test_a_column_of_numbers_with_no_type_is_one_of_numbers() -> None:
+    at = made(
+        """{"name": "Runs", "columns": ["Day", "Km", {"name": "Code"}, "Empty"],
+        "rows": [["Monday", 5, "7", null], {"Day": "Tuesday", "Km": 6.5, "Code": 8}]}"""
+    )
+    types = [column.form.type for column in tables(at)[0].columns]
+    assert types == ["text", "number", "text", "text"]
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "=SUM([Amount])",
+        "=1+AVERAGE([Amount])",
+        '=SUMIF([Where],"Alma",[Amount])',
+        '=SUMIF([Amount],">2")',
+        '=SUMIFS([Amount],[Where],"Alma")',
+        "=SUMPRODUCT([Tip],[Amount])",
+    ],
+)
+def test_a_sum_of_a_column_of_texts_is_refused(formula: str) -> None:
+    # Excel gives 0 for it, and nobody would be told.
+    sheet = {
+        "name": "Bills",
+        "columns": [
+            {"name": "Where", "type": "text"},
+            {"name": "Tip", "type": "number"},
+            {"name": "Amount", "type": "text"},
+        ],
+        "numbers": [{"name": "All", "formula": formula}],
+    }
+    said = FORM.read(json.dumps(sheet), ids_from(1))
+    assert "adds up Amount, whose type is text" in problems(said)
+    sheet["numbers"] = [{"name": "All", "formula": '=COUNTIF([Amount],"4")'}]
+    assert isinstance(FORM.read(json.dumps(sheet), ids_from(1)), tuple)
+
+
+def test_what_is_wrong_in_a_new_sheet_comes_with_how_to_write_one() -> None:
+    said = FORM.read("| Item | Cost |", ids_from(1))
+    assert isinstance(said, Unreadable)
+    assert said.problems[0].startswith("The text is not JSON.")
+    assert said.problems[-1] == FORM.how_to
+
+
+def test_one_thing_alone_is_added_as_what_it_is() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    number = {"name": "Least", "type": "money", "formula": "=MIN([Amount])"}
+    column = {"name": "Double", "type": "money", "formula": "=[Amount]*2"}
+    plain = {"name": "Paid", "type": "tick"}
+    for thing, among in ((number, "numbers"), (column, "columns"), (plain, "columns")):
+        now = after(at, inserted(at, Place(table, LAST), thing))
+        names = [each.name for each in getattr(tables(now)[0], among)]
+        assert names[-1] == thing["name"]
+        assert len(tables(now)[0].rows) == 3
+    # A row says the table's own columns.
+    now = after(at, inserted(at, Place(table, LAST), {"Where": "Bar", "Amount": 4}))
+    assert len(tables(now)[0].rows) == 4
+
+
+def test_a_number_goes_where_it_is_put() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    more = {"numbers": [{"name": "Least", "formula": "=MIN([Amount])"}]}
+    for place, order in ((FIRST, ["Least", "Most"]), (the(at, "Most"), None)):
+        now = after(at, inserted(at, Place(table, place), more))
+        names = [number.name for number in tables(now)[0].numbers]
+        assert names == (order or ["Most", "Least"])

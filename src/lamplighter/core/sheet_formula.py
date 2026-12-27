@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 
-from lamplighter.core.sheet_functions import COLUMN, FUNCTIONS, OVER_MANY
+from lamplighter.core.sheet_functions import COLUMN, FUNCTIONS, OVER_MANY, added_up
 
 # Excel's limits are 8,192 characters and 64 levels.
 MOST_FORMULA_CHARS = 2_000
@@ -176,6 +176,22 @@ def calls_in(node: Node) -> Iterator[Call]:
     elif isinstance(node, Call | Joined | Group):
         for each in _under(node):
             yield from calls_in(each)
+
+
+def columns_added_up(node: Node) -> frozenset[str]:
+    """Give the columns the tree adds up, or takes the middle, least or most of.
+
+    In a column of texts Excel finds no numbers, and gives 0 without a word.
+    """
+    if not isinstance(node, Call | Joined | Group):
+        return frozenset()
+    found = frozenset[str]().union(*map(columns_added_up, _under(node)))
+    if isinstance(node, Call):
+        added = added_up(node.name, node.inputs)
+        found |= {
+            each.column for each in added if isinstance(each, Named) and each.whole
+        }
+    return found
 
 
 def _under(node: Call | Joined | Group) -> tuple[Node, ...]:

@@ -23,10 +23,11 @@ from lamplighter.adapters.sheet_form.showing import (
     table_written,
     tables_written,
 )
-from lamplighter.core.sheet import NUMBER, TABLE, SheetTable, read_sheet
+from lamplighter.core.sheet import NUMBER, TABLE, SheetNumber, SheetTable, read_sheet
 from lamplighter.core.sheet_values import work_out
 from lamplighter.ports import (
     COLUMN,
+    FIRST,
     ROW,
     AddPart,
     ArtifactAt,
@@ -72,7 +73,8 @@ class SheetForm:
         """Give the parts of a new sheet."""
         found = _read(lambda problems: _tables(read_json(text), (), new_id, problems))
         if isinstance(found, Unreadable):
-            return found
+            # A model that wrote it wrong may not have read how to write one.
+            return Unreadable((*found.problems, HOW_TO))
         # With nothing there before, every edit adds a part.
         edits = table_edits((), found, 0)
         return tuple(edit for edit in edits if isinstance(edit, AddPart))
@@ -278,7 +280,7 @@ def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
     pieces: Mapping[str, JsonValue] = {"rows": value}
     if isinstance(value, Mapping):
         named = any(isinstance(value.get(name), list) for name in _PIECES)
-        pieces = value if named else {"rows": [value]}
+        pieces = value if named else {reader.kind_alone(value, after): [value]}
     for name in pieces.keys() - set(_PIECES):
         reader.problems.add(
             f"More parts are {', '.join(_PIECES)}, and not {name[:40]}."
@@ -288,12 +290,23 @@ def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
         table = reader.with_more_columns(table, columns, after)
     if "numbers" in pieces:
         more = reader.numbers(table, as_list(pieces["numbers"], "`numbers`"))
-        again = {number.part_id: number for number in (*table.numbers, *more)}
-        table = replace(table, numbers=tuple(again.values()))
+        table = _with_numbers(table, more, after)
     if "rows" in pieces:
         rows = as_list(pieces["rows"], "`rows`")
         table = reader.with_more_rows(rows, after, table)
     return table
+
+
+def _with_numbers(
+    table: SheetTable, more: Sequence[SheetNumber], after: str
+) -> SheetTable:
+    """Put numbers after one of the table's own, or first, or last."""
+    again = {number.part_id for number in more}
+    left = [number for number in table.numbers if number.part_id not in again]
+    places = [number.part_id for number in left]
+    here = places.index(after) + 1 if after in places else len(left)
+    here = 0 if after == FIRST else here
+    return replace(table, numbers=(*left[:here], *more, *left[here:]))
 
 
 def _swapped(tables: Sequence[SheetTable], table: SheetTable) -> tuple[SheetTable, ...]:

@@ -29,6 +29,7 @@ from lamplighter.core.sheet import (
 )
 from lamplighter.core.sheet_formula import (
     BadFormula,
+    columns_added_up,
     plain_name,
     read_formula,
     saved_formula,
@@ -130,7 +131,8 @@ class TableReader:
             note=self._line(given.get("note", self.known.note) or "", "A note", True),
         )
         if "columns" in given:
-            table = self.with_columns(table, as_list(given["columns"], "`columns`"))
+            columns = _typed(as_list(given["columns"], "`columns`"), given.get("rows"))
+            table = self.with_columns(table, columns)
         if not table.columns:
             self.problems.add(f"The table {name} needs `columns`.")
         if "numbers" in given:
@@ -270,6 +272,25 @@ class TableReader:
             for at, value in enumerate(values, start=1)
         )
 
+    def kind_alone(self, value: JsonObject, after: str) -> str:
+        """Say what one thing to add to the table is: a column, a number or a row.
+
+        A row names the table's columns. What a formula of it reads tells a
+        column from a number: a column's reads its own row, and a number's
+        reads whole columns only.
+        """
+        names = {plain_name(column.name) for column in self.known.columns}
+        if not value.keys() <= _COLUMN_KEYS or names & set(map(plain_name, value)):
+            return "rows"
+        if after in {number.part_id for number in self.known.numbers}:
+            return "numbers"
+        formula = value.get("formula")
+        if value.keys() <= _NUMBER_KEYS and isinstance(formula, str):
+            tree = read_formula(formula, self.known.ids(), False)
+            if not isinstance(tree, BadFormula):
+                return "numbers"
+        return "columns"
+
     def with_row(self, row: SheetRow, value: JsonValue) -> SheetTable:
         """Give the known table with one row written anew."""
         columns = {plain_name(column.name): column for column in self.known.columns}
@@ -318,6 +339,8 @@ class TableReader:
         """Read one row. An empty cell is None, and one not named is not there."""
         cells: dict[str, JsonValue] = {}
         source = None
+        if isinstance(value, list | tuple):
+            value = _by_name(value, columns.values(), what)
         for name, cell in as_object(value, "A row").items():
             if name == SOURCE:
                 source = self._source(cell, what)
@@ -409,6 +432,14 @@ class TableReader:
         if isinstance(tree, BadFormula):
             self.problems.add(f"The formula {of}, {value[:80]}: {tree.why}")
             return None
+        added = columns_added_up(tree)
+        for column in table.columns:
+            if column.part_id in added and column.form.type in ("text", "choice"):
+                self.problems.add(
+                    f"The formula {of}, {value[:80]}, adds up {column.name}, whose "
+                    f"type is {column.form.type}. Give that column the type number or "
+                    "money."
+                )
         return saved_formula(tree)
 
     def _line(self, value: JsonValue, what: str, may_be_empty: bool = False) -> str:
@@ -430,6 +461,50 @@ class TableReader:
         for at, name in enumerate(names):
             if plain[at] in plain[:at]:
                 self.problems.add(f"Two {what} are called {name}.")
+
+
+def _typed(columns: Sequence[JsonValue], rows: JsonValue) -> Sequence[JsonValue]:
+    """Give a column that says no type the type number, when its cells are numbers.
+
+    Kept as text they would be left out of every sum.
+    """
+    held = rows if isinstance(rows, list | tuple) else ()
+
+    def typed(at: int, column: JsonValue) -> JsonValue:
+        given = {"name": column} if isinstance(column, str) else column
+        if not isinstance(given, Mapping) or given.get("type") or given.get("formula"):
+            return column
+        cells = [
+            row.get(str(given.get("name")))
+            if isinstance(row, Mapping)
+            else row[at]
+            if isinstance(row, list | tuple) and at < len(row)
+            else None
+            for row in held
+        ]
+        said = [cell for cell in cells if cell is not None]
+        if said and all(type(cell) in (int, float) for cell in said):
+            return {**given, "type": "number"}
+        return column
+
+    return [typed(at, column) for at, column in enumerate(columns)]
+
+
+def _by_name(
+    cells: Sequence[JsonValue], columns: Iterable[SheetColumn], what: str
+) -> JsonObject:
+    """Give a row that is a bare list with its columns' names, by their order."""
+    every = tuple(columns)
+    written = tuple(column for column in every if column.formula is None)
+    for taken in (every, written):
+        if len(cells) == len(taken):
+            return {
+                column.name: cell for column, cell in zip(taken, cells, strict=True)
+            }
+    raise Unfit(
+        f"{what} has {len(cells)} cells, and the table has {len(every)} columns. "
+        "Write a row as an object, with a name for each cell."
+    )
 
 
 def _swapped(

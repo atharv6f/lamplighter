@@ -9,11 +9,12 @@ default. The next write saves it as version 2.
 
 import tomllib
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.ports import Failure, is_time_text, is_zone
+from lamplighter.ports import Clock, Failure, is_time_text, is_zone
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
@@ -105,6 +106,13 @@ def told_zone(owner: Owner, macs_zone: Path = Path("/etc/localtime")) -> ZoneInf
     name = str(macs_zone.resolve()).rpartition("/zoneinfo/")[2]
     zone = zone_of(name)
     return _UTC if isinstance(zone, Failure) else zone
+
+
+def today_for_you(folder: Path, clock: Clock) -> date:
+    """Give the day it is for you now, as the file in the store's folder says."""
+    owner = read_owner(folder)
+    zone = told_zone(Owner() if isinstance(owner, Failure) else owner)
+    return clock.now().astimezone(zone).date()
 
 
 def day_zone(owner: Owner) -> ZoneInfo:

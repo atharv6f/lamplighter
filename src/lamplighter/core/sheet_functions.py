@@ -152,3 +152,21 @@ FUNCTIONS: dict[str, Inputs] = {
     **_TEXTS,
     **_DAYS,
 }
+
+_COUNTS = frozenset(["COUNT", "COUNTA", "COUNTBLANK"])
+_FIRST_ADDED_UP = frozenset(
+    ["SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS", "LARGE", "SMALL"]
+    + ["PERCENTILE.INC", "QUARTILE.INC"]
+)
+
+
+def added_up[Input](name: str, inputs: tuple[Input, ...]) -> tuple[Input, ...]:
+    """Give the inputs a function takes the numbers of, and passes over texts in."""
+    if name == "SUMPRODUCT" or name in OVER_MANY - _COUNTS:
+        return inputs
+    if name in _FIRST_ADDED_UP:
+        return inputs[:1]
+    if name in ("SUMIF", "AVERAGEIF"):
+        # Without a third input, the first is both looked in and added up.
+        return inputs[2:] or inputs[:1]
+    return ()

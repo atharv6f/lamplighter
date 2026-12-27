@@ -1,0 +1,272 @@
+"""The four artifact tools as the model is told of them: make, read, change and find.
+
+They run in core over the artifact stores, as memory's tools do, and never
+through the tool provider. Each is a read to the policy, so none asks you:
+an artifact stays on this Mac, every version of it is kept, and Delete is one
+press. Sending one anywhere is another tool's work, which asks.
+"""
+
+import hashlib
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.ports import (
+    ArtifactForm,
+    ArtifactType,
+    JsonObject,
+    JsonValue,
+    ToolEntry,
+    ToolSpec,
+    saved_json,
+)
+
+MAKE_ARTIFACT = "make_artifact"
+READ_ARTIFACT = "read_artifact"
+CHANGE_ARTIFACT = "change_artifact"
+FIND_ARTIFACTS = "find_artifacts"
+ARTIFACT_TOOL_NAMES = frozenset(
+    {MAKE_ARTIFACT, READ_ARTIFACT, CHANGE_ARTIFACT, FIND_ARTIFACTS}
+)
+# The two that save something, though no row of the effect ledger says so.
+SAVING_ARTIFACT_TOOLS = frozenset({MAKE_ARTIFACT, CHANGE_ARTIFACT})
+# The target every such call is decided on, set by core and never by a tool
+# provider.
+ARTIFACT_TARGET = "artifacts"
+# The most changes one call may hold.
+MOST_CHANGES = 40
+# A whole document with its ids is given up to about 24,000 characters, and a
+# longer one as a list, so this cuts only what one part alone makes long.
+_OUTPUT_CAP = 48_000
+_MOST_ID_CHARS = 20
+_MOST_TITLE_CHARS = 256
+_MOST_SEARCH_CHARS = 256
+_MOST_TEXT_CHARS = 400_000
+
+_KINDS = {
+    "document": "a document (a report, a letter, notes, a plan)",
+    "slides": "slides",
+    "sheet": "a sheet (rows and columns, with formulas)",
+    "page": "a page (something to click, such as a calculator or a log)",
+    "whiteboard": "a whiteboard (boxes and arrows)",
+}
+
+
+def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
+    """Give the entries of the four tools, for the types that can be made."""
+    ordered = [name for name in _KINDS if name in types]
+    return tuple(
+        ToolEntry(
+            spec=spec,
+            action_class="read",
+            output_cap=_OUTPUT_CAP,
+            # Text from outside can be in an artifact. A result says when it
+            # holds none of it.
+            taints=True,
+            outward=False,
+            outside=True,
+            seen_by_others=False,
+        )
+        for spec in (_change(), _find(), _make(ordered), _read())
+    )
+
+
+def with_artifacts(
+    entries: Sequence[ToolEntry], types: Collection[ArtifactType]
+) -> tuple[ToolEntry, ...]:
+    """Give the entries with the four tools, by name.
+
+    Raises ValueError when another tool has one of their names, since a call
+    could then reach either one.
+    """
+    taken = sorted(ARTIFACT_TOOL_NAMES & {entry.spec.name for entry in entries})
+    if taken:
+        raise ValueError(
+            f"a tool is named {taken[0]}, which artifacts use: rename the tool"
+        )
+    added = (*entries, *artifact_entries(types))
+    return tuple(sorted(added, key=lambda entry: entry.spec.name))
+
+
+def artifact_run_spec(
+    spec: RunSpec, forms: Mapping[ArtifactType, ArtifactForm]
+) -> RunSpec:
+    """Give the spec of a run that can make artifacts of these forms. Pure.
+
+    Its config id is worked out from `spec`'s, the tools and what each form
+    tells a model, so a run found open after those words changed is ended,
+    and not carried on under words it did not start with.
+    """
+    told: JsonObject = {name: form.how_to for name, form in sorted(forms.items())}
+    tools: list[JsonValue] = [
+        {"name": each.name, "text": each.description, "takes": each.arguments_schema}
+        for each in (entry.spec for entry in artifact_entries(forms.keys()))
+    ]
+    hashed = saved_json({"artifacts": spec.config_id, "tools": tools, "told": told})
+    config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
+    return replace(spec, config_id=config_id, artifact_types=tuple(sorted(forms)))
+
+
+def _make(types: Sequence[str]) -> ToolSpec:
+    kinds = "; ".join(_KINDS[each] for each in types)
+    return ToolSpec(
+        name=MAKE_ARTIFACT,
+        description=(
+            "Make something for the user to keep, open beside the chat and send on:"
+            f" {kinds}. Use it when what they want is longer than an answer or is"
+            " meant to be used again. Call it with type alone first: the answer says"
+            " how to write one. It asks nothing and sends nothing. Afterwards say in"
+            " one line what you made, and don't repeat its text in the chat."
+        ),
+        arguments_schema=_object(
+            {
+                "type": {"type": "string", "enum": list(types)},
+                "title": _text("What it is called, in a few words.", _MOST_TITLE_CHARS),
+                "text": _text("All of it, written as you were told.", _MOST_TEXT_CHARS),
+                "look": _look(),
+            },
+            "type",
+        ),
+    )
+
+
+def _read() -> ToolSpec:
+    return ToolSpec(
+        name=READ_ARTIFACT,
+        description=(
+            "Read something made earlier, such as a document, with its version and"
+            " the id of each part. A long one is given as a list of what is in it:"
+            " read a line of the list by its id. Read it before you change it."
+        ),
+        arguments_schema=_object({"id": _id(), "part": _part("Only this part.")}, "id"),
+    )
+
+
+def _change() -> ToolSpec:
+    return ToolSpec(
+        name=CHANGE_ARTIFACT,
+        description=(
+            "Change something made earlier, and leave the rest as it is. Every"
+            " version is kept, so it asks nothing. Give the version you read. Prefer"
+            " small changes: replace for words, write for a part, add, remove and"
+            " move for whole parts. A change to a part that somebody else changed"
+            " since that version is refused, and nothing is saved."
+        ),
+        arguments_schema=_object(
+            {
+                "id": _id(),
+                "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The version you read.",
+                },
+                "changes": {
+                    "type": "array",
+                    "maxItems": MOST_CHANGES,
+                    "items": _one_change(),
+                },
+                "title": _text("A new title.", _MOST_TITLE_CHARS),
+                "look": _look(),
+            },
+            "id",
+            "version",
+        ),
+    )
+
+
+def _one_change() -> JsonObject:
+    return _object(
+        {
+            "do": {
+                "type": "string",
+                "enum": ["replace", "write", "add", "remove", "move"],
+                "description": (
+                    "replace: put new in place of old, words that are there exactly"
+                    " once. write: write a part anew as text; a heading stands for its"
+                    " whole section, and no part for everything. add: put text after"
+                    " or before a part, and after a heading is after its section."
+                    " remove: take a part out, a heading with its section. move: put a"
+                    " part after or before another."
+                ),
+            },
+            "part": _part("The part to change."),
+            "old": _text("The words now, copied exactly.", _MOST_TEXT_CHARS),
+            "new": {
+                "type": "string",
+                "maxLength": _MOST_TEXT_CHARS,
+                "description": "The words in their place. Empty takes them out.",
+            },
+            "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
+            "after": _part("A part's id, first or last."),
+            "before": _part("A part's id."),
+        },
+        "do",
+    )
+
+
+def _find() -> ToolSpec:
+    return ToolSpec(
+        name=FIND_ARTIFACTS,
+        description=(
+            "Find what was made earlier, such as documents, by words in the title or"
+            " the text. With no words it gives the newest. Every word given must be"
+            " there."
+        ),
+        arguments_schema=_object(
+            {"words": _text("The words to look for.", _MOST_SEARCH_CHARS)}
+        ),
+    )
+
+
+def _look() -> JsonObject:
+    # The order is the one a person would describe a look in.
+    color: JsonObject = {"type": "string", "description": "# and six hex digits."}
+    size: JsonObject = {"type": "integer", "minimum": 1, "maximum": 400}
+    fields: dict[str, JsonValue] = {
+        "name": _text("What to call the look.", _MOST_TITLE_CHARS),
+        "page": color,
+        "text": color,
+        "quiet": color,
+        "accent": color,
+        "heading_font": _text("A font's name.", 64),
+        "text_font": _text("A font's name.", 64),
+        "heading_size": size,
+        "text_size": size,
+        "spacing": {"type": "string", "enum": ["tight", "normal", "airy"]},
+        "corners": {"type": "integer", "minimum": 0, "maximum": 400},
+    }
+    look = dict(_object(fields))
+    look["description"] = (
+        "Colors, fonts and sizes in points, only when the user asks for them. What"
+        " you leave out stays as it is. page is the background, quiet is small"
+        " text, accent is links, charts and large numbers."
+    )
+    return look
+
+
+def _id() -> JsonObject:
+    return _text("Its id, a- and 12 letters or digits.", _MOST_ID_CHARS)
+
+
+def _part(description: str) -> JsonObject:
+    return _text(description, _MOST_ID_CHARS)
+
+
+def _object(properties: Mapping[str, JsonValue], *required: str) -> JsonObject:
+    schema: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": dict(properties),
+        "additionalProperties": False,
+    }
+    if required:
+        schema["required"] = list(required)
+    return schema
+
+
+def _text(description: str, most: int) -> JsonObject:
+    return {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": most,
+        "description": description,
+    }

@@ -21,7 +21,10 @@ type NewPartId = Callable[[], str]
 
 @dataclass(frozen=True, slots=True)
 class PartDraft:
-    """A part with no id yet, and the parts under it. The fields are `AddPart`'s."""
+    """A part with no id yet, and the parts under it. The fields are `AddPart`'s.
+
+    It is for a form whose parts never name each other: `added` gives them ids.
+    """
 
     kind: str
     body: JsonObject = field(default_factory=dict[str, JsonValue])
@@ -57,8 +60,9 @@ class ArtifactForm(Protocol):
     """What one type of artifact is written as.
 
     Callers can rely on this:
-    - `read` of the same text gives the same drafts, and what `written` gives
-      for a whole artifact can be read again: it makes the same parts.
+    - `read` of the same text and ids gives the same parts, and what `written`
+      gives for a whole artifact can be read again: it makes the same parts,
+      but for their ids.
     - `scope` is what a change on one part may touch, in reading order: a
       heading's is its section, and a paragraph's is the paragraph alone.
       With no part it is everything, and for a part that is not there it is
@@ -95,7 +99,7 @@ class ArtifactForm(Protocol):
         ...
 
     def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
-        """Give the parts the text makes, ready for a new artifact."""
+        """Give the first parts of an artifact that says `text`."""
         ...
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:

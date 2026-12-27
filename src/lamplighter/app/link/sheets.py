@@ -7,7 +7,7 @@ from datetime import date
 
 from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.owner import zone_in_use
+from lamplighter.app.owner import told_zone
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_behind import Behind, behind
 from lamplighter.core.sheet_values import work_out
@@ -38,7 +38,7 @@ class SheetParts:
 
 def owner_day(context: LinkContext) -> date:
     """Give the day it is for you, which `TODAY()` in a sheet is."""
-    zone = zone_in_use(context.settings.held.get())
+    zone = told_zone(context.settings.held.get())
     return context.clock.now().astimezone(zone).date()
 
 
