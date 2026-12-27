@@ -7676,6 +7676,26 @@ public struct UseTotals: Codable, Sendable, Equatable {
     }
 }
 
+/// Something a chat or one answer made, such as a document.
+public struct UseCreated: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Its title now.
+    public let title: MarkedText
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, title: MarkedText) {
+        self.artifact = artifact
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case title
+    }
+}
+
 /// Somewhere a chat or one answer read from.
 public struct UseSource: Codable, Sendable, Equatable {
     /// The fixed name of what was done there, as a step's `label` is.

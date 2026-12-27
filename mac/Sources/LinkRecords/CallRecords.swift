@@ -7960,6 +7960,9 @@ public struct UsageChatParams: Codable, Sendable, Equatable {
 
 /// What a chat read from and took, all its answers together and each on its own.
 public struct UsageChatReturns: Codable, Sendable, Equatable {
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
     /// Where it read from, in the order it first did.
     public let sources: [UseSource]
 
@@ -7976,7 +7979,8 @@ public struct UsageChatReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+    public init(created: [UseCreated], sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+        self.created = created
         self.sources = sources
         self.totals = totals
         self.answers = answers
@@ -7985,6 +7989,7 @@ public struct UsageChatReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case created
         case sources
         case totals
         case answers
@@ -8013,6 +8018,9 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
     /// The first words of the message it answers. Empty when it answers none.
     public let said: MarkedText
 
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
     /// Where it read from, in the order it first did.
     public let sources: [UseSource]
 
@@ -8026,8 +8034,9 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(said: MarkedText, sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
+    public init(said: MarkedText, created: [UseCreated], sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
         self.said = said
+        self.created = created
         self.sources = sources
         self.totals = totals
         self.steps = steps
@@ -8036,6 +8045,7 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case said
+        case created
         case sources
         case totals
         case steps

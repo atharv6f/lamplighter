@@ -130,6 +130,21 @@
     ]
    ]
   },
+  "UseCreated": {
+   "doc": "Something a chat or one answer made, such as a document.",
+   "fields": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "title",
+     "MarkedText",
+     "Its title now."
+    ]
+   ]
+  },
   "UseSource": {
    "doc": "Somewhere a chat or one answer read from.",
    "fields": [
@@ -284,6 +299,11 @@
    ],
    "result": [
     [
+     "created",
+     "[UseCreated]",
+     "What it made, in the order it did. One deleted since is left out."
+    ],
+    [
      "sources",
      "[UseSource]",
      "Where it read from, in the order it first did."
@@ -321,6 +341,11 @@
      "said",
      "MarkedText",
      "The first words of the message it answers. Empty when it answers none."
+    ],
+    [
+     "created",
+     "[UseCreated]",
+     "What it made, in the order it did. One deleted since is left out."
     ],
     [
      "sources",

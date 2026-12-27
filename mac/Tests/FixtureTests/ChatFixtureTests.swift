@@ -232,9 +232,10 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no details of the chat")
         return
     }
-    #expect(use.figures.map(\.value) == ["$0.19", "4 min", "1 min"])
+    #expect(use.figures.map(\.value) == ["$0.18", "4 min", "1 min"])
     #expect(use.answers.map(\.took) == ["$0.02", "$0.06", "$0.09", "$0.01"])
     #expect(use.sources.count == 4)
+    #expect(use.created.map(\.title.text) == ["Dinner with Sam: the plan"])
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {

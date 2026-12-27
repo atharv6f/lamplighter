@@ -182,6 +182,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "DayCost": { try JSONEncoder().encode(try JSONDecoder().decode(DayCost.self, from: $0)) },
     "UsageLimits": { try JSONEncoder().encode(try JSONDecoder().decode(UsageLimits.self, from: $0)) },
     "UseTotals": { try JSONEncoder().encode(try JSONDecoder().decode(UseTotals.self, from: $0)) },
+    "UseCreated": { try JSONEncoder().encode(try JSONDecoder().decode(UseCreated.self, from: $0)) },
     "UseSource": { try JSONEncoder().encode(try JSONDecoder().decode(UseSource.self, from: $0)) },
     "UseStep": { try JSONEncoder().encode(try JSONDecoder().decode(UseStep.self, from: $0)) },
     "AnswerUse": { try JSONEncoder().encode(try JSONDecoder().decode(AnswerUse.self, from: $0)) },

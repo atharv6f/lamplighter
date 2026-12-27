@@ -124,7 +124,7 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     let rig = LoaderRig(capabilities: ["link", "sessions", "usage"])
     let farEnd = await rig.connect()
     let answer = UsageChatReturns(
-        sources: [],
+        created: [], sources: [],
         totals: UseTotals(cost: 0, unpricedCalls: 0, workMs: 0, waitedMs: 0, models: []),
         answers: [], more: 0, atPos: 1)
     let params = UsageChatParams(session: SessionId(rawValue: "s1"))

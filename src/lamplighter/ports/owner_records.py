@@ -5305,6 +5305,17 @@ class UseTotals:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class UseCreated:
+    """Something a chat or one answer made, such as a document."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # Its title now.
+    title: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UseSource:
     """Somewhere a chat or one answer read from."""
 
@@ -11001,6 +11012,9 @@ class UsageChatParams:
 class UsageChatReturns:
     """What a chat read from and took, all its answers together and each on its own."""
 
+    # What it made, in the order it did. One deleted since is left out.
+    created: tuple[UseCreated, ...]
+
     # Where it read from, in the order it first did.
     sources: tuple[UseSource, ...]
 
@@ -11031,6 +11045,9 @@ class UsageAnswerReturns:
 
     # The first words of the message it answers. Empty when it answers none.
     said: MarkedText
+
+    # What it made, in the order it did. One deleted since is left out.
+    created: tuple[UseCreated, ...]
 
     # Where it read from, in the order it first did.
     sources: tuple[UseSource, ...]

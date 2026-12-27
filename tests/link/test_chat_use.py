@@ -3,17 +3,19 @@
 import asyncio
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
+from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.chat_use import usage_answer, usage_chat
 from lamplighter.core.link import chat_use
 from lamplighter.core.link.chat_use import sources_of
 from lamplighter.core.link.marked_text import marked
-from lamplighter.ports import Event
+from lamplighter.ports import ArtifactHead, ArtifactLibrary, Event, Failure, JsonObject
 from lamplighter.ports import owner_records as records
-from tests.link.version_kit import VersionLink, in_use_link, refused
+from tests.link.version_kit import VersionLink, in_use_link, refused, version_link
+from tests.port_counter import STORE_FAILURE
 from tests.run_history import AT, SESSION, History, call
 
 HELPER = "sess-helper"
@@ -133,6 +135,79 @@ def test_what_was_never_saved_is_refused(tmp_path: Path) -> None:
         asyncio.run(usage_answer(context, records.UsageAnswerParams(run="none"))),
         "no_such",
     )
+
+
+# What it made.
+
+NOTES, PLAN, GONE = (f"a-{n:012x}" for n in range(3))
+
+
+def saves(history: History, call_id: str, artifact: str, what: str) -> None:
+    """Add a call that saved an artifact, and the result that names it."""
+    made = call(call_id, "make_artifact", type="document")
+    paid(history, 10, 1, made)
+    history.intent(made, "write", "document")
+    history.result(made, duration_ms=10)
+    last = history.events[-1]
+    named: JsonObject = {"id": artifact, "version": 1, "what": what}
+    history.events[-1] = replace(last, payload={**last.payload, "artifact": named})
+
+
+def makes(link: VersionLink) -> None:
+    """Save a chat that made three artifacts in two answers and changed another."""
+    history = History()
+    history.start("Write up the boats", "m1", "run-1", code_revision="made-up")
+    saves(history, "c1", NOTES, "made")
+    saves(history, "c2", GONE, "made")
+    paid(history, 10, 1)
+    history.end()
+    history.start("And a plan", "m2", "run-2", code_revision="made-up")
+    saves(history, "c3", PLAN, "made")
+    saves(history, "c4", NOTES, "changed")
+    paid(history, 10, 1)
+    history.end()
+    link.saved(spread(history.events, 0))
+
+
+class Titles:
+    """An artifact library that knows titles only. The last one was deleted."""
+
+    def __init__(self) -> None:
+        self.failure: Failure | None = None
+
+    async def head(self, artifact_id: str) -> ArtifactHead | None | Failure:
+        if self.failure is not None:
+            return self.failure
+        return ArtifactHead(
+            artifact_id=artifact_id,
+            type="document",
+            title={NOTES: "The boats", PLAN: "The plan"}.get(artifact_id, ""),
+            private=False,
+            outside=artifact_id == PLAN,
+            version=1,
+            made_at=AT,
+            changed_at=AT,
+            deleted_at=AT if artifact_id == GONE else None,
+        )
+
+
+def test_a_chat_and_an_answer_name_what_they_made_and_not_what_they_changed(
+    tmp_path: Path,
+) -> None:
+    titles = Titles()
+    library = cast(ArtifactLibrary, titles)
+    link = version_link(tmp_path, more=[ArtifactParts(library)])
+    link.draft_put_in_use()
+    makes(link)
+    notes = records.UseCreated(artifact=NOTES, title=marked("The boats", "model"))
+    # Its words may be another's, so the title is marked as theirs.
+    plan = records.UseCreated(artifact=PLAN, title=marked("The plan", "outside"))
+    assert chat(link).created == (notes, plan)
+    assert answer(link, "run-1").created == (notes,)
+    assert answer(link, "run-2").created == (plan,)
+    titles.failure = STORE_FAILURE
+    asked = records.UsageChatParams(session=SESSION)
+    assert asyncio.run(usage_chat(link.context, asked)) is STORE_FAILURE
 
 
 # Where it read from.

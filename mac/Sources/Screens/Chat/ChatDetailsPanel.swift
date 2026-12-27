@@ -52,6 +52,7 @@ struct ChatDetailsPanel: View {
         case .failed:
             Phrase(ReadWords.couldNotRead, .chatDetailText)
         case .shown(let use):
+            ChatCreatedPart(created: use.created, session: session, context: context)
             ChatSourcesPart(sources: use.sources)
             LabelledPart(ChatWords.usage) { ChatFiguresView(use: use) }
             if !use.steps.isEmpty {
