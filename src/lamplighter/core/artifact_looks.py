@@ -72,7 +72,8 @@ def look_changed(before: Look, now: Look, asked: JsonObject) -> str | None:
 def look_faults(look: Look) -> tuple[str, ...]:
     """Say which colors of a look are hard to read on its page.
 
-    It only says so. A color you asked for is kept as you gave it.
+    It only says so, and changes no color. What becomes of the look is for the
+    caller: a new artifact keeps it, and one that is there keeps its own.
     """
     page = _light(look.page)
     found: list[str] = []

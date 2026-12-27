@@ -70,7 +70,7 @@ import Testing
     let chat = TwoChats().open("s1", typed: "dark green")
     chat.begin("Give it this look: ")
     #expect(chat.draft == "Give it this look: dark green")
-    // Pressed twice, it stands there once.
-    chat.begin("Give it this look: ")
-    #expect(chat.draft == "Give it this look: dark green")
+    // Pressed again, there or on another thing, it stands there once.
+    chat.begin("Give the other this look: ")
+    #expect(chat.draft == "Give the other this look: dark green")
 }

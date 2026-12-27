@@ -203,6 +203,23 @@ def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> 
     assert now(chat, artifact_id).look.page == "#123524"
 
 
+def test_a_look_asked_for_after_your_own_is_read_again_and_given(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    chosen = SetLook(1, LETTER)
+    asyncio.run(
+        chat.world.store.save(
+            ArtifactChange(artifact_id, "yours", (chosen,), YOU, "you", False, "")
+        )
+    )
+    dark = {"accent": "#123524"}
+    (told,) = chat.run(change(artifact_id, 1, look=dark))
+    assert "read it again and give the look then" in str(told["text"])
+    chat.run(change(artifact_id, 2, look=dark))
+    assert now(chat, artifact_id).look == replace(LETTER, accent="#123524")
+
+
 def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
     chat: ArtifactChat,
 ) -> None:

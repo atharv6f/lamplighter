@@ -28,8 +28,9 @@ RENAMED = (
     " the title as it is unless the user asks you again."
 )
 LOOK_CHANGED = (
-    "Somebody changed the look's {name} since version {version}. Leave it as it is,"
-    " unless the user asks you again."
+    "Somebody changed the look's {name} since version {version}. If the user asked for"
+    " this look after that, as in their newest message, read it again and give the look"
+    " then. If not, leave it as it is."
 )
 _KEEPS_LOOK = (
     "The look stays as it was. Keep each color the user named, and choose the others"

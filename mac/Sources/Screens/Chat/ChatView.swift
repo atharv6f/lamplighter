@@ -277,7 +277,14 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    ask: { await chat.ask($0) }, begin: { chat.begin($0) }
+                    ask: { await chat.ask($0) },
+                    begin: {
+                        // An earlier version of the chat has no message box.
+                        if state.isEarlierVersion {
+                            state.stretch == nil ? showLatest() : goToNewest()
+                        }
+                        chat.begin($0)
+                    }
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }

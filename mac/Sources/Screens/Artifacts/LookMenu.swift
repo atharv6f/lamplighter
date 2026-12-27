@@ -49,8 +49,10 @@ struct LookMenu: View {
             ForEach(LookWords.offered, id: \.look) { offered in
                 MenuEntry(offered.name) {
                     Task {
-                        guard await change.give(offered.look, to: shown) else { return }
-                        open = false
+                        // The reason stands in the menu, also when it was
+                        // closed meanwhile.
+                        open = await !change.give(offered.look, to: shown)
+                        guard !open else { return }
                         await changed()
                     }
                 }

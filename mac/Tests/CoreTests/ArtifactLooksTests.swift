@@ -41,14 +41,24 @@ import Testing
         #expect(change.problem == nil)
     }
 
-    @Test func aMessageNamesTheArtifactButNotWithWordsFromOutside() {
+    @Test func aMessageNamesTheArtifactButNotWithWordsFromOutsideOrPrivateOnes() {
         #expect(LookWords.start(for: artifact(outside: false)) == "Give “Moving day” this look: ")
         #expect(LookWords.start(for: artifact(outside: true)) == "Give a-1 this look: ")
+        #expect(LookWords.start(for: artifact(private: true)) == "Give a-1 this look: ")
     }
 
-    private func artifact(outside: Bool) -> Artifact {
+    @Test func aPageHasItsStyleWhereTheNextLookIsPut() throws {
+        let look = try shownBoard(version: 6).look
+        for page in [
+            DocumentPage.text(of: [], look: look, version: 1),
+            SheetPage.text(of: [], look: look, canWrite: false),
+        ] { #expect(page.components(separatedBy: "<style data-look>").count == 2) }
+        #expect(LookScript.source.contains("'style[data-look]'"))
+    }
+
+    private func artifact(outside: Bool = false, private hidden: Bool = false) -> Artifact {
         Artifact(
             id: ArtifactId(rawValue: "a-1"), type: .whiteboard, title: "Moving day",
-            private: false, outside: outside, version: 1)
+            private: hidden, outside: outside, version: 1)
     }
 }
