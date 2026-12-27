@@ -863,6 +863,7 @@ NOT_YET: dict[str, str] = {
     "log.append:spend_noted": (
         "no scenario drafts a job's check or runs a test of your memory"
     ),
+    "log.append:model_gave_way": "no scenario works on a model of this Mac",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",

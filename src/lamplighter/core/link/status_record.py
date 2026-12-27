@@ -52,6 +52,7 @@ def status_record(
         unused_copies=facts.unused_copies,
         results_waiting=results_waiting,
         keep_here=keep_here,
+        paused_since=facts.paused_since,
     )
 
 

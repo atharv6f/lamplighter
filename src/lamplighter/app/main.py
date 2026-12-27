@@ -328,7 +328,7 @@ from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
-from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
 from lamplighter.app.keyed_clients import KeyedClients
 from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
@@ -2295,6 +2295,7 @@ def service_parts(
         trace_viewer=_phoenix_viewer(config),
         sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
+        keep_awake=keep_awake_on_power,
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),

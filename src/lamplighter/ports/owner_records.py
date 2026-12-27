@@ -2837,6 +2837,9 @@ class Status:
     # Whether "Keep all work on this Mac" is on. New to build.
     keep_here: bool
 
+    # Since when the owner has all work but the chats paused. Null while it is not.
+    paused_since: Time | None = None
+
     # Where the service writes its log, with `~` for your home folder. Null from a
     # service older than this field.
     log: str | None = None
@@ -4324,6 +4327,10 @@ class OwnerSettings:
     # Whether the spending day starts at the owner's midnight. False unless set: it is
     # then the UTC day.
     day_follows_zone: bool
+
+    # Whether the Mac is kept from sleeping on power, so jobs run on time. Its display
+    # may still sleep. Null from a service older than this field.
+    stay_awake: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -8978,6 +8985,56 @@ class ModelStopTestReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class WorkPauseParams:
+    """Pause all work but the chats: jobs, checks and coding work stop before their
+    next step and start nothing new. A request to a hosted model, a command or a
+    message already sent is let finish. Chats, a stop, an undo and an answer still
+    work. It is saved, so it survives a restart, and lasts until `work.resume`."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkPauseReturns:
+    """Pause all work but the chats: jobs, checks and coding work stop before their
+    next step and start nothing new. A request to a hosted model, a command or a
+    message already sent is let finish. Chats, a stop, an undo and an answer still
+    work. It is saved, so it survives a restart, and lasts until `work.resume`."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkResumeParams:
+    """Let the paused work go on, each run from where it stopped. It allows nothing
+    the owner had not allowed before."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkResumeReturns:
+    """Let the paused work go on, each run from where it stopped. It allows nothing
+    the owner had not allowed before."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PhoneGetParams:
     """The phone's pairing."""
 
@@ -9627,6 +9684,9 @@ class SettingsSetParams:
 
     # Whether the spending day starts at the owner's midnight.
     day_follows_zone: bool | None = None
+
+    # Keep the Mac from sleeping on power.
+    stay_awake: bool | None = None
 
     # The settings as the owner saw them.
     rev: Rev
@@ -11676,6 +11736,26 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "work.pause": CallRow(
+        name="work.pause",
+        kind="act",
+        capability="pause_work",
+        params=WorkPauseParams,
+        returns=WorkPauseReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "work.resume": CallRow(
+        name="work.resume",
+        kind="act",
+        capability="pause_work",
+        params=WorkResumeParams,
+        returns=WorkResumeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "phone.get": CallRow(
         name="phone.get",
         kind="read",
@@ -12471,6 +12551,14 @@ CAPABILITIES = {
             "model.stop_test",
         ),
         ("settings",),
+    ),
+    "pause_work": CapabilityRow(
+        "pause_work",
+        (
+            "work.pause",
+            "work.resume",
+        ),
+        ("link",),
     ),
     "phone": CapabilityRow(
         "phone",

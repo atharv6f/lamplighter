@@ -84,7 +84,8 @@
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
-            "day_follows_zone": false
+            "day_follows_zone": false,
+            "stay_awake": false
           },
           "rev": "made-up-settings-rev",
           "at_pos": 120

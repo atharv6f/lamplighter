@@ -110,6 +110,10 @@ async def _no_workspaces() -> tuple[WorkspaceInfo, ...]:
     return ()
 
 
+def _never_paused() -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -125,7 +129,8 @@ class JobParts:
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
-    none while coding is off, for the copy a coding job asks for.
+    none while coding is off, for the copy a coding job asks for. `paused()`
+    says whether you have all work paused, read at each tick.
     """
 
     folder: Path
@@ -145,13 +150,19 @@ class JobParts:
     workspaces: Callable[[], Awaitable[tuple[WorkspaceInfo, ...] | Failure]] = (
         _no_workspaces
     )
+    paused: Callable[[], bool] = _never_paused
 
 
 class JobTicker:
     """Runs the jobs part of each tick.
 
-    A `Failure` from a store is returned, and nothing after it in the tick
-    is done.
+    Callers can rely on this:
+
+    - While all work is paused, no due time is claimed and no job is
+      started, as while the Mac sleeps. After it, each job is caught up as
+      after a sleep. A run that ended is still settled.
+    - A `Failure` from a store is returned, and nothing after it in the
+      tick is done.
     """
 
     def __init__(self, parts: JobParts) -> None:
@@ -168,7 +179,7 @@ class JobTicker:
 
     async def tick(self) -> Failure | None:
         """Write the tick's rows, then start and settle each open row."""
-        failed = await self._record()
+        failed = None if self._parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
         self._parts.wake()
@@ -244,7 +255,13 @@ class JobTicker:
             return unsettled
         self.awaited_accounts = frozenset()
         for row in unsettled:
-            failed = await self._start(row)
+            if self._parts.paused():
+                # It still waits for its sign-in, so you are not told again.
+                account = awaited_account(row)
+                failed = None
+                self.awaited_accounts |= frozenset() if account is None else {account}
+            else:
+                failed = await self._start(row)
             if failed is None:
                 failed = await self._settle(row)
             if failed is not None:

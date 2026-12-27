@@ -61,13 +61,14 @@ struct SetGeneralPage: View {
         .reopens(onNewAppOf: state.update, context)
         .onDisappear {
             presses.zone?.leave()
+            presses.stayAwake?.leave()
             // The update is the app's own and stays; its card goes with the page.
             presses.update.cancel()
         }
     }
 }
 
-/// "This Mac": running, the menu bar, notifications and the time zone.
+/// "This Mac": running, staying awake, the menu bar, notifications and the time zone.
 private struct SetGeneralThisMac: View {
     let state: SetGeneralState
     let presses: SetGeneralPresses
@@ -87,6 +88,12 @@ private struct SetGeneralThisMac: View {
                     .labelsHidden()
                     .disabled(true)
                 })
+            if let stayAwake = state.stayAwake {
+                SettingsRow(
+                    title: { Phrase(SetGeneralWords.stayAwake, .itemTitle) },
+                    detail: { Phrase(SetGeneralWords.stayAwakeDetail, .itemDetail) },
+                    control: { stayAwakeSwitch(stayAwake) })
+            }
             SettingsRow(
                 title: { Phrase(SetGeneralWords.menuBar, .itemTitle) },
                 detail: { Phrase(SetGeneralWords.menuBarDetail, .itemDetail) },
@@ -128,10 +135,41 @@ private struct SetGeneralThisMac: View {
         if case .disabled(let off) = state.zone.pick {
             Phrase(off.controlsOffWords, .note)
         }
+        if let control = presses.stayAwake {
+            SettingsActAfter(
+                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+        }
         if let control = presses.zone {
             SettingsActAfter(
                 control: control, zone: context.zone, confirm: { await control.pressConfirming() })
         }
+    }
+
+    /// The switch shows what the settings say, so a press that did not go
+    /// through leaves it as it was.
+    private func stayAwakeSwitch(_ shown: SetGeneralStayAwake) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { shown.on },
+                set: { on in
+                    guard let rev = shownRev else { return }
+                    Task { await presses.keepAwake(on, shownRev: rev) { shownRev == rev } }
+                })
+        ) {
+            Text(verbatim: SetGeneralWords.stayAwake.text)
+        }
+        .toggleStyle(.canvasSwitch)
+        .labelsHidden()
+        .disabled(!shown.flip.sends || presses.stayAwake?.state.isAtAnEnd != true)
+    }
+
+    /// The mark of the settings as the page draws them now.
+    private var shownRev: Rev? {
+        guard
+            case .loaded(let answer) = context.source.loader.state(
+                Calls.settingsGet, SettingsGetParams())
+        else { return nil }
+        return answer.rev
     }
 
     /// The zone as it stands, and "Same as this Mac" to pick when it is not.

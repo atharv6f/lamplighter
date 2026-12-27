@@ -37,6 +37,15 @@ from lamplighter.core.progress_text import finished_line, open_run_id, working_l
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.reply_places import ReplyPlaces
+from lamplighter.core.right_of_way import (
+    GaveWay,
+    GivesWay,
+    GoesFirst,
+    RightOfWay,
+    Until,
+    Way,
+    is_paused,
+)
 from lamplighter.core.routing import use_up_unstarted
 from lamplighter.core.run_configs import TurnParts, is_no_config
 from lamplighter.core.run_deps import Deps
@@ -45,7 +54,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
-from lamplighter.core.session_lanes import Lane, SessionLanes
+from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_now, with_chat_model
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
@@ -53,6 +62,7 @@ from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.core.worker_queue import (
+    GAVE_WAY,
     SHADOW,
     UNDO,
     Place,
@@ -102,7 +112,8 @@ class WorkerParts:
     sender's does. `zone` gives the one your times are shown in now. `coding` is
     what a coding session's runs are built with, or why no copy can be
     made. `lane` is the lane whose sessions this worker carries on, as
-    `lanes`, which every worker shares, tells each session's.
+    `lanes`, which every worker shares, tells each session's. `way`, which
+    they share too, lets the chat lane's runs go first on this Mac's models.
     """
 
     deps: Deps
@@ -124,6 +135,16 @@ class WorkerParts:
     coding: CodingParts | NoCoding
     lane: Lane
     lanes: SessionLanes
+    way: RightOfWay
+
+
+@dataclass(frozen=True)
+class _GaveWay:
+    # A session whose run stopped half way: until when, the channel its
+    # messages go to, and the newest message its last turn found.
+    until: Until
+    channel: str | None
+    seen: int
 
 
 class Worker:
@@ -144,6 +165,12 @@ class Worker:
       shown again, once, marked as a repeat.
     - A run that waits for you to sign in again is looked at every
       `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
+    - A run that gave way to a chat stays ready. It is passed over while the
+      chat's turn goes on, but for a stop, and then goes on before the rest.
+      Meanwhile the worker carries other sessions on.
+    - While you have all work paused, a worker of any lane but the chats'
+      carries on only a session with a stop or an undo a kill cut off. The
+      runs it stopped half way go on first once you resume.
     - A parked session whose run's config is taken out of use is ready at
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
@@ -204,6 +231,15 @@ class Worker:
         self._parked_awaiting: dict[str, AwaitingModel] = {}
         # The accounts each parked session's run waits for you to sign in to.
         self._parked_sign_ins: dict[str, tuple[tuple[str, str], ...]] = {}
+        # The sessions whose run stopped half way, as each stopped.
+        self._gave_way: dict[str, _GaveWay] = {}
+        # The runs a kill left open that have had no turn since.
+        self._left_open: set[str] = set()
+        # The newest message there was when the turn going on was picked.
+        self._newest_picked = 0
+        self._way: Way = (
+            GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
+        )
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -218,6 +254,15 @@ class Worker:
         """Give the session being carried on, when its messages are of `channel`."""
         working = self._parts.ready.working
         return working if self._working_channel == channel else None
+
+    def gave_way(self, channel: str) -> tuple[str, ...]:
+        """Give the sessions of `channel` whose run stopped half way and waits."""
+        working = self._parts.ready.working
+        return tuple(
+            session_id
+            for session_id, stopped in self._gave_way.items()
+            if stopped.channel == channel and session_id != working
+        )
 
     def holders(self) -> dict[str, str]:
         """Give each copy an open run of this lane holds, with that run's session."""
@@ -301,6 +346,7 @@ class Worker:
             self._undoing.add(session_id)
             self._no_undo_left.clear()
         self._coding.note_open(session_id, events)
+        self._left_open.add(session_id)
         return None
 
     async def undos_finished(self) -> None:
@@ -330,6 +376,8 @@ class Worker:
                     await self.wake.wait_at_most(LOOK_S, clock)
                 continue
             session_id, entries = picked
+            self._left_open.discard(session_id)
+            self._newest_picked = max((row.inbox_id for row in entries), default=0)
             try:
                 async with self._turn:
                     failed = await self._carry_on(session_id, entries)
@@ -411,7 +459,10 @@ class Worker:
                     [row.inbound for row in rows.get(session_id, ())],
                     ready_at,
                 ),
-                lanes.is_carried,
+                lambda session_id: (
+                    lanes.is_carried(session_id)
+                    or self._must_wait(session_id, rows.get(session_id, ()))
+                ),
             )
             if found is None:
                 return None
@@ -432,6 +483,26 @@ class Worker:
             if entries is not None:
                 return entries
             self._parts.ready.drop(found)
+
+    def _must_wait(self, session_id: str, rows: Sequence[InboxEntry]) -> bool:
+        # An undo a kill cut off waits for nothing, as you said yes to it. Nor
+        # does a stop, since it ends the run with no step more. One the run's
+        # last turn left, as it was not the stop's turn yet, waits with it.
+        if session_id in self._undoing:
+            return False
+        stopped = self._gave_way.get(session_id)
+        seen = 0 if stopped is None else stopped.seen
+        if any(ends_the_open_run(r.inbound) and r.inbox_id > seen for r in rows):
+            return False
+        if is_paused(self._way):
+            # A question is answered, or closed at its end, while you have
+            # work paused: your yes would come too late once you resume. A
+            # run a kill left open gets one turn, which finds its question.
+            asking = self._parts.questions.of(session_id) is not None
+            return not asking and session_id not in self._left_open
+        if stopped is None or stopped.until == "you_resume":
+            return False
+        return self._parts.way.is_taken()
 
     async def _rows_if_mine(self, root: str) -> list[InboxEntry] | None | Failure:
         # The pending rows of a root and its children now, oldest first, or
@@ -511,6 +582,8 @@ class Worker:
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
             return Place(UNDO, ready_at)
+        if session_id in self._gave_way:
+            return Place(GAVE_WAY, ready_at)
         if session_id in self._rehearsing:
             return Place(SHADOW, ready_at)
         return place_of(rows, self._due.get(session_id), ready_at)
@@ -764,8 +837,10 @@ class Worker:
         )
         task = None if showing is None else asyncio.ensure_future(showing.show())
         try:
-            turned = await run_turn(session_id, spec, deps)
+            turned = await run_turn(session_id, spec, replace(deps, way=self._way))
         finally:
+            if isinstance(self._way, GoesFirst):
+                parts.way.give_back()
             parts.ready.end()
             self._working_channel = None
             if task is not None:
@@ -818,9 +893,12 @@ class Worker:
             return turned
         parts.sender.wake.wake()
         self._child_asking.pop(session_id, None)
+        self._gave_way.pop(session_id, None)
         self._parked_held.discard(session_id)
         self._parked_awaiting.pop(session_id, None)
         self._parked_sign_ins.pop(session_id, None)
+        if isinstance(turned, GaveWay):
+            return await self._stopped_half_way(session_id, turned.until)
         used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
@@ -842,6 +920,18 @@ class Worker:
         self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
+        return None
+
+    async def _stopped_half_way(self, root: str, until: Until) -> Failure | None:
+        # It stays ready, and is passed over until it may go on. A row of a
+        # child stays too, for the turn that carries the child on.
+        parts = self._parts
+        parts.questions.remove(root)
+        self._parked_configs.pop(root, None)
+        channel = await parts.channels.channel_of(root)
+        if isinstance(channel, Failure):
+            return channel
+        self._gave_way[root] = _GaveWay(until, channel, self._newest_picked)
         return None
 
     async def _use_up_children_rows(

@@ -177,6 +177,8 @@ class Jobs:
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
         self.rehearsal: Failure | None = None
+        # Whether you have all work paused.
+        self.paused = False
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
         self.ticker = JobTicker(
@@ -196,6 +198,7 @@ class Jobs:
                 rehearse=self.rehearse,
                 connectors=lambda: self.connectors,
                 workspaces=self.workspaces,
+                paused=lambda: self.paused,
             )
         )
 
@@ -264,6 +267,41 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert (entry.inbound.channel, entry.inbound.native_id) == (JOBS_CHANNEL, row.key)
     assert entry.inbound.text.endswith("\nRead my made-up notes.")
     assert jobs.woken >= 2
+
+
+def test_while_all_work_is_paused_no_time_is_claimed_and_one_is_caught_up_after(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.paused = True
+    for _ in range(3):
+        jobs.at(5)
+        jobs.tick()
+    assert jobs.rows() == ()
+    assert run(jobs.inbox.pending()) == ()
+    jobs.paused = False
+    jobs.tick()
+    # Three times came due. As after a sleep, the newest one stands for all.
+    (row,) = [row for row in jobs.rows() if row.state == "running"]
+    assert row.due_at == "2026-11-26T07:50:00.000Z"
+
+
+def test_a_time_claimed_before_the_pause_starts_after_it(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    jobs.paused = True
+    jobs.tick()
+    assert run(jobs.inbox.pending()) == ()
+    jobs.paused = False
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.native_id for entry in pending] == [row.key]
 
 
 def test_a_due_time_you_skipped_is_written_as_yours_and_puts_no_brief(
@@ -707,6 +745,11 @@ def test_a_job_whose_server_needs_a_sign_in_waits_and_starts_after_it(
     assert (row.state, row.reason) == ("waiting", "sign_in_needed:notes")
     assert run(jobs.inbox.pending()) == () and notices(jobs) == []
     assert jobs.ticker.awaited_accounts == {"notes"}
+    # It still waits for it while all work is paused, or you'd be told twice.
+    jobs.paused = True
+    jobs.tick()
+    assert jobs.ticker.awaited_accounts == {"notes"}
+    jobs.paused = False
     jobs.at(59)
     jobs.tick()
     # Its provider is asked once of a sign-in, however long the job waits.

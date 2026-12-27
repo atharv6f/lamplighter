@@ -3,9 +3,10 @@
 import asyncio
 import dataclasses
 import math
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from functools import partial
 
-from lamplighter.core import RunSpec, TurnEnd
+from lamplighter.core import GaveWay, GivesWay, RightOfWay, RunSpec, TurnEnd, run_turn
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
     Failure,
@@ -14,9 +15,10 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
 )
-from tests.loop_kit import Loop, in_memory, stop_now
+from tests.ladder_kit import on_this_mac
+from tests.loop_kit import in_memory, stop_now
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION, SPEC
+from tests.run_history import SESSION, SPEC, inbound
 from tests.test_context_step import Reader, asked, reading
 from tests.waiting_clock import JumpingClock
 
@@ -72,10 +74,10 @@ def test_a_request_that_seems_to_fit_is_never_counted() -> None:
 
 
 class CountsForEver:
-    """A model whose count never comes, and which may be told to stop meanwhile."""
+    """A model whose count never comes, and what happens as it is asked for one."""
 
-    def __init__(self, loop: Loop, stop: bool) -> None:
-        self.inner, self.loop, self.stop = ModelByRequest(Reader(1)), loop, stop
+    def __init__(self, asked: Callable[[], Awaitable[None]] | None = None) -> None:
+        self.inner, self.asked = ModelByRequest(Reader(1)), asked
 
     @property
     def profile(self) -> ModelProfile:
@@ -85,8 +87,8 @@ class CountsForEver:
         return self.inner.stream(request)
 
     async def count_tokens(self, request: ModelRequest) -> int | Failure:
-        if self.stop:
-            await stop_now(self.loop, "s1")
+        if self.asked is not None:
+            await self.asked()
         await asyncio.Event().wait()
         raise AssertionError("the count came")
 
@@ -94,7 +96,7 @@ class CountsForEver:
 def test_a_stop_while_the_model_counts_ends_the_run_cancelled() -> None:
     async def scenario() -> None:
         loop = reading(ModelByRequest(Reader(1)))
-        model = CountsForEver(loop, stop=True)
+        model = CountsForEver(partial(stop_now, loop, "s1"))
         loop = dataclasses.replace(loop, model=model)
         ended = await asked(loop, spec_with_limit(2_800))
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled", ended
@@ -103,11 +105,33 @@ def test_a_stop_while_the_model_counts_ends_the_run_cancelled() -> None:
     asyncio.run(scenario())
 
 
+def test_a_count_is_dropped_when_a_chat_needs_the_model() -> None:
+    async def scenario() -> None:
+        way = RightOfWay(lambda: None, lambda: False)
+
+        async def a_chat_calls() -> None:
+            way.take()
+
+        loop = reading(ModelByRequest(Reader(1)))
+        loop = dataclasses.replace(loop, model=CountsForEver(a_chat_calls))
+        await loop.inbox.accept(inbound("m1", "Read it."))
+        spec = on_this_mac(spec_with_limit(2_800), private=False)
+        deps = dataclasses.replace(loop.deps, way=GivesWay(way))
+        assert await run_turn(SESSION, spec, deps) == GaveWay(
+            SESSION, "the_chat_is_done"
+        )
+        # No request was sent, so there is no step to take back.
+        kinds = [event.type for event in await loop.events(SESSION)]
+        assert kinds[-1] == "route_decided"
+
+    asyncio.run(scenario())
+
+
 def test_a_count_that_never_comes_leaves_the_estimate() -> None:
     async def scenario() -> None:
         clock = JumpingClock()
         loop = in_memory(ModelByRequest(Reader(1)), clock)
-        loop = dataclasses.replace(loop, model=CountsForEver(loop, stop=False))
+        loop = dataclasses.replace(loop, model=CountsForEver())
         ended = await asked(loop, spec_with_limit(2_800))
         assert isinstance(ended, TurnEnd) and ended.reason == "failed", ended
         kinds = [event.type for event in await loop.events(SESSION)]
