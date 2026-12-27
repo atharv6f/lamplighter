@@ -92,6 +92,20 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
 
+### When a chat offers to keep going
+
+When you ask a chat much the same on the same weekday in three weeks, the chat can offer to do it every week. The offer is one line under the last reply, with **Keep going with this** and **Not now**. A yes is a message of yours, and the job it leads to asks on its own card, as any job does.
+
+A model on this Mac writes what next week's request would be, what it would need from you, and what would end it. Code decides from that. Nothing is offered when it would need something new from you each time. What ends gets an offer with its end, such as "until your parcel has arrived". With no model on this Mac nothing is offered, and no words of a chat leave the Mac for it.
+
+There is at most one offer a day, never the same one twice, and none for four weeks after three noes. No offer shows at all until you've marked four repeats in `lamplighter offers` and wanted three in four of them. That command shows what your chats would have offered.
+
+## Reminders
+
+A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, with no question first, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
+
+macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. A private chat's reminder goes only in a list that stays on this Mac, and is refused when there is none. Without the Mac app the tool isn't there.
+
 ## Limits
 
 There is no limit on what a run or a day may use unless you set one, in the app's settings under Usage or in `[service]` in `lamplighter.toml`. One set in the app holds at once, and one written in the file after a restart. Your limits are in no config, so putting an earlier config back in use never changes them.

@@ -125,6 +125,10 @@ NOT_STOPPED = (
     "A page that changes what the model tells you. Taint stops actions, not"
     " words. A reply can be wrong because a page lied.",
     "A program on the Mac running as you, which can read the key from the Keychain.",
+    "A program on the Mac running as you, which can ask Lamplighter's small app"
+    " for Reminders to add a reminder. It can also have a reminder of"
+    " Lamplighter's taken out, if it knows that one's key. The small app reads no"
+    " reminder's words out to anyone.",
     "A bug in the sandbox. Apple does not document the profile language, and"
     " the sandbox's tests run on a Mac to check what it does.",
     "A hard link in the work folder that was made before the run. The sandbox"
