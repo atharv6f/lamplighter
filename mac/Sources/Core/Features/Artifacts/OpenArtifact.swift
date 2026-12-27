@@ -115,7 +115,7 @@ import Observation
         var text = first.parts
         var next = first.nextOffset
         var pieces = 1
-        while let start = next, !Task.isCancelled {
+        while let start = next {
             guard pieces < Self.mostPieces else { return .failed }
             let params = ArtifactGetParams(
                 artifact: read.artifact, version: first.version, offset: start)
