@@ -133,3 +133,9 @@ def test_settings_that_mean_nothing_to_a_type_are_not_taken(case: FormCase) -> N
 
 def test_a_whole_artifact_has_no_faults(case: FormCase) -> None:
     assert asyncio.run(case.form.faults(made(case.form, case.text))) == ()
+
+
+def test_each_result_is_one_line(case: FormCase) -> None:
+    results = asyncio.run(case.form.results(made(case.form, case.text)))
+    assert isinstance(results, tuple)
+    assert all(line and "\n" not in line for line in results)

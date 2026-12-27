@@ -25,11 +25,13 @@ from lamplighter.ports import (
 
 CHILD = Path(__file__).with_name("child.py")
 
-# 50,000 rows with a formula each took a quarter of a second. The program
-# ends itself after the first, which also bounds how much memory formulas
-# that join texts can fill. The second is for one that never got that far.
-_CALCULATION_SECONDS = 10
-_PROGRAM_SECONDS = 15
+# 50,000 rows with a formula each took a quarter of a second, and 5,000 rows
+# that each count a whole column one and a half. The program ends itself after
+# the first. That also bounds the memory: formulas that each double a text
+# filled 2 GB in 4.5 seconds, and nothing else on macOS would stop them. The
+# second is for a program that never got as far as setting its own end.
+_CALCULATION_SECONDS = 5
+_PROGRAM_SECONDS = 10
 _AT_A_TIME = 2
 # How IronCalc ends the program when a formula nests too deep for it.
 _CRASHES = {signal.SIGSEGV, signal.SIGBUS, signal.SIGABRT, signal.SIGILL}

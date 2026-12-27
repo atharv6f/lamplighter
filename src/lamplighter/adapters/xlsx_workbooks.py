@@ -27,6 +27,9 @@ from lamplighter.ports import (
 
 _LONGEST_TAB_NAME = 31
 _NOT_IN_A_TAB_NAME = re.compile(r"[\[\]:*?/\\\x00-\x1f]")
+# XML has no way to write these, and one of them makes Excel call the whole file
+# damaged. XlsxWriter sees to a plain text, and not to a formula or its answer.
+_NOT_IN_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 # Excel takes a list of choices only up to this many characters, commas
 # included, and splits it at every comma. The list stands in quotes in a
 # formula, so a quote in it would end it, and what follows would be run.
@@ -109,7 +112,7 @@ def _write_tab(sheet: Worksheet, tab: BookTab, styles: _Styles) -> None:
     sheet.autofilter(tab.header, 0, last, len(tab.columns) - 1)
     for place, column in enumerate(tab.columns):
         if _can_offer(column.choices):
-            rule = {"validate": "list", "source": list(column.choices)}
+            rule = {"validate": "list", "source": list(map(_plain, column.choices))}
             # Another answer is allowed: a list in the file is a help, not a rule.
             rule |= {"show_error": False}
             sheet.data_validation(first, place, last, place, rule)
@@ -126,7 +129,10 @@ def _write_cell(
 ) -> None:
     shown = cell.value.code if isinstance(cell.value, CellError) else cell.value
     if cell.formula is not None:
-        sheet.write_formula(row, column, cell.formula, look, shown or _blank(shown))
+        answer = _plain(shown) if isinstance(shown, str) else shown
+        # An answer has to be written also when it is nothing.
+        answer = "" if answer is None else answer
+        sheet.write_formula(row, column, _plain(cell.formula), look, answer)
         return
     match shown:
         case None:
@@ -139,9 +145,8 @@ def _write_cell(
             sheet.write_string(row, column, shown, look)
 
 
-def _blank(shown: bool | int | float | str | None) -> bool | int | float | str:
-    # A formula's own value has to be written also when it is nothing.
-    return "" if shown is None else shown
+def _plain(text: str) -> str:
+    return _NOT_IN_XML.sub("", text)
 
 
 def _tab_names(tabs: Iterable[BookTab]) -> Iterator[str]:

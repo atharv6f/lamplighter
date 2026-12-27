@@ -19,6 +19,7 @@ from lamplighter.adapters.sheet_form.reading import (
 from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
 from lamplighter.adapters.sheet_form.showing import (
     part_written,
+    results_shown,
     row_label,
     table_shown,
     table_written,
@@ -224,6 +225,19 @@ class SheetForm:
             if isinstance(values, Failure):
                 return values
             found += table_faults(table, values)
+        return tuple(found)
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
+        """Give each total and each number above a table, as you read it."""
+        found: list[str] = []
+        tables = read_sheet(at.parts)
+        for table in tables:
+            values = await work_out(self.calculator, table, self.today())
+            if isinstance(values, Failure):
+                return values
+            of = f"{table.name}, " if len(tables) > 1 else ""
+            lines = results_shown(table, values, self.today().year)
+            found += [f"{of}{line}" for line in lines]
         return tuple(found)
 
 

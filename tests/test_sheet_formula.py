@@ -52,7 +52,7 @@ def test_a_column_s_new_name_shows_in_its_formulas() -> None:
         ('=HYPERLINK("http://x.example","a")', "HYPERLINK can't be used"),
         ("=B2*C2", "B2 is no column"),
         ("=cmd|'/c calc'!A0", "can't be read"),
-        ("=SUM([Price]*[Count])", "SUM works on a column by itself"),
+        ("=SUM([Price]*[Count])", "SUM takes a whole column there"),
         ("=SUMIF([What for],1)*", "ends too early"),
         ("=SUMIFS([Price],[What for])", "needs at least 3"),
         ('=SUMIFS([Price],[What for],"a",[Count])', "missing its last input"),

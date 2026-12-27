@@ -74,8 +74,6 @@ async def artifact_change(
             return refusal("bad_change", edited.why)
         if isinstance(edited, Failure):
             return edited
-        if not edited.edits:
-            return ArtifactChangeReturns(version=at.version, at_pos=0)
         changed = [getattr(edit, "part_id", "") for edit in edited.edits]
         saved = await artifacts.store.save(
             ArtifactChange(

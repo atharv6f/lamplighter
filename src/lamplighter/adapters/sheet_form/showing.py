@@ -151,6 +151,19 @@ def table_shown(
     return "\n".join(lines)
 
 
+def results_shown(
+    table: SheetTable, values: TableValues, this_year: int
+) -> Iterator[str]:
+    """Give each number above the table and each total with what it comes to."""
+    for number in table.numbers:
+        value = shown(values.numbers[number.part_id], number.form, this_year)
+        yield f"{number.name}: {value or 'nothing'}"
+    for column in table.columns:
+        if column.total is not None:
+            value = shown(values.totals[column.part_id], column.form, this_year)
+            yield f"the total of {column.name}: {value or 'nothing'}"
+
+
 def _rows_shown(
     table: SheetTable, values: TableValues, this_year: int, first: int
 ) -> Iterator[str]:

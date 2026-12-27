@@ -173,6 +173,10 @@ class MarkdownDocuments:
         """Give what is wrong in its tables and charts."""
         return tuple(part_faults(at.parts))
 
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: a document works out nothing."""
+        return ()
+
     def _listed(
         self, at: ArtifactAt, parts: Sequence[ArtifactPart], texts: Sequence[str]
     ) -> str:
