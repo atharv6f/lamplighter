@@ -149,6 +149,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         health=None,
         jobs=NoJobs(),
         unused_copies=0,
+        paused_since=None,
     )
 
     settings = settings_parts()

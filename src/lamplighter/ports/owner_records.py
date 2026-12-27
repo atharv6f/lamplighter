@@ -65,6 +65,9 @@ class ReasonRow:
 
 # Plain values.
 
+# The id of an artifact: a document, slides, a sheet, a page or a whiteboard.
+type ArtifactId = str
+
 # A session's id, as the event log has it.
 type SessionId = str
 
@@ -139,6 +142,24 @@ type Money = int
 type SkillName = str
 
 # Lists of values. A reader of results keeps a value it does not know.
+
+# What an artifact is, which says how its parts are read.
+type ArtifactType = Literal["document", "slides", "sheet", "page", "whiteboard"]
+ARTIFACT_TYPE_VALUES: tuple[ArtifactType, ...] = (
+    "document",
+    "slides",
+    "sheet",
+    "page",
+    "whiteboard",
+)
+
+# How much room an artifact's look leaves between things.
+type Spacing = Literal["tight", "normal", "airy"]
+SPACING_VALUES: tuple[Spacing, ...] = (
+    "tight",
+    "normal",
+    "airy",
+)
 
 # Why something needs the owner.
 type AttentionKind = Literal[
@@ -904,6 +925,69 @@ UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
     "loads_later",
     "hides_text",
 )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLook:
+    """An artifact's colors, fonts and spacing. A color is `#` and six small hex
+    digits, and a font's name is letters, digits and spaces, so each may be written
+    into a page's style. The name is free text and may not."""
+
+    # What the look is called.
+    name: str
+
+    # The color behind everything.
+    page_color: str
+
+    # The color of the text.
+    text_color: str
+
+    # The color of text that matters less.
+    quiet_color: str
+
+    # The color that stands out.
+    accent_color: str
+
+    # The font of the headings.
+    heading_font: str
+
+    # The font of the text.
+    text_font: str
+
+    # The size of a heading, in points.
+    heading_size: int
+
+    # The size of the text, in points.
+    text_size: int
+
+    # The room between things.
+    spacing: Spacing
+
+    # How round corners are, in points.
+    corners: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Artifact:
+    """What an artifact is, without its parts."""
+
+    # Its id.
+    id: ArtifactId
+
+    # What it is.
+    type: ArtifactType
+
+    # Its title.
+    title: str
+
+    # Whether it was made in a private chat or job, or from something private.
+    private: bool
+
+    # Whether some of its words came from outside this Mac.
+    outside: bool
+
+    # Its newest version.
+    version: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2827,6 +2911,9 @@ class Status:
     # Whether "Keep all work on this Mac" is on. New to build.
     keep_here: bool
 
+    # Since when the owner has all work but the chats paused. Null while it is not.
+    paused_since: Time | None = None
+
     # Where the service writes its log, with `~` for your home folder. Null from a
     # service older than this field.
     log: str | None = None
@@ -4378,6 +4465,10 @@ class OwnerSettings:
     # then the UTC day.
     day_follows_zone: bool
 
+    # Whether the Mac is kept from sleeping on power, so jobs run on time. Its display
+    # may still sleep. Null from a service older than this field.
+    stay_awake: bool | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Rule:
@@ -4922,6 +5013,52 @@ UNIONS = {
 
 
 # What each call takes and gives, and what each stream message holds.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGetParams:
+    """One artifact with its look and its parts, as it is now or as it was at a
+    version. A long one comes in pieces: ask again with the `version` of the first
+    answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact
+    is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version to give. Left out, the newest.
+    version: int | None = None
+
+    # Where to start in the text of the parts, in Unicode code points. Left out, at its
+    # start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGetReturns:
+    """One artifact with its look and its parts, as it is now or as it was at a
+    version. A long one comes in pieces: ask again with the `version` of the first
+    answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact
+    is `no_such`."""
+
+    # What it is now.
+    artifact: Artifact
+
+    # The version given.
+    version: int
+
+    # The look at that version.
+    look: ArtifactLook
+
+    # A piece of the parts as JSON text. Whole, it is a list in reading order, each part
+    # before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at
+    # the top), `name`, `settings` and `body`.
+    parts: str
+
+    # Where the next piece starts. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -9026,6 +9163,56 @@ class ModelStopTestReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class WorkPauseParams:
+    """Pause all work but the chats: jobs, checks and coding work stop before their
+    next step and start nothing new. A request to a hosted model, a command or a
+    message already sent is let finish. Chats, a stop, an undo and an answer still
+    work. It is saved, so it survives a restart, and lasts until `work.resume`."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkPauseReturns:
+    """Pause all work but the chats: jobs, checks and coding work stop before their
+    next step and start nothing new. A request to a hosted model, a command or a
+    message already sent is let finish. Chats, a stop, an undo and an answer still
+    work. It is saved, so it survives a restart, and lasts until `work.resume`."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkResumeParams:
+    """Let the paused work go on, each run from where it stopped. It allows nothing
+    the owner had not allowed before."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkResumeReturns:
+    """Let the paused work go on, each run from where it stopped. It allows nothing
+    the owner had not allowed before."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PhoneGetParams:
     """The phone's pairing."""
 
@@ -9676,6 +9863,9 @@ class SettingsSetParams:
     # Whether the spending day starts at the owner's midnight.
     day_follows_zone: bool | None = None
 
+    # Keep the Mac from sleeping on power.
+    stay_awake: bool | None = None
+
     # The settings as the owner saw them.
     rev: Rev
 
@@ -10239,6 +10429,16 @@ class WatchSignalParams:
 
 # Every call, by name.
 CALLS = {
+    "artifact.get": CallRow(
+        name="artifact.get",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactGetParams,
+        returns=ArtifactGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -11713,6 +11913,26 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "work.pause": CallRow(
+        name="work.pause",
+        kind="act",
+        capability="pause_work",
+        params=WorkPauseParams,
+        returns=WorkPauseReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "work.resume": CallRow(
+        name="work.resume",
+        kind="act",
+        capability="pause_work",
+        params=WorkResumeParams,
+        returns=WorkResumeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "phone.get": CallRow(
         name="phone.get",
         kind="read",
@@ -12159,6 +12379,7 @@ MESSAGES = {
 
 # Every capability, by name.
 CAPABILITIES = {
+    "artifacts": CapabilityRow("artifacts", ("artifact.get",), ("sessions",)),
     "notices": CapabilityRow("notices", ("notice.list",), ("watch",)),
     "sessions": CapabilityRow(
         "sessions",
@@ -12511,6 +12732,14 @@ CAPABILITIES = {
             "model.stop_test",
         ),
         ("settings",),
+    ),
+    "pause_work": CapabilityRow(
+        "pause_work",
+        (
+            "work.pause",
+            "work.resume",
+        ),
+        ("link",),
     ),
     "phone": CapabilityRow(
         "phone",

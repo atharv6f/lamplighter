@@ -381,9 +381,11 @@ def test_a_file_of_the_first_version_is_read_with_the_defaults(tmp_path: Path) -
         Owner(telegram_user_id=7, notices_to_phone=False),
         Owner(default_mode="read_only"),
         Owner(zone="Asia/Kolkata", day_follows_zone=True),
+        Owner(stay_awake=True),
         Owner(trace_port=7007),
         Owner(keep_here=True, keep_here_since="2026-11-25T18:00:00.000Z"),
         Owner(keep_here=True),
+        Owner(paused_since="2026-11-25T18:00:00.000Z"),
     ],
 )
 def test_settings_with_no_phone_or_no_zone_are_read_back(
@@ -400,7 +402,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
     write_owner(tmp_path, found)
     assert (tmp_path / OWNER_FILE).read_text() == (
         'v = 2\nzone = "UTC"\ndefault_mode = "auto"\nnotices_to_phone = true\n'
-        "day_follows_zone = false\n\n[phone]\ntelegram_user_id = 5\n"
+        "day_follows_zone = false\nstay_awake = false\n\n"
+        "[phone]\ntelegram_user_id = 5\n"
     )
 
 
@@ -415,6 +418,7 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\nnotices_to_phone = 1\n",
         "v = 2\nnotice_to_phone = false\n",
         "v = 2\nday_follows_zone = 'yes'\n",
+        "v = 2\nstay_awake = 1\n",
         "v = 2\ntrace_port = 0\n",
         "v = 2\ntrace_port = 65536\n",
         "v = 2\ntrace_port = true\n",
@@ -423,6 +427,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\nkeep_here_since = '2026-11-25T18:00:00.000Z'\n",
         "v = 2\nkeep_here = true\nkeep_here_since = 'last night'\n",
         "v = 2\nkeep_here = true\nkeep_here_since = 5\n",
+        "v = 2\npaused_since = 'last night'\n",
+        "v = 2\npaused_since = true\n",
         "v = 2\nphone = 5\n",
         "v = 2\n[phone]\ntelegram_user_id = 5\nzone = 'UTC'\n",
         "v = 2\n[phone]\ntelegram_user_id = 0\n",

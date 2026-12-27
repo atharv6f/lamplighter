@@ -4,6 +4,77 @@
 
 import Foundation
 
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to give. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the parts, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case offset
+    }
+}
+
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetReturns: Codable, Sendable, Equatable {
+    /// What it is now.
+    public let artifact: Artifact
+
+    /// The version given.
+    public let version: Int
+
+    /// The look at that version.
+    public let look: ArtifactLook
+
+    /// A piece of the parts as JSON text. Whole, it is a list in reading order, each part before
+    /// the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`,
+    /// `settings` and `body`.
+    public let parts: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+        self.parts = parts
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+        case parts
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.
@@ -5874,6 +5945,60 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The phone's pairing.
 public struct PhoneGetParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
@@ -6824,16 +6949,20 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// Whether the spending day starts at the owner's midnight.
     public let dayFollowsZone: Bool?
 
+    /// Keep the Mac from sleeping on power.
+    public let stayAwake: Bool?
+
     /// The settings as the owner saw them.
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
         self.rev = rev
     }
 
@@ -6843,6 +6972,7 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
         case rev
     }
 }

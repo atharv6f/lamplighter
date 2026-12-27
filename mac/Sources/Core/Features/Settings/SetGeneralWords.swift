@@ -16,6 +16,11 @@ public enum SetGeneralWords {
     /// Under it.
     public static let keepRunningDetail: AppWords =
         "It starts when you log in and comes back after a crash."
+    /// The switch that keeps this Mac from sleeping on power.
+    public static let stayAwake: AppWords = "Keep working while plugged in"
+    /// Under it.
+    public static let stayAwakeDetail: AppWords =
+        "Your Mac won't sleep on power, so jobs run on time"
     /// The app's switch for the lamp.
     public static let menuBar: AppWords = "Show in the menu bar"
     /// Under it.

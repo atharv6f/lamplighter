@@ -40,7 +40,7 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
-from lamplighter.core import UPCASTERS, worker
+from lamplighter.core import UPCASTERS, GivesWay, GoesFirst, worker
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY, SESSION_STARTED
 from lamplighter.ports import (
     NOTHING_NEW,
@@ -218,8 +218,11 @@ def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
 
     assert asyncio.run(scene(served(short_tmp, held=True))) == 0
     # Both change the one work folder, so both take their turns in it.
-    job, chat = (deps.folder_turns for deps in given)
-    assert job is not None and job is chat
+    job, chat = given
+    assert job.folder_turns is not None and job.folder_turns is chat.folder_turns
+    # Both share the models of this Mac, where the chat goes first.
+    assert isinstance(job.way, GivesWay) and isinstance(chat.way, GoesFirst)
+    assert job.way.way is chat.way.way
 
 
 def test_a_job_waits_for_the_undos_a_kill_cut_off(
