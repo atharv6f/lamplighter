@@ -14,8 +14,10 @@ import WebKit
         case opening
         /// It has loaded.
         case open
-        /// Its program ended, or it couldn't be loaded.
+        /// Its program ended.
         case stopped
+        /// It couldn't be loaded, or the walls couldn't be checked just now.
+        case couldNotOpen
         /// The walls can't be put up, so it isn't shown.
         case cannotShow
     }
@@ -30,6 +32,8 @@ import WebKit
     /// Whether the page's own first load is still to come. It is the only
     /// load of the page itself that is allowed.
     @ObservationIgnored private var firstLoadToCome = false
+    /// The page's own first load, to tell its failure from a refused move's.
+    @ObservationIgnored private var firstLoad: WKNavigation?
 
     init(walls: PageWalls = .shared) {
         self.walls = walls
@@ -41,13 +45,17 @@ import WebKit
         self.html = html
         view = nil
         state = .opening
-        let configuration = await walls.configuration()
+        let readiness = await walls.configuration()
         // Another text was asked for meanwhile, and has the page now.
         guard self.html == html, view == nil else { return }
-        guard let configuration else {
-            state = .cannotShow
-            return
+        switch readiness {
+        case .ready(let configuration): load(html, with: configuration)
+        case .gone: state = .cannotShow
+        case .unknown: state = .couldNotOpen
         }
+    }
+
+    private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         let view = WalledWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -55,13 +63,7 @@ import WebKit
         view.allowsLinkPreview = false
         self.view = view
         firstLoadToCome = true
-        view.loadHTMLString(WalledText.page(html), baseURL: nil)
-    }
-
-    private func stop(_ stopped: WKWebView) {
-        guard stopped === view else { return }
-        view = nil
-        state = .stopped
+        firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: nil)
     }
 }
 
@@ -87,12 +89,23 @@ extension WalledPage: WKNavigationDelegate {
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: any Error
     ) {
-        // A move the app refused also ends here, long after the page opened.
-        if state == .opening { stop(webView) }
+        // A move the app refused may end here too, and the page stays.
+        guard webView === view, navigation === firstLoad else { return }
+        view = nil
+        state = .couldNotOpen
+    }
+
+    /// The page is there, though it stopped its own load part way.
+    func webView(
+        _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error
+    ) {
+        if webView === view { state = .open }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        stop(webView)
+        guard webView === view else { return }
+        view = nil
+        state = .stopped
     }
 }
 

@@ -115,13 +115,31 @@ private final class Listener: @unchecked Sendable {
     try await view.callAsyncJavaScript(script, arguments: [:], contentWorld: .page)
 }
 
+/// The walls' settings for one page.
+@MainActor private func settings() async throws -> WKWebViewConfiguration {
+    guard case .ready(let configuration) = await PageWalls.shared.configuration() else {
+        throw NoSettings()
+    }
+    return configuration
+}
+
+private struct NoSettings: Error {}
+
+private func isReady(_ readiness: PageWalls.Readiness) -> Bool {
+    if case .ready = readiness { true } else { false }
+}
+
+private func isGone(_ readiness: PageWalls.Readiness) -> Bool {
+    if case .gone = readiness { true } else { false }
+}
+
 /// Whether the page gets out of a web view with no walls.
 @MainActor private func getsOutWithNoWalls(_ way: WayOut) async throws -> Bool {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
     let listener = Listener()
     defer { listener.close() }
     let port = try await listener.open()
-    let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = .nonPersistent()
     let view = WKWebView(frame: .zero, configuration: configuration)
     let delegate = NoWalls()
     view.navigationDelegate = delegate
@@ -135,6 +153,28 @@ private final class Listener: @unchecked Sendable {
         try press(view)
     }
     return try await comesTrue { listener.reached }
+}
+
+/// Gives a page that got out the time to arrive. How long that takes depends
+/// on what else the machine does, so a page with no walls goes after it, and
+/// has to arrive first.
+@MainActor private func waitForArrivals() async throws {
+    try #require(await getsOutWithNoWalls(waysByThemselves[0]))
+    try await Task.sleep(for: .milliseconds(1500))
+}
+
+/// Whether the page gets out of a view that has the walls' settings and
+/// neither the policy nor the app's answers to moves.
+@MainActor private func getsOutOfTheSettingsAlone(_ way: WayOut) async throws -> Bool {
+    let listener = Listener()
+    defer { listener.close() }
+    let port = try await listener.open()
+    let view = WKWebView(frame: .zero, configuration: try await settings())
+    let window = window(showing: view)
+    defer { window.close() }
+    view.loadHTMLString("<!doctype html>" + way.aimed(at: port), baseURL: nil)
+    try await waitForArrivals()
+    return listener.reached
 }
 
 /// Whether the page gets out of the app's own view with these walls.
@@ -155,8 +195,7 @@ private final class Listener: @unchecked Sendable {
         #expect(
             try await comesTrue { try await ask(view, "return !!window.pressed") as? Bool == true })
     }
-    // With no walls each way arrives well within this.
-    try await Task.sleep(for: .milliseconds(2500))
+    try await waitForArrivals()
     return listener.reached
 }
 
@@ -190,10 +229,28 @@ private final class Listener: @unchecked Sendable {
         #expect(out.isEmpty)
     }
 
+    /// The policy stops these too, so only this shows that the rules that
+    /// block every address do.
+    @Test(.timeLimit(.minutes(1))) func whatAPageLoadsIsBlockedWithoutThePolicyToo() async throws {
+        let loads = waysByThemselves.filter {
+            ["a picture", "a style", "a script", "a fetch", "a beacon", "a socket", "a sound"]
+                .contains($0.name)
+        }
+        #expect(loads.count == 7)
+        #expect(try await names(of: loads, where: getsOutOfTheSettingsAlone) == [])
+    }
+
+    /// As when the switch is still listed one day but does nothing.
+    @Test(.timeLimit(.minutes(1))) func noPressGetsOutWithTheLinksSwitchLeftOn() async throws {
+        #expect(QuietStore.withoutEarlyConnections() != nil)
+        let walls = PageWalls(needed: ["PeerConnectionEnabled"], extra: [])
+        #expect(try await names(of: waysByAPress) { try await getsOut($0, of: walls) } == [])
+    }
+
     @Test(.timeLimit(.minutes(1))) func aPageIsShownOnlyWhileEachNeededSwitchIsThere() async {
-        #expect(await PageWalls().configuration() != nil)
+        #expect(isReady(await PageWalls().configuration()))
         let gone = PageWalls(needed: PageWalls.neededSwitches + ["MadeUpSwitchEnabled"])
-        #expect(await gone.configuration() == nil)
+        #expect(isGone(await gone.configuration()))
         let page = WalledPage(walls: gone)
         await page.show("<p>Rent or buy")
         #expect(page.state == .cannotShow)
@@ -202,25 +259,27 @@ private final class Listener: @unchecked Sendable {
 
     @Test(.timeLimit(.minutes(1))) func anExtraSwitchThatIsGoneIsNoReasonToRefuse() async {
         let walls = PageWalls(extra: ["MadeUpSwitchEnabled"])
-        #expect(await walls.configuration() != nil)
+        #expect(isReady(await walls.configuration()))
     }
 
     /// As when the switch is still listed one day but does nothing.
     @Test(.timeLimit(.minutes(1))) func noPageIsShownWhileWebRTCIsThere() async {
         let walls = PageWalls(needed: ["LinkPreconnect"], extra: [])
-        #expect(await walls.configuration() == nil)
+        #expect(isGone(await walls.configuration()))
     }
 
     @Test(.timeLimit(.minutes(1))) func theOtherWallsAreUp() async throws {
-        let configuration = try #require(await PageWalls.shared.configuration())
+        let configuration = try await settings()
         #expect(configuration.websiteDataStore.isPersistent == false)
         #expect(configuration.userContentController.userScripts.count == 1)
         #expect(configuration.userContentController.userScripts.first?.isForMainFrameOnly == false)
         #expect(configuration.preferences.isFraudulentWebsiteWarningEnabled == false)
+        #expect(configuration.preferences.javaScriptCanOpenWindowsAutomatically == false)
         #expect(configuration.preferences.isElementFullscreenEnabled == false)
+        #expect(configuration.mediaTypesRequiringUserActionForPlayback == .all)
         #expect(configuration.allowsAirPlayForMediaPlayback == false)
         #expect(configuration.writingToolsBehavior == .none)
-        let other = try #require(await PageWalls.shared.configuration())
+        let other = try await settings()
         #expect(configuration.websiteDataStore !== other.websiteDataStore)
     }
 
@@ -246,6 +305,52 @@ private final class Listener: @unchecked Sendable {
         try await Task.sleep(for: .milliseconds(500))
         #expect(try await ask(view, "return there.textContent") as? String == "There")
         #expect(page.state == .open)
+    }
+
+    /// The slow frame keeps the page loading while the move is refused.
+    @Test(.timeLimit(.minutes(1))) func aMoveRefusedWhileThePageLoadsLeavesThePage() async throws {
+        let page = WalledPage()
+        await page.show(
+            """
+            <b id=there>There</b><script>location.href = 'http://127.0.0.1:9/'</script>
+            <iframe srcdoc="<script>
+                const end = Date.now() + 700; while (Date.now() < end) {}
+            </script>"></iframe>
+            """)
+        #expect(try await comesTrue { page.state != .opening })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(page.state == .open)
+        let view = try #require(page.view)
+        #expect(try await ask(view, "return there.textContent") as? String == "There")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageWhoseProgramEndedOpensAgain() async throws {
+        let page = WalledPage()
+        await page.show("<p>Rent or buy")
+        let first = try #require(page.view)
+        #expect(try await comesTrue { page.state == .open })
+        page.webViewWebContentProcessDidTerminate(first)
+        #expect(page.state == .stopped)
+        #expect(page.view == nil)
+        await page.show("<p>Rent or buy")
+        #expect(try await comesTrue { page.state == .open })
+        // The end of a view that is no longer shown says nothing.
+        page.webViewWebContentProcessDidTerminate(first)
+        #expect(page.state == .open)
+    }
+
+    /// Both wait for the same check, as when a page is opened and another
+    /// one is chosen before the app has looked at its walls.
+    @Test(.timeLimit(.minutes(1))) func theTextAskedForLastIsShown() async throws {
+        let page = WalledPage(walls: PageWalls())
+        let first = Task { await page.show("<b id=there>Rent</b>") }
+        await Task.yield()
+        let last = Task { await page.show("<b id=there>Buy</b>") }
+        await first.value
+        await last.value
+        #expect(try await comesTrue { page.state == .open })
+        let view = try #require(page.view)
+        #expect(try await ask(view, "return there.textContent") as? String == "Buy")
     }
 
     @Test(.timeLimit(.minutes(1))) func theMenuKeepsOnlyWhatStaysOnThisMac() async throws {

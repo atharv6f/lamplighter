@@ -31,13 +31,15 @@ import WebKit
     static let extraSwitches = [
         "WebRTCEncodedTransformEnabled", "WebTransportEnabled", "LinkPreconnectEarlyHintsEnabled",
         "LinkDNSPrefetchEnabled", "LinkPrefetchEnabled", "SpeculationRulesPrefetchEnabled",
+        // Hands the title a page gives its sound to the Mac's Now Playing.
+        "MediaSessionEnabled",
     ]
 
     private let needed: [String]
     private let extra: [String]
     /// The check's answer, once it has one, and the check while it runs.
     private var answer: Answer?
-    private var checking: Task<Answer?, Never>?
+    private var checking: Task<Answer, Never>?
 
     /// What the check found.
     private enum Answer {
@@ -45,6 +47,18 @@ import WebKit
         case stand(WKContentRuleList)
         /// A wall is gone on this version of macOS.
         case gone
+        /// The check couldn't finish, so nobody knows.
+        case unknown
+    }
+
+    /// Whether a page may be shown.
+    enum Readiness {
+        /// It may, in a view with these settings.
+        case ready(WKWebViewConfiguration)
+        /// It may not on this version of macOS: a wall is gone.
+        case gone
+        /// Not now: the check couldn't finish. Asking again checks again.
+        case unknown
     }
 
     /// Other switches than the app's own are for a test, which takes one
@@ -54,13 +68,17 @@ import WebKit
         self.extra = extra
     }
 
-    /// The settings of one new page's view, with every wall up, or nil when
-    /// no page may be shown. Each page gets its own, so two pages share no
+    /// The settings of one new page's view, with every wall up, unless no
+    /// page may be shown. Each page gets its own, so two pages share no
     /// storage.
-    func configuration() async -> WKWebViewConfiguration? {
-        guard case .stand(let rules) = await checked(),
-            let configuration = switchedOff()
-        else { return nil }
+    func configuration() async -> Readiness {
+        let rules: WKContentRuleList
+        switch await checked() {
+        case .stand(let found): rules = found
+        case .gone: return .gone
+        case .unknown: return .unknown
+        }
+        guard let configuration = switchedOff() else { return .gone }
         configuration.userContentController.add(rules)
         configuration.userContentController.addUserScript(
             WKUserScript(
@@ -72,9 +90,10 @@ import WebKit
         // A page that fills the screen could draw a false Mac on it.
         configuration.preferences.isElementFullscreenEnabled = false
         configuration.allowsAirPlayForMediaPlayback = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
         // Writing Tools can send the page's words to Apple.
         configuration.writingToolsBehavior = .none
-        return configuration
+        return .ready(configuration)
     }
 
     // The check.
@@ -82,29 +101,39 @@ import WebKit
     /// The check's answer. It runs once: a page asked for meanwhile waits
     /// for the same one. A check that couldn't finish leaves no answer, so
     /// the next page asks again.
-    private func checked() async -> Answer? {
+    private func checked() async -> Answer {
         if let answer { return answer }
-        let task = checking ?? Task { await check() }
+        if let checking { return await checking.value }
+        // The check keeps its own answer. If each page that waited kept it,
+        // a late one could wipe what a newer check found.
+        let task = Task {
+            let found = await check()
+            switch found {
+            case .stand, .gone: answer = found
+            case .unknown: break
+            }
+            checking = nil
+            return found
+        }
         checking = task
-        let found = await task.value
-        answer = found
-        checking = nil
-        return found
+        return await task.value
     }
 
-    private func check() async -> Answer? {
+    private func check() async -> Answer {
         guard let configuration = switchedOff() else { return .gone }
-        guard let rules = await Self.blockAll() else { return nil }
+        guard let rules = await Self.blockAll() else { return .unknown }
         // Looked for without the script that takes the names away, which
         // would hide a switch that no longer does anything.
-        guard let found = await HiddenPage(configuration).findsWebRTC() else { return nil }
+        guard let found = await HiddenPage(configuration).findsWebRTC() else {
+            return .unknown
+        }
         return found ? .gone : .stand(rules)
     }
 
     /// New settings with the switches off, or nil when one can't be.
     private func switchedOff() -> WKWebViewConfiguration? {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = QuietStore.make()
         let present = extra.filter(WebKitSwitches.has)
         let allOff = (needed + present).allSatisfy {
             WebKitSwitches.turnOff($0, in: configuration.preferences)
@@ -140,6 +169,7 @@ import WebKit
 @MainActor private final class HiddenPage: NSObject, WKNavigationDelegate {
     private let view: WKWebView
     private var answered: CheckedContinuation<Bool?, Never>?
+    private var timer: Task<Void, Never>?
 
     init(_ configuration: WKWebViewConfiguration) {
         view = WKWebView(frame: .zero, configuration: configuration)
@@ -153,7 +183,7 @@ import WebKit
         await withCheckedContinuation { continuation in
             answered = continuation
             view.loadHTMLString(WalledText.page("<iframe></iframe>"), baseURL: nil)
-            Task {
+            timer = Task {
                 try? await Task.sleep(for: Self.timeLimit)
                 answer(nil)
             }
@@ -164,6 +194,9 @@ import WebKit
     private func answer(_ found: Bool?) {
         answered?.resume(returning: found)
         answered = nil
+        // The timer holds this page, and WebKit's program with it.
+        timer?.cancel()
+        timer = nil
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

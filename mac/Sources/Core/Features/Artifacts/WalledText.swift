@@ -5,11 +5,11 @@
 public enum WalledText {
     /// What the page may load: only what is written inside it. Its own
     /// script and styles run. Nothing comes from an address, and no form is
-    /// sent to one.
+    /// sent to one. It has no sound or video, also none written inside it: a
+    /// playlist can name addresses, and Apple's player asks for those itself.
     static let policy =
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-        + "img-src data: blob:; font-src data:; media-src data: blob:; "
-        + "form-action 'none'; base-uri 'none'"
+        + "img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
 
     /// The page with the policy in front of it.
     ///

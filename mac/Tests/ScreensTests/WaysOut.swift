@@ -1,5 +1,5 @@
 // Made-up pages that try to send something out, for the test of the walls
-// round an artifact's page. Each needs one of the walls. `TO` stands for the
+// round an artifact's page. Most are held by more than one wall. `TO` stands for the
 // listener's address, `HOST` and `PORT` for its parts, and `RTC(w)` for a
 // try at WebRTC with the names found in the window `w`.
 

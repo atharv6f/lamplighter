@@ -3,6 +3,7 @@
 import Core
 import Design
 import SwiftUI
+import Words
 
 /// An artifact's page in the app.
 struct WalledPageView: View {
@@ -26,15 +27,19 @@ struct WalledPageView: View {
             } else {
                 Color.clear
             }
-        case .stopped:
-            VStack(spacing: Space.related) {
-                Phrase(ArtifactWords.stopped, .chatDetailText)
-                TextLink(ArtifactWords.openAgain, icon: .tryAgain) {
-                    Task { await page.show(html) }
-                }
-            }
+        case .stopped: openAgain(after: ArtifactWords.stopped)
+        case .couldNotOpen: openAgain(after: ArtifactWords.couldNotOpen)
         case .cannotShow:
             Phrase(ArtifactWords.cannotShow, .chatDetailText)
+        }
+    }
+
+    private func openAgain(after words: AppWords) -> some View {
+        VStack(spacing: Space.related) {
+            Phrase(words, .chatDetailText)
+            TextLink(ArtifactWords.openAgain, icon: .tryAgain) {
+                Task { await page.show(html) }
+            }
         }
     }
 }

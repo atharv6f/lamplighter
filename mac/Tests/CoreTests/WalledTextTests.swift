@@ -11,8 +11,8 @@ import Testing
         text == """
             <!doctype html><meta charset="utf-8">\
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; \
-            script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; \
-            font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">\
+            script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; \
+            font-src data:; form-action 'none'; base-uri 'none'">\
             <!doctype html><head><title>Rent or buy</title>
             """)
 }
