@@ -99,6 +99,8 @@ struct AskCardView: View {
     /// one change has any.
     private var exactBox: some View {
         TallBox {
+            card.boxShows(to: $0, of: $1)
+        } content: {
             VStack(alignment: .leading, spacing: Space.related) {
                 ForEach(Array(card.changes.enumerated()), id: \.element.step) { place, change in
                     changeBox(change, at: place)

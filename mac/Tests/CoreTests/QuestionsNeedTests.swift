@@ -32,10 +32,18 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
         """#)
 }
 
-@MainActor private func store(_ items: [String], asking: [Question] = []) throws -> Store {
+/// The chat, with what it asks the owner now.
+private func session(asks choice: String?) throws -> Session {
+    let field = choice.map { #""choice": \#($0), "state""# } ?? #""state""#
+    return try chatRecord(sessionJSON().replacingOccurrences(of: #""state""#, with: field))
+}
+
+@MainActor private func store(
+    _ items: [String] = [], asks choice: String? = nil, asking: [Question] = []
+) throws -> Store {
     let store = Store()
     store.applySnapshot(MadeUp.snapshot(head: 100, questions: asking))
-    store.applyRead(SessionGetReturns(session: try chatRecord(sessionJSON()), atPos: 100))
+    store.applyRead(SessionGetReturns(session: try session(asks: choice), atPos: 100))
     _ = store.openTimeline(of: chat)
     store.applyNewestPage(
         SessionTimelineReturns(
@@ -58,8 +66,9 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
     let asked = MadeUp.question("q1", session: "s1")
     let other = MadeUp.question("q0", session: "s2")
     #expect(
-        questionsNeed(of: chat, store: try store([choice()], asking: [asked])) == .question(asked))
-    let alone = questionsNeed(of: chat, store: try store([choice()], asking: [other]))
+        questionsNeed(of: chat, store: try store(asks: choice(), asking: [asked]))
+            == .question(asked))
+    let alone = questionsNeed(of: chat, store: try store(asks: choice(), asking: [other]))
     guard case .choice(let shown) = alone else {
         Issue.record("The choice is not over the box")
         return
@@ -69,12 +78,11 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
 }
 
 @MainActor @Test func aChoiceStandsOverTheBoxOnlyWhileNothingAnswersIt() throws {
-    let ended = try store([choice(ending: "typed")])
-    #expect(questionsNeed(of: chat, store: ended) == nil)
-    // A newer one that ended leaves no older one standing.
-    #expect(
-        questionsNeed(of: chat, store: try store([choice("c0"), choice(ending: "typed")])) == nil)
-    let open = try store([choice()])
+    // The chat's own record says what is open, so a question further back than
+    // the page of the talk that was read still has its card.
+    #expect(questionsNeed(of: chat, store: try store([choice(ending: "typed")])) == nil)
+    let open = try store(asks: choice())
+    #expect(questionsNeed(of: chat, store: open) != nil)
     #expect(questionsNeed(of: chat, store: open) { $0 == day } == nil)
     // An answer that waits in the inbox, from here or from another window.
     let waiting = messageJSON("m1", "Tuesday", run: nil).replacingOccurrences(
@@ -87,11 +95,7 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
                 try chatRecord(
                     #"{"message": \#(waiting), "session": \#(sessionJSON())}"#)
             ]))
-    held.applyRead(SessionGetReturns(session: try chatRecord(sessionJSON()), atPos: 100))
-    _ = held.openTimeline(of: chat)
-    held.applyNewestPage(
-        SessionTimelineReturns(
-            items: [try chatRecord(choice())], runs: [], earlier: nil, atPos: 100), of: chat)
+    held.applyRead(SessionGetReturns(session: try session(asks: choice()), atPos: 100))
     #expect(questionsNeed(of: chat, store: held) == nil)
 }
 
@@ -153,6 +157,26 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
             SessionSendReturns(message: ItemId(rawValue: "m9"), kept: false, atPos: 5)))
     await sent
     #expect(sends.isAnswered(day))
+    // From here on the service's records decide. The answer was taken back, so
+    // the chat still asks, and the card must stand again.
+    let store = acts.link.store
+    store.applyRead(SessionGetReturns(session: try session(asks: choice()), atPos: 9))
+    store.applyNewestPage(
+        MadeUp.timelinePage(
+            [try chatRecord(messageJSON("m9", "Tuesday", run: nil, takenBack: true))], at: 9),
+        of: chat)
+    let need = questionsNeed(of: chat, store: store) { sends.isAnswered($0) }
+    #expect(need != nil)
+}
+
+@MainActor @Test func aRunThatOnlyAskedLeavesNoEmptyReply() throws {
+    let empty = replyJSON("a1").replacingOccurrences(of: "made-up reply", with: "")
+    #expect(rows(try store([choice(), empty], asks: choice())).map(\.id) == ["run:r1"])
+    let page = rows(try store([choice(ending: "answered"), empty]))
+    #expect(page.map(\.id) == ["reply:c1", "run:r1"])
+    // What "Copy" takes is then the question.
+    guard case .runLine(let line)? = page.last else { return }
+    #expect(line.reply?.text.text == "Which day?")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anAnswerThatWasNotSavedBringsTheCardBack()

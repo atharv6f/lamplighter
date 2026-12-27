@@ -94,7 +94,9 @@ private func question(_ more: [Json], level: String = "press", why: String? = ni
 }
 
 @Test func theWordsOfTheCardSpeakOfAllTheChanges() {
-    func said(_ asked: Question) -> AskWords { askWords(for: asked, now: now, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) }
+    func said(_ asked: Question) -> AskWords {
+        askWords(for: asked, now: now, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    }
     let plain = said(question([also("t2", label: "wrote_file", target: "plan.md")]))
     #expect(plain.yes == "Do them all" && plain.no == "Do none")
     #expect(plain.sentence.text.contains("An undo can put them all back"))
@@ -109,4 +111,38 @@ private func question(_ more: [Json], level: String = "press", why: String? = ni
             why: "others_see"))
     #expect(touched.yes == "Do them all, with Touch ID")
     #expect(touched.sentence.text.contains("Someone else will see this"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theYesWaitsUntilTheEndOfTheCardWasInSight() async {
+    let rig = ActRig()
+    let card = rig.card(question([]))
+    await rig.arm(card)
+    func yes() -> AnswerControl { card.controls(.yes, pick: nil, now: now).yes }
+    // A card that fits, and one no box holds, ask for nothing more.
+    #expect(yes() == .enabled)
+    card.boxShows(to: 180, of: 180)
+    #expect(yes() == .enabled)
+    // One line more than fits.
+    card.boxShows(to: 220, of: 240)
+    #expect(yes() == .notWhole && card.controls(.yes, pick: nil, now: now).no == .enabled)
+    card.boxShows(to: 230, of: 240)
+    #expect(yes() == .notWhole)
+    card.boxShows(to: 240, of: 240)
+    #expect(yes() == .enabled)
+    // Read once, it may be scrolled back up.
+    card.boxShows(to: 220, of: 240)
+    #expect(yes() == .enabled)
+    // A cut text shown whole makes it taller, and that part was not seen.
+    card.boxShows(to: 240, of: 900)
+    #expect(yes() == .notWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewRecordAsTallAsTheOldIsReadAgain() async {
+    let rig = ActRig()
+    let card = rig.card(question([]))
+    card.boxShows(to: 240, of: 240)
+    card.boxShows(to: 220, of: 240)
+    #expect(!card.hasMoreBelow)
+    card.update(MadeUp.question("q1", session: "s1", with: ["shown": .string("another")]))
+    #expect(card.hasMoreBelow)
 }

@@ -61,9 +61,15 @@ import Observation
         if givenBack?.send == send.number { givenBack = nil }
     }
 
-    /// Whether an answer to the choice is on its way, or was saved.
+    /// Whether an answer to the choice is on its way. Once the service's record of
+    /// it is here, that record says whether the choice is answered: an answer
+    /// taken back leaves it open.
     public func isAnswered(_ choice: ItemId) -> Bool {
-        sends.contains { $0.answers == choice && $0.mayBeSaved }
+        let held = messageIds(in: store, of: session)
+        return sends.contains { send in
+            guard send.answers == choice, send.mayBeSaved else { return false }
+            return send.control.result.map { !held.contains($0.message.rawValue) } ?? true
+        }
     }
 
     /// The owner sent a message they changed. It returns once the send has

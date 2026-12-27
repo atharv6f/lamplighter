@@ -97,6 +97,9 @@ public struct AskedChange: Sendable, Equatable {
     /// is offered until the stream brings the question's next state: no call
     /// reads one question, and it may still be open with an answer waiting.
     public private(set) var refusedAsNotOpen = false
+    /// Whether part of what it asks for is still below the box it scrolls in,
+    /// never brought into sight.
+    public private(set) var hasMoreBelow = false
     /// Whether the card's answers take a press now.
     public let armed: Armed
     /// The act that sends the answer. None on the reader, which takes no
@@ -107,6 +110,8 @@ public struct AskedChange: Sendable, Equatable {
     /// asks for the controls is drawn again when it turns.
     public private(set) var timeIsUp = false
 
+    /// How far down the box shows, and how tall what it holds is.
+    @ObservationIgnored private var inBox: (bottom: Double, height: Double)?
     @ObservationIgnored private let client: LinkClient
     @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private let parts: [CardField: any CardPart]
@@ -183,10 +188,33 @@ public struct AskedChange: Sendable, Equatable {
             changes = newer.changes
             cannotReadWhole = false
             for part in parts.values { part.recordChanged(to: newer) }
+            // The new record may be as tall as the old, and the box then tells nothing.
+            inBox.map { startReading($0) }
             armed.recordChanged()
             answer?.recordChanged()
         }
         question = newer
+    }
+
+    /// The box of what is asked for shows down to `bottom` of `height`. Once its
+    /// end was in sight it counts as read, until it holds something else.
+    public func boxShows(to bottom: Double, of height: Double) {
+        let now = (bottom: bottom, height: height)
+        if abs((inBox?.height ?? .infinity) - height) > 1 {
+            startReading(now)
+        } else if isAtItsEnd(now) {
+            hasMoreBelow = false
+        }
+        inBox = now
+    }
+
+    private func startReading(_ box: (bottom: Double, height: Double)) {
+        hasMoreBelow = !isAtItsEnd(box)
+    }
+
+    /// Within a point, since sizes are rounded to pixels.
+    private func isAtItsEnd(_ box: (bottom: Double, height: Double)) -> Bool {
+        box.bottom >= box.height - 1
     }
 
     /// Reads the whole of a cut argument of a change and puts it in its place.
@@ -302,6 +330,7 @@ public struct AskedChange: Sendable, Equatable {
         if changes.contains(where: { named(in: $0).contains(where: \.argument.value.cut) }) {
             return .notWhole
         }
+        if hasMoreBelow { return .notWhole }
         if !fieldsNotShown.isEmpty { return .fieldNotShown }
         if parts.values.contains(where: { !$0.isWhole }) { return .notWhole }
         switch question.level {
@@ -361,7 +390,8 @@ public enum AnswerControl: Sendable, Equatable {
     case disabled(MaySend)
     /// Not drawn: on the reader.
     case leftOut
-    /// A cut text on the card is not yet read to its end.
+    /// A cut text on the card is not yet read to its end, or part of the card
+    /// was never scrolled into sight.
     case notWhole
     /// A cut text could not be read, so the question cannot be answered yes
     /// in the app.

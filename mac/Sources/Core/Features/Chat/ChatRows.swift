@@ -303,6 +303,8 @@ private func add(_ reply: ReplyItem, to rows: inout [ChatRow], from first: Int) 
         rows.append(.reply(ReplyRow(reply, words: reply.text)))
         return
     }
+    // A run that ended with only a question has no words of its own.
+    guard !(reply.answer ?? reply.text).text.isEmpty else { return }
     rows.append(.reply(ReplyRow(reply, words: reply.answer ?? reply.text)))
 }
 

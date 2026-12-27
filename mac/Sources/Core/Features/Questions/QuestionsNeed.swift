@@ -26,20 +26,12 @@ public enum QuestionsNeed: Sendable, Equatable {
     {
         return .question(question)
     }
-    guard let choice = openChoice(in: store.timelines[session]?.items ?? []) else { return nil }
+    guard let choice = store.sessions[session]?.choice else { return nil }
     // A message in the inbox may be its answer, which closes it once read.
     let waits = store.waiting.contains {
         $0.session.id == session && $0.message.answers == choice.id && !$0.message.takenBack
     }
     return waits || isAnswered(choice.id) ? nil : .choice(choice)
-}
-
-/// The newest thing asked that nothing has answered.
-private func openChoice(in items: [Item]) -> ChoiceItem? {
-    for case .choice(let choice) in items.reversed() {
-        return choice.ending == nil ? choice : nil
-    }
-    return nil
 }
 
 /// The page something handed over is finished on.

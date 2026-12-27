@@ -88,7 +88,33 @@
         "state": "idle",
         "folder": "fld_made_up_1",
         "run": "run_made_up_3",
-        "choice": "itm_made_up_22/asked"
+        "choice": {
+          "kind": "choice",
+          "id": "itm_made_up_22/asked",
+          "session": "ses_made_up_2",
+          "run": "run_made_up_3",
+          "at": "2026-12-09T14:11:00Z",
+          "question": {
+            "text": "Which day suits you? They have a place on both, at 9:00 AM.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "answers": [
+            {
+              "text": "Tuesday 15 December",
+              "source": "model",
+              "unseen": [],
+              "cut": false
+            },
+            {
+              "text": "Thursday 17 December",
+              "source": "model",
+              "unseen": [],
+              "cut": false
+            }
+          ]
+        }
       },
       {
         "id": "ses_made_up_3",
