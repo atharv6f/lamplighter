@@ -41,7 +41,9 @@ def standing_problem(standing: Standing) -> str | None:
             f"What comes next must be at most {MOST_NEXT} things, each 1 to"
             f" {MOST_NEXT_CHARS} characters on a line, with a date or none."
         )
-    if not is_time_text(standing.due_at) or not is_id(standing.session_id):
+    writers = (standing.session_id, standing.line_from, standing.next_from)
+    named = all(is_id(writer) for writer in writers if writer is not None)
+    if not is_time_text(standing.due_at) or not named:
         return "Where a job stands names the run that wrote it and when it was due."
     return None
 
@@ -68,6 +70,21 @@ def fitting_standing(standing: Standing) -> Standing:
         line=_fitting(standing.line, MOST_LINE_CHARS),
         next=tuple(step for step in steps if step.text)[:MOST_NEXT],
     )
+
+
+def without_words_of(standing: Standing, session_id: str) -> Standing | None:
+    """Give where a job stands without what a session's run wrote, or None.
+
+    None when nothing is left of it.
+    """
+    writer = standing.session_id
+    line = "" if (standing.line_from or writer) == session_id else standing.line
+    following = () if (standing.next_from or writer) == session_id else standing.next
+    if writer != session_id:
+        return replace(standing, line=line, next=following)
+    if not line and not following:
+        return None
+    return replace(standing, headline=NO_HEADLINE, line=line, next=following)
 
 
 def _fitting(text: str, most: int) -> str:

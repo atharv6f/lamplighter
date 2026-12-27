@@ -7889,6 +7889,10 @@ class JobKeepOnParams:
     # Which.
     job: JobId
 
+    # The words that end the job, as its run said that they hold. When the job ends by
+    # other words since, nothing is saved.
+    words: str
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId

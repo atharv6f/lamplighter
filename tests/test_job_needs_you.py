@@ -91,6 +91,31 @@ def test_only_the_newest_question_of_a_job_is_listed() -> None:
     assert needs(life, newer, older) == [("choice", "venue", newer.session_id)]
 
 
+def test_an_older_question_does_not_come_back_once_the_newer_is_answered() -> None:
+    life = JobLife()
+    older = life.run(ends("One", question=WHICH), REPLY)
+    newer = life.run(ends("Two", question=OTHER), REPLY)
+    life.write(newer, "The big one", answers="made-up-choice")
+    assert needs(life, older, newer) == []
+    before = life.before(life.claim())
+    assert before is not None and "with no answer yet" not in before.told
+
+
+def test_a_question_asked_on_the_job_s_last_day_stays_after_it() -> None:
+    life = JobLife(dataclasses.replace(VENUE, until=Until(date="2026-12-01")))
+    row = life.run(ends("One", "could_not_finish", question=WHICH), REPLY)
+    assert needs(life, row) == [("choice", "venue", row.session_id)]
+
+
+def test_a_run_that_could_not_finish_shows_as_that_when_its_question_goes() -> None:
+    life = JobLife()
+    row = life.run(ends("One", "could_not_finish", question=WHICH), REPLY)
+    ended = dataclasses.replace(life.job, ended_at=utc_text(START))
+    assert needs(life, row, jobs=[ended]) == [
+        ("unfinished_run", "venue", row.session_id)
+    ]
+
+
 def test_a_question_stays_when_a_later_run_asks_nothing() -> None:
     life = JobLife()
     asked = life.run(ends("One", question=WHICH), REPLY)

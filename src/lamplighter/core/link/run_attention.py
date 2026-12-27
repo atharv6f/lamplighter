@@ -36,13 +36,16 @@ def run_entries(
     the same job has started. A run that asked you something is listed by its
     question alone.
 
-    `jobs` are the jobs you have. A question of a job's run is listed while its
-    job has not ended, and only the job's newest one. A job whose newest run
+    `jobs` are the jobs you have. A question of a job's run is listed until you
+    end or remove its job, and only when it is the newest the job asked. One
+    whose last day has passed may have asked on that day. A job whose newest run
     said that the job is over is listed until you end it or keep it going.
     """
     newest_of_job = _newest_starts(folds)
     since = utc_text(now - FAILED_SHOWN)
-    entries = _asked_entries(folds, jobs, now) + _over_entries(folds, jobs, now)
+    asked = _asked_entries(folds, jobs)
+    asking = {entry.run for entry in asked}
+    entries = asked + _over_entries(folds, jobs, now)
     for fold in folds:
         session, run = fold.session, fold.run
         if session is None or run is None or run.seen or run.ended_at is None:
@@ -52,7 +55,7 @@ def run_entries(
             continue
         if _failed(run) and run.ended_at >= since:
             entries.append(_entry("failed_run", session, run))
-        elif _run_again(run, job, newest_of_job) or _asks(fold, run):
+        elif _run_again(run, job, newest_of_job) or run.id in asking:
             continue
         elif _unfinished(run):
             entries.append(_entry("unfinished_run", session, run))
@@ -62,24 +65,29 @@ def run_entries(
 
 
 def _asked_entries(
-    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob], now: datetime
+    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob]
 ) -> list[records.AttentionEntry]:
     entries: list[records.AttentionEntry] = []
-    of_job: dict[str, records.ChoiceItem] = {}
-    going_on = {job.id for job in jobs if job_state(job, now) != "ended"}
+    # A question asked since took the place of an older one, answered or not.
+    asked_at = _newest_asked(folds)
+    yours = {job.id for job in jobs if job.ended_at is None}
     for fold in folds:
         choice, job = fold.choice, _asking_job(fold)
         if choice is None:
             continue
-        if job is None:
-            entries.append(_choice_entry(choice, None))
-        elif job in going_on and (job not in of_job or of_job[job].at < choice.at):
-            of_job[job] = choice
-    return entries + [_choice_entry(choice, job) for job, choice in of_job.items()]
+        if job is None or (job in yours and choice.at == asked_at.get(job)):
+            entries.append(_choice_entry(choice, job))
+    return entries
 
 
-def _asks(fold: SessionFold, run: records.Run) -> bool:
-    return fold.choice is not None and fold.choice.run == run.id
+def _newest_asked(folds: Sequence[SessionFold]) -> dict[str, str]:
+    newest: dict[str, str] = {}
+    for fold in folds:
+        if fold.session is None or fold.session.job is None or not fold.job_asked_at:
+            continue
+        job = fold.session.job.job
+        newest[job] = max(newest.get(job, ""), fold.job_asked_at)
+    return newest
 
 
 def _asking_job(fold: SessionFold) -> str | None:

@@ -6,23 +6,22 @@ for you, and what you wrote in the chats of those runs. The model never has
 to look for it.
 """
 
-import json
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.asking import SKIPPED
-from lamplighter.core.job_ending import JobEnding, JobQuestion
-from lamplighter.core.job_question import open_question, question_of
+from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_question import LastQuestion, last_question, question_of
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.job_words import outcome_words, time_words
 from lamplighter.core.live_path import live_path
-from lamplighter.core.session_privacy import private_now
+from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.core.user_message import before_of, is_outside
+from lamplighter.core.user_message import before_of, in_tags, is_outside
 from lamplighter.ports import (
-    NOTHING_NEW,
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
@@ -34,21 +33,34 @@ from lamplighter.ports import (
     JobLedger,
     JobStore,
     OccurrenceRow,
+    OccurrenceState,
     RowsQuery,
     ScheduledJob,
     Standing,
     from_stored,
     may_know,
     run_asker,
+    without_words_of,
 )
 
+_log = logging.getLogger(__name__)
 # The runs told, not counting the times that found nothing new.
 MOST_RUNS = 5
 # What you wrote in their chats: the newest messages, and how much of each.
 MOST_MESSAGES = 6
 MOST_MESSAGE_CHARS = 600
-# Rows of the ledger read at a time, walking back.
-_PAGE = 50
+# How far back they are looked for. A job that looks every few minutes has
+# hundreds of times at which it ran nothing, which the ledger leaves out, and
+# a chat that is deleted or private costs a look at its log.
+_MOST_LOOKED_AT = 50
+_RAN: tuple[OccurrenceState, ...] = (
+    "running",
+    "waiting",
+    "ok",
+    "failed",
+    "delivery_failed",
+    "expired",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +89,7 @@ async def came_before(
 
     What a private run wrote, and what you wrote in its chat, is left out for
     a job that isn't private. So is a chat you made private since, or deleted.
+    Only the newest times of the job are looked at.
     """
     job = job_of(row)
     asker = run_asker(job.private)
@@ -86,7 +99,7 @@ async def came_before(
     runs = await _last_runs(row, asker, stores)
     if isinstance(runs, Failure):
         return runs
-    asked = await _open_question(runs, asker, stores.log)
+    asked = await _newest_question(runs, asker, stores.log)
     if isinstance(asked, Failure):
         return asked
     zone = ZoneInfo(job.zone)
@@ -95,7 +108,12 @@ async def came_before(
         *_run_lines(runs, zone),
         *([] if asked is None else _question_lines(asked, zone)),
     ]
-    said = [*_your_lines(runs, zone), *_kept_on_lines(job)]
+    answer = None if asked is None else asked.last.answer
+    said = [
+        *_answer_lines(answer, zone),
+        *_your_lines(runs, answer, zone),
+        *_kept_on_lines(job),
+    ]
     if not told and not said:
         return None
     read_outside = any(holds_outside_text(e) for run in runs for e in run.events)
@@ -120,15 +138,44 @@ async def readable_events(
 ) -> Sequence[Event] | None | Failure:
     """Give a session's events if the asker may know of it, or None.
 
-    A session you deleted has none left, so it is as if it never was.
+    What was said in a private run stays private after you turn Private off. A
+    session you deleted has no event left, so it is as if it never was. So is
+    one whose log is damaged: an old run is no reason to start no new one.
     """
     events = await log.read(session_id, 0)
-    if isinstance(events, Failure) or not events:
-        return events if isinstance(events, Failure) else None
+    if isinstance(events, Failure):
+        if events.kind != "fatal":
+            return events
+        # A drive that can't be read at all fails the next write too.
+        _log.error("An earlier run is left out: %s", events.message)
+        return None
+    if not events:
+        return None
     private = await private_now(session_id, events, log)
     if isinstance(private, Failure):
         return private
-    return events if may_know(asker, private) else None
+    once = private or session_is_private(events)
+    return events if may_know(asker, once) else None
+
+
+async def readable_standing(
+    standing: Standing | None, asker: Asker, log: EventLog
+) -> Standing | None | Failure:
+    """Give where a job stands without the words the asker may not know, or None.
+
+    Each part is read by the chat of the run that first wrote it, since a later
+    run may have kept it.
+    """
+    if standing is None or not may_know(asker, standing.private):
+        return None
+    writers = {standing.session_id, standing.line_from, standing.next_from}
+    for writer in writers - {None}:
+        events = await readable_events(str(writer), asker, log)
+        if isinstance(events, Failure):
+            return events
+        if events is None and standing is not None:
+            standing = without_words_of(standing, str(writer))
+    return standing
 
 
 async def _standing(
@@ -138,46 +185,39 @@ async def _standing(
     if isinstance(every, Failure):
         return every
     found = next((one.standing for one in every if one.job.id == job.id), None)
-    if found is None or not may_know(asker, found.private):
-        return None
-    events = await readable_events(found.session_id, asker, stores.log)
-    if events is None or isinstance(events, Failure):
-        return events
-    return found
+    return await readable_standing(found, asker, stores.log)
 
 
 async def _last_runs(
     row: OccurrenceRow, asker: Asker, stores: JobStores
 ) -> list[_PastRun] | Failure:
-    # Newest first. Runs are counted and not times: a job that looks every
-    # few minutes has hundreds of times at which it ran nothing.
-    found: list[_PastRun] = []
-    older_than = (row.due_at, row.key)
-    while True:
-        page = await stores.ledger.page(
-            RowsQuery(job_id=row.job_id, older_than=older_than, limit=_PAGE)
+    # Newest first.
+    page = await stores.ledger.page(
+        RowsQuery(
+            job_id=row.job_id,
+            states=_RAN,
+            older_than=(row.due_at, row.key),
+            limit=_MOST_LOOKED_AT,
         )
-        if isinstance(page, Failure):
-            return page
-        for older in page:
-            run = await _past_run(older, asker, stores.log)
-            if isinstance(run, Failure):
-                return run
-            if run is not None:
-                found.append(run)
-            if len(found) == MOST_RUNS:
-                return found
-        if len(page) < _PAGE:
-            return found
-        older_than = (page[-1].due_at, page[-1].key)
+    )
+    if isinstance(page, Failure):
+        return page
+    found: list[_PastRun] = []
+    for older in page:
+        run = await _past_run(older, asker, stores.log)
+        if isinstance(run, Failure):
+            return run
+        if run is not None:
+            found.append(run)
+        if len(found) == MOST_RUNS:
+            break
+    return found
 
 
 async def _past_run(
     row: OccurrenceRow, asker: Asker, log: EventLog
 ) -> _PastRun | None | Failure:
-    # A job that looks every few minutes has many times with nothing new, and
-    # none of their logs need reading.
-    if row.session_id is None or row.reason == NOTHING_NEW:
+    if row.session_id is None:
         return None
     events = await readable_events(row.session_id, asker, log)
     if events is None or isinstance(events, Failure):
@@ -197,20 +237,20 @@ async def _past_run(
 
 
 @dataclass(frozen=True, slots=True)
-class _StillOpen:
-    # A question of an earlier run that you have not answered.
+class _Asked:
+    # The newest question of the job, which may wait for you still.
     session_id: str
-    question: JobQuestion
-    at: str
+    last: LastQuestion
     outside: bool
 
 
-async def _open_question(
+async def _newest_question(
     runs: Sequence[_PastRun], asker: Asker, log: EventLog
-) -> _StillOpen | None | Failure:
+) -> _Asked | None | Failure:
     # The newest run asked it, or was told that an older one had. That one
     # may be further back than the runs told here, so the newest run's own
-    # brief names its session.
+    # brief names its session. It is named after your answer too, or an answer
+    # you gave weeks later would reach no run.
     if not runs:
         return None
     newest = runs[0]
@@ -224,11 +264,11 @@ async def _open_question(
         events = await readable_events(session_id, asker, log)
         if events is None or isinstance(events, Failure):
             return events
-    found = open_question(events)
+    found = last_question(events)
     if found is None or session_id is None:
         return None
     outside = any(holds_outside_text(event) for event in events)
-    return _StillOpen(session_id, found.question, found.at, outside)
+    return _Asked(session_id, found, outside)
 
 
 def _standing_lines(standing: Standing, zone: ZoneInfo) -> list[str]:
@@ -275,16 +315,36 @@ def _outcome(run: _PastRun) -> str:
     return outcome_words(row, None if run.said is None else run.said.ending)
 
 
-def _question_lines(asked: _StillOpen, zone: ZoneInfo) -> list[str]:
-    answers = " / ".join(asked.question.answers)
-    return [
-        f"Still open since {time_words(asked.at, zone)}, with no answer yet:"
-        f" {asked.question.text} ({answers})"
+def _question_lines(asked: _Asked, zone: ZoneInfo) -> list[str]:
+    last = asked.last
+    at, question = time_words(last.at, zone), last.question
+    if last.waits:
+        answers = " / ".join(question.answers)
+        return [
+            f"Still open since {at}, with no answer yet: {question.text} ({answers})"
+        ]
+    if last.answer is None:
+        return []
+    return [f"The job's newest question, of {at}, is answered: {question.text}"]
+
+
+def _answer_lines(answer: Event | None, zone: ZoneInfo) -> list[str]:
+    if answer is None:
+        return []
+    at = time_words(answer.at, zone)
+    return [f"Their answer to the job's newest question, {at}: {_your_words(answer)}"]
+
+
+def _your_lines(
+    runs: Sequence[_PastRun], answer: Event | None, zone: ZoneInfo
+) -> list[str]:
+    # The answer is told by itself, so later messages never push it out.
+    yours = [
+        event
+        for run in runs
+        for event in run.events
+        if _is_yours(event) and event != answer
     ]
-
-
-def _your_lines(runs: Sequence[_PastRun], zone: ZoneInfo) -> list[str]:
-    yours = [event for run in runs for event in run.events if _is_yours(event)]
     newest = sorted(yours, key=lambda event: event.pos)[-MOST_MESSAGES:]
     if not newest:
         return []
@@ -308,11 +368,13 @@ def _your_words(event: Event) -> str:
     if event.payload.get("answers") is None:
         if len(text) > MOST_MESSAGE_CHARS:
             text = f"{text[:MOST_MESSAGE_CHARS]}…"
+        if not text:
+            return "they sent an image or a file, which is in that chat."
         # As JSON, so that a line of yours never reads as a line of this list.
-        return f"they wrote: {json.dumps(text, ensure_ascii=False)}"
+        return f"they wrote: {in_tags(text)}"
     if text == SKIPPED:
         return "they skipped the question."
-    return f"they chose the answer: {json.dumps(text, ensure_ascii=False)}"
+    return f"they chose the answer: {in_tags(text)}"
 
 
 def _kept_on_lines(job: ScheduledJob) -> list[str]:

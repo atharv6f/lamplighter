@@ -1299,6 +1299,11 @@
      "job",
      "JobId",
      "Which."
+    ],
+    [
+     "words",
+     "string",
+     "The words that end the job, as its run said that they hold. When the job ends by other words since, nothing is saved."
     ]
    ],
    "confirm": "press",

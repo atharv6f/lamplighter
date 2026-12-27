@@ -264,7 +264,9 @@ class _Jobs:
         if found is None:
             return refusal("no_such", NO_SUCH_JOB)
         words = None if found.until is None else found.until.words
-        if words is not None and words != found.kept_on:
+        if words != params.words:
+            return refusal("changed_since_shown", CHANGED)
+        if words != found.kept_on:
             self.swap(dataclasses.replace(found, kept_on=words))
             self.changed(found.id, "job_kept_on")
         return JobKeepOnReturns(at_pos=self.at_pos())

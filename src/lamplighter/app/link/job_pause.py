@@ -92,15 +92,18 @@ async def job_keep_on(
 ) -> Plan | Unchanged | Refusal | Failure:
     """Plan keeping a job going after a run said that it is over.
 
-    One with no words that say when it is over is left as it is, and so is one
-    you kept going on the same words before.
+    It names the words the run said hold. A job that ends by other words since is
+    refused, as no run said those hold. One you kept going on the same words
+    before is left as it is.
     """
     found = await saved_job(context.own.get(JobsParts), params.job)
     if not isinstance(found, SavedJob):
         return found
     words = None if found.job.until is None else found.job.until.words
+    if words != params.words:
+        return refusal("changed_since_shown", CHANGED)
     kept = replace(found.job, kept_on=words)
-    if words is None or kept == found.job:
+    if kept == found.job:
         return Unchanged(JobKeepOnReturns(at_pos=0))
     return Plan(
         _put(found.job, kept, JobKeepOnReturns(at_pos=0), client), state=params.job

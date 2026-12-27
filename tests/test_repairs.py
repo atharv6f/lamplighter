@@ -7,9 +7,10 @@ import pytest
 
 from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryEventLog
-from lamplighter.core import UPCASTERS, TurnEnd, run_turn
+from lamplighter.core import UPCASTERS, TurnEnd, job_run_spec, run_turn
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     Repair,
@@ -39,12 +40,14 @@ from lamplighter.ports import (
     Evidence,
     Failure,
     JobResult,
+    JsonObject,
     NewEvent,
     OccurrenceRow,
     Outbound,
     OutboxRow,
     RepairOf,
     TextPart,
+    ToolCallPart,
     WakeAnswer,
     check_accept,
     inbound_event_id,
@@ -266,6 +269,28 @@ def test_a_stop_during_the_check_sends_the_failed_reply_and_repairs_nothing() ->
     assert asyncio.run(loop.inbox.pending()) == ()
     assert settled(loop) == Settled("failed", "check:notes-tidy")
     assert not run_is_open(events_of(loop))
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_question_waits_for_the_repair_unless_a_stop_calls_the_repair_off(
+    stopped: bool,
+) -> None:
+    clock = JumpingClock()
+    asked: JsonObject = {"text": "Is the 9th fine?", "answers": ["Yes", "No"]}
+    ending: JsonObject = {"ending": "done", "headline": "One", "question": asked}
+    call = ToolCallPart("e1", END_JOB, ending)
+    replies = (ScriptedReply((call,), "tool_calls", USAGE), said("First try."))
+    loop = in_memory(ModelByRequest(in_order(*replies), clock), clock)
+    asyncio.run(loop.inbox.accept(job_inbound(ROW, None)))
+    held = HeldCheck(SCRIPT_HASH, {"First try.": "fail"})
+    check = FakeCheck({TIDY.name: held})
+    judge = StopsDuringCheck(loop, check) if stopped else check
+    deps = dataclasses.replace(loop.deps, check=judge)
+    ended = asyncio.run(run_turn(SESSION, job_run_spec(REPAIRING), deps))
+    assert isinstance(ended, TurnEnd), ended
+    (ready,) = of_type(loop, "reply_ready")
+    assert ready.payload["repair"] is not stopped
+    assert ready.payload.get("question") == (asked if stopped else None)
 
 
 def test_a_repair_s_brief_sets_no_question_of_an_open_run_aside() -> None:

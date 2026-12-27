@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.job_ending import JobEnding
-from lamplighter.core.job_past import readable_events
+from lamplighter.core.job_past import readable_standing
 from lamplighter.core.run_view import RunView
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
@@ -15,7 +15,6 @@ from lamplighter.ports import (
     OccurrenceRow,
     Standing,
     fitting_standing,
-    may_know,
     run_asker,
 )
 
@@ -46,8 +45,8 @@ async def write_standing(
 ) -> Failure | None:
     """Save where the run's job stands: its headline, and what it said changed.
 
-    What the run left out is kept from before, with the marks of the run that
-    wrote it. A second write after a kill saves the same again.
+    What the run left out is kept from before, with the marks and the session
+    of the run that wrote it. A second write after a kill saves the same again.
     """
     every = await jobs.all()
     if isinstance(every, Failure):
@@ -56,7 +55,9 @@ async def write_standing(
     if saved is None:
         # You removed the job while its run was going.
         return None
-    before = await _kept(saved.standing, run, log)
+    # What a private run wrote is not carried into a run that isn't, whose
+    # words a later run may send to a model elsewhere.
+    before = await readable_standing(saved.standing, run_asker(run.private), log)
     if isinstance(before, Failure):
         return before
     return await jobs.stand(run.row.job_id, fitting_standing(_standing(run, before)))
@@ -66,11 +67,13 @@ def _standing(run: RunToStand, before: Standing | None) -> Standing:
     said = run.said
     outside = any(map(holds_outside_text, run.events))
     line, following = said.stands, said.next
-    if before is not None:
-        kept = (line is None and before.line) or (following is None and before.next)
-        outside = outside or (bool(kept) and before.outside)
-        line = before.line if line is None else line
-        following = before.next if following is None else following
+    line_from = next_from = None
+    if before is not None and line is None and before.line:
+        line, line_from = before.line, before.line_from or before.session_id
+    if before is not None and following is None and before.next:
+        following, next_from = before.next, before.next_from or before.session_id
+    if before is not None and (line_from or next_from):
+        outside = outside or before.outside
     return Standing(
         headline=said.headline,
         line=line or "",
@@ -79,18 +82,6 @@ def _standing(run: RunToStand, before: Standing | None) -> Standing:
         session_id=run.row.session_id or "",
         outside=outside,
         private=run.private,
+        line_from=line_from,
+        next_from=next_from,
     )
-
-
-async def _kept(
-    before: Standing | None, run: RunToStand, log: EventLog
-) -> Standing | None | Failure:
-    # What a private run wrote is not carried into a run that isn't, whose
-    # words a later run may send to a model elsewhere.
-    asker = run_asker(run.private)
-    if before is None or not may_know(asker, before.private):
-        return None
-    events = await readable_events(before.session_id, asker, log)
-    if events is None or isinstance(events, Failure):
-        return events
-    return before

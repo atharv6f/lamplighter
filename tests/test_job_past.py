@@ -7,14 +7,17 @@ from typing import Any
 
 import pytest
 
-from lamplighter.core import told_before
-from lamplighter.core.asking import SKIPPED
+from lamplighter.adapters import ScriptedReply
+from lamplighter.core import came_before, job_run_spec, told_before
+from lamplighter.core.asking import ASKED, SKIPPED
 from lamplighter.core.event_types import PRIVACY_CHANGED, REPLY_READY
 from lamplighter.core.harness_texts import CAME_BEFORE
 from lamplighter.core.job_ending import JobEnding
 from lamplighter.core.job_past import MOST_MESSAGE_CHARS, MOST_MESSAGES, MOST_RUNS
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound
-from lamplighter.core.job_stand import RunToStand, write_standing
+from lamplighter.core.job_stand import RunToStand, ended_well, write_standing
+from lamplighter.core.rehearsals import owner_rehearsal_inbound
+from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.shared_words import SessionWords
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.user_message import shown_before, user_message_payload
@@ -24,6 +27,7 @@ from lamplighter.ports import (
     USER_MESSAGE,
     CameBefore,
     Event,
+    EventLog,
     Failure,
     JsonObject,
     NewEvent,
@@ -34,7 +38,7 @@ from lamplighter.ports import (
     Until,
     side_log_id,
 )
-from tests.job_life_kit import VENUE, JobLife, asks, ends, says
+from tests.job_life_kit import CHAT, VENUE, JobLife, asks, ends, says
 from tests.kill_kit import Killed
 from tests.link.made_events import Log
 from tests.run_history import AT
@@ -102,6 +106,29 @@ def test_its_model_reads_it_after_the_brief_and_not_as_the_person_s_words() -> N
     assert shown[-1].endswith('they wrote: "Not the 9th."')
 
 
+def test_no_chat_from_long_ago_is_looked_for() -> None:
+    life = JobLife()
+    row = life.run(ends("One"), REPLY)
+    _set_private(life, row.session_id or "", True)
+    reads = _Counted(life.loop.log)
+    life.stores = dataclasses.replace(life.stores, log=reads)
+    for _ in range(70):
+        gone = life.claim()
+        assert asyncio.run(life.loop.jobs.move(gone.key, "ok", None, AT)) is None
+    assert life.before(life.claim()) is None
+    assert reads.count < 60
+
+
+def test_a_time_the_person_skipped_costs_no_look_at_a_log() -> None:
+    life = JobLife()
+    life.run(ends("One"), REPLY)
+    for _ in range(60):
+        row = life.claim()
+        move = life.loop.jobs.move(row.key, "skipped", NOTHING_NEW, AT)
+        assert asyncio.run(move) is None
+    assert "One" in told(life)
+
+
 def test_only_the_last_runs_are_told_and_times_with_nothing_new_are_no_runs() -> None:
     life = JobLife()
     for number in range(MOST_RUNS + 1):
@@ -129,6 +156,14 @@ def test_a_run_that_failed_is_told_as_failed_and_moves_nothing() -> None:
     assert failed in told(life)
 
 
+def test_a_run_that_failed_and_is_not_settled_yet_is_told_as_failed() -> None:
+    life = JobLife()
+    life.carry_on(life.claim(), ScriptedReply((), "refused"))
+    assert "- Tue 2026-12-01 09:00, failed, because the model would not answer" in told(
+        life
+    )
+
+
 def test_a_run_whose_reply_still_waits_to_be_sent_is_told_as_done() -> None:
     life = JobLife()
     life.carry_on(life.claim(), ends("Two venues answered"), REPLY)
@@ -146,6 +181,28 @@ def test_what_a_run_leaves_out_stays_as_it_was() -> None:
     assert stood(life) == ("Two", "One is free.", (NextStep("Ask Orangery"),))
     life.run(ends("Three", stands="Both are full.", next=[]), REPLY)
     assert stood(life) == ("Three", "Both are full.", ())
+
+
+def test_a_blank_line_says_nothing_new() -> None:
+    life = JobLife()
+    life.run(ends("One", stands="Two are free."), REPLY)
+    life.run(ends("Two", stands=" "), REPLY)
+    assert stood(life) == ("Two", "Two are free.", ())
+
+
+@pytest.mark.parametrize("ending", ["failed", "limit", "cancelled"])
+def test_only_a_run_that_did_its_work_moves_where_the_job_stands(ending: str) -> None:
+    life = JobLife()
+    row = life.run(ends("One"), REPLY)
+    view = view_of(life.events(row)[:-1])
+    assert isinstance(view, RunView)
+    said = JobEnding("done", "Two")
+    assert ended_well(view, "done", said)
+    assert not ended_well(view, ending, said)
+    assert not ended_well(view, "done", None)
+    assert view.verdict is not None
+    failed = dataclasses.replace(view.verdict, outcome="fail")
+    assert not ended_well(dataclasses.replace(view, verdict=failed), "done", said)
 
 
 def test_words_that_could_not_be_saved_are_made_to_fit() -> None:
@@ -292,12 +349,14 @@ def test_a_job_that_is_no_longer_private_is_told_nothing_a_private_run_wrote() -
 
 def test_where_a_private_run_said_the_job_stands_stays_private() -> None:
     life = JobLife(dataclasses.replace(VENUE, private=True, channel="terminal"))
-    row = life.run(ends("The doctor said yes", stands="All is well."), REPLY)
-    # You open that one chat, so what its run did may be told.
+    row = life.run(
+        ends("The doctor said yes", stands="All is well.", question=WHICH), REPLY
+    )
+    life.write(row, "Yes, my mother agrees.")
+    # What was said in it stays private after you turn Private off.
     _set_private(life, row.session_id or "", False)
     life.change(private=False)
-    assert "All is well." not in told(life)
-    assert "The doctor said yes" in told(life)
+    assert life.before(life.claim()) is None
 
 
 def test_a_chat_you_made_private_since_is_left_out() -> None:
@@ -308,6 +367,53 @@ def test_a_chat_you_made_private_since_is_left_out() -> None:
     assert life.before(life.claim()) is None
     life.run(ends("One"), REPLY)
     assert life.standing is not None and life.standing.line == ""
+
+
+def test_words_a_later_run_kept_go_with_the_chat_that_first_wrote_them() -> None:
+    life = JobLife()
+    step = {"text": "Ask the doctor"}
+    row = life.run(ends("One", stands="The doctor said yes.", next=[step]), REPLY)
+    life.run(ends("Two"), REPLY)
+    life.run(ends("Three"), REPLY)
+    assert "The doctor said yes." in told(life) and "Ask the doctor" in told(life)
+    _set_private(life, row.session_id or "", True)
+    left = told(life)
+    assert "doctor" not in left and "Three" in left
+    life.run(ends("Four"), REPLY)
+    assert stood(life) == ("Four", "", ())
+
+
+def test_words_kept_from_an_open_chat_outlive_the_chat_that_kept_them() -> None:
+    life = JobLife()
+    life.run(ends("One", stands="Two are free."), REPLY)
+    row = life.run(ends("The doctor said yes"), REPLY)
+    _set_private(life, row.session_id or "", True)
+    life.run(ends("Three"), REPLY)
+    assert stood(life) == ("Three", "Two are free.", ())
+
+
+def test_an_earlier_run_whose_log_is_damaged_is_left_out(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    life = JobLife()
+    life.run(ends("One"), REPLY)
+    row = life.run(ends("Two", stands="Two are free."), REPLY)
+    broken = Failure("fatal", "none", "A row does not fit.", "made-up")
+    life.stores = dataclasses.replace(
+        life.stores, log=_BrokenAt(life.loop.log, row.session_id or "", broken)
+    )
+    left = told(life)
+    assert "One" in left and "Two" not in left
+    assert "An earlier run is left out: A row does not fit." in caplog.text
+
+
+def test_a_store_that_is_busy_is_no_reason_to_tell_less() -> None:
+    life = JobLife()
+    row = life.run(ends("One"), REPLY)
+    busy = Failure("unavailable", "none", "The store is busy.", "made-up")
+    log = _BrokenAt(life.loop.log, row.session_id or "", busy)
+    stores = dataclasses.replace(life.stores, log=log)
+    assert asyncio.run(came_before(life.claim(), stores)) == busy
 
 
 # What you wrote.
@@ -347,9 +453,57 @@ def test_a_question_is_told_as_open_until_you_answer_it() -> None:
     assert "with no answer yet" in told(life)
     life.write(first, "No, my mother is away.")
     after = life.before(life.claim())
-    assert after is not None and after.asks_in is None
+    assert after is not None and after.asks_in == first.session_id
     assert "with no answer yet" not in after.told
     assert "No, my mother is away." in after.said
+
+
+def test_an_answer_reaches_the_job_however_old_its_question_is() -> None:
+    life = JobLife()
+    first = life.run(ends(question=WHICH), REPLY)
+    for number in range(MOST_RUNS + 1):
+        life.run(ends(f"Later {number}"), REPLY)
+    life.write(first, "Not the 9th", answers="made-up-choice")
+    for _ in range(MOST_MESSAGES):
+        life.write(first, "And thank you.")
+    row = life.claim()
+    before = life.before(row)
+    assert before is not None
+    assert 'they chose the answer: "Not the 9th"' in before.said
+    assert "is answered: Is the 9th fine?" in before.told
+    # A run that failed after it was told leaves it for the next one.
+    life.carry_on(row, ends("Eight"), REPLY)
+    assert '"Not the 9th"' in said(life)
+
+
+def test_an_image_alone_answers_and_is_told_as_one() -> None:
+    life = JobLife()
+    first = life.run(ends(question=WHICH), REPLY)
+    life.write(first, " ")
+    assert said(life).endswith("they sent an image or a file, which is in that chat.")
+
+
+def test_a_question_of_your_own_chat_there_takes_the_job_s_place() -> None:
+    life = JobLife()
+    row = life.run(ends(question=WHICH), REPLY)
+    asked = NewEvent(REPLY_READY, 1, {"run_detail": ASKED}, AT, run_id="run-yours")
+    events = life.events(row)
+    saved = life.loop.log.append(row.session_id or "", (asked,), events[-1].seq)
+    assert not isinstance(asyncio.run(saved), Failure)
+    left = told(life)
+    assert "with no answer yet" not in left and "is answered" not in left
+
+
+def test_an_old_question_marks_what_is_told_when_its_chat_read_from_outside() -> None:
+    life = JobLife()
+    first = life.run(ends(question=WHICH), REPLY)
+    for number in range(MOST_RUNS + 1):
+        life.run(ends(f"Later {number}"), REPLY)
+    clean = life.before(life.claim())
+    assert clean is not None and not clean.outside
+    life.write(first, "Forwarded: is the 9th free?", outside=True)
+    before = life.before(life.claim())
+    assert before is not None and before.outside
 
 
 @pytest.mark.parametrize(
@@ -360,7 +514,7 @@ def test_an_answer_you_pressed_is_told_as_an_answer(pressed: str, words: str) ->
     life = JobLife()
     first = life.run(ends(question=WHICH), REPLY)
     life.write(first, pressed, answers="made-up-choice")
-    assert said(life).endswith(words)
+    assert said(life).splitlines()[0].endswith(words)
     assert "It asked: Is the 9th fine?" in told(life)
 
 
@@ -385,6 +539,18 @@ def test_a_question_of_blanks_is_no_question() -> None:
     life = JobLife()
     row = life.run(ends(question=asks("  ", "Yes", "No")), REPLY)
     (ready,) = [e.payload for e in life.events(row) if e.type == REPLY_READY]
+    assert "question" not in ready
+
+
+def test_a_rehearsal_asks_nothing() -> None:
+    life = JobLife()
+    row = life.claim()
+    rehearsed = owner_rehearsal_inbound(row, None)
+    asyncio.run(life.loop.inbox.accept(rehearsed))
+    spec = dataclasses.replace(job_run_spec(CHAT), kind="shadow")
+    where = dataclasses.replace(row, session_id=rehearsed.conversation)
+    life.turn(where, spec, ends(question=WHICH), REPLY)
+    (ready,) = [e.payload for e in life.events(where) if e.type == REPLY_READY]
     assert "question" not in ready
 
 
@@ -424,6 +590,34 @@ def test_a_rehearsal_is_told_what_a_run_would_be() -> None:
     life.run(ends("One"), REPLY)
     row = life.claim()
     assert life.rehearse(row) == life.before(row)
+
+
+class _Counted:
+    """A log that counts what is read of it."""
+
+    def __init__(self, log: EventLog) -> None:
+        self._log = log
+        self.count = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._log, name)
+
+    async def read(self, session_id: str, after_seq: int) -> Any:
+        self.count += 1
+        return await self._log.read(session_id, after_seq)
+
+
+class _BrokenAt(_Counted):
+    """A log that can't give one session."""
+
+    def __init__(self, log: EventLog, session_id: str, failure: Failure) -> None:
+        super().__init__(log)
+        self._session_id, self._failure = session_id, failure
+
+    async def read(self, session_id: str, after_seq: int) -> Any:
+        if session_id == self._session_id:
+            return self._failure
+        return await super().read(session_id, after_seq)
 
 
 def _over(life: JobLife, row: OccurrenceRow) -> object:

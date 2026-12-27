@@ -4,7 +4,7 @@
    "doc": "Why something needs the owner.",
    "values": {
     "question": "A question is open.",
-    "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it.",
+    "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it. A job's also goes when the owner ends or removes the job, or when a later run of it asks something else.",
     "failed_run": "A run failed, or its check failed.",
     "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
     "job_over": "A job's newest run said that the words which end the job hold now. It stays until the owner ends the job or keeps it going, or a later run no longer says so.",

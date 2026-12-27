@@ -211,6 +211,11 @@ def about(outside: bool) -> JsonObject:
 
 # Each kind of event that marks its session as having read outside text, and
 # the same event when it does not.
+def told(outside: bool) -> JsonObject:
+    """Give a job's brief, whose run is told what came before it."""
+    return {"text": "tide", "before": {"told": "It is high.", "outside": outside}}
+
+
 MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (TOOL_RESULT, {"tainted": True}, {"tainted": False}),
     (TOOL_RESULT, {"tainted": True}, {}),
@@ -220,6 +225,7 @@ MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (USER_MESSAGE, {"text": "tide", "files": [{}]}, {"text": "tide", "files": []}),
     (USER_MESSAGE, linking(outside=True), linking(outside=False)),
     (USER_MESSAGE, about(outside=True), about(outside=False)),
+    (USER_MESSAGE, told(outside=True), told(outside=False)),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": []}),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": None}),
     (RUN_STARTED, {"workspace": {"tainted": True}}, {"workspace": {"tainted": False}}),

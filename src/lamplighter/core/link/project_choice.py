@@ -56,7 +56,8 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
 def job_asked(folded: Folded, question: JobQuestion, event: Event) -> Folded:
     """Add what a job's run asks you, once its reply is saved."""
     item_id = f"{folded.fold.session_id}/{event.seq}/asked"
-    return _asked(folded, as_asked(question), item_id, event)
+    asked = _asked(folded, as_asked(question), item_id, event)
+    return replace(asked, fold=replace(asked.fold, job_asked_at=event.at))
 
 
 def after_message(folded: Folded, event: Event) -> Folded:

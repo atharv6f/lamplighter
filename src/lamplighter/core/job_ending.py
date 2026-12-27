@@ -225,7 +225,8 @@ def _said_in(arguments: JsonObject, until: str | None) -> JobEnding:
     return JobEnding(
         ending=given.ending,
         headline=_one_line(given.headline)[:MOST_HEADLINE_CHARS],
-        stands=None if given.stands is None else _one_line(given.stands),
+        # A model that fills in every field leaves this one blank for nothing new.
+        stands=_one_line(given.stands or "") or None,
         next=None
         if given.next is None
         else tuple(replace(step, text=_one_line(step.text)) for step in given.next),

@@ -877,7 +877,9 @@ def _ending_move(
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
-        ending = replace(ending, repair=False, held=False)
+        # What a repair would have asked, or found out, is asked now.
+        asked = _asked_of_you(view, spec) if ending.repair else ending.question
+        ending = replace(ending, repair=False, held=False, question=asked)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
@@ -1319,12 +1321,18 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
     )
     held = repair and not view.took_yours
     # A repair may find the answer by itself, or asks for itself.
-    asks = spec.for_job and view.trigger in ("job", "repair") and not repair
-    said = job_ending(view.calls) if asks else None
-    question = None if said is None else said.question
+    question = None if repair else _asked_of_you(view, spec)
     return EndRun(
         "done", "", "reply", text, repair=repair, held=held, question=question
     )
+
+
+def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
+    # What a job's own run asks you, and not a run of yours in its session.
+    if not spec.for_job or view.trigger not in ("job", "repair"):
+        return None
+    said = job_ending(view.calls)
+    return None if said is None else said.question
 
 
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:

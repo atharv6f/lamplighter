@@ -586,6 +586,7 @@ from lamplighter.ports.standing_fields import (
     standing_from_json,
     standing_json,
     standing_problem,
+    without_words_of,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -1066,6 +1067,7 @@ __all__ = [
     "standing_from_json",
     "standing_json",
     "fitting_standing",
+    "without_words_of",
     "standing_problem",
     "zone_names",
     "job_hash",

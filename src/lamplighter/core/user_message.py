@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ImagePart,
     Inbound,
     JsonObject,
+    JsonValue,
     TextPart,
     from_stored,
     to_plain,
@@ -148,10 +149,20 @@ def shown_before(payload: JsonObject) -> tuple[TextPart, ...]:
     found: list[str] = []
     if before.told:
         wrapper = {"from": "earlier runs of this job", "outside_text": before.told}
-        found.extend((CAME_BEFORE, json.dumps(wrapper, ensure_ascii=False)))
+        found.extend((CAME_BEFORE, in_tags(wrapper)))
     if before.said:
         found.append(before.said)
     return (TextPart("\n".join(found)),)
+
+
+def in_tags(value: JsonValue) -> str:
+    """Give a value as JSON that holds no tag of its own.
+
+    What is told of a job's past is shown again between tags once the messages
+    before it are summed up, and text from outside could close them.
+    """
+    text = json.dumps(value, ensure_ascii=False)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e")
 
 
 def _about_line(about: AboutThing) -> str:

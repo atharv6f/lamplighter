@@ -5,7 +5,7 @@ reply. What you write in the run's chat afterwards answers it.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.event_types import REPLY_READY
@@ -16,11 +16,17 @@ from lamplighter.ports import USER_MESSAGE, Event, JsonObject, from_stored
 
 
 @dataclass(frozen=True, slots=True)
-class OpenQuestion:
-    """A question of a job's run that nothing has answered, and when it was asked."""
+class LastQuestion:
+    """What a job's run asked you last in its session, when, and what became of it.
+
+    `answer` is your message that answered it. A question a run of a chat asked
+    there since takes its place, and then `waits` is false with no answer.
+    """
 
     question: JobQuestion
     at: str
+    answer: Event | None = None
+    waits: bool = True
 
 
 def question_in(payload: JsonObject) -> JobQuestion | None:
@@ -45,22 +51,23 @@ def question_of(events: Sequence[Event]) -> JobQuestion | None:
     return next((question for question in found if question is not None), None)
 
 
-def open_question(events: Sequence[Event]) -> OpenQuestion | None:
-    """Give the session's question of a job's run that still waits, or None.
+def last_question(events: Sequence[Event]) -> LastQuestion | None:
+    """Give the newest question of a job's run in the session, or None with none.
 
     Your next message there answers it, whatever it says, unless it asks
-    something back. So does a newer question, one a run of a chat asked too.
+    something back.
     """
-    found: OpenQuestion | None = None
+    found: LastQuestion | None = None
     for event in live_path(events):
-        if event.type == REPLY_READY:
-            question = question_in(event.payload)
-            if question is not None:
-                found = OpenQuestion(question, event.at)
-            elif event.payload.get("run_detail") == ASKED:
-                found = None
+        question = question_in(event.payload) if event.type == REPLY_READY else None
+        if question is not None:
+            found = LastQuestion(question, event.at)
+        elif found is None or not found.waits:
+            continue
         elif event.type == USER_MESSAGE and _answers(event.payload):
-            found = None
+            found = replace(found, answer=event, waits=False)
+        elif event.payload.get("run_detail") == ASKED:
+            found = replace(found, waits=False)
     return found
 
 

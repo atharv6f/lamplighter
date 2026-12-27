@@ -3949,13 +3949,19 @@ public struct JobKeepOnParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
 
+    /// The words that end the job, as its run said that they hold. When the job ends by other words
+    /// since, nothing is saved.
+    public let words: String
+
     /// Makes the record from its fields.
-    public init(job: JobId) {
+    public init(job: JobId, words: String) {
         self.job = job
+        self.words = words
     }
 
     private enum CodingKeys: String, CodingKey {
         case job
+        case words
     }
 }
 

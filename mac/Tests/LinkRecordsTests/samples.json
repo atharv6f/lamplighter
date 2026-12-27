@@ -4013,7 +4013,8 @@
   ]
  },
  "JobKeepOnParams": {
-  "job": "made-up JobId"
+  "job": "made-up JobId",
+  "words": "made-up text"
  },
  "JobKeepOnReturns": {
   "at_pos": 7

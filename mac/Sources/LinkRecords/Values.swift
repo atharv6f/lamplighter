@@ -70,6 +70,8 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let question = AttentionKind(rawValue: "question")
 
     /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
+    /// A job's also goes when the owner ends or removes the job, or when a later run of it asks
+    /// something else.
     public static let choice = AttentionKind(rawValue: "choice")
 
     /// A run failed, or its check failed.
