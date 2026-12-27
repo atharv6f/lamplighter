@@ -17,35 +17,43 @@ private let capabilities = ["link", "sessions", "memory"]
     let farEnd = await rig.link.connect()
     let fact = MemoryFactActs(
         fact: MemoryId(rawValue: "m-flights"), loader: rig.link.loader, acts: rig.runner)
-    fact.startCorrecting(try inUsePage(memoryFact("m-flights", "prefers the early flight")))
+    fact.correcting.open(
+        on: try inUsePage(
+            memoryFact("m-flights", "prefers the early flight", isPrivate: true, about: .feedback)))
     fact.correcting.text = "Prefers the early flight."
-    async let saved: Void = fact.saveCorrection()
+    async let saved = fact.saveCorrection()
     let add = await sentCall(farEnd)
     #expect(add["method"] == .string("memory.add"))
     #expect(memoryParams(add)["text"] == .string("Prefers the early flight."))
+    // It is about the same thing, and as private as the fact it replaces.
+    #expect(memoryParams(add)["memory_type"] == .string("feedback"))
+    #expect(memoryParams(add)["private"] == .bool(true))
     #expect(memoryParams(add)["replaces"] == .string("m-flights"))
     await farEnd.write(
         resultLine(
             callNumber(add),
             MemoryAddReturns(
                 fact: memoryFact("m-new", "Prefers the early flight."), atPos: 4)))
-    await saved
+    // The page opens the new fact in the old one's place.
+    #expect(await saved == MemoryId(rawValue: "m-new"))
     #expect(!fact.correcting.isOpen)
     // The service took the old fact out of use: the app deletes nothing itself.
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionThatWasNotSavedKeepsWhatWasTyped() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionThatWasNotSavedKeepsWhatWasTyped()
+    async throws
+{
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let fact = MemoryFactActs(
         fact: MemoryId(rawValue: "m-flights"), loader: rig.link.loader, acts: rig.runner)
-    fact.correcting.open()
+    fact.correcting.open(on: try inUsePage(memoryFact("m-flights")))
     fact.correcting.text = "Prefers the first flight of the day."
-    async let saved: Void = fact.saveCorrection()
+    async let saved = fact.saveCorrection()
     let add = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(add), madeUpRefusal("bad_fact", kind: .invalidInput)))
-    await saved
+    #expect(await saved == nil)
     // What the owner typed stays, so a second try needs no retyping.
     #expect(fact.correcting.isOpen)
     #expect(fact.correcting.text == "Prefers the first flight of the day.")
@@ -57,14 +65,16 @@ private let capabilities = ["link", "sessions", "memory"]
     func acts(on fact: Fact) throws -> MemoryFactActs {
         let acts = MemoryFactActs(
             fact: MemoryId(rawValue: "m-flights"), loader: rig.link.loader, acts: rig.runner)
-        acts.startCorrecting(try inUsePage(fact))
+        acts.correcting.open(on: try inUsePage(fact))
         return acts
     }
     let whole = try acts(on: memoryFact("m-flights", "Prefers the early flight."))
     #expect(whole.correcting.text == "Prefers the early flight.")
-    #expect(!whole.correcting.hasFact)
+    #expect(!whole.correcting.hasChange)
     whole.correcting.text = "Prefers the late flight."
-    #expect(whole.correcting.hasFact)
+    #expect(whole.correcting.hasChange)
+    whole.correcting.text = "  \n"
+    #expect(!whole.correcting.hasChange)
     // Saved in the fact's place, the start of it would lose the rest.
     let cut = try acts(on: memoryFact("m-flights", "Prefers the ear", cut: true))
     #expect(cut.correcting.text.isEmpty)
@@ -74,7 +84,7 @@ private struct NotAFact: Error {}
 
 /// The page of a fact in use.
 private func inUsePage(_ fact: Fact) throws -> MemoryFactPage {
-    let read = MemoryGetReturns(fact: fact, usedIn: [], atPos: 1)
+    let read = MemoryGetReturns(fact: fact, chatDeleted: false, usedIn: [], atPos: 1)
     let state = memoryFactState(.loaded(read), sessions: [:], now: memoryNow, zone: memoryZone)
     guard case .fact(let page) = state else { throw NotAFact() }
     return page

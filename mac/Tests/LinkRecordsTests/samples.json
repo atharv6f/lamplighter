@@ -5188,6 +5188,75 @@
    }
   }
  },
+ "MemoryBringBackParams": {
+  "memory": "made-up MemoryId"
+ },
+ "MemoryBringBackReturns": {
+  "at_pos": 7,
+  "fact": {
+   "confirmed_at": "2026-12-09T22:15:04Z",
+   "created_at": "2026-12-09T22:15:04Z",
+   "discard_at": "2026-12-09T22:15:04Z",
+   "fact_rev": "made-up Rev",
+   "id": "made-up MemoryId",
+   "memory_type": "reference",
+   "private": true,
+   "quote": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "read_outside": true,
+   "reason": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "replaced_by": "made-up MemoryId",
+   "replaces": "made-up MemoryId",
+   "said_by": "made-up text",
+   "session": "made-up SessionId",
+   "status": "emptied",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  }
+ },
  "MemoryConfirmParams": {
   "memory": "made-up MemoryId"
  },
@@ -5280,6 +5349,7 @@
  },
  "MemoryGetReturns": {
   "at_pos": 7,
+  "chat_deleted": true,
   "fact": {
    "confirmed_at": "2026-12-09T22:15:04Z",
    "created_at": "2026-12-09T22:15:04Z",
@@ -5343,6 +5413,7 @@
     }
    }
   },
+  "said_in": "made-up ItemId",
   "source": {
    "cut": true,
    "source": "outside",
