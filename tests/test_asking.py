@@ -163,6 +163,8 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
             "Pay Sam.",
             THEY_FINISH_IT,
         ),
+        (question("Which city?", ["Bath", "Leeds"]), "Buy tickets.", THEY_FINISH_IT),
+        (question(), "Could you please, please sign it?", THEY_FINISH_IT),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -189,6 +191,14 @@ def test_another_fault_in_the_next_question_goes_back_too() -> None:
     assert "Monday is in nothing" in str(results(events)[1])
 
 
+def test_a_question_told_of_one_fault_is_still_held_for_the_next() -> None:
+    wrong = question("Which day?", ["Thursday 16 July 2027", "Later"])
+    both = (calls(wrong), calls(replace(wrong, id="q2")), says("Fine."))
+    events = ran(*both, said="Buy tickets.")
+    assert THEY_FINISH_IT in str(results(events)[0])
+    assert "Thursday 16 July 2027 is a Friday" in str(results(events)[1])
+
+
 def test_the_same_question_sent_again_is_put() -> None:
     leave = question("Should I send it?", ["Yes", "No"])
     events = ran(calls(leave), calls(replace(leave, id="q2")))
@@ -202,8 +212,16 @@ def test_the_same_question_sent_again_is_put() -> None:
         (question(), "Write to Sam."),
         # You named both, so it is a real question.
         (question(), "Sam Ortiz or Sam Reyes, whoever is free."),
+        (
+            question(answers=["Sam Ortiz, the painter", "Sam Reyes"]),
+            "Write to Sam Ortiz or Sam Reyes, whoever is free.",
+        ),
         (question("Should I use the long one or the short one?"), "Print it."),
         (question("When should I send it?", ["Now", "Later"]), "Tell Sam."),
+        # One word of an answer stands in your message by chance.
+        (question("Say what?", ["Hello", "(your own message)"]), "Send a message."),
+        (question(), "Tell Sam what we pay."),
+        (question(), "Signal Sam."),
     ],
 )
 def test_a_question_only_you_can_answer_is_put(asked: ToolCallPart, said: str) -> None:

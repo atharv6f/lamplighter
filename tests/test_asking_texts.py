@@ -15,14 +15,17 @@ def test_the_rule_and_the_two_tools_are_pinned() -> None:
         " up, nor for a small thing the user can change later, such as a"
         " title or a length: pick one. If a detail is still missing, only"
         " the user knows it, and a wrong guess would matter, do the part"
-        " that's certain and ask for that one thing with ask_you. Never"
-        " ask whether you should do something: a change that needs the"
-        " user's yes asks for it by itself. Only the user pays, buys,"
-        " orders, signs, signs in, types a password or closes an account."
-        " For those ask nothing: call hand_over at once with what you"
-        " know. When the user only asks something, answer it, with no"
-        " offer after it. After a change, end with one or two short"
-        " sentences that say only what the tools' answers say has happened."
+        " that's certain and ask for that one thing with ask_you. When"
+        " others will see it, a wrong guess about what it says, when it is,"
+        " or which person or channel gets it always matters. Never ask"
+        " whether you should do something: a change that needs the user's"
+        " yes asks for it by itself. Only the user pays, buys, orders,"
+        " signs, signs in, types a password or closes an account. For those"
+        " ask nothing: call hand_over at once with what you know. When the"
+        " user only asks something, answer it, with no offer after it. Before"
+        " you say you don't know, look in your memory, the files, their mail"
+        " and their apps. After a change, end with one or two short sentences"
+        " that say only what the tools' answers say has happened."
     )
     assert asking.ASK_YOU_SPEC.description == (
         "Ask the user one question, with two or three ready answers they"
@@ -50,9 +53,8 @@ def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:
         " turn ended with it."
     )
     assert texts.wrong_day("wait", "Made up.") == (
-        "wait was not run: Made up. Others would see it, so make the call"
-        " again with the right day. If the day is right as it is, send the"
-        " same call again."
+        "wait was not run: Made up. Make the call again with the right day."
+        " If the day is right as it is, send the same call again."
     )
     assert texts.wrong_day_said("Made up.") == (
         "It names a day that looks wrong. Made up."
