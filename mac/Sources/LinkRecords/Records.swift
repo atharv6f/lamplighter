@@ -135,8 +135,11 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     /// For `add` and `move`: the id of the part to go before.
     public let before: String?
 
+    /// For `arrange`: the settings that change, as the JSON text of an object.
+    public let settings: String?
+
     /// Makes the record from its fields.
-    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil) {
+    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil, settings: String? = nil) {
         self.kind = kind
         self.part = part
         self.old = old
@@ -144,6 +147,7 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         self.text = text
         self.after = after
         self.before = before
+        self.settings = settings
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -154,6 +158,7 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         case text
         case after
         case before
+        case settings
     }
 }
 
@@ -5465,6 +5470,32 @@ public struct ComparisonRow: Codable, Sendable, Equatable {
         case tried
         case inUse = "in_use"
         case unit
+    }
+}
+
+/// An artifact the service waits for the app to lay out, since only the app has a browser's eye for
+/// where things stand.
+public struct PageLayoutWanted: Codable, Sendable, Equatable {
+    /// The wait's id, which the answer names.
+    public let id: PageLayoutId
+
+    /// The artifact's id.
+    public let artifact: ArtifactId
+
+    /// The version to lay out.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: PageLayoutId, artifact: ArtifactId, version: Int) {
+        self.id = id
+        self.artifact = artifact
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case artifact
+        case version
     }
 }
 

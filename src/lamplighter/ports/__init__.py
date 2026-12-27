@@ -452,6 +452,13 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.page_trial import (
+    PageErrorName,
+    PageFault,
+    PageFaultKind,
+    PageTrial,
+    page_error_name,
+)
 from lamplighter.ports.pdf_reader import (
     MOST_DRAWN_PAGES,
     MOST_PAGE_SQUARES,
@@ -609,6 +616,26 @@ from lamplighter.ports.sheet_calculator import (
     WorkedOut,
 )
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
+from lamplighter.ports.slides_file import SlidesFile
+from lamplighter.ports.slides_layout import (
+    Align,
+    CellSpot,
+    ChartKind,
+    ChartSpot,
+    LaidOutSlide,
+    LaidOutSlides,
+    ListItemSpot,
+    ListSpot,
+    ShapeSpot,
+    SlideFault,
+    SlideFaultKind,
+    SlideItem,
+    SlidesLayout,
+    Spot,
+    TableSpot,
+    TextRun,
+    TextSpot,
+)
 from lamplighter.ports.standing_fields import (
     standing_from_json,
     standing_json,
@@ -776,6 +803,11 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "page_error_name",
+    "PageErrorName",
+    "PageFault",
+    "PageFaultKind",
+    "PageTrial",
     "MadeChange",
     "SentLink",
     "NewerTurns",
@@ -1464,6 +1496,24 @@ __all__ = [
     "WebHit",
     "WebHits",
     "WebSearch",
+    "Align",
+    "CellSpot",
+    "ChartKind",
+    "ChartSpot",
+    "LaidOutSlide",
+    "LaidOutSlides",
+    "ListItemSpot",
+    "ListSpot",
+    "ShapeSpot",
+    "SlideFault",
+    "SlideFaultKind",
+    "SlideItem",
+    "SlidesFile",
+    "SlidesLayout",
+    "Spot",
+    "TableSpot",
+    "TextRun",
+    "TextSpot",
     "MOST_CELL_CHARS",
     "MOST_GRID_COLUMNS",
     "MOST_GRID_ROWS",

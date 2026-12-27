@@ -33,7 +33,7 @@ from lamplighter.ports.owner_records import (
 _TOO_MANY = f"changes: from 1 to {MOST_CHANGES}."
 _NO_FORM = "Nothing can be changed in an artifact of this type yet."
 _CHANGED = "It changed since you opened it. Look again."
-_NAMES = ("part", "old", "new", "text", "after", "before")
+_NAMES = ("part", "old", "new", "text", "after", "before", "settings")
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ async def save_yours(
             line=replies.version_line(at, artifacts.forms[at.head.type], changed),
         )
     )
-    return _not_saved(saved) if isinstance(saved, Failure) else saved.version
+    return not_saved(saved) if isinstance(saved, Failure) else saved.version
 
 
 def _asked(change: ArtifactChangeAsked) -> JsonObject:
@@ -115,7 +115,8 @@ def _asked(change: ArtifactChangeAsked) -> JsonObject:
     return {"do": change.kind, **given}
 
 
-def _not_saved(failure: Failure) -> Refusal | Failure:
+def not_saved(failure: Failure) -> Refusal | Failure:
+    """Give the answer for a save the store refused."""
     if failure.kind == "conflict":
         return refusal("changed_since_shown", _CHANGED)
     if failure.kind in ("invalid_input", "too_large"):

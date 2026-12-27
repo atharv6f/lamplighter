@@ -3,11 +3,15 @@
 from dataclasses import dataclass
 from datetime import date
 
-from lamplighter.app.link.artifact_files import FileMakers
+from lamplighter.adapters.sqlite import SqliteArtifactLibrary
+from lamplighter.app.link.artifact_files import FileMakers, MakeFile
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_sheets import SheetSource
+from lamplighter.app.page_files import PageFiles
 from lamplighter.app.sheet_files import SheetFiles
-from lamplighter.ports import ArtifactAt, DocumentWriter, Failure
+from lamplighter.app.slides_files import SlidesFiles
+from lamplighter.ports import ArtifactAt, ArtifactType, DocumentWriter, Failure
+from lamplighter.ports.owner_records import ArtifactFile
 
 
 @dataclass(frozen=True)
@@ -24,15 +28,15 @@ class WordSource:
 
 def wire_artifact_files(sources: WireSources) -> FileMakers | None:
     """Give what makes a file from each type of artifact."""
-    built = sources.built.find(SheetSource)
-    documents = sources.built.find(WordSource)
-    if built is None or documents is None:
-        return None
-    sheets = SheetFiles(built.calculator, built.writer)
-    return FileMakers(
-        {
-            ("document", "word"): documents.word,
-            ("sheet", "excel"): sheets.excel,
-            ("sheet", "csv"): sheets.csv,
-        }
-    )
+    makers: dict[tuple[ArtifactType, ArtifactFile], MakeFile] = {}
+    if (documents := sources.built.find(WordSource)) is not None:
+        makers[("document", "word")] = documents.word
+    if (built := sources.built.find(SheetSource)) is not None:
+        sheets = SheetFiles(built.calculator, built.writer)
+        makers[("sheet", "excel")] = sheets.excel
+        makers[("sheet", "csv")] = sheets.csv
+        library = SqliteArtifactLibrary(sources.stores.connection)
+        makers[("page", "web_page")] = PageFiles(library, built.calculator).web_page
+    if (slides := sources.built.find(SlidesFiles)) is not None:
+        makers[("slides", "powerpoint")] = slides.powerpoint
+    return FileMakers(makers) if makers else None

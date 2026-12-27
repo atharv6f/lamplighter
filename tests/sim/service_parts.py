@@ -59,6 +59,7 @@ from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -73,6 +74,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import MadeUpToken
+from tests.hex_ids import HexIds
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
@@ -193,7 +195,9 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, NO_SECRETS), NO_SHEETS
+                artifact_stores_on(connection, config, clock, NO_SECRETS),
+                NO_SHEETS,
+                PageLayouts(HexIds()),
             ),
         )
         held.append(built)

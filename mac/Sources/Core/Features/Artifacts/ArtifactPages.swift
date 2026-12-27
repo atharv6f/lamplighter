@@ -11,6 +11,7 @@ public enum ArtifactPages {
         switch shown.artifact.type {
         case .document: DocumentPage.text(of: shown.parts, look: shown.look, version: shown.version)
         case .page: page(shown.parts)
+        case .slides: SlidesPage.text(shown.parts, look: shown.look)
         default: nil
         }
     }

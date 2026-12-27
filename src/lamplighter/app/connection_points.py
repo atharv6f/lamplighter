@@ -58,6 +58,8 @@ from lamplighter.ports import (
     SessionSearch,
     SheetCalculator,
     SkillSource,
+    SlidesFile,
+    SlidesLayout,
     TestRunner,
     ToolProvider,
     TraceCursor,
@@ -102,7 +104,11 @@ POINTS: tuple[Point, ...] = (
     Point(
         ArtifactComments, ("SqliteArtifactComments",), ("test_artifact_comments.py",)
     ),
-    Point(ArtifactForm, ("MarkdownDocuments", "SheetForm"), ("test_artifact_form.py",)),
+    Point(
+        ArtifactForm,
+        ("MarkdownDocuments", "SheetForm", "SlidesForm", "WhiteboardForm"),
+        ("test_artifact_form.py",),
+    ),
     Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
     Point(
         ArtifactStore,
@@ -169,6 +175,8 @@ POINTS: tuple[Point, ...] = (
     Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
     Point(SheetCalculator, ("IronCalcCalculator",), ("test_sheet_calculator.py",)),
     Point(SkillSource, ("SkillLinks",), ("test_skill_source.py",)),
+    Point(SlidesFile, ("PowerPointFile",), ("test_slides_file.py",)),
+    Point(SlidesLayout, ("AppSlidesLayout",), ("test_slides_layout.py",)),
     Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
     Point(
         ToolProvider,

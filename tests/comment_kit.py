@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ArtifactType,
     Event,
     Failure,
+    JsonObject,
     Message,
     ModelRequest,
     NewComment,
@@ -75,6 +76,12 @@ class PlainForm:
                 found.add(part.part_id)
                 ids.append(part.part_id)
         return tuple(ids)
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        return self.scope(at, part_id)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        return None
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         return "\n\n".join(str(p.body["md"]) for p in at.parts if p.part_id in scope)

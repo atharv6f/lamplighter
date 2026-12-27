@@ -1814,6 +1814,68 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The pages the service waits for now, the longest wait first. A page nobody lays out leaves
+    /// the list by itself after some seconds.
+    public static let pageLayoutWanted =
+        Call<PageLayoutWantedParams, PageLayoutWantedReturns>(
+        row: CallRow(
+            name: "page_layout.wanted",
+            kind: CallKind.read,
+            capability: "page_layouts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Tell the service where everything on a page stands. The first answer counts. One for a page
+    /// nobody waits for any more changes nothing.
+    public static let pageLayoutAnswer =
+        Call<PageLayoutAnswerParams, PageLayoutAnswerReturns>(
+        row: CallRow(
+            name: "page_layout.answer",
+            kind: CallKind.act,
+            capability: "page_layouts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// The rows a page may show: every table of the one sheet it names, with every formula worked
+    /// out. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page,
+    /// names no sheet, or names one that is gone or that a page may not show.
+    public static let pageRows =
+        Call<PageRowsParams, PageRowsReturns>(
+        row: CallRow(
+            name: "page.rows",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+    /// never a column or a formula.
+    public static let pageSave =
+        Call<PageSaveParams, PageSaveReturns>(
+        row: CallRow(
+            name: "page.save",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+    /// only while the service runs. What the error said is left out, since it can hold words of a
+    /// row.
+    public static let pageBroke =
+        Call<PageBrokeParams, PageBrokeReturns>(
+        row: CallRow(
+            name: "page.broke",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
     /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
@@ -2491,6 +2553,11 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        pageLayoutWanted.row,
+        pageLayoutAnswer.row,
+        pageRows.row,
+        pageSave.row,
+        pageBroke.row,
         workPause.row,
         workResume.row,
         phoneGet.row,

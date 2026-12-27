@@ -38,6 +38,7 @@ from lamplighter.app.link.wire_memory_test import wire_memory_test
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wire_model_tests import wire_model_tests
 from lamplighter.app.link.wire_models import wire_models
+from lamplighter.app.link.wire_page_layouts import wire_page_layouts
 from lamplighter.app.link.wire_pause_work import wire_pause_work
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
@@ -100,6 +101,7 @@ WIRES: tuple[Wire, ...] = (
     wire_memory,
     wire_memory_test,
     wire_secrets,
+    wire_page_layouts,
     wire_phone,
     wire_connectors,
     wire_improvement,

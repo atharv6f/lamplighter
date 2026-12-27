@@ -152,10 +152,12 @@ from lamplighter.adapters.openai_chat import (
     port_owner,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
+from lamplighter.adapters.page_form import AppPageTrial, PageForm
 from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
 from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
+from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingArtifactComments,
@@ -187,6 +189,7 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
@@ -215,6 +218,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
+from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
@@ -497,6 +501,7 @@ from lamplighter.app.sign_in_window import Window
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
@@ -541,11 +546,12 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.page_breaks import PageBreaks
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
     Anchor,
     ArtifactForm,
-    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -1941,6 +1947,14 @@ def sheet_source(config: Config) -> SheetSource:
     return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
 
 
+def _slides_parts(pages: PageLayouts | None) -> tuple[object, ...]:
+    # Only the app can lay slides out, so without its waits there is no file.
+    if pages is None:
+        return ()
+    layout = AppSlidesLayout(pages.measured)
+    return pages, SlidesFiles(layout, PowerPointFile())
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1998,6 +2012,7 @@ def link_wired(
                 config,
             ),
             files,
+            *_slides_parts(parts.page_layouts),
         ]
     )
     wiring = LinkWiring(
@@ -2244,6 +2259,8 @@ def service_parts(
     None for a config with no browser.
     """
     held = HeldSecrets(keys, Held(token), Held(ping_url))
+    ids = SystemIds()
+    pages = PageLayouts(ids)
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -2279,6 +2296,7 @@ def service_parts(
                     sheet_source(config).calculator,
                     lambda: today_for_you(folder, clock),
                 ),
+                pages,
             ),
         )
 
@@ -2288,7 +2306,6 @@ def service_parts(
         keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
-    ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one
     # handle, so a new config adds none.
@@ -2338,6 +2355,7 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
+        page_layouts=pages,
     )
 
 
@@ -3663,14 +3681,29 @@ def bare_artifact_stores(
     )
 
 
-def artifact_parts(stores: ArtifactStores, sheets: SheetForm) -> ArtifactParts:
-    """Give what a run makes artifacts with: the stores, and a form for each type."""
-    documents = MarkdownDocuments()
-    forms: dict[ArtifactType, ArtifactForm] = {
-        documents.type: documents,
-        sheets.type: sheets,
-    }
-    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
+def artifact_parts(
+    stores: ArtifactStores, sheets: SheetForm, pages: PageLayouts
+) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type.
+
+    A deck and a page are checked as they are seen, so their forms wait in
+    `pages` for the app.
+    """
+    breaks = PageBreaks()
+    forms: tuple[ArtifactForm, ...] = (
+        MarkdownDocuments(),
+        sheets,
+        WhiteboardForm(),
+        SlidesForm(AppSlidesLayout(pages.measured)),
+        PageForm(stores.library, AppPageTrial(pages.measured), breaks.of),
+    )
+    return ArtifactParts(
+        stores.store,
+        stores.library,
+        stores.comments,
+        {each.type: each for each in forms},
+        breaks,
+    )
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

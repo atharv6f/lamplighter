@@ -187,6 +187,8 @@ READS: Mapping[str, frozenset[str]] = {
             "how_to",
             "read",
             "scope",
+            "carried",
+            "arranged",
             "written",
             "shown",
             "rewrite",
@@ -197,6 +199,11 @@ READS: Mapping[str, frozenset[str]] = {
         }
     ),
     "TypedText": frozenset({"edits"}),
+    # Each makes something of the slides it is given. Nothing is saved.
+    "SlidesFile": frozenset({"write"}),
+    "SlidesLayout": frozenset({"lay_out"}),
+    # It opens a page to look at it. The page gets its rows and saves none.
+    "PageTrial": frozenset({"try_out"}),
     "ArtifactLibrary": frozenset(
         {
             "head",

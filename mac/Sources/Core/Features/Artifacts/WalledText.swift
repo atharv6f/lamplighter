@@ -1,8 +1,17 @@
 // The part of the walls round an artifact's page that is plain text: the
 // policy put in front of the page, and which addresses the page may open.
 
+import Foundation
+
 /// The text of a page as the app loads it.
 public enum WalledText {
+    /// The address a page is loaded at. It names no place, so the page belongs
+    /// to nobody and may keep nothing, just as at `about:blank`. There, though,
+    /// WebKit hides the line and the kind of an error the page's script makes.
+    static let address = "data:,"
+    /// The same, as WebKit takes it.
+    public static let url = URL(string: address)
+
     /// What the page may load: only what is written inside it. Its own
     /// script and styles run. Nothing comes from an address, and no form is
     /// sent to one. It has no sound or video, also none written inside it: a
@@ -28,9 +37,9 @@ public enum WalledText {
 public enum WalledMoves {
     /// Whether the page may open the address in the frame that asks.
     ///
-    /// The page itself is loaded as `about:blank`, once. After that it may
-    /// only jump to a place inside itself: a page that could load
-    /// `about:blank` again would wipe itself. So would one that loads itself
+    /// The page itself is loaded at `WalledText.address`, once. After that it
+    /// may only jump to a place inside itself: a page that could load its
+    /// address again would wipe itself. So would one that loads itself
     /// again after a jump, when its address still ends in the jump. A frame inside
     /// it may be blank or hold text the page wrote, which the page's walls
     /// hold too.
@@ -39,7 +48,7 @@ public enum WalledMoves {
     ) -> Bool {
         let (place, jump) = split(address)
         guard inPageItself else { return place == "about:blank" || place == "about:srcdoc" }
-        return place == "about:blank" && (isItsFirstLoad || jump && !isReload)
+        return place == WalledText.address && (isItsFirstLoad || jump && !isReload)
     }
 
     /// The address up to its `#`, and whether it has one.

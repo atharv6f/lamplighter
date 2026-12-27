@@ -23,6 +23,8 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
     "word": ".docx",
     "excel": ".xlsx",
     "csv": ".csv",
+    "powerpoint": ".pptx",
+    "web_page": ".html",
 }
 
 _NO_FILE = "An artifact of this type can't be made into such a file."

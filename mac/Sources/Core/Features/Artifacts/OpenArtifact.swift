@@ -27,10 +27,6 @@ import Observation
         let saysGone: Bool
     }
 
-    /// The most pieces of one artifact the app reads: far more than any page
-    /// it could draw. A broken service that never ends is not followed.
-    static let mostPieces = 100
-
     /// The read of its first piece, which its screen holds.
     public let read: ArtifactGetParams
     /// The artifact, once every piece is in.
@@ -67,10 +63,8 @@ import Observation
     private var saysGone: Bool {
         guard case .failed(.refused(let error)) = loader.state(Calls.artifactGet, read)
         else { return false }
-        return error.reason == Self.gone
+        return error.reason == ArtifactPieces.goneReason
     }
-
-    private static let gone = "no_such"
 
     /// Takes in what came of the read of the first piece: shows the artifact
     /// once the pieces after it are read too, or drops one that is gone.
@@ -81,11 +75,11 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        let joined = await whatItShows(startingWith: first)
+        let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
-        switch joined {
-        case .all(let shown): whole = shown
+        switch pieces {
+        case .joined(let shown): whole = shown
         case .gone: drop()
         case .failed: couldNotJoin = true
         }
@@ -99,73 +93,5 @@ import Observation
     /// The owner pressed "Try again".
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
-    }
-
-    private enum Joined<Whole> {
-        case all(Whole)
-        case gone
-        case failed
-
-        func map<Other>(_ change: (Whole) -> Other) -> Joined<Other> {
-            switch self {
-            case .all(let whole): .all(change(whole))
-            case .gone: .gone
-            case .failed: .failed
-            }
-        }
-    }
-
-    /// Reads all that is shown at the first piece's version, since the
-    /// artifact may be changed meanwhile. A sheet shows its tables with their
-    /// numbers worked out, so its parts are not read as well.
-    private func whatItShows(startingWith first: ArtifactGetReturns) async -> Joined<ShownArtifact>
-    {
-        func shown(_ parts: [ArtifactPart], _ tables: [ShownTable]) -> ShownArtifact {
-            ShownArtifact(
-                artifact: first.artifact, version: first.version, look: first.look, parts: parts,
-                tables: tables)
-        }
-        let artifact = read.artifact
-        if first.artifact.type == .sheet {
-            let tables: Joined<[ShownTable]> = await join("", next: 0) { start in
-                let params = SheetValuesParams(
-                    artifact: artifact, version: first.version, offset: start)
-                return await self.loader.readOnce(Calls.sheetValues, params)
-                    .map { ($0.tables, $0.nextOffset) }
-            }
-            return tables.map { shown([], $0) }
-        }
-        let parts: Joined<[ArtifactPart]> = await join(first.parts, next: first.nextOffset) {
-            start in
-            let params = ArtifactGetParams(
-                artifact: artifact, version: first.version, offset: start)
-            return await self.loader.readOnce(Calls.artifactGet, params)
-                .map { ($0.parts, $0.nextOffset) }
-        }
-        return parts.map { shown($0, []) }
-    }
-
-    /// Reads the pieces of a long text from `next` on, joins them to what
-    /// came before, and reads the whole as JSON.
-    private func join<Whole: Decodable>(
-        _ before: String, next: Int?,
-        reading piece: @MainActor (Int) async -> CallAnswer<(String, Int?)>
-    ) async -> Joined<Whole> {
-        var text = before
-        var next = next
-        var pieces = 1
-        while let start = next {
-            guard pieces < Self.mostPieces else { return .failed }
-            switch await piece(start) {
-            case .answered(let (more, after)):
-                text += more
-                next = after
-                pieces += 1
-            case .refused(let error) where error.reason == Self.gone: return .gone
-            default: return .failed
-            }
-        }
-        return (try? JSONDecoder().decode(Whole.self, from: Data(text.utf8))).map(Joined.all)
-            ?? .failed
     }
 }

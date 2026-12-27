@@ -81,8 +81,11 @@ public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable 
     /// Puts the part after or before another.
     public static let move = ArtifactChangeKind(rawValue: "move")
 
+    /// Lays the part out as `settings` says, such as where a box was dragged to.
+    public static let arrange = ArtifactChangeKind(rawValue: "arrange")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move]
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange]
 }
 
 /// Where a comment stands after one of its lines.
@@ -1001,6 +1004,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Folders of chats.
     public static let folders = CollectionName(rawValue: "folders")
 
+    /// Pages the service waits for the app to lay out.
+    public static let pageLayouts = CollectionName(rawValue: "page_layouts")
+
     /// Long pieces of work the service does for a client.
     public static let operations = CollectionName(rawValue: "operations")
 
@@ -1014,7 +1020,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let deleted = CollectionName(rawValue: "deleted")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -1430,6 +1436,52 @@ public struct ModelWeakness: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ModelWeakness] = [ModelWeakness.makesUp, ModelWeakness.findsFew]
+}
+
+/// What a page does to a row of its sheet.
+public struct PageSaveKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Adds a row at the end of a table.
+    public static let add = PageSaveKind(rawValue: "add")
+
+    /// Writes some cells of a row.
+    public static let write = PageSaveKind(rawValue: "write")
+
+    /// Takes a row out.
+    public static let remove = PageSaveKind(rawValue: "remove")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageSaveKind] = [PageSaveKind.add, PageSaveKind.write, PageSaveKind.remove]
+}
+
+/// How a page broke while it was used.
+public struct PageBreakKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Its script stopped with an error.
+    public static let stopped = PageBreakKind(rawValue: "stopped")
+
+    /// It asked for rows or saved one, and didn't take the no.
+    public static let refused = PageBreakKind(rawValue: "refused")
+
+    /// It asked for something from an address.
+    public static let blocked = PageBreakKind(rawValue: "blocked")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageBreakKind] = [PageBreakKind.stopped, PageBreakKind.refused, PageBreakKind.blocked]
 }
 
 /// A way something leaves this Mac.
@@ -2147,8 +2199,15 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     /// A sheet's rows as plain text, with what its formulas come to.
     public static let csv = ArtifactFile(rawValue: "csv")
 
+    /// A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The
+    /// app lays the slides out for it, so it must be open.
+    public static let powerpoint = ArtifactFile(rawValue: "powerpoint")
+
+    /// A page as one file for a browser, with its rows in it. It saves nothing.
+    public static let webPage = ArtifactFile(rawValue: "web_page")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactFile] = [ArtifactFile.word, ArtifactFile.excel, ArtifactFile.csv]
+    public static let known: [ArtifactFile] = [ArtifactFile.word, ArtifactFile.excel, ArtifactFile.csv, ArtifactFile.powerpoint, ArtifactFile.webPage]
 }
 
 /// What a row of a sheet came from.

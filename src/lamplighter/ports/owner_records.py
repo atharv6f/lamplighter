@@ -106,6 +106,9 @@ type OperationId = str
 # A fact's id. Example: m-0a1b2c3d4e5f.
 type MemoryId = str
 
+# The id of one page the service waits for the app to lay out.
+type PageLayoutId = str
+
 # A question's id: the `approval_id` the harness saved when it asked.
 type QuestionId = str
 
@@ -169,13 +172,16 @@ SPACING_VALUES: tuple[Spacing, ...] = (
 )
 
 # What a change does to an artifact.
-type ArtifactChangeKind = Literal["replace", "write", "add", "remove", "move"]
+type ArtifactChangeKind = Literal[
+    "replace", "write", "add", "remove", "move", "arrange"
+]
 ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "replace",
     "write",
     "add",
     "remove",
     "move",
+    "arrange",
 )
 
 # Where a comment stands after one of its lines.
@@ -539,6 +545,7 @@ type CollectionName = Literal[
     "secrets",
     "phone",
     "folders",
+    "page_layouts",
     "operations",
     "artifacts",
     "comments",
@@ -562,6 +569,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "secrets",
     "phone",
     "folders",
+    "page_layouts",
     "operations",
     "artifacts",
     "comments",
@@ -716,6 +724,22 @@ type ModelWeakness = Literal["makes_up", "finds_few"]
 MODEL_WEAKNESS_VALUES: tuple[ModelWeakness, ...] = (
     "makes_up",
     "finds_few",
+)
+
+# What a page does to a row of its sheet.
+type PageSaveKind = Literal["add", "write", "remove"]
+PAGE_SAVE_KIND_VALUES: tuple[PageSaveKind, ...] = (
+    "add",
+    "write",
+    "remove",
+)
+
+# How a page broke while it was used.
+type PageBreakKind = Literal["stopped", "refused", "blocked"]
+PAGE_BREAK_KIND_VALUES: tuple[PageBreakKind, ...] = (
+    "stopped",
+    "refused",
+    "blocked",
 )
 
 # A way something leaves this Mac.
@@ -1004,11 +1028,13 @@ PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
 )
 
 # What a file made from an artifact is.
-type ArtifactFile = Literal["word", "excel", "csv"]
+type ArtifactFile = Literal["word", "excel", "csv", "powerpoint", "web_page"]
 ARTIFACT_FILE_VALUES: tuple[ArtifactFile, ...] = (
     "word",
     "excel",
     "csv",
+    "powerpoint",
+    "web_page",
 )
 
 # What a row of a sheet came from.
@@ -1137,6 +1163,9 @@ class ArtifactChangeAsked:
 
     # For `add` and `move`: the id of the part to go before.
     before: str | None = None
+
+    # For `arrange`: the settings that change, as the JSON text of an object.
+    settings: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4104,6 +4133,21 @@ class ComparisonRow:
 
     # The unit.
     unit: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWanted:
+    """An artifact the service waits for the app to lay out, since only the app has a
+    browser's eye for where things stand."""
+
+    # The wait's id, which the answer names.
+    id: PageLayoutId
+
+    # The artifact's id.
+    artifact: ArtifactId
+
+    # The version to lay out.
+    version: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -10147,6 +10191,191 @@ class ModelStopTestReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWantedParams:
+    """The pages the service waits for now, the longest wait first. A page nobody
+    lays out leaves the list by itself after some seconds."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWantedReturns:
+    """The pages the service waits for now, the longest wait first. A page nobody
+    lays out leaves the list by itself after some seconds."""
+
+    # The pages.
+    wanted: tuple[PageLayoutWanted, ...]
+
+    # The mark of the `page_layouts` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutAnswerParams:
+    """Tell the service where everything on a page stands. The first answer counts.
+    One for a page nobody waits for any more changes nothing."""
+
+    # Which.
+    layout: PageLayoutId
+
+    # What was measured, as JSON in the form of the artifact's type. Null when the page
+    # could not be laid out, or the artifact has another version by now.
+    found: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutAnswerReturns:
+    """Tell the service where everything on a page stands. The first answer counts.
+    One for a page nobody waits for any more changes nothing."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageRowsParams:
+    """The rows a page may show: every table of the one sheet it names, with every
+    formula worked out. It comes in pieces as `artifact.get` does. `no_such` when the
+    artifact is no page, names no sheet, or names one that is gone or that a page may
+    not show."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version of the sheet, for the pieces after the first. Left out, the newest.
+    version: int | None = None
+
+    # Where to start in the text of the tables, in Unicode code points. Left out, at its
+    # start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageRowsReturns:
+    """The rows a page may show: every table of the one sheet it names, with every
+    formula worked out. It comes in pieces as `artifact.get` does. `no_such` when the
+    artifact is no page, names no sheet, or names one that is gone or that a page may
+    not show."""
+
+    # The sheet the rows are in.
+    sheet: ArtifactId
+
+    # The sheet's version they are from.
+    version: int
+
+    # A piece of the tables as JSON text. Whole, it is an object with a list of rows for
+    # each table, by the table's name. A row is an object with its `id`, and a value for
+    # each column by the column's name: a number, a text, a day as 2026-01-31, true or
+    # false, or null when it is empty.
+    tables: str
+
+    # Where the next piece starts. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageSaveParams:
+    """Save a row the owner changed on a page, in the sheet the page names. It
+    changes rows alone, never a column or a formula."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version of the sheet whose rows the page has.
+    version: int
+
+    # What to do.
+    kind: PageSaveKind
+
+    # The table's name.
+    table: str
+
+    # The row's id, to write or remove it.
+    row: str | None = None
+
+    # The cells to write or add, as a JSON object by the columns' names.
+    cells: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageSaveReturns:
+    """Save a row the owner changed on a page, in the sheet the page names. It
+    changes rows alone, never a column or a formula."""
+
+    # The sheet's version that holds it. The one sent, when it changes nothing.
+    version: int
+
+    # The row's id.
+    row: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBrokeParams:
+    """Tell the service that a page broke while it was open, for the chat that mends
+    it. It is kept only while the service runs. What the error said is left out,
+    since it can hold words of a row."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version that was open.
+    version: int
+
+    # How it broke.
+    kind: PageBreakKind
+
+    # The line of the page's text it comes from, from 1 on. Null when nobody knows.
+    line: int | None = None
+
+    # The name of the browser's error, such as `TypeError`. Any other name is kept as
+    # `Error`.
+    error: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBrokeReturns:
+    """Tell the service that a page broke while it was open, for the chat that mends
+    it. It is kept only while the service runs. What the error said is left out,
+    since it can hold words of a row."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WorkPauseParams:
     """Pause all work but the chats: jobs, checks and coding work stop before their
     next step and start nothing new. A request to a hosted model, a command or a
@@ -13176,6 +13405,59 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "page_layout.wanted": CallRow(
+        name="page_layout.wanted",
+        kind="read",
+        capability="page_layouts",
+        params=PageLayoutWantedParams,
+        returns=PageLayoutWantedReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "page_layout.answer": CallRow(
+        name="page_layout.answer",
+        kind="act",
+        capability="page_layouts",
+        params=PageLayoutAnswerParams,
+        returns=PageLayoutAnswerReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "page.rows": CallRow(
+        name="page.rows",
+        kind="read",
+        capability="artifacts",
+        params=PageRowsParams,
+        returns=PageRowsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "page.save": CallRow(
+        name="page.save",
+        kind="act",
+        capability="artifacts",
+        params=PageSaveParams,
+        returns=PageSaveReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
+    "page.broke": CallRow(
+        name="page.broke",
+        kind="act",
+        capability="artifacts",
+        params=PageBrokeParams,
+        returns=PageBrokeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "work.pause": CallRow(
         name="work.pause",
         kind="act",
@@ -13685,6 +13967,9 @@ CAPABILITIES = {
             "artifact.comment_undo",
             "artifact.comment_delete",
             "document.type",
+            "page.rows",
+            "page.save",
+            "page.broke",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -14055,6 +14340,17 @@ CAPABILITIES = {
             "model.stop_test",
         ),
         ("settings",),
+    ),
+    "page_layouts": CapabilityRow(
+        "page_layouts",
+        (
+            "page_layout.wanted",
+            "page_layout.answer",
+        ),
+        (
+            "artifacts",
+            "watch",
+        ),
     ),
     "pause_work": CapabilityRow(
         "pause_work",

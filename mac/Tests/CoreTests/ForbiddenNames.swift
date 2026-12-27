@@ -56,7 +56,10 @@ private let onlyIn: [Forbidden] =
         Forbidden(
             name: "openURL", pattern: word("openURL"),
             allowedIn: [opener, "Sources/Screens/Shell/DeadLinks.swift"]),
-        Forbidden(name: "URL(string:", pattern: bare("URL(string:"), allowedIn: [opener]),
+        // An artifact's page needs an address of its own that names no place.
+        Forbidden(
+            name: "URL(string:", pattern: bare("URL(string:"),
+            allowedIn: [opener, "Sources/Core/Features/Artifacts/WalledText.swift"]),
         // A web page could reach the network. Four are made, and none may
         // load anything: the hidden page a reply's diagram is drawn in, an
         // artifact's page, the hidden page that checks its walls, and the

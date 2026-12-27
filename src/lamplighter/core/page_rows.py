@@ -1,0 +1,133 @@
+"""The rows of a page: which sheet they are in, and what a page may do to them.
+
+A page keeps nothing itself. It names one sheet, whose tables it reads and
+whose rows it saves. It never names a sheet when it asks, so its script can
+reach no other one.
+"""
+
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from datetime import date
+
+from lamplighter.core.sheet import SheetRow, SheetTable
+from lamplighter.core.sheet_values import work_out
+from lamplighter.ports import (
+    ArtifactHead,
+    ArtifactPart,
+    CellError,
+    Failure,
+    JsonObject,
+    JsonValue,
+    SheetCalculator,
+    WorkedOut,
+)
+
+# The kind of the one part a page has, and what its settings hold.
+PAGE = "page"
+SHEET_SETTING = "rows_in"
+# The name a row's id has beside its cells.
+ROW_ID = "id"
+
+
+def sheet_named(parts: Sequence[ArtifactPart]) -> str | None:
+    """Give the id of the sheet a page's rows are in, or None when it has none."""
+    for part in parts:
+        named = part.settings.get(SHEET_SETTING)
+        if part.kind == PAGE and isinstance(named, str):
+            return named
+    return None
+
+
+def may_hold_rows(page: ArtifactHead, sheet: ArtifactHead | None) -> bool:
+    """Say whether the rows of the page can be in this artifact.
+
+    A page that is not private is shown beside chats that are not, and goes to
+    the models of those, so it gets no private rows.
+    """
+    return (
+        sheet is not None
+        and sheet.type == "sheet"
+        and sheet.deleted_at is None
+        and (page.private or not sheet.private)
+    )
+
+
+async def rows_told(
+    calculator: SheetCalculator, tables: Sequence[SheetTable], today: date
+) -> dict[str, JsonValue] | Failure:
+    """Give every table's rows by the table's name, as the page's script gets them.
+
+    A row has its id and a value for each column, by the column's name. A
+    formula with no answer is null, as an empty cell is.
+    """
+    told: dict[str, JsonValue] = {}
+    for table in tables:
+        values = await work_out(calculator, table, today)
+        if isinstance(values, Failure):
+            return values
+        # Of two tables with one name, the first is the one that is meant.
+        told.setdefault(
+            table.name,
+            [
+                _row_told(table, row, cells)
+                for row, cells in zip(table.rows, values.rows, strict=True)
+            ],
+        )
+    return told
+
+
+def _row_told(
+    table: SheetTable, row: SheetRow, cells: Sequence[WorkedOut]
+) -> dict[str, JsonValue]:
+    told: dict[str, JsonValue] = {
+        column.name: None if isinstance(cell, CellError) else cell
+        for column, cell in zip(table.columns, cells, strict=True)
+    }
+    # Last, so that no column can stand in for the row's own id.
+    told[ROW_ID] = row.part_id
+    return told
+
+
+@dataclass(frozen=True, slots=True)
+class RowRefused:
+    """Why a page's save can't be made, in words for whoever wrote the page."""
+
+    why: str
+
+
+def table_named(tables: Sequence[SheetTable], name: str) -> SheetTable | RowRefused:
+    """Give the table a page's script names."""
+    for table in tables:
+        if table.name == name:
+            return table
+    return RowRefused(f"There is no table {_quoted([name])}. {_there_are(tables)}")
+
+
+def row_refused(table: SheetTable, row: str) -> RowRefused | None:
+    """Refuse an id that is no row of the table: a page changes nothing else."""
+    if any(each.part_id == row for each in table.rows):
+        return None
+    return RowRefused(f"The table {_quoted([table.name])} has no such row.")
+
+
+def cells_refused(table: SheetTable, cells: JsonObject) -> RowRefused | None:
+    """Refuse cells whose columns are not there, or are worked out."""
+    typed = {column.name for column in table.columns if column.formula is None}
+    worked = {column.name for column in table.columns} - typed
+    if not cells:
+        return RowRefused("There is nothing to save.")
+    if wrong := cells.keys() & worked:
+        return RowRefused(f"{_quoted(wrong)} is worked out and can't be saved.")
+    if wrong := cells.keys() - typed:
+        return RowRefused(
+            f"There is no column {_quoted(wrong)}. The columns are {_quoted(typed)}."
+        )
+    return None
+
+
+def _there_are(tables: Collection[SheetTable]) -> str:
+    return f"The sheet has {_quoted([table.name for table in tables])}."
+
+
+def _quoted(names: Collection[str]) -> str:
+    return ", ".join(f'"{name[:80]}"' for name in sorted(names)[:30]) or "none"

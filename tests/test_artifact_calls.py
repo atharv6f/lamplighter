@@ -396,6 +396,17 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert whole(now(chat, artifact_id)) == PLAN
 
 
+def test_a_change_never_leaves_an_artifact_with_no_part(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat, "Bring cups.")
+    only = now(chat, artifact_id).parts[0].part_id
+    out: JsonObject = {"do": "remove", "part": only}
+    assert "takes out everything there is" in chat.one(change(artifact_id, 1, out))
+    assert whole(now(chat, artifact_id)) == "Bring cups."
+    more: JsonObject = {"do": "add", "after": only, "text": "Bring plates."}
+    chat.run(change(artifact_id, 1, more, out))
+    assert whole(now(chat, artifact_id)) == "Bring plates."
+
+
 def test_a_model_that_names_a_place_loosely_is_understood(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     at = now(chat, artifact_id)

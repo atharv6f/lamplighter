@@ -68,5 +68,6 @@ private func piece(_ text: String, size: Int, next: Int?) -> ArtifactFileReturns
     let none = ArtifactFileKind("Picture", of: artifact, ending: "png") { nil }
     #expect(await none.make() == nil)
     let rig = LoaderRig()
-    #expect(ArtifactFileKind.fromService(shown(.page), loader: rig.loader).isEmpty)
+    #expect(ArtifactFileKind.fromService(shown(.slides), loader: rig.loader).count == 1)
+    #expect(ArtifactFileKind.fromService(shown(.document), loader: rig.loader).isEmpty)
 }
