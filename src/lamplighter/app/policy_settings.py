@@ -225,4 +225,5 @@ def _check_first(where: str, first: str) -> None:
 SHIPPED_RULES = (
     Rule("reads", "allow", action_class="read"),
     Rule("file_changes", "allow", action_class="reversible_write"),
+    Rule("changes_with_an_undo", "allow", action_class="compensable"),
 )

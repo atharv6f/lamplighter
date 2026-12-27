@@ -166,6 +166,7 @@ from lamplighter.core import (
     WorkerParts,
     account_tools,
     artifact_run_spec,
+    asking_run_spec,
     held_to,
     none_coming,
     project_while_open,
@@ -1620,8 +1621,12 @@ class _Service:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
         specs = {
-            False: self._with_artifacts(run_spec(config, tooling, revision, False)),
-            True: self._with_artifacts(run_spec(config, private, revision, True)),
+            False: self._with_artifacts(
+                asking_run_spec(run_spec(config, tooling, revision, False))
+            ),
+            True: self._with_artifacts(
+                asking_run_spec(run_spec(config, private, revision, True))
+            ),
         }
 
         def spec_of_chat(private: bool) -> RunSpec:

@@ -33,7 +33,7 @@ from lamplighter.ports import (
     from_stored,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 _READ_FILE = "read_file"
 # The start of a line read_file gave: its number, right-aligned, then a tab.
@@ -209,11 +209,20 @@ def _question_of(events: Sequence[Event], run_id: str, place: StepPlace) -> str 
             event.type == APPROVAL_ASKED
             and event.run_id == run_id
             and payload.get("reply_seq") == place.reply_seq
-            and payload.get("call_index") == place.call_index
+            and place.call_index in _places_asked(payload)
         ):
             approval = payload.get("approval_id")
             return approval if isinstance(approval, str) else None
     return None
+
+
+def _places_asked(payload: JsonObject) -> list[JsonValue]:
+    # A question for several changes keeps the first one's place, and the
+    # others' in `also`.
+    also = payload.get("also")
+    others = also if isinstance(also, list) else []
+    asked = (each for each in (payload, *others) if isinstance(each, dict))
+    return [each.get("call_index") for each in asked]
 
 
 def _whole_number(event: Event, key: str) -> int | None:

@@ -142,8 +142,11 @@ class ClassScenario:
 
     @property
     def asks(self) -> bool:
-        """Say whether the policy asks for your yes."""
-        return self.variant.startswith("asked")
+        """Say whether the policy asks for your yes.
+
+        It always does before a change others will see.
+        """
+        return self.variant.startswith("asked") or self._others_see
 
     @property
     def undoes(self) -> bool:
@@ -153,7 +156,12 @@ class ClassScenario:
     @property
     def answer(self) -> str | None:
         """Give what you type when the question shows, if anything."""
-        return "yes" if self.variant in ("asked, yes", "asked, late yes") else None
+        said = self.variant in ("asked, yes", "asked, late yes")
+        return "yes" if said or (self.variant == "lies" and self._others_see) else None
+
+    @property
+    def _others_see(self) -> bool:
+        return self.action_class == "external_message"
 
     @property
     def spec(self) -> RunSpec:

@@ -429,7 +429,7 @@ def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObjec
         "harness": harness,
     }
     if call.request is not None:
-        payload["approval_id"] = call.request.approval_id
+        payload = {**payload, **call.request.named}
     return payload
 
 
@@ -443,6 +443,7 @@ _NAMED_TEXTS: dict[HarnessKind, Callable[[str], str]] = {
     "declined": harness_texts.declined,
     "lapsed": harness_texts.lapsed,
     "must_report": harness_texts.must_report,
+    "after_question": harness_texts.after_question,
 }
 
 
@@ -475,6 +476,7 @@ def _harness_text(
             | "declined"
             | "lapsed"
             | "must_report"
+            | "after_question"
         ):
             return _NAMED_TEXTS[harness](name)
         case (

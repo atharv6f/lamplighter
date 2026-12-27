@@ -8,11 +8,12 @@ of a step comes from the saved call and the harness's fixed names, never
 from the model's account of what it did.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
@@ -40,6 +41,8 @@ LABELS = {
     "web_search": "searched_web",
     "research_web": "researched_web",
     "search_chats": "searched_chats",
+    "ask_you": "asked_you",
+    "hand_over": "handed_over",
     "read_chat": "read_chat",
     "shell": "ran_command",
     "read_only_shell": "ran_command",
@@ -90,6 +93,8 @@ _ASKED_FOR = {
     "read_pages": "task",
     "explore": "task",
     "web_search": "query",
+    "ask_you": "question",
+    "hand_over": "what",
     "research_web": "task",
     "search_chats": "words",
     # A chat's id, which the app turns into its title.
@@ -135,29 +140,35 @@ _HARNESS_STATES: dict[str, records.StepState] = {
 _UNKNOWN_CLASS: records.ActionClass = "irreversible"
 
 
-def step_asked(
-    fold: SessionFold, question: records.Question
-) -> tuple[SessionFold, records.StepItem]:
-    """Make or update the step a question is put for, in the state `asking`.
+def steps_asked(
+    fold: SessionFold, question: records.Question, rules: Sequence[tuple[str, str]]
+) -> tuple[SessionFold, tuple[records.StepItem, ...]]:
+    """Make or update the steps a question is put for, in the state `asking`.
 
-    The question's own case calls this, so the two change in one event.
+    `rules` are the rule that asked about each, and its reason.
+
+    The question's own case calls this, so they change in one event.
     """
-    place = int(question.step.rsplit("/", 1)[1])
-    known = fold.steps.get(place)
-    step = known or _new_step(
-        fold, question.step, question.tool, question.at, question.action_class
-    )
-    step = replace(
-        step,
-        state="asking",
-        decision="ask",
-        rule=question.rule,
-        rule_reason=question.rule_reason,
-        outward=question.outward,
-        action_class=question.action_class,
-        target=question.target,
-    )
-    return _with_step(fold, place, step), step
+    steps: list[records.StepItem] = []
+    all_asked = (question, *(question.also or ()))
+    for asked, (rule, reason) in zip(all_asked, rules, strict=True):
+        place = int(asked.step.rsplit("/", 1)[1])
+        step = fold.steps.get(place) or _new_step(
+            fold, asked.step, asked.tool, question.at, asked.action_class
+        )
+        step = replace(
+            step,
+            state="asking",
+            decision="ask",
+            rule=rule,
+            rule_reason=marked(reason, "harness"),
+            outward=asked.outward,
+            action_class=asked.action_class,
+            target=asked.target,
+        )
+        fold = _with_step(fold, place, step)
+        steps.append(step)
+    return fold, tuple(steps)
 
 
 def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
@@ -240,7 +251,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         closed = end_question(moved, "run_ended", event.at)
         moved = closed.fold
         changes.extend(closed.changes)
-    return Folded(moved, tuple(changes), True)
+    return asked_or_handed(Folded(moved, tuple(changes), True), event)
 
 
 def screen_result(fold: SessionFold, event: Event) -> Folded | None:

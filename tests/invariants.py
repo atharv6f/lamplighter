@@ -1054,7 +1054,7 @@ def wakes_once(saved: Saved) -> list[str]:
 
 
 def questions_close(saved: Saved) -> list[str]:
-    """Each question closes once, and a yes is used once at most, after it came.
+    """Each question closes once, and a yes is used once a change, after it came.
 
     An answer is taken only if it came while its question was open: a yes
     that comes late answers nothing.
@@ -1074,8 +1074,9 @@ def questions_close(saved: Saved) -> list[str]:
                 events, "approval_answered", "approval_expired", "approval_superseded"
             )
         )
+        # One yes may be for several changes, each with a place of its own.
         used = Tally(
-            str(e.payload["approval_id"])
+            (str(e.payload["approval_id"]), e.payload.get("approval_place"))
             for e in of(events, "tool_intent")
             if "approval_id" in e.payload
         )
@@ -1085,10 +1086,11 @@ def questions_close(saved: Saved) -> list[str]:
                 wrong.append(
                     f"{session_id}: {approval_id} closed {closed[approval_id]} times"
                 )
-            if used[approval_id] > 1:
-                wrong.append(
-                    f"{session_id}: {approval_id} yes used {used[approval_id]} times"
-                )
+            wrong += [
+                f"{session_id}: {approval_id} yes used {times} times"
+                for (used_id, _), times in used.items()
+                if used_id == approval_id and times > 1
+            ]
         yes = _yes_for(events)
         for intent in of(events, "tool_intent"):
             approval_id = intent.payload.get("approval_id")
