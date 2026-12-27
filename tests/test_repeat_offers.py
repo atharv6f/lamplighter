@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -58,6 +59,14 @@ OPEN = "List the invoices that are open in the books"
 GOES_ON = '{"next": "List the open invoices", "needs": "", "over_when": ""}'
 ENDS = '{"next": "x", "needs": "", "over_when": "your books are closed"}'
 NEEDS = '{"next": "x", "needs": "which invoice", "over_when": ""}'
+# The next run of a chat, as your next message begins it.
+BEGUN = NewEvent(
+    RUN_STARTED,
+    READ_VERSION[RUN_STARTED],
+    {**RUN_START, "private": False},
+    utc_text(FRIDAY),
+    run_id="next",
+)
 
 
 def answered(text: str) -> Reply:
@@ -263,18 +272,24 @@ def test_your_next_message_takes_the_offer_away(desk: Desk) -> None:
 
 def test_an_offer_that_comes_after_your_next_message_is_not_made(desk: Desk) -> None:
     desk.three_fridays()
-    log = desk.bench.log
-    begun = NewEvent(
-        RUN_STARTED,
-        READ_VERSION[RUN_STARTED],
-        {**RUN_START, "private": False},
-        utc_text(FRIDAY),
-        run_id="next",
-    )
-    desk.meanwhile = lambda: log.append("chat-3", [begun], 5)
+    desk.meanwhile = lambda: desk.bench.log.append("chat-3", [BEGUN], 5)
     desk.look()
     assert len(desk.asked) == 1 and desk.saved_offers() == []
     assert len(desk.bench.events("chat-3")) == 6
+
+
+def test_a_message_that_lands_as_the_offer_is_saved_takes_it_back(desk: Desk) -> None:
+    desk.three_fridays()
+    acts, save = desk.bench.acts, desk.bench.acts.save
+
+    async def after_a_message(*given: Any) -> Any:
+        await desk.bench.log.append("chat-3", [BEGUN], 5)
+        return await save(*given)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(acts, "save", after_a_message)
+        assert desk.look() is None
+    assert desk.saved_offers() == []
 
 
 def test_a_chat_that_needs_the_model_goes_first_and_the_look_comes_after(
@@ -365,6 +380,7 @@ def test_not_now_takes_the_offer_away_for_good(desk: Desk) -> None:
     desk.look()
     offer = desk.offer()
     assert offer is not None
+    assert refused(decline(desk, "another-offer"), "not_open")
     found = decline(desk, offer.id)
     assert isinstance(found, dict) and desk.offer() is None
     (declined,) = [

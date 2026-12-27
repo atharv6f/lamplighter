@@ -39,6 +39,17 @@ def test_an_add_with_no_answer_may_have_happened(tmp_path: Path, said: str) -> N
     assert (added.effect, found.effect) == ("unknown", "none")
 
 
+def test_an_add_past_its_time_may_have_happened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("lamplighter.adapters.apple_reminders._SECONDS", 0.2)
+    hangs = (executable, "-c", "import time; time.sleep(60)")
+    reminders = AppleReminders(HELPER, SystemClock(), hangs)
+    added, found = asyncio.run(reminders.add(DENTIST)), asyncio.run(reminders.has("k"))
+    assert isinstance(added, Failure) and isinstance(found, Failure)
+    assert (added.effect, found.effect) == ("unknown", "none")
+
+
 def test_an_app_that_does_not_open_changed_nothing(tmp_path: Path) -> None:
     lists = MadeUpLists(tmp_path)
     lists.set(says="", code=1)

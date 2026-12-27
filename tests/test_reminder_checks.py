@@ -70,7 +70,7 @@ def ran(*replies: ScriptedReply) -> tuple[list[JsonObject], list[str | None]]:
     lists = FakeReminders()
     scene: Scene = scene_of(*replies)
     loop = scene.loop
-    tool = ReminderTool(lists, False, lambda: "UTC", loop.clock, CountingIds("r"))
+    tool = ReminderTool(lists, lambda: "UTC", loop.clock, CountingIds("r"))
     loop.tools = tool
 
     async def scenario() -> list[JsonObject]:

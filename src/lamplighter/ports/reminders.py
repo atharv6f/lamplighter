@@ -15,8 +15,7 @@ class Reminder:
     `key` is an id of its own, by which it is found again. `day` is written
     as 2026-12-28 and `time` as 12:30, read in `zone`. With no `time` it is
     for the whole day, and with no `day` it has no time either and never
-    rings. `repeats` needs a `day`. `stays_here` says it must go in a list
-    that stays on this Mac, and in no list that an account copies elsewhere.
+    rings. `repeats` needs a `day`.
     """
 
     key: str
@@ -25,7 +24,6 @@ class Reminder:
     time: str | None
     zone: str
     repeats: RepeatEvery | None
-    stays_here: bool
 
 
 class Reminders(Protocol):
@@ -33,13 +31,11 @@ class Reminders(Protocol):
 
     Callers can rely on this:
 
-    - `add` puts one reminder in, which rings once at its time. A second
-      `add` of the same key adds nothing.
+    - `add` puts one reminder in the person's usual list, which rings once at
+      its time. A second `add` of the same key adds nothing.
     - `has` and `remove` know a reminder by its key alone, also after the
       person changed it or moved it to another list. Nothing here gives
       what any reminder says, and none that was added elsewhere is touched.
-    - A reminder that `stays_here` is refused when no list stays on this
-      Mac. It is never put in another list instead.
     - The first call may show the person a question from the Mac. A call
       waits about a minute for the answer, then gives `needs_user`.
     - An `add` that is cancelled may still have added the reminder, which

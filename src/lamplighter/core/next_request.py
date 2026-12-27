@@ -79,7 +79,9 @@ def read_next(reply: Reply) -> KeepGoing | None | Failure:
     if _END.fullmatch(end) is None or len(end.split()) > _MOST_END_WORDS:
         return None
     first = end.split()[0]
-    return KeepGoing(first.lower() + end[len(first) :] if first in _SMALL_FIRST else end)
+    return KeepGoing(
+        first.lower() + end[len(first) :] if first in _SMALL_FIRST else end
+    )
 
 
 def _fields(text: str) -> dict[str, str] | None:

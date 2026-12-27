@@ -29,11 +29,8 @@ held, key = state["held"], asked["key"]
 if state["says"] is not None:
     said = state["says"]
 elif asked["do"] == "add":
-    if asked["stays_here"] and not state["list_here"]:
-        said = json.dumps({"answer": "no_list_here"})
-    else:
-        held.setdefault(key, asked)
-        said = json.dumps({"answer": "added"})
+    held.setdefault(key, asked)
+    said = json.dumps({"answer": "added"})
 elif asked["do"] == "find":
     said = json.dumps({"answer": "here" if key in held else "not_here"})
 else:
@@ -49,9 +46,7 @@ class MadeUpLists:
 
     def __init__(self, folder: Path) -> None:
         self._file = folder / "lists.json"
-        self._save(
-            {"held": {}, "asked": [], "says": None, "list_here": True, "code": 0}
-        )
+        self._save({"held": {}, "asked": [], "says": None, "code": 0})
 
     def _save(self, state: dict[str, object]) -> None:
         self._file.write_text(json.dumps(state))

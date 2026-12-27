@@ -12,7 +12,7 @@ from typing import Protocol
 import pytest
 
 from lamplighter.adapters import FakeReminders, SystemClock
-from lamplighter.ports import Failure, Reminder, Reminders
+from lamplighter.ports import Reminder, Reminders
 from tests.made_up_reminders import MadeUpLists
 
 DENTIST = Reminder(
@@ -22,7 +22,6 @@ DENTIST = Reminder(
     time="12:30",
     zone="America/Los_Angeles",
     repeats=None,
-    stays_here=False,
 )
 
 
@@ -32,8 +31,6 @@ class World(Protocol):
     reminders: Reminders
 
     def keys(self) -> list[str]: ...
-
-    def has_no_list_here(self) -> None: ...
 
 
 class FakeWorld:
@@ -45,9 +42,6 @@ class FakeWorld:
     def keys(self) -> list[str]:
         return list(self.fake.held)
 
-    def has_no_list_here(self) -> None:
-        self.fake.has_list_here = False
-
 
 class AppleWorld:
     def __init__(self, folder: Path) -> None:
@@ -56,9 +50,6 @@ class AppleWorld:
 
     def keys(self) -> list[str]:
         return self.lists.held()
-
-    def has_no_list_here(self) -> None:
-        self.lists.set(list_here=False)
 
 
 @pytest.fixture(params=[FakeWorld, AppleWorld])
@@ -90,12 +81,3 @@ def test_only_the_reminder_of_the_key_is_removed(world: World) -> None:
 
     assert asyncio.run(scenario()) == [True, False]
     assert world.keys() == ["k-2"]
-
-
-def test_one_that_stays_here_goes_in_no_other_list(world: World) -> None:
-    world.has_no_list_here()
-    here = dataclasses.replace(DENTIST, stays_here=True)
-    got = asyncio.run(world.reminders.add(here))
-    assert isinstance(got, Failure)
-    assert (got.kind, got.effect) == ("denied", "none")
-    assert world.keys() == []

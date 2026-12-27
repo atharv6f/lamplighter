@@ -127,7 +127,8 @@ class RepeatOffers:
             return followed
         waiting = self._waiting
         if waiting is None or self._parts.way.called.known():
-            # A chat has the model now, or you paused all other work.
+            # A chat has the model now, or you paused all other work. A look
+            # would stop at the model anyway, after reading the store for nothing.
             return None
         done = await self._look_at(waiting, followed.made)
         if done is False:

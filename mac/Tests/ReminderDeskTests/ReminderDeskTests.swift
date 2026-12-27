@@ -45,7 +45,7 @@ private func request(
     let text = #"""
         {"v": \#(version), "do": "\#(act)", "until": "\#(until)", "folder": "/made-up",
          "key": "\#(key)", "title": "Call the dentist", "day": \#(day), "time": \#(time),
-         "zone": "\#(zone)", "repeats": \#(repeats), "stays_here": false}
+         "zone": "\#(zone)", "repeats": \#(repeats)}
         """#
     return try JSONDecoder().decode(ReminderRequest.self, from: Data(text.utf8))
 }
@@ -101,7 +101,7 @@ func withoutTheOwnersYesNothingIsAdded(_ access: ReminderAccess, _ says: Reminde
 
 @Test(arguments: [
     (ReminderRefused.noList as any Error, ReminderAnswer.noList),
-    (ReminderRefused.noListHere, .noListHere), (MadeUpFault(), .failed),
+    (MadeUpFault(), .failed),
 ])
 func aRefusedChangeSaysWhy(_ error: any Error, _ says: ReminderAnswer) async throws {
     let lists = MadeUpLists()

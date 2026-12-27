@@ -76,12 +76,9 @@ public struct NewReminder: Decodable, Sendable, Equatable {
     public let due: DateComponents?
     /// How often it comes again, or nil for once.
     public let repeats: Repeat?
-    /// It must go in a list that stays on this Mac.
-    public let staysHere: Bool
 
     private enum CodingKeys: String, CodingKey {
         case title, day, time, zone, repeats
-        case staysHere = "stays_here"
     }
 
     /// Reads a reminder, and throws for one whose day or time is none.
@@ -89,7 +86,6 @@ public struct NewReminder: Decodable, Sendable, Equatable {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         title = try fields.decode(String.self, forKey: .title)
         repeats = try fields.decodeIfPresent(Repeat.self, forKey: .repeats)
-        staysHere = try fields.decode(Bool.self, forKey: .staysHere)
         let day = try fields.decodeIfPresent(String.self, forKey: .day)
         let time = try fields.decodeIfPresent(String.self, forKey: .time)
         let zone = try fields.decode(String.self, forKey: .zone)
@@ -142,7 +138,6 @@ public enum ReminderAnswer: String, Sendable {
     /// The owner has not answered the Mac's question, or the time was over.
     case notAnswered = "not_answered"
     case noList = "no_list"
-    case noListHere = "no_list_here"
     /// Reminders refused the change, and nothing was changed.
     case failed
 

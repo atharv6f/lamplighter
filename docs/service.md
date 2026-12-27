@@ -102,9 +102,9 @@ There is at most one offer a day, never the same one twice, and none for four we
 
 ## Reminders
 
-A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, with no question first, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
+A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, in your usual list. It asks nothing first, unless the chat's mode asks before each change or the chat uses a skill someone else wrote, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
 
-macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. A private chat's reminder goes only in a list that stays on this Mac, and is refused when there is none. Without the Mac app the tool isn't there.
+macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. Without the Mac app the tool isn't there.
 
 ## Limits
 

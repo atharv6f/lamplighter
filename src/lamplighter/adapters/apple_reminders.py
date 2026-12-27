@@ -40,16 +40,11 @@ NOT_ANSWERED = (
     " not answered yet. Nothing was added. Once they allow it, try again."
 )
 NO_LIST = "Reminders has no list to put it in. The person makes one in Reminders."
-NO_LIST_HERE = (
-    "This chat is private, and Reminders has no list that stays on this Mac. Nothing"
-    " was added."
-)
-# What the small app says when it did not do what was asked, and did nothing.
-_REFUSALS: dict[str, tuple[Literal["needs_user", "denied"], str]] = {
-    "not_allowed": ("needs_user", NOT_ALLOWED),
-    "not_answered": ("needs_user", NOT_ANSWERED),
-    "no_list": ("needs_user", NO_LIST),
-    "no_list_here": ("denied", NO_LIST_HERE),
+# What the small app says when the person must do something first. It did nothing.
+_REFUSALS = {
+    "not_allowed": NOT_ALLOWED,
+    "not_answered": NOT_ANSWERED,
+    "no_list": NO_LIST,
 }
 
 
@@ -136,8 +131,7 @@ def _read(said: bytes, changes: bool) -> str | Failure:
         why = "its answer could not be read"
         return _unavailable(why, "unknown" if changes else "none")
     if answer in _REFUSALS:
-        kind, message = _REFUSALS[answer]
-        return Failure(kind, "none", message, _SOURCE)
+        return Failure("needs_user", "none", _REFUSALS[answer], _SOURCE)
     if answer == "failed":
         return _unavailable("Reminders did not save the change", "none")
     return answer

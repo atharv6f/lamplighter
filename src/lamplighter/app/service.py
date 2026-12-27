@@ -321,13 +321,9 @@ type JobTools = Callable[
 ]
 
 
-# Tools an ordinary session gets, and those a private one gets in their place.
-type ToolsForBoth = tuple[tuple[ToolProvider, ...], tuple[ToolProvider, ...]]
-
-
-def _no_reminders(zone: Callable[[], str | None]) -> ToolsForBoth:
+def _no_reminders(zone: Callable[[], str | None]) -> tuple[ToolProvider, ...]:
     del zone
-    return (), ()
+    return ()
 
 
 @dataclass(frozen=True)
@@ -392,8 +388,8 @@ class ServiceParts:
     go nowhere, and in a service a test builds, whose link then gives no
     trace. `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
-    `reminder_tools(zone)` gives the tool that sets a reminder, for ordinary
-    sessions and for private ones, or no tool where there is no Reminders.
+    `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
+    where there is no Reminders.
     """
 
     models: Callable[[Config], ModelSet]
@@ -437,7 +433,9 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
-    reminder_tools: Callable[[Callable[[], str | None]], ToolsForBoth] = _no_reminders
+    reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
+        _no_reminders
+    )
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 
@@ -692,10 +690,10 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
-    reminding, private_reminding = parts.reminder_tools(zone)
+    reminding = parts.reminder_tools(zone)
     return StoreTools(
         (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats, *private_reminding),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
     )
 
 

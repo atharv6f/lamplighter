@@ -35,7 +35,7 @@ struct AppleLists: ReminderLists {
         let new = EKReminder(eventStore: store)
         new.title = reminder.title
         new.url = mark
-        new.calendar = try list(staysHere: reminder.staysHere)
+        new.calendar = try list()
         new.dueDateComponents = reminder.due
         // Without an alarm it is due and never rings.
         if let rings = reminder.rings { new.addAlarm(EKAlarm(absoluteDate: rings)) }
@@ -65,18 +65,13 @@ struct AppleLists: ReminderLists {
     }
 
     /// The list a new reminder goes in: the owner's own choice where it fits.
-    private func list(staysHere: Bool) throws -> EKCalendar {
+    private func list() throws -> EKCalendar {
         let usual = store.defaultCalendarForNewReminders()
         let all = [usual].compactMap(\.self) + store.calendars(for: .reminder)
-        let open = all.filter(\.allowsContentModifications)
-        guard staysHere else {
-            guard let first = open.first else { throw ReminderRefused.noList }
-            return first
+        guard let first = all.first(where: \.allowsContentModifications) else {
+            throw ReminderRefused.noList
         }
-        guard let here = open.first(where: { $0.source?.sourceType == .local }) else {
-            throw ReminderRefused.noListHere
-        }
-        return here
+        return first
     }
 
     /// The ids of the reminders with the mark. The reminders themselves may not

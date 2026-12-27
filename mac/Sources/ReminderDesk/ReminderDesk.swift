@@ -12,8 +12,6 @@ public enum ReminderAccess: Sendable {
 public enum ReminderRefused: Error, Equatable {
     /// No list takes a reminder.
     case noList
-    /// No list that takes one stays on this Mac.
-    case noListHere
 }
 
 /// The owner's lists. A reminder is known in them by its mark alone, an address
@@ -63,8 +61,6 @@ public func answer(
         return .added
     } catch ReminderRefused.noList {
         return .noList
-    } catch ReminderRefused.noListHere {
-        return .noListHere
     } catch {
         return .failed
     }

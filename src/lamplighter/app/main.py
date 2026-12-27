@@ -472,7 +472,6 @@ from lamplighter.app.service import (
     EXIT_STORE,
     ServiceParts,
     ServiceStores,
-    ToolsForBoth,
     serve,
 )
 from lamplighter.app.service_commands import (
@@ -2329,21 +2328,10 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
-        reminder_tools=lambda zone: _reminder_tools(reminders, zone, clock, ids),
+        reminder_tools=lambda zone: (
+            () if reminders is None else (ReminderTool(reminders, zone, clock, ids),)
+        ),
     )
-
-
-def _reminder_tools(
-    reminders: Reminders | None,
-    zone: Callable[[], str | None],
-    clock: Clock,
-    ids: IdSource,
-) -> ToolsForBoth:
-    if reminders is None:
-        return (), ()
-    ordinary = ReminderTool(reminders, False, zone, clock, ids)
-    private = ReminderTool(reminders, True, zone, clock, ids)
-    return (ordinary,), (private,)
 
 
 def _reminders(config: Config, clock: Clock) -> Reminders | None:

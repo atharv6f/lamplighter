@@ -120,6 +120,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 - A page that changes what the model tells you. Taint stops actions, not words. A reply can be wrong because a page lied.
 - A program on the Mac running as you, which can read the key from the Keychain.
 - A program on the Mac running as you, which can ask Lamplighter's small app for Reminders to add a reminder. It can also have a reminder of Lamplighter's taken out, if it knows that one's key. The small app reads no reminder's words out to anyone.
+- A reminder that others see. It goes in your usual list in Reminders, and macOS doesn't tell an app whether you share that list. If you do, the people you share it with see the reminder too, and nothing asks you first.
 - A bug in the sandbox. Apple does not document the profile language, and the sandbox's tests run on a Mac to check what it does.
 - A hard link in the work folder that was made before the run. The sandbox checks the path a command opens, not the file behind it, so such a link reads and writes a protected file. A command inside cannot make a new one to a closed file. `git clone` of a local repo makes hard links, so clone into the work folder with `--no-hardlinks`.
 - Text you paste. It does not taint, so an injection in a pasted email can choose the address of the first fetch.

@@ -1,7 +1,8 @@
 """The `set_reminder` tool: puts one reminder in your Reminders, with Undo.
 
 A reminder is for what you do yourself. It needs no yes: it is one line in an
-app of yours, nobody else sees it, and one press takes it out again.
+app of yours, and one press takes it out again. In a list you share, others see
+it too, which no app can tell.
 """
 
 from collections.abc import Callable
@@ -80,22 +81,19 @@ _SPEC = ToolSpec(
 class ReminderTool:
     """The one tool that sets a reminder. Satisfies ToolProvider.
 
-    `stays_here` is for private chats: their reminders go in no list that an
-    account copies off this Mac. `zone` gives the zone a time is read in, as
-    you set it now, and None means no zone is known.
+    `zone` gives the zone a time is read in, as you set it now, and None means
+    no zone is known.
     """
 
     def __init__(
         self,
         reminders: Reminders,
-        stays_here: bool,
         zone: Callable[[], str | None],
         clock: Clock,
         ids: IdSource,
     ) -> None:
         """Set reminders in `reminders`."""
         self._reminders = reminders
-        self._stays_here = stays_here
         self._zone = zone
         self._clock = clock
         self._ids = ids
@@ -111,7 +109,7 @@ class ReminderTool:
                 _OUTPUT_CAP,
                 taints=False,
                 # An account, such as iCloud, copies most lists elsewhere.
-                outward=not self._stays_here,
+                outward=True,
                 outside=False,
                 seen_by_others=False,
             ),
@@ -197,7 +195,6 @@ class ReminderTool:
             time,
             zone,
             cast(RepeatEvery | None, repeats),
-            self._stays_here,
         )
         return self._wrong_time(reminder) or reminder
 

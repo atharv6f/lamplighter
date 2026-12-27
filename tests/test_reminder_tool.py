@@ -16,7 +16,14 @@ from lamplighter.adapters.reminder_tool import (
 )
 from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.reminder_undo import ReminderUndo
-from lamplighter.ports import Compensated, Failure, JsonObject, Plan, ToolResult
+from lamplighter.ports import (
+    Compensated,
+    Failure,
+    JsonObject,
+    Plan,
+    Reminder,
+    ToolResult,
+)
 from tests.fake_clock import FakeClock
 
 # Sunday 27 December 2026, 21:00 in Los Angeles: already the 28th in UTC.
@@ -31,13 +38,11 @@ DENTIST: JsonObject = {
 
 
 class Bench:
-    def __init__(self, stays_here: bool = False, zone: str | None = ZONE) -> None:
+    def __init__(self, zone: str | None = ZONE) -> None:
         self.lists = FakeReminders()
         self.clock = FakeClock()
         self.clock.wall = NOW
-        self.tool = ReminderTool(
-            self.lists, stays_here, lambda: zone, self.clock, CountingIds()
-        )
+        self.tool = ReminderTool(self.lists, lambda: zone, self.clock, CountingIds())
 
     def plan(self, arguments: JsonObject) -> Plan | ToolResult | Failure:
         return asyncio.run(self.tool.plan(SET_REMINDER, arguments))
@@ -114,14 +119,10 @@ def test_a_time_that_went_by_since_the_plan_is_refused() -> None:
     assert bench.lists.held == {}
 
 
-def test_a_private_chat_s_reminder_stays_on_this_mac() -> None:
-    private, ordinary = Bench(stays_here=True), Bench()
-    private.set(DENTIST)
-    ordinary.set(DENTIST)
-    assert [r.stays_here for r in private.lists.held.values()] == [True]
-    assert [r.stays_here for r in ordinary.lists.held.values()] == [False]
-    (mine,), (yours,) = private.tool.list_tools(), ordinary.tool.list_tools()
-    assert (mine.outward, yours.outward) == (False, True)
+def test_a_reminder_may_leave_this_mac_and_asks_for_no_yes() -> None:
+    (entry,) = Bench().tool.list_tools()
+    assert (entry.outward, entry.seen_by_others) == (True, False)
+    assert entry.action_class == "compensable"
 
 
 def test_what_the_person_must_do_first_is_told_to_the_model() -> None:
@@ -144,6 +145,23 @@ def test_one_that_may_have_been_set_is_left_to_the_check() -> None:
     bench.lists.failure = None
     assert asyncio.run(bench.tool.check(plan.probe)) is False
     assert asyncio.run(bench.tool.check({"kind": "job_saved", "key": "x"})) is None
+
+
+def test_one_that_is_being_set_is_not_answered_for() -> None:
+    class Slow(FakeReminders):
+        async def add(self, reminder: Reminder) -> Failure | None:
+            seen.append(await bench.tool.check(probe))
+            return await super().add(reminder)
+
+    seen: list[bool | None] = []
+    bench = Bench()
+    bench.tool = ReminderTool(Slow(), lambda: ZONE, bench.clock, CountingIds())
+    plan = bench.plan(DENTIST)
+    assert isinstance(plan, Plan) and plan.probe is not None
+    probe = plan.probe
+    asyncio.run(bench.tool.apply(SET_REMINDER, DENTIST, plan))
+    assert seen == [None]
+    assert asyncio.run(bench.tool.check(probe)) is True
 
 
 def test_the_undo_takes_out_that_reminder_and_no_other() -> None:
