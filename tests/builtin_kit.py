@@ -128,13 +128,15 @@ def tools_on(
     blobs: BlobStore | None = None,
     copies: bool = False,
     sees: bool = True,
+    never_searched: tuple[str, ...] = (),
 ) -> BuiltinTools:
     """The built-in tools on `work`, with blobs kept in memory.
 
     Commands run on the direct executor and time is the system's, unless
     others are given. With `copies`, the folder is copied before each
     command, as a chat's is. With `sees`, a model can see
-    images. Their handle on `work` closes as the test ends.
+    images. A search leaves the names
+    `never_searched` out. Their handle on `work` closes as the test ends.
     """
     settings = settings_for(work, cap)
     kept = blobs or InMemoryBlobStore(16_000_000)
@@ -148,6 +150,7 @@ def tools_on(
         work=folder,
         copies=FolderCopies(folder, kept) if copies else None,
         images=made_up_use(kept) if sees else None,
+        never_searched=never_searched,
     )
 
 

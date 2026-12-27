@@ -30,7 +30,12 @@ public struct FilePreviews: Sendable {
 /// what the service read and not by the name: a web page is shown as the text
 /// it is, and never runs.
 func copyName(of file: MessageFile) -> String {
-    let ending = file.fileKind == .pdf ? ".pdf" : ".txt"
+    let ending =
+        switch file.fileKind {
+        case .pdf: ".pdf"
+        case .workbook: ".xlsx"
+        default: ".txt"
+        }
     let name = file.name.replacing("/", with: "-")
     return name.lowercased().hasSuffix(ending) ? name : name + ending
 }

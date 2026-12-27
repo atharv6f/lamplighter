@@ -79,6 +79,11 @@ def test_a_part_put_in_leaves_every_other_as_it_is(case: FormCase) -> None:
     at = made(case.form, case.text)
     first = at.parts[0]
     place = Place(first.parent, first.part_id, first.part_id)
+    if case.more is None:
+        # A type that is always one part has no place for a second one.
+        done = asyncio.run(case.form.insert(at, place, case.text, ids_from(1000)))
+        assert isinstance(done, Unreadable) and all(done.problems)
+        return
     edits = asyncio.run(case.form.insert(at, place, case.more, ids_from(1000)))
     assert isinstance(edits, tuple) and edits
     assert all(isinstance(edit, AddPart) for edit in edits)
@@ -126,5 +131,26 @@ def test_every_part_has_a_word_and_a_short_label(case: FormCase) -> None:
         assert label and len(label) <= 256 and "\n" not in label
 
 
+def test_what_goes_with_a_part_holds_it_or_nothing(case: FormCase) -> None:
+    at = made(case.form, case.text)
+    for part in at.parts:
+        carried = case.form.carried(at, part.part_id)
+        assert carried == () or part.part_id in carried
+        under = {each.part_id for each in at.parts if each.parent == part.part_id}
+        assert carried == () or under <= set(carried)
+    assert case.form.carried(at, "p-ffffffffffff") == ()
+
+
+def test_settings_that_mean_nothing_to_a_type_are_not_taken(case: FormCase) -> None:
+    for part in made(case.form, case.text).parts:
+        assert case.form.arranged(part, {"nonsense": 1}) is None
+
+
 def test_a_whole_artifact_has_no_faults(case: FormCase) -> None:
     assert asyncio.run(case.form.faults(made(case.form, case.text))) == ()
+
+
+def test_each_result_is_one_line(case: FormCase) -> None:
+    results = asyncio.run(case.form.results(made(case.form, case.text)))
+    assert isinstance(results, tuple)
+    assert all(line and "\n" not in line for line in results)

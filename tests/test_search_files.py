@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeExecutor
+from lamplighter.adapters.builtin_tools import HIDDEN_NAMES
 from lamplighter.ports import Command, ExecResult, Failure, JsonObject, ToolResult
 from tests.builtin_kit import settings_for, tools_on
 
@@ -265,3 +266,21 @@ def test_folders_a_tool_made_are_skipped_unless_the_path_names_one(work: Path) -
     assert search(work, pattern="*.js", target="names", path="node_modules") == said(
         "1 files.\nnode_modules/deep/made.js"
     )
+
+
+def test_names_to_leave_out_are_never_searched(work: Path) -> None:
+    for name in (".env", "sub/.env", "..odd"):
+        (work / name).write_text("needle in a hidden file\n")
+    tools = tools_on(work, never_searched=HIDDEN_NAMES)
+    for given, found in (
+        ({"pattern": "needle"}, ["a:b.txt", "a:b.txt", "sub/c.py"]),
+        ({"pattern": "needle", "path": "sub"}, ["sub/c.py"]),
+        ({"pattern": "needle", "glob": "*"}, ["a:b.txt", "a:b.txt", "sub/c.py"]),
+        ({"pattern": "needle", "glob": "*.py"}, ["sub/c.py"]),
+        ({"pattern": "*", "target": "names"}, ["a:b.txt", "bin.dat", "sub/c.py"]),
+    ):
+        result = asyncio.run(tools.call("search_files", dict(given)))
+        assert isinstance(result, ToolResult) and not result.is_error, result
+        lines = [line for line in result.text.splitlines()[1:]]
+        named = [line for line in lines if line.startswith(tuple(found))]
+        assert len(named) == len(lines) == len(found), result.text

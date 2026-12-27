@@ -16,10 +16,12 @@ extension MemoryListReturns: MarkedAnswer {}
 extension SkillListReturns: MarkedAnswer {}
 extension ImprovementGetReturns: MarkedAnswer {}
 extension ConnectorListReturns: MarkedAnswer {}
+extension PageLayoutWantedReturns: MarkedAnswer {}
 extension SiteListReturns: MarkedAnswer {}
 extension CopyListReturns: MarkedAnswer {}
 extension ModelListReturns: MarkedAnswer {}
 extension ModelDownloadsReturns: MarkedAnswer {}
+extension DiskFolderListReturns: MarkedAnswer {}
 extension ModelTestsReturns: MarkedAnswer {}
 extension SettingsGetReturns: MarkedAnswer {}
 extension SecretListReturns: MarkedAnswer {}

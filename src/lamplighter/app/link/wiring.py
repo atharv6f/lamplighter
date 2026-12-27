@@ -9,7 +9,12 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_app_models import wire_app_models
-from lamplighter.app.link.wire_artifacts import wire_artifacts
+from lamplighter.app.link.wire_artifact_files import wire_artifact_files
+from lamplighter.app.link.wire_artifacts import (
+    wire_artifact_changes,
+    wire_artifacts,
+    wire_document_typing,
+)
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_bench import wire_bench
 from lamplighter.app.link.wire_chat_links import wire_chat_links
@@ -20,6 +25,7 @@ from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
 from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_developer import wire_developer
+from lamplighter.app.link.wire_disk_folders import wire_disk_folders
 from lamplighter.app.link.wire_files import wire_files
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_images import wire_images
@@ -33,6 +39,7 @@ from lamplighter.app.link.wire_memory_test import wire_memory_test
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wire_model_tests import wire_model_tests
 from lamplighter.app.link.wire_models import wire_models
+from lamplighter.app.link.wire_page_layouts import wire_page_layouts
 from lamplighter.app.link.wire_pause_work import wire_pause_work
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
@@ -47,6 +54,7 @@ from lamplighter.app.link.wire_search import wire_search
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_self_tests import wire_self_tests
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_sheets import wire_sheets
 from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_sites import wire_sites
 from lamplighter.app.link.wire_skill_adding import wire_skill_adding
@@ -60,6 +68,7 @@ WIRES: tuple[Wire, ...] = (
     wire_sessions,
     wire_session_shelf,
     wire_folders,
+    wire_disk_folders,
     wire_put_off,
     wire_images,
     wire_files,
@@ -94,6 +103,7 @@ WIRES: tuple[Wire, ...] = (
     wire_memory,
     wire_memory_test,
     wire_secrets,
+    wire_page_layouts,
     wire_phone,
     wire_connectors,
     wire_improvement,
@@ -105,7 +115,11 @@ WIRES: tuple[Wire, ...] = (
     wire_self_tests,
     wire_deleted,
     wire_things,
-    wire_chat_links,
     wire_artifacts,
+    wire_artifact_changes,
+    wire_document_typing,
+    wire_sheets,
+    wire_artifact_files,
+    wire_chat_links,
     wire_comments,
 )

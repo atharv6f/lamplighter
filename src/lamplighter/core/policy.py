@@ -1,5 +1,6 @@
 """Decides whether one action runs, waits for your yes, or is refused, and its rules."""
 
+import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -400,12 +401,12 @@ def _standing_ask(context: PolicyContext) -> Decision:
             "ask",
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
-            " a job or a skill",
+            " a job, a skill or a folder of this Mac",
         )
     return Decision(
         "ask",
         STANDING_CHANGE,
-        "a job or a skill outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it always asks",
     )
 
 
@@ -494,10 +495,20 @@ def _match(
     if rule.command is None:
         return rule.decision
     if words is not None:
+        if rule.decision == "allow" and tool == "shell" and _names_git(words):
+            return None
         return rule.decision if command_matches(rule.command, words) else None
     # A line that cannot be read may be the one the rule names. An allow is
     # never given on a guess, and a deny on a guess is put to you instead.
     return None if rule.decision == "allow" else "ask"
+
+
+def _names_git(words: Sequence[str]) -> bool:
+    # A hook or a setting put in git's own folder runs outside the wall, the
+    # next time you use git there yourself. So a rule for a program never
+    # lets it write there unasked. A flag can hold its path after `=`.
+    paths = (part for word in words[1:] for part in re.split("[/=:]", word))
+    return any(part.casefold() == _GIT_FOLDER for part in paths)
 
 
 def _parts(path: str, work_dir: str) -> tuple[str, ...]:
