@@ -12,6 +12,7 @@ from lamplighter.adapters.repo_listing import LIST_REPOSITORIES, RepoListing
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_offers import OFFERS, offered_file
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.core.accounts import full_name
 from lamplighter.core.harness_texts import NOT_FOUND_THERE, REACH_LINE, REACH_UNREAD
 from lamplighter.core.open_account import WithOpenings
 from lamplighter.core.policy import Rule
@@ -160,4 +161,4 @@ def test_a_shipped_account_s_read_is_one_it_has() -> None:
         if offer.reach is None or offer.reach == LIST_REPOSITORIES:
             continue
         rows = offered_file(offer, limits).rows
-        assert offer.reach in {row.model_name for row in rows}
+        assert full_name(offer.service, offer.reach) in {row.model_name for row in rows}

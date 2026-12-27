@@ -384,14 +384,15 @@ def _repo_listing(folder: Path, clock: WaitingClock) -> Made:
     return Made(RepoListing("github", host), lambda: None, clock)
 
 
+_REPOSITORIES = f"github__{LIST_REPOSITORIES}"
 KINDS = {
     "repository list": ToolKind(
         make=_repo_listing,
-        read=(LIST_REPOSITORIES, {}),
-        bad=(LIST_REPOSITORIES, {"owner": 7}),
-        taints=(LIST_REPOSITORIES,),
-        outward=(LIST_REPOSITORIES,),
-        outside=(LIST_REPOSITORIES,),
+        read=(_REPOSITORIES, {}),
+        bad=(_REPOSITORIES, {"owner": 7}),
+        taints=(_REPOSITORIES,),
+        outward=(_REPOSITORIES,),
+        outside=(_REPOSITORIES,),
     ),
     "scripted": ToolKind(
         make=_scripted,

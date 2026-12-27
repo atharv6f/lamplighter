@@ -13,6 +13,7 @@ from lamplighter.core.attempts import (
     earlier_events,
 )
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
@@ -203,7 +204,8 @@ class OpenCall:
 
     `index` is its place among the run's calls, and `place` its place among
     the calls of its reply, whose event is at `reply_seq` and was saved at
-    `reply_at`. `intents` are the
+    `reply_at`. `asked_place` is its place among those the model made, where
+    one look made in several accounts counts once. `intents` are the
     intents saved for it, oldest first: a call with one was started. `cut`
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
@@ -219,6 +221,7 @@ class OpenCall:
     reply_seq: int
     reply_at: str
     place: int
+    asked_place: int
     intents: tuple[SavedIntent, ...]
     cut: bool
     request: Request | None = None
@@ -503,6 +506,9 @@ class _Tally:
     bad_streak: int = 0
     cut_streak: int = 0
     first_call: int = 0
+    # The calls of the newest whole reply that one look in several accounts
+    # added to those its model made.
+    made_by_split: set[str] = dataclasses.field(default_factory=set[str])
     ending: Ending | None = None
     route: RouteFact | None = None
     after_route: int = 0
@@ -827,6 +833,10 @@ def _count(
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
         _count_result(tally, calls, event)
+    elif event.type == ACCOUNT_PICKED:
+        call_id = _text(event, "call_id")
+        if call_id != _text(event, "asked_as"):
+            tally.made_by_split.add(call_id)
     else:
         _count_mark(tally, event)
 
@@ -936,6 +946,7 @@ def _count_reply(
     tally.whole, tally.whole_id, tally.whole_seq = reply, event.event_id, event.seq
     tally.whole_at = event.at
     tally.first_call = len(calls)
+    tally.made_by_split = set()
     # Call ids are only unique inside one reply, so the intents of an
     # earlier reply are forgotten.
     intents.clear()
@@ -990,8 +1001,10 @@ def _open_calls(
         "other",
     )
     found: list[OpenCall] = []
+    split = 0
     for offset, call in enumerate(tool_calls(tally.whole)):
         place = tally.first_call + offset
+        split += call.id in tally.made_by_split
         if calls[place].result is not None:
             continue
         request = requests.get((tally.whole_seq, offset))
@@ -1005,6 +1018,7 @@ def _open_calls(
                 reply_seq=tally.whole_seq,
                 reply_at=tally.whole_at,
                 place=offset,
+                asked_place=offset - split,
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
                 request=request,

@@ -94,6 +94,8 @@ def pick_account(call: AskedCall, context: PickContext) -> Pick:
     said = _said(call, context.accounts)
     if said == "not_here":
         return Pick((), "not_here")
+    if len(context.accounts) == 1:
+        return _alone(call, context)
     named = (
         (said,)
         if said is not None and said in _named(context, "maybe")
@@ -121,10 +123,25 @@ def _said(
     call: AskedCall, accounts: Sequence[Account]
 ) -> Account | Literal["not_here"] | None:
     asked = (call.said or "").strip()
+    # An account may be called one of these words itself, such as Main.
+    called = account_called(asked, accounts)
+    if called is not None:
+        return called
     app = {accounts[0].title.casefold(), accounts[0].service}
-    if asked.casefold() in _NO_ONE | app:
-        return None
-    return account_called(asked, accounts) or "not_here"
+    return None if asked.casefold() in _NO_ONE | app else "not_here"
+
+
+def _alone(call: AskedCall, context: PickContext) -> Pick:
+    # With one account there is none to choose, so nothing is asked back. Your
+    # words count only for whether it may be used at all, and may name it as
+    # loosely as the model could have.
+    if context.accounts[0].use == "fits":
+        return _with_tool(context.accounts, "only", call)
+    if _named(context, "maybe"):
+        return _with_tool(context.accounts, "named", call)
+    if accounts_holding(call.arguments, context.calls, context.accounts):
+        return _with_tool(context.accounts, "there", call)
+    return Pick((), "only_when_named")
 
 
 def _named(
@@ -147,8 +164,6 @@ def _look(fits: tuple[Account, ...], call: AskedCall) -> Pick:
 
 
 def _change(fits: tuple[Account, ...], call: AskedCall, context: PickContext) -> Pick:
-    if len(context.accounts) == 1:
-        return _with_tool(fits, "only", call)
     by_id = {each.id: each for each in fits}
     used = next((each for each in reversed(context.chat_order) if each in by_id), None)
     if used is not None:

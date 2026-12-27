@@ -68,3 +68,20 @@ def test_a_model_calls_an_account_by_its_name_or_its_address() -> None:
     assert account_called(" work ", BOTH) == WORK
     assert account_called("JO@larkspur.example", BOTH) == HOME
     assert account_called("gmail2", BOTH) is None
+
+
+@pytest.mark.parametrize("text", ["Work", "work.", "My Work account", "the work one!"])
+def test_a_name_alone_answers_which_account(text: str) -> None:
+    assert named_accounts(text, BOTH, "surely") == (WORK,)
+
+
+def test_the_name_of_a_workspace_counts_only_as_your_own_name_for_it_does() -> None:
+    # Someone else chose it, and it may be any common word.
+    notes = Account("slack", "slack", "Slack", "Team", "Notes")
+    assert named_accounts("Draft my meeting notes for Lee", (notes,), "surely") == ()
+    assert named_accounts("Post it from Notes.", (notes,), "surely") == (notes,)
+
+
+def test_a_model_calls_an_account_as_it_was_shown() -> None:
+    for said in ("Work (sam@halyard.example)", "Gmail: Work"):
+        assert account_called(said, BOTH) == WORK

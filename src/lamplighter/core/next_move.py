@@ -943,7 +943,7 @@ def _for_open_call(
     going_nowhere = _going_nowhere(view, first)
     if going_nowhere is not None:
         return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
-    if first.place >= MOST_CALLS_OF_A_REPLY:
+    if first.asked_place >= MOST_CALLS_OF_A_REPLY:
         return AnswerCall(first, "over_the_most")
     if first.cut:
         return AnswerCall(first, "cut_off")

@@ -231,12 +231,14 @@ def _told_once(
     """Give each tool of the app once, by the app's name for it.
 
     Each is as the first account that has it describes it, the main account
-    first. Where another account's is not the same, it is given once more,
-    and says whose it is.
+    first. Where another account has one that is not the same, or that the main
+    account doesn't have, it is given too, and says whose it is.
     """
     own = {tool for each in sets for tool in each.tools}
     specs = {entry.spec.name: entry.spec for entry in listed if entry.spec.name in own}
     told: list[ToolSpec] = []
+    # The apps whose main account is told already.
+    mains: set[str] = set()
     for account in accounts:
         for name, spec in specs.items():
             if server_of(name) != account.id:
@@ -244,10 +246,11 @@ def _told_once(
             shared = replace(spec, name=full_name(account.service, tool_of(name)))
             if shared in told:
                 continue
-            if any(each.name == shared.name for each in told):
+            if account.service in mains:
                 about = f"In {account.name}: {shared.description}"
                 shared = replace(shared, description=about)
             told.append(shared)
+        mains.add(account.service)
     return tuple(told)
 
 

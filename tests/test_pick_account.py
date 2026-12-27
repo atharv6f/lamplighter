@@ -151,3 +151,36 @@ def test_people_are_read_only_from_the_fields_that_hold_them() -> None:
     for _ in range(5_000):
         deep = {"x": deep}
     assert people_in(deep) == {LEE}
+
+
+@pytest.mark.parametrize("name", ["Gmail", "Main", "Any"])
+def test_an_account_may_be_called_what_else_means_none(name: str) -> None:
+    called = replace(HOME, name=name)
+    context = replace(
+        QUIET,
+        accounts=(called, WORK),
+        typed=f"Draft it from my {name} account.",
+        chat_order=["gmail2"],
+        asked_back=True,
+    )
+    assert pick_account(replace(CHANGE, said=name), context) == Pick((called,), "named")
+
+
+def test_the_only_account_is_never_asked_back_for() -> None:
+    context = replace(QUIET, accounts=(HOME,), typed="Draft it from my Personal one.")
+    assert pick_account(CHANGE, context) == Pick((HOME,), "only")
+    assert pick_account(LOOK, context) == Pick((HOME,), "only")
+
+
+@pytest.mark.parametrize("call", [CHANGE, LOOK])
+def test_the_only_account_waits_for_its_name_when_you_said_so(call: AskedCall) -> None:
+    waiting = replace(WORK, use="named")
+    context = replace(QUIET, accounts=(waiting,))
+    assert pick_account(call, context) == Pick((), "only_when_named")
+    # Work alone is how you answer when you're asked which one.
+    for typed in ("Draft it from my Work account.", "Answer the work mail.", "Work"):
+        named = replace(context, typed=typed)
+        assert pick_account(call, named) == Pick((waiting,), "named")
+    there = replace(context, calls=[IN_WORK])
+    about = replace(call, arguments={"threadId": "t2"})
+    assert pick_account(about, there) == Pick((waiting,), "there")

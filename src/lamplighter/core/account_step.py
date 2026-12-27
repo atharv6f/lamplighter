@@ -5,11 +5,18 @@ that says which account and why. From then on nothing moves the call: the
 rules, the question put to you, the change and its undo all go by that name.
 """
 
+import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core import harness_texts
-from lamplighter.core.account_calls import ThroughOne, apps_with_more, through_one
+from lamplighter.core.account_calls import (
+    USE_ACCOUNT_TOOL,
+    ThroughOne,
+    apps_with_more,
+    through_one,
+)
 from lamplighter.core.account_picks import (
     given_back,
     pick_of,
@@ -36,7 +43,7 @@ from lamplighter.core.pick_account import (
 )
 from lamplighter.core.question import escaped
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole
+from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.user_message import is_outside
@@ -52,6 +59,7 @@ from lamplighter.ports import (
 
 # How many of the newest changes are read for whom they were written to.
 _MOST_WRITTEN = 500
+_ONE_WORD = re.compile(r"[A-Za-z0-9.@+_-]{1,100}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,13 +90,14 @@ async def in_their_accounts(
         events,
         tuple(answered_calls(events)),
     )
+    ids = _Ids(reply)
     parts: list[object] = []
     picks: list[JsonObject] = []
     for part in reply.message.parts:
         if not isinstance(part, ToolCallPart):
             parts.append(part)
             continue
-        placed = await _placed(part, placing, deps)
+        placed = await _placed(part, placing, deps, ids)
         if isinstance(placed, Failure):
             return placed
         parts.extend(placed[0])
@@ -123,9 +132,16 @@ def not_picked_text(
 
 
 def accounts_listed(accounts: Sequence[Account]) -> str:
-    """Name accounts in one line: each by your name for it, and its address."""
+    """Name accounts in one line: each by your name for it, and its address.
+
+    Someone else may have chosen the name of a workspace, and could write to the
+    model in it. So only what is a single word is told, as an address and a login
+    are.
+    """
     return ", ".join(
-        each.name if each.address is None else f"{each.name} ({escaped(each.address)})"
+        each.name
+        if each.address is None or _ONE_WORD.fullmatch(each.address) is None
+        else f"{each.name} ({each.address})"
         for each in accounts
     )
 
@@ -145,6 +161,15 @@ class _Placing:
         named = next((each.service for each in self.accounts if each.id == app), app)
         return tuple(each for each in self.accounts if each.service == named)
 
+    def given_at_start(self) -> frozenset[str]:
+        """Give the tools whose accounts were chosen as the run was set up."""
+        return frozenset(
+            tool
+            for each in self.spec.connector_sets
+            if each.name in self.spec.preloaded_sets
+            for tool in each.tools
+        )
+
     def reads(self, name: str) -> bool:
         entry = self.entries.get(name)
         return entry is not None and entry.action_class == "read"
@@ -162,11 +187,12 @@ type _Placed = tuple[tuple[ToolCallPart, ...], tuple[JsonObject, ...]]
 
 
 async def _placed(
-    part: ToolCallPart, placing: _Placing, deps: Deps
+    part: ToolCallPart, placing: _Placing, deps: Deps, ids: "_Ids"
 ) -> _Placed | Failure:
+    part = _as_through_one(part, placing)
     asked = through_one(part)
     if asked is None:
-        return (part,), _given(part, placing)
+        return _given(part, placing, ids)
     accounts = placing.of_app(asked.app)
     if not accounts:
         # No account of the run is of this app, and the step that runs the
@@ -189,43 +215,85 @@ async def _placed(
     if isinstance(written, Failure):
         return written
     pick = pick_account(call, _context(accounts, placing, written))
-    return _split(part, asked, pick, accounts)
+    return _split(part, asked, pick, accounts, ids)
 
 
 def _split(
-    part: ToolCallPart, asked: ThroughOne, pick: Pick, accounts: tuple[Account, ...]
+    part: ToolCallPart,
+    asked: ThroughOne,
+    pick: Pick,
+    accounts: tuple[Account, ...],
+    ids: "_Ids",
 ) -> _Placed:
     several = len(accounts) > 1
     if pick.rule in NOT_PICKED:
         whose = pick.accounts[0] if pick.accounts else accounts[0]
         # With no account to name, it is about the one the model filled in.
         name = whose.name if pick.accounts else asked.account or ""
+        part = replace(part, id=ids.own(part.id))
         back = given_back(part.id, whose, name, pick.rule, several=several)
         return (part,), (back,)
     calls: list[ToolCallPart] = []
     picks: list[JsonObject] = []
-    for number, account in enumerate(pick.accounts, start=1):
-        # The first keeps the model's own id for the call.
-        call_id = part.id if number == 1 else f"{part.id}_{number}"
+    first = ids.own(part.id)
+    for account in pick.accounts:
+        call_id = ids.next_to(first) if calls else first
         name = full_name(account.id, asked.tool)
         calls.append(replace(part, id=call_id, name=name, arguments=asked.arguments))
         picks.append(
-            saved_pick(call_id, account, pick.rule, several=several, asked_as=part.id)
+            saved_pick(call_id, account, pick.rule, several=several, asked_as=first)
         )
     return tuple(calls), tuple(picks)
 
 
-def _given(part: ToolCallPart, placing: _Placing) -> tuple[JsonObject, ...]:
+class _Ids:
+    """The ids of one reply's calls, so that each call with a pick has its own.
+
+    A pick is found again by its call's id, and a server on this Mac may give
+    two calls of one reply the same.
+    """
+
+    def __init__(self, reply: Reply) -> None:
+        self._made = Counter(call.id for call in tool_calls(reply))
+        self._taken = set(self._made)
+
+    def own(self, call_id: str) -> str:
+        """Give the model's own id for a call, or a new one where it isn't its alone."""
+        return call_id if self._made[call_id] == 1 else self.next_to(call_id)
+
+    def next_to(self, call_id: str) -> str:
+        """Give a new id made from this one, that no call of the reply has."""
+        number = 2
+        while f"{call_id}_{number}" in self._taken:
+            number += 1
+        self._taken.add(f"{call_id}_{number}")
+        return f"{call_id}_{number}"
+
+
+def _as_through_one(part: ToolCallPart, placing: _Placing) -> ToolCallPart:
+    # A model may call an opened account's tool by its name, though no request
+    # lists it. Only a tool given at the start is called so: any other goes
+    # through the one tool, or the model would pick the account itself.
+    given = placing.given_at_start()
+    if part.arguments is None or not is_connector_name(part.name) or part.name in given:
+        return part
+    asked: JsonObject = {"tool": part.name, "arguments": part.arguments}
+    return replace(part, name=USE_ACCOUNT_TOOL, arguments=asked)
+
+
+def _given(part: ToolCallPart, placing: _Placing, ids: _Ids) -> _Placed:
     # A change with a tool a job was given by its own name. Its account was
     # chosen as the job was set up, and a question about it still says whose.
     if not is_connector_name(part.name) or placing.reads(part.name):
-        return ()
+        return (part,), ()
     server = server_of(part.name)
     whose = next((each for each in placing.accounts if each.id == server), None)
     if whose is None:
-        return ()
+        return (part,), ()
     several = len(placing.of_app(whose.service)) > 1
-    return (saved_pick(part.id, whose, "given", several=several, asked_as=part.id),)
+    part = replace(part, id=ids.own(part.id))
+    pick = saved_pick(part.id, whose, "given", several=several, asked_as=part.id)
+    return (part,), (pick,)
 
 
 def _has(account: Account, tool: str, spec: RunSpec) -> bool:

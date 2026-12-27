@@ -112,3 +112,9 @@ def test_an_account_you_must_name_is_not_looked_in_at_the_opening() -> None:
     assert isinstance(answer, ToolResult)
     assert [name for name, _ in mailboxes.done] == ["gmail__find"]
     assert "Personal: " in answer.text and "Work: " not in answer.text
+
+
+def test_a_tool_only_another_account_has_says_which() -> None:
+    changed = [each for each in LISTED if each.spec.name != "gmail__draft"]
+    sets = spec_of(HOME, WORK, never=["gmail__draft"])
+    assert "In Work: Draft a mail." in opened(sets, changed)

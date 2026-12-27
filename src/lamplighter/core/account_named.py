@@ -2,8 +2,9 @@
 
 An account's name is often a common word, such as Work, so the name alone
 says nothing: "draft a mail about work" names no account. It counts beside a
-word such as account or inbox, or after from, with or via. An address counts
-wherever it stands.
+word such as account or inbox, or after from, with or via, or as the whole of
+your message. An e-mail address counts wherever it stands. The name of a
+workspace or a login may be a common word too, so it counts as a name does.
 """
 
 import re
@@ -39,23 +40,28 @@ def named_accounts(
 
 
 def account_called(said: str, accounts: Sequence[Account]) -> Account | None:
-    """Give the account a model filled in, by its name or its address."""
+    """Give the account a model filled in, by any of the forms it was shown."""
     asked = said.strip().casefold()
-    return next(
-        (
-            each
-            for each in accounts
-            if asked in (each.name.casefold(), (each.address or each.name).casefold())
-        ),
-        None,
-    )
+    return next((each for each in accounts if asked in _written_as(each)), None)
+
+
+def _written_as(account: Account) -> frozenset[str]:
+    # Opening an app shows "Work (sam@...)", and making a job "Gmail: Work".
+    forms = {account.name, account.called}
+    if account.address is not None:
+        forms |= {account.address, f"{account.name} ({account.address})"}
+    return frozenset(form.casefold() for form in forms)
 
 
 def _names(text: str, account: Account, sure: Sure) -> bool:
     address = account.address
-    if address is not None and _holds(text, _whole(re.escape(address))):
-        return True
-    return any(_holds(text, form) for form in _forms(account.name, sure))
+    names = [account.name]
+    if address is not None and "@" in address:
+        if _holds(text, _whole(re.escape(address))):
+            return True
+    elif address is not None:
+        names.append(address)
+    return any(_holds(text, form) for name in names for form in _forms(name, sure))
 
 
 def _forms(name: str, sure: Sure) -> tuple[str, ...]:
@@ -64,12 +70,14 @@ def _forms(name: str, sure: Sure) -> tuple[str, ...]:
     word = rf"(?<![\w-])(?:{'|'.join(words)})(?![\w-])(?:\s+google)?"
     mine = r"(?:my\s+|the\s+)?"
     after = rf"\b(?:from|use|using|with|via|as)\s+{mine}{word}{_ENDS}"
+    # The answer to being asked which one.
+    alone = rf"\A\W*{mine}{word}(?:\s+{_KIND})?\W*\Z"
     if sure == "maybe":
         of = rf"\b(?:account|mail|inbox|calendar)\s+(?:for|of)\s+{mine}{word}"
-        return rf"{word}\s+{_KIND}s?\b", of, after
+        return rf"{word}\s+{_KIND}s?\b", of, after, alone
     into = r"\b(?:from|in|into|on|with|via|use|using|as)"
     sent = rf"\b(?:from|via|use|using|as)\s+{mine}{word}{_ENDS}"
-    return rf"{into}\s+{mine}{word}\s+{_KIND}\b", sent
+    return rf"{into}\s+{mine}{word}\s+{_KIND}\b", sent, alone
 
 
 def _whole(address: str) -> str:
