@@ -26,7 +26,14 @@ from lamplighter.core.session_privacy import privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound, SentFile
+from lamplighter.ports import (
+    COMMENT_CHANNEL,
+    JOBS_CHANNEL,
+    Event,
+    ImagePart,
+    Inbound,
+    SentFile,
+)
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 
@@ -354,7 +361,7 @@ def _kind(
     # review; until it starts, a session that is none of these is a chat.
     if channel == SERVICE_CHANNEL:
         return "service"
-    if parent is not None:
+    if parent is not None or channel == COMMENT_CHANNEL:
         return "helper"
     if channel == JOBS_CHANNEL or job is not None:
         return "job"

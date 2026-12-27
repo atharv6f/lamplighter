@@ -1230,8 +1230,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// A rehearsal beside a real job, which does nothing in the world.
     public static let shadow = RunTrigger(rawValue: "shadow")
 
+    /// A comment of the owner's on an artifact.
+    public static let comment = RunTrigger(rawValue: "comment")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
 }
 
 /// Where a run stands.

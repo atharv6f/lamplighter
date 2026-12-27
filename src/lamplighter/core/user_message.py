@@ -17,6 +17,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
     AboutThing,
+    CommentedText,
     ImagePart,
     Inbound,
     JsonObject,
@@ -68,6 +69,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         payload = {**payload, "files": [to_plain(file) for file in inbound.files]}
     if inbound.about is not None:
         payload = {**payload, "about": to_plain(inbound.about)}
+    if inbound.commented is not None:
+        payload = {**payload, "commented": to_plain(inbound.commented)}
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
     if zone is not None:
@@ -104,10 +107,21 @@ def shown_text(payload: JsonObject) -> str:
     about = about_of(payload)
     if about is not None:
         text = f"{_about_line(about)}\n{text}"
+    commented = payload.get("commented")
+    if isinstance(commented, dict):
+        text = f"{_shown_beside(commented)}\n\n{text}"
     skill, told_time = payload.get("skill"), payload.get("told_time")
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def _shown_beside(commented: JsonObject) -> str:
+    found = from_stored(CommentedText, commented)
+    if not found.outside:
+        return found.shown
+    wrapper = {"from": "artifact", "outside_text": found.shown}
+    return json.dumps(wrapper, ensure_ascii=False)
 
 
 def about_of(payload: JsonObject) -> AboutThing | None:
@@ -152,11 +166,12 @@ def shown_message(
 def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
-    They are the message's own, or those of a fact it is about.
+    They are the message's own, those of a fact it is about, or those of the
+    artifact a comment is on.
     """
     about = payload.get("about")
     from_outside = isinstance(about, dict) and about.get("outside") is True
-    return is_outside(payload) or from_outside
+    return is_outside(payload) or from_outside or bool(_commented_outside(payload))
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -167,8 +182,18 @@ def outside_words(payload: JsonObject) -> str:
         found.append(text)
     if isinstance(about, dict) and about.get("outside") is True:
         found.append(str(about.get("words") or ""))
+    shown = _commented_outside(payload)
+    if shown:
+        found.append(shown)
     found.extend(sent.shown for sent in files_of(payload))
     return "\n".join(found)
+
+
+def _commented_outside(payload: JsonObject) -> str:
+    commented = payload.get("commented")
+    if not isinstance(commented, dict) or commented.get("outside") is not True:
+        return ""
+    return str(commented.get("shown") or "")
 
 
 def is_outside(payload: JsonObject) -> bool:

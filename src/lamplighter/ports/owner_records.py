@@ -638,13 +638,14 @@ ANSWER_VALUES: tuple[Answer, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
+type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
     "sub_run",
     "shadow",
+    "comment",
 )
 
 # Where a run stands.

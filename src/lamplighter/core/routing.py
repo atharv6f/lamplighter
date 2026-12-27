@@ -15,6 +15,7 @@ from lamplighter.core.session_copy import kept_handle
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     JOBS_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
@@ -99,11 +100,13 @@ def _saved_at(view: RunView, inbound: Inbound, otherwise: int) -> int:
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
     # What started the run: a rehearsal of a job, a job, a repair of a
-    # job's run, a parent run's call, or your message.
+    # job's run, a comment, a parent run's call, or your message.
     if spec.kind == "shadow":
         return "shadow"
     if first.channel == JOBS_CHANNEL:
         return "job" if first.repair is None else "repair"
+    if first.channel == COMMENT_CHANNEL:
+        return "comment"
     if first.sub_run is not None:
         return "sub_run"
     return "message"

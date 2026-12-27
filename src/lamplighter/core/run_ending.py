@@ -192,7 +192,8 @@ async def close_run(
     is in no outbox. Each write is a no-op when it is made a second time.
     A sub-run's child enqueues nothing: its reply is its parent's report.
     A rehearsal's reply goes to no outbox: it is in its log, as every
-    reply is, and nobody is sent it. A held reply is not enqueued either:
+    reply is, and nobody is sent it. Nor does a comment's: it is put under
+    the comment. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
     job's own run said the job went, or None when it never said.
@@ -207,7 +208,8 @@ async def close_run(
         return looked
     said = job_ending(view.calls) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
-    if view.parent_session is None and not ending.held and spec.kind != "shadow":
+    sent = view.parent_session is None and spec.kind not in ("shadow", "comment")
+    if sent and not ending.held:
         # A quiet reply names the Mac as its place, which comes before its
         # session's, so the sender leaves it for the app.
         quiet = stays_on_the_mac(view, looked.job, looked.looks, said)

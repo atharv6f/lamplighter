@@ -151,7 +151,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "shadow",
+    "trigger": "comment",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -598,7 +598,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "shadow",
+   "trigger": "comment",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -715,7 +715,7 @@
       "tool_calls": 7
      },
      "trace": "made-up text",
-     "trigger": "shadow",
+     "trigger": "comment",
      "trouble": "model_failed",
      "verdict": {
       "check": "made-up text",
@@ -3720,7 +3720,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "shadow",
+    "trigger": "comment",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -6669,7 +6669,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "shadow",
+    "trigger": "comment",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -6946,7 +6946,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "shadow",
+   "trigger": "comment",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -7492,7 +7492,7 @@
    "tool_calls": 7
   },
   "trace": "made-up text",
-  "trigger": "shadow",
+  "trigger": "comment",
   "trouble": "model_failed",
   "verdict": {
    "check": "made-up text",
@@ -7629,7 +7629,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "shadow",
+   "trigger": "comment",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -7892,7 +7892,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "shadow",
+   "trigger": "comment",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -9396,7 +9396,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "shadow",
+    "trigger": "comment",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",

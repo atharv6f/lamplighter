@@ -33,7 +33,8 @@ def why_sent_back(
     rows. A reply goes back when the run opened an account and looked in
     none, or when the reply says something was changed and nothing was. A
     rehearsal's changes are never made, and its model is told to go on as far
-    as it can without them, so what it says of them is left alone. A job's
+    as it can without them, so what it says of them is left alone. A comment's
+    run says what it changed too, and its change is saved after it. A job's
     own run goes back when it never said how the job went, unless it is near a
     limit.
     """
@@ -41,7 +42,7 @@ def why_sent_back(
     unread = opened_and_not_used(view, spec)
     if unread:
         reasons.append(harness_texts.opened_and_not_used(unread))
-    if spec.kind != "shadow" and reply_differs(text, view, effects):
+    if spec.kind not in ("shadow", "comment") and reply_differs(text, view, effects):
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
     if _never_said_how_it_went(view, spec):
         reasons.append(harness_texts.JOB_END_UNSAID)

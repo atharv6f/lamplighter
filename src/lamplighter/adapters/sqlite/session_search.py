@@ -12,6 +12,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -61,6 +62,7 @@ _OUTSIDE = """(
   {event}.type = '{result}' AND json_extract({event}.payload, '$.tainted') = 1
   OR {event}.type = '{message}' AND (
     json_extract({event}.payload, '$.outside') = 1
+    OR json_extract({event}.payload, '$.about.outside') = 1
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
     OR json_array_length({event}.payload, '$.files') > 0
@@ -88,6 +90,14 @@ _REPLACED = """EXISTS (
     AND o.event_id = json_extract(n.payload, '$.replaces')
   WHERE n.session_id = e.session_id AND n.type = '{message}'
     AND n.seq > e.seq AND o.seq <= e.seq
+)"""
+
+# Whether the session is the helper of a comment. Its words are read under the
+# comment, and its session is one you never see.
+_COMMENTS = """EXISTS (
+  SELECT 1 FROM events AS f
+  WHERE f.session_id = e.session_id AND f.seq = 1
+    AND json_extract(f.payload, '$.channel') = '{comments}'
 )"""
 
 # Each side log's newest `session_named` that has a `name` key, the side
@@ -118,6 +128,7 @@ SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type
   {once}, {may_hold_outside}, {replaced}
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
+  AND NOT {comments}
   {holds}
 ORDER BY e.pos DESC
 LIMIT ?
@@ -168,6 +179,7 @@ class SqliteSessionSearch:
                 own=_outside("e"), reply=REPLY_READY, before=_outside("b")
             ),
             replaced=_REPLACED.format(message=USER_MESSAGE),
+            comments=_COMMENTS.format(comments=COMMENT_CHANNEL),
             changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,

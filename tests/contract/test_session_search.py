@@ -23,6 +23,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     REPLY_READY,
     SESSION_NAMED,
+    SESSION_STARTED,
     TOOL_RESULT,
 )
 from lamplighter.core.live_path import live_path
@@ -259,6 +260,15 @@ def test_a_text_is_replaced_when_its_chat_no_longer_goes_on_from_it(
     still_said = {event.event_id for event in live_path(held)}
     found = {hit.event_id for hit in world.texts("note") if hit.replaced}
     assert found == said - still_said
+
+
+def test_the_helper_of_a_comment_is_left_out(world: World) -> None:
+    begun: JsonObject = {"channel": "comment", "conversation": "sess-b"}
+    world.save("sess-b", SESSION_STARTED, begun)
+    world.said("sess-b", "Shorten the picnic list")
+    world.replied("sess-b", "The picnic list is shorter now.")
+    kept = world.said("sess-a", "Plan the picnic")
+    assert [found.event_id for found in world.texts("picnic")] == [kept]
 
 
 def test_a_session_with_a_private_run_is_private(world: World) -> None:

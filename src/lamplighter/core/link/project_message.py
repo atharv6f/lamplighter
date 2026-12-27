@@ -106,8 +106,9 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
-    rehearsal = run is not None and run.trigger == "shadow"
-    unsent = held or session.parent is not None or rehearsal
+    # A rehearsal's reply is sent to nobody, and a comment's is put under it.
+    kept = run is not None and run.trigger in ("shadow", "comment")
+    unsent = held or session.parent is not None or kept
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)

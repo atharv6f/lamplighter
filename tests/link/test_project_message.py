@@ -376,9 +376,10 @@ def test_a_helpers_reply_names_no_outbox_row() -> None:
     assert _item(fold(state, _ready(log)), ReplyItem).out_id is None
 
 
-def test_a_rehearsals_reply_names_no_outbox_row() -> None:
+@pytest.mark.parametrize("trigger", ["shadow", "comment"])
+def test_a_rehearsals_or_a_comments_reply_names_no_outbox_row(trigger: str) -> None:
     log = Log()
-    state = fold(_started(log, "shadow"), log.run(trigger="shadow")).fold
+    state = fold(_started(log, trigger), log.run(trigger=trigger)).fold
     assert _item(fold(state, _ready(log)), ReplyItem).out_id is None
 
 
