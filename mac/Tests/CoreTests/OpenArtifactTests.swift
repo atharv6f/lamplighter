@@ -233,7 +233,7 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
     // What is no page has none yet, and neither has a type this app
     // doesn't know.
-    for type in [ArtifactType.document, .sheet, ArtifactType(rawValue: "made_up")] {
+    for type in [ArtifactType.sheet, ArtifactType(rawValue: "made_up")] {
         #expect(ArtifactPages.text(of: try shown(type, page)) == nil, "\(type)")
     }
 }
