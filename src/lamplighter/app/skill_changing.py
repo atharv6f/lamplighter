@@ -224,7 +224,9 @@ class SkillChanges:
         if active is None or now.active is None:
             return _refused(NO_CONFIG)
         in_use = skill_texts(now.active)
-        unknown = skill_not_in_use(name, in_use)
+        # One you turned off is in no chat's list, so no chat changes it.
+        on = [each for each, text in in_use.items() if _header(text).on]
+        unknown = skill_not_in_use(name, on)
         if unknown is not None:
             return _refused(unknown)
         if now.state.rollout is not None:
@@ -272,6 +274,7 @@ class SkillChanges:
             is_error=False,
             effect="done",
             clean=not header.outside,
+            others_skill=header.came_from is not None,
         )
 
 

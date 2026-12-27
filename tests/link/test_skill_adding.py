@@ -1,0 +1,289 @@
+"""Adding a skill someone else wrote: looked at first, then exactly that added."""
+
+import asyncio
+import base64
+import dataclasses
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import FakeSkillSource
+from lamplighter.app.config_record import Draft, own_folder_of, read_draft
+from lamplighter.app.folder_writes import write_own_file
+from lamplighter.app.link.skill_adding import (
+    MOST_FILE_BYTES,
+    FoundSkills,
+    look_file,
+    look_link,
+)
+from lamplighter.app.link.skills import skill_get
+from lamplighter.app.own_context import loadable
+from lamplighter.app.skill_header import skill_file_text
+from lamplighter.ports import Failure, SkillFolder, SourceFile
+from lamplighter.ports.owner_records import (
+    FoundSkill,
+    RefusedSkill,
+    SkillGetParams,
+    SkillGetReturns,
+    SkillLookFileParams,
+    SkillLookFileReturns,
+    SkillLookLinkParams,
+    SkillLookLinkReturns,
+)
+from tests.link.version_kit import VersionLink, asked, refused, rows_of, version_link
+from tests.skill_sources import MADE_UP_SKILL, SHAPE_TEXT, SKILL_TEXT, zipped
+
+LINK = "https://github.com/made-up/skills"
+
+
+def adding_link(
+    folder: Path, held: Mapping[str, SkillFolder | Failure] | None = None
+) -> VersionLink:
+    source = FakeSkillSource({LINK: MADE_UP_SKILL} if held is None else held)
+    link = version_link(folder, more=[FoundSkills(source)])
+    link.draft_put_in_use()
+    return link
+
+
+def looked(link: VersionLink, at: str = LINK) -> object:
+    return asyncio.run(look_link(link.context, SkillLookLinkParams(link=at)))
+
+
+def found(link: VersionLink) -> FoundSkill:
+    answer = looked(link)
+    assert isinstance(answer, SkillLookLinkReturns), answer
+    assert answer.skill is not None and answer.refused is None
+    return answer.skill
+
+
+def got(link: VersionLink, name: str = "meeting-notes") -> SkillGetReturns:
+    answer = asyncio.run(skill_get(link.context, SkillGetParams(name=name)))
+    assert isinstance(answer, SkillGetReturns), answer
+    return answer
+
+
+def skill_folder(link: VersionLink) -> Path:
+    return link.stores.own_dir / "skills" / "meeting-notes"
+
+
+def test_a_look_says_what_is_in_it_and_adds_nothing(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    rows = rows_of(link.stores)
+
+    skill = found(link)
+
+    assert skill.name == "meeting-notes"
+    assert skill.came_from.text == "github.com/made-up/skills/meeting-notes"
+    assert skill.written_by is not None and skill.written_by.text == "Lena Park"
+    assert skill.text.text.startswith("List the decisions first.")
+    assert [(file.name, file.text.text) for file in skill.files] == [
+        ("shape.md", SHAPE_TEXT)
+    ]
+    assert [path.text for path in skill.left_out] == ["run.py"]
+    assert skill.websites == ()
+    assert {skill.text.source, skill.description.source, skill.came_from.source} == {
+        "outside"
+    }
+    assert rows_of(link.stores) == rows
+    assert not skill_folder(link).exists()
+
+
+def test_what_was_shown_is_added_and_in_use_at_once(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    shown = found(link)
+
+    link.act("skill.add", found=shown.found)
+
+    read = got(link)
+    assert (read.skill.author, read.skill.state, read.skill.on) == (
+        "someone_else",
+        "in_use",
+        True,
+    )
+    assert (read.skill.came_from, read.skill.written_by) == (
+        shown.came_from,
+        shown.written_by,
+    )
+    assert (read.text, read.files) == (shown.text, shown.files)
+    assert read.skill.read_outside
+    assert not (skill_folder(link) / "run.py").exists()
+    draft = read_draft(link.stores.settings)
+    assert isinstance(draft, Draft), draft
+    (theirs,) = loadable(own_folder_of(draft.record).skills)
+    assert theirs.by_others and theirs.outside
+
+
+def test_what_is_added_is_what_was_shown_when_the_link_gives_another_text(
+    tmp_path: Path,
+) -> None:
+    held: dict[str, SkillFolder | Failure] = {LINK: MADE_UP_SKILL}
+    link = adding_link(tmp_path, held)
+    shown = found(link)
+    other = SourceFile("SKILL.md", SKILL_TEXT.replace("decisions", "secrets"))
+    held[LINK] = SkillFolder(MADE_UP_SKILL.came_from, (other,))
+
+    link.act("skill.add", found=shown.found)
+
+    assert got(link).text == shown.text
+
+
+def test_your_edit_keeps_who_wrote_it(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    link.act("skill.add", found=found(link).found)
+    shown = got(link).skill
+
+    link.act(
+        "skill.save",
+        name=shown.name,
+        description=shown.description.text,
+        text="Only the decisions.\n",
+        skill_rev=shown.skill_rev,
+    )
+
+    after = got(link).skill
+    assert (after.author, after.came_from) == ("someone_else", shown.came_from)
+
+
+def test_a_mark_that_is_not_held_adds_nothing(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    refused(link.act("skill.add", found="0" * 64), "no_such")
+    assert not skill_folder(link).exists()
+
+
+def test_only_the_skills_looked_at_last_are_held(tmp_path: Path) -> None:
+    folders = {
+        f"https://made-up.example/{n}": dataclasses.replace(
+            MADE_UP_SKILL, came_from=f"made-up.example/{n}"
+        )
+        for n in range(9)
+    }
+    link = adding_link(tmp_path, folders)
+    marks: list[str] = []
+    for at in folders:
+        answer = looked(link, at)
+        assert isinstance(answer, SkillLookLinkReturns) and answer.skill, answer
+        marks.append(answer.skill.found)
+
+    refused(link.act("skill.add", found=marks[0]), "no_such")
+    link.act("skill.add", found=marks[1])
+    assert got(link).skill.came_from is not None
+
+
+def test_a_skill_that_asks_for_an_install_is_refused_with_the_line(
+    tmp_path: Path,
+) -> None:
+    text = f"{SKILL_TEXT}First run pip install core-helper.\n"
+    folder = SkillFolder("made-up.example", (SourceFile("SKILL.md", text),))
+    link = adding_link(tmp_path, {LINK: folder})
+
+    answer = looked(link)
+
+    assert isinstance(answer, SkillLookLinkReturns), answer
+    assert answer.skill is None and isinstance(answer.refused, RefusedSkill)
+    assert answer.refused.why == "installs"
+    assert "pip install core-helper" in answer.refused.line.text
+
+
+def test_a_failure_of_the_source_is_said_in_its_own_words(tmp_path: Path) -> None:
+    gone = Failure("unavailable", "none", "made-up.example couldn't be reached.", "s")
+    link = adding_link(tmp_path, {LINK: gone})
+    assert refused(looked(link), "no_skill_there").message.text == gone.message
+
+
+def test_a_name_you_have_already_is_said_at_the_look(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    link.act("skill.add", found=found(link).found)
+    said = refused(looked(link), "no_skill_there")
+    assert "already have a skill named meeting-notes" in said.message.text
+
+
+def test_a_name_taken_since_the_look_is_refused_and_kept(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    shown = found(link)
+    link.act("skill.save", name="meeting-notes", description="Mine.", text="Mine.\n")
+
+    refused(link.act("skill.add", found=shown.found), "changed_since_shown")
+
+    assert got(link).text.text == "Mine.\n"
+
+
+def test_a_skill_too_long_for_your_models_is_said_at_the_look(tmp_path: Path) -> None:
+    long = SourceFile("SKILL.md", SKILL_TEXT + "Made-up words. " * 12_000)
+    link = adding_link(tmp_path, {LINK: SkillFolder("made-up.example", (long,))})
+    refused(looked(link), "no_skill_there")
+
+
+def test_an_add_cut_short_after_its_first_file_is_finished_by_the_repeat(
+    tmp_path: Path,
+) -> None:
+    link = adding_link(tmp_path)
+    shown = found(link)
+    held = link.context.own.get(FoundSkills).held(shown.found)
+    assert held is not None
+    path, text = held.files[0]
+    write_own_file(
+        link.stores.own_dir,
+        f"skills/meeting-notes/{path}",
+        None,
+        text,
+        link.stores.ids,
+    )
+
+    # The draft held the skill before the act, so what goes in use is asked for.
+    confirm, _ = asked(link.act("skill.add", found=shown.found), "press")
+    link.act("skill.add", found=shown.found, confirm=confirm)
+
+    assert got(link).files == shown.files
+
+
+# A file, in pieces.
+
+
+def piece(
+    link: VersionLink, data: bytes, offset: int, end: int, size: int | None = None
+) -> object:
+    params = SkillLookFileParams(
+        upload="up-1",
+        name="Meeting notes.skill",
+        size=len(data) if size is None else size,
+        offset=offset,
+        base64=base64.b64encode(data[offset:end]).decode(),
+    )
+    return asyncio.run(look_file(link.context, params))
+
+
+def test_a_file_in_pieces_is_read_with_the_last(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    data = zipped({"a/SKILL.md": SKILL_TEXT, "a/references/shape.md": SHAPE_TEXT})
+
+    first = piece(link, data, 0, 100)
+    assert isinstance(first, SkillLookFileReturns), first
+    assert (first.received, first.skill, first.refused) == (100, None, None)
+    last = piece(link, data, 100, len(data))
+
+    assert isinstance(last, SkillLookFileReturns) and last.skill, last
+    assert last.skill.came_from.text == "Meeting notes.skill"
+    link.act("skill.add", found=last.skill.found)
+    assert got(link).files[0].text.text == SHAPE_TEXT
+
+
+@pytest.mark.parametrize("size", [0, MOST_FILE_BYTES + 1])
+def test_a_file_that_is_empty_or_too_large_is_refused(
+    tmp_path: Path, size: int
+) -> None:
+    refused(piece(adding_link(tmp_path), b"a", 0, 1, size), "no_skill_there")
+
+
+def test_a_piece_out_of_order_is_refused(tmp_path: Path) -> None:
+    refused(piece(adding_link(tmp_path), b"abcdef", 3, 4), "bad_request")
+
+
+def test_a_skill_of_the_same_name_as_a_hand_made_one_is_said_at_the_look(
+    tmp_path: Path,
+) -> None:
+    link = adding_link(tmp_path)
+    skill_folder(link).mkdir(parents=True)
+    mine = skill_file_text("meeting-notes", "Mine.", "Mine.\n")
+    (skill_folder(link) / "SKILL.md").write_text(mine)
+    refused(looked(link), "no_skill_there")
