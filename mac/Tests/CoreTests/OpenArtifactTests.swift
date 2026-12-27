@@ -29,7 +29,7 @@ private func onePage(_ html: String) -> String {
 private func piece(_ parts: String, version: Int = 1, next: Int? = nil) -> ArtifactGetReturns {
     ArtifactGetReturns(
         artifact: artifact(version: version), version: version, look: look, parts: parts,
-        nextOffset: next, atPos: 1)
+        nextOffset: next, rev: Rev(rawValue: "r\(version)"), atPos: 1)
 }
 
 /// The params of a line the client sent.
@@ -261,7 +261,7 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     await opened.answerFirst(
         ArtifactGetReturns(
             artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
-            nextOffset: 1, atPos: 1))
+            nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
     async let rest: Void = opened.open.follow()
     for (start, text, next) in [
         (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),

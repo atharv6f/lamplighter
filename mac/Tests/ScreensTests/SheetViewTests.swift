@@ -45,7 +45,7 @@ private func answers() -> [HeldAnswer] {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string("[]"), "next_offset": .null, "at_pos": .int(1),
+        "parts": .string("[]"), "next_offset": .null, "rev": .string("r1"), "at_pos": .int(1),
     ])
     let behind: Json = .object([
         "name": .string("Meals"), "shown": .string("$46.50"),

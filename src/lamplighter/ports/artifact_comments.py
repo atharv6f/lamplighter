@@ -88,7 +88,10 @@ class ArtifactComments(Protocol):
     Callers can rely on this:
     - `add` of the same comment again writes nothing. Another one under a
       used id is `conflict` with `detail["check"]` `same_comment`, also when
-      the comment that has it is one the asker may not know of.
+      the comment that has it is one the asker may not know of, or was
+      deleted.
+    - No read gives a deleted comment until it is brought back. The act store
+      deletes one, as `DeletedStore` says.
     - A comment names a part that was there at `at_version`. The part may
       have gone since.
     - `add_line` is `conflict` with `detail["check"]` `comment_moved` when
@@ -100,9 +103,15 @@ class ArtifactComments(Protocol):
     - To `run`, a comment on a private artifact is one that was never made.
     - A comment on a deleted artifact takes no line: `conflict` with
       `detail["check"]` `deleted`.
-    - `on` gives an artifact's comments, oldest first. It does not ask who
+    - `on` gives an artifact's comments, oldest first. No read asks who
       reads: the gate does, before the call. A chat or a run a comment
       names goes through the gate by itself.
+    - `waiting` gives them in the order their newest lines were written, so
+      one you replied to comes after those you wrote before the reply.
+    - `waiting` and `in_chat` leave out the comments of a deleted artifact,
+      which are there again once it is brought back.
+    - `mark` is a short text that differs once any comment got a line, was
+      deleted or was brought back.
     - An expected failure is returned, never raised.
     """
 
@@ -118,4 +127,20 @@ class ArtifactComments(Protocol):
 
     async def on(self, artifact_id: str) -> tuple[ArtifactComment, ...] | Failure:
         """Give every comment on the artifact, oldest first."""
+        ...
+
+    async def get(self, comment_id: str) -> ArtifactComment | None | Failure:
+        """Give one comment, or None when there is none."""
+        ...
+
+    async def waiting(self) -> tuple[ArtifactComment, ...] | Failure:
+        """Give every comment whose newest line is `waiting`, on any artifact."""
+        ...
+
+    async def mark(self) -> str | Failure:
+        """Give the mark of all comments together, as they are now."""
+        ...
+
+    async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
+        """Give every comment shown in this chat, oldest first."""
         ...

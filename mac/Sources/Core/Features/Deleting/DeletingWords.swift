@@ -31,6 +31,7 @@ extension Deletable {
         case .folder: "Delete this folder?"
         case .skill: "Delete this skill?"
         case .fact: "Delete this fact?"
+        case .comment: "Delete this comment?"
         case .everythingDeleted: "Delete everything here for good?"
         }
     }
@@ -55,6 +56,7 @@ extension Deletable {
             "Its \(chats) chats are kept and go back to the list. " + DeletingWords.comesBack
         case .skill: "Lamplighter won't use it any more. " + DeletingWords.comesBack
         case .fact: "No chat will see it. " + DeletingWords.comesBack
+        case .comment: "What it changed stays. " + DeletingWords.comesBack
         case .everythingDeleted: "This can't be undone."
         }
     }

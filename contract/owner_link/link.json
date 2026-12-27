@@ -46,6 +46,8 @@
     "folders": "Folders of chats.",
     "page_layouts": "Pages the service waits for the app to lay out.",
     "operations": "Long pieces of work the service does for a client.",
+    "artifacts": "The documents, slides, sheets, pages and whiteboards.",
+    "comments": "The comments on them.",
     "deleted": "What the owner deleted and can bring back."
    }
   },

@@ -14,24 +14,38 @@ struct ArtifactPanel: View {
 
     let close: () -> Void
     @State private var open: OpenArtifact
+    @State private var beside: CommentedArtifact
+    @State private var document: WalledPage
     @State private var slides = SlidesShown()
     @State private var page: ShownPage
     private let ask: (@MainActor (AppWords) async -> Void)?
+    private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
 
     /// `ask` says something in the chat beside the artifact.
     init(
-        artifact: ArtifactId, context: ScreenContext,
+        artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
         ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
     ) {
         self.close = close
         self.ask = context.acts == nil ? nil : ask
+        self.context = context
         _page = State(
             initialValue: ShownPage(loader: context.source.loader, acts: context.acts))
         loader = context.source.loader
         acts = context.acts
-        _open = State(initialValue: OpenArtifact(artifact, loader: context.source.loader))
+        let open = OpenArtifact(artifact, loader: context.source.loader)
+        let beside = CommentedArtifact(
+            of: open, beside: comments, loader: context.source.loader)
+        _open = State(initialValue: open)
+        _beside = State(initialValue: beside)
+        // The page holds its script, and the script what hears it, so that
+        // one is held only weakly.
+        let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
+            [weak beside] in beside?.heard($0)
+        }
+        _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
     var body: some View {
@@ -44,7 +58,34 @@ struct ArtifactPanel: View {
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
+        .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
+        .task(id: Drawn(isOpen: isOpen, began: beside.began, text: beside.marks)) {
+            // Many changes close together are marked once.
+            guard isOpen, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            await call("mark", beside.marks)
+        }
+        .task(id: Drawn(isOpen: isOpen, began: 0, text: beside.partToShow ?? "")) {
+            guard isOpen, let part = beside.partToShow else { return }
+            await call("show", part)
+            beside.comments.cameIntoView()
+        }
+        .onChange(of: isOpen) { _, isOpen in
+            // A new version is a new page, which starts at its top.
+            if isOpen, let place = beside.scrolledTo { Task { await call("go", place) } }
+        }
+        .onDisappear { beside.comments.closed(beside.read.artifact) }
+    }
+
+    /// Whether the document is there to be marked.
+    private var isOpen: Bool {
+        if case .open = document.state { true } else { false }
+    }
+
+    /// A page that gives no answer in time, as one that is too busy, goes
+    /// without its marks. What the owner wrote is in the cards either way.
+    private func call(_ function: String, _ text: String) async {
+        _ = try? await document.call(function, of: CommentScript.name, with: text)
     }
 
     /// The text of the page, when the artifact is slides.
@@ -104,9 +145,19 @@ struct ArtifactPanel: View {
                 SlidesView(html: html, shown: slides)
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(artifact: shown, shown: page, ask: ask)
+            } else if let html = ArtifactPages.text(of: shown) {
+                WalledPageView(html: html, page: document)
+                    .overlay { CommentCardsView(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }
         }
     }
+}
+
+/// What the page is told, once it is there: a page drawn anew is told anew.
+private struct Drawn: Equatable {
+    let isOpen: Bool
+    let began: Int
+    let text: String
 }

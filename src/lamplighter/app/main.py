@@ -3693,7 +3693,11 @@ def artifact_parts(
         PageForm(stores.library, AppPageTrial(pages.measured), breaks.of),
     )
     return ArtifactParts(
-        stores.store, stores.library, {each.type: each for each in forms}, breaks
+        stores.store,
+        stores.library,
+        stores.comments,
+        {each.type: each for each in forms},
+        breaks,
     )
 
 

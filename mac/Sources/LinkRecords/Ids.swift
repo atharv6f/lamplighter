@@ -181,6 +181,28 @@ public struct ArtifactId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
+/// The id of a part of an artifact, such as a paragraph or a box on a slide.
+public struct PartId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// The id of a comment on an artifact: `c-` and twelve small hex digits. The client makes it.
+public struct CommentId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 /// A session's id, as the event log has it.
 public struct SessionId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
