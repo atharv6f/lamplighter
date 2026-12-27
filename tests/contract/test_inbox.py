@@ -11,12 +11,15 @@ from lamplighter.adapters import NotifyingInbox
 from lamplighter.ports import (
     MOST_MESSAGE_FILES,
     MOST_MESSAGE_IMAGES,
+    MOST_MESSAGE_LINKS,
     Accepted,
     Failure,
     Inbound,
     Inbox,
     InboxEntry,
+    NewerTurns,
     SavedProof,
+    SentLink,
     WorkspaceAsk,
     WorkspaceRequest,
 )
@@ -126,6 +129,7 @@ def test_a_message_over_the_size_limit_is_too_large(inbox: Inbox) -> None:
     assert pending(inbox) == ()
 
 
+LINKED = SentLink("chat", "sess-b", "Beans", "Made up.", outside=False, at=7)
 BROKEN = {
     "a channel with a capital": dataclasses.replace(inbound(), channel="Telegram"),
     "a channel that is too long": dataclasses.replace(inbound(), channel="t" * 33),
@@ -243,6 +247,16 @@ BROKEN = {
     ),
     "a command kept on this Mac": dataclasses.replace(
         inbound(), kind="command", text="", command="stop", on_this_mac=True
+    ),
+    "one link too many": dataclasses.replace(
+        inbound(), links=(LINKED,) * (MOST_MESSAGE_LINKS + 1)
+    ),
+    "a command with a link": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", links=(LINKED,)
+    ),
+    "a command with newer turns of a chat": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop",
+        newer=(NewerTurns("sess-b", count=1, first=3, at=9),),
     ),
 }  # fmt: skip
 
