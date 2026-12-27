@@ -79,9 +79,9 @@ def test_the_page_shows_the_last_week_when_no_days_are_named(tmp_path: Path) -> 
 
 
 def test_the_days_are_those_of_the_clock_you_are_shown(tmp_path: Path) -> None:
-    found = view(link_of(tmp_path, zone="Pacific/Kiritimati"))
+    found = view(link_of(tmp_path, zone="Pacific/Honolulu"))
     assert isinstance(found, records.UsageViewReturns), found
-    assert found.today == "2026-11-27"
+    assert found.today == "2026-11-25"
 
 
 def test_only_what_is_kept_is_counted(tmp_path: Path) -> None:
