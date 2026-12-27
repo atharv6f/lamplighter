@@ -29,9 +29,11 @@ struct KeepGoingView: View {
             ComposerNote {
                 HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                     IconView(.clock, size: .size14)
-                    title
+                    VStack(alignment: .leading, spacing: Space.inControl) {
+                        Text(title).role(.itemTitle)
+                        Phrase(offer.why, .note)
+                    }
                 }
-                Phrase(offer.why, .note)
             } actions: {
                 Button(KeepGoingWords.no.text) { sayNo() }
                     .buttonStyle(.canvas(.line, height: .small))
@@ -49,14 +51,13 @@ struct KeepGoingView: View {
         }
     }
 
-    private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Phrase(offer.title, .itemTitle)
-            if let until = offer.until {
-                MarkedTextView(inRow: until, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
-            }
-            Phrase(KeepGoingWords.mark, .itemTitle)
+    /// One text, so that it wraps as a sentence.
+    private var title: AttributedString {
+        var line = AttributedString(offer.title.text)
+        if let until = offer.until {
+            line += MarkedTextView.rowLine(until, outsideLabel: ShellWords.fromOutside)
         }
+        return line + AttributedString(KeepGoingWords.mark.text)
     }
 
     private func sayNo() {
