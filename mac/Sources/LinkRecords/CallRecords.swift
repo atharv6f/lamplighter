@@ -5070,7 +5070,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetParams: Codable, Sendable, Equatable {
     /// Which.
     public let memory: MemoryId
@@ -5085,10 +5085,17 @@ public struct MemoryGetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetReturns: Codable, Sendable, Equatable {
     /// The fact.
     public let fact: Fact
+
+    /// The owner's message that holds the words the fact came from, in the chat it came from. Null
+    /// when no message holds them, and for a fact the owner typed as one.
+    public let saidIn: ItemId?
+
+    /// Whether the chat it came from is there no more.
+    public let chatDeleted: Bool
 
     /// For a fact that came after outside text, the outside text it came from.
     public let source: MarkedText?
@@ -5100,8 +5107,10 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(fact: Fact, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
+    public init(fact: Fact, saidIn: ItemId? = nil, chatDeleted: Bool, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
         self.fact = fact
+        self.saidIn = saidIn
+        self.chatDeleted = chatDeleted
         self.source = source
         self.usedIn = usedIn
         self.atPos = atPos
@@ -5109,6 +5118,8 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case fact
+        case saidIn = "said_in"
+        case chatDeleted = "chat_deleted"
         case source
         case usedIn = "used_in"
         case atPos = "at_pos"
@@ -5284,6 +5295,44 @@ public struct MemoryForgetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case forgotten
+        case atPos = "at_pos"
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackParams: Codable, Sendable, Equatable {
+    /// The fact.
+    public let memory: MemoryId
+
+    /// Makes the record from its fields.
+    public init(memory: MemoryId) {
+        self.memory = memory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memory
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackReturns: Codable, Sendable, Equatable {
+    /// The fact as it now is, or the one in use that says the same.
+    public let fact: Fact
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, atPos: Pos) {
+        self.fact = fact
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
         case atPos = "at_pos"
     }
 }

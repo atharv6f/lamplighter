@@ -681,6 +681,8 @@
               "unseen": []
             }
           },
+          "said_in": "itm_made_up_1",
+          "chat_deleted": false,
           "used_in": [
             {
               "session": "ses_made_up_11",
@@ -690,6 +692,51 @@
             }
           ],
           "at_pos": 3
+        }
+      }
+    }
+  ],
+  "acts": [
+    {
+      "method": "memory.forget",
+      "answer": {
+        "result": {
+          "forgotten": [
+            "mem_made_up_3"
+          ],
+          "at_pos": 4
+        }
+      }
+    },
+    {
+      "method": "memory.bring_back",
+      "answer": {
+        "result": {
+          "fact": {
+            "id": "mem_made_up_3",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "Prefers early flights.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-11-03T10:00:00Z",
+            "confirmed_at": "2026-11-03T10:00:00Z",
+            "fact_rev": "rev-mem_made_up_3",
+            "session": "ses_made_up_12",
+            "quote": {
+              "source": "you",
+              "text": "Book the early one. I always prefer early flights, even if it means getting up at five.",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          "at_pos": 5
         }
       }
     }

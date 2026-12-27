@@ -1383,7 +1383,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// One fact, where it came from, and the replies it shaped.
+    /// One fact, where it came from, and the runs that had it.
     public static let memoryGet =
         Call<MemoryGetParams, MemoryGetReturns>(
         row: CallRow(
@@ -1440,6 +1440,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: []))
+
+    /// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+    /// that nothing says how it was comes back held.
+    public static let memoryBringBack =
+        Call<MemoryBringBackParams, MemoryBringBackReturns>(
+        row: CallRow(
+            name: "memory.bring_back",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
 
     /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
     /// counts towards the day's limits.
@@ -2301,6 +2313,7 @@ public enum Calls {
         memoryDecide.row,
         memoryConfirm.row,
         memoryForget.row,
+        memoryBringBack.row,
         memoryTest.row,
         memoryTestLast.row,
         modelList.row,
