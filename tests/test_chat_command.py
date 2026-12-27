@@ -89,6 +89,7 @@ from lamplighter.core import (
     config_id,
     front_texts,
 )
+from lamplighter.core.asking import with_asking_rule
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -578,7 +579,7 @@ def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) ->
     )
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
     assert (code, screen) == (1, "")
-    assert errors == "policy.rules[3] (no_fetch): web_fech is not a listed tool\n"
+    assert errors == "policy.rules[4] (no_fetch): web_fech is not a listed tool\n"
 
 
 def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
@@ -1362,10 +1363,12 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    texts = front_texts(
-        config.run.system,
-        own.instructions,
-        (SkillEntry("pdf-forms", "Made-up skill."),),
+    texts = with_asking_rule(
+        front_texts(
+            config.run.system,
+            own.instructions,
+            (SkillEntry("pdf-forms", "Made-up skill."),),
+        )
     )
     # The facts, which come last, name the model that answers.
     assert request.system[:-1] == texts[:-1]

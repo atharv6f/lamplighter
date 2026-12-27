@@ -70,6 +70,13 @@ def test_a_page_counts_only_when_its_own_address_was_given() -> None:
     assert not may_open(itself)
 
 
+def test_where_a_page_sent_the_fetch_on_to_is_not_given() -> None:
+    # The first lines name the page the site ended on.
+    moved = History().start("Look at https://shop.example/")
+    web(moved, "web_fetch", "https://shop.example/", page(PAY, "Moved."))
+    assert not may_open(moved)
+
+
 def test_a_failed_call_and_a_helpers_report_give_nothing() -> None:
     failed = History().start("Pay the bill.")
     web(failed, "web_search", "bill", f"\nNo such page: {PAY}", is_error=True)

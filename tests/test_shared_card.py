@@ -290,6 +290,25 @@ def test_a_late_yes_holds_for_each_change_of_its_card_once() -> None:
     assert len(of_type(events, "approval_asked")) == 2
 
 
+def test_a_change_with_a_late_yes_of_its_own_joins_no_card() -> None:
+    # Joined, it would be asked about a second time.
+    box = Mail(refused=None)
+    both = asks(mail("New.", "c2"), mail("One.", "c3"))
+    chat = Morning(
+        mail_loop(box, asks(mail("One.", "c1")), asks(listing("look")), both), box
+    )
+
+    async def scenario() -> Sequence[Event]:
+        await chat.asked()
+        await chat.yes_after(LATE_S)
+        assert isinstance(await chat.turn(), Waiting)
+        return await chat.events()
+
+    asked = of_type(asyncio.run(scenario()), "approval_asked")
+    assert len(asked) == 2
+    assert "also" not in asked[1].payload
+
+
 def test_a_rule_is_tried_against_each_change_of_a_card() -> None:
     events = acted(scene_of(asks(*THREE)), asked_then("no"))
     found = past_questions(events)
