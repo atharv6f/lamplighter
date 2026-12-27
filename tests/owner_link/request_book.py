@@ -35,10 +35,10 @@ from lamplighter.adapters.owner_rpc import line_of
 from lamplighter.adapters.stream_lines import read_line
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import FRAME_BYTES
+from scripts.owner_contract import read_contract
 from tests.owner_link.serve_real import READY
 from tests.short_folder import short_folder
 
-CONTRACT = Path(__file__).resolve().parents[2] / "contract" / "owner_link.json"
 # The reasons that say the request itself was wrong: its shape or values,
 # a call the service does not offer, or a request id used again for other
 # params. `service_fault` is the service's own bug, which a test must see.
@@ -174,9 +174,9 @@ async def replayed_all(socket: Path, connections: list[list[Request]]) -> list[A
 
 def unrecorded(answers: Iterable[Answer]) -> list[str]:
     """Give each call the contract lists that no replayed request made."""
-    contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    methods = read_contract()["method"]
     made = {answer.request.method for answer in answers}
-    return sorted(set(contract["method"]) - made)
+    return sorted(set(methods) - made)
 
 
 def report(answers: list[Answer]) -> list[str]:

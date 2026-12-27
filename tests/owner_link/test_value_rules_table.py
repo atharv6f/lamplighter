@@ -1,14 +1,11 @@
 """The table of the service's value rules agrees with the service's own checks."""
 
-import json
-
 import pytest
 
+from scripts.owner_contract import read_contract
 from tests.owner_link.value_rules_table import RULES, TABLE, Rule, fits, text_of_table
 
-CONTRACT_SCALARS = json.loads(
-    (TABLE.parents[2] / "contract" / "owner_link.json").read_text(encoding="utf-8")
-)["scalar"]
+CONTRACT_SCALARS = read_contract()["scalar"]
 
 # The values an owner can type, at their edges, and the near misses of
 # each rule's own form.

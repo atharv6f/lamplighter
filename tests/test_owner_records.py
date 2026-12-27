@@ -1,7 +1,6 @@
 """The owner link's generated records: current, and faithful to the schema."""
 
 import dataclasses
-import json
 from pathlib import Path
 from typing import Any, cast
 
@@ -9,9 +8,10 @@ import pytest
 
 from lamplighter.ports import owner_records
 from scripts import owner_records as generator
+from scripts.owner_contract import read_contract
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "contract" / "owner_link.json").read_text(encoding="utf-8"))
+SCHEMA = read_contract()
 
 
 def field_names(record: object) -> set[str]:

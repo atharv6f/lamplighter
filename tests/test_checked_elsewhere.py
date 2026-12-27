@@ -1,4 +1,4 @@
-"""Which open pull requests are stacked on one, and the mark left on its commit."""
+"""What else checks a pull request, and the mark left on its commit."""
 
 import json
 import os
@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from scripts.stacked_above import main, stacked_on
+from scripts.checked_elsewhere import BY_NEXT, BY_STACK, main, stacked_on
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "scripts" / "stacked_above.py"
+SCRIPT = ROOT / "scripts" / "checked_elsewhere.py"
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
 
 
@@ -35,8 +35,13 @@ class GitHub:
         return "{}" if self.takes_the_mark else None
 
 
-def printed(capsys: pytest.CaptureFixture[str], github: GitHub) -> list[str]:
-    assert main(["made/up", "lower", "abc123"], github.ask) == 0
+def printed(
+    capsys: pytest.CaptureFixture[str],
+    github: GitHub,
+    base: str = "main",
+    branch: str = "lower",
+) -> list[str]:
+    assert main(["made/up", base, branch, "abc123"], github.ask) == 0
     return capsys.readouterr().out.splitlines()
 
 
@@ -60,7 +65,7 @@ def test_those_stacked_above_are_named_once_the_commit_is_marked(
 ) -> None:
     github = GitHub(json.dumps([pull(12, "lower"), pull(15, "lower")]))
     lines = printed(capsys, github)
-    assert lines[-1] == "above=#12 #15"
+    assert lines[-1] == "by=#12 #15"
     assert lines[0].startswith("::notice::") and "#12 #15" in lines[0]
     assert github.asked[1] == [
         "-X",
@@ -82,7 +87,7 @@ def test_with_none_stacked_above_none_is_named_and_no_mark_is_left(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     github = GitHub("[]")
-    assert printed(capsys, github) == ["above="]
+    assert printed(capsys, github) == ["by="]
     assert len(github.asked) == 1
 
 
@@ -91,7 +96,7 @@ def test_with_no_answer_from_github_none_is_named(
 ) -> None:
     # The pull request then runs its own jobs.
     github = GitHub(None)
-    assert printed(capsys, github) == ["above="]
+    assert printed(capsys, github) == ["by="]
 
 
 def test_a_refused_mark_names_none_so_the_commit_is_checked_here(
@@ -99,7 +104,45 @@ def test_a_refused_mark_names_none_so_the_commit_is_checked_here(
 ) -> None:
     # Without the mark the commit would read as passed with no job run.
     github = GitHub(json.dumps([pull(12, "lower")]), takes_the_mark=False)
-    assert printed(capsys, github) == ["above="]
+    assert printed(capsys, github) == ["by="]
+
+
+def test_one_into_next_is_checked_by_the_run_on_next(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Whatever is stacked on it: the push to `next` runs every job.
+    github = GitHub(json.dumps([pull(12, "lower")]))
+    assert printed(capsys, github, base="next")[-1] == "by=next"
+    assert [arguments[2] for arguments in github.asked] == [
+        "repos/made/up/statuses/abc123"
+    ]
+    assert "state=pending" in github.asked[0]
+    assert (
+        "target_url=https://github.com/made/up/actions?query=branch%3Anext"
+        in github.asked[0]
+    )
+
+
+def test_one_into_next_whose_mark_is_refused_runs_its_own_jobs(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = GitHub("[]", takes_the_mark=False)
+    assert printed(capsys, github, base="next") == ["by="]
+
+
+def test_one_from_next_runs_its_own_jobs_whatever_waits_to_join_next(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Those into `next` have it as their base, as a stack's upper ones have
+    # the lower one, but they hold work that is not in it.
+    github = GitHub(json.dumps([pull(12, "next")]))
+    assert printed(capsys, github, branch="next") == ["by="]
+    assert github.asked == []
+
+
+def test_every_mark_fits_in_what_github_takes() -> None:
+    # GitHub refuses a status whose description is over 140 characters.
+    assert max(len(BY_NEXT), len(BY_STACK)) <= 140
 
 
 # A `gh` that answers as GitHub would with one pull request stacked on the
@@ -127,7 +170,7 @@ def run_with_gh(tmp_path: Path, gh: str) -> tuple[str, str]:
     output = tmp_path / "output"
     output.write_text("")
     done = subprocess.run(
-        [sys.executable, str(SCRIPT), "made/up", "lower", "abc123"],
+        [sys.executable, str(SCRIPT), "made/up", "main", "lower", "abc123"],
         capture_output=True,
         text=True,
         check=True,
@@ -145,14 +188,14 @@ def test_the_script_asks_through_gh_and_writes_its_answer_for_the_workflow(
     tmp_path: Path,
 ) -> None:
     said, output = run_with_gh(tmp_path, _GH)
-    assert output == "above=#12\n"
+    assert output == "by=#12\n"
     assert said.endswith(output)
     assert (tmp_path / "marks").read_text() == "repos/made/up/statuses/abc123\n"
 
 
 def test_a_gh_that_fails_is_said_and_names_none(tmp_path: Path) -> None:
     said, output = run_with_gh(tmp_path, _NO_GH)
-    assert output == "above=\n"
+    assert output == "by=\n"
     assert "::warning::" in said and "no route to GitHub" in said
 
 
@@ -162,13 +205,15 @@ def test_the_workflow_asks_only_on_the_first_run_of_a_pull_request_of_this_repo(
     # A run asked for again checks the pull request alone. A fork's branch
     # may share a name with a branch here that has one stacked on it.
     workflow = WORKFLOW.read_text(encoding="utf-8")
-    asked = workflow.split("      - id: stacked\n")[1].split("      - ")[0]
+    asked = workflow.split("      - id: elsewhere\n")[1].split("      - ")[0]
     assert "github.event_name == 'pull_request' && github.run_attempt == 1\n" in asked
     assert (
         "&& github.event.pull_request.head.repo.full_name == github.repository\n"
         in asked
     )
-    assert "scripts/stacked_above.py\n" in asked
+    assert "scripts/checked_elsewhere.py\n" in asked
+    assert '"$GITHUB_REPOSITORY" "$BASE" "$BRANCH" "$COMMIT"\n' in asked
+    assert "BASE: ${{ github.event.pull_request.base.ref }}\n" in asked
 
 
 def test_a_run_asked_for_again_sets_the_same_status_to_passed() -> None:
