@@ -48,7 +48,8 @@ let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJS
         "We eat on <strong><em>Fridays</em></strong> at ",
         #"<a href="https://park.example/?a=1&amp;b=2">the park</a>.<br>Bring a cup</p>"#,
         #"<p class="note" data-part="p-000000000003">It may rain.</p>"#,
-        #"<th class="right">Cups</th>"#, "<td><s>Ivo</s></td><td class=\"right\"></td>",
+        #"<th class="right" data-cell="0.1">Cups</th>"#,
+        #"<td data-cell="2.0"><s>Ivo</s></td><td class="right" data-cell="2.1"></td>"#,
         "<figcaption>People at lunch</figcaption>", "<title>3: 1,200</title>",
         #"aria-label="People at lunch. 1: 4. 2: 7.5. 3: 1,200""#,
         "<code>a &lt; b</code>", "This chart can't be drawn", "<code>type: pie</code>",
@@ -60,7 +61,8 @@ let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJS
 @Test func aListsItemsStandUnderEachOther() {
     let list = Array(planParts[4...7])
     let bare = DocumentPage.content(of: list)
-        .replacing(#/ (data-part|data-tick|aria-[a-z]+|role|class)="[^"]*"/#, with: "")
+        .replacing(
+            #/ (data-part|data-item|contenteditable|aria-[a-z]+|role|class)="[^"]*"/#, with: "")
     #expect(
         bare == "<ul><li><span>Bread</span><ol start=\"3\"><li><span>Rye</span></li>"
             + "<li><span>Oat</span></li></ol></li><li><button></button><span>Soup</span></li></ul>")
@@ -70,7 +72,7 @@ let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJS
 @Test func aBulletListAfterANumberedOneIsAListOfItsOwn() {
     let items = [planParts[6], planParts[4]]
     let text = DocumentPage.content(of: items)
-    #expect(text.contains("</li></ol><ul><li>"))
+    #expect(text.contains("</li></ol><ul><li "))
 }
 
 @Test(arguments: [

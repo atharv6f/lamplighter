@@ -18,6 +18,9 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// What was typed isn't saved, since the same place was changed elsewhere.
+    static let changedWhileTyping: AppWords =
+        "This changed while you were typing. Your words are still here, but not saved yet. Keep typing to save them."
     /// A document's chart isn't written so that it can be drawn.
     static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
     /// The button and the menu of the files an artifact can be saved as.

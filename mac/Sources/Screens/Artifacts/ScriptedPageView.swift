@@ -1,10 +1,11 @@
-// A sheet in the app: its page, with the app's own script in it.
+// An artifact's page with the app's own script in it, such as a sheet or a
+// document that can be typed in.
 
 import Core
 import SwiftUI
 
-/// A sheet in the app.
-struct SheetView: View {
+/// An artifact's page with the app's own script in it.
+struct ScriptedPageView: View {
     /// What the page has to say, and whether it can be told yet.
     private struct Moment: Equatable {
         let version: Int
@@ -12,74 +13,71 @@ struct SheetView: View {
     }
 
     let shown: ShownArtifact
-    @State private var page: SheetWebPage
+    @State private var page: ScriptedPage
     /// The page as it was loaded. A later version goes into the page that is
     /// there, so it stays where it was scrolled to.
     @State private var html: String
 
-    init(shown: ShownArtifact, sheet: SheetOnPage) {
+    init(shown: ShownArtifact, onPage: some ArtifactOnPage) {
         self.shown = shown
-        _page = State(initialValue: SheetWebPage(sheet))
-        _html = State(initialValue: Self.text(of: shown, canWrite: sheet.canWrite))
-    }
-
-    private static func text(of shown: ShownArtifact, canWrite: Bool) -> String {
-        SheetPage.text(of: shown.tables, look: shown.look, canWrite: canWrite)
+        _page = State(initialValue: ScriptedPage(onPage))
+        _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown), look: shown.look))
     }
 
     var body: some View {
         WalledPageView(html: html, page: page.walled)
             // A look is written into the page's style, so a new one loads anew.
             .onChange(of: shown.look) {
-                html = Self.text(of: shown, canWrite: page.canWrite)
+                html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
             }
             .task(id: Moment(version: shown.version, isOpen: page.walled.state == .open)) {
                 await page.show(shown)
             }
+            .onDisappear { Task { [artifact = page.artifact] in await artifact.leaves() } }
     }
 }
 
-/// A sheet's page behind the walls, and the sheet it is of.
-@MainActor final class SheetWebPage {
+/// A page behind the walls, and the artifact it is of.
+@MainActor final class ScriptedPage {
     let walled: WalledPage
-    private let sheet: SheetOnPage
+    let artifact: any ArtifactOnPage
+    private let script: String
 
-    init(_ sheet: SheetOnPage) {
-        self.sheet = sheet
+    init<OnPage: ArtifactOnPage>(_ artifact: OnPage) {
+        self.artifact = artifact
+        script = OnPage.scriptName
         // The script lives as long as the page, and the page's keeper is not
         // made yet when the script is.
         let keeper = Keeper()
         walled = WalledPage(scripts: [
-            PageScript(name: SheetScript.name, source: SheetScript.source) { text in
+            PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
                 keeper.page?.hear(text)
             }
         ])
         keeper.page = self
     }
 
-    var canWrite: Bool { sheet.canWrite }
-
     /// Has the page say what this version says, once it is open.
     func show(_ shown: ShownArtifact) async {
-        sheet.shows(shown)
+        artifact.shows(shown)
         guard walled.state == .open else { return }
-        await tell(sheet.filled)
+        await tell(artifact.filled)
     }
 
     private func hear(_ text: String) {
         Task {
-            guard let told = await sheet.hear(text) else { return }
+            guard let told = await artifact.hear(text) else { return }
             await tell(told)
         }
     }
 
-    private func tell(_ told: SheetOnPage.Told) async {
+    private func tell(_ told: ToldPage) async {
         // A page that closed meanwhile has nobody to tell. One that opens
-        // again is given the sheet as it then is.
-        _ = try? await walled.call(told.function, of: SheetScript.name, with: told.text)
+        // again is given the artifact as it then is.
+        _ = try? await walled.call(told.function, of: script, with: told.text)
     }
 
     private final class Keeper {
-        weak var page: SheetWebPage?
+        weak var page: ScriptedPage?
     }
 }

@@ -42,7 +42,7 @@ enum DocumentChart {
 
     /// The chart, or the words in its place when it can't be drawn.
     static func text(of part: ArtifactPart) -> String {
-        let opening = "<figure \(DocumentPage.named(part))>"
+        let opening = "<figure contenteditable=\"false\" \(DocumentPage.named(part))>"
         guard let shown = Shown(part) else {
             let written = DocumentPage.escaped(part.text("broken") ?? "")
             let why = DocumentPage.escaped(ArtifactWords.chartCannotBeDrawn.text)

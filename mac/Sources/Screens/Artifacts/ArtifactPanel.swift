@@ -65,13 +65,17 @@ struct ArtifactPanel: View {
             }
         case .shown(let shown):
             if shown.artifact.type == .sheet {
-                SheetView(
+                ScriptedPageView(
                     shown: shown,
-                    sheet: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
+                    onPage: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
                         await open.tryAgain()
                     })
+            } else if shown.artifact.type == .document, let acts {
+                ScriptedPageView(
+                    shown: shown,
+                    onPage: DocumentOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
             } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: html)
+                WalledPageView(html: PageFonts.added(to: html, look: shown.look))
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }

@@ -47,13 +47,15 @@ public enum DocumentPage {
     }
 
     private static func item(_ part: ArtifactPart) -> String {
+        let id = "data-item=\"\(escaped(part.id))\""
         guard part.word("mark") == "box" else {
-            return "<li><span \(named(part))>\(words(part.body["runs"]))</span>"
+            return "<li \(id)><span \(named(part))>\(words(part.body["runs"]))</span>"
         }
         let done = part.body["done"] == .bool(true)
-        return "<li class=\"box\"><button class=\"tick\" role=\"checkbox\" "
-            + "aria-checked=\"\(done)\" aria-label=\"\(escaped(plain(part.body["runs"])))\" "
-            + "data-tick=\"\(escaped(part.id))\"></button>"
+        return
+            "<li class=\"box\" \(id)><button class=\"tick\" contenteditable=\"false\" role=\"checkbox\" "
+            + "aria-checked=\"\(done)\" "
+            + "aria-label=\"\(escaped(plain(part.body["runs"])))\"></button>"
             + "<span \(named(part))>\(words(part.body["runs"]))</span>"
     }
 
@@ -70,7 +72,7 @@ public enum DocumentPage {
             return "<blockquote \(named(part))>\(words(part.body["runs"]))</blockquote>"
         case "code":
             return "<pre \(named(part))><code>\(escaped(part.text("text") ?? ""))</code></pre>"
-        case "rule": return "<hr \(named(part))>"
+        case "rule": return "<hr contenteditable=\"false\" \(named(part))>"
         case "table": return table(part)
         case "chart": return DocumentChart.text(of: part)
         // A kind a later version of the service made. The rest is still shown.
@@ -80,16 +82,17 @@ public enum DocumentPage {
 
     private static func table(_ part: ArtifactPart) -> String {
         let sides = part.settings["align"]?.items.map { $0.string ?? "" } ?? []
-        func line(_ cells: [Json], _ tag: String) -> String {
+        func line(_ cells: [Json], _ tag: String, _ row: Int) -> String {
             let made = cells.enumerated().map { at, cell in
                 let side = at < sides.count ? sides[at] : ""
                 let kept = ["left", "right", "center"].contains(side) ? " class=\"\(side)\"" : ""
-                return "<\(tag)\(kept)>\(words(cell))</\(tag)>"
+                return "<\(tag)\(kept) data-cell=\"\(row).\(at)\">\(words(cell))</\(tag)>"
             }
             return "<tr>\(made.joined())</tr>"
         }
-        let names = line(part.body["columns"]?.items ?? [], "th")
-        let rows = (part.body["rows"]?.items ?? []).map { line($0.items, "td") }
+        let names = line(part.body["columns"]?.items ?? [], "th", 0)
+        let rows = (part.body["rows"]?.items ?? []).enumerated()
+            .map { line($1.items, "td", $0 + 1) }
         return "<div class=\"wide\"><table \(named(part))><thead>\(names)</thead>"
             + "<tbody>\(rows.joined())</tbody></table></div>"
     }
@@ -115,8 +118,8 @@ public enum DocumentPage {
         }.joined()
     }
 
-    /// The service keeps no other link. It is looked at once more where a
-    /// press would open it.
+    /// The service keeps no other link. It is looked at once more here, where
+    /// it is written into a page.
     private static func isWebOrMail(_ address: String) -> Bool {
         let start = address.lowercased()
         return ["https://", "http://", "mailto:"].contains { start.hasPrefix($0) }

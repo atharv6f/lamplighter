@@ -6,6 +6,7 @@
 
 import AppKit
 import CoreText
+import Foundation
 import SwiftUI
 
 /// A weight, by the number a typeface's weight axis takes. Two only:
@@ -135,6 +136,17 @@ public enum Typefaces {
     ///   Text set in one of them is drawn in the system's serif instead.
     public static func load() -> [String] {
         carried.notLoaded
+    }
+
+    /// Newsreader's family name, as a page's style names it.
+    public static let titlesFamily = "Newsreader"
+
+    /// Newsreader's file, for a page that WebKit draws in a process of its
+    /// own, which doesn't know the typefaces the app loads.
+    public static func titlesFile() -> Data? {
+        Bundle.module.url(
+            forResource: titlesFamily, withExtension: "ttf", subdirectory: "Fonts"
+        ).flatMap { try? Data(contentsOf: $0) }
     }
 
     /// The face a carried file holds, by its PostScript name, or nil when

@@ -26,7 +26,7 @@ enum DocumentStyle {
             body{margin:0;background:var(--page);color:var(--text);\
             font:\(look.textSize)pt/1.6 "\(look.textFont)",-apple-system,sans-serif;\
             overflow-wrap:break-word}
-            main{max-width:43em;margin:0 auto;padding:44px 28px 80px}
+            main{white-space:pre-wrap;max-width:43em;margin:0 auto;padding:44px 28px 80px}
             h1,h2,h3,h4{font-family:"\(look.headingFont)",-apple-system,serif;font-weight:400;\
             line-height:1.25;margin:\(2 * room)em 0 \(room / 2)em;text-wrap:balance}
             h1{font-size:\(look.headingSize)pt;letter-spacing:-.01em}
@@ -59,9 +59,10 @@ enum DocumentStyle {
             .tick[aria-checked=true]::after{content:"";position:absolute;left:32%;top:8%;\
             width:28%;height:60%;border:solid var(--page);border-width:0 2px 2px 0;\
             transform:rotate(45deg)}
-            [contenteditable]{outline:none}
-            [contenteditable]:focus{box-shadow:0 0 0 4px var(--shade);background:var(--shade);\
-            border-radius:2px}
+            main:focus{outline:none}
+            aside{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);\
+            max-width:36em;padding:10px 16px;background:var(--text);color:var(--page);\
+            border-radius:8px;font-size:.92em}
             .why{color:var(--quiet);font-size:.9em}
             figure{margin:\(1.6 * room)em 0 \(1.8 * room)em}
             figure figcaption{font-weight:600;margin-bottom:.4em}
