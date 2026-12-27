@@ -230,6 +230,10 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     assert "Soup is free." in plain_text(read)
     (found,) = chat.run(call("find_artifacts", words="soup"), session="fourth")
     assert found["tainted"] is True
+    # The answer to a change names what stands there, which may be a stranger's.
+    replaced: JsonObject = {"do": "replace", "old": "free", "new": "hot"}
+    (result,) = chat.run(change(artifact_id, 1, replaced), session="fifth")
+    assert result["tainted"] is True and "Soup is hot." in plain_text(result)
 
 
 # --- change
@@ -366,6 +370,18 @@ def test_a_title_and_a_color_you_changed_since_are_not_written_over(
     # What you left as it was can be changed at any time.
     (result,) = chat.run(change(artifact_id, 1, look={"text_size": 12}))
     assert saved(result) == (artifact_id, 4)
+
+
+def test_an_item_put_before_another_is_as_deep_as_that_one(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat, "- Soup\n    - In a flask\n    - Hot\n- Cake")
+    for number, (words, text) in enumerate((("Cake", "- Pie"), ("Hot", "- Red"))):
+        there = id_of(now(chat, artifact_id), words)
+        put = {"do": "add", "before": there, "text": text}
+        chat.run(change(artifact_id, number + 1, put))
+    after = whole(now(chat, artifact_id))
+    assert after == "- Soup\n    - In a flask\n    - Red\n    - Hot\n- Pie\n- Cake"
 
 
 def test_nothing_new_is_told_as_no_change(chat: ArtifactChat) -> None:

@@ -223,6 +223,14 @@ def test_a_long_document_is_written_anew_in_seconds() -> None:
     assert [p.part_id for p in after.parts] == [p.part_id for p in at.parts]
 
 
+def test_a_line_put_into_a_list_of_thousands_leaves_the_others_alone() -> None:
+    lines = [f"- {n % 50} cups" for n in range(3_000)]
+    at = made(FORM, "\n".join(lines))
+    text = "\n".join((*lines[:1_500], "- No cups", *lines[1_500:]))
+    (edit,) = _edits(at, FORM.scope(at, None), text)
+    assert isinstance(edit, AddPart) and edit.after == at.parts[1_499].part_id
+
+
 def test_one_change_in_a_list_of_thousands_is_worked_out_at_once() -> None:
     lines = [f"- {n % 50} cups" for n in range(10_000)]
     at = made(FORM, "\n".join(lines))

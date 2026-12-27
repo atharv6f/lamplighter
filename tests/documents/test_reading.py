@@ -108,7 +108,9 @@ def test_a_chart_whose_first_line_could_be_numbers_is_not_guessed(names: str) ->
     assert list(part.body) == ["broken"]
 
 
-@pytest.mark.parametrize("cell", ["9" * 5_000, "x" * 140_000, '"open'])
+@pytest.mark.parametrize(
+    "cell", ["9" * 5_000, "9" * 400 + ".5", "x" * 140_000, '"open']
+)
 def test_a_chart_a_model_got_stuck_in_is_kept_as_it_was_written(cell: str) -> None:
     block = f"```chart\ntype: bar\nDay, Cups\nSat, {cell}\n```"
     assert list(only(block).body) == ["broken"]
