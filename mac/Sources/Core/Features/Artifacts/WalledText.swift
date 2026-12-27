@@ -30,12 +30,16 @@ public enum WalledMoves {
     ///
     /// The page itself is loaded as `about:blank`, once. After that it may
     /// only jump to a place inside itself: a page that could load
-    /// `about:blank` again would wipe itself. A frame inside it may be blank
-    /// or hold text the page wrote, which the page's walls hold too.
-    public static func allows(_ address: String, inPageItself: Bool, isItsFirstLoad: Bool) -> Bool {
+    /// `about:blank` again would wipe itself. So would one that loads itself
+    /// again after a jump, when its address still ends in the jump. A frame inside
+    /// it may be blank or hold text the page wrote, which the page's walls
+    /// hold too.
+    public static func allows(
+        _ address: String, inPageItself: Bool, isItsFirstLoad: Bool, isReload: Bool
+    ) -> Bool {
         let (place, jump) = split(address)
         guard inPageItself else { return place == "about:blank" || place == "about:srcdoc" }
-        return place == "about:blank" && (isItsFirstLoad || jump)
+        return place == "about:blank" && (isItsFirstLoad || jump && !isReload)
     }
 
     /// The address up to its `#`, and whether it has one.
