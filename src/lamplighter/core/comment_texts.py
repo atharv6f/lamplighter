@@ -1,0 +1,89 @@
+"""The words of the comments: what their helpers read, and what code answers for them.
+
+A test pins each one, so a change to a sentence is a change someone meant.
+"""
+
+from collections.abc import Sequence
+
+CHANGE = "change"
+CHANGE_DESCRIPTION = "Puts a new text in place of the part the comment is on."
+CHANGE_TEXT = "The whole new text of the part. An empty text takes the part out."
+KEPT = "Kept."
+
+NO_MODEL = "No model can answer now. Reply to try again."
+TOO_LONG = (
+    "This is too long to change in one go. Comment on one part of it, or ask in"
+    " the chat."
+)
+PART_GONE = "That part is gone."
+PART_TAKEN_OUT = "That part is gone. Undo brings it back."
+KEPT_CHANGING = "This part kept changing while I worked on it. Reply to try again."
+NOT_TAKEN = "This change couldn't be put in. Reply to try again."
+NOTHING_TO_CHANGE = "Nothing to change."
+
+
+def comment_system(kind: str) -> str:
+    """Tell a helper what it works on and how. `kind` is a type of artifact."""
+    return (
+        f"You work on a {kind} together with one person. They left a comment on it,"
+        " mostly on one part. Other comments may be worked on at the same time by"
+        " others, so stay with yours. If they want a change, call change with the"
+        " whole new text of that part, then say in one short line what you did. If"
+        " they only ask something, answer it in one or two sentences and change"
+        " nothing. When it isn't clear what they want, make a good guess: they can"
+        " undo a change with one press. Only when you need a fact that you don't"
+        " have, ask for it and change nothing. You can't look anything up. If a"
+        " comment needs that, say so and change nothing."
+    )
+
+
+def shown_whole(kind: str, title: str, text: str) -> str:
+    """Give a whole artifact as a helper is shown it."""
+    return f'The {kind} "{title}":\n\n{text}'
+
+
+def shown_near(kind: str, title: str, text: str) -> str:
+    """Give the parts around a comment's, of an artifact too long to show whole."""
+    return f'A piece of the {kind} "{title}", which is longer:\n\n{text}'
+
+
+def on_part(label: str, text: str) -> str:
+    """Say which part the comment is on. `label` names it, such as its heading."""
+    under = f' ("{label}")' if label else ""
+    return f"The comment is on this part of it{under}:\n\n{text}"
+
+
+ON_ALL = "The comment is on all of it."
+
+
+def on_words(words: str) -> str:
+    """Say which words of the part the person marked."""
+    return f'They marked these words in it: "{words}"'
+
+
+COMMENT_NEXT = "Their comment:"
+REPLY_NEXT = "Their reply to you:"
+AGAIN_NEXT = (
+    "The part was changed while you worked, so your change was not put in. Above is"
+    " how it reads now. Work on the comment again:"
+)
+
+
+def problems_text(problems: Sequence[str]) -> str:
+    """Tell a helper why its text can't be put in."""
+    return "\n".join(("That can't be put in.", *problems))
+
+
+def kept_with_faults(faults: Sequence[str]) -> str:
+    """Tell a helper what its change would leave wrong."""
+    return "\n".join(
+        ("Kept, but this is wrong now. Call change again to put it right.", *faults)
+    )
+
+
+def changed_a(word: str | None) -> str:
+    """Say that a part was changed, by its plain word, such as `paragraph`."""
+    if word is None:
+        return "Changed it."
+    article = "an" if word[0] in "aeiou" else "a"
+    return f"Changed {article} {word}."
