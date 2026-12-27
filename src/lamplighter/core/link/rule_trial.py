@@ -9,7 +9,7 @@ says, so a rule that would allow it still asks it.
 
 from collections.abc import Sequence
 
-from lamplighter.core.button_answers import CANNOT_UNDO
+from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.past_questions import PastQuestion
 from lamplighter.core.policy import NO_RULE, RESERVED_IDS, Rule, table_decision
 from lamplighter.ports.owner_records import RuleTrial

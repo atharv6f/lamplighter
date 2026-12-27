@@ -1694,7 +1694,7 @@ public struct ConfirmLevel: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ConfirmLevel] = [ConfirmLevel.none, ConfirmLevel.press, ConfirmLevel.strong]
 }
 
-/// Why something needs the stronger confirmation. The first three are the code's own.
+/// Why something needs the stronger confirmation. All but the last are the code's own.
 public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1713,12 +1713,15 @@ public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It sets up or changes something that goes on working later: a job or a skill.
     public static let standingChange = StrongReason(rawValue: "standing_change")
 
+    /// Someone other than the owner sees it: a message sent, a comment posted.
+    public static let othersSee = StrongReason(rawValue: "others_see")
+
     /// It gives Lamplighter standing power it did not have: a looser rule, a config put in use, a
     /// connector's tool allowed. New to build.
     public static let addsPower = StrongReason(rawValue: "adds_power")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.addsPower]
+    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.othersSee, StrongReason.addsPower]
 }
 
 /// The forms a proof of presence can take.

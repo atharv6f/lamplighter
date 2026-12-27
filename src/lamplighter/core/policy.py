@@ -34,6 +34,8 @@ SECRET_DETAIL = "secret_detail"
 REPEATED_CHANGE = "repeated_change"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
+# A change someone other than you sees is never made on a rule alone.
+OTHERS_SEE = "others_see"
 SHADOW_RUN = "shadow_run"
 # A read that would leave this Mac, such as a fetch of a page, in a rehearsal
 # that makes none.
@@ -69,6 +71,7 @@ RESERVED_IDS = (
     SECRET_DETAIL,
     REPEATED_CHANGE,
     READER_CHANGE,
+    OTHERS_SEE,
     SHADOW_RUN,
     SHADOW_READ,
     NO_RULE,
@@ -205,7 +208,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     tainted session, an action others can see that the table allows or asks about asks
     as `tainted_outward`, so its question says why, but for the reads spared below,
     which keep the table's answer. A standing one the table allows or asks about always
-    asks. No table can make either looser.
+    asks, and so does a change that others can see. No table can make any of them
+    looser.
 
     In a page reader or a researcher, a read is spared `tainted_outward`:
     every page it reads taints it, and its reads are the pages it was
@@ -242,12 +246,22 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         )
     if context.standing:
         return _standing_ask(context)
-    # The table's own answer, so a reader's change asks with its own words
-    # under the mode `ask` too.
-    if reader and action.action_class != "read" and table.decision == "allow":
+    if action.action_class == "read":
+        return found
+    return _change_after_the_table(action, reader, table, found)
+
+
+def _change_after_the_table(
+    action: Action, reader: bool, table: Decision, found: Decision
+) -> Decision:
+    # The table's own answer is read for a reader, so its change asks with
+    # its own words under the mode `ask` too.
+    if reader and table.decision == "allow":
         return Decision(
             "ask", READER_CHANGE, "a reader asks before each step that can act as you"
         )
+    if action.seen_by_others and found.decision == "allow":
+        return Decision("ask", OTHERS_SEE, "others can see it, so it always asks")
     return found
 
 

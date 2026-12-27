@@ -4694,6 +4694,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Why it needs the stronger confirmation, when it does.
     public let whyStrong: StrongReason?
 
+    /// Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more
+    /// power. A no is taken from anywhere. Null from a service older than this field.
+    public let onlyOnMac: Bool?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -4790,7 +4794,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -4799,6 +4803,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = expiresAt
         self.level = level
         self.whyStrong = whyStrong
+        self.onlyOnMac = onlyOnMac
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
@@ -4838,6 +4843,7 @@ public struct Question: Codable, Sendable, Equatable {
         case expiresAt = "expires_at"
         case level
         case whyStrong = "why_strong"
+        case onlyOnMac = "only_on_mac"
         case accepts
         case summary
         case tool
@@ -4878,6 +4884,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = try container.decode(Time.self, forKey: .expiresAt)
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
+        self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
@@ -4919,6 +4926,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(expiresAt, forKey: .expiresAt)
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
+        try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)

@@ -7,11 +7,13 @@ from collections.abc import Sequence
 
 import pytest
 
+from lamplighter.app.policy_settings import SHIPPED_RULES
 from lamplighter.core.policy import (
     FROZEN_PATH,
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
+    OTHERS_SEE,
     PRIVATE_DETAIL,
     PROTECTED_PATH,
     READER_CHANGE,
@@ -615,7 +617,34 @@ def test_another_kind_of_sub_run_gets_neither_step() -> None:
     pressed = browser("browser_press", "external_message")
     clean_other = dataclasses.replace(CLEAN, sub_run_kind="made_up_kind")
     allowed = decide(pressed, clean_other, every_tool_allowed("browser_press"))
-    assert allowed.decision == "allow"
+    assert allowed.rule_id == OTHERS_SEE
+
+
+@pytest.mark.parametrize("action_class", [each for each in CLASSES if each != "read"])
+def test_a_change_others_see_asks_whatever_the_table_allows(
+    action_class: ActionClass,
+) -> None:
+    sent = dataclasses.replace(post(), action_class=action_class)
+    assert decide(sent, CLEAN, ALLOW_ALL) == Decision(
+        "ask", OTHERS_SEE, "others can see it, so it always asks"
+    )
+    # The same change seen by nobody else follows the table.
+    own = dataclasses.replace(sent, seen_by_others=False)
+    assert decide(own, CLEAN, ALLOW_ALL).decision == "allow"
+
+
+def test_a_change_others_see_keeps_a_no_and_a_question_of_the_table() -> None:
+    for decision in ("deny", "ask"):
+        rules = (Rule("posts", decision, tool=post().tool),)
+        assert decide(post(), CLEAN, rules).rule_id == "posts"
+
+
+def test_a_change_an_undo_takes_back_runs_under_the_shipped_table() -> None:
+    star = dataclasses.replace(post(seen_by_others=False), action_class="compensable")
+    for context in (CLEAN, TAINTED):
+        assert decide(star, context, SHIPPED_RULES).decision == "allow"
+    seen = dataclasses.replace(star, seen_by_others=True)
+    assert decide(seen, CLEAN, SHIPPED_RULES).rule_id == OTHERS_SEE
 
 
 def test_no_rule_means_ask() -> None:

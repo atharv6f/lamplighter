@@ -838,14 +838,15 @@ CONFIRM_LEVEL_VALUES: tuple[ConfirmLevel, ...] = (
     "strong",
 )
 
-# Why something needs the stronger confirmation. The first three are the code's own.
+# Why something needs the stronger confirmation. All but the last are the code's own.
 type StrongReason = Literal[
-    "cannot_undo", "outside_text", "standing_change", "adds_power"
+    "cannot_undo", "outside_text", "standing_change", "others_see", "adds_power"
 ]
 STRONG_REASON_VALUES: tuple[StrongReason, ...] = (
     "cannot_undo",
     "outside_text",
     "standing_change",
+    "others_see",
     "adds_power",
 )
 
@@ -3530,6 +3531,11 @@ class Question:
 
     # Why it needs the stronger confirmation, when it does.
     why_strong: StrongReason | None = None
+
+    # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
+    # more power. A no is taken from anywhere. Null from a service older than this
+    # field.
+    only_on_mac: bool | None = None
 
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]

@@ -1050,7 +1050,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     if inbound.answer == "yes" and request.code_reason is not None:
-        return UseUp(row, request.approval_id, "needs_code")
+        return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 
 
@@ -1065,11 +1065,19 @@ def _typed_with_buttons(
     if needs_code and is_code(row, request.approval_id):
         if not _in_time(row, request):
             return UseUp(row, request.approval_id, "closed")
+        if request.only_on_mac:
+            # The code was never shown there, but it can be worked out.
+            return UseUp(row, request.approval_id, "only_on_mac")
         return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
-        reason: NotTaken = "needs_code" if needs_code else "typed"
+        reason = _what_it_needs(request) if needs_code else "typed"
         return UseUp(row, request.approval_id, reason)
     return SetAside(view.open_calls, request)
+
+
+def _what_it_needs(request: Request) -> NotTaken:
+    # What a yes that a channel with buttons brought was short of.
+    return "only_on_mac" if request.only_on_mac else "needs_code"
 
 
 def _in_time(row: InboxEntry, request: Request) -> bool:

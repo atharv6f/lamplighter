@@ -116,6 +116,7 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "rule_id",
         "reason",
         "code_reason",
+        "only_on_mac",
         "action_class",
         "outward",
         "target",

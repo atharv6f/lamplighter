@@ -609,6 +609,9 @@ def _undo_of(
     table: dict[str, Any], action_class: ActionClass, where: str
 ) -> UndoRule | None:
     if "undo" not in table:
+        # Such a change runs without a question, since you can undo it.
+        if action_class == "compensable":
+            raise _Refused(f"{where}.undo", "is needed for class compensable")
         return None
     if action_class != "compensable":
         raise _Refused(f"{where}.undo", "is for class compensable only")

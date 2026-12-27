@@ -101,7 +101,7 @@ _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
 _MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
-_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
+_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change", "others_see")
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +195,14 @@ class Request:
         if value not in _CODE_REASONS:
             raise ValueError(f"approval_asked has no code reason {value}")
         return value
+
+    @property
+    def only_on_mac(self) -> bool:
+        """Say whether its yes is given on the Mac and nowhere else.
+
+        A question saved before this was kept takes its code from anywhere.
+        """
+        return self.payload.get("only_on_mac") is True
 
 
 @dataclass(frozen=True, slots=True)

@@ -5781,6 +5781,7 @@
   "kind": "question",
   "label": "made-up text",
   "level": "strong",
+  "only_on_mac": true,
   "outward": true,
   "parent": "made-up SessionId",
   "proposes_job": {
@@ -6092,6 +6093,7 @@
    "kind": "question",
    "label": "made-up text",
    "level": "strong",
+   "only_on_mac": true,
    "outward": true,
    "parent": "made-up SessionId",
    "proposes_job": {
@@ -6342,6 +6344,7 @@
     "kind": "question",
     "label": "made-up text",
     "level": "strong",
+    "only_on_mac": true,
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {
@@ -11158,6 +11161,7 @@
     "kind": "question",
     "label": "made-up text",
     "level": "strong",
+    "only_on_mac": true,
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {

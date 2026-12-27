@@ -17,7 +17,6 @@ from datetime import datetime, timedelta
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
-from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -27,6 +26,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
@@ -644,9 +644,15 @@ async def ask(
     # A page the session read may have chosen what this call sends to
     # someone other than you.
     steered = action.seen_by_others and view.tainted
-    # The tool's word lowers what a yes takes only in a session that read
-    # nothing from outside, whatever rule asked.
-    press_is_enough = plan is not None and plan.press_is_enough and not view.tainted
+    needed = yes_needed(
+        AskedCall(
+            action_class=action.action_class,
+            seen_by_others=action.seen_by_others,
+            standing=entry.standing,
+            tainted=view.tainted,
+            press_is_enough=plan is not None and plan.press_is_enough,
+        )
+    )
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
@@ -657,9 +663,8 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": shown.rule_id,
         "reason": shown.reason,
-        "code_reason": code_reason_of(
-            action.action_class, decision.rule_id, steered, press_is_enough
-        ),
+        "code_reason": needed.reason,
+        "only_on_mac": needed.only_on_mac,
         # Saved with the question so the question can be shown as it was
         # asked, before any intent of the call is saved.
         "action_class": action.action_class,
@@ -770,6 +775,7 @@ async def enqueue_question(
         code_reason=request.code_reason,
         expires_at=request.expires_at,
         message_sets_aside=sub_run_kind is None,
+        only_on_mac=request.only_on_mac,
     )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),

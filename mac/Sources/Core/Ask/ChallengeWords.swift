@@ -26,6 +26,7 @@ public enum ChallengeWords {
         switch challenge.why {
         case .cannotUndo?: return "This cannot be undone, " + needs
         case .outsideText?: return "Lamplighter read text from outside before this, " + needs
+        case .othersSee?: return "Someone else will see this, " + needs
         case .standingChange?: return "This stays in place after it is done, " + needs
         case .addsPower?: return addsPower + needs
         default: return "This needs the stronger confirmation."

@@ -85,6 +85,11 @@
      "Why it needs the stronger confirmation, when it does."
     ],
     [
+     "only_on_mac",
+     "bool?",
+     "Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more power. A no is taken from anywhere. Null from a service older than this field."
+    ],
+    [
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."

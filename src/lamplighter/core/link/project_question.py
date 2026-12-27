@@ -6,7 +6,7 @@ reply that made the call, and the question's own event.
 
 from dataclasses import replace
 
-from lamplighter.core.button_answers import CANNOT_UNDO
+from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.project_step import step_asked, step_label, step_target
@@ -23,6 +23,7 @@ _CODE_REASONS: tuple[records.StrongReason, ...] = (
     "cannot_undo",
     "outside_text",
     "standing_change",
+    "others_see",
 )
 
 # The fields of a question saved as text, in the order they are read.
@@ -176,6 +177,7 @@ def _question(
         expires_at=expires_at,
         level=level,
         why_strong=reason,
+        only_on_mac=payload.get("only_on_mac") is True,
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,

@@ -119,6 +119,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         return what + " " + needs
     case .outsideText?:
         return "Lamplighter read text from outside before it asked, " + needs
+    case .othersSee?: return "Someone else will see this, " + needs
     case .standingChange?:
         switch kind {
         case .job:
@@ -181,6 +182,7 @@ public enum QuestionWords {
     public static func askedBecause(rule: String) -> AppWords? {
         switch rule {
         case "mode_ask": "Asked because this chat's mode is Ask"
+        case "others_see": "Asked because someone else will see it"
         case "standing_change": "Asked because a job or a skill outlasts this chat"
         case "tainted_standing":
             "Asked because this chat has read text from outside and this outlasts it"
