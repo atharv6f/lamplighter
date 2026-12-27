@@ -387,7 +387,7 @@
       "cut": false
      },
      "size": null,
-     "action_class": "open",
+     "action_class": "external_message",
      "outward": true,
      "decision": "ask",
      "rule": "rule_made_up_web",
@@ -446,6 +446,7 @@
      ],
      "can_undo": false,
      "outward": true,
+     "seen_by_others": true,
      "rule": "rule_made_up_web",
      "rule_reason": {
       "text": "Asked by your rule: read from the web",
@@ -500,7 +501,7 @@
      "unseen": [],
      "cut": false
     },
-    "action_class": "open",
+    "action_class": "external_message",
     "arguments": [
      {
       "name": "to",
@@ -532,6 +533,7 @@
     ],
     "can_undo": false,
     "outward": true,
+    "seen_by_others": true,
     "rule": "built_in",
     "rule_reason": {
      "text": "An email can't be taken back",
@@ -628,7 +630,7 @@
        "unseen": [],
        "cut": false
       },
-      "action_class": "open",
+      "action_class": "external_message",
       "arguments": [
        {
         "name": "to",
@@ -660,6 +662,7 @@
       ],
       "can_undo": false,
       "outward": true,
+      "seen_by_others": true,
       "rule": "built_in",
       "rule_reason": {
        "text": "An email can't be taken back",
@@ -770,6 +773,7 @@
          ],
          "can_undo": false,
          "outward": true,
+         "seen_by_others": true,
          "rule": "rule_made_up_web",
          "rule_reason": {
           "text": "Asked by your rule: read from the web",

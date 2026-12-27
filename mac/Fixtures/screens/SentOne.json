@@ -399,7 +399,7 @@
        "cut": false
       },
       "size": null,
-      "action_class": "open",
+      "action_class": "external_message",
       "outward": true,
       "decision": "ask",
       "rule": "built_in",

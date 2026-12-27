@@ -10,7 +10,7 @@ import Testing
 
 private let email: [String: Json] = [
     "level": .string("strong"), "outward": .bool(true), "can_undo": .bool(false),
-    "action_class": .string("open"), "label": .string("sent_email"),
+    "action_class": .string("external_message"), "label": .string("sent_email"),
     "expires_at": .string("2026-12-09T22:16:04Z"),
 ]
 private let asked = QuestionId(rawValue: "made-up-question")
