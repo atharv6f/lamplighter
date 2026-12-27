@@ -23,6 +23,7 @@ from lamplighter.core import (
     escaped,
     expired,
     forgotten,
+    held_since,
     normal,
     refused,
     retired,
@@ -115,7 +116,7 @@ async def _expire(parts: MemoryParts, items: Sequence[MemoryItem]) -> bool:
     waited = [
         item
         for item in items
-        if item.status == "quarantined" and item.changed_at < before
+        if item.status == "quarantined" and held_since(item) < before
     ]
     written = [
         await write_change(parts, item, expired(item, parts.now())) for item in waited

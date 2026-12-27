@@ -42,6 +42,7 @@ from lamplighter.adapters.owner_rpc import error, line_of
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -52,6 +53,8 @@ from lamplighter.app import main as main_module
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     CODING_NEEDS_SERVICE,
+    DELETED,
+    EMPTIED,
     JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
@@ -94,6 +97,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
     USER_MESSAGE,
+    ActChange,
     CheckRef,
     ChildStart,
     Command,
@@ -116,6 +120,7 @@ from lamplighter.ports import (
     Span,
     SubRunOrigin,
     TextPart,
+    ThingName,
     ToolCallPart,
     ToolResult,
     ToolSpec,
@@ -130,6 +135,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
+from tests.deleted_kit import session_delete
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -682,6 +688,27 @@ def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CHILD)
     assert (code, screen) == (1, "")
     assert errors == NOT_A_ROOT.format(id=CHILD, root="sess-b") + "\n"
+
+
+def test_a_chat_will_not_carry_on_a_deleted_session(tmp_path: Path) -> None:
+    chat_with(tmp_path, typed(b"Hello.\n"), session="kitchen")
+    connection = open_database(tmp_path / "store" / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    acts = SqliteActStore(connection, SystemClock(), 100_000)
+    change = ActChange(delete=session_delete("kitchen"))
+    assert not isinstance(asyncio.run(acts.save(None, change)), Failure)
+    code, screen, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
+    assert (code, screen, errors) == (1, "", DELETED.format(id="kitchen") + "\n")
+    name = ThingName("chat", "kitchen")
+    assert not isinstance(
+        asyncio.run(acts.save(None, ActChange(empty=(name,)))), Failure
+    )
+    _, _, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
+    assert errors == EMPTIED.format(id="kitchen") + "\n"
+    # The line isn't saved, so nothing waits for a session that takes none.
+    lines = connection.execute("SELECT count(*) FROM inbox").fetchone()
+    assert lines == (0,)
+    connection.close()
 
 
 CODER = "sess-code"

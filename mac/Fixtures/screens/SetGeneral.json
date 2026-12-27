@@ -26,7 +26,8 @@
       "protections",
       "secrets",
       "phone",
-      "operations"
+      "operations",
+      "deleted"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -87,6 +88,59 @@
             "stay_awake": false
           },
           "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "deleted.list",
+      "answer": {
+        "result": {
+          "things": [
+            {
+              "thing_kind": "chat",
+              "id": "ses_made_up_1",
+              "title": "Paint colors",
+              "deleted_at": "2026-12-09T11:20:00Z"
+            },
+            {
+              "thing_kind": "chat",
+              "id": "ses_made_up_2",
+              "title": "Gift ideas",
+              "deleted_at": "2026-12-08T09:00:00Z"
+            },
+            {
+              "thing_kind": "artifact",
+              "id": "a-0000000000aa",
+              "title": "Picnic plan",
+              "deleted_at": "2026-12-01T09:00:00Z"
+            },
+            {
+              "thing_kind": "fact",
+              "id": "mem_made_up_1",
+              "title": "I take the train to work on Tuesdays",
+              "deleted_at": "2026-11-28T09:00:00Z"
+            },
+            {
+              "thing_kind": "folder",
+              "id": "fld_made_up_1",
+              "title": "Garden",
+              "deleted_at": "2026-11-26T10:00:00Z"
+            },
+            {
+              "thing_kind": "job",
+              "id": "bins-reminder",
+              "title": "Bins reminder",
+              "deleted_at": "2026-11-24T10:00:00Z"
+            },
+            {
+              "thing_kind": "skill",
+              "id": "email-tone",
+              "title": "email-tone",
+              "deleted_at": "2026-11-20T10:00:00Z"
+            }
+          ],
+          "rev": "made-up-deleted-rev",
           "at_pos": 120
         }
       }

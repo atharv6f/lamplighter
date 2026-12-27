@@ -126,9 +126,9 @@ class TraceSink(Protocol):
        `SESSION_ATTRIBUTE`. A store that held none also gives None, so it
        may be asked again any number of times. Its failures mean what a
        failure of `export` means, and a sink that leaves this Mac asks
-       nobody. Spans of that session exported later are kept as any other:
-       a session's id may be used again after a delete. Spans of an export
-       that failed or was cancelled may still arrive, as 7 says.
+       nobody. Spans of that session exported later are kept as any other.
+       Spans of an export that failed or was cancelled may still arrive, as
+       7 says.
 
     A sink calls nothing else in this repo: it never reads the log and
     never moves the cursor.

@@ -1,5 +1,6 @@
 """`session.send`: your message to a session, saved as its inbox row on `mac`."""
 
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.attached import attached
 from lamplighter.app.link.changed_message import send_changed
@@ -8,12 +9,11 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core.deleted_session import is_deleted_in
 from lamplighter.ports import (
     ActChange,
     Failure,
     inbound_event_id,
-    service_session_id,
+    thing_name,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -134,12 +134,14 @@ async def after_session_send(
 
 
 async def _no_session(context: LinkContext, session_id: str) -> Refusal | Failure:
-    # A deleted session has its record in the service's own session, and
-    # a message never brings its id back.
-    events = await context.log.read(service_session_id(), 0)
-    if isinstance(events, Failure):
-        return events
-    if is_deleted_in(events, session_id):
+    # Only you bring a deleted session back: a message to it never does.
+    name = thing_name("chat", session_id)
+    if name is None:
+        return refusal("no_such", "No session has that id.")
+    deleted = await context.own.get(KeptThings).store.get(name)
+    if isinstance(deleted, Failure):
+        return deleted
+    if deleted is not None:
         return refusal("session_gone", "That session was deleted.")
     return refusal("no_such", "No session has that id.")
 

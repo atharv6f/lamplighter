@@ -1,0 +1,167 @@
+{
+  "screen": "Deleted",
+  "route": {
+    "settings": {
+      "page": "deleted"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations",
+      "deleted"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "deleted.list",
+      "answer": {
+        "result": {
+          "things": [
+            {
+              "thing_kind": "chat",
+              "id": "ses_made_up_1",
+              "title": "Paint colors",
+              "deleted_at": "2026-12-09T11:20:00Z"
+            },
+            {
+              "thing_kind": "chat",
+              "id": "ses_made_up_2",
+              "title": "Gift ideas",
+              "deleted_at": "2026-12-08T09:00:00Z"
+            },
+            {
+              "thing_kind": "artifact",
+              "id": "a-0000000000aa",
+              "title": "Picnic plan",
+              "deleted_at": "2026-12-01T09:00:00Z"
+            },
+            {
+              "thing_kind": "fact",
+              "id": "mem_made_up_1",
+              "title": "I take the train to work on Tuesdays",
+              "deleted_at": "2026-11-28T09:00:00Z"
+            },
+            {
+              "thing_kind": "folder",
+              "id": "fld_made_up_1",
+              "title": "Garden",
+              "deleted_at": "2026-11-26T10:00:00Z"
+            },
+            {
+              "thing_kind": "job",
+              "id": "bins-reminder",
+              "title": "Bins reminder",
+              "deleted_at": "2026-11-24T10:00:00Z"
+            },
+            {
+              "thing_kind": "skill",
+              "id": "email-tone",
+              "title": "email-tone",
+              "deleted_at": "2026-11-20T10:00:00Z"
+            }
+          ],
+          "rev": "made-up-deleted-rev",
+          "at_pos": 120
+        }
+      }
+    }
+  ],
+  "acts": [
+    {
+      "method": "deleted.bring_back",
+      "answer": {
+        "result": {
+          "at_pos": 121
+        }
+      }
+    },
+    {
+      "method": "deleted.empty",
+      "answer": {
+        "result": {
+          "emptied": 4,
+          "at_pos": 122
+        }
+      }
+    }
+  ]
+}

@@ -22,7 +22,8 @@
     "quarantined": "It is held: not used until the owner keeps it. Left for 30 days, it is discarded.",
     "forgotten": "The owner forgot it.",
     "rejected": "The owner discarded it while it was held.",
-    "replaced": "A newer fact replaced it."
+    "replaced": "A newer fact replaced it.",
+    "emptied": "The owner forgot it, and nothing it said is left."
    }
   }
  },
@@ -399,7 +400,7 @@
   "memory.forget": {
    "kind": "act",
    "needs": "memory",
-   "doc": "Forget a fact, or every fact that came from one session. It is no longer used. The fact's row stays, marked forgotten, so the record of what shaped past replies stays true.",
+   "doc": "Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30 days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the record of what shaped past replies stays true.",
    "params": [
     [
      "memory",

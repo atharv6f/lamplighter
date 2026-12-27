@@ -3,13 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lamplighter.app.chat_delete import title_of, was_private
+from lamplighter.app.readers.gone import gone
 from lamplighter.core import Deleted, Thing
-from lamplighter.core.deleted_session import is_deleted_in
 from lamplighter.core.link.projector import fold
 from lamplighter.core.link.session_fold import Outside, new_fold
-from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
+    DeletedStore,
     Event,
     EventLog,
     Failure,
@@ -25,6 +26,7 @@ class ChatReader:
     """Reads chats, a job's runs included, from the log."""
 
     log: EventLog
+    deleted: DeletedStore
 
     async def __call__(self, name: ThingName) -> Thing | Deleted | None | Failure:
         """Give the chat, titled by its name or by the start of its first message.
@@ -36,7 +38,7 @@ class ChatReader:
         if isinstance(events, Failure):
             return events
         if not events:
-            return await self._deleted(name)
+            return await gone(self.deleted, name)
         side = await self.log.read(side_log_id(name.id), 0)
         if isinstance(side, Failure):
             return side
@@ -44,21 +46,13 @@ class ChatReader:
         last = events[-1].seq
         if session is None or not _reaches(name, last):
             return None
-        first = session.first_words
         return Thing(
             name=name,
-            title=session.name or (first.text if first is not None else ""),
-            private=session.private or session_is_private(events),
+            title=title_of(session),
+            private=was_private(session, events),
             outside=any(map(holds_outside_text, events)),
             version=str(last),
         )
-
-    async def _deleted(self, name: ThingName) -> Deleted | None | Failure:
-        told = await self.log.read(service_session_id(), 0)
-        if isinstance(told, Failure):
-            return told
-        # Its marks went with it, so nothing says that it wasn't private.
-        return Deleted(name, private=True) if is_deleted_in(told, name.id) else None
 
 
 def _session(session_id: str, events: Sequence[Event]) -> Session | None:

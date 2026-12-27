@@ -88,7 +88,6 @@ from lamplighter.core.link.project_message import (
     waiting_message,
 )
 from lamplighter.core.link.project_notice import notice_of
-from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
@@ -178,7 +177,6 @@ __all__ = [
     "built",
     "money_is_used_up",
     "no_run_may_start",
-    "deleted_notice_of",
     "error_of",
     "fold",
     "is_waiting",

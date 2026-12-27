@@ -253,8 +253,9 @@ def test_review_no_refuses_and_skip_or_any_other_line_leaves_it() -> None:
         assert ran.moves() == []
 
 
-def test_review_asks_about_an_old_item_that_was_held_again_lately() -> None:
-    again = dataclasses.replace(HELD, changed_at=utc_text(NOW + timedelta(days=30)))
+def test_review_asks_about_an_old_item_that_was_brought_back_lately() -> None:
+    back_at = utc_text(NOW + timedelta(days=30))
+    again = dataclasses.replace(HELD, changed_at=back_at, reason="brought_back")
     ran = run(["review"], (again,), typed=["skip"], now=NOW + timedelta(days=31))
     assert ran.item(again.id) == again
     assert ran.asked
@@ -510,6 +511,7 @@ def test_check_names_problems_counts_statuses_and_fails_on_a_skipped_file() -> N
     assert ran.out.splitlines() == [
         "Skipped files: 1, each named above.",
         f"The same fact is in use twice: {twin.id} and {FISH.id}.",
-        "Items: active 3, quarantined 1, forgotten 0, rejected 0, replaced 0",
+        "Items: active 3, quarantined 1, forgotten 0, rejected 0, replaced 0,"
+        " emptied 0",
     ]
     assert ran.code == 1

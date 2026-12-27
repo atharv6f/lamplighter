@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.memory_moves import HELD_DAYS, LOOK_AGAIN_DAYS
+from lamplighter.core.memory_moves import HELD_DAYS, LOOK_AGAIN_DAYS, held_since
 from lamplighter.ports import (
     MemoryItem,
     MemoryStatus,
@@ -42,6 +42,7 @@ _HARNESS_REASONS = frozenset(
         "rejected",
         "expired",
         "replaced",
+        "emptied",
     }
 )
 # The reason a fact you forget in the app is saved with, after `forgotten: `.
@@ -185,9 +186,8 @@ def _comes_after(item: MemoryItem, group: str, place: tuple[str, str]) -> bool:
 def _discard_at(item: MemoryItem) -> str | None:
     if item.status != "quarantined":
         return None
-    # From when it was held, which for one brought back is not when it was made.
-    held = datetime.fromisoformat(item.changed_at)
-    return utc_text(held + timedelta(days=HELD_DAYS))
+    since = datetime.fromisoformat(held_since(item))
+    return utc_text(since + timedelta(days=HELD_DAYS))
 
 
 def _reason(item: MemoryItem) -> records.MarkedText | None:
