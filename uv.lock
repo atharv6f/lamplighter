@@ -381,6 +381,7 @@ dependencies = [
     { name = "httpx" },
     { name = "ironcalc" },
     { name = "markdown-it-py" },
+    { name = "openpyxl" },
     { name = "opentelemetry-proto" },
     { name = "pillow" },
     { name = "pypdf" },
@@ -391,7 +392,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "import-linter" },
-    { name = "openpyxl" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -406,6 +406,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "ironcalc", specifier = ">=0.9.1,<0.10" },
     { name = "markdown-it-py", specifier = ">=4.0.0,<5" },
+    { name = "openpyxl", specifier = ">=3.1.5,<4" },
     { name = "opentelemetry-proto", specifier = "==1.45.2" },
     { name = "pillow", specifier = ">=13.0.0,<14" },
     { name = "pypdf", specifier = ">=7.4.2,<8" },
@@ -416,7 +417,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "import-linter", specifier = ">=2.17" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },

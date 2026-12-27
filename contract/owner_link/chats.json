@@ -75,7 +75,8 @@
    "doc": "What a file of a message is.",
    "values": {
     "pdf": "A PDF.",
-    "text": "A text file of any kind, such as notes, a table or code."
+    "text": "A text file of any kind, such as notes, a table or code.",
+    "workbook": "An Excel file."
    }
   }
  },

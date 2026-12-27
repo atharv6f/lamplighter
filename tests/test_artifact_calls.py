@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.core import ArtifactParts
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import PLAIN
@@ -507,7 +508,9 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     """Kill the process as the call has saved, start again, and give its result."""
     world = chat.world
     store: Any = DiesOnce(world.store)
-    chat.loop.artifacts = ArtifactParts(store, world.library, FORMS)
+    chat.loop.artifacts = ArtifactParts(
+        store, world.library, FORMS, FakeWorkbookReader()
+    )
     with pytest.raises(Killed):
         chat.run(asked)
     if meanwhile is not None:

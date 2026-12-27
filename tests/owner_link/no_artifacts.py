@@ -2,6 +2,7 @@
 
 import sqlite3
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteArtifactStore
 from lamplighter.app.link.artifact_change import ChangeParts
@@ -36,7 +37,11 @@ def change_parts(loop: Loop) -> ChangeParts:
     """Give what changes an artifact, on a database with none in it."""
     connection = sqlite3.connect(":memory:")
     store = SqliteArtifactStore(connection, loop.deps.clock, 1_000)
-    return ChangeParts(core.ArtifactParts(store, SqliteArtifactLibrary(connection), {}))
+    return ChangeParts(
+        core.ArtifactParts(
+            store, SqliteArtifactLibrary(connection), {}, FakeWorkbookReader()
+        )
+    )
 
 
 def file_makers(loop: Loop) -> FileMakers:

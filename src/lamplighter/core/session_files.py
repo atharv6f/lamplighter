@@ -95,4 +95,12 @@ def with_files_left_out(payload: JsonObject) -> JsonObject:
 def _note(file: AttachedFile, shown: int) -> str:
     starts = [(start.page, start.offset) for start in file.starts]
     saved_as = output_id(file.text)
-    return file_note(file.pages, file.characters, shown, saved_as, starts)
+    return file_note(_what(file), file.characters, shown, saved_as, starts)
+
+
+def _what(file: AttachedFile) -> str:
+    if file.kind == "workbook":
+        return "Excel file"
+    if file.pages is None:
+        return "text file"
+    return "PDF of 1 page" if file.pages == 1 else f"PDF of {file.pages} pages"

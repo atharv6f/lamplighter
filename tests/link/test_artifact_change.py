@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sqlite import SqliteEventLog
@@ -53,7 +54,10 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 def context(world: World, *forms: SheetForm) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
-        world.store, world.library, {form.type: form for form in forms}
+        world.store,
+        world.library,
+        {form.type: form for form in forms},
+        FakeWorkbookReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])

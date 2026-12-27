@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -189,7 +190,9 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, NO_SECRETS), NO_SHEETS
+                artifact_stores_on(connection, config, clock, NO_SECRETS),
+                NO_SHEETS,
+                FakeWorkbookReader(),
             ),
         )
         held.append(built)

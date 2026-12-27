@@ -165,6 +165,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
     "SheetCalculator": frozenset({"work_out"}),
+    "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),

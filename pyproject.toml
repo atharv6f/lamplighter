@@ -11,6 +11,7 @@ dependencies = [
     "httpx>=0.28.1,<1",
     "ironcalc>=0.9.1,<0.10",
     "markdown-it-py>=4.0.0,<5",
+    "openpyxl>=3.1.5,<4",
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
@@ -28,7 +29,6 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "import-linter>=2.17",
-    "openpyxl>=3.1.5",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-xdist>=3.8.0",
@@ -117,6 +117,7 @@ modules = [
     "lamplighter.adapters.model_servers",
     "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",
+    "lamplighter.adapters.openpyxl_workbooks",
     "lamplighter.adapters.pdfium_reader",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",
@@ -180,12 +181,23 @@ ignore_imports = [
     "lamplighter.adapters.ironcalc_calculator.child -> ironcalc",
 ]
 
+# openpyxl opens files from outside too, and a small one can fill the memory.
+[[tool.importlinter.contracts]]
+name = "only the workbook program uses openpyxl"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["openpyxl"]
+ignore_imports = [
+    "lamplighter.adapters.openpyxl_workbooks.child -> openpyxl",
+]
+
 [[tool.importlinter.contracts]]
 name = "nothing in the harness imports the walled programs"
 type = "forbidden"
 source_modules = ["lamplighter"]
 forbidden_modules = [
     "lamplighter.adapters.ironcalc_calculator.child",
+    "lamplighter.adapters.openpyxl_workbooks.child",
     "lamplighter.adapters.pdfium_reader.child",
     "lamplighter.adapters.pillow_images.child",
 ]

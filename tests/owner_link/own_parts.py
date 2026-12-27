@@ -14,7 +14,6 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     CountingIds,
     FakeImagePreparer,
-    FakePdfReader,
     FakeSecrets,
     FakeSkillSource,
 )
@@ -83,6 +82,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_records import Secret as SecretRecord
 from tests.account_kit import no_checks
+from tests.file_readers import FAKE_READERS
 from tests.hub_kit import MadeUpHub
 from tests.link.version_kit import (
     bench_on,
@@ -212,7 +212,7 @@ def image_parts(loop: Loop) -> ImageParts:
 
 def file_parts(loop: Loop) -> FileParts:
     """Give the files' parts, with a reader that opens nothing."""
-    return FileParts(FakePdfReader(), loop.blobs)
+    return FileParts(FAKE_READERS, loop.blobs)
 
 
 def found_skills(loop: Loop) -> FoundSkills:

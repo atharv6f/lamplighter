@@ -1,0 +1,305 @@
+"""What a sheet made from a file holds, and what it says did not come along."""
+
+import json
+from typing import Any, cast
+
+from lamplighter.core.csv_tab import csv_tab
+from lamplighter.core.sheet_from_file import SheetText, sheet_from_workbook
+from lamplighter.ports import (
+    CellNote,
+    ReadCell,
+    ReadTab,
+    ReadWorkbook,
+    Unreadable,
+)
+from tests.sheet_kit import NO_SHEETS
+
+type Rows = tuple[tuple[object, ...], ...]
+
+HEAD = ("Cost", "Each time", "Times", "First year")
+
+
+def cells(rows: Rows, first: int = 1) -> tuple[ReadCell, ...]:
+    """Give the cells of rows. A formula is a pair with the answer it showed."""
+    found: list[ReadCell] = []
+    for row, values in enumerate(rows, first):
+        for column, value in enumerate(values, 1):
+            match value:
+                case None:
+                    continue
+                case tuple():
+                    formula, answer = cast(tuple[str, Any], value)
+                    found.append(ReadCell(row, column, answer, formula, "General"))
+                case _:
+                    plain: Any = value
+                    found.append(ReadCell(row, column, plain, None, "General"))
+    return tuple(found)
+
+
+def made(*tabs: ReadTab, name: str = "Flat costs") -> SheetText:
+    found = sheet_from_workbook(ReadWorkbook(tabs), name)
+    assert found is not None
+    # Whatever a file holds, the form of a sheet takes what is made of it.
+    ids = iter(range(100_000))
+    parts = NO_SHEETS.read(found.text, lambda: f"p-{next(ids):012x}")
+    assert not isinstance(parts, Unreadable), parts.problems[:-1]
+    return found
+
+
+def tables(*tabs: ReadTab) -> list[Any]:
+    return json.loads(made(*tabs).text)["tables"]
+
+
+def one(rows: Rows) -> tuple[Any, tuple[str, ...]]:
+    """Give the only table of a tab with these rows, and what was left out."""
+    found = made(ReadTab("Costs", cells(rows)))
+    (table,) = json.loads(found.text)["tables"]
+    return table, found.left_out
+
+
+def formulas(table: Any) -> dict[str, str]:
+    return {
+        column["name"]: column["formula"]
+        for column in table["columns"]
+        if "formula" in column
+    }
+
+
+def numbers(table: Any) -> dict[str, str]:
+    return {number["name"]: number["formula"] for number in table["numbers"]}
+
+
+def totals(table: Any) -> dict[str, str]:
+    return {
+        column["name"]: column["total"]
+        for column in table["columns"]
+        if "total" in column
+    }
+
+
+FLAT: Rows = (
+    HEAD,
+    ("Rent", 2440, 12, ("=B2*C2", 29_280)),
+    ("Movers", 780, 1, ("=B3*C3", 780)),
+    ("Total", None, None, ("=SUM(D2:D3)", 30_060)),
+)
+
+
+def test_rows_formulas_and_the_total_come_along() -> None:
+    table, left_out = one(FLAT)
+    assert table["name"] == "Costs"
+    assert table["rows"] == [
+        {"Cost": "Rent", "Each time": 2440, "Times": 12},
+        {"Cost": "Movers", "Each time": 780, "Times": 1},
+    ]
+    assert formulas(table) == {"First year": "=[Each time]*[Times]"}
+    assert totals(table) == {"First year": "=SUM([First year])"}
+    assert left_out == ()
+
+
+def test_what_stands_under_the_total_becomes_numbers_that_use_it() -> None:
+    more: Rows = (
+        ("Tax", None, None, ("=D4*0.2", 6012)),
+        ("Movers' tip", None, None, 40),
+        ("With all", None, None, ("=D4+D5+D6", 36_112)),
+    )
+    table, left_out = one((*FLAT, *more))
+    assert len(table["rows"]) == 2
+    assert numbers(table) == {
+        "Tax": "=SUM([First year])*0.2",
+        "Movers' tip": "=40",
+        "With all": "=SUM([First year])+(SUM([First year])*0.2)+40",
+    }
+    assert left_out == (
+        "D6: the numbers there are written into the formulas that used them.",
+    )
+
+
+def test_a_title_and_a_rate_above_are_kept_in_the_note() -> None:
+    rows: Rows = (
+        ("Flat costs",),
+        ("Rate", 0.2),
+        (),
+        ("Cost", "Amount", "Tax"),
+        ("Rent", 100, ("=B5*$B$2", 20)),
+        ("Heating", 50, ("=B6*$B$2", 10)),
+    )
+    table, left_out = one(rows)
+    assert table["note"] == "Flat costs. Rate 0.2"
+    assert formulas(table) == {"Tax": "=[Amount]*0.2"}
+    assert left_out[0].startswith("B2: the numbers there are written into")
+
+
+def test_long_words_above_a_table_go_with_the_notes() -> None:
+    long = "Costs of the flat. " * 10
+    found = made(ReadTab("Costs", cells(((long,), (), *FLAT[:3]))))
+    costs, notes = json.loads(found.text)["tables"]
+    assert costs["note"] == ""
+    assert notes["rows"] == [{"Where": "above the table", "Note": long.strip()}]
+
+
+def test_a_formula_that_differs_from_row_to_row_comes_as_its_values() -> None:
+    rows: Rows = (
+        ("Day", "In", "Balance"),
+        ("Mon", 5, ("=B2", 5)),
+        ("Tue", 7, ("=C2+B3", 12)),
+    )
+    table, left_out = one(rows)
+    assert formulas(table) == {}
+    assert [row["Balance"] for row in table["rows"]] == [5, 12]
+    assert left_out == (
+        "the column Balance: the formulas there came along as the values they had,"
+        " because column names can't say them.",
+    )
+
+
+def test_one_formula_among_typed_numbers_is_a_value_and_is_named() -> None:
+    rows: Rows = (("Tea", "Cups"), ("Oolong", 3), ("Black", ("=B2*2", 6)))
+    table, left_out = one(rows)
+    assert table["rows"][1] == {"Tea": "Black", "Cups": 6}
+    assert left_out[0].startswith("B3: the formulas there")
+
+
+def test_subtotals_between_the_rows_stay_rows_and_nothing_is_summed_twice() -> None:
+    rows: Rows = (
+        ("Cost", "Amount"),
+        ("Rent", 10),
+        ("Food", 5),
+        ("Subtotal", ("=SUM(B2:B3)", 15)),
+        ("Gas", 3),
+        ("Subtotal", ("=SUM(B5:B5)", 3)),
+        ("Total", ("=B4+B6", 18)),
+    )
+    table, left_out = one(rows)
+    assert [row["Amount"] for row in table["rows"]] == [10, 5, 15, 3, 3, 18]
+    assert numbers(table) == totals(table) == {}
+    assert left_out[0].startswith("B4, B6, B7:")
+
+
+def test_an_error_is_an_empty_cell_and_is_told() -> None:
+    rows: Rows = (("Tea", "Cups"), ("Oolong", 3), ("Black", ("=1/0", None)))
+    table, left_out = one(rows)
+    assert table["rows"][1] == {"Tea": "Black"}
+    assert any(line.startswith("B3: these cells are empty") for line in left_out)
+
+
+def test_a_sum_over_texts_is_not_brought_as_a_formula() -> None:
+    rows: Rows = (("Tea", "Cups"), ("Oolong", "3"), ("All", ("=SUM(B2:B2)", 0)))
+    table, left_out = one(rows)
+    assert totals(table) == numbers(table) == {}
+    assert [row["Cups"] for row in table["rows"]] == ["3", "0"]
+    assert left_out[0].startswith("B3: the formulas there")
+
+
+def test_columns_get_the_type_all_their_cells_have() -> None:
+    said = (
+        ReadCell(2, 1, 0.5, None, "0.0%"),
+        ReadCell(2, 2, 3.5, None, "[$€-407]#,##0.00"),
+        ReadCell(2, 3, "2026-01-31", None, "yyyy", True),
+        ReadCell(2, 4, True),
+        ReadCell(2, 5, 2e15),
+        ReadCell(2, 6, "2026-01-31 09:30", None, "yyyy", True),
+        ReadCell(2, 7, "=boo"),
+    )
+    names = tuple(ReadCell(1, at, f"c{at}") for at in range(1, 8))
+    (table,) = tables(ReadTab("Types", (*names, *said)))
+    assert [column["type"] for column in table["columns"]] == [
+        "percent",
+        "money",
+        "date",
+        "tick",
+        "text",
+        "text",
+        "text",
+    ]
+    assert (table["columns"][0]["decimals"], table["columns"][1]["currency"]) == (
+        1,
+        "€",
+    )
+    assert table["rows"][0]["c7"] == " =boo"
+
+
+def test_two_columns_never_share_a_name_and_brackets_go() -> None:
+    table, _ = one((("Tea", "tea", None, "[x]"), (1, 2, 3, 4)))
+    names = [column["name"] for column in table["columns"]]
+    assert names == ["Tea", "tea 2", "Column C", "(x)"]
+
+
+def test_years_can_be_names_and_a_table_without_names_gets_letters() -> None:
+    years, _ = one((("Cost", 2025, 2026), ("Rent", 1, 2)))
+    assert [column["name"] for column in years["columns"]] == ["Cost", "2025", "2026"]
+    bare, _ = one((("Rent", 1), ("Food", 2)))
+    assert [column["name"] for column in bare["columns"]] == ["Column A", "Column B"]
+    assert len(bare["rows"]) == 2
+
+
+def test_tables_beside_and_under_each_other_are_tables_of_their_own() -> None:
+    rows: Rows = (
+        ("Tea", "Cups", None, "Lamp", "Price"),
+        ("Oolong", 3, None, "Desk", 40),
+        (),
+        ("Black", 4, None, None, None),
+        (),
+        ("Milk", "Fat", None, None, None),
+        ("Oat", 2, None, None, None),
+    )
+    found = tables(ReadTab("Kitchen", cells(rows)))
+    assert [(table["name"], len(table["rows"])) for table in found] == [
+        ("Kitchen", 2),
+        ("Kitchen 2", 1),
+        ("Kitchen 3", 1),
+    ]
+
+
+def test_a_summary_beside_a_table_becomes_its_numbers() -> None:
+    beside = (
+        ReadCell(1, 6, "Dearest"),
+        ReadCell(1, 7, 29_280, "=MAX(D2:D3)", "General"),
+        ReadCell(3, 7, "Cheapest"),
+        ReadCell(4, 7, 780, "=MIN(D2:D3)", "General"),
+    )
+    (table,) = tables(ReadTab("Costs", (*cells(FLAT), *beside)))
+    assert numbers(table) == {
+        "Dearest": "=MAX([First year])",
+        "Cheapest": "=MIN([First year])",
+    }
+
+
+def test_notes_have_a_table_and_what_is_no_cell_is_named() -> None:
+    first = ReadTab("Notes", cells(FLAT), (CellNote(2, 2, "Goes up in May"),))
+    second = ReadTab("Teas", cells((("Tea",), ("Oolong",))))
+    book = ReadWorkbook((first, second), ("charts", "macros"))
+    found = sheet_from_workbook(book, "Flat costs")
+    assert found is not None
+    *_, notes = json.loads(found.text)["tables"]
+    assert notes["name"] == "Notes 2"
+    assert notes["rows"] == [{"Where": "Notes B2", "Note": "Goes up in May"}]
+    assert found.left_out[-2:] == (
+        "The notes on cells are in a table of their own.",
+        "Not brought along: charts, macros.",
+    )
+
+
+def test_a_tab_called_sheet1_takes_the_file_s_name() -> None:
+    assert tables(ReadTab("Sheet1", cells(FLAT)))[0]["name"] == "Flat costs"
+
+
+def test_a_file_with_nothing_in_it_makes_no_sheet() -> None:
+    assert sheet_from_workbook(ReadWorkbook((ReadTab("Sheet1", ()),)), "x") is None
+
+
+def test_a_csv_file_makes_a_sheet_the_same_way() -> None:
+    tab = csv_tab("Trips", "Day,Km\n2026-01-31,12.5\n2026-02-01,3\n")
+    assert tab is not None
+    (table,) = tables(tab)
+    assert [column["type"] for column in table["columns"]] == ["date", "number"]
+    assert table["rows"][0] == {"Day": "2026-01-31", "Km": 12.5}
+
+
+def test_a_long_table_takes_no_longer_than_its_length() -> None:
+    rows: Rows = tuple(
+        (f"t{at}", at, 2, (f"=B{at}*C{at}", at * 2)) for at in range(2, 5_002)
+    )
+    table, _ = one((HEAD, *rows))
+    assert len(table["rows"]) == 5_000
+    assert formulas(table) == {"First year": "=[Each time]*[Times]"}

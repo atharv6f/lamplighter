@@ -48,6 +48,7 @@ from lamplighter.adapters import (
     FakeExecutor,
     FakeNameFinder,
     FakeProofs,
+    FakeWorkbookReader,
     FileLedger,
     HeldCheck,
     JobProposals,
@@ -1252,6 +1253,7 @@ def _parts(
             artifact_parts(
                 artifact_stores_on(connection, config, clock, world.redaction),
                 NO_SHEETS,
+                FakeWorkbookReader(),
             ),
         )
 

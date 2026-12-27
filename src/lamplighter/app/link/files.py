@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.pieces import Pieces
-from lamplighter.core.kept_file import EMPTY, TOO_LARGE, keep_file
+from lamplighter.core.kept_file import EMPTY, TOO_LARGE, FileReaders, keep_file
 from lamplighter.core.link import message_file
 from lamplighter.core.session_files import sent_files
 from lamplighter.ports import (
@@ -13,7 +13,6 @@ from lamplighter.ports import (
     BlobHandle,
     BlobStore,
     Failure,
-    PdfReader,
     SentFile,
 )
 from lamplighter.ports import owner_records as records
@@ -25,9 +24,9 @@ FILE_NOT_HERE = "A file of this message isn't here any more. Add it again."
 class FileParts:
     """The files clients are adding, and those that are ready to send."""
 
-    def __init__(self, reader: PdfReader, blobs: BlobStore) -> None:
+    def __init__(self, readers: FileReaders, blobs: BlobStore) -> None:
         """Hold no file yet. `blobs` is where a ready one is saved."""
-        self.reader = reader
+        self.readers = readers
         self.blobs = blobs
         self.pieces = Pieces(2 * MOST_FILE_BYTES)
         # Every file read since the service started, by its blob's id. Only
@@ -56,7 +55,7 @@ async def file_add(
         return held
     if len(held) < params.size:
         return records.FileAddReturns(received=len(held), file=None, at_pos=head)
-    file = await keep_file(parts.reader, parts.blobs, params.name, bytes(held))
+    file = await keep_file(parts.readers, parts.blobs, params.name, bytes(held))
     if isinstance(file, Failure):
         if file.kind in ("invalid_input", "denied", "too_large"):
             return refusal("bad_file", file.message)
