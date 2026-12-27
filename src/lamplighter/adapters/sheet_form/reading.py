@@ -6,7 +6,7 @@ name, and a row by its key columns. All else gets a new id.
 
 import json
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import cast
 
@@ -240,7 +240,10 @@ class TableReader:
     ) -> tuple[SheetNumber, ...]:
         """Read the numbers that stand above a table with these columns."""
         there = {plain_name(each.name): each for each in self.known.numbers}
-        read = [self.number(table, value) for value in values]
+        columns = {column.name for column in table.columns}
+        given = [each.get("name") for each in values if isinstance(each, Mapping)]
+        names = {str(name) for name in (*given, *(n.name for n in table.numbers))}
+        read = [self.number(table, value, names - columns) for value in values]
         self._no_twins([number.name for number in read], "numbers")
         return tuple(
             replace(number, part_id=old.part_id if old else self.new_id())
@@ -248,12 +251,22 @@ class TableReader:
             for old in (there.get(plain_name(number.name)),)
         )
 
-    def number(self, table: SheetTable, value: JsonValue) -> SheetNumber:
-        """Read one number. It has no id yet."""
+    def number(
+        self, table: SheetTable, value: JsonValue, others: Collection[str] = ()
+    ) -> SheetNumber:
+        """Read one number. It has no id yet. `others` are the other numbers' names."""
         given = as_object(value, "A number")
         self._only(given, _NUMBER_KEYS, "A number")
         name = self._line(given.get("name"), "A number's name")
         form = self._form(given, CellForm("number"), f"The number {name}")
+        written = given.get("formula")
+        for other in others:
+            if other != name and isinstance(written, str) and f"[{other}]" in written:
+                self.problems.add(
+                    f"The number {name} can't use the number {other}. Write out what "
+                    "that one works out, such as SUM([Amount])*0.2."
+                )
+                return SheetNumber("", name, "", form)
         formula = self._formula(table, given.get("formula"), f"of the number {name}")
         if formula is None:
             self.problems.add(f"The number {name} needs a `formula`.")

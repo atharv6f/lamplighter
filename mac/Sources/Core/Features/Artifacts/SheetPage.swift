@@ -7,23 +7,25 @@ import Words
 /// The text of a sheet's page.
 public enum SheetPage {
     /// The whole page.
-    public static func text(of tables: [ShownTable], look: ArtifactLook) -> String {
-        "<title></title><style>\(style(look))</style><main>\(content(of: tables))</main>"
+    public static func text(of tables: [ShownTable], look: ArtifactLook, canWrite: Bool) -> String {
+        "<title></title><style>\(style(look))</style>"
+            + "<main>\(content(of: tables, canWrite: canWrite))</main>"
     }
 
     /// What stands in the page, to put into it when a cell has changed.
-    public static func content(of tables: [ShownTable]) -> String {
-        tables.map(section).joined()
+    /// `canWrite` is whether the owner can type in a cell.
+    public static func content(of tables: [ShownTable], canWrite: Bool) -> String {
+        tables.map { section($0, canWrite) }.joined()
     }
 
-    private static func section(_ table: ShownTable) -> String {
+    private static func section(_ table: ShownTable, _ canWrite: Bool) -> String {
         var text = "<section><h1 data-part=\"\(escaped(table.id))\">\(escaped(table.name))</h1>"
         if !table.note.isEmpty { text += "<p class=\"quiet\">\(escaped(table.note))</p>" }
         if !table.numbers.isEmpty {
             text += "<div class=\"numbers\">\(table.numbers.map(number).joined())</div>"
         }
         text += "<div class=\"wide\"><table>\(head(table))<tbody>"
-        text += table.rows.map { row($0, of: table) }.joined()
+        text += table.rows.map { row($0, of: table, canWrite) }.joined()
         text += "</tbody>\(totals(table))</table></div>"
         if table.rowsLeft > 0 {
             let words = SheetWords.shownOf(
@@ -50,15 +52,17 @@ public enum SheetPage {
         return "<thead><tr>\(names.joined())</tr></thead>"
     }
 
-    private static func row(_ row: ShownTable.Row, of table: ShownTable) -> String {
+    private static func row(_ row: ShownTable.Row, of table: ShownTable, _ canWrite: Bool)
+        -> String
+    {
         let cells = zip(table.columns, row.cells).map { column, value in
-            cell(value, column, part: "\(row.id).\(column.id)")
+            cell(value, column, part: "\(row.id).\(column.id)", canWrite)
         }
         return "<tr data-part=\"\(escaped(row.id))\">\(cells.joined())</tr>"
     }
 
     private static func cell(
-        _ value: ShownTable.Value, _ column: ShownTable.Column, part: String
+        _ value: ShownTable.Value, _ column: ShownTable.Column, part: String, _ canWrite: Bool
     ) -> String {
         let opening = "<td\(column.right ? " class=\"right\"" : "")"
         let named = "data-part=\"\(escaped(part))\""
@@ -68,8 +72,10 @@ public enum SheetPage {
         if column.type == "tick" {
             let on = value.text == "Yes"
             return "\(opening)><button class=\"tick\" role=\"checkbox\" aria-checked=\"\(on)\" "
-                + "aria-label=\"\(escaped(column.name))\" \(named)></button></td>"
+                + "aria-label=\"\(escaped(column.name))\"\(canWrite ? "" : " disabled") "
+                + "\(named)></button></td>"
         }
+        if !canWrite { return "\(opening) \(named)>\(escaped(value.text))</td>" }
         let day = value.day.map { " data-day=\"\(escaped($0))\"" } ?? ""
         return "\(opening) tabindex=\"-1\" data-edit=\"\(escaped(column.type))\"\(day) \(named)>"
             + "\(escaped(value.text))</td>"
@@ -142,7 +148,7 @@ public enum SheetPage {
             .number small{display:block;font-size:.88em}
             .number b{font-weight:400;font-size:1.5em;font-variant-numeric:tabular-nums}
             button[aria-expanded=true],button[aria-expanded]:hover{color:var(--accent)}
-            .wide{overflow-x:auto;margin-top:22px}
+            .wide{overflow-x:auto;margin:17px -5px 0;padding:5px}
             table{border-collapse:collapse;min-width:100%}
             th,td{padding:\(room)px 16px \(room)px 0;text-align:left;font-weight:400;\
             border-bottom:1px solid var(--line);max-width:420px;overflow-wrap:break-word;\
@@ -155,9 +161,16 @@ public enum SheetPage {
             .tick{width:16px;height:16px;border:1.5px solid var(--quiet);border-radius:50%;\
             vertical-align:-2px}
             .tick[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
-            td input,td select{font:inherit;color:inherit;background:var(--page);width:100%;\
-            min-width:90px;margin:-3px -5px;padding:2px 4px;border:1px solid var(--accent);\
-            border-radius:4px;text-align:inherit}
+            td[data-edit]{position:relative}
+            td[data-edit]:empty::before{content:"\\00a0"}
+            .under{visibility:hidden}
+            td input,td select{position:absolute;inset:2px auto 2px -5px;\
+            width:max(calc(100% + 1px),90px);font:inherit;color:inherit;background:var(--page);\
+            margin:0;padding:0 4px;border:1px solid var(--accent);border-radius:4px;\
+            text-align:inherit}
+            td :is(input,select):focus-visible{outline:0}
+            td.right input,td.right select{inset:2px -5px 2px auto}
+            td.right:not(:last-child) input{right:11px}
             .card{position:absolute;z-index:2;min-width:240px;max-width:420px;max-height:340px;\
             overflow:auto;padding:14px 18px;background:var(--page);\
             border-radius:max(var(--corners),8px);\

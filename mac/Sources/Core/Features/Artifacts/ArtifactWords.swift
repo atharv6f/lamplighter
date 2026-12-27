@@ -20,6 +20,12 @@ public enum ArtifactWords {
     public static let couldNotRead: AppWords = "Couldn't open this."
     /// A document's chart isn't written so that it can be drawn.
     static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
+    /// The button and the menu of the files an artifact can be saved as.
+    public static let saveAs: AppWords = "Save as"
+    /// The tooltip of that button.
+    public static let saveAsTip: AppWords = "Save a copy as a file on this Mac."
+    /// The file couldn't be made.
+    public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 }

@@ -24,7 +24,8 @@ For more tables write {"tables": [ ... ]}.
 - A column's type is text, number, money, percent, date, tick or choice.
 - Never work a number out yourself. Whatever can be worked out from the rows is a \
 formula: in each row (`formula`), below a column (`total`), or above the table \
-(`numbers`).
+(`numbers`). A number can't use another number: write the whole formula, such as \
+=SUM([Amount])*0.2.
 - A formula names columns in [ ], never cells such as B2. In a row, [Amount] is \
 that row's own amount, and SUM([Amount]) adds up the whole column. The functions \
 are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.

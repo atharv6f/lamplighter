@@ -27,6 +27,8 @@ type SourceKind = Literal["email", "file", "web", "event", "chat"]
 SOURCE_KINDS: tuple[str, ...] = get_args(SourceKind.__value__)
 
 MOST_DECIMALS = 10
+# Up to here a number keeps every digit it was written with.
+MOST_AMOUNT = 1e15
 MOST_CURRENCY_CHARS = 4
 
 # The day Excel counts from. 1 is 31 December 1899 there, and from March 1900

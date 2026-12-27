@@ -249,10 +249,17 @@ def _plain_text(value: WorkedOut) -> str:
 def _safe(text: str) -> str:
     """Keep a text from being run as a formula by the program that opens the file.
 
-    A program takes a cell that starts with one of these signs for a formula,
-    and a stranger's text could then send your rows to an address. A quote in
-    front stops that. A text such as `+47 123` or `-` holds only a number or
-    a dash, so it stays.
+    A program set to a country that writes 1,5 for a half starts a new cell
+    at each semicolon, so what stands behind one is looked at too.
+    """
+    return ";".join(map(_safe_cell, text.split(";")))
+
+
+def _safe_cell(text: str) -> str:
+    """Put a quote in front of a text that starts like a formula.
+
+    A stranger's text could else send your rows to an address. A text such as
+    `+47 123` or `-` holds only a number or a dash, so it stays.
     """
     if text[:1] in ("=", "@", "\t", "\r"):
         return "'" + text
