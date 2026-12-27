@@ -44,11 +44,7 @@ private let onlyIn: [Forbidden] =
         Forbidden(name: "posix_spawn", pattern: word("posix_spawn"), allowedIn: [processRunner]),
         Forbidden(
             name: "the Network framework", pattern: "import\\s+Network\\b",
-            allowedIn: [
-                "Sources/MacAdapters/SocketTransport.swift",
-                // Names the proxy that isn't there, and connects to nothing.
-                "Sources/Screens/Artifacts/PageWalls.swift",
-            ]),
+            allowedIn: ["Sources/MacAdapters/SocketTransport.swift"]),
         Forbidden(
             name: "NSWorkspace", pattern: word("NSWorkspace"),
             allowedIn: [

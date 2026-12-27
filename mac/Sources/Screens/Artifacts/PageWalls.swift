@@ -6,7 +6,6 @@
 // when one is gone.
 
 import Core
-import Network
 import WebKit
 
 /// Checks the walls when the app starts, so that the first artifact doesn't
@@ -67,7 +66,6 @@ import WebKit
             WKUserScript(
                 source: Self.takeNamesAway, injectionTime: .atDocumentStart,
                 forMainFrameOnly: false, in: .page))
-        configuration.websiteDataStore.proxyConfigurations = [Self.deadProxy]
         // Asks a service of Apple's or Google's about an address.
         configuration.preferences.isFraudulentWebsiteWarningEnabled = false
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -122,16 +120,6 @@ import WebKit
             forIdentifier: "lamplighter-block-every-address",
             encodedContentRuleList:
                 #"[{"trigger": {"url-filter": ".*"}, "action": {"type": "block"}}]"#)
-    }
-
-    /// A proxy that isn't there: port 1 of this Mac, where only the system
-    /// could listen. A connection WebKit starts goes to it and ends. This
-    /// holds a pressed link even if its switch stops working one day.
-    private static var deadProxy: ProxyConfiguration {
-        var proxy = ProxyConfiguration(
-            socksv5Proxy: .hostPort(host: "127.0.0.1", port: 1))
-        proxy.allowFailover = false
-        return proxy
     }
 
     /// Takes the names of direct connections out of a frame before its page

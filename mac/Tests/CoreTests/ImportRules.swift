@@ -28,12 +28,11 @@ private let allowedImports: [String: Set<String>] = [
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
     // diagrams in a hidden page that may load nothing, and shows an
-    // artifact's page, which may load nothing either. Network names the proxy
-    // that isn't there, one of the walls round such a page. QuickLook opens a
+    // artifact's page, which may load nothing either. QuickLook opens a
     // chat's file in the Mac's own preview, in a program apart from this one.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "ImageIO", "JavaScriptCore", "Network", "QuickLook", "UniformTypeIdentifiers", "WebKit",
+        "ImageIO", "JavaScriptCore", "QuickLook", "UniformTypeIdentifiers", "WebKit",
     ],
 ]
 

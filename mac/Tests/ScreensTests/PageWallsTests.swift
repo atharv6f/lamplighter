@@ -190,13 +190,6 @@ private final class Listener: @unchecked Sendable {
         #expect(out.isEmpty)
     }
 
-    /// The proxy that isn't there holds a pressed link by itself.
-    @Test(.timeLimit(.minutes(2))) func noPressGetsOutWithTheLinksSwitchLeftOn() async throws {
-        let walls = PageWalls(needed: ["PeerConnectionEnabled"], extra: [])
-        let out = try await names(of: waysByAPress) { try await getsOut($0, of: walls) }
-        #expect(out.isEmpty)
-    }
-
     @Test(.timeLimit(.minutes(1))) func aPageIsShownOnlyWhileEachNeededSwitchIsThere() async {
         #expect(await PageWalls().configuration() != nil)
         let gone = PageWalls(needed: PageWalls.neededSwitches + ["MadeUpSwitchEnabled"])
@@ -221,7 +214,6 @@ private final class Listener: @unchecked Sendable {
     @Test(.timeLimit(.minutes(1))) func theOtherWallsAreUp() async throws {
         let configuration = try #require(await PageWalls.shared.configuration())
         #expect(configuration.websiteDataStore.isPersistent == false)
-        #expect(configuration.websiteDataStore.proxyConfigurations.count == 1)
         #expect(configuration.userContentController.userScripts.count == 1)
         #expect(configuration.userContentController.userScripts.first?.isForMainFrameOnly == false)
         #expect(configuration.preferences.isFraudulentWebsiteWarningEnabled == false)
