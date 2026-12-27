@@ -164,6 +164,13 @@ def test_what_google_refuses_is_given_as_the_failure_it_is(
     assert hosts == {"gmail.googleapis.com"}
 
 
+def test_a_gmail_api_that_is_off_says_where_to_turn_it_on(gmail: World) -> None:
+    gmail.gmail.refuse = lambda _: _error(403, "accessNotConfigured")
+    found = gmail.look(gmail.start)
+    assert isinstance(found, Failure)
+    assert "console.cloud.google.com/apis/library/gmail.googleapis.com" in found.message
+
+
 def test_the_made_up_mailbox_fails_as_it_is_told_to() -> None:
     world = World("in_memory")
     world.memory.failure = Failure("needs_user", "none", "Made up.", "test")

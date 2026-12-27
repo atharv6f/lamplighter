@@ -76,6 +76,18 @@ A job can name one skill for its runs. Each of them is then told to load that sk
 
 A job's runs may call only the connector tools it was given, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call.
 
+### New email
+
+A job can start when new email comes into a Gmail account that it uses. The service asks Gmail every five minutes, and no model runs while there is nothing new. It asks Google's own address, and only for an account that signs in at Google itself.
+
+- All the mail that is new at a look starts one run. The run's first line names each message by its id, and holds no sender, subject or word of it: the run reads the mail with the job's own tools, as text from outside. A look names at most 40 messages, and says about how many more there were.
+- Each job has a mark for each account, up to where its mail was looked at. The mark moves in the write that starts the run, so a crash at any point loses no mail and starts no second run for it.
+- Mail that comes while a run of the job is open, while the job is paused, or while it could not run, waits. It starts the next run. Mail from before the job was set up never counts.
+- What you sent, drafts, spam and the trash are not new mail, so a job that writes a draft does not start itself.
+- When it can't look, you are told: at once when only you can mend it, such as a Gmail API that is off, and after a day for a network that is down. An ended sign-in is told as for any job.
+- A list of senders says what you want to hear of, and not whom to trust. Anyone can write any name in an email's From line.
+- A job that new email starts has no wake test and no pages to watch, since either could use the mail up with no run to read it.
+
 ### Asking for a job
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
