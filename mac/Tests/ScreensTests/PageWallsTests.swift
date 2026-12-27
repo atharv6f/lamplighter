@@ -24,17 +24,29 @@ private final class Listener: @unchecked Sendable {
     /// a link sends nothing over it.
     var reached: Bool { lock.withLock { isReached } }
 
-    /// Listens for TCP and for UDP, which WebRTC uses, at one port.
+    /// Listens for TCP and for UDP, which WebRTC uses, at one port. macOS
+    /// picks one that is free for TCP, where another program may hold UDP,
+    /// so it takes another one then.
     func open() async throws -> UInt16 {
-        let port = try await listen(.tcp, at: .any)
-        _ = try await listen(.udp, at: port)
-        return port.rawValue
+        for _ in 0..<20 {
+            if let port = try await listen(.tcp, at: .any),
+                try await listen(.udp, at: port) != nil
+            {
+                return port.rawValue
+            }
+            close()
+            listeners = []
+        }
+        throw NoFreePort()
     }
 
     func close() { listeners.forEach { $0.cancel() } }
 
+    private struct NoFreePort: Error {}
+
+    /// The port it listens at, or nil when macOS refuses it.
     private func listen(_ kind: NWParameters, at port: NWEndpoint.Port) async throws
-        -> NWEndpoint.Port
+        -> NWEndpoint.Port?
     {
         kind.requiredInterfaceType = .loopback
         let listener = try NWListener(using: kind, on: port)
@@ -54,8 +66,7 @@ private final class Listener: @unchecked Sendable {
         }
         listener.start(queue: .global())
         let isReady = await ready.first { _ in true }
-        try #require(isReady == true)
-        return try #require(listener.port)
+        return isReady == true ? listener.port : nil
     }
 }
 
