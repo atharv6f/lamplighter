@@ -54,7 +54,7 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
         items: [messageJSON("m1", "Compare renting and buying"), madeStep("t1", artifact: made)],
         runs: [
             runJSON(
-                fields: #""state": "waiting", "differs": false, "changes": 0, "can_undo": false"#)
+                fields: #""state": "asking", "differs": false, "changes": 0, "can_undo": false"#)
         ])
     #expect(shownRows(store).map(\.id) == ["message:m1", "work:t1", "artifact:" + made])
 }
