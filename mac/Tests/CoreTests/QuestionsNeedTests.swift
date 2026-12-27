@@ -195,3 +195,39 @@ private func session(asks choice: String?) throws -> Session {
     #expect(sends.givenBack == nil)
     #expect(sends.refused != nil)
 }
+
+// An app the chat needs.
+
+/// What the chat asked for, and the message the service sent once it was there.
+private func appAsk(ending: String? = nil) -> String {
+    choice(ending: ending)
+        .replacingOccurrences(of: "Which day?", with: "I need Slack for this.")
+        .replacingOccurrences(
+            of: #""answers":"#,
+            with: #""app": {"service": "slack", "title": "Slack"}, "answers":"#)
+}
+
+private let connected = messageJSON("m2", "Slack is connected now. Go on with what I asked.")
+    .replacingOccurrences(of: #""source": "you""#, with: #""source": "harness""#)
+    .replacingOccurrences(of: #""sent_from""#, with: #""answers": "c1", "sent_from""#)
+
+@MainActor @Test func anAppThatIsConnectedIsALineAndNoMessageOfTheOwners() throws {
+    let shown = rows(try store([appAsk(ending: "connected"), connected]))
+    guard case .reply(let why)? = shown.first else {
+        Issue.record("the reason is gone")
+        return
+    }
+    #expect(why.text.text == "I need Slack for this.")
+    let line = ChatRow.connected(
+        ItemId(rawValue: "m2"), [.record(RecordText("Slack")), .words("'s connected.")])
+    #expect(shown.contains(line))
+    #expect(!shown.contains { if case .message = $0 { true } else { false } })
+}
+
+@MainActor @Test func aConnectedLineWhoseAskIsFurtherBackSaysTheServicesWords() throws {
+    let shown = rows(try store([connected]))
+    let divider = shown.contains {
+        if case .divider(_, let words) = $0 { words.source == .harness } else { false }
+    }
+    #expect(divider)
+}

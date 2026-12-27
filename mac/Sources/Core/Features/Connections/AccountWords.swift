@@ -32,6 +32,11 @@ public enum AccountWords {
         "The first time, " + company
             + " also asks you to make a key of your own. It takes about five minutes."
     }
+    /// The same where it is an app and no key, as at Slack.
+    static func firstTimeApp(_ company: AppWords) -> AppWords {
+        "The first time, " + company
+            + " also asks you to make an app of your own. It takes about five minutes."
+    }
     /// Opens the page a step is done on.
     public static func openPage(_ company: AppWords?) -> AppWords {
         company.map { "Open \($0)" } ?? "Open the page"

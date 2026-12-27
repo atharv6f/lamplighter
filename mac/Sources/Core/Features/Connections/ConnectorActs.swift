@@ -13,6 +13,9 @@ import Observation
 @MainActor @Observable public final class ConnectorActs {
     /// The account's id.
     public let server: String
+    /// The job whose ask for the app the approval answers, or nil on the
+    /// account's own page.
+    private let job: JobId?
     /// "Allow": the tools as shown, with the owner's answers and the name.
     public let approve: ActControl<ConnectorApproveParams, ConnectorApproveReturns>?
     /// An answer of an account in use.
@@ -31,9 +34,10 @@ import Observation
     /// source that drew the page. The reader has neither.
     public init(
         server: String, loader: ReadLoader, acts: ActRunner?, steps: StepRunner?,
-        source: StepSource
+        source: StepSource, job: JobId? = nil
     ) {
         self.server = server
+        self.job = job
         self.loader = loader
         approve = acts?.control(for: Calls.connectorApprove)
         setAnswers = acts?.control(for: Calls.connectorSetAnswers)
@@ -68,7 +72,7 @@ import Observation
         guard let approve else { return }
         await approve.press(
             ConnectorApproveParams(
-                server: server, toolsHash: shown, answers: answers, name: name))
+                server: server, toolsHash: shown, answers: answers, name: name, job: job))
         await readAgain(after: approve.state)
     }
 

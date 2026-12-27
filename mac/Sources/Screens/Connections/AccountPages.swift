@@ -8,35 +8,54 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The first answers to what Lamplighter may do in an account.
+/// The page with the first answers to what Lamplighter may do in an account.
 struct AccountChoosePage: View {
     let page: ChoosePage
     let acts: ConnectorActs
     let context: ScreenContext
-    @State private var picked = PickedAnswers()
-    @State private var name: String
-
-    init(page: ChoosePage, acts: ConnectorActs, context: ScreenContext) {
-        self.page = page
-        self.acts = acts
-        self.context = context
-        _name = State(initialValue: page.name)
-    }
 
     var body: some View {
         AccountFrame(context: context) {
             PageTitle(AccountWords.whatMayItDo)
         } content: {
-            if page.notAnswering {
-                AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
-            } else {
-                card.disabled(acts.isBusy)
-                if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
-                if let limit = page.limit { AccountFoot(limit, icon: .lock) }
-                AllowRow(
-                    shown: page.shown, lines: page.tools.lines, picked: picked, name: name,
-                    acts: acts, context: context)
+            AccountChooseForm(page: page, acts: acts, context: context) {
+                context.navigation.back()
             }
+        }
+    }
+}
+
+/// The first answers to what Lamplighter may do in an account, on its page or
+/// in the card of what asked for the app.
+struct AccountChooseForm: View {
+    let page: ChoosePage
+    let acts: ConnectorActs
+    let context: ScreenContext
+    let cancel: () -> Void
+    @State private var picked = PickedAnswers()
+    @State private var name: String
+
+    init(
+        page: ChoosePage, acts: ConnectorActs, context: ScreenContext,
+        cancel: @escaping () -> Void
+    ) {
+        self.page = page
+        self.acts = acts
+        self.context = context
+        self.cancel = cancel
+        _name = State(initialValue: page.name)
+    }
+
+    var body: some View {
+        if page.notAnswering {
+            AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
+        } else {
+            card.disabled(acts.isBusy)
+            if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
+            if let limit = page.limit { AccountFoot(limit, icon: .lock) }
+            AllowRow(
+                shown: page.shown, lines: page.tools.lines, picked: picked, name: name,
+                acts: acts, context: context, cancel: cancel)
         }
     }
 
@@ -90,6 +109,7 @@ private struct AllowRow: View {
     let name: String?
     let acts: ConnectorActs
     let context: ScreenContext
+    let cancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
@@ -103,12 +123,8 @@ private struct AllowRow: View {
         HStack(spacing: Space.related) {
             if let whyOff { Phrase(whyOff, .itemDetail) }
             Spacer(minLength: 0)
-            Button {
-                context.navigation.back()
-            } label: {
-                Text(verbatim: AccountWords.cancel.text)
-            }
-            .buttonStyle(.canvas(.line))
+            Button(action: cancel) { Text(verbatim: AccountWords.cancel.text) }
+                .buttonStyle(.canvas(.line))
             MemoryActButton(
                 AccountWords.allow, kind: .ink,
                 maySend: context.memoryMaySend(Calls.connectorApprove),
@@ -511,7 +527,8 @@ struct AccountReviewPage: View {
             .disabled(acts.isBusy)
             AllowRow(
                 shown: page.shown, lines: stillThere, picked: picked, name: nil,
-                acts: acts, context: context)
+                acts: acts, context: context
+            ) { context.navigation.back() }
         }
         .holdingJobs(in: context.source.loader)
         .overlay {
