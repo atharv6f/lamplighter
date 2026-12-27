@@ -126,11 +126,11 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     // The same answer comes once more, as after a reconnect. The screen has
     // to see that it came, or it would never ask for the rest.
     let before = opened.open.moment
-    await opened.readAgain { _ = await opened.answerNext(start) }
+    await opened.readAgain {
+        _ = await opened.answerNext(start)
+        _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
+    }
     #expect(opened.open.moment != before)
-    async let again: Void = opened.open.follow()
-    _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
-    await again
     #expect(shownText(opened.open) == "<p>Lunch</p>")
 }
 
@@ -199,7 +199,7 @@ func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
     await opened.readAgain {
         _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
     }
-    await opened.open.follow()
+    // It is there at once: a change saved from here is made on it next.
     #expect(shownText(opened.open) == "<p>Two</p>")
 }
 

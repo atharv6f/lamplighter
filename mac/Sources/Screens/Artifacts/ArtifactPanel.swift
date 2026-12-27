@@ -24,16 +24,20 @@ struct ArtifactPanel: View {
     /// tell what it hears to comments that are gone.
     @State private var commentScript: PageScript
     private let ask: (@MainActor (AppWords) async -> Void)?
+    private let begin: @MainActor (String) -> Void
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    /// `ask` says something in the chat beside the artifact.
+    /// `ask` says something in the chat beside the artifact, and `begin`
+    /// starts a message there that the owner ends.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
+        ask: @escaping @MainActor (AppWords) async -> Void,
+        begin: @escaping @MainActor (String) -> Void, close: @escaping () -> Void
     ) {
         self.close = close
+        self.begin = begin
         self.ask = context.acts == nil ? nil : ask
         self.context = context
         loader = context.source.loader
@@ -112,7 +116,7 @@ struct ArtifactPanel: View {
         guard case .shown(let shown) = open.state, shown.artifact.type == .slides else {
             return nil
         }
-        return ArtifactPages.text(of: shown)
+        return ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
     }
 
     /// The files the app makes from a page as it is on the screen.
@@ -133,6 +137,11 @@ struct ArtifactPanel: View {
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
+                if let acts, LookMenu.isFor(shown.artifact.type) {
+                    LookMenu(
+                        shown: shown, acts: acts, changed: { [open] in await open.tryAgain() },
+                        begin: begin)
+                }
                 SaveAsMenu(files: files(of: shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
@@ -147,6 +156,7 @@ struct ArtifactPanel: View {
         let fromService =
             pageFiles(shown) + ArtifactFileKind.fromService(shown, loader: loader)
             + BoardFiles.kinds(shown)
+        if let html = slidesText { return fromService + [slidesFile(html, shown)] }
         guard shown.artifact.type == .document else { return fromService }
         let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
             let html = DocumentPage.text(
@@ -155,6 +165,12 @@ struct ArtifactPanel: View {
                 of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
         }
         return fromService + [paper]
+    }
+
+    private func slidesFile(_ html: String, _ shown: ShownArtifact) -> ArtifactFileKind {
+        ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") {
+            await slidesPdf(of: html)
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -172,7 +188,7 @@ struct ArtifactPanel: View {
                     shown: shown,
                     onPage: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
                         await open.tryAgain()
-                    }, beside: commentScript, appears: { document = $0 }
+                    }, beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }
             } else if shown.artifact.type == .document, let acts {
@@ -181,18 +197,36 @@ struct ArtifactPanel: View {
                     onPage: DocumentOnPage(shown, acts: acts) { [open] in
                         await open.tryAgain()
                         return if case .shown(let now) = open.state { now } else { nil }
-                    }, beside: commentScript, appears: { document = $0 }
+                    }, beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }
-            } else if let html = slidesText {
-                SlidesView(html: html, shown: slides)
+            } else if slidesText != nil {
+                ScriptedPageView(
+                    shown: shown,
+                    onPage: SlidesOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    }, beside: slides.scripts + [commentScript],
+                    appears: {
+                        document = $0
+                        slides.page = $0
+                    }
+                )
+                // There a part is pressed only to write about it.
+                .onChange(of: beside.comments.pressed) { _, part in
+                    if part != nil { typeInTheComposer() }
+                }
+                .overlay { CommentCardsView(beside: beside, context: context) }
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(
                     artifact: shown, shown: page, ask: ask, comments: beside, context: context)
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
+                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    beside: [commentScript], appears: { document = $0 }
+                )
+                .overlay { CommentCardsView(beside: beside, context: context) }
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look), page: document)
                     .overlay { CommentCardsView(beside: beside, context: context) }

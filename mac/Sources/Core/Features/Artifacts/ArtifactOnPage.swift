@@ -17,6 +17,9 @@ public struct ToldPage: Sendable, Equatable {
     static var scriptName: String { get }
     /// The page's script.
     static var script: String { get }
+    /// The style of its version's look, for `LookScript`. Nil when `filled`
+    /// brings that too.
+    var style: String? { get }
     /// The whole page for a version.
     func page(of shown: ShownArtifact) -> String
     /// The page shows this version from now on.

@@ -196,6 +196,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "ArtifactGetReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactGetReturns.self, from: $0)) },
     "ArtifactChangeParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeParams.self, from: $0)) },
     "ArtifactChangeReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeReturns.self, from: $0)) },
+    "ArtifactLookParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactLookParams.self, from: $0)) },
+    "ArtifactLookReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactLookReturns.self, from: $0)) },
     "ArtifactCommentsParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentsParams.self, from: $0)) },
     "ArtifactCommentsReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentsReturns.self, from: $0)) },
     "SessionCommentsParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionCommentsParams.self, from: $0)) },
@@ -603,6 +605,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
 let otherTypes: [Any.Type] = [
     ArtifactType.self,
     Spacing.self,
+    OfferedLook.self,
     ArtifactChangeKind.self,
     CommentState.self,
     CommentWriter.self,

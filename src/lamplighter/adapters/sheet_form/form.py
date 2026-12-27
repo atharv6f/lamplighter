@@ -1,6 +1,7 @@
 """What a model writes a sheet as, and how a change of it becomes edits."""
 
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -22,7 +23,6 @@ from lamplighter.adapters.sheet_form.showing import (
     results_shown,
     row_label,
     table_shown,
-    table_written,
     tables_written,
 )
 from lamplighter.core.sheet import NUMBER, TABLE, SheetNumber, SheetTable, read_sheet
@@ -97,16 +97,20 @@ class SheetForm:
         return self.scope(at, part_id)
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
-        """Give the parts of a scope as a model writes them."""
+        """Give the parts of a scope as a model writes them.
+
+        A piece of a table has all its columns and numbers, or its rows would
+        say little.
+        """
         tables = read_sheet(at.parts)
         if tuple(scope) == self.scope(at, None):
             return tables_written(tables)
-        table = _table_with(tables, scope[0])
-        if table is None:
-            return ""
-        if table.part_id == scope[0]:
-            return table_written(table)
-        return part_written(table, scope[0])
+        only = _table_with(tables, scope[0]) if len(scope) == 1 else None
+        if only is not None and only.part_id != scope[0]:
+            return part_written(only, scope[0])
+        pieces = [_piece(table, set(scope)) for table in tables]
+        found = [piece for piece in pieces if piece is not None]
+        return tables_written(found) if found else ""
 
     async def shown(self, at: ArtifactAt, part_id: str | None) -> str | Failure:
         """Give the sheet with its ids and worked-out values, up to 100 rows a table.
@@ -196,7 +200,9 @@ class SheetForm:
             return found
         return table_edits(tables, found, at.version)
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 
@@ -359,6 +365,14 @@ def _with_numbers(
 
 def _swapped(tables: Sequence[SheetTable], table: SheetTable) -> tuple[SheetTable, ...]:
     return tuple(table if each.part_id == table.part_id else each for each in tables)
+
+
+def _piece(table: SheetTable, ids: AbstractSet[str]) -> SheetTable | None:
+    """Give a table with only these of its rows, or None when none of it is meant."""
+    parts = (table, *table.columns, *table.numbers, *table.rows)
+    if not any(part.part_id in ids for part in parts):
+        return None
+    return replace(table, rows=tuple(r for r in table.rows if r.part_id in ids))
 
 
 def _table_with(tables: Sequence[SheetTable], part_id: str) -> SheetTable | None:

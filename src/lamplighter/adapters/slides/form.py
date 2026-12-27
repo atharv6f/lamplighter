@@ -2,8 +2,13 @@
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from lamplighter.adapters.slides.by_hand import (
+    read_by_hand,
+    with_block_style,
+    with_style,
+)
 from lamplighter.adapters.slides.how_to import HOW_TO, told
 from lamplighter.adapters.slides.slide_css import css_faults, turned
 from lamplighter.adapters.slides.slide_pairs import paired
@@ -171,9 +176,30 @@ class SlidesForm:
                 return _slide_edits(at, saved, slide, new_id)
         return Unreadable(("Only a slide holds boxes. Name a slide to add one to.",))
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
-        """Give None: nothing in it is laid out by hand."""
-        return None
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
+        """Give the edits for a box, or a card round some, changed with the mouse."""
+        hand, slide = read_by_hand(asked), _parent_of(at, part)
+        if hand is None or slide is None:
+            return None
+        if hand.up == 0:
+            before = _box(part)
+            box = replace(before, tag=with_style(before.tag, hand.style))
+            return _box_edits(at, part, box)
+        saved = _saved_slide(at, slide)
+        frame = with_block_style(
+            saved.slide.frame,
+            _box(part).place,
+            hand,
+            {box.place: box.part_id for box in saved.slide.boxes},
+        )
+        if frame is None:
+            return None
+        settings = {**slide.settings, "frame": written(frame)}
+        if settings == slide.settings:
+            return ()
+        return (ShapePart(slide.part_id, at.version, slide.name, settings),)
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for a part: slide, style, or what the box is."""
@@ -186,7 +212,9 @@ class SlidesForm:
             if part.part_id != part_id:
                 continue
             if part.kind == SLIDE:
-                return f"{numbers.index(part_id) + 1}. {part.name}"
+                # A heading may have been changed by itself since the slide was.
+                name = _saved_slide(at, part).slide.name
+                return f"{numbers.index(part_id) + 1}. {name}"
             return (
                 part.name if part.kind == STYLE else one_line(words_of(_box(part).tag))
             )
@@ -243,6 +271,11 @@ def _front(at: ArtifactAt) -> str:
     # that was moved to the front may stand before it.
     first = next(iter(at.parts), None)
     return first.part_id if first and first.kind == STYLE else FIRST
+
+
+def _parent_of(at: ArtifactAt, box: ArtifactPart) -> ArtifactPart | None:
+    # Only a box on a slide has one: a slide and the style stand at the top.
+    return next((each for each in at.parts if each.part_id == box.parent), None)
 
 
 def _style_draft(css: str) -> PartDraft:

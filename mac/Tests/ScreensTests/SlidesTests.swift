@@ -5,6 +5,7 @@
 import AppKit
 import Foundation
 import LinkRecords
+import PDFKit
 import Testing
 import WebKit
 
@@ -95,6 +96,7 @@ private let escape = (code: UInt16(53), character: 27)
         async throws
     {
         let slides = SlidesShown()
+        slides.page = WalledPage(scripts: slides.scripts)
         await slides.page.open(try text("Bread", "Rye", "Oat"))
         let first = window(showing: try #require(slides.page.view))
         defer { first.close() }
@@ -109,10 +111,8 @@ private let escape = (code: UInt16(53), character: 27)
         try await Task.sleep(for: .milliseconds(300))
         #expect(slides.turned?.slide == 2)
 
-        slides.willShowAnew()
-        await slides.page.open(try text("Bread", "Barley", "Oat", "Soup"))
-        let second = window(showing: try #require(slides.page.view))
-        defer { second.close() }
+        _ = try await slides.page.call(
+            "fill", of: "stage", with: try text("Bread", "Barley", "Oat", "Soup"))
         #expect(try await comesTrue { slides.turned?.slide == 2 && slides.turned?.count == 4 })
         let heading = """
             const deck = document.querySelector('[data-slides]').shadowRoot
@@ -253,6 +253,17 @@ private let escape = (code: UInt16(53), character: 27)
         let said = try #require(await measured(try deck([], only: html)))
         let found = try JSONDecoder().decode(Measured.self, from: Data(said.utf8))
         return try #require(found.slides.first)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aDeckIsAPdfWithAPageForEachSlide() async throws {
+        let data = try #require(await slidesPdf(of: try text("Bread", "Rye", "Oat")))
+        let file = try #require(PDFDocument(data: data))
+        #expect(file.pageCount == 3)
+        let page = try #require(file.page(at: 1))
+        #expect(page.bounds(for: .mediaBox).size == CGSize(width: 1920, height: 1080))
+        #expect(page.string?.contains("Rye") == true)
+        #expect(page.string?.contains("Bread") == false)
+        #expect(await slidesPdf(of: "<p>No slides</p>") == nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func whatIsNoDeckOrTakesTooLongIsNotMeasured() async throws {

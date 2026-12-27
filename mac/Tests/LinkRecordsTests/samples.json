@@ -632,6 +632,15 @@
   "text_font": "made-up text",
   "text_size": 7
  },
+ "ArtifactLookParams": {
+  "artifact": "made-up ArtifactId",
+  "look": "report",
+  "version": 7
+ },
+ "ArtifactLookReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
  "AskedAccount": {
   "address": "made-up text",
   "app": "made-up text",

@@ -119,7 +119,7 @@ let sheetLook = ArtifactLook(
             ]))
 }
 
-private func shownSheet(version: Int) -> ShownArtifact {
+func shownSheet(version: Int) -> ShownArtifact {
     let artifact = Artifact(
         id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
         outside: false, version: version)

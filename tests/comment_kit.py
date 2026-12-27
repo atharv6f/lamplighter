@@ -45,6 +45,7 @@ from tests.run_history import SPEC
 from tests.waiting_clock import JumpingClock
 
 CHAT = "s-lunch"
+FROM_THE_HARNESS = "Note from the harness"
 UNREADABLE = "<not a paragraph>"
 FAULTY = "a dead link"
 
@@ -80,7 +81,9 @@ class PlainForm:
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         return self.scope(at, part_id)
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         return None
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
@@ -145,17 +148,22 @@ class Does:
     """What the made-up helper does with a comment: a new text, or only words.
 
     `new` is given the message, so it can build on the text it was shown.
+    `first_says` is what it writes in place of making its change, until it is told
+    that nothing is changed.
     """
 
     says: str
     new: Callable[[str], str] | None = None
+    first_says: str | None = None
 
 
 def newest_message(messages: Sequence[Message]) -> str:
     """Give the newest message of yours to the helper, whole."""
     for message in reversed(messages):
         for part in message.parts:
-            if message.role == "user" and isinstance(part, TextPart):
+            if message.role != "user" or not isinstance(part, TextPart):
+                continue
+            if not part.text.startswith(FROM_THE_HARNESS):
                 return part.text
     raise AssertionError("a request has a message")
 
@@ -181,6 +189,9 @@ def helper_model(does: Mapping[str, Does]) -> Callable[[ModelRequest], ScriptedR
         doing = does[message.rsplit("\n", 1)[1]]
         last = request.messages[-1].parts[-1]
         kept = isinstance(last, ToolResultPart) and not last.is_error
+        told = isinstance(last, TextPart) and last.text.startswith(FROM_THE_HARNESS)
+        if doing.first_says is not None and not told and not kept:
+            return ScriptedReply((TextPart(text=doing.first_says),), "end", USAGE)
         if doing.new is None or kept:
             return ScriptedReply((TextPart(text=doing.says),), "end", USAGE)
         text = doing.new(message)
