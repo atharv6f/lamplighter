@@ -172,10 +172,13 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         let rig = await Rig()
         let breaks = PageBreaks()
         _ = breaks.hear(stopped)
+        _ = breaks.hear(#"{"kind":"blocked"}"#)
         async let told: Void = breaks.tell(of: page, version: 2, through: rig.acts.runner)
-        let sent = await rig.answer("page.broke") { resultLine($0, PageBrokeReturns(atPos: 1)) }
+        let first = await rig.answer("page.broke") { resultLine($0, PageBrokeReturns(atPos: 1)) }
+        let second = await rig.answer("page.broke") { resultLine($0, PageBrokeReturns(atPos: 1)) }
         await told
-        #expect(sent["version"] == .int(2) && sent["line"] == .int(4))
-        #expect(sent["kind"] == .string("stopped") && sent["error"] == .string("TypeError"))
+        #expect(first["version"] == .int(2) && first["line"] == .int(4))
+        #expect(first["kind"] == .string("stopped") && first["error"] == .string("TypeError"))
+        #expect(second["kind"] == .string("blocked") && second["line"] == nil)
     }
 }
