@@ -58,6 +58,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
         "FingerMark",
         ["AppKit", "LocalAuthentication", "LocalAuthenticationEmbeddedUI", "Security"]
     ),
+    // No adapter, but what those that wait on macOS end their wait with. The
+    // answer may come on any thread, and Synchronization guards it.
+    "FirstAnswer.swift": ("", ["Synchronization"]),
     "MacAdapters.swift": ("", []),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
