@@ -55,6 +55,7 @@ private func shownBoard() throws -> ShownArtifact {
     let steps: [(NSEvent.EventType, CGFloat)] = [
         (.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1), (end, 1),
     ]
+    let window = try #require(view.window)
     for (kind, share) in steps {
         let y = start[1] + down * share
         let place = NSPoint(
@@ -63,7 +64,7 @@ private func shownBoard() throws -> ShownArtifact {
             NSEvent.mouseEvent(
                 with: kind, location: view.convert(place, to: nil), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: try #require(view.window).windowNumber, context: nil,
+                windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseUp ? 0 : 1))
         switch kind {
         case .leftMouseDown: view.mouseDown(with: event)
