@@ -509,7 +509,7 @@ exec)
     case "$2 $4" in
     pgrep*) ;;
     *launchctl*) ;;
-    *xcresulttool*) echo "how many ran, and which failed" ;;
+    *xcresulttool*) cat "$HOME/summary" ;;
     *)
         shared="$(cat "$HOME/shared")"
         given="$(echo "$4" | sed "s|/Volumes/My Shared Files/code|$shared|")"
@@ -519,11 +519,15 @@ esac
 """
 
 
-@pytest.mark.parametrize(("ends", "said"), [(0, "passed"), (1, "failed")])
+@pytest.mark.parametrize(
+    ("ends", "ran", "said"), [(0, 47, "passed"), (1, 47, "failed"), (0, 0, "failed")]
+)
 def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
-    queue: Queue, ends: int, said: str
+    queue: Queue, ends: int, ran: int, said: str
 ) -> None:
     program(queue.home / "programs", "tart", TART)
+    summary = f'"totalTestCount" : {ran},'
+    (queue.home / "summary").write_text(summary)
     # What a check that was stopped left behind.
     (queue.home / "machine" / "check").mkdir(parents=True)
     commit = queue.commit(f"mac-ui-test:\n\t@pwd; exit {ends}\n")
@@ -533,7 +537,8 @@ def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
 
     printed = (queue.folder / "output" / "machine" / "1" / "screens.txt").read_text()
     assert str(queue.home / "machine" / "check") in printed
-    assert "how many ran, and which failed" in printed
+    assert summary in printed
+    assert ("No screen test ran." in printed) == (ran == 0)
     assert not (queue.home / "machine").exists()
     calls = (queue.home / "calls").read_text().splitlines()
     assert [call for call in calls if "launchctl bootout" in call]
