@@ -82,6 +82,7 @@ from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
@@ -874,6 +875,17 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._mail = MailWatch(
+            MailWatchParts(
+                saved=self._opened.saved_jobs,
+                ledger=self._opened.jobs,
+                clock=parts.clock,
+                connectors=self._chat_connectors,
+                why_not_now=self._jobs.why_not_now,
+                paused=self._paused,
+                teller=self._teller,
+            )
+        )
         # Notices said from inside a call, which cannot wait for the store:
         # a task of their own saves them in order.
         self._said: asyncio.Queue[Told] = asyncio.Queue()
@@ -900,6 +912,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
+            mail=lambda: self._mail.found(),
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -1686,6 +1699,7 @@ class _Service:
                 lambda channel: run_chat_intake(self._intake(channel, False))
             )
         )
+        tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
 
@@ -1782,6 +1796,7 @@ class _Service:
         # in the same one, and one found signed in to is not.
         now = utc_text(self._parts.clock.now())
         awaited = {(account, now) for account in self._jobs.awaited_accounts}
+        awaited |= self._mail.awaited_accounts()
         if self._workers is not None:
             awaited.update(self._workers.awaited_accounts())
         return await self._sign_in_notices.look(awaited)

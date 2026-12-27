@@ -34,6 +34,8 @@ from lamplighter.core import (
     NO_LIMITS,
     UPCASTERS,
     GrantedSet,
+    MailLook,
+    MailPlace,
     RunLimits,
     RunSpec,
     WakePages,
@@ -44,6 +46,7 @@ from lamplighter.core.job_runs import job_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
+    AtTimes,
     CheckRef,
     DeliveryReceipt,
     Failure,
@@ -54,6 +57,7 @@ from lamplighter.ports import (
     JobSkip,
     ModelProfile,
     NewEvent,
+    NewMail,
     OccurrenceRow,
     Outbound,
     Secret,
@@ -71,6 +75,7 @@ from scripts.made_up_jobs import jobs_in, write_jobs
 from tests.config_kit import loaded
 from tests.fake_clock import START, FakeClock
 from tests.kill_kit import Killed
+from tests.mail_start_kit import mail_job
 from tests.model_samples import PROFILE
 from tests.run_history import History
 from tests.saved_jobs_kit import jobs_saved
@@ -181,6 +186,8 @@ class Jobs:
         self.paused = False
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
+        # What the watch of your email found, by job and account.
+        self.mail: dict[MailPlace, MailLook] = {}
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -199,6 +206,7 @@ class Jobs:
                 connectors=lambda: self.connectors,
                 workspaces=self.workspaces,
                 paused=lambda: self.paused,
+                mail=lambda: self.mail,
             )
         )
 
@@ -1522,3 +1530,112 @@ def test_a_job_with_a_model_of_its_own_runs_on_it(tmp_path: Path) -> None:
     own = dataclasses.replace(job_of(row), model="local")
     assert first_model(row) == "frontier"
     assert first_model(dataclasses.replace(row, job_json=job_json(own))) == "local"
+
+
+MAIL_HERE = ("post-room", "gmail")
+MAIL_SET = GrantedSet("gmail", "Made-up mail.", ("gmail__get_message",))
+
+
+def waits_for_mail(tmp_path: Path, *also: AtTimes) -> Jobs:
+    """Give a ticker whose one job new email starts, after its first tick."""
+    jobs = Jobs(tmp_path, connectors=Connectors(sets=(MAIL_SET,)))
+    write_jobs(tmp_path, (mail_job(also=also),))
+    return started(jobs)
+
+
+def mail_came(jobs: Jobs, *ids: str) -> None:
+    """Have the watch find these from the job's saved mark, and nothing after."""
+    marks = run(jobs.ledger.mail_marks())
+    assert not isinstance(marks, Failure)
+    upto = dataclasses.replace(marks[MAIL_HERE], place=ids[-1])
+    jobs.mail[MAIL_HERE] = MailLook(marks[MAIL_HERE], (), NewMail(ids, 0, upto))
+
+
+def briefs(jobs: Jobs) -> list[Inbound]:
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    return [each.inbound for each in pending]
+
+
+def test_new_email_starts_one_run_told_of_its_ids(tmp_path: Path) -> None:
+    jobs = waits_for_mail(tmp_path)
+    jobs.at(5)
+    mail_came(jobs, "m1", "m2")
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert row.key.endswith("#mail") and row.state == "running"
+    (brief,) = briefs(jobs)
+    assert brief.native_id == row.key
+    assert "because new email came. New messages in gmail, oldest first" in brief.text
+    assert "by id: m1, m2." in brief.text
+    # The mark moved with the row, so the same find starts nothing more.
+    jobs.at(5)
+    jobs.tick()
+    jobs.at(5)
+    jobs.tick()
+    assert len(jobs.rows()) == 1
+
+
+def test_mail_that_comes_while_a_run_is_open_starts_the_next_after_it(
+    tmp_path: Path,
+) -> None:
+    jobs = waits_for_mail(tmp_path)
+    jobs.at(5)
+    mail_came(jobs, "m1")
+    jobs.tick()
+    mail_came(jobs, "m2")
+    jobs.at(5)
+    jobs.tick()
+    (first,) = jobs.rows()
+    at = jobs.rows()[0].claimed_at
+    assert run(jobs.ledger.move(first.key, "ok", None, at)) is None
+    jobs.tick()
+    assert [each.mail[0].ids for each in jobs.rows()] == [("m2",), ("m1",)]
+
+
+def test_a_job_due_at_the_moment_mail_comes_has_one_run_first(tmp_path: Path) -> None:
+    # The clock starts at 07:35:12, and the job has a time at 07:40.
+    jobs = waits_for_mail(tmp_path, AtTimes(("07:40",)))
+    jobs.at(5)
+    mail_came(jobs, "m1")
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert row.key == "post-room@2026-11-26T07:40:00Z" and row.mail == ()
+    marks = run(jobs.ledger.mail_marks())
+    assert not isinstance(marks, Failure) and marks[MAIL_HERE].place is None
+
+
+def test_a_kill_at_the_tick_s_write_loses_no_mail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jobs = waits_for_mail(tmp_path)
+    jobs.at(5)
+    mail_came(jobs, "m1")
+
+    async def killed(*given: object) -> None:
+        raise Killed
+
+    with monkeypatch.context() as cut:
+        cut.setattr(jobs.ledger, "record_tick", killed)
+        with pytest.raises(Killed):
+            jobs.tick()
+    assert jobs.rows() == ()
+    jobs.tick()
+    assert len(briefs(jobs)) == 1
+
+
+def test_a_look_waits_for_what_a_run_would_wait_for(tmp_path: Path) -> None:
+    jobs = waits_for_mail(tmp_path)
+    (job,) = jobs_saved(tmp_path)
+    assert run(jobs.ticker.why_not_now(job)) is None
+    broker = Broker("needs_user")
+    jobs.connectors = Connectors(
+        sets=(MAIL_SET,), broker=broker, signed_in=frozenset({"gmail"})
+    )
+    found = run(jobs.ticker.why_not_now(job))
+    assert isinstance(found, tuple) and found[0] == "sign_in_needed:gmail"
+    jobs.connectors = Connectors()
+    found = run(jobs.ticker.why_not_now(job))
+    assert isinstance(found, tuple) and found[0] == "connector_missing"
+    # Asking writes nothing and tells nobody.
+    assert jobs.rows() == () and notices(jobs) == []

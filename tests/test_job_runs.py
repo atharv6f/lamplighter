@@ -19,6 +19,7 @@ from lamplighter.core.job_runs import (
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    ArrivedMail,
     OccurrenceRow,
     OutboxRow,
     OutboxState,
@@ -116,6 +117,24 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     assert "run at 22:50 because you started it." in by_hand.text
     one_hour = job_inbound(row_of("wait_hours = 1"), None)
     assert one_hour.text.endswith(" waits up to 1 hour.]\nRead my made-up notes.")
+
+
+def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> None:
+    mail = (ArrivedMail("gmail", ("m1", "m2")), ArrivedMail("gmail2", ("n1",), 12))
+    row = dataclasses.replace(row_of(mode="on_time"), mail=mail)
+    text = job_inbound(row, None).text
+    assert text.splitlines() == [
+        "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
+        " 22:50 because new email came. New messages in gmail, oldest first, by id:"
+        " m1, m2. Read each by its id with that account's tools. New messages in"
+        " gmail2, oldest first, by id: n1. Read each by its id with that account's"
+        " tools. About 12 more came before these: find them with a search if the"
+        " brief is about every new one. Nobody is watching. A question for a yes"
+        " waits up to 72 hours.]",
+        "Read my made-up notes.",
+    ]
+    # You are still shown the brief alone.
+    assert brief_alone(text) == "Read my made-up notes."
 
 
 def test_a_private_job_s_brief_is_private() -> None:

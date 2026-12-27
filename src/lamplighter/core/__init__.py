@@ -135,6 +135,13 @@ from lamplighter.core.loop_limits import (
     trials_not_run,
 )
 from lamplighter.core.loop_report import LoopFacts, LoopLimits, loop_lines
+from lamplighter.core.mail_starts import (
+    MailLook,
+    MailPlace,
+    mail_plan,
+    mail_starts,
+    starts_by_mail,
+)
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -687,6 +694,11 @@ __all__ = [
     "wilson_bounds",
     "wilson_text",
     "TickPlan",
+    "MailLook",
+    "MailPlace",
+    "mail_plan",
+    "mail_starts",
+    "starts_by_mail",
     "tick",
     "Settled",
     "job_run_spec",

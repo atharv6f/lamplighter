@@ -28,6 +28,7 @@ from lamplighter.core.job_words import (
     time_words,
 )
 from lamplighter.core.link.due_times import day_span
+from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
 from lamplighter.core.session_privacy import session_is_private
@@ -271,6 +272,8 @@ class JobLookup:
         if off is not None:
             return off
         at = next_after(job, now)
+        if at is None and starts_by_mail(job):
+            return "It waits for new email."
         if at is None:
             return "It has no time left to run."
         return f"Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."

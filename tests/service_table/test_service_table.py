@@ -75,6 +75,7 @@ from tests.service_table.scenarios import (
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
+    STARTED_BY_MAIL,
     TIGHTENED,
     TWICE_AND_LONG,
     TYPED_YES,
@@ -112,6 +113,7 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
+    done += _mail_wrong(world, saved)
     checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
     apps = _apps_wrong(world, saved)
@@ -183,6 +185,17 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         return []
     end = JobsAtEnd(world.store, jobs_app, saved.occurrences)
     return jobs_app.wrong + app_jobs.wrong(end)
+
+
+def _mail_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    # Whether each mail is in just one run of the job, in the order it came,
+    # through every kill. One from before the job's first tick is not new to it,
+    # which two early kills can make so.
+    first = world.ticks[0].wall if world.ticks else ""
+    came = [mail.id for mail in world.scenario.mail if mail.at >= first]
+    rows = sorted(saved.occurrences, key=lambda row: row.due_at)
+    started = [message for row in rows for mail in row.mail for message in mail.ids]
+    return [] if started == came else [f"the mail {came} started {started}"]
 
 
 def _asked_job_wrong(world: ServiceWorld) -> list[str]:
@@ -549,6 +562,16 @@ def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
     (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
     assert reply.stamp is not None
     assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def test_new_email_starts_one_run_for_all_that_came_between_two_looks() -> None:
+    world = calm(STARTED_BY_MAIL)
+    rows = sorted(world.saved().occurrences, key=lambda row: row.due_at)
+    assert [row.mail[0].ids for row in rows] == [("m1", "m2"), ("m3",)]
+    assert [row.state for row in rows] == ["ok", "ok"]
+    # Each run asks the model twice, the second time for how the job went, and
+    # your message once. The looks that found nothing asked it for nothing.
+    assert len(world.requests) == 5
 
 
 def test_the_coding_job_works_in_one_copy_and_its_tests_judge_it() -> None:

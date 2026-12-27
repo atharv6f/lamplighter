@@ -60,6 +60,12 @@ public func jobsCardLines(
 /// When it runs, and how late a missed time may still run.
 private func jobsCardWhen(_ job: Job, zone: DrawingZone) -> JobsLine {
     let schedule = jobsSchedule(job, ownerZone: zone)
+    guard !jobsStartsOnEmail(job) else {
+        // Its last sentence is about email, which is never late by itself.
+        guard job.catchUpHours > 0 else { return schedule }
+        let hours: AppWords = job.catchUpHours == 1 ? " hour late" : " hours late"
+        return schedule + ". A run may start up to " + countWords(job.catchUpHours) + hours
+    }
     switch job.catchUpHours {
     case ...0: return schedule
     case 1: return schedule + ", up to 1 hour late"

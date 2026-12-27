@@ -84,6 +84,50 @@ private func plain(_ piece: TextPiece) -> String {
             == "Every day at 2:15 PM, when something has changed")
 }
 
+/// A job with these starts, as the service gives one: none of the older fields.
+private func started(_ starts: [Json], tools: [String] = ["gmail__get_message"]) -> Job {
+    JobsMadeUp.job(
+        "post-room",
+        [
+            "times": .null, "starts": .array(starts), "next_due": .null,
+            "connector_tools": .array(tools.map(Json.string)),
+        ])
+}
+
+private func email(in account: String = "gmail", from senders: [String] = []) -> Json {
+    .object([
+        "kind": .string("email"), "account": .string(account),
+        "senders": .array(senders.map(Json.string)),
+    ])
+}
+
+@Test func aJobThatNewEmailStartsSaysWhose() {
+    #expect(marked(jobsSchedule(started([email()]), ownerZone: london)) == "When new email arrives")
+    let some = started([email(from: ["jo@larkspur.example", "rowan.example"])])
+    #expect(
+        marked(jobsSchedule(some, ownerZone: london))
+            == "When new email arrives from [jo@larkspur.example] and [rowan.example]")
+    #expect(jobsOften(some) == "On new email")
+    // With two accounts of Gmail it says which one.
+    let two = started(
+        [email(in: "gmail2")], tools: ["gmail__get_message", "gmail2__get_message"])
+    #expect(
+        marked(jobsSchedule(two, ownerZone: london)) == "When new email arrives in [gmail2]")
+}
+
+@Test func aJobWithSeveralStartsSaysEach() {
+    let friday: Json = .object([
+        "kind": .string("times"), "times": .array([.string("18:00")]),
+        "days": .array([.string("fri")]),
+    ])
+    let half: Json = .object(["kind": .string("every"), "minutes": .int(30)])
+    let job = started([friday, half, email()])
+    #expect(
+        marked(jobsSchedule(job, ownerZone: london))
+            == "Fridays at 6:00 PM. Every 30 minutes. When new email arrives")
+    #expect(jobsOften(job) == "Several ways")
+}
+
 @Test func aJobInAnotherZoneSaysItsZone() {
     let job = JobsMadeUp.job("flat-rota", ["zone": .string("Asia/Tokyo")])
     #expect(marked(jobsSchedule(job, ownerZone: london)) == "Every day at 2:15 PM ([Asia/Tokyo])")

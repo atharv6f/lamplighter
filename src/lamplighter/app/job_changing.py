@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from lamplighter.adapters import MORE_TIMES, ON_EMAIL
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
@@ -20,6 +21,7 @@ from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import changed_job, only_pauses, turned_on
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
+from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
@@ -36,6 +38,7 @@ from lamplighter.ports import (
     job_hash,
     job_json,
     job_with_id,
+    mail_accounts_named,
     run_that_calls,
     told_text,
     utc_text,
@@ -86,7 +89,8 @@ _SPEC = ToolSpec(
             "times": {
                 "type": "array",
                 "description": "All its local times HH:MM, such as 08:30. Its days"
-                " stay unless you give days too.",
+                " stay unless you give days too. [] when only on_email is to start"
+                " it.",
             },
             "days": {
                 "type": "array",
@@ -100,6 +104,8 @@ _SPEC = ToolSpec(
                 "type": "string",
                 "description": "In place of times: YYYY-MM-DD HH:MM, local.",
             },
+            "more_times": MORE_TIMES,
+            "on_email": ON_EMAIL,
             _ACCOUNTS: {
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
@@ -266,10 +272,9 @@ class JobChanges:
         tools = self._tools_of(arguments)
         if isinstance(tools, str):
             return refused(tools)
-        given = {key: arguments[key] for key in _FIELDS if key in arguments}
-        if told_text(before) == str(given.get("brief", "")).strip():
-            # The same words back keep the lines they are, and their check.
-            del given["brief"]
+        given = self._given_in(arguments, before)
+        if isinstance(given, str):
+            return refused(given)
         came_from = {key: arguments[key] for key in _CAME_FROM if key in arguments}
         after = changed_job(before, {**given, **came_from}, tools, now)
         if isinstance(after, str):
@@ -285,6 +290,18 @@ class JobChanges:
         if any(key in given for key in START_FIELDS) and _never_runs(after, now):
             return refused(TIME_PASSED)
         return _Change(before, after)
+
+    def _given_in(
+        self, arguments: JsonObject, before: ScheduledJob
+    ) -> dict[str, JsonValue] | str:
+        # What the call changes, each account of email by its id, or why one
+        # can't start a job.
+        given = {key: arguments[key] for key in _FIELDS if key in arguments}
+        if told_text(before) == str(given.get("brief", "")).strip():
+            # The same words back keep the lines they are, and their check.
+            del given["brief"]
+        named = mail_accounts_named(given, self._parts.account_tools())
+        return named if isinstance(named, str) else dict(named)
 
     def _tools_of(self, arguments: JsonObject) -> Sequence[str] | None | str:
         # The tools of every account named, None when none was given, or why
@@ -335,4 +352,4 @@ def _with_words(
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:
     # One that is paused or over is asked about as if it were on: its new
     # times are for when it is.
-    return next_after(turned_on(job, now), now) is None
+    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None

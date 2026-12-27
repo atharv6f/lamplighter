@@ -25,7 +25,7 @@ from lamplighter.app.job_changing import (
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
-from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES
+from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, SEVERAL_TIMES
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.ports import (
     CLAIMS,
@@ -37,6 +37,7 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     Once,
+    OnEmail,
     Plan,
     ScheduledJob,
     ToldLine,
@@ -308,7 +309,7 @@ def test_the_rules_of_every_job_refuse_a_change_in_their_words(tmp_path: Path) -
     tool = JobChanges(JobsBench(tmp_path).parts())
     assert "every_minutes" in str(planned(tool, "tide-watch", every_minutes=7))
     both = planned(tool, "tide-watch", every_minutes=60, once="2026-12-01 09:00")
-    assert "exactly one of" in str(both)
+    assert "only one of" in str(both)
 
 
 def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
@@ -560,3 +561,62 @@ def test_the_question_draws_a_pause_as_one(tmp_path: Path) -> None:
     drawn = proposed_job(dict(plan.whole), ("a1", "h1", "press"), "chat-1", asked)
     assert drawn is not None and drawn.before is not None
     assert (drawn.before.enabled, drawn.job.enabled) == (True, False)
+
+
+def with_mail(tmp_path: Path) -> tuple[JobsBench, JobChanges]:
+    """Give the made-up jobs with a connected account of Gmail, and the tool."""
+    bench = JobsBench(tmp_path)
+    bench.accounts = {"gmail": ("gmail__get_message",), **bench.accounts}
+    return bench, JobChanges(bench.parts())
+
+
+def test_new_email_is_added_to_the_times_and_each_kind_changes_apart(
+    tmp_path: Path,
+) -> None:
+    bench, tool = with_mail(tmp_path)
+    anyone: JsonObject = {"account": "gmail", "senders": []}
+    changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone])
+    assert bench.job("tide-watch").starts == (Every(30), OnEmail("gmail"))
+    changed(tool, "tide-watch", every_minutes=60)
+    assert bench.job("tide-watch").starts == (Every(60), OnEmail("gmail"))
+    jo: JsonObject = {"account": "gmail", "senders": ["jo@larkspur.example"]}
+    changed(tool, "tide-watch", on_email=[jo])
+    only_jo = OnEmail("gmail", ("jo@larkspur.example",))
+    assert bench.job("tide-watch").starts == (Every(60), only_jo)
+    # No times leaves the email, and no email leaves nothing to start it.
+    changed(tool, "tide-watch", times=[])
+    assert bench.job("tide-watch").starts == (only_jo,)
+    assert "starts must" in str(planned(tool, "tide-watch", on_email=[]))
+    changed(tool, "tide-watch", every_minutes=30, on_email=[])
+    assert bench.job("tide-watch").starts == (Every(30),)
+
+
+def test_a_job_keeps_no_start_on_an_account_it_may_not_use(tmp_path: Path) -> None:
+    bench, tool = with_mail(tmp_path)
+    anyone: JsonObject = {"account": "gmail", "senders": []}
+    own = "must use that email's account"
+    assert own in str(planned(tool, "tide-watch", on_email=[anyone]))
+    changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone])
+    assert own in str(planned(tool, "tide-watch", accounts=[]))
+    gone: JsonObject = {"account": "gmail2", "senders": []}
+    found = str(planned(tool, "tide-watch", on_email=[gone]))
+    assert found.startswith("New email in gmail2 can't start a job.")
+    assert "Gmail accounts: gmail." in found
+    assert bench.job("tide-watch").starts == (Every(30), OnEmail("gmail"))
+
+
+def test_more_times_go_beside_the_one_the_job_has(tmp_path: Path) -> None:
+    bench, tool = with_mail(tmp_path)
+    friday: JsonObject = {"times": ["18:00"], "days": ["fri"]}
+    changed(tool, "morning-mail", more_times=[friday])
+    first, second = bench.job("morning-mail").starts
+    assert first == AtTimes(("08:30",), ("mon", "fri"))
+    assert second == AtTimes(("18:00",), ("fri",))
+    # Which of the two is meant is not said, so nothing is guessed.
+    assert planned(tool, "morning-mail", days=["sat"]) == SEVERAL_TIMES
+    assert planned(tool, "morning-mail", times=["09:00"]) == DAYS_UNSAID
+    changed(tool, "morning-mail", times=["09:00"], days=["sat"], more_times=[friday])
+    assert bench.job("morning-mail").starts == (
+        AtTimes(("09:00",), ("sat",)),
+        AtTimes(("18:00",), ("fri",)),
+    )
