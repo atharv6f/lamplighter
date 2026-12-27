@@ -75,6 +75,9 @@ enum StepWord: Equatable {
     case fixed(String)
     /// The next argument, of this kind.
     case argument(ArgumentKind)
+    /// This word, then the last argument, of this kind. Both are left out when
+    /// the argument is.
+    case option(String, ArgumentKind)
     /// A file in the checkout's folder, given by its full path.
     case checkoutFile(String)
 }
@@ -119,9 +122,19 @@ struct StepRow {
     /// The kinds of the arguments the step takes, in order.
     var kinds: [ArgumentKind] {
         words.compactMap { word in
-            if case .argument(let kind) = word { return kind }
-            return nil
+            switch word {
+            case .argument(let kind), .option(_, let kind): kind
+            case .fixed, .checkoutFile: nil
+            }
         }
+    }
+
+    /// How many arguments the step may be given.
+    var counts: ClosedRange<Int> {
+        let options = words.count { word in
+            if case .option = word { true } else { false }
+        }
+        return kinds.count - options...kinds.count
     }
 }
 
@@ -170,7 +183,8 @@ extension Step {
             StepRow(words("chatgpt", "sign-out"), .short(seconds: 60))
         case .connectorSignIn:
             StepRow(
-                words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
+                words("connectors", "sign-in") + [.argument(.name)] + words("--json")
+                    + [.option("--key-of", .name)],
                 .long(seconds: tenMinutes), secret: .optional)
         case .siteSignIn:
             StepRow(

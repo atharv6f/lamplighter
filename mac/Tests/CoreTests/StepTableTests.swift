@@ -7,6 +7,7 @@ import Testing
 
 private let checkout = "/Users/made-up/Lamplighter"
 private let context = ArgumentContext(userNumber: 501)
+private let madeUpAccounts = ["made-up-mail", "made-up-mail2"]
 private let secretNames = ["anthropic_key", "telegram_token", "made_up_secret", "phone_code"]
 
 /// The contract's twenty-four steps, written out from its list of Mac steps,
@@ -56,6 +57,14 @@ private let contractSteps = [
         (
             .connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])],
             ["connectors", "sign-in", "made-up-mail", "--json"]
+        ),
+        (
+            .connectorSignIn,
+            [
+                .name("made-up-mail2", from: madeUpAccounts),
+                .name("made-up-mail", from: madeUpAccounts),
+            ],
+            ["connectors", "sign-in", "made-up-mail2", "--json", "--key-of", "made-up-mail"]
         ),
         (
             .siteSignIn, [.host("news.example.org", from: ["news.example.org"])],

@@ -448,8 +448,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Add the connector of an account Lamplighter offers. It is used by no run until the owner
-    /// signs in and approves its tools. One that is there already is left as it is.
+    /// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in
+    /// and approves its tools. One added before that was never signed in to or approved is given
+    /// again, so a repeat adds no second one.
     public static let connectorAdd =
         Call<ConnectorAddParams, ConnectorAddReturns>(
         row: CallRow(
@@ -470,19 +471,32 @@ public enum Calls {
             capability: "connectors",
             confirm: "strong",
             safeMode: "works",
-            reasons: ["confirmation_needed", "changed_since_shown"]))
+            reasons: ["confirmation_needed", "changed_since_shown", "name_taken"]))
 
-    /// Switch one tool of a connector on or off. After a change the tools are looked over once more
-    /// before the connector is used.
-    public static let connectorSetTool =
-        Call<ConnectorSetToolParams, ConnectorSetToolReturns>(
+    /// Say what a run may do with tools of an account: use them without asking, use them after
+    /// asking, or never use them.
+    public static let connectorSetAnswers =
+        Call<ConnectorSetAnswersParams, ConnectorSetAnswersReturns>(
         row: CallRow(
-            name: "connector.set_tool",
+            name: "connector.set_answers",
             kind: CallKind.act,
             capability: "connectors",
             confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed"]))
+
+    /// Change what an account is called, when it is used, or make it the app's main one. The main
+    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
+    /// its place.
+    public static let connectorChange =
+        Call<ConnectorChangeParams, ConnectorChangeReturns>(
+        row: CallRow(
+            name: "connector.change",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "name_taken"]))
 
     /// Check that a connector's sign-in works, by one harmless call to its server. Also call it
     /// after the owner has signed in, so that the service reads the new sign-in from the Keychain.
@@ -1371,7 +1385,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// One fact, where it came from, and the replies it shaped.
+    /// One fact, where it came from, and the runs that had it.
     public static let memoryGet =
         Call<MemoryGetParams, MemoryGetReturns>(
         row: CallRow(
@@ -1428,6 +1442,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: []))
+
+    /// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+    /// that nothing says how it was comes back held.
+    public static let memoryBringBack =
+        Call<MemoryBringBackParams, MemoryBringBackReturns>(
+        row: CallRow(
+            name: "memory.bring_back",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
 
     /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
     /// counts towards the day's limits.
@@ -2206,7 +2232,8 @@ public enum Calls {
         connectorGet.row,
         connectorAdd.row,
         connectorApprove.row,
-        connectorSetTool.row,
+        connectorSetAnswers.row,
+        connectorChange.row,
         connectorCheck.row,
         connectorSignOut.row,
         connectorRemove.row,
@@ -2288,6 +2315,7 @@ public enum Calls {
         memoryDecide.row,
         memoryConfirm.row,
         memoryForget.row,
+        memoryBringBack.row,
         memoryTest.row,
         memoryTestLast.row,
         modelList.row,

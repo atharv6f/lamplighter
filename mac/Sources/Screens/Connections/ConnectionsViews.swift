@@ -16,6 +16,11 @@ enum ConnectionsViews {
             guard case .connector(let server) = route else { return AnyView(NeedsNewerPage()) }
             return AnyView(ConnectorScreen(server: server, context: context).id(server))
         },
+        ViewLine(route: .addAccount) { route, _, context in
+            guard case .addAccount(let service) = route else { return AnyView(NeedsNewerPage()) }
+            return AnyView(
+                AddAccountScreen(service: service, context: context).id(service ?? ""))
+        },
         ViewLine(route: .copyChanges) { route, _, context in
             guard case .copyChanges(let copy) = route else { return AnyView(NeedsNewerPage()) }
             return AnyView(CopyChangesScreen(copy: copy, context: context).id(copy))

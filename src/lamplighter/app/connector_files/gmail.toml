@@ -4,6 +4,7 @@
 v = 1
 
 [server]
+service = "gmail"
 transport = "http"
 # This address has no tool that sends, replies or forwards: the agent
 # writes drafts, and you send them from Gmail.
@@ -24,7 +25,10 @@ authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth"
 token_endpoint = "https://oauth2.googleapis.com/token"
 revocation_endpoint = "https://oauth2.googleapis.com/revoke"
 resource = "https://gmailmcp.googleapis.com/mcp/v1self"
+# The first two let Google say whose account you signed in to.
 scopes = [
+  "openid",
+  "email",
   "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/gmail.modify",
@@ -32,7 +36,7 @@ scopes = [
 client = "typed"
 client_secret = true
 redirect_port = 0
-extra_authorization = { access_type = "offline", prompt = "consent" }
+extra_authorization = { access_type = "offline", prompt = "select_account consent" }
 
 [[set]]
 name = "gmail"

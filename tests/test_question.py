@@ -1,7 +1,10 @@
 """The question you see: its summary, its escapes, its limit and its notices."""
 
+from dataclasses import replace
+
 import pytest
 
+from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.policy import (
     NO_RULE,
     READER_CHANGE,
@@ -60,7 +63,7 @@ def test_what_is_shown_is_always_one_line_of_printable_ascii() -> None:
 
 def test_the_summary_shows_every_argument_sorted_and_escaped() -> None:
     arguments = {"timeout_s": 30, "command": "rm  notes.md\r", "a\nb": True}
-    summary = summary_of("shell", "irreversible", False, arguments, NO_RULE_ASK)
+    summary = summary_of("shell", "irreversible", False, arguments, NO_RULE_ASK, None)
     assert summary == (
         "shell asks for your yes: a change that cannot be undone. No rule allows it.\n"
         "  a\\nb: true\n"
@@ -81,7 +84,7 @@ def test_the_summary_shows_every_argument_sorted_and_escaped() -> None:
     ],
 )
 def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
-    summary = summary_of("t", action_class, outward, {}, NO_RULE_ASK)  # type: ignore[arg-type]
+    summary = summary_of("t", action_class, outward, {}, NO_RULE_ASK, None)  # type: ignore[arg-type]
     assert summary == f"t asks for your yes: {words}. No rule allows it."
 
 
@@ -136,13 +139,13 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
     ],
 )
 def test_each_reason(decision: Decision, why: str) -> None:
-    summary = summary_of("shell", "irreversible", False, {}, decision)
+    summary = summary_of("shell", "irreversible", False, {}, decision, None)
     assert summary.endswith(f"cannot be undone. {why}")
 
 
 def test_values_that_are_not_text_are_shown_as_saved_json() -> None:
     arguments = {"f": 1.5, "n": None, "o": {"b": [1, "x"]}}
-    summary = summary_of("t", "read", False, arguments, NO_RULE_ASK)
+    summary = summary_of("t", "read", False, arguments, NO_RULE_ASK, None)
     assert summary.splitlines()[1:] == [
         "  f: 1.5",
         "  n: null",
@@ -171,3 +174,32 @@ def test_the_notices() -> None:
         "[The question stays open until 2026-11-28 09:14 UTC. Carry on this session"
         " to answer it.]"
     )
+
+
+PICK = SavedPick(
+    call_id="c1",
+    account="gmail2",
+    service="gmail",
+    app="Gmail",
+    name="Work\nYou named it",
+    address="jo@halyard.example",
+    rule="people",
+    several=True,
+    asked_as="c1",
+)
+
+
+def test_the_summary_says_which_of_your_accounts_and_why() -> None:
+    def said(pick: SavedPick) -> str:
+        return summary_of("t", "read", False, {"q": "tide"}, NO_RULE_ASK, pick)
+
+    assert said(PICK).splitlines()[1:] == [
+        "In Gmail: Work\\nYou named it (jo@halyard.example), since you last wrote to"
+        " them from it.",
+        "  q: tide",
+    ]
+    # A job's own tool was given to it, which is no choice to explain.
+    given = replace(PICK, name="Work", address=None, rule="given")
+    assert said(given).splitlines()[1] == "In Gmail: Work."
+    # With one account of the app there is nothing to say.
+    assert said(replace(PICK, several=False)).splitlines()[1:] == ["  q: tide"]

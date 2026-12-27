@@ -28,7 +28,7 @@ import subprocess
 import sys
 import threading
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -162,11 +162,16 @@ async def saved_copy(
     (repo,) = code.repos
     clock = SystemClock()
 
-    async def token() -> Secret | Failure:
+    async def token(repo: str) -> Secret | Failure:
         return await asyncio.to_thread(KeychainSecrets().get, TOKEN_NAME)
 
     remote = code_remote(code, token)
-    workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
+
+    async def fetched(name: str) -> Mapping[str, str] | Failure:
+        got = await remote.fetch_for_copy(name)
+        return got if isinstance(got, Failure) else {}
+
+    workspace = code_workspace(config, code, clock, fetched)
     request = WorkspaceRequest(REPO, base, None, "code", None, False, False, None)
     handle = await workspace.create(workspace_id, request, utc_text(clock.now()))
     if isinstance(handle, Failure):

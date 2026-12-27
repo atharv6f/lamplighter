@@ -38,6 +38,9 @@ private func covers<Value>(_ table: WordTable<Value>, _ known: [Value]) -> Bool 
     #expect(covers(SetModelsWords.appState, ModelAppState.known))
     #expect(covers(SetModelsWords.use, ModelUse.known))
     #expect(covers(LocalModelTestWords.way, AnsweredAs.known))
+    #expect(covers(AccountChoices.answer, AccountAnswer.known))
+    #expect(covers(AccountChoices.use, AccountUse.known))
+    #expect(covers(AccountChoices.why, AccountWhy.known))
     #expect(covers(LocalModelTestWords.state, LocalTestState.known))
     #expect(covers(LocalModelTestWords.weakness, ModelWeakness.known))
 }
