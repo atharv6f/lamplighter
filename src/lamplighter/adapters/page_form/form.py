@@ -10,6 +10,7 @@ from lamplighter.core.page_rows import (
     PAGE,
     ROW_ID,
     SHEET_SETTING,
+    cells_refused,
     may_hold_rows,
     sheet_named,
 )
@@ -185,6 +186,8 @@ _NO_SHEET = (
     "No sheet has the id {id}, which the page names for its rows. Make the sheet"
     " first, or find it with find_artifacts."
 )
+_READ_NAMES = "Read the sheet for its names."
+_WRONG_COLUMN = "A column it names isn't there, or is worked out."
 _COLUMN_IS_ID = (
     f"The sheet has a column named {ROW_ID}, and a page finds the row's own id under"
     " that name. Give the column another name."
@@ -194,14 +197,21 @@ _COLUMN_IS_ID = (
 def _tables_wrong(
     there: Sequence[SheetTable], asked: Sequence[AskedTable], may_say: bool
 ) -> list[str]:
-    names = [table.name for table in there]
-    listed = ", ".join(f'"{name}"' for name in names)
-    has = f"It has {listed}." if may_say else "Read the sheet for its names."
-    wrong = [
-        f'Line {each.line}: the sheet has no table "{each.name[:80]}". {has}'
-        for each in asked
-        if each.name not in names
-    ]
+    tables = {table.name: table for table in reversed(there)}
+    listed = ", ".join(f'"{table.name}"' for table in there)
+    has = f"It has {listed}." if may_say else _READ_NAMES
+    wrong: list[str] = []
+    for each in asked:
+        table = tables.get(each.name)
+        if table is None:
+            wrong.append(
+                f'Line {each.line}: the sheet has no table "{each.name[:80]}". {has}'
+            )
+        elif each.columns and (
+            refused := cells_refused(table, dict.fromkeys(each.columns))
+        ):
+            why = refused.why if may_say else f"{_WRONG_COLUMN} {_READ_NAMES}"
+            wrong.append(f"Line {each.line}: this can't be saved. {why}")
     if any(column.name == ROW_ID for table in there for column in table.columns):
         wrong.append(_COLUMN_IS_ID)
     return wrong

@@ -70,6 +70,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
 @MainActor @Suite struct PageRowsTests {
     @Test(.timeLimit(.minutes(1))) func longRowsAreJoinedAtOneVersion() async {
         let rig = await Rig()
+        #expect(!rig.rows.wereAsked)
         async let answer = rig.rows.answer(asksForRows)
         let first = await rig.answer("page.rows") {
             resultLine($0, piece(#"{"Log":"#, next: 7))
@@ -78,6 +79,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         let second = await rig.answer("page.rows") { resultLine($0, piece("[]}")) }
         #expect(second["version"] == .int(3) && second["offset"] == .int(7))
         #expect(await answer == .done(#"{"Log":[]}"#))
+        #expect(rig.rows.wereAsked)
     }
 
     @Test(.timeLimit(.minutes(1))) func asksAtOnceShareOneRead() async {
@@ -92,7 +94,9 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
     @Test(.timeLimit(.minutes(1))) func nothingIsSavedWithNoPressOrLongAfterOne() async {
         let rig = await Rig()
         let no = PageAnswer.refused(MadePageWords.savesAfterAPress.text)
+        #expect(!rig.rows.savedByItself)
         #expect(await rig.rows.answer(writes) == no)
+        #expect(rig.rows.savedByItself)
         rig.rows.pressed()
         rig.time += PageRows.savesFor + .milliseconds(1)
         #expect(await rig.rows.answer(writes) == no)

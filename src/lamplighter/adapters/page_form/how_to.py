@@ -1,6 +1,6 @@
 """The words that tell a model how to write a page, and what went wrong in one."""
 
-from lamplighter.ports import PageFault
+from lamplighter.ports import PageFault, PageFaultKind
 
 _MOST_LINE_CHARS = 200
 
@@ -12,8 +12,9 @@ beside a chat, in a place 480 to 1,200 pixels wide.
   address. Draw with SVG or canvas. A pressed link opens nothing, and alert, confirm
   and prompt do nothing, so ask and answer on the page itself.
 - It keeps nothing itself. If it has something to keep, such as a log or a list,
-  make a sheet for it first, or find the one there is. Then put the sheet's id in the
-  page's head. A calculator needs no sheet.
+  make a sheet for it first, or find the one there is. The rows it starts with go in
+  the sheet too. Then put the sheet's id in the page's head. A calculator needs no
+  sheet.
 
 <meta name="rows" content="a-0123456789ab">
 
@@ -25,12 +26,13 @@ await lamplighter.save("Training", rows[0].id, {"Weight": 62.5})
 const id = await lamplighter.add("Training", {"Day": "2026-01-12", "Weight": 62.5})
 await lamplighter.remove("Training", id)
 lamplighter.onChange(draw)
+draw()
 
 - A row has its own id, and a value for each column under the column's name, written
   just as in the sheet. A number is a number, a day is "2026-01-31", a tick is true
   or false, and an empty cell is null.
-- onChange calls draw each time rows have changed. Let draw ask for the rows and show
-  the whole page from them.
+- onChange calls draw each time rows have changed, and not when the page opens, so
+  call it once yourself. Let draw ask for the rows and show the whole page from them.
 - Save, add and remove work only right after the user presses or types something, and
   not when the page opens or by a timer. They fail with an error whose message says
   why: catch it and show the message.
@@ -41,35 +43,41 @@ lamplighter.onChange(draw)
 To change a page, use replace for a few words, or write for all of it."""
 
 
+# What each fault says. `{when}` is what the page was being tried on.
+_FAULTS: dict[PageFaultKind, str] = {
+    "stopped": "the script stopped when {when} ({error}).",
+    "refused": (
+        "asking for rows, or saving one, failed when {when}. Check the names of the"
+        " table and the columns."
+    ),
+    "blocked": "something from an address was blocked. Put it in the page.",
+    "stuck": (
+        "the page was still busy after seconds when {when}, so nothing on it can be"
+        " pressed. Look for a loop that doesn't end."
+    ),
+    "empty": "the page shows nothing when {when}.",
+    "wide": (
+        "the page runs out of a place 480 pixels wide. Let it wrap, or let the wide"
+        " part scroll."
+    ),
+    "no_value": (
+        "the page shows undefined, NaN or [object Object]. Check the names of the"
+        " columns, and what an empty cell gives."
+    ),
+    "rows_not_asked": (
+        "the page asked for no rows when {when}, so it shows none. onChange doesn't"
+        " call its function then: call it once yourself."
+    ),
+    "saved_by_itself": (
+        "the page tried to save a row when {when}, and nothing was saved. Put the rows"
+        " it starts with in the sheet, and save only what the user presses or types."
+    ),
+}
+
+
 def told(fault: PageFault, html: str, when: str) -> str:
     """Say what went wrong in the page when `when`, with the line it was on."""
-    match fault.kind:
-        case "stopped":
-            what = f"the script stopped when {when} ({fault.error})."
-        case "refused":
-            what = (
-                f"asking for rows, or saving one, failed when {when}. Check the names"
-                " of the table and the columns."
-            )
-        case "blocked":
-            what = "something from an address was blocked. Put it in the page."
-        case "stuck":
-            what = (
-                f"the page was still busy after seconds when {when}, so nothing on it"
-                " can be pressed. Look for a loop that doesn't end."
-            )
-        case "empty":
-            what = f"the page shows nothing when {when}."
-        case "wide":
-            what = (
-                "the page runs out of a place 480 pixels wide. Let it wrap, or let the"
-                " wide part scroll."
-            )
-        case "no_value":
-            what = (
-                "the page shows undefined, NaN or [object Object]. Check the names of"
-                " the columns, and what an empty cell gives."
-            )
+    what = _FAULTS[fault.kind].format(when=when, error=fault.error)
     line = _line(html, fault.line)
     if line is None:
         return what[0].upper() + what[1:]

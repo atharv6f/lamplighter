@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
+from lamplighter.adapters.page_form.saved_columns import saved_columns
+
 # The name of the meta tag that says which sheet the page's rows are in.
 ROWS_TAG = "rows"
 
@@ -25,7 +27,7 @@ _MISSING = re.compile(
     r"|(localStorage|sessionStorage|indexedDB)\s*[.\[])"
 )
 _ASKED = re.compile(
-    r"\blamplighter\s*\.\s*(?:rows|save|add|remove)\s*\(\s*(?:([\"'`])([^\"'`$\n]*)\1)?"
+    r"\blamplighter\s*\.\s*(rows|save|add|remove)\s*\(\s*(?:([\"'`])([^\"'`$\n]*)\2)?"
 )
 _COMMENT = re.compile(r"\s*(?://|/?\*)")
 _NOT_READ = frozenset({"script", "style", "template", "title"})
@@ -41,10 +43,14 @@ _KEEPS = "keeps nothing here. Keep it as rows in a sheet."
 
 @dataclass(frozen=True, slots=True)
 class AskedTable:
-    """A table the page's script asks for by its name, and the line it does so on."""
+    """A table the page's script asks for by its name, and the line it does so on.
+
+    `columns` are those it saves there, as far as they are written out.
+    """
 
     line: int
     name: str
+    columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,15 +148,20 @@ class _Reader(HTMLParser, _Found):
             self._add(line, _OPENS_NOTHING if tag in ("a", "area") else _FROM_ADDRESS)
 
     def _look_at_script(self, script: str, first: int) -> None:
+        after = 0
         for number, text in enumerate(script.split("\n"), start=first):
+            before, after = after, after + len(text) + 1
             if _COMMENT.match(text):
                 continue
             for found in _MISSING.finditer(text):
                 self._add(number, _missing(found))
             for found in _ASKED.finditer(text):
                 self.asks = True
-                if found[2] is not None:
-                    self.tables.append(AskedTable(number, found[2]))
+                if found[3] is None:
+                    continue
+                saves = found[1] in ("save", "add")
+                columns = saved_columns(script, before + found.end()) if saves else ()
+                self.tables.append(AskedTable(number, found[3], columns))
 
     def _add(self, line: int, what: str) -> None:
         self.wrong.append(f"Line {line}: {what}")

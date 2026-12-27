@@ -24,6 +24,10 @@ import WebKit
     } else {
         return nil
     }
+    if html.contains("lamplighter.rows("), !page.rows.wereAsked {
+        found.append(PageBreak(kind: "rows_not_asked"))
+    }
+    if page.rows.savedByItself { found.append(PageBreak(kind: "saved_by_itself")) }
     found = page.breaks.found + found
     return (try? JSONEncoder().encode(found)).map { String(decoding: $0, as: UTF8.self) }
 }

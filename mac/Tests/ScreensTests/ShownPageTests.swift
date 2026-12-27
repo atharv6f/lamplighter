@@ -195,6 +195,14 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
                 == ["blocked"])
         #expect(try await rig.tried("<script>1</script>") == [PageBreak(kind: "empty")])
         #expect(
+            try await rig.tried(
+                "<p>One</p><script>lamplighter.onChange(() => lamplighter.rows('Log'))</script>")
+                == [PageBreak(kind: "rows_not_asked")])
+        #expect(
+            try await rig.tried(
+                "<p>One</p><script>lamplighter.add('Log', {}).catch(() => {})</script>")
+                == [PageBreak(kind: "saved_by_itself")])
+        #expect(
             try await rig.tried("<p>Weight: undefined</p>") == [PageBreak(kind: "no_value")])
         #expect(
             try await rig.tried("<div style='width: 700px'>Wide</div>")

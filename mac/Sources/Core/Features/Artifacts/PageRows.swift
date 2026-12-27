@@ -39,6 +39,10 @@ public enum PageAnswer: Sendable, Equatable {
     public var changed: @MainActor () -> Void = {}
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
+    /// Whether the page ever asked for its rows.
+    public private(set) var wereAsked = false
+    /// Whether the page tried to save before the owner ever touched it.
+    public private(set) var savedByItself = false
 
     private let page: ArtifactId
     private let loader: ReadLoader
@@ -77,11 +81,15 @@ public enum PageAnswer: Sendable, Equatable {
         else { return .refused(MadePageWords.cannotAsk.text) }
         waiting += 1
         defer { waiting -= 1 }
-        if ask.what == "rows" { return await rows() }
+        if ask.what == "rows" {
+            wereAsked = true
+            return await rows()
+        }
         guard let kind = Self.kinds[ask.what], let table = ask.table else {
             return .refused(MadePageWords.cannotAsk.text)
         }
         guard acts != nil, let pressedAt, now() - pressedAt <= Self.savesFor else {
+            if pressedAt == nil { savedByItself = true }
             return .refused(MadePageWords.savesAfterAPress.text)
         }
         let before = saving

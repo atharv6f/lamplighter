@@ -8,7 +8,8 @@ import Observation
 /// page may have put words of a row there.
 public struct PageBreak: Codable, Sendable, Equatable {
     /// How it went wrong: `stopped`, `refused` or `blocked`, and for a page
-    /// tried out of sight also `empty`, `wide` or `no_value`.
+    /// tried out of sight also `empty`, `wide`, `no_value`,
+    /// `rows_not_asked` or `saved_by_itself`.
     public let kind: String
     /// The line of the page's text it comes from.
     public let line: Int?

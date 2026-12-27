@@ -3,10 +3,12 @@
 import asyncio
 from collections.abc import Iterator
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from lamplighter.adapters.page_form.form import MOST_PAGE_CHARS
+from lamplighter.adapters.page_form.how_to import told
 from lamplighter.adapters.page_form.page_text import read_page
 from lamplighter.adapters.sqlite import SqliteArtifactLibrary
 from lamplighter.core.page_rows import sheet_named
@@ -16,6 +18,7 @@ from lamplighter.ports import (
     ByYou,
     Failure,
     PageFault,
+    PageFaultKind,
     ShapePart,
     Unreadable,
     WritePart,
@@ -172,6 +175,40 @@ def test_a_table_the_sheet_doesn_t_have_is_told_with_those_it_has(world: World) 
     )
 
 
+@pytest.mark.parametrize(
+    ("call", "why"),
+    [
+        (
+            'add("Training", {Day: day(1, {a: 2}), "Exercise": `a, b: c`, Note: x})',
+            'There is no column "Note". The columns are "Day", "Done", "Exercise",'
+            ' "Weight".',
+        ),
+        ('save("Training", at(rows, "{"), {\n Pounds: 3 })', '"Pounds" is worked out'),
+        ("add('Training', {Weight})", None),
+        ("add('Training', {Weight: most({a: 1, Note: 2})})", None),
+        ("save('Training', of({Note: 1}), {Weight: 2})", None),
+        ("add('Training', {[name]: 1, ...more, 'Done': true})", None),
+        ("add('Training', {Weight: 'it\\'s, Note: 1'})", None),
+        ("add('Training', cells); go({Note: 1})", None),
+        ("remove('Training', {Note: 1})", None),
+        ("add('Training', {Weight", None),
+        ("add('Training', {Weight: '", None),
+    ],
+)
+def test_a_column_that_can_t_be_saved_is_told_with_its_line(
+    world: World, call: str, why: str | None
+) -> None:
+    make_sheet(world.store)
+    script = f"<p>One</p>\n<script>\n// {{\nlamplighter.{call}\n</script>"
+    make_page(world.store, world.library, LOG.replace("<ul", f"{script}<ul"))
+    said = faults(world)
+    assert isinstance(said, str)
+    if why is None:
+        assert said == ""
+    else:
+        assert said.startswith("Line 13: this can't be saved. ") and why in said
+
+
 def test_names_from_outside_are_not_said_to_a_chat_that_has_none(world: World) -> None:
     make_sheet(world.store, outside=True)
     asking = LOG.replace('rows("Tr', 'rows("tr')
@@ -179,6 +216,15 @@ def test_names_from_outside_are_not_said_to_a_chat_that_has_none(world: World) -
     assert faults(world) == (
         'Line 13: the sheet has no table "training". Read the sheet for its names.'
     )
+
+
+def test_a_column_from_outside_is_not_said_either(world: World) -> None:
+    make_sheet(world.store, outside=True)
+    saves = "lamplighter.add('Training', {Note: 1})\ndraw()"
+    make_page(world.store, world.library, LOG.replace("\ndraw()", f"\n{saves}"))
+    said = faults(world)
+    assert isinstance(said, str)
+    assert "Read the sheet for its names." in said and "Exercise" not in said
 
 
 def test_a_page_that_asks_for_rows_must_name_a_sheet(world: World) -> None:
@@ -245,6 +291,17 @@ def test_with_no_app_to_try_it_a_page_is_not_checked_but_its_text_still_is(
             " The line is: <h1>What I lifted</h1>",
         ),
         (PageFault("stopped", 900), "The script stopped when it opens (Error)."),
+        (
+            PageFault("rows_not_asked"),
+            "The page asked for no rows when it opens, so it shows none. onChange"
+            " doesn't call its function then: call it once yourself.",
+        ),
+        (
+            PageFault("saved_by_itself"),
+            "The page tried to save a row when it opens, and nothing was saved. Put the"
+            " rows it starts with in the sheet, and save only what the user presses or"
+            " types.",
+        ),
         (PageFault("empty"), "The page shows nothing when it opens."),
     ],
 )
@@ -277,3 +334,9 @@ def test_what_the_library_can_t_read_is_a_failure(world: World) -> None:
     make_page(world.store, world.library)
     broken = page_form(_BrokenLibrary(world.connection))
     assert run(broken.faults(world.now())) == CLOSED
+
+
+def test_every_fault_of_a_page_has_its_words() -> None:
+    kinds: tuple[PageFaultKind, ...] = get_args(PageFaultKind.__value__)
+    said = {told(PageFault(kind), "", "it opens") for kind in kinds}
+    assert len(said) == len(kinds)
