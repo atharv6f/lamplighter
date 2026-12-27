@@ -364,7 +364,7 @@ ACTS: Mapping[str, ActRow] = {
     "session.file": ActRow(handler=session_file),
     "session.export": ActRow(handler=session_export),
     # A turn writes the session's rows as it goes, so a delete waits for
-    # both lanes to be quiet and holds them until its rows are gone.
+    # every lane to be quiet and holds them until its rows are gone.
     "session.delete": ActRow(
         handler=session_delete,
         after_save=clear_deleted,

@@ -187,7 +187,7 @@ def test_with_no_work_folder_no_plan_is_worked_out(tmp_path: Path) -> None:
 def test_a_turn_going_on_too_long_refuses_the_plan(tmp_path: Path) -> None:
     link, _ = _wrote(tmp_path)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
     link.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (SESSION,), clock=FakeClock())
     )

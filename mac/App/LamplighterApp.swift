@@ -90,6 +90,7 @@ private struct MainWindow: View {
             dockAndMenuBar.lampSwitched(on: shows, app: app)
         }
         .onDisappear { dockAndMenuBar.windowClosed() }
+        .task { await checkPageWalls() }
     }
 
     /// Brings the window to the front, opening it if it is closed.

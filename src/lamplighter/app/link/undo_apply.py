@@ -33,7 +33,7 @@ async def undo_apply(
 ) -> Plan:
     """Give the plan of the act: the undo's own steps, then the act noted.
 
-    The runner holds both lanes for the whole act, as its row says, so the
+    The runner holds every lane for the whole act, as its row says, so the
     plan worked out again here is the one the undo carries out.
     """
     parts = context.own.get(UndoParts)
