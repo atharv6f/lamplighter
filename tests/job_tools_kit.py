@@ -7,30 +7,28 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_tools_parts import JobToolsParts, not_private, skill_not_in_use
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
     Event,
-    Failure,
-    JobsFile,
     OccurrenceRow,
     ScheduledJob,
     job_hash,
     job_json,
     job_session_id,
-    read_jobs_file,
     utc_text,
 )
+from scripts.made_up_jobs import jobs_in, set_jobs
 from tests.fake_clock import FakeClock
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.saved_jobs_kit import job_saved, jobs_on
+from tests.sqlite.helpers import opened
 
-REPOS = None
 ZONE = "America/Los_Angeles"
 ACCOUNTS = {"mail": ("mail__draft", "mail__find"), "notes": ("notes__find",)}
-JOBS = f"""# Made-up jobs.
-v = 1
+JOBS = f"""
 zone = "{ZONE}"
 
 [[jobs]]
@@ -41,7 +39,7 @@ brief = "Say which mail needs a reply. Leave out newsletters."
 connector_tools = ["mail__draft", "mail__find"]
 
 [[jobs]]
-id = "tide-watch"  # by hand
+id = "tide-watch"
 every_minutes = 30
 brief = "Say when the made-up tide turns."
 
@@ -60,22 +58,23 @@ class JobsBench:
     It is Wednesday 2026-11-25 23:35 in the zone of the jobs.
     """
 
-    def __init__(self, store: Path, text: str | None = JOBS) -> None:
+    def __init__(self, store: Path, text: str = JOBS) -> None:
         self.store = store
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
         self.skills = {"weekly-report", "trips"}
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
-        if text is not None:
-            (store / JOBS_FILE).write_text(text)
+        self.connection = opened(store / "state.db")
+        self.saved = SqliteJobStore(self.connection)
+        self.save(*jobs_in(text))
 
     def parts(
         self, may_see: Callable[[ScheduledJob], bool] = not_private
     ) -> JobToolsParts:
         return JobToolsParts(
             folder=self.store,
-            repos=REPOS,
+            saved=self.saved,
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
@@ -87,22 +86,21 @@ class JobsBench:
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)
 
-    def text(self) -> str:
-        return (self.store / JOBS_FILE).read_text()
+    def save(self, *jobs: ScheduledJob) -> None:
+        """Make these all the jobs there are."""
+        asyncio.run(set_jobs(self.connection, jobs))
 
-    def jobs(self) -> JobsFile:
-        found = read_jobs_file(self.text().encode(), REPOS)
-        assert not isinstance(found, Failure), found
-        return found
+    def jobs(self) -> tuple[ScheduledJob, ...]:
+        return jobs_on(self.connection)
 
     def job(self, job_id: str) -> ScheduledJob:
-        return next(job for job in self.jobs().jobs if job.id == job_id)
+        return job_saved(self.connection, job_id)
 
     def row(self, job_id: str, day: int, **fields: object) -> OccurrenceRow:
         """Save the row of a run due at 08:30 of a day of November, and give it."""
         due = utc_text(datetime(2026, 11, day, 16, 30, tzinfo=UTC))
         key = f"{job_id}@{due[:19]}Z"
-        text = job_json(self.job(job_id), ZONE)
+        text = job_json(self.job(job_id))
         row = OccurrenceRow(
             key=key,
             job_id=job_id,
@@ -112,7 +110,6 @@ class JobsBench:
             mode="on_time",
             session_id=job_session_id(key),
             deliver_to="telegram",
-            jobs_hash="a" * 64,
             job_hash=job_hash(text),
             job_json=text,
             claimed_at=due,

@@ -78,6 +78,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteSessionSearch,
     open_database,
 )
@@ -91,7 +92,6 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import JOBS_FILE, code_repos
 from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
@@ -144,6 +144,7 @@ from lamplighter.core import (
     ReviewStartParts,
     Wake,
 )
+from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
@@ -175,10 +176,11 @@ from lamplighter.ports import (
     WorkspaceHandle,
     approval_code,
     inbound_event_id,
-    read_jobs_file,
+    service_session_id,
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection, Refusal
+from scripts.made_up_jobs import jobs_in, write_jobs
 from tests.account_kit import no_checks
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
@@ -186,7 +188,6 @@ from tests.faults.hook import FaultHook, Passed, Point
 from tests.hex_ids import HexIds
 from tests.invariants import (
     Expected,
-    Jobs,
     Saved,
     Seen,
     SeenRequest,
@@ -211,6 +212,7 @@ from tests.port_counter import (
     CountedExecutor,
     CountedInbox,
     CountedJobs,
+    CountedJobStore,
     CountedKeyFile,
     CountedLedger,
     CountedLog,
@@ -443,14 +445,10 @@ class ServiceWorld:
         )
 
     def expected(self) -> Expected:
-        """Give the jobs in force through the run, from the scenario's jobs file."""
+        """Give the jobs there are through the run, from the scenario's text."""
         if not self.scenario.jobs:
             return Expected()
-        read = read_jobs_file(self.scenario.jobs.encode(), code_repos(self.config))
-        if isinstance(read, Failure):
-            # A file that never loads puts no job in force.
-            return Expected()
-        return Expected(jobs=Jobs(read.zone, read.jobs))
+        return Expected(jobs=jobs_in(self.scenario.jobs))
 
     def saved(self) -> Saved:
         """Give what the store holds."""
@@ -519,6 +517,13 @@ def _first_said(request: ModelRequest) -> str:
     return your_texts(request)[0]
 
 
+class NeverUp:
+    """A program beside the service that never answers. Satisfies HealthCheck."""
+
+    async def health(self) -> Failure | None:
+        return Failure("unavailable", "none", "It refused the connection.", "viewer")
+
+
 def is_done(world: ServiceWorld) -> bool:
     """Say whether every update is taken and nothing is left to do with it.
 
@@ -528,7 +533,8 @@ def is_done(world: ServiceWorld) -> bool:
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
     A candidate in share is done once its wait started, or you promoted it.
-    Your jobs are changed once the service answered each act.
+    Your jobs are changed once the service answered each act. A viewer that
+    never answers is done with once you were told.
     """
     saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -553,6 +559,11 @@ def is_done(world: ServiceWorld) -> bool:
     phoned = world.phone is None or world.phone.done
     signed = world.signer is None or world.signer.enrolled
     asked_again = world.rerunner is None or world.rerunner.done
+    # The service tells of a program once it failed three ticks in a row.
+    told = not world.scenario.viewer_down or any(
+        event.type == NOTICE_SAVED
+        for event in saved.events.get(service_session_id(), ())
+    )
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -575,6 +586,7 @@ def is_done(world: ServiceWorld) -> bool:
         and phoned
         and signed
         and asked_again
+        and told
         and nothing_left(saved)
     )
 
@@ -615,7 +627,7 @@ def _fill_store(world: ServiceWorld) -> None:
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
-        (world.store / JOBS_FILE).write_text(scenario.jobs)
+        write_jobs(world.store, scenario.jobs)
     if scenario.safe_mode:
         _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
@@ -680,7 +692,7 @@ def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
         return
     world.jobs_app = app_jobs.you()
     if app_jobs.draft_waiting:
-        put_draft(world.store, world.book, code_repos(world.config))
+        put_draft(world.store, world.book)
 
 
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -1224,6 +1236,7 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
+        saved_jobs = CountedJobStore(SqliteJobStore(connection), counter)
         acts = CountedActs(
             act_store_on(connection, config, clock, world.redaction), counter
         )
@@ -1241,6 +1254,7 @@ def _parts(
             told,
             conversations,
             jobs,
+            saved_jobs,
             acts,
             operations,
             flag,
@@ -1304,14 +1318,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            world.store,
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            world.store, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)
@@ -1326,7 +1334,7 @@ def _parts(
         telegram=telegram,
         socket=socket,
         ping=None,
-        phoenix=None,
+        phoenix=(lambda _: NeverUp()) if world.scenario.viewer_down else None,
         sink=lambda _: CountedSink(world.sink, counter),
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,

@@ -3,13 +3,18 @@
 import asyncio
 import dataclasses
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteEventLog,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.link import (
     ACTS,
     ActRunner,
@@ -19,23 +24,25 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
-from lamplighter.core import JobsReading
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger
+from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger, ScheduledJob
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    JobEndParams,
     JobPauseParams,
     JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
     Status,
 )
+from scripts.made_up_jobs import set_jobs
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.saved_jobs_kit import job_saved
 from tests.schedule_kit import NO_REPOS
 from tests.sqlite.helpers import opened
 
@@ -44,6 +51,7 @@ _PARAMS: dict[str, Any] = {
     "job.run_now": JobRunNowParams,
     "job.skip": JobSkipParams,
     "job.pause": JobPauseParams,
+    "job.end": JobEndParams,
     "job.resume": JobResumeParams,
 }
 
@@ -76,6 +84,9 @@ class JobActBench:
         assert isinstance(found, Refusal), found
         return found
 
+    def job(self, job_id: str) -> ScheduledJob:
+        return job_saved(self.connection, job_id)
+
     def unsettled(self) -> tuple[OccurrenceRow, ...]:
         found = asyncio.run(self.ledger.unsettled())
         assert not isinstance(found, Failure), found
@@ -88,20 +99,21 @@ async def _no_status() -> Status | Failure:
 
 def job_act_bench(
     folder: Path,
-    reading: Callable[[], JobsReading],
+    jobs: Sequence[ScheduledJob],
     rollout: RolloutLedger | None = None,
 ) -> JobActBench:
-    """Give a bench whose store and jobs file are in `folder`; close its connection.
+    """Give a bench whose store in `folder` holds `jobs`; close its connection.
 
     `rollout` says which config is in use, none when it is not given.
     """
     connection = opened(folder / "state.db")
+    asyncio.run(set_jobs(connection, jobs))
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
-    parts = JobsParts(ledger, reading, folder, NO_REPOS, in_use)
+    parts = JobsParts(ledger, SqliteJobStore(connection), folder, NO_REPOS, in_use)
     context = LinkContext(
         log=log,
         status=_no_status,

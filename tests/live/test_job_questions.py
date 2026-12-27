@@ -406,7 +406,6 @@ class JobsPlace:
             mode="on_time",
             session_id=session,
             deliver_to="terminal",
-            jobs_hash="a" * 64,
             job_hash=job_hash(text),
             job_json=text,
             claimed_at=at,

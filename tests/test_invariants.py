@@ -978,7 +978,6 @@ def _row(due_at: str, state: str = "ok") -> OccurrenceRow:
         mode="on_time",
         session_id=None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=due_at,

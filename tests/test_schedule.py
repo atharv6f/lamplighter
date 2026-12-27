@@ -1,20 +1,28 @@
 """The instants of a schedule, in a named zone, across the changes of the clocks."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from lamplighter.core.schedule import (
-    local_instant,
-    next_after,
-    occurrence_key,
-    occurrences,
-)
-from lamplighter.ports import WEEKDAYS
-from tests.schedule_kit import job, utc
+from lamplighter.core import schedule
+from lamplighter.core.schedule import local_instant, occurrence_key
+from lamplighter.ports import WEEKDAYS, AtTimes, Every, Once, ScheduledJob, Until
+from tests.schedule_kit import PAUSED_AT, job, utc
 
 NEW_YORK = "America/New_York"
+AUCKLAND = "Pacific/Auckland"
+
+
+def occurrences(
+    found: ScheduledJob, zone: str, after: datetime, upto: datetime
+) -> tuple[datetime, ...]:
+    return schedule.occurrences(replace(found, zone=zone), after, upto)
+
+
+def next_after(found: ScheduledJob, zone: str, after: datetime) -> datetime | None:
+    return schedule.next_after(replace(found, zone=zone), after)
 
 
 def test_a_time_the_clocks_jump_over_runs_at_the_next_minute_that_exists() -> None:
@@ -239,3 +247,55 @@ def test_the_next_instant_of_each_kind_of_job() -> None:
 def test_the_next_instant_is_after_the_given_one_not_at_it() -> None:
     at = utc("2026-11-26 08:00")
     assert next_after(job(every_minutes=60), "UTC", at) == utc("2026-11-26 09:00")
+
+
+def test_a_job_with_several_starts_has_the_times_of_all_of_them_in_order() -> None:
+    several = replace(
+        job(),
+        starts=(
+            AtTimes(("09:00", "12:00")),
+            Every(360),
+            Once("2026-11-30 10:15"),
+        ),
+    )
+    found = occurrences(
+        several, "UTC", utc("2026-11-30 08:00"), utc("2026-11-30 13:00")
+    )
+    # 12:00 is given by two of the starts, and is one time.
+    assert found == tuple(utc(f"2026-11-30 {at}") for at in ("09:00", "10:15", "12:00"))
+    after = utc("2026-11-30 09:00")
+    assert next_after(several, "UTC", after) == utc("2026-11-30 10:15")
+
+
+def test_a_job_has_no_time_after_its_last_day_in_its_own_zone() -> None:
+    last = replace(job(every_minutes=720), until=Until(date="2026-12-01"))
+    # The first of December in Auckland is over at 11:00 UTC that day.
+    found = occurrences(
+        last, AUCKLAND, utc("2026-11-30 13:00"), utc("2026-12-03 00:00")
+    )
+    assert found == (utc("2026-12-01 00:00"),)
+    assert next_after(last, AUCKLAND, utc("2026-12-01 00:00")) is None
+    # A Mac that slept past the end still finds the time before it.
+    late = occurrences(last, AUCKLAND, utc("2026-11-30 13:00"), utc("2026-12-09 00:00"))
+    assert late == found
+
+
+def test_words_for_the_end_stop_no_time() -> None:
+    worded = replace(job(every_minutes=720), until=Until(words="when I take a job"))
+    assert next_after(worded, "UTC", utc("2030-01-01 00:00")) is not None
+
+
+def test_a_paused_job_has_no_time_until_the_day_it_goes_on() -> None:
+    paused = replace(
+        job(every_minutes=720), paused_at=PAUSED_AT, paused_until="2026-12-02"
+    )
+    found = occurrences(paused, "UTC", utc("2026-11-30 00:00"), utc("2026-12-02 12:00"))
+    assert found == (utc("2026-12-02 00:00"), utc("2026-12-02 12:00"))
+    assert next_after(paused, "UTC", utc("2026-11-30 00:00")) == utc("2026-12-02 00:00")
+    for_good = replace(paused, paused_until=None)
+    assert next_after(for_good, "UTC", utc("2026-11-30 00:00")) is None
+
+
+def test_a_job_you_ended_has_no_time() -> None:
+    ended = replace(job(every_minutes=720), ended_at=PAUSED_AT)
+    assert next_after(ended, "UTC", utc("2026-11-30 00:00")) is None

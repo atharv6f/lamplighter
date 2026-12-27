@@ -36,10 +36,6 @@ class JobStore(Protocol):
       `detail["check"]` `job_unchanged`. A new job whose id a job has or
       ever had is `conflict` with `job_id_unused`. Neither writes anything.
       Where the job stands is left as it is.
-    - `remove` takes a job away. While a run of it is going on it gives
-      `conflict` with `job_run_ended`, and the job stays. A run that waits
-      for a sign-in and has not started is not going on. A job that is not
-      there is removed already.
     - `stand` saves where a job stands. One of a run due earlier than the
       saved one's changes nothing, and neither does one for a job that is
       gone.
@@ -58,10 +54,6 @@ class JobStore(Protocol):
 
     async def put(self, put: JobPut, at: str) -> None | Failure:
         """Save a setup as decided at `at`."""
-        ...
-
-    async def remove(self, job_id: str) -> None | Failure:
-        """Take a job away."""
         ...
 
     async def stand(self, job_id: str, standing: Standing) -> None | Failure:

@@ -13,17 +13,15 @@ from lamplighter.adapters.in_memory import (
     InMemoryRolloutLedger,
 )
 from lamplighter.app.check_hashes import check_hashes, file_bytes
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.job_rehearse import (
     JOB_GONE,
     LOCAL_MODEL_DOWN,
-    NO_SUCH_JOB,
 )
 from lamplighter.app.link.job_rehearsing import CAP_REACHED, JobRehearsing
+from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.core import (
     CapsReached,
-    JobsReading,
     owner_rehearsal_inbound,
     rehearsal_row,
 )
@@ -35,21 +33,21 @@ from lamplighter.ports import (
     Failure,
     HealthCheck,
     Inbound,
-    JobsFile,
     NewEvent,
     OperationRow,
-    read_jobs_file,
     rehearsal_session_id,
 )
 from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelParams
+from scripts.made_up_jobs import jobs_in
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked
 from tests.link.version_kit import put_in_use, version_stores
 from tests.run_history import History, call
+from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
 from tests.settings_text import GOOD, with_local_first
 
-TEXT = """v = 1
+JOBS = jobs_in("""
 zone = "UTC"
 
 [[jobs]]
@@ -69,7 +67,7 @@ id = "report"
 times = ["20:00"]
 brief = "Write my made-up report."
 skill = "weekly-report"
-"""
+""")
 # The fake clock's start, at the second: the rehearsal's key names it.
 KEY = "notes@2026-11-26T07:35:12Z#rehearsal"
 SESSION = rehearsal_session_id(KEY)
@@ -98,7 +96,7 @@ class FakeHealth:
 
 @dataclass
 class Rehearsing:
-    """A store with a jobs file, the link, and what a rehearsal asked of the service."""
+    """A store's folder, the link, and what a rehearsal asked of the service."""
 
     store: Path
     log: InMemoryEventLog
@@ -158,22 +156,14 @@ def _as_new(event: Event) -> NewEvent:
 
 
 def rehearsing(tmp_path: Path, settings: str = GOOD) -> Rehearsing:
-    """Give a link that rehearses the jobs of `TEXT` on the config of `settings`."""
+    """Give a link that rehearses `JOBS` on the config of `settings`."""
     store = tmp_path / "store"
     store.mkdir()
-    (store / JOBS_FILE).write_text(TEXT)
-    found = read_jobs_file(TEXT.encode(), NO_REPOS)
-    assert isinstance(found, JobsFile), found
     reached = [NONE_REACHED]
     local = FakeHealth(True)
     skills: list[frozenset[str] | None] = [frozenset({"weekly-report"})]
     woken: list[None] = []
     stopped: list[str] = []
-
-    def reading() -> JobsReading:
-        now = read_jobs_file((store / JOBS_FILE).read_bytes(), NO_REPOS)
-        assert isinstance(now, JobsFile), now
-        return JobsReading(now, None, None)
 
     async def caps() -> CapsReached | Failure:
         return reached[0]
@@ -192,7 +182,7 @@ def rehearsing(tmp_path: Path, settings: str = GOOD) -> Rehearsing:
         stop=stopped.append,
     )
     jobs = JobsParts(
-        InMemoryJobLedger(), reading, store, NO_REPOS, InMemoryRolloutLedger()
+        InMemoryJobLedger(), store_of(*JOBS), store, NO_REPOS, InMemoryRolloutLedger()
     )
     log = InMemoryEventLog({}, 1_000_000)
     version = version_stores(tmp_path / "version", settings)
@@ -405,7 +395,7 @@ def test_a_cancel_stops_the_rehearsal_s_run_as_a_stop_does(tmp_path: Path) -> No
     scene(test)
 
 
-def test_a_job_not_in_force_is_refused(tmp_path: Path) -> None:
+def test_a_job_that_is_not_there_is_refused(tmp_path: Path) -> None:
     made = rehearsing(tmp_path)
 
     async def test() -> None:
@@ -490,14 +480,12 @@ def test_the_brief_is_the_one_the_worker_builds_again_from_the_key(
         (brief,) = await made.pending()
         assert brief.private
         # The row is not stored: the worker builds it again from the key.
-        jobs = read_jobs_file(TEXT.encode(), NO_REPOS)
-        assert isinstance(jobs, JobsFile)
-        hashes = check_hashes(made.store, jobs, file_bytes)
-        row = rehearsal_row(brief.native_id, jobs, hashes)
+        hashes = check_hashes(made.store, JOBS, file_bytes)
+        row = rehearsal_row(brief.native_id, JOBS, hashes)
         assert row is not None
         assert owner_rehearsal_inbound(row) == brief
-        # A job gone from the file gives no row.
-        assert rehearsal_row(brief.native_id, None, {}) is None
+        # A job that was removed gives no row.
+        assert rehearsal_row(brief.native_id, (), {}) is None
 
     scene(test)
 

@@ -169,7 +169,6 @@ def row(session: str | None, due: str) -> OccurrenceRow:
         mode="on_time" if session else None,
         session_id=session,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=due,

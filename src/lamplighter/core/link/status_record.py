@@ -123,8 +123,8 @@ def _job_name(job: JobName) -> records.JobName:
 
 
 def _harness(text: str | None) -> records.MarkedText | None:
-    # A line the service wrote about its own state. A jobs file's line may
-    # quote a key from the file, so its unseen characters are marked.
+    # A line the service wrote about its own state. It may quote what another
+    # program said, so its unseen characters are marked.
     return None if text is None else marked(text, "harness")
 
 

@@ -511,7 +511,6 @@ def _occurrence(at: datetime, session: str = JOB_SESSION) -> OccurrenceRow:
         mode="on_time",
         session_id=session,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=AT,

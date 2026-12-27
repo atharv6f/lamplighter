@@ -1,4 +1,4 @@
-"""The jobs part of a tick: the file in force, the rows, runs started and settled."""
+"""The jobs part of a tick: the saved jobs, the rows, runs started and settled."""
 
 import asyncio
 import dataclasses
@@ -17,14 +17,11 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
-    JOBS_FILE,
-    LAST_GOOD_FILE,
-    LOADS_NOTICE,
-    PROBLEM_NOTICE,
     USUAL_JOB_SECONDS,
     JobParts,
     JobTicker,
@@ -43,6 +40,7 @@ from lamplighter.core import (
     by_hand_row,
     job_run_spec,
 )
+from lamplighter.core.job_runs import job_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -54,6 +52,7 @@ from lamplighter.ports import (
     HealthCheck,
     Inbound,
     JobSkip,
+    ModelProfile,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -61,24 +60,31 @@ from lamplighter.ports import (
     ToolEntry,
     WorkspaceInfo,
     config_record_id,
+    job_json,
     job_notice_out_id,
     job_workspace_id,
     out_id_for,
     rehearsal_session_id,
 )
+from scripts.made_up_jobs import jobs_in, write_jobs
+from tests.config_kit import loaded
 from tests.fake_clock import START, FakeClock
-from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
+from tests.model_samples import PROFILE
 from tests.run_history import History
+from tests.saved_jobs_kit import jobs_saved
+from tests.schedule_kit import paused
 from tests.service_kit import service_config
+from tests.settings_text import with_local
 from tests.skipping_ledger import SkippingLedger
+from tests.sqlite.helpers import opened
 from tests.stub_tools import StubTools
 from tests.test_job_runs import row_of as job_row
 from tests.tooling_kit import tooling_for
 
 REPOS = ("shop",)
 MOST = 4_194_304
-HEAD = 'v = 1\nzone = "UTC"\n'
+HEAD = 'zone = "UTC"\n'
 # Every five minutes, so a tick a few minutes on has one due.
 EVERY = '[[jobs]]\nid = "notes"\nevery_minutes = 5\nbrief = "Read my made-up notes."\n'
 # The same job, naming one connector tool its runs may call.
@@ -87,6 +93,11 @@ NOTES = GrantedSet("notes", "Made-up notes.", ("notes__add", "notes__find"))
 PRIVATE = (
     '[[jobs]]\nid = "diary"\nevery_minutes = 5\nbrief = "Read my made-up diary."\n'
     'private = true\nchannel = "terminal"\n'
+)
+
+
+MADE_UP_FAILURE = Failure(
+    kind="unavailable", effect="none", message="made up", source="test"
 )
 
 
@@ -102,6 +113,13 @@ class Health:
         if self.up:
             return None
         return Failure(kind="unavailable", effect="none", message="x", source="test")
+
+
+# The models of a made-up config: one on this Mac, and one that is not.
+PROFILES: Mapping[str, ModelProfile] = {
+    "frontier": PROFILE,
+    "local": dataclasses.replace(PROFILE, stays_on_mac=True),
+}
 
 
 class Broker:
@@ -152,7 +170,8 @@ class Jobs:
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
         # The skills of the config in use, as a test sets them.
         self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
-        self.telling = FakeTelling()
+        # The models of the config in use, by name.
+        self.profiles: Mapping[str, ModelProfile] | None | Failure = PROFILES
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
@@ -162,6 +181,7 @@ class Jobs:
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
+                saved=SqliteJobStore(opened(folder / "state.db")),
                 ledger=self.ledger,
                 inbox=self.inbox,
                 outbox=self.outbox,
@@ -170,7 +190,7 @@ class Jobs:
                 repos=REPOS,
                 local_models=self.local_models,
                 skills=self.skills_in_use,
-                tell=self.telling,
+                profiles=self.profiles_in_use,
                 wake=self.wake,
                 rehearse=self.rehearse,
                 connectors=lambda: self.connectors,
@@ -191,16 +211,19 @@ class Jobs:
     async def skills_in_use(self) -> frozenset[str] | None | Failure:
         return self.skills
 
-    @property
-    def told(self) -> list[str]:
-        """The text of each notice told, not counting a stretch looked for."""
-        return [told.text for call, told in self.telling.asked if call != "ended"]
+    async def profiles_in_use(self) -> Mapping[str, ModelProfile] | None | Failure:
+        return self.profiles
 
     def wake(self) -> None:
         self.woken += 1
 
     def write(self, text: str) -> None:
-        (self.folder / JOBS_FILE).write_text(text)
+        """Make the jobs of `text` all there are, as another writer would."""
+        write_jobs(self.folder, text)
+
+    def pause(self, text: str) -> None:
+        """Make the jobs of `text` all there are, each paused."""
+        write_jobs(self.folder, [paused(job) for job in jobs_in(text)])
 
     def at(self, minutes: float) -> None:
         self.clock.wall += timedelta(minutes=minutes)
@@ -219,7 +242,6 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
 
 
 def started(jobs: Jobs) -> Jobs:
-    assert run(jobs.ticker.begin()) is None
     # The first tick sets the horizon: a job seen for the first time gets
     # no rows, so nothing missed while it was not there is run.
     jobs.tick()
@@ -241,8 +263,6 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert (entry.inbound.channel, entry.inbound.native_id) == (JOBS_CHANNEL, row.key)
     assert entry.inbound.text.endswith("\nRead my made-up notes.")
     assert jobs.woken >= 2
-    # The last good copy is the file that passed.
-    assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
 
 
 def test_a_due_time_you_skipped_is_written_as_yours_and_puts_no_brief(
@@ -566,6 +586,64 @@ def state_of(jobs: Jobs, key: str) -> tuple[str, str | None]:
     return row.state, row.reason
 
 
+def test_a_job_whose_repository_left_the_settings_is_not_run_and_says_so(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY + 'code = "gone"\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "repo_missing")
+    assert run(jobs.inbox.pending()) == ()
+    (told,) = notices(jobs)
+    assert told.startswith("Job notes, due 7:40 AM: not run, because ")
+    assert "gone" in told
+
+
+def on_a_model(jobs: Jobs, model: str, text: str = HEAD + EVERY) -> Jobs:
+    (job,) = jobs_in(text)
+    write_jobs(jobs.folder, [dataclasses.replace(job, model=model)])
+    started(jobs)
+    jobs.at(5)
+    return jobs
+
+
+def test_a_job_with_a_model_of_its_own_starts_while_that_model_is_there(
+    tmp_path: Path,
+) -> None:
+    jobs = on_a_model(Jobs(tmp_path), "frontier")
+    jobs.tick()
+    assert len(run(jobs.inbox.pending())) == 1  # type: ignore[arg-type]
+    assert notices(jobs) == []
+
+
+def test_a_job_whose_model_is_gone_is_not_run_and_says_so(tmp_path: Path) -> None:
+    jobs = on_a_model(Jobs(tmp_path), "made-up-model")
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "model_missing")
+    (told,) = notices(jobs)
+    assert "made-up-model" in told
+
+
+def test_a_private_job_never_runs_on_a_model_off_this_mac(tmp_path: Path) -> None:
+    jobs = on_a_model(Jobs(tmp_path), "frontier", HEAD + PRIVATE)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "model_missing")
+
+
+def test_a_failure_to_read_the_models_ends_the_tick_and_refuses_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = on_a_model(Jobs(tmp_path), "frontier")
+    jobs.profiles = MADE_UP_FAILURE
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    assert notices(jobs) == []
+
+
 def signed_in(broker: Broker) -> Connectors:
     return Connectors(sets=(NOTES,), broker=broker, signed_in=frozenset({"notes"}))
 
@@ -645,11 +723,9 @@ def test_a_job_whose_server_needs_a_sign_in_waits_and_starts_after_it(
     assert "run at 08:40 as a catch-up" in brief.text
 
 
-@pytest.mark.parametrize(
-    "after", [HEAD + NAMED + "enabled = false\n", HEAD], ids=["paused", "removed"]
-)
-def test_a_job_paused_or_removed_while_it_waits_never_starts(
-    tmp_path: Path, after: str
+@pytest.mark.parametrize("how", ["paused", "ended", "removed"])
+def test_a_job_you_put_off_while_it_waits_never_starts(
+    tmp_path: Path, how: str
 ) -> None:
     broker = Broker("needs_user")
     jobs = Jobs(tmp_path, connectors=signed_in(broker))
@@ -658,7 +734,10 @@ def test_a_job_paused_or_removed_while_it_waits_never_starts(
     jobs.at(5)
     jobs.tick()
     (row,) = jobs.rows()
-    jobs.write(after)
+    (job,) = jobs_in(HEAD + NAMED)
+    over = dataclasses.replace(job, ended_at="2026-11-26T07:41:00.000Z")
+    after = {"paused": [paused(job)], "ended": [over], "removed": []}
+    write_jobs(tmp_path, after[how])
     broker.state, broker.made = "fresh", jobs.clock.now()
     jobs.at(1)
     jobs.tick()
@@ -677,7 +756,7 @@ def test_a_job_paused_while_its_sign_in_is_asked_about_never_starts(
     jobs.tick()
     (row,) = jobs.rows()
     broker.state, broker.made = "fresh", jobs.clock.now()
-    broker.while_asked = lambda: jobs.write(HEAD + NAMED + "enabled = false\n")
+    broker.while_asked = lambda: jobs.pause(HEAD + NAMED)
     jobs.at(1)
     jobs.tick()
     assert state_of(jobs, row.key) == ("refused", "called_off")
@@ -689,7 +768,7 @@ def test_a_run_by_hand_of_a_paused_job_starts_after_its_sign_in(
 ) -> None:
     broker = Broker("needs_user")
     jobs = Jobs(tmp_path, connectors=signed_in(broker))
-    jobs.write(HEAD + NAMED + "enabled = false\n")
+    jobs.pause(HEAD + NAMED)
     started(jobs)
     row = by_hand(jobs)
     jobs.tick()
@@ -716,8 +795,8 @@ def test_a_job_that_waits_goes_on_waiting_while_the_keychain_is_locked(
     jobs.tick()
     assert state_of(jobs, row.key) == ("waiting", "sign_in_needed:notes")
     # One that has not waited yet starts, as its call may find it open.
-    other = Jobs(tmp_path / "other", connectors=signed_in(broker))
     (tmp_path / "other").mkdir()
+    other = Jobs(tmp_path / "other", connectors=signed_in(broker))
     other.write(HEAD + NAMED)
     started(other)
     other.at(5)
@@ -771,8 +850,8 @@ def test_a_job_nobody_signs_in_for_is_refused_when_it_can_no_longer_catch_up(
         " lamplighter connectors sign-in notes."
     ]
     # A job's own limit is the one counted.
-    short = Jobs(tmp_path / "short", connectors=signed_in(Broker("needs_user")))
     (tmp_path / "short").mkdir()
+    short = Jobs(tmp_path / "short", connectors=signed_in(Broker("needs_user")))
     short.write(HEAD + NAMED + "max_seconds = 60\nwait_hours = 1\n")
     started(short)
     short.at(5)
@@ -782,8 +861,8 @@ def test_a_job_nobody_signs_in_for_is_refused_when_it_can_no_longer_catch_up(
     shorter = timedelta(seconds=60, hours=1)
     assert asked.asked == [("notes", short.clock.now() + shorter)]
     # A coding job's run is capped by `[code]`'s seconds, not the run's.
-    coding = Jobs(tmp_path / "coding", connectors=signed_in(Broker("needs_user")))
     (tmp_path / "coding").mkdir()
+    coding = Jobs(tmp_path / "coding", connectors=signed_in(Broker("needs_user")))
     coding.write(HEAD + NAMED + 'code = "shop"\nmax_seconds = 1200\n')
     started(coding)
     coding.at(5)
@@ -896,11 +975,9 @@ def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> N
 
 def by_hand(jobs: Jobs) -> OccurrenceRow:
     """Write the row of a run by hand of the notes now, as the press saves it."""
-    in_force = jobs.ticker.reading.in_force
-    assert in_force is not None
-    (job,) = in_force.jobs
-    hashes = check_hashes(jobs.folder, in_force, file_bytes)
-    row = by_hand_row(job, in_force, hashes, jobs.clock.now(), set())
+    (job,) = jobs_saved(jobs.folder)
+    hashes = check_hashes(jobs.folder, (job,), file_bytes)
+    row = by_hand_row(job, hashes, jobs.clock.now(), set())
     assert run(jobs.ledger.record_tick((row,), {}, ())) is None
     return row
 
@@ -1052,142 +1129,12 @@ def test_a_failure_reading_the_local_models_ends_the_tick(tmp_path: Path) -> Non
     assert run(jobs.inbox.pending()) == ()
 
 
-def test_a_failing_file_is_told_once_and_the_last_good_stays_in_force(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    started(jobs)
-    caplog.set_level(logging.WARNING)
-    jobs.write(HEAD + EVERY.replace("every_minutes = 5", "every_minutes = 7"))
-    jobs.at(5)
-    jobs.tick()
-    jobs.at(1)
-    jobs.tick()
-    assert jobs.told == [PROBLEM_NOTICE]
-    problems = [
-        r.getMessage() for r in caplog.records if "jobs.toml:" in r.getMessage()
-    ]
-    assert problems == ['jobs.toml: job "notes": every_minutes must divide 1440.']
-    assert [row.job_id for row in jobs.rows()] == ["notes"]
-    assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
-
-
-def test_at_start_a_failing_file_gives_way_to_its_last_good_copy(
-    tmp_path: Path,
-) -> None:
-    jobs = Jobs(tmp_path)
-    (tmp_path / LAST_GOOD_FILE).write_text(HEAD + EVERY)
-    jobs.write("not toml [")
-    started(jobs)
-    assert jobs.told == [PROBLEM_NOTICE]
-    jobs.at(5)
-    jobs.tick()
-    assert [row.job_id for row in jobs.rows()] == ["notes"]
-
-
-def test_a_failing_version_is_its_own_stretch_and_its_end_is_told(
-    tmp_path: Path,
-) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    started(jobs)
-    # At the start a stretch the last process left open is looked for.
-    assert jobs.telling.texts() == [("ended", LOADS_NOTICE)]
-    bad = HEAD + EVERY.replace("every_minutes = 5", "every_minutes = 7")
-    jobs.write(bad)
-    jobs.at(5)
-    jobs.tick()
-    call, told = jobs.telling.asked[-1]
-    digest = hashlib.sha256(bad.encode()).hexdigest()
-    assert (call, told.kind, told.needs_you) == ("tell", "jobs_file", True)
-    assert told.episode == f"{digest} began"
-    jobs.write(HEAD + EVERY)
-    jobs.at(10)
-    jobs.tick()
-    jobs.at(15)
-    jobs.tick()
-    # Its end is looked for once, when a version loads after it.
-    assert jobs.telling.texts()[2:] == [("ended", LOADS_NOTICE)]
-    assert jobs.telling.asked[-1][1].needs_you is False
-
-
-MADE_UP_FAILURE = Failure(
-    kind="unavailable", effect="none", message="made up", source="test"
-)
-
-
-def test_a_failed_save_of_the_jobs_notice_ends_the_tick(tmp_path: Path) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    started(jobs)
-    jobs.telling.failure = MADE_UP_FAILURE
-    jobs.write("not toml [")
-    jobs.at(5)
-    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
-
-
-def test_a_failing_file_deleted_is_no_end_of_its_stretch(tmp_path: Path) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    started(jobs)
-    jobs.write("not toml [")
-    jobs.at(5)
-    jobs.tick()
-    (tmp_path / JOBS_FILE).unlink()
-    jobs.at(10)
-    jobs.tick()
-    # No version is in force, so nothing loads again.
-    assert [call for call, _ in jobs.telling.asked] == ["ended", "tell"]
-    jobs.write(HEAD + EVERY)
-    jobs.at(15)
-    jobs.tick()
-    assert jobs.telling.texts()[2:] == [("ended", LOADS_NOTICE)]
-
-
-def test_a_start_on_the_last_good_copy_tells_no_end(tmp_path: Path) -> None:
-    jobs = Jobs(tmp_path)
-    (tmp_path / LAST_GOOD_FILE).write_text(HEAD + EVERY)
-    # A folder where the file was cannot be read as one.
-    (tmp_path / JOBS_FILE).mkdir()
-    assert run(jobs.ticker.begin()) is None
-    assert jobs.telling.asked == []
-    assert jobs.ticker.reading.in_force is not None
-    # Once the file can be read and loads, its end is looked for.
-    (tmp_path / JOBS_FILE).rmdir()
-    jobs.write(HEAD + EVERY)
-    jobs.at(5)
-    jobs.tick()
-    assert jobs.telling.texts() == [("ended", LOADS_NOTICE)]
-
-
-def test_a_failed_save_of_the_jobs_notice_at_start_is_given(tmp_path: Path) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    jobs.telling.failure = MADE_UP_FAILURE
-    assert run(jobs.ticker.begin()) == MADE_UP_FAILURE
-
-
-def test_a_file_that_cannot_be_read_keeps_the_jobs_in_force(tmp_path: Path) -> None:
-    jobs = Jobs(tmp_path)
-    jobs.write(HEAD + EVERY)
-    started(jobs)
-    # A folder where the file was cannot be read as one.
-    (tmp_path / JOBS_FILE).unlink()
-    (tmp_path / JOBS_FILE).mkdir()
-    jobs.at(5)
-    jobs.tick()
-    assert [row.job_id for row in jobs.rows()] == ["notes"]
-    assert jobs.told == []
-
-
-def test_a_missing_file_is_no_jobs_and_says_nothing(tmp_path: Path) -> None:
+def test_with_no_job_a_tick_writes_nothing(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     started(jobs)
     jobs.at(5)
     jobs.tick()
-    assert jobs.rows() == () and jobs.told == []
-    assert not (tmp_path / LAST_GOOD_FILE).exists()
+    assert jobs.rows() == () and notices(jobs) == []
 
 
 def test_a_run_that_ended_and_was_delivered_settles_ok(tmp_path: Path) -> None:
@@ -1235,19 +1182,6 @@ def _new(history: History) -> tuple[NewEvent, ...]:
         )
         for e in history.events
     )
-
-
-def test_at_start_a_file_that_cannot_be_read_gives_way_to_its_last_good_copy(
-    tmp_path: Path,
-) -> None:
-    jobs = Jobs(tmp_path)
-    (tmp_path / LAST_GOOD_FILE).write_text(HEAD + EVERY)
-    (tmp_path / JOBS_FILE).mkdir()
-    started(jobs)
-    jobs.at(5)
-    jobs.tick()
-    assert [row.job_id for row in jobs.rows()] == ["notes"]
-    assert jobs.told == []
 
 
 def test_a_row_already_settled_is_not_settled_again(tmp_path: Path) -> None:
@@ -1511,7 +1445,7 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     plain = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
     urls = ("https://example.com/b", "https://example.com/a")
     # With the job's hash at the claim, so an edit is compared with no older run.
-    assert spec.wake == WakePages(urls, row.job_hash)
+    assert spec.wake == WakePages(urls)
     assert spec.config_id == plain.config_id
 
 
@@ -1522,7 +1456,7 @@ def test_a_rehearsal_s_row_is_built_from_the_jobs_the_next_tick_takes(
     jobs.write(HEAD)
     started(jobs)
     key = f"notes@{jobs.clock.wall.strftime('%Y-%m-%dT%H:%M:%SZ')}#rehearsal"
-    assert jobs.ticker.rehearsal_row(key) is None
+    assert run(jobs.ticker.rehearsal_row(key)) is None
     # A job saved since the last tick is rehearsed at once.
     jobs.write(HEAD + EVERY)
     row = jobs.ticker.rehearsal_row(key)
@@ -1533,3 +1467,17 @@ def test_a_rehearsal_s_row_is_built_from_the_jobs_the_next_tick_takes(
     assert jobs.ticker.reading.in_force is not None
     assert jobs.ticker.reading.in_force.jobs == ()
     assert jobs.rows() == ()
+
+
+def test_a_job_with_a_model_of_its_own_runs_on_it(tmp_path: Path) -> None:
+    config = loaded(tmp_path, with_local())
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+
+    def first_model(row: OccurrenceRow) -> str:
+        spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+        return spec.routes[-1].models[0]
+
+    row = job_row()
+    own = dataclasses.replace(job_of(row), model="local")
+    assert first_model(row) == "frontier"
+    assert first_model(dataclasses.replace(row, job_json=job_json(own))) == "local"

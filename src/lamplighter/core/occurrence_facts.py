@@ -108,7 +108,7 @@ def facts_of(
 
 
 def _hash_of(name: str, check_hashes: Mapping[str, str | None]) -> str:
-    # The caller reads every name a job in force gives, so a name that is
+    # The caller reads every name a job gives, so a name that is
     # not in the map is a bug.
     found = check_hashes[name]
     return MISSING_CHECK if found is None else found

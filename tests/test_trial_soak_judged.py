@@ -30,7 +30,6 @@ def _row(t: datetime) -> OccurrenceRow:
         mode="on_time",
         session_id=None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=claimed,

@@ -24,8 +24,8 @@ NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 # Set up, but no ping got through, as with a wrong key: Healthchecks.io
 # never alerts for a check that was never pinged, so this says it.
 NO_PING_YET_LINE = "Heartbeat: no ping has got through yet."
-# A private job's id and the jobs file's line may say what the job is
-# about, so neither goes off this Mac.
+# A private job's id may say what the job is about, so it never goes off
+# this Mac.
 PRIVATE_JOB = "a private job"
 # How many of the next occurrences the status names.
 NEXT_SHOWN = 3

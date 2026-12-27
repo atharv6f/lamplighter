@@ -18,7 +18,7 @@ private let releaseNotes = JobsCardValue.line(
 
 private func jobs(_ jobs: [Job]) -> ReadState<JobListReturns> {
     .loaded(
-        JobListReturns(jobs: jobs, drafts: [], problem: nil, rev: Rev(rawValue: "r"), atPos: 1))
+        JobListReturns(jobs: jobs, drafts: [], rev: Rev(rawValue: "r"), atPos: 1))
 }
 
 private func skills(_ skills: [Skill]) -> ReadState<SkillListReturns> {
@@ -95,11 +95,6 @@ private func facts(_ job: Job, sessions: [Session] = []) -> JobFacts {
     #expect(
         jobsStopWithout(skill: notes, in: .failed(.noAnswer)).map(plain)
             == couldNotRead)
-    // A jobs file that never loaded gives no jobs and why, not "none".
-    let broken = JobListReturns(
-        jobs: [], drafts: [], problem: modelText("Line 3 is wrong."), rev: Rev(rawValue: "r"),
-        atPos: 1)
-    #expect(jobsStopWithout(skill: notes, in: .loaded(broken)).map(plain) == couldNotRead)
 }
 
 private let couldNotRead = "Your jobs couldn't be read, so check that none of them uses it."

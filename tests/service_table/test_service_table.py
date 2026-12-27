@@ -22,7 +22,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config_record import read_draft
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
@@ -179,7 +178,7 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     app_jobs, jobs_app = world.scenario.app_jobs, world.jobs_app
     if app_jobs is None or jobs_app is None:
         return []
-    end = JobsAtEnd(world.store, code_repos(world.config), jobs_app, saved.occurrences)
+    end = JobsAtEnd(world.store, jobs_app, saved.occurrences)
     return jobs_app.wrong + app_jobs.wrong(end)
 
 
@@ -652,7 +651,7 @@ def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() 
 
 @pytest.mark.parametrize(
     ("scenario", "kind"),
-    [(NOTICE_TOLD, "jobs_file"), (NOTICE_IN_SAFE_MODE, "safe_mode")],
+    [(NOTICE_TOLD, "program_down"), (NOTICE_IN_SAFE_MODE, "safe_mode")],
     ids=["serving", "safe mode"],
 )
 def test_a_notice_is_saved_once_and_its_phone_copy_pushed_once(

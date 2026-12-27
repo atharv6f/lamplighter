@@ -143,11 +143,12 @@ class ServiceScenario:
     service is stopped politely, as launchd stops it, the first time it is
     asked one that `stopped` holds for. `changes` are the tools whose
     change a run with no kill makes, and `reaches` the crash points it must
-    pass that no class scenario passes. `jobs` is the text of the jobs file
+    pass that no class scenario passes. `jobs` is the text of the jobs
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
-    `safe_mode` is set. You are an app on the Mac at the owner link
+    `safe_mode` is set. With `viewer_down` the trace viewer never answers.
+    You are an app on the Mac at the owner link
     for each of `link_clients`.
     With `asks_long_work` an app starts two tries of long work and cancels
     one, through a made-up act the service is given for it. With
@@ -204,6 +205,7 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
+    viewer_down: bool = False
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
@@ -390,8 +392,7 @@ BRIEF = "Read my made-up notes."
 # Once a day, a few minutes after the world's clock starts, so the run
 # sees one time of the job.
 ONE_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\n'
-    f'brief = "{BRIEF}"\n'
+    f'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\nbrief = "{BRIEF}"\n'
 )
 # After the job's time, so the run is quiet only once its run has ended.
 BARRIER = Said("Hi.", after_s=600.0)
@@ -430,7 +431,7 @@ PRIVATE_JOB_REFUSED = ServiceScenario(
 # Twice, and you write once after both times, so the run is quiet only
 # once the second occurrence's run has ended.
 TWICE_TESTED = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
 )
 # The first time finds nothing new, and the second something.
@@ -538,7 +539,7 @@ CODING = ServiceScenario(
 
 PAGE = "https://example.com/made-up-notes"
 TWICE_ON_A_PAGE = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_on_change = ["{PAGE}"]\n'
 )
 
@@ -637,16 +638,14 @@ SPENT_FOR_THE_RUN = dataclasses.replace(
     reaches=frozenset({"log.append:limit_hit"}),
 )
 
-# A jobs file that does not load: its notice needs you, so it has a copy
-# for the phone, which the sender pushes.
-BROKEN_JOBS = "not toml ["
-
+# The trace viewer never answers: its notice needs you, so it has a copy for
+# the phone, which the sender pushes.
 NOTICE_TOLD = ServiceScenario(
     name="a notice with a copy for the phone, while serving",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs=BROKEN_JOBS,
+    viewer_down=True,
     reaches=frozenset({"acts.save"}),
 )
 
@@ -746,14 +745,12 @@ SKIPPED_IN_THE_APP = ServiceScenario(
     app_jobs=SKIPPED_AND_RUN_BY_HAND,
 )
 
-# A drafted job waits, and you save it in the app. The jobs file has no
-# job yet, in the draft's zone.
+# A drafted job waits, and you save it in the app. There is no job yet.
 SAVED_FROM_A_DRAFT = ServiceScenario(
     name="a job saved in the app from its draft",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs='v = 1\nzone = "UTC"\n',
     app_jobs=DRAFT_SAVED,
     reaches=frozenset({"acts.note"}),
 )

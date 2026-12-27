@@ -74,10 +74,6 @@ class SqliteJobStore:
             return refused
         return write(self._connection, _SOURCE, lambda c: put_job(c, put, at))
 
-    async def remove(self, job_id: str) -> None | Failure:
-        """Take a job away."""
-        return write(self._connection, _SOURCE, lambda c: remove_job(c, job_id))
-
     async def stand(self, job_id: str, standing: Standing) -> None | Failure:
         """Save where a job stands, as one of its runs wrote it."""
         problem = standing_problem(standing)

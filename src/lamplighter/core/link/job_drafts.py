@@ -1,6 +1,6 @@
 """A job's draft as the owner link gives it: what it changes, what a save says. Pure.
 
-A draft is compared with the job in force it changes as the link shows
+A draft is compared with the saved job it changes as the link shows
 both, field by field, so the differences use the contract's own names,
 and the level row of `job.save` classes each one.
 """
@@ -117,7 +117,7 @@ def job_draft_record(
 
     `shown` is the draft's id, its hash and when it was made. `drafted` is
     the job as it would be, and the hash of the job it replaces, None for a
-    new one. `before` is the job of its id in force now, which it is
+    new one. `before` is the saved job of its id, which it is
     compared with: when that is not the one it replaces, a save is refused.
     `check` is its drafted check, None until it is drafted and for a
     coding job. Its strength is given only once its planted cases were

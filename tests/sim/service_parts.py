@@ -35,6 +35,7 @@ from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteSessionSearch,
     open_database,
 )
@@ -44,7 +45,6 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
@@ -80,6 +80,7 @@ from tests.port_counter import (
     CountedExecutor,
     CountedInbox,
     CountedJobs,
+    CountedJobStore,
     CountedLedger,
     CountedLog,
     CountedModel,
@@ -169,6 +170,7 @@ def service_parts(
             inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         jobs = CountedJobs(ticks, counter)
+        saved_jobs = CountedJobStore(SqliteJobStore(connection), counter)
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
@@ -176,6 +178,7 @@ def service_parts(
             told,
             conversations,
             jobs,
+            saved_jobs,
             acts,
             operations,
             flag,
@@ -224,14 +227,8 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            outside.store,
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            outside.store, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, outside.ids, REVISION, str(outside.store)

@@ -33,7 +33,7 @@ from tests.waiting_clock import JumpingClock
 
 FEED = "https://example.com/made-up-feed"
 NEWS = "https://example.com/made-up-news"
-PAGES = WakePages((FEED, NEWS), row_of().job_hash)
+PAGES = WakePages((FEED, NEWS))
 WAKING = dataclasses.replace(SPEC, wake=PAGES)
 OLD_SESSION = "old-session"
 FETCH = ToolSpec(
@@ -107,7 +107,7 @@ def last_good(
     scene: Scene,
     pages: JsonValue,
     state: OccurrenceState = "ok",
-    job_hash: str = PAGES.job_hash,
+    job_hash: str = "c" * 64,
 ) -> None:
     """Save an earlier occurrence of the job that ended so, with its wake check."""
     earlier = dataclasses.replace(
@@ -231,16 +231,13 @@ def test_other_pages_in_the_last_good_run_wake_the_job(pages: JsonValue) -> None
     assert checked(scene).payload["result"] == "wake"
 
 
-def test_a_good_run_of_the_job_before_it_was_edited_is_no_baseline() -> None:
-    # Your edit, or another job given the same id, runs once at least.
+def test_a_job_edited_since_its_last_good_run_is_compared_with_that_run() -> None:
+    # A new name or time is no news of the pages: only other pages are, which
+    # the pages of the last good run show by themselves.
     scene = scene_of(SAME)
     last_good(scene, SAVED, job_hash="f" * 64)
-    assert isinstance(turn(scene), TurnEnd)
-    found = checked(scene)
-    assert (found.payload["result"], found.payload["evidence"]) == (
-        "wake",
-        "No good run fetched these pages.",
-    )
+    assert turn(scene) is None
+    assert checked(scene).payload["result"] == "nothing_new"
 
 
 def test_only_a_run_that_ended_ok_counts_as_the_last_good_one() -> None:
@@ -337,7 +334,7 @@ def test_evidence_naming_a_long_address_is_cut_to_one_short_line() -> None:
     scene = scene_of({long: "big news"})
     last_good(scene, [{"url": long, "hash": hashed(long, "no news")}])
     deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
-    pages = WakePages((long,), PAGES.job_hash)
+    pages = WakePages((long,))
     found = asyncio.run(check_pages(SESSION, pages, "notes", 1.0, deps))
     assert isinstance(found, PageCheck)
     evidence = found.answer.evidence

@@ -29,7 +29,6 @@ ROW = OccurrenceRow(
     mode="on_time",
     session_id=SESSION,
     deliver_to="telegram",
-    jobs_hash="a" * 64,
     job_hash=HASH,
     job_json="{}",
     claimed_at="2026-11-26T07:30:01.000Z",

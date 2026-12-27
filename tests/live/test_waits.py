@@ -308,7 +308,6 @@ async def _due_and_waiting(place: JobsPlace, job_id: str, account: str) -> None:
         mode="on_time",
         session_id=job_session_id(key),
         deliver_to="terminal",
-        jobs_hash="a" * 64,
         job_hash=job_hash(text),
         job_json=text,
         claimed_at=at,
