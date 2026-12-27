@@ -42,6 +42,19 @@ public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sen
 
 /// Every call of the link.
 public enum Calls {
+    /// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+    /// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+    /// join the pieces of `parts`. A deleted artifact is `no_such`.
+    public static let artifactGet =
+        Call<ArtifactGetParams, ArtifactGetReturns>(
+        row: CallRow(
+            name: "artifact.get",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -2083,6 +2096,7 @@ public enum Calls {
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
+        artifactGet.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
