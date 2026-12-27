@@ -8,7 +8,8 @@ from lamplighter.ports.failure import Failure
 
 # The largest file taken, the same as for any other file.
 MOST_WORD_BYTES = 50_000_000
-# The most characters taken from one file, about 700 full pages.
+# The most characters taken from one file, about 700 full pages. The addresses of
+# links count too, and each place of a table and change of marks as a few.
 MOST_WORD_CHARS = 2_000_000
 
 # What a Word file can hold that is no text of it. Each is named when the file
@@ -21,12 +22,16 @@ type NotText = Literal[
     "footnotes",
     "formulas",
     "headers and footers",
+    "hidden words",
+    "lists that start again right under another",
+    "numbers of clauses",
     "numbers of headings",
     "pictures",
     "symbols",
     "tables in tables",
     "tables of contents",
     "text boxes",
+    "words in an unusual place",
 ]
 NOT_TEXT: tuple[NotText, ...] = get_args(NotText.__value__)
 
@@ -54,13 +59,13 @@ class WordReader(Protocol):
       change somebody suggested counts as made.
     - It runs no macro, opens no link and changes nothing. The same bytes give
       the same result each time, so a call may be made again after a kill.
-    - A link leads to a web page or a mail address. Any other keeps its words
-      and leads nowhere.
+    - A link leads to a web page or a mail address of up to 2,000 characters.
+      Any other keeps its words and leads nowhere.
     - A Failure is `too_large` for more than 50,000,000 bytes or 2,000,000
       characters, `denied` for a file with a password, `invalid_input` for
-      bytes that are no `.docx` file, a damaged one, or one that takes too
-      long, and `unavailable` when the reader itself could not run. Only the
-      last is worth trying again.
+      bytes that are no `.docx`, `.docm` or `.dotx` file, a damaged one, or
+      one that takes too long, and `unavailable` when the reader itself could
+      not run. Only the last is worth trying again.
     - An expected failure is never raised, and a cancelled call leaves nothing
       running.
     """

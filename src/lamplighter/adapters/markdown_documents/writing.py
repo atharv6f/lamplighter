@@ -1,7 +1,7 @@
 """Writes the parts of a document as Markdown that reads back as the same parts."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import cast
 
 from lamplighter.adapters.markdown_documents.charts import chart_text
@@ -140,20 +140,21 @@ def _text(part: ArtifactPart, escaped: bool) -> str:
 
 
 def _words(runs: Sequence[Run], escaped: bool) -> str:
-    return _escaped(runs) if escaped else markdown(runs, escaped=False)
+    return _escaped(runs, str) if escaped else markdown(runs, escaped=False)
 
 
-def _escaped(runs: Sequence[Run]) -> str:
+def _escaped(runs: Sequence[Run], block: Callable[[str], str]) -> str:
     """Give the runs with every sign in their words escaped.
 
     Markdown can't put every mark everywhere: "see**(a)**" isn't bold. A model
     or you never leave such a mark on a saved part, but a file from elsewhere
     has them. The words matter more than the marks on them, so those go.
+    `block` gives the text as it stands in its part, where it is read back.
     """
     text = markdown(runs, escaped=True)
     said = plain(clean_runs(runs))
     for mark in _LOSABLE:
-        read = read_parts(text)
+        read = read_parts(block(text))
         if not isinstance(read, Unreadable) and [each.words for each in read] == [said]:
             break
         runs = [{name: run[name] for name in run if name != mark} for run in runs]
@@ -188,6 +189,11 @@ def _row(cells: Sequence[JsonValue], escaped: bool) -> str:
 
 
 def _cell(runs: Sequence[Run], escaped: bool) -> str:
+    if not escaped or not runs:
+        return _in_row(markdown(runs, escaped=False))
+    return _in_row(_escaped(runs, lambda text: f"| {_in_row(text)} |\n| --- |"))
+
+
+def _in_row(text: str) -> str:
     # A bar would end the cell, and a cell can hold no real line end.
-    text = _words(runs, escaped).replace("\\\n", "<br>")
-    return re.sub(r"(?<!\\)\|", r"\\|", text)
+    return re.sub(r"(?<!\\)\|", r"\\|", text.replace("\\\n", "<br>"))

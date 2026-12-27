@@ -1,6 +1,8 @@
 """A Word file as the text a document is written as, read back as parts."""
 
 import asyncio
+import time
+from dataclasses import replace
 from itertools import count
 
 import pytest
@@ -13,6 +15,7 @@ from lamplighter.ports import (
     AddPart,
     Failure,
     JsonObject,
+    JsonValue,
     PartDraft,
     ReadWordFile,
     Unreadable,
@@ -118,6 +121,27 @@ def test_a_mark_that_can_not_be_written_in_a_table_goes_in_its_place_alone() -> 
     table = PartDraft("table", body, "", settings={"align": ["", ""]})
     (part,) = read_back(text_of(table))
     assert part.body["rows"] == [[[{"text": "Rope:two"}], fine]]
+
+
+@pytest.mark.parametrize("text", ["\\|&", "a|b", "|", "\\\\|", "a\nb|", "`|"])
+@pytest.mark.parametrize("mark", ["code", "bold"])
+def test_the_words_of_a_place_in_a_table_are_never_changed(
+    text: str, mark: str
+) -> None:
+    cell: list[JsonValue] = [{"text": text, mark: True}]
+    body: JsonObject = {"columns": [[{"text": "*a"}]], "rows": [[cell]]}
+    (part,) = read_back(text_of(PartDraft("table", body, "", settings={"align": [""]})))
+    assert part.words == f"*a\n{text}"
+
+
+def test_a_long_row_of_spaces_takes_no_time() -> None:
+    text = "a" + " " * 49_000 + "b"
+    parts = [paragraph({"text": text}), paragraph({"text": text}, kind="heading")]
+    parts[1] = replace(parts[1], settings={"level": 1})
+    started = time.monotonic()
+    assert [part.words for part in read_back(text_of(*parts))] == [text, text]
+    # The patterns this once went through took two seconds for each part.
+    assert time.monotonic() - started < 1
 
 
 def test_a_long_file_is_read_in_seconds() -> None:

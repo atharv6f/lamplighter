@@ -40,20 +40,21 @@ def of_xml(body: str) -> bytes:
     return word_file(write)
 
 
-def add_link(file: Document, address: str, words: str) -> None:
+def add_link(file: Document, address: str, words: str, place: str = "") -> None:
     """Add a paragraph that is one link."""
     related = file.part.relate_to(address, RELATIONSHIP_TYPE.HYPERLINK, True)
     link = parse_xml(
-        f'<w:hyperlink {NAMES} r:id="{related}">'
+        f'<w:hyperlink {NAMES} r:id="{related}" w:anchor="{place}">'
         f"<w:r><w:t>{words}</w:t></w:r></w:hyperlink>"
     )
     file.add_paragraph()._p.append(link)
 
 
-def add_style(file: Document, name: str, based_on: str) -> None:
+def add_style(file: Document, name: str, based_on: str, settings: str = "") -> None:
     """Add a style for paragraphs that is based on another."""
     own = cast("ParagraphStyle", file.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH))
     own.base_style = file.styles[based_on]
+    own.element.append(parse_xml(f"<w:pPr {NAMES}>{settings}</w:pPr>"))
 
 
 def with_files(data: bytes, files: Mapping[str, bytes]) -> bytes:

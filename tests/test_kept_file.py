@@ -238,9 +238,11 @@ def test_a_word_file_that_gives_nothing_says_why(data: bytes, why: str) -> None:
     assert (found.kind, found.message) == ("invalid_input", why)
 
 
-def test_an_excel_file_with_too_much_text_is_not_kept(
+def test_an_office_file_with_too_much_text_is_not_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(kept_file, "MOST_FILE_CHARS", 10)
     found = kept(fake_workbook(("Teas", [["Tea"]])), "tea.xlsx")
+    assert isinstance(found, Failure) and found.message == TOO_MUCH_TEXT
+    found = kept(fake_word_file("Eleven signs"), "tea.docx")
     assert isinstance(found, Failure) and found.message == TOO_MUCH_TEXT

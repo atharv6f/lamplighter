@@ -200,6 +200,8 @@ async def _keep_word(
     text = found.text
     if found.left_out:
         text = f"{text}\n\n[Not shown here: {', '.join(found.left_out)}]"
+    if len(text) > MOST_FILE_CHARS:
+        return _refused("too_large", TOO_MUCH_TEXT)
     original = await blobs.put(data, _WORD_TYPE)
     saved = await blobs.put(text.encode(), SAVED_TEXT)
     if isinstance(original, Failure):

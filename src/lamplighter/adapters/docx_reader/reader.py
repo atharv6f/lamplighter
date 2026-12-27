@@ -33,10 +33,12 @@ CHILD = Path(__file__).with_name("child.py")
 _WORD_SECONDS = 60
 # For a program that never got as far as setting its own end.
 _PROGRAM_SECONDS = 70
-# A file is a zip, and a small one can unpack to more than this Mac holds.
-_MOST_UNPACKED = 200_000_000
-_AT_A_TIME = 2
-_MOST_OUT = 100_000_000
+# A file is a zip, and a small one can unpack to more than this Mac holds. Only
+# the parts with text in them are unpacked, which take up to 50 times their size
+# in memory. The text of 700 pages is about 10 MB.
+_MOST_UNPACKED = 40_000_000
+_AT_A_TIME = 1
+_MOST_OUT = 40_000_000
 _REASON_CHARACTERS = 200
 _DEEPEST_HEADING = 6
 _DEEPEST_ITEM = 5
@@ -92,7 +94,10 @@ class DocxReader:
                 cwd="/",
                 most_out=_MOST_OUT,
             )
-        return ended if isinstance(ended, Failure) else _read(ended)
+        if isinstance(ended, Failure):
+            return ended
+        # A long answer takes seconds, in which the service does other things.
+        return await asyncio.to_thread(_read, ended)
 
 
 def _read(ended: ProcessEnd) -> ReadWordFile | Failure:
@@ -136,7 +141,7 @@ def _part(block: dict[str, Any]) -> PartDraft:
         case "rule":
             return PartDraft(kind)
         case "code":
-            text = text_in(block, "text")
+            text = _text(block, "text")
             return PartDraft(kind, {"text": text, "language": ""}, text)
         case "table":
             return _table(block)
@@ -188,15 +193,22 @@ def _runs(told: object) -> list[JsonObject]:
     """Give pieces of text with only the marks a document has."""
     runs: list[JsonObject] = []
     for each in map(as_object, list_or_empty(told)):
-        run: dict[str, JsonValue] = {"text": text_in(each, "text")}
+        run: dict[str, JsonValue] = {"text": _text(each, "text")}
         run |= {name: True for name in _RUN_MARKS if each.get(name) is True}
         if "code" in run:
             # Words of code in a text have no line end.
             run["text"] = _one_line(run)
         if "link" in each:
-            run["link"] = _address(text_in(each, "link"))
+            run["link"] = _address(_text(each, "link"))
         runs.append(run)
     return runs
+
+
+def _text(told: dict[str, Any], name: str) -> str:
+    text = text_in(told, name)
+    # Half a character can't be saved. The error for one is a ValueError.
+    text.encode()
+    return text
 
 
 def _address(link: str) -> str:

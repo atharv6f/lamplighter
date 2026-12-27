@@ -7,6 +7,7 @@ and a change is worked out on the version the first run saw, which is saved
 with the call's intent.
 """
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -287,7 +288,9 @@ async def _make_of(
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)
-    parts = form.read(text, part_ids(work.part_id))
+    # The text of a long file takes seconds, in which the service must do other
+    # things.
+    parts = await asyncio.to_thread(form.read, text, part_ids(work.part_id))
     if isinstance(parts, Unreadable):
         return _not_made("\n".join(parts.problems))
     artifact_id = artifact_id_for(work.key)
