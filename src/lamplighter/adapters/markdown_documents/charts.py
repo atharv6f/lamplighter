@@ -4,6 +4,7 @@ import csv
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import cast
 
 from lamplighter.ports import JsonObject, JsonValue
@@ -11,7 +12,10 @@ from lamplighter.ports import JsonObject, JsonValue
 CHART_TYPES = ("line", "bar")
 # More lines than this in one chart can't be told apart by their colors.
 MOST_SERIES = 4
-_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+_NUMBER = re.compile(r"-?[0-9]{1,15}(?:\.[0-9]{1,15})?")
+# No row that can be drawn is near this long, and Python's reader stops at one
+# far longer.
+_LONGEST_LINE = 2_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,22 +28,18 @@ class BrokenChart:
 def read_chart(text: str) -> JsonObject | BrokenChart:
     """Give what the block shows: its type, title, column names and rows.
 
-    A row is a name and a number for each column after the first. When the
-    line of names is missing, the names are empty.
+    The first row gives the names. Each other row is a name and a number for
+    each column after the first.
     """
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     fields: dict[str, str] = {}
     while lines and (found := re.match(r"(type|title):\s*(.*)", lines[0])):
         fields[found[1]] = found[2]
         lines.pop(0)
-    rows = [
-        [cell.strip() for cell in row]
-        for row in csv.reader(lines, skipinitialspace=True)
-    ]
-    if rows and not any(_NUMBER.fullmatch(cell) for cell in rows[0][1:]):
-        columns = rows.pop(0)
-    else:
-        columns = [""] * (len(rows[0]) if rows else 2)
+    if any(len(line) > _LONGEST_LINE for line in lines):
+        return BrokenChart(("A line of it is too long to draw.",))
+    rows = [_cells(line) for line in lines]
+    columns = rows.pop(0) if rows else []
     problems = _problems(fields.get("type"), columns, rows)
     if problems:
         return BrokenChart(tuple(problems))
@@ -54,6 +54,11 @@ def read_chart(text: str) -> JsonObject | BrokenChart:
     }
 
 
+def _cells(line: str) -> list[str]:
+    (row,) = csv.reader([line], skipinitialspace=True)
+    return [cell.strip() for cell in row]
+
+
 def _number(cell: str) -> int | float:
     return float(cell) if "." in cell else int(cell)
 
@@ -66,6 +71,14 @@ def _problems(
         found.append("Its first line must be `type: line` or `type: bar`.")
     if not rows:
         found.append("It has no rows. Each row is a name, a comma and a number.")
+        return found
+    # A year could be a name or the first number, so it is not guessed.
+    if number := next((each for each in columns[1:] if _NUMBER.fullmatch(each)), None):
+        found.append(
+            "The first line after the title must name the columns, such as"
+            f' `Day, Visitors`. "{number}" is a number: write a name with a word in'
+            f" it, such as `in {number}`."
+        )
     if not 2 <= len(columns) <= MOST_SERIES + 1:
         found.append(f"It must have a name and 1 to {MOST_SERIES} numbers in a row.")
         return found
@@ -89,13 +102,17 @@ def chart_text(body: JsonObject) -> str:
     if body["title"]:
         lines.append(f"title: {body['title']}")
     columns = cast(Sequence[str], body["columns"])
-    if any(columns):
-        lines.append(_row(columns))
+    lines.append(_row(columns))
     lines += [
-        _row([str(cell) for cell in cast(Sequence[JsonValue], row)])
+        _row([_cell(cell) for cell in cast(Sequence[JsonValue], row)])
         for row in cast(Sequence[JsonValue], body["rows"])
     ]
     return "\n".join(lines)
+
+
+def _cell(value: JsonValue) -> str:
+    # Python writes a very small number as 5e-05, which is no plain number.
+    return f"{Decimal(repr(value)):f}" if isinstance(value, float) else str(value)
 
 
 def _row(cells: Sequence[str]) -> str:

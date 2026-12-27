@@ -10,9 +10,11 @@ from lamplighter.adapters.markdown_documents.reading import (
     HEADING,
     ITEM,
     PARAGRAPH,
+    is_markdown,
     item_depth,
     item_part,
     read_parts,
+    unwrapped,
 )
 from lamplighter.adapters.markdown_documents.runs import plain, saved_runs
 from lamplighter.adapters.markdown_documents.writing import (
@@ -71,6 +73,7 @@ Now call make_artifact with type, title and text."""
 # A document up to this long is shown whole. A longer one is a list of its
 # sections, so a change in one costs no reading of the others.
 MOST_SHOWN = 24_000
+_LONG = "It is long, so this is a list. Read a line of it by its id."
 _LONGEST_LABEL = 60
 _WORDS = {
     "rule": "line",
@@ -93,9 +96,9 @@ class MarkdownDocuments:
 
     def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
         """Give the first parts of a document that says `text`."""
-        drafts = read_parts(text)
-        if not drafts:
-            return Unreadable(("The text is empty.",))
+        drafts = _some(read_parts(unwrapped(text)))
+        if isinstance(drafts, Unreadable):
+            return drafts
         return added(drafts, None, LAST, new_id)
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
@@ -117,10 +120,8 @@ class MarkdownDocuments:
         """Give the text with ids, or the sections of a long one."""
         parts = _of(at, self.scope(at, part_id))
         texts = write_parts(parts)
-        size = sum(map(len, texts))
-        lower = [part for part in parts[1:] if part.kind == HEADING]
-        if size > MOST_SHOWN and lower:
-            return _sections(parts, texts)
+        if sum(map(len, texts)) > MOST_SHOWN and len(parts) > 1:
+            return self._listed(at, parts, texts)
         return "\n".join(
             _with_id(part, text) for part, text in zip(parts, texts, strict=True)
         )
@@ -133,17 +134,23 @@ class MarkdownDocuments:
         ids = [part.part_id for part in at.parts]
         first = ids.index(old[0].part_id) if old else 0
         after = ids[first - 1] if first else FIRST
-        new = _as_deep(read_parts(text), old[0] if old else None)
-        new = _still_an_item(old, new)
+        # What a block of Markdown code says is not the document's own text.
+        is_code = bool(old) and is_markdown(str(old[0].body.get("language", "")))
+        new = read_parts(text if is_code else unwrapped(text))
+        if isinstance(new, Unreadable):
+            return new
+        new = _still_an_item(old, _as_deep(new, old[0] if old else None))
         return edits_between(old, new, after, at.version, new_id)
 
     async def insert(
         self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that put what `text` says at a place."""
-        beside = next((p for p in at.parts if p.part_id == place.after), None)
-        drafts = _as_deep(read_parts(text), beside)
-        return added(drafts, place.parent, place.after, new_id)
+        drafts = _some(read_parts(unwrapped(text)))
+        if isinstance(drafts, Unreadable):
+            return drafts
+        beside = next((p for p in at.parts if p.part_id == place.beside), None)
+        return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""
@@ -160,6 +167,44 @@ class MarkdownDocuments:
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what is wrong in its tables and charts."""
         return tuple(part_faults(at.parts))
+
+    def _listed(
+        self, at: ArtifactAt, parts: Sequence[ArtifactPart], texts: Sequence[str]
+    ) -> str:
+        """Give the sections by their headings, and what stands before the first.
+
+        A heading that was asked for by its id gives this list again when its
+        section is long, so what is right under it is listed part by part.
+        """
+        first = next(
+            (n for n, p in enumerate(parts) if n and p.kind == HEADING), len(parts)
+        )
+        lines: list[str] = []
+        sizes: list[int | None] = []
+        for number, (part, text) in enumerate(zip(parts, texts, strict=True)):
+            if part.kind == HEADING:
+                lines.append(f"[{part.part_id}] {text}")
+                sizes.append(None if number < first - 1 else 0)
+            elif number < first:
+                words = f"{self.word(part)}: {self.label(at, part.part_id)}"
+                lines.append(f"[{part.part_id}] {words}")
+                sizes.append(len(text))
+            else:
+                sizes[-1] = (sizes[-1] or 0) + len(text)
+        told = [line + _sized(size) for line, size in zip(lines, sizes, strict=True)]
+        return "\n".join((_LONG, *told))
+
+
+def _sized(size: int | None) -> str:
+    if size is None:
+        return ""
+    return f" ({size:,} characters)" if size else " (empty)"
+
+
+def _some(
+    drafts: tuple[PartDraft, ...] | Unreadable,
+) -> tuple[PartDraft, ...] | Unreadable:
+    return drafts or Unreadable(("The text says nothing.",))
 
 
 def _of(at: ArtifactAt, scope: Sequence[str]) -> list[ArtifactPart]:
@@ -179,10 +224,12 @@ def _end(parts: Sequence[ArtifactPart], first: int) -> int:
 
 
 def _is_title(parts: Sequence[ArtifactPart], at: int) -> bool:
-    # The title is a heading above everything. Were the whole document its
-    # section, a change of the title would write everything anew.
-    tops = [p for p in parts if p.kind == HEADING and p.settings["level"] == 1]
-    return at == 0 and tops == [parts[0]]
+    # The title is the first heading, and the only one so high. A date or a
+    # name may stand above it. Were the whole document its section, a change of
+    # the title would write everything anew.
+    headings = [p for p in parts if p.kind == HEADING]
+    tops = [p for p in headings if _level(p) == 1]
+    return tops == [parts[at]] and headings[0] == parts[at]
 
 
 def _is_under(part: ArtifactPart, top: ArtifactPart) -> bool:
@@ -201,21 +248,6 @@ def _with_id(part: ArtifactPart, text: str) -> str:
     # What starts a line of its own in Markdown stays at the start of a line.
     between = " " if "\n" not in text else "\n"
     return f"[{part.part_id}]{between}{text}"
-
-
-def _sections(parts: Sequence[ArtifactPart], texts: Sequence[str]) -> str:
-    lines = ["It is long, so this is a list. Read a section by its heading's id."]
-    counts: list[int] = []
-    for part, text in zip(parts, texts, strict=True):
-        if part.kind == HEADING or not counts:
-            lines.append(f"[{part.part_id}] {text if part.kind == HEADING else ''}")
-            counts.append(0)
-        counts[-1] += len(text) if part.kind != HEADING else 0
-    sized = [
-        f"{line.rstrip()} ({count:,} characters)" if count else f"{line} (empty)"
-        for line, count in zip(lines[1:], counts, strict=True)
-    ]
-    return "\n".join([lines[0], *sized])
 
 
 def _words(part: ArtifactPart) -> str:

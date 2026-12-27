@@ -126,7 +126,7 @@ class _Asked:
         """Give what the part is under."""
         return next(p.parent for p in self.at.parts if p.part_id == part_id)
 
-    def roots(self, part_id: str) -> tuple[str, ...]:
+    def roots(self, part_id: str | None) -> tuple[str, ...]:
         """Give the parts of a scope that are under no other part of it."""
         scope = self.form.scope(self.at, part_id)
         return tuple(each for each in scope if self.parent_of(each) not in scope)
@@ -202,7 +202,15 @@ async def _write(asked: _Asked) -> _Done:
     if clash is not None:
         return clash
     scope = asked.form.scope(asked.at, part)
-    return await asked.form.rewrite(asked.at, scope, text, asked.new_id)
+    done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
+    if isinstance(done, tuple) and _takes_all_out(done, asked.roots(part)):
+        return Refused("The text says nothing. To take a part out, use remove.")
+    return done
+
+
+def _takes_all_out(edits: Sequence[ArtifactEdit], roots: Sequence[str]) -> bool:
+    gone = {edit.part_id for edit in edits if isinstance(edit, TakeOutPart)}
+    return len(gone) == len(edits) > 0 and gone >= set(roots)
 
 
 async def _write_row(asked: _Asked, row: str, text: str) -> _Done:
@@ -269,7 +277,10 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     if after in (FIRST, LAST):
         return Place(None, after)
     if after is not None:
-        return Place(asked.parent_of(after), asked.roots(after)[-1])
+        # What is moved may stand in what it is moved after. The part named is
+        # itself never moved, so one is always left.
+        left = [each for each in asked.roots(after) if each not in moved]
+        return Place(asked.parent_of(after), left[-1], after)
     if before is None:
         raise ValueError("one of the two is given")
     parent = asked.parent_of(before)
@@ -279,7 +290,7 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
         if part.parent == parent and part.part_id not in moved
     ]
     at = beside.index(before)
-    return Place(parent, FIRST if at == 0 else beside[at - 1])
+    return Place(parent, FIRST if at == 0 else beside[at - 1], before)
 
 
 def _clash(asked: _Asked, part: str | None) -> Refused | None:

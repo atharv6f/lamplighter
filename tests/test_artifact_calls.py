@@ -10,6 +10,7 @@ import pytest
 
 from lamplighter.core import ArtifactParts
 from lamplighter.core.arguments_check import unsupported
+from lamplighter.core.artifact_looks import PLAIN
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -18,11 +19,14 @@ from lamplighter.core.sub_run_brief import SubRunBrief
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
+    ArtifactEdit,
     ByRun,
     Failure,
     JsonObject,
     NewArtifact,
     SavedVersion,
+    SetLook,
+    SetTitle,
     WritePart,
 )
 from tests.artifact_chat import (
@@ -79,12 +83,16 @@ def you_write(chat: ArtifactChat, artifact_id: str, words: str, text: str) -> No
     """Change one part yourself, as in the app, while the model isn't looking."""
     at = now(chat, artifact_id)
     body: JsonObject = {"runs": [{"text": text}]}
+    you_save(chat, artifact_id, WritePart(id_of(at, words), at.version, body, text))
+
+
+def you_save(chat: ArtifactChat, artifact_id: str, edit: ArtifactEdit) -> None:
     done = asyncio.run(
         chat.world.store.save(
             ArtifactChange(
                 artifact_id=artifact_id,
-                change_id=f"yours-{at.version}",
-                edits=(WritePart(id_of(at, words), at.version, body, text),),
+                change_id=f"yours-{now(chat, artifact_id).version}",
+                edits=(edit,),
                 by=YOU,
                 asker="you",
                 outside=False,
@@ -308,6 +316,56 @@ def test_a_part_can_not_go_inside_itself(chat: ArtifactChat) -> None:
     }
     (result,) = chat.run(change(artifact_id, 1, inside))
     assert "inside itself" in str(result["text"])
+
+
+def test_the_last_part_of_a_section_can_go_after_the_section(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat, f"{PLAN}\n\n## Rain")
+    at = now(chat, artifact_id)
+    for words, order in (("Soup", ["Bread", "Soup"]), ("Bread", ["Soup", "Bread"])):
+        move = {"do": "move", "part": id_of(at, words), "after": id_of(at, "Food")}
+        chat.run(change(artifact_id, now(chat, artifact_id).version, move))
+        items = [p for p in now(chat, artifact_id).parts if p.kind == "item"]
+        assert [DOCUMENTS.label(at, item.part_id) for item in items] == order
+
+
+@pytest.mark.parametrize("text", ["  ", "[p-0123456789ab]"])
+def test_text_that_says_nothing_never_empties_a_document(
+    chat: ArtifactChat, text: str
+) -> None:
+    artifact_id = made_by(chat)
+    for asked in (
+        {"do": "write", "text": text},
+        {"do": "add", "after": "last", "text": text},
+    ):
+        (result,) = chat.run(change(artifact_id, 1, asked))
+        assert "says nothing" in str(result["text"])
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
+@pytest.mark.parametrize(
+    ("yours", "asked"),
+    [
+        (SetTitle("Picnic", "Our day"), {"title": "The day"}),
+        (SetLook(1, replace(PLAIN, page="#ffeeee")), {"look": {"page": "#eeeeff"}}),
+    ],
+)
+def test_a_title_and_a_color_you_changed_since_are_not_written_over(
+    chat: ArtifactChat, yours: ArtifactEdit, asked: JsonObject
+) -> None:
+    artifact_id = made_by(chat)
+    you_save(chat, artifact_id, yours)
+    before = now(chat, artifact_id)
+    (result,) = chat.run(change(artifact_id, 1, **asked))
+    assert result["is_error"] is True and "since version 1" in str(result["text"])
+    assert now(chat, artifact_id) == before
+    # With what is there now read, what you ask for goes.
+    (result,) = chat.run(change(artifact_id, 2, **asked))
+    assert saved(result) == (artifact_id, 3)
+    # What you left as it was can be changed at any time.
+    (result,) = chat.run(change(artifact_id, 1, look={"text_size": 12}))
+    assert saved(result) == (artifact_id, 4)
 
 
 def test_nothing_new_is_told_as_no_change(chat: ArtifactChat) -> None:
