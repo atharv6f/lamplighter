@@ -121,9 +121,9 @@ private func answers() -> [HeldAnswer] {
             let reached = "return document.querySelector('td[tabindex=\"0\"]')?.textContent"
             return await ask(page(in: window.contentView), reached) == "Alma"
         })
-    let page = try #require(page(in: window.contentView))
-    page.configuration.preferences.inactiveSchedulingPolicy = .none
-    return page
+    let found = try #require(page(in: window.contentView))
+    found.configuration.preferences.inactiveSchedulingPolicy = .none
+    return found
 }
 
 @Suite(.serialized) @MainActor struct SheetViewTests {
@@ -131,7 +131,7 @@ private func answers() -> [HeldAnswer] {
         let window = try windowShown()
         defer { window.close() }
         let page = try await drawn(in: window)
-        let card = "return document.querySelector('.card')?.innerText.replace(/\\\\s+/g, ' ') ?? ''"
+        let card = "return document.querySelector('.card')?.innerText.replace(/\\s+/g, ' ') ?? ''"
         // A press the page makes up shows nothing.
         _ = await ask(page, "document.querySelector('.number').click()")
         #expect(await ask(page, card) == "")
