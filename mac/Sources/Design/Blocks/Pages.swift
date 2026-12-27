@@ -221,6 +221,7 @@ public struct ChatPage<
     let toEnd: Int
     let follows: Bool
     let toEndWords: AppWords
+    let columnWidth: CGFloat?
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -231,12 +232,15 @@ public struct ChatPage<
     /// end also stays in view until the owner scrolls away from it, and then a
     /// round arrow, named by `toEndWords`, goes back there. `follows` is
     /// false while the page shows a part of the talk instead, such as the
-    /// part around a search hit.
+    /// part around a search hit. `columnWidth` is the most the chat takes, for a
+    /// panel that is to have the rest; with none, the chat has all that the
+    /// panel leaves.
     public init(
         scroll: ScrollViewProxy? = nil,
         toEnd: Int = 0,
         follows: Bool = true,
         toEndWords: AppWords,
+        columnWidth: CGFloat? = nil,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -258,6 +262,7 @@ public struct ChatPage<
         self.toEnd = toEnd
         self.follows = follows
         self.toEndWords = toEndWords
+        self.columnWidth = columnWidth
     }
 
     /// The band, then the chat's column beside the panel.
@@ -272,6 +277,7 @@ public struct ChatPage<
                     talkColumn
                     composerColumn
                 }
+                .frame(maxWidth: columnWidth)
                 panel
             }
         }

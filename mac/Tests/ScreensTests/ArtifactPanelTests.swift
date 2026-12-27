@@ -1,0 +1,137 @@
+// An artifact beside its chat, in the app's whole window: its page is drawn
+// from what the read gave, with the room the design gives it, and what was
+// typed into it is still there when the window comes back.
+
+import AppKit
+import Core
+import Foundation
+import LinkRecords
+import SwiftUI
+import TestKit
+import Testing
+
+@testable import Screens
+
+private let chatFixture = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // ScreensTests
+    .deletingLastPathComponent()  // Tests
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/screens/Chat.json")
+
+/// The answer of the read of an artifact with one part.
+private func answer(type: String) -> Json {
+    let parts = #"""
+        [{"id": "p-000000000001", "kind": "page", "parent": null, "name": "", "settings": {},
+          "body": {"html": "<h1 id=t>Rent or buy</h1><input id=price>"}}]
+        """#
+    return .object([
+        "artifact": .object([
+            "id": .string("a-00000000000a"), "type": .string(type),
+            "title": .string("Rent or buy"), "private": .bool(false), "outside": .bool(false),
+            "version": .int(1),
+        ]),
+        "version": .int(1),
+        "look": .object([
+            "name": .string("Plain"), "page_color": .string("#ffffff"),
+            "text_color": .string("#111111"), "quiet_color": .string("#777777"),
+            "accent_color": .string("#3355cc"), "heading_font": .string("Avenir Next"),
+            "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
+            "spacing": .string("normal"), "corners": .int(6),
+        ]),
+        "parts": .string(parts), "next_offset": .null, "at_pos": .int(1),
+    ])
+}
+
+/// The app's window at an artifact beside the made-up chat of the pictures.
+@MainActor private func windowShown(type: String) throws -> NSWindow {
+    let data = try Data(contentsOf: chatFixture)
+    guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
+        case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
+        case .object(var hello)? = fields["hello"],
+        case .array(let offered)? = hello["capabilities"]
+    else { throw CocoaError(.fileReadCorruptFile) }
+    shown["artifact"] = .string("a-00000000000a")
+    fields["route"] = .object(["artifact": .object(shown)])
+    hello["capabilities"] = .array(offered + [.string("artifacts")])
+    fields["hello"] = .object(hello)
+    let fixture = try JSONDecoder().decode(
+        Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
+    let frame = fixture.pictureFrame()
+    frame.source.loader.holdAnswers([
+        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer(type: type)))
+    ])
+    let window = NSWindow(
+        contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(
+        rootView: ShellWindow.picture(of: frame).frame(width: 1440, height: 900))
+    window.orderFrontRegardless()
+    return window
+}
+
+@MainActor private func page(in view: NSView?) -> WalledWebView? {
+    guard let view else { return nil }
+    if let page = view as? WalledWebView { return page }
+    return view.subviews.lazy.compactMap { page(in: $0) }.first
+}
+
+@MainActor private func ask(_ page: WalledWebView?, _ script: String) async -> String? {
+    try? await page?.callAsyncJavaScript(script, arguments: [:], contentWorld: .page) as? String
+}
+
+/// Looks again until it is so, for up to 20 seconds: a busy Mac takes long to
+/// draw a page.
+@MainActor private func comesTrue(
+    in window: NSWindow, _ isSo: @MainActor () async -> Bool
+) async throws -> Bool {
+    for _ in 0..<200 {
+        window.contentView?.layoutSubtreeIfNeeded()
+        if await isSo() { return true }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    return false
+}
+
+@Suite(.serialized) @MainActor struct ArtifactPanelTests {
+    @Test(.timeLimit(.minutes(2)))
+    func aPageOpensBesideItsChatAndKeepsWhatWasTyped() async throws {
+        let window = try windowShown(type: "page")
+        defer { window.close() }
+        #expect(
+            try await comesTrue(in: window) {
+                await ask(page(in: window.contentView), "return t.textContent") == "Rent or buy"
+            })
+        let shown = try #require(page(in: window.contentView))
+        // The window without its side menu and the chat beside the page.
+        #expect(shown.frame.width > 600)
+        #expect(shown.frame.height > 700)
+        _ = await ask(shown, "price.value = '420'")
+
+        let content = window.contentView
+        window.contentView = NSView()
+        try await Task.sleep(for: .milliseconds(500))
+        window.contentView = content
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try await comesTrue(in: window) { page(in: content)?.window != nil })
+        #expect(await ask(page(in: content), "return price.value") == "420")
+    }
+
+    /// The part would do for a page, so only its type keeps it away.
+    @Test(.timeLimit(.minutes(1))) func aTypeWithNoPageYetDrawsNone() async throws {
+        let window = try windowShown(type: "document")
+        defer { window.close() }
+        #expect(try await !comesTrue(in: window) { page(in: window.contentView) != nil })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {
+        let page = WalledPage()
+        await page.open("<p>Rent or buy")
+        let first = try #require(page.view)
+        await page.open("<p>Rent or buy")
+        #expect(page.view === first)
+        await page.open("<p>Buy")
+        #expect(page.view !== first)
+        #expect(page.view != nil)
+    }
+}
