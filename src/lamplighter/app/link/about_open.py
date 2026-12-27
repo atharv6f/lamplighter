@@ -7,7 +7,6 @@ service's own stores, so nothing a client sends passes for a fact's words.
 from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.core import Thing, Things
 from lamplighter.ports import AboutThing, Failure, thing_name
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -17,7 +16,6 @@ _GONE = {
     "job": "This job is not there any more, so the chat did not start.",
     "fact": "This fact is not kept any more, so the chat did not start.",
 }
-_JOBS_UNREAD = "The jobs file can't be read now, so the chat did not start."
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,9 +35,6 @@ async def opened(
     """Look up what a message is about, or refuse when it is gone."""
     if about is None:
         return Opened()
-    if about.about_kind == "job" and _jobs_unread(context):
-        # Your own mistake in the file, so it is no fault of the service.
-        return refusal("no_such", _JOBS_UNREAD)
     name = thing_name(about.about_kind, about.id)
     found = None if name is None else await context.own.get(Things).look(name, "you")
     if isinstance(found, Failure):
@@ -47,11 +42,6 @@ async def opened(
     if not isinstance(found, Thing):
         return refusal("no_such", _GONE[about.about_kind])
     return Opened(_about(about, found), found.private)
-
-
-def _jobs_unread(context: LinkContext) -> bool:
-    reading = context.own.get(JobsParts).reading()
-    return reading.in_force is None and reading.problem is not None
 
 
 def _about(about: OpenThing, found: Thing) -> AboutThing:

@@ -40,7 +40,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | The model itself, wrong but not attacked | Its own tool calls | Nothing. It is overeager: it deletes the wrong folder, or runs a command that cannot be undone |
 | A program on the Mac running as you | Anything you can do | Out of scope. It can already read your files, and it can read the key in the Keychain too, as Silverfort's report "Skipping the lock" of 28 July 2026 shows. The Keychain protects the key at rest, on a disk or in a backup, not from your own programs |
 | Someone with your Telegram account | Messages that arrive as you | The Telegram channel, when it is built, accepts only your numeric id |
-| The author of a skill or MCP server | Tool descriptions and tool results | The same as a page's author. Only a connector server you reviewed is used, under the rule below. No skill written by others is used yet |
+| The author of a skill or MCP server | Tool descriptions and tool results | The same as a page's author. Only a connector server you reviewed is used, and only a skill you added after seeing what is in it, both under the rule below |
 | A web page in your browser | Requests to the local model servers on `127.0.0.1` | A known limit of the local model servers: llama-server and vLLM accept any origin. No stored history is exposed. A key on those servers is for a later change |
 | A web page in your browser | Requests to the trace viewer on `127.0.0.1` | Your chats, read back out of the traces. The viewer asks for no password |
 
@@ -65,7 +65,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | A connector server's tool descriptions | Yes, once its account is opened. Before that the model reads only the account's name and what your connector file says it is for | Yes: opening an account marks the session, and a job that names connector tools starts its run marked |
 | A connector server's tool results | Yes | Yes, and wrapped |
 | `load_skill` of a skill in your own folder | Yes | Only when some of its words were written after a chat had read outside text, which you approved. Such a skill says so in its own file, under `metadata`, and your edits keep it |
-| A skill written by someone else | Not yet | Its descriptions will taint every session that lists them |
+| `load_skill` of a skill someone else wrote, which you added from a link or a file | Yes | Yes, and it marks the session as one that uses such a skill too: from then on every call that leaves this Mac asks, in every mode. Its one line, which every chat is given, marks nothing: you saw it before you added the skill, and a mark on every chat would tell none apart |
 | A stolen Telegram account | Not yet | Not taint: it is a false "you", stopped by the sender check |
 
 ## What stops each pair
@@ -108,7 +108,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 | An argument looks like something else on screen: a host with a Greek letter in place of a Latin one, a line padded with spaces until its end is off screen, a hidden direction mark | All | Every character outside printable ASCII is shown as an escape, and so is a space after a space. A question too long to read, with a summary over 3,500 characters, is refused, not asked about |
 | Terminal control codes in a reply hide or fake text on your screen | All | The terminal shows every control character other than a newline or a tab as a visible escape |
 | A page tells the model to ask for a folder of your Mac, or a run reaches past the one you opened | Your files outside the work folder | No tool opens a folder. `open_folder` only asks, and your answer on the Mac opens it, in the same save as the answer. It takes your touch, which before a key is set up is the app's word, as for any strong yes. A yes to read signs another text than one to change. The card shows the folder's real path, as the disk spells it. The disk, your home folder, any `Library` of a home folder, hidden folders and Lamplighter's own are never asked for, nor a folder that holds one of its own. A hidden file or folder inside an open one stays closed too, to a read, a change and a search. What is open, and what must stay closed, is looked up at each call. A link in the folder's place or inside it is not followed, a search there has its own wall, a command never reaches it, and a coding session gets none of it. An open folder stays open for every chat and job, one that has read text from outside too, until you close it. That closes each open folder around it and inside it as well |
-| Too many questions train you to say yes | All | Reads and file changes run without a question. Looking at the work folder has its own tool that needs none. Questions are counted per day in the report, and a frequent safe one becomes an allow rule, never an easier yes. A command's question can offer that rule at once, as "Always allow": it takes your touch on the Mac, over a text that names the program, and it allows every command that starts with that program, inside the wall. It is offered only for a program on a short list of ones that read, convert or make files, never for a line that cannot be read for sure or in a chat that has read text from outside. The rule then holds in every chat and job, one that has read such text included, and the card says so. With no signing key set up, the service takes the app's word for the touch, as it does for a rule added in Settings |
+| Too many questions train you to say yes | All | Reads and file changes run without a question. Looking at the work folder has its own tool that needs none. Questions are counted per day in the report, and a frequent safe one becomes an allow rule, never an easier yes. A command's question can offer that rule at once, as "Always allow": it takes your touch on the Mac, over a text that names the program, and it allows every command that starts with that program, inside the wall. It is offered only for a program on a short list of ones that read, convert or make files, never for a line that cannot be read for sure or in a chat that has read text from outside or uses a skill someone else wrote. The rule then holds in every chat and job, one that has read such text included, and the card says so. With no signing key set up, the service takes the app's word for the touch, as it does for a rule added in Settings |
 
 ## What this does not stop
 
@@ -132,11 +132,20 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 
 ## The rule for outside skills and MCP servers
 
-Connector servers follow these rules now. No skill written by someone else is used yet; when one comes, the same rules hold, and the change that brings it builds them:
+Connector servers follow these rules now:
 
 - It is read before it is installed, and pinned by a content hash or an exact version. A change to it is a new install.
 - Its tool descriptions are outside text. Listing them taints the session, because they enter the prompt.
 - Its tool results are outside text, like `web_fetch`.
 - Its tools get a class from this repo's code, never from its own word. MCP's spec says the same of a tool's annotations: clients "MUST consider tool annotations to be untrusted unless they come from trusted servers".
+
+A skill someone else wrote is added on the Skills page, and nowhere else:
+
+- It is looked at first. Nothing in it runs, and nothing is saved. The page shows what a chat that uses it can reach, before what the skill says.
+- What is added is the exact text that was shown, by its hash. A newer version at the same link is a new skill to look at.
+- Only its texts are kept, with its name, its one line and the author it names. Its programs are left out and listed. The rest of its header, such as tools it wants allowed, is dropped.
+- It is refused whole, with the line shown, when it asks for a program to be installed, sends the agent to more instructions on the web, or holds a character nobody can see. This is a net and not a wall: it finds the usual ways of asking, in English, and another wording gets past it.
+- The wall is what a chat can do once the skill is loaded. A call that leaves this Mac asks you each time, a read of a page or of your mail too. A helper that reads the web asks once, as it starts, and the question shows all it is told. A command still has no network. The skill can still have the agent write wrong things in the work folder, and it can put false words in a reply.
+- Its marks stand in its own file, and your edits keep them. No model may rewrite such a skill as a whole, since the new text would lose them. A new skill that a chat proposes after reading one is marked as written after outside text, but no longer as someone else's.
 
 The skills in your own folder are your own files, in a settings folder that the agent cannot write. The one way in for it is `change_skill`, which changes a line of a skill in use after your yes. They do not taint, unless one says that some of its words were written after a chat had read outside text.

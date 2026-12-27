@@ -2,7 +2,8 @@
 
 import dataclasses
 import hashlib
-from collections.abc import Callable, Iterator, Mapping
+import sqlite3
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path, write_measured
-from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, SqliteJobStore
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.job_drafts import (
     DRAFTS_FOLDER,
@@ -20,7 +21,6 @@ from lamplighter.app.job_drafts import (
     draft_checks,
     write_draft,
 )
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.checks_parts import ChecksParts
 from lamplighter.app.link.job_edit import (
@@ -30,22 +30,20 @@ from lamplighter.app.link.job_edit import (
     JOB_CHANGED,
     JOB_RUNNING,
     NOT_READY,
-    NOT_REMOVED,
 )
 from lamplighter.app.link.jobs import job_list
 from lamplighter.app.planted_cases import planted_folder
-from lamplighter.core import JobsReading
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     Failure,
-    JobsFile,
     NewEvent,
+    SavedJob,
     ScheduledJob,
     job_hash,
     job_json,
-    read_jobs_file,
     sign_in_wait_reason,
 )
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     JobDiscardDraftParams,
     JobDraft,
@@ -53,19 +51,21 @@ from lamplighter.ports.owner_records import (
     JobRemoveParams,
     JobSaveParams,
 )
+from scripts.made_up_jobs import jobs_in, set_jobs, write_jobs
 from tests.fake_clock import FakeClock
 from tests.ledger_kit import planted
-from tests.link.act_kit import Linked, asked, linked, present, refused, run
+from tests.link.act_kit import LIMIT, Linked, asked, linked, present, refused, run
+from tests.saved_jobs_kit import job_saved, jobs_on
 from tests.schedule_kit import NO_REPOS, utc
 from tests.sqlite.helpers import opened
 
-TEXT = """v = 1
+TEXT = """
 zone = "UTC"
 
 [[jobs]]
 id = "notes"
 times = ["07:30"]
-brief = "Read my made-up notes."  # each morning
+brief = "Read my made-up notes."
 max_steps = 20
 
 [[jobs]]
@@ -75,45 +75,49 @@ brief = "Remind me to drink water."
 """
 SCRIPT = b"#!/bin/bash\n# strength: verifies\ntest -s total.txt\n"
 SCRIPT_HASH = hashlib.sha256(SCRIPT).hexdigest()
-HEAD = 'v = 1\nzone = "UTC"\n[[jobs]]\n'
+HEAD = 'zone = "UTC"\n[[jobs]]\n'
 
 
 def job_of(table: str) -> ScheduledJob:
-    found = read_jobs_file(f"{HEAD}{table}\n".encode(), NO_REPOS)
-    assert not isinstance(found, Failure), found
-    return found.jobs[0]
+    return jobs_in(f"{HEAD}{table}\n")[0]
 
 
-class Meddling(SqliteJobLedger):
-    """A job ledger that runs `meddle` at its read of the ids used, once it is set."""
+NOTES, WATER = jobs_in(TEXT)
+
+
+class Meddling(SqliteJobStore):
+    """A job store that runs `meddle` once it has read the jobs, when it is set."""
 
     meddle: Callable[[], object] | None = None
 
-    async def newest_due(self) -> Mapping[str, str] | Failure:
+    async def all(self) -> tuple[SavedJob, ...] | Failure:
+        found = await super().all()
         if self.meddle is not None:
             meddle, self.meddle = self.meddle, None
             meddle()
-        return await super().newest_due()
+        return found
 
 
 @dataclass
 class Edit:
-    """A store with a jobs file, the bench's book, and a link with jobs and checks."""
+    """A store of jobs, the bench's book, and a link with jobs and checks."""
 
     store: Path
     book: FileLedger
-    ledger: Meddling
+    connection: sqlite3.Connection
+    ledger: SqliteJobLedger
+    saved: Meddling
     link: Linked
 
-    def jobs(self) -> JobsFile:
-        found = read_jobs_file((self.store / JOBS_FILE).read_bytes(), NO_REPOS)
-        assert not isinstance(found, Failure), found
-        return found
+    def jobs(self) -> tuple[ScheduledJob, ...]:
+        return jobs_on(self.connection)
+
+    def set(self, *jobs: ScheduledJob) -> None:
+        """Make these the jobs, as another writer of the store would."""
+        write_jobs(self.store.parent / "link", jobs)
 
     def hash_of(self, job_id: str) -> str:
-        jobs = self.jobs()
-        job = next(one for one in jobs.jobs if one.id == job_id)
-        return job_hash(job_json(job, jobs.zone))
+        return job_hash(job_json(job_saved(self.connection, job_id)))
 
     def draft(
         self,
@@ -138,7 +142,6 @@ class Edit:
             draft_id,
             "2026-12-17T09:00:00.000Z",
             dataclasses.replace(job, check=name),
-            "UTC",
             replaces,
             name,
         )
@@ -162,8 +165,7 @@ class Edit:
 
     def running(self, job: ScheduledJob) -> None:
         """Write a row of `job` the tick claimed, so a run of it is going on."""
-        jobs = JobsFile("UTC", (job,), "a" * 64)
-        facts = facts_of(job, jobs, {}, utc("2026-11-26 07:30"))
+        facts = facts_of(job, {}, utc("2026-11-26 07:30"))
         row = facts.claimed(utc("2026-11-26 07:30"), "on_time")
         assert run(self.ledger.record_tick((row,), {}, ())) is None
 
@@ -182,23 +184,17 @@ class Edit:
 def edit(tmp_path: Path) -> Iterator[Edit]:
     store = tmp_path / "store"
     store.mkdir()
-    (store / JOBS_FILE).write_text(TEXT)
-    connection = opened(tmp_path / "state.db")
-    ledger = Meddling(connection)
+    # The acts of the link save the job, so all is on their database.
+    connection = opened(tmp_path / "link" / "state.db")
+    run(set_jobs(connection, (NOTES, WATER)))
+    ledger, saved = SqliteJobLedger(connection), Meddling(connection)
     book = FileLedger(tmp_path / "ledger.jsonl")
-
-    def reading() -> JobsReading:
-        path = store / JOBS_FILE
-        if not path.exists():
-            return JobsReading(None, None, None)
-        found = read_jobs_file(path.read_bytes(), NO_REPOS)
-        assert not isinstance(found, Failure), found
-        return JobsReading(found, None, None)
-
-    jobs = JobsParts(ledger, reading, store, NO_REPOS, InMemoryRolloutLedger())
+    jobs = JobsParts(ledger, saved, store, NO_REPOS, InMemoryRolloutLedger())
     checks = ChecksParts(store / CHECKS_FOLDER, book)
-    link = linked(tmp_path / "link", FakeClock(), jobs, checks)
-    yield Edit(store, book, ledger, link)
+    # A job's removal looks in the log for a run that has begun.
+    log = SqliteEventLog(connection, {}, LIMIT)
+    link = linked(tmp_path / "link", FakeClock(), jobs, checks, log=log)
+    yield Edit(store, book, connection, ledger, saved, link)
     connection.close()
 
 
@@ -236,52 +232,35 @@ def test_saving_a_new_job_adds_it_last_and_moves_its_check_in(edit: Edit) -> Non
     found = edit.save(confirm=present(confirm))
     assert isinstance(found, dict), found
     assert found["job"]["id"] == "tidy"
-    assert (edit.store / JOBS_FILE).read_text().startswith(TEXT)
-    assert [job.id for job in edit.jobs().jobs] == ["notes", "water", "tidy"]
+    assert [job.id for job in edit.jobs()] == ["notes", "water", "tidy"]
     checks = edit.store / CHECKS_FOLDER
     assert (checks / "tidy-ok.sh").read_bytes() == SCRIPT
     assert (checks / "tidy-ok.planted" / "a-case").is_dir()
     assert measured_path(checks, "tidy-ok").is_file()
-    # The draft stays for a repeat of the save, and is shown no more.
-    assert (edit.store / DRAFTS_FOLDER / "draft-1").is_dir()
+    assert not (edit.store / DRAFTS_FOLDER / "draft-1").exists()
     assert edit.listed() == ()
 
 
-def test_the_next_save_takes_away_a_draft_saved_before(edit: Edit) -> None:
-    edit.draft(NEW)
-    confirm, _ = asked(edit.save(), "strong")
-    assert isinstance(edit.save(confirm=present(confirm)), dict)
-    other = job_of('id = "sweep"\nevery_minutes = 60\nbrief = "Sweep the floor."')
-    edit.draft(other, draft_id="draft-2")
-    confirm, _ = asked(edit.save("draft-2", request="r-2"), "strong")
-    found = edit.save("draft-2", request="r-2", confirm=present(confirm))
-    assert isinstance(found, dict), found
-    drafts = sorted(path.name for path in (edit.store / DRAFTS_FOLDER).iterdir())
-    assert drafts == ["draft-2"]
-
-
-def test_saving_a_job_takes_away_its_other_drafts_and_no_other_job_s(
+def test_saving_a_job_takes_away_all_its_drafts_and_no_other_job_s(
     edit: Edit,
 ) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
     before = edit.hash_of("notes")
-    edit.draft(dataclasses.replace(notes, max_steps=10), before, "draft-1")
-    edit.draft(dataclasses.replace(notes, max_steps=12), before, "draft-2")
+    edit.draft(dataclasses.replace(NOTES, max_steps=10), before, "draft-1")
+    edit.draft(dataclasses.replace(NOTES, max_steps=12), before, "draft-2")
     edit.draft(NEW, draft_id="draft-3")
     shown = next(one for one in edit.listed() if one.draft == "draft-2").draft_hash
     confirm, _ = asked(edit.save("draft-2", draft_hash=shown), "strong")
     found = edit.save("draft-2", draft_hash=shown, confirm=present(confirm))
     assert isinstance(found, dict), found
     drafts = sorted(path.name for path in (edit.store / DRAFTS_FOLDER).iterdir())
-    assert drafts == ["draft-2", "draft-3"]
+    assert drafts == ["draft-3"]
 
 
 def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
     edit: Edit,
 ) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
     tighter = dataclasses.replace(
-        notes, max_steps=10, permission_mode="ask", check="notes-ok"
+        NOTES, max_steps=10, permission_mode="ask", check="notes-ok"
     )
     edit.draft(tighter, replaces=edit.hash_of("notes"))
     (shown,) = edit.listed()
@@ -293,15 +272,15 @@ def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
 def notes_with_its_check(edit: Edit) -> ScheduledJob:
     # The draft's check has the same name as the job's, so a change of
     # something else is the only difference.
-    text = TEXT.replace("max_steps = 20", 'max_steps = 20\ncheck = "notes-ok"')
-    (edit.store / JOBS_FILE).write_text(text)
+    named = dataclasses.replace(NOTES, check="notes-ok")
+    edit.set(named, WATER)
     checks = edit.store / CHECKS_FOLDER
     checks.mkdir()
     (checks / "notes-ok.sh").write_bytes(SCRIPT)
-    return next(job for job in edit.jobs().jobs if job.id == "notes")
+    return named
 
 
-def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
+def test_a_press_level_change_names_each_difference_and_keeps_the_rest(
     edit: Edit,
 ) -> None:
     named = notes_with_its_check(edit)
@@ -319,10 +298,7 @@ def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
     ]
     found = edit.save(draft_hash=shown.draft_hash, confirm=confirm)
     assert isinstance(found, dict), found
-    new = (edit.store / JOBS_FILE).read_text()
-    assert 'brief = "Read my made-up notes."  # each morning' in new
-    assert "max_steps = 10" in new and 'permission_mode = "ask"' in new
-    assert edit.jobs().jobs[0] == dataclasses.replace(
+    assert edit.jobs()[0] == dataclasses.replace(
         named, max_steps=10, permission_mode="ask"
     )
 
@@ -353,16 +329,13 @@ def test_a_draft_whose_check_is_not_tried_is_not_ready(edit: Edit) -> None:
 def test_a_draft_with_no_check_that_is_not_the_job_s_own_is_not_ready(
     edit: Edit,
 ) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
     # Neither has the check it names: one changes it, one is a new job.
-    other = dataclasses.replace(notes, check="notes-other")
+    other = dataclasses.replace(NOTES, check="notes-other")
     new = dataclasses.replace(NEW, check="tidy-other")
     for job, replaces in ((other, edit.hash_of("notes")), (new, None)):
         write_draft(
             edit.store,
-            StoredDraft(
-                "draft-1", "2026-12-17T09:00:00.000Z", job, "UTC", replaces, None
-            ),
+            StoredDraft("draft-1", "2026-12-17T09:00:00.000Z", job, replaces, None),
         )
         assert refused(edit.save(), "check_not_ready").message.text == NOT_READY
 
@@ -372,14 +345,32 @@ def test_a_job_no_fair_check_was_drafted_for_is_saved_with_the_claims_check(
 ) -> None:
     write_draft(
         edit.store,
-        StoredDraft("draft-1", "2026-12-17T09:00:00.000Z", NEW, "UTC", None, None),
+        StoredDraft("draft-1", "2026-12-17T09:00:00.000Z", NEW, None, None),
     )
     (shown,) = edit.listed()
     confirm, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
     assert ("Its check: claims.", "harness") in lines
     edit.save(draft_hash=shown.draft_hash, confirm=present(confirm))
-    saved = next(job for job in edit.jobs().jobs if job.id == NEW.id)
+    saved = next(job for job in edit.jobs() if job.id == NEW.id)
     assert saved.check == "claims"
+
+
+def test_a_job_whose_repository_has_gone_can_still_be_given_a_new_time(
+    edit: Edit,
+) -> None:
+    coding = dataclasses.replace(NOTES, code="shop")
+    edit.set(coding, WATER)
+    later = dataclasses.replace(coding, starts=WATER.starts)
+    draft = edit.draft(later, edit.hash_of("notes"))
+    write_draft(edit.store, dataclasses.replace(draft, job=later, check=None))
+    asked(edit.save(), "strong")
+    # Another job is not given a repository that is not there.
+    other = dataclasses.replace(WATER, code="shop")
+    draft = edit.draft(other, edit.hash_of("water"), "draft-2")
+    write_draft(edit.store, dataclasses.replace(draft, job=other, check=None))
+    shown = next(each for each in edit.listed() if each.draft == "draft-2")
+    refused = edit.save("draft-2", draft_hash=shown.draft_hash, request="r-2")
+    assert isinstance(refused, Refusal) and refused.reason == "bad_job"
 
 
 def test_a_draft_shown_otherwise_is_refused(edit: Edit) -> None:
@@ -395,15 +386,14 @@ def test_a_draft_that_is_gone_is_refused_as_changed(edit: Edit) -> None:
 def test_a_change_of_a_job_changed_since_is_refused_and_writes_nothing(
     edit: Edit,
 ) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.draft(dataclasses.replace(notes, max_steps=10), replaces="c" * 64)
+    edit.draft(dataclasses.replace(NOTES, max_steps=10), replaces="c" * 64)
     (shown,) = edit.listed()
-    # Shown beside the job in force now, it still names the one it replaces.
+    # Shown beside the job as it is now, it still names the one it replaces.
     assert (shown.replaces, shown.changed) == ("c" * 64, ("limits", "check"))
     # Refused before any yes is asked.
     found = refused(edit.save(), "changed_since_shown")
     assert found.message.text == JOB_CHANGED
-    assert (edit.store / JOBS_FILE).read_text() == TEXT
+    assert edit.jobs() == (NOTES, WATER)
     assert not (edit.store / CHECKS_FOLDER).exists()
 
 
@@ -415,36 +405,24 @@ def test_a_new_job_whose_id_ran_before_is_refused(edit: Edit) -> None:
 
 
 def test_a_job_changed_after_the_challenge_is_not_saved(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.draft(dataclasses.replace(notes, max_steps=10), replaces=edit.hash_of("notes"))
+    edit.draft(dataclasses.replace(NOTES, max_steps=10), replaces=edit.hash_of("notes"))
     confirm, _ = asked(edit.save(), "strong")
-    changed = TEXT.replace("max_steps = 20", "max_steps = 25")
-    (edit.store / JOBS_FILE).write_text(changed)
+    changed = dataclasses.replace(NOTES, max_steps=25)
+    edit.set(changed, WATER)
     found = refused(edit.save(confirm=present(confirm)), "changed_since_shown")
     assert found.message.text == JOB_CHANGED
-    assert (edit.store / JOBS_FILE).read_text() == changed
+    assert edit.jobs() == (changed, WATER)
 
 
 def test_a_job_changed_while_the_save_is_planned_is_not_saved(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.draft(dataclasses.replace(notes, max_steps=10), replaces=edit.hash_of("notes"))
+    edit.draft(dataclasses.replace(NOTES, max_steps=10), replaces=edit.hash_of("notes"))
     confirm, _ = asked(edit.save(), "strong")
-    changed = TEXT.replace("max_steps = 20", "max_steps = 25")
-    calls: list[str] = []
-
-    def meddle() -> None:
-        # The plan reads the ids used first, the write second: the file
-        # changes between the two, after the plan found it as shown.
-        calls.append("read")
-        if len(calls) == 2:
-            (edit.store / JOBS_FILE).write_text(changed)
-        else:
-            edit.ledger.meddle = meddle
-
-    edit.ledger.meddle = meddle
+    changed = dataclasses.replace(NOTES, max_steps=25)
+    # The plan has read the jobs as they were shown, and the save comes after.
+    edit.saved.meddle = lambda: edit.set(changed, WATER)
     found = refused(edit.save(confirm=present(confirm)), "changed_since_shown")
     assert found.message.text == JOB_CHANGED
-    assert (edit.store / JOBS_FILE).read_text() == changed
+    assert edit.jobs() == (changed, WATER)
 
 
 def test_a_check_name_taken_by_other_words_is_refused(edit: Edit) -> None:
@@ -455,25 +433,21 @@ def test_a_check_name_taken_by_other_words_is_refused(edit: Edit) -> None:
     confirm, _ = asked(edit.save(), "strong")
     found = refused(edit.save(confirm=present(confirm)), "changed_since_shown")
     assert found.message.text == CHECK_TAKEN.format(name="tidy-ok")
-    assert (edit.store / JOBS_FILE).read_text() == TEXT
+    assert edit.jobs() == (NOTES, WATER)
 
 
-def test_a_save_cut_short_after_the_write_ends_well_when_sent_again(
+def test_a_draft_left_by_a_save_cut_short_ends_well_when_sent_again(
     edit: Edit,
 ) -> None:
     stored = edit.draft(NEW)
     (shown,) = edit.listed()
-    # The kill came after the file was written, before the draft went.
-    text = TEXT + '\n[[jobs]]\nid = "tidy"\nevery_minutes = 30\n'
-    text += 'brief = "Tidy the made-up desk."\ncheck = "tidy-ok"\n'
-    (edit.store / JOBS_FILE).write_text(text)
-    assert edit.jobs().jobs[-1] == stored.job
+    # The kill came after the job was saved, before the draft went.
+    edit.set(NOTES, WATER, stored.job)
     assert edit.listed() == ()
-    # The job in force is the draft's, so nothing differs and no yes is asked.
+    # The saved job is the draft's, so nothing differs and no yes is asked.
     found = edit.save(draft_hash=shown.draft_hash)
     assert isinstance(found, dict), found
-    assert (edit.store / JOBS_FILE).read_text() == text
-    assert (edit.store / CHECKS_FOLDER / "tidy-ok.sh").read_bytes() == SCRIPT
+    assert edit.jobs() == (NOTES, WATER, stored.job)
 
 
 def test_a_repeat_of_a_save_gives_the_first_answer(edit: Edit) -> None:
@@ -503,33 +477,27 @@ def test_a_draft_id_that_could_name_another_folder_is_never_one(edit: Edit) -> N
     assert refused(found, "changed_since_shown").message.text == DRAFT_GONE
 
 
-def test_a_removed_job_s_table_and_drafts_go_and_the_rest_stay(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.draft(dataclasses.replace(notes, max_steps=10), edit.hash_of("notes"))
+def test_a_removed_job_and_its_drafts_go_and_the_rest_stay(edit: Edit) -> None:
+    edit.draft(dataclasses.replace(NOTES, max_steps=10), edit.hash_of("notes"))
     edit.draft(NEW, draft_id="draft-2")
     params = JobRemoveParams(job="notes", request_id="r-1")
     assert isinstance(edit.link.act("job.remove", params), dict)
-    assert (edit.store / JOBS_FILE).read_text() == (
-        'v = 1\nzone = "UTC"\n\n[[jobs]]\nid = "water"\nevery_minutes = 60\n'
-        'brief = "Remind me to drink water."\n'
-    )
+    assert edit.jobs() == (WATER,)
     assert [draft.draft for draft in edit.listed()] == ["draft-2"]
     again = JobRemoveParams(job="notes", request_id="r-2")
     assert isinstance(edit.link.act("job.remove", again), dict)
 
 
 def test_a_job_that_waits_to_start_is_removed(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.running(notes)
+    edit.running(NOTES)
     edit.waits_for_a_sign_in()
     params = JobRemoveParams(job="notes", request_id="r-1")
     assert isinstance(edit.link.act("job.remove", params), dict)
-    assert [job.id for job in edit.jobs().jobs] == ["water"]
+    assert [job.id for job in edit.jobs()] == ["water"]
 
 
 def test_a_job_whose_run_waits_for_a_sign_in_is_not_removed(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.running(notes)
+    edit.running(NOTES)
     session_id = edit.waits_for_a_sign_in()
     begun = NewEvent(at="2026-11-26T07:31:00.000Z", type="run_start", v=1, payload={})
     log = edit.link.context.log
@@ -539,35 +507,14 @@ def test_a_job_whose_run_waits_for_a_sign_in_is_not_removed(edit: Edit) -> None:
 
 
 def test_a_job_with_a_run_going_on_is_not_removed(edit: Edit) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    edit.running(notes)
+    edit.running(NOTES)
     params = JobRemoveParams(job="notes", request_id="r-1")
     found = refused(edit.link.act("job.remove", params), "job_running")
     assert found.message.text == JOB_RUNNING
-    assert (edit.store / JOBS_FILE).read_text() == TEXT
-
-
-def test_a_job_whose_table_cannot_be_taken_out_cleanly_stays(edit: Edit) -> None:
-    text = TEXT.replace(
-        'brief = "Read my made-up notes."', 'brief = """Read\n[[jobs]]\n"""'
-    )
-    (edit.store / JOBS_FILE).write_text(text)
-    params = JobRemoveParams(job="notes", request_id="r-1")
-    found = refused(edit.link.act("job.remove", params), "bad_job")
-    assert found.message.text == NOT_REMOVED
-    assert (edit.store / JOBS_FILE).read_text() == text
+    assert edit.jobs() == (NOTES, WATER)
 
 
 def test_the_jobs_mark_moves_with_a_draft(edit: Edit) -> None:
     before = edit.link.mark("jobs")
     edit.draft(NEW)
     assert edit.link.mark("jobs") != before
-
-
-def test_saving_with_no_jobs_file_starts_one_in_the_draft_s_zone(edit: Edit) -> None:
-    (edit.store / JOBS_FILE).unlink()
-    edit.draft(NEW)
-    confirm, _ = asked(edit.save(), "strong")
-    assert isinstance(edit.save(confirm=present(confirm)), dict)
-    assert edit.jobs().zone == "UTC"
-    assert [job.id for job in edit.jobs().jobs] == ["tidy"]

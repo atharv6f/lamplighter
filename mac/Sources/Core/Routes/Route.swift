@@ -22,6 +22,8 @@ public enum Route: Sendable, Hashable {
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
     case undoPlan(SessionId, RunId)
+    /// An artifact, beside the chat it was opened from.
+    case artifact(SessionId, ArtifactId)
     case folder(FolderId)
     case leaveSafeMode
     // Activity.
@@ -53,6 +55,8 @@ public enum Route: Sendable, Hashable {
     // Skills and improvement.
     case skills
     case skill(SkillName)
+    /// The ways to add a skill, and one from a link or a file as it is read.
+    case addSkill
     case newSkill
     case candidate(ConfigId)
     case improvement
@@ -116,11 +120,12 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact
+    case folder, leaveSafeMode
     case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, copyChanges
-    case skills, skill, newSkill, candidate, improvement, configs, experiments
+    case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
@@ -171,6 +176,7 @@ extension Route {
         case .runChanges: .runChanges
         case .runDetails: .runDetails
         case .undoPlan: .undoPlan
+        case .artifact: .artifact
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .activity: .activity
@@ -191,6 +197,7 @@ extension Route {
         case .copyChanges: .copyChanges
         case .skills: .skills
         case .skill: .skill
+        case .addSkill: .addSkill
         case .newSkill: .newSkill
         case .candidate: .candidate
         case .improvement: .improvement

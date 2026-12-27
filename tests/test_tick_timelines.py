@@ -1,8 +1,8 @@
-"""Every occurrence the jobs file implies ends with one row, under any timeline.
+"""Every occurrence the jobs imply ends with one row, under any timeline.
 
 Each timeline runs 21 days of 15 second ticks on a made-up clock, with
 sleeps of the Mac from 6 minutes to 30 hours, steps of the wall clock back
-and forward, changes of the jobs file, and kills before the ledger's write,
+and forward, changes of the jobs, and kills before the ledger's write,
 after it, between the inbox rows, and before a row is settled. You skip
 due times ahead of the tick, and start runs by hand between ticks, as the
 link does. After each kill the start puts every claimed row's message in
@@ -29,13 +29,12 @@ from lamplighter.core.tick import TickPlan, tick
 from lamplighter.ports import (
     Failure,
     Inbound,
-    JobsFile,
     OccurrenceRow,
     ScheduledJob,
     Sender,
     utc_text,
 )
-from tests.schedule_kit import job
+from tests.schedule_kit import job, paused
 
 START = datetime(2026, 3, 1, tzinfo=UTC)
 TICK = timedelta(seconds=15)
@@ -43,7 +42,7 @@ DAYS = 21
 
 type Planner = Callable[
     [
-        JobsFile | None,
+        tuple[ScheduledJob, ...],
         Mapping[str, str],
         Mapping[str, str],
         datetime,
@@ -100,18 +99,19 @@ class World:
             raise Killed
 
 
-def versions(rnd: random.Random) -> list[JobsFile]:
-    """A few versions of the file: jobs taken out, put back, and turned off."""
+def versions(rnd: random.Random) -> list[tuple[ScheduledJob, ...]]:
+    """A few versions of the jobs: some taken out, put back, and turned off."""
     zone = rnd.choice(ZONES)
-    made: list[JobsFile] = []
+    made: list[tuple[ScheduledJob, ...]] = []
     for number in range(4):
         kept: list[ScheduledJob] = []
         for found in JOBS:
             roll = rnd.random()
             if number and roll < 0.2:
                 continue
-            kept.append(dataclasses.replace(found, enabled=not (number and roll < 0.3)))
-        made.append(JobsFile(zone=zone, jobs=tuple(kept), hash=f"{number:064x}"))
+            there = dataclasses.replace(found, zone=zone)
+            kept.append(paused(there) if number and roll < 0.3 else there)
+        made.append(tuple(kept))
     return made
 
 
@@ -174,53 +174,54 @@ async def settle_ended(world: World) -> list[OccurrenceRow]:
     return left
 
 
-def note_implied(world: World, jobs: JobsFile) -> set[str]:
-    """The oracle: what the file in force implies for a tick that was written.
+def note_implied(world: World, jobs: tuple[ScheduledJob, ...]) -> set[str]:
+    """The oracle: what the jobs imply for a tick that was written.
 
     Gives the keys this tick implies, for the check that the tick wrote
     exactly those.
     """
     added: set[str] = set()
     now = datetime.fromisoformat(utc_text(world.now))
-    listed = {found.id for found in jobs.jobs}
+    listed = {found.id for found in jobs}
     for gone in [job_id for job_id in world.frontier if job_id not in listed]:
         del world.frontier[gone]
-    for found in jobs.jobs:
+    for found in jobs:
         if found.id not in world.frontier:
             seen = world.newest_key.get(found.id, now)
             world.frontier[found.id] = max(now, seen)
             continue
         before = world.frontier[found.id]
-        if found.enabled:
-            for instant in occurrences(found, jobs.zone, before, now):
-                added.add(occurrence_key(found.id, instant))
-                old = world.newest_key.get(found.id, instant)
-                world.newest_key[found.id] = max(old, instant)
+        for instant in occurrences(found, before, now):
+            added.add(occurrence_key(found.id, instant))
+            old = world.newest_key.get(found.id, instant)
+            world.newest_key[found.id] = max(old, instant)
         world.frontier[found.id] = max(before, now)
     world.implied |= added
     return added
 
 
-def skip_ahead(world: World, jobs: JobsFile) -> None:
+def skip_ahead(world: World, jobs: tuple[ScheduledJob, ...]) -> None:
     """As `job.skip`: you skip one due time after the job's frontier."""
-    shown = [found for found in jobs.jobs if found.id in world.frontier]
+    shown = [found for found in jobs if found.id in world.frontier]
     if not shown or world.rnd.random() >= SKIP_CHANCE:
         return
     found = world.rnd.choice(shown)
     after = world.frontier[found.id]
-    ahead = occurrences(found, jobs.zone, after, after + timedelta(days=2))
+    ahead = occurrences(found, after, after + timedelta(days=2))
     if ahead:
         instant = world.rnd.choice(ahead[:5])
         world.skips.add((found.id, utc_text(instant)))
 
 
-async def run_by_hand(world: World, jobs: JobsFile, open_: set[str]) -> None:
+async def run_by_hand(
+    world: World, jobs: tuple[ScheduledJob, ...], open_: set[str]
+) -> None:
     """As `job.run_now`: a row by hand for a job with no run open, then its message."""
-    idle = [found for found in jobs.jobs if found.id not in open_]
+    idle = [found for found in jobs if found.id not in open_]
     if not idle or world.rnd.random() >= BY_HAND_CHANCE:
         return
     found = world.rnd.choice(idle)
-    row = by_hand_row(found, jobs, {}, world.now, world.by_hand)
+    row = by_hand_row(found, {}, world.now, world.by_hand)
     await ok(await world.ledger.record_tick([row], {}, ()), world, "by_hand")
     world.by_hand.add(row.key)
     # The ledger names the job from now on, so a job seen again starts no
@@ -232,7 +233,9 @@ async def run_by_hand(world: World, jobs: JobsFile, open_: set[str]) -> None:
     await start_runs(world, [row])
 
 
-async def one_tick(world: World, jobs: JobsFile, planner: Planner) -> None:
+async def one_tick(
+    world: World, jobs: tuple[ScheduledJob, ...], planner: Planner
+) -> None:
     # A claimed row whose run has not ended, or that has no run yet.
     left = await settle_ended(world)
     open_ = {row.job_id for row in left}
@@ -355,7 +358,7 @@ def test_every_occurrence_ends_in_one_row_on_many_timelines(
 
 
 def horizon_set_to_now(
-    jobs: JobsFile | None,
+    jobs: tuple[ScheduledJob, ...],
     horizons: Mapping[str, str],
     newest: Mapping[str, str],
     now: datetime,
@@ -370,7 +373,7 @@ def horizon_set_to_now(
 
 
 def collapsed_rows_dropped(
-    jobs: JobsFile | None,
+    jobs: tuple[ScheduledJob, ...],
     horizons: Mapping[str, str],
     newest: Mapping[str, str],
     now: datetime,
@@ -384,7 +387,7 @@ def collapsed_rows_dropped(
 
 
 def skips_passed_over(
-    jobs: JobsFile | None,
+    jobs: tuple[ScheduledJob, ...],
     horizons: Mapping[str, str],
     newest: Mapping[str, str],
     now: datetime,
@@ -396,7 +399,7 @@ def skips_passed_over(
 
 
 def runs_by_hand_left_out_of_the_open_jobs(
-    jobs: JobsFile | None,
+    jobs: tuple[ScheduledJob, ...],
     horizons: Mapping[str, str],
     newest: Mapping[str, str],
     now: datetime,

@@ -79,7 +79,7 @@ from tests.live.test_account_questions import (
     sets_of,
     settings_with,
 )
-from tests.live.test_job_questions import ZONE, JobsPlace
+from tests.live.test_job_questions import JobsPlace
 from tests.question_kit import of_type
 
 ATTEMPTS = 3
@@ -298,7 +298,7 @@ async def a_job_that_waits(folder: Path, text: str) -> Row:
 async def _due_and_waiting(place: JobsPlace, job_id: str, account: str) -> None:
     at = utc_text(datetime.now(UTC) - timedelta(minutes=20))
     key = f"{job_id}@{at}"
-    text = job_json(place.jobs()[job_id], ZONE)
+    text = job_json(place.jobs()[job_id])
     row = OccurrenceRow(
         key=key,
         job_id=job_id,
@@ -308,7 +308,6 @@ async def _due_and_waiting(place: JobsPlace, job_id: str, account: str) -> None:
         mode="on_time",
         session_id=job_session_id(key),
         deliver_to="terminal",
-        jobs_hash="a" * 64,
         job_hash=job_hash(text),
         job_json=text,
         claimed_at=at,

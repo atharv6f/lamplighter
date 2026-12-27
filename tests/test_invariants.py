@@ -40,7 +40,6 @@ from lamplighter.ports import (
 from tests.invariants import (
     Expected,
     InboxRow,
-    Jobs,
     OutboxRow,
     Saved,
     Seen,
@@ -958,8 +957,8 @@ def test_every_rule_has_a_break() -> None:
 
 
 # Jobs: every 15 minutes, in New York, over one hour of ticks.
-QUARTER = job("quarter", every_minutes=15)
-JOBS = Expected(jobs=Jobs(zone="America/New_York", jobs=(QUARTER,)))
+QUARTER = job("quarter", every_minutes=15, zone="America/New_York")
+JOBS = Expected(jobs=(QUARTER,))
 TIMES = (
     "2026-03-07T10:15:00Z",
     "2026-03-07T10:30:00Z",
@@ -978,7 +977,6 @@ def _row(due_at: str, state: str = "ok") -> OccurrenceRow:
         mode="on_time",
         session_id=None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=due_at,

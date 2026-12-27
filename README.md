@@ -137,7 +137,7 @@ A run started under some texts is never carried on under others. The texts that 
 
 ## The service
 
-The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs your jobs at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
 
 It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
 
@@ -200,48 +200,34 @@ uv run lamplighter --config trial.toml service status
 
 ## Jobs
 
-A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
+A job is a brief that runs on its own at set times. You set one up in a chat, by asking for it and saying yes, or on the app's Jobs page. Each job is saved in the store with its name, what starts it, what you told it, and its own settings. A change is picked up within 15 seconds.
 
-```toml
-v = 1
-zone = "Pacific/Auckland"
+What a job holds:
 
-[[jobs]]
-id = "morning-notes"
-times = ["07:30"]
-days = ["mon", "tue", "wed", "thu", "fri"]
-brief = "Read my notes folder and tell me what I left open yesterday."
-
-[[jobs]]
-id = "tidy-downloads"
-every_minutes = 360
-brief = "List files in the work folder's inbox folder older than a week."
-channel = "terminal"
-```
-
-Each job has an `id` that is never used again, a `brief`, and exactly one of `times` (with `days`, every day if left out), `every_minutes`, which divides 1440, or `once`, a local time `YYYY-MM-DD HH:MM`. The rest have defaults:
-
-| Key | Default | What it does |
+| Field | Left out | What it is |
 |---|---|---|
-| `channel` | `telegram` | Where the reply goes: `phone` or `telegram` for Telegram, `mac` or `terminal` for this Mac |
-| `private` | false | Runs only on the model on this Mac. Needs `channel = "mac"` or `"terminal"` |
-| `permission_mode` | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
-| `telling` | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
-| `outside` | false | The brief holds text from outside, so the run starts as having read it |
-| `catch_up_hours` | 12 | How late a missed occurrence may still run |
-| `wait_hours` | 72 | How long a question of the run waits for your yes |
-| `max_steps`, `max_seconds`, `max_dollars` | Your own limits, or none | This job's limits on one run, in place of yours |
-| `enabled` | true | false keeps the job in the file but never runs it |
-| `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
-| `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
-| `skill` | none | The one skill its runs work by, such as `"weekly-report"` |
-| `from_chat` | none | The chat that set the job up, which the service writes itself |
+| Id | | Made from its name, or given by the chat. No other job may have it, or have run under it |
+| Name | Made from the id | What you call it, up to 60 characters |
+| Zone | Your own time zone when it is set up | The time zone of its times and dates |
+| Starts | | One to eight of: times of the day on days of the week, every so many minutes (which divides 1440), or once at a local time. Any of them starts it |
+| What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
+| Where it replies | Your phone | Your phone or this Mac |
+| Private | No | It runs only on the model on this Mac, and replies only there |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
+| Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
+| Catching up | 12 hours | How late a missed occurrence may still run |
+| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
+| Accounts | None | The connector tools its runs may call |
+| Skill | None | The one skill its runs work by |
+| Model | Your main one | A model of your settings that its runs use |
+| Until | No end | Its last day, words that say when it is over, or both. After the last day it has ended |
 
-A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
+A job is on, paused or ended. A paused one runs again when you turn it on, or by itself on the day you gave. One that has ended stays in the list and can be turned on again. Removing a job keeps the record of its runs.
 
 ```
-uv run lamplighter jobs check   # read jobs.toml as the service would, and say what is wrong
-uv run lamplighter jobs list    # the jobs in force with their next times, and the last 20 runs
+uv run lamplighter jobs list    # your jobs with their next times, and the last 20 runs
 uv run lamplighter report       # the day's report has a Jobs section from the ledger
 ```
 
@@ -315,7 +301,7 @@ uv run lamplighter connectors sign-out SERVER  # remove the sign-in
 uv run lamplighter connectors check            # check each server as a job would use it
 ```
 
-`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones its `connector_tools` names.
+`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones it was given.
 
 A server can also be a program on your Mac, which runs inside a sandbox that closes your home folders, the Keychain and the store. After a chat is killed with `kill -9`, check with `ps` that none is left.
 
@@ -452,7 +438,13 @@ defaults write com.apple.dock autohide -bool true
 defaults write -g AppleKeyboardUIMode -int 2
 ```
 
-Each check runs in a copy of that machine, which is deleted after it.
+Each check runs in a copy of that machine, which is deleted after it. A branch that changes one part of the app can run that part's classes alone, in a few minutes:
+
+```
+uv run python -m scripts.mac_checks add COMMIT screens --asked-by NAME --screen-tests MemoryUITests DeleteUITests
+```
+
+A branch that changes what many screens share, such as the message box, the side menu or a window, runs them all. So does `next`, after branches have joined it.
 
 No check calls a model, and none takes this Mac's own screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
 

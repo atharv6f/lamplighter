@@ -32,6 +32,7 @@ from lamplighter.ports import (
     ImagePreparer,
     Inbox,
     JobLedger,
+    JobStore,
     KeyCheck,
     KeyFile,
     LinkStore,
@@ -52,6 +53,7 @@ from lamplighter.ports import (
     Screen,
     SecretStore,
     SessionSearch,
+    SkillSource,
     TestRunner,
     ToolProvider,
     TraceCursor,
@@ -122,6 +124,7 @@ POINTS: tuple[Point, ...] = (
     Point(ImagePreparer, ("PillowImagePreparer",), ("test_image_preparer.py",)),
     Point(Inbox, ("SqliteInbox",), ("test_inbox.py",)),
     Point(JobLedger, ("SqliteJobLedger",), ("test_job_ledger.py",)),
+    Point(JobStore, ("SqliteJobStore",), ("test_job_store.py",)),
     Point(
         KeyCheck,
         ("AnthropicKeyCheck", "ChatAccount", "ResponsesKeyCheck"),
@@ -157,6 +160,7 @@ POINTS: tuple[Point, ...] = (
     Point(Screen, ("MlxScreen",), ("test_screen.py",)),
     Point(SecretStore, ("KeychainSecrets",), ("test_secret_store.py",)),
     Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
+    Point(SkillSource, ("SkillLinks",), ("test_skill_source.py",)),
     Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
     Point(
         ToolProvider,

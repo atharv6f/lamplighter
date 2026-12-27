@@ -152,8 +152,13 @@ async def _page(arguments: JsonObject) -> ToolResult:
     return ToolResult("A page.", False, "none")
 
 
+async def _others_skill(arguments: JsonObject) -> ToolResult:
+    del arguments
+    return ToolResult("A skill.", False, "none", clean=True, others_skill=True)
+
+
 def _asks(
-    line: str, read_first: bool, shell_tool: type[ScriptedTool] = ShellTool
+    line: str, first: str | None = None, shell_tool: type[ScriptedTool] = ShellTool
 ) -> JsonValue:
     schema: JsonObject = {
         "type": "object",
@@ -163,13 +168,16 @@ def _asks(
         [
             shell_tool(ToolSpec("shell", "Run.", schema), _nothing),
             ScriptedTool(ToolSpec("page", "Read.", schema), _page, taints=True),
+            ScriptedTool(
+                ToolSpec("load_skill", "Load.", schema), _others_skill, taints=True
+            ),
         ]
     )
-    page = [calls(ToolCallPart("c0", "page", {}))] if read_first else []
+    before = [] if first is None else [calls(ToolCallPart("c0", first, {}))]
     spec = dataclasses.replace(SPEC, rules=(READS,))
     # The question runs out unanswered, and the model says so.
     asks = calls(ToolCallPart("c1", "shell", {"command": line}))
-    turns = [*page, asks, says("It was not run.")]
+    turns = [*before, asks, says("It was not run.")]
     loop = in_memory(ModelByRequest(in_order(*turns)), tools=tools)
     events = asyncio.run(one_run(loop, spec, "Make it smaller."))
     (asked,) = payloads(events, "approval_asked")
@@ -177,16 +185,17 @@ def _asks(
 
 
 def test_the_question_says_what_always_allow_would_allow() -> None:
-    assert _asks("sips a.png", read_first=False) == ["sips", "*"]
-    assert _asks("rm a.png", read_first=False) is None
+    assert _asks("sips a.png") == ["sips", "*"]
+    assert _asks("rm a.png") is None
 
 
-def test_after_outside_text_a_question_offers_no_rule() -> None:
-    # A page may have chosen the command.
-    assert _asks("sips a.png", read_first=True) is None
+@pytest.mark.parametrize("first", ["page", "load_skill"])
+def test_after_the_words_of_others_a_question_offers_no_rule(first: str) -> None:
+    # A page, or a skill someone else wrote, may have chosen the command.
+    assert _asks("sips a.png", first) is None
 
 
 def test_a_question_a_press_answers_offers_no_rule() -> None:
     # The rule takes a touch, and this question takes none.
-    offered = _asks("sips a.png", read_first=False, shell_tool=UndoneShellTool)
+    offered = _asks("sips a.png", shell_tool=UndoneShellTool)
     assert offered is None

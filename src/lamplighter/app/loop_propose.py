@@ -183,7 +183,7 @@ async def _asked(
         current_text=current_text(active.record, surface, target),
         skills=tuple(
             Described(skill.name, skill.description)
-            for skill in active.config.own.skills
+            for skill in active.config.own.index()
         ),
         tools=tools,
     )

@@ -63,8 +63,8 @@ def first_limit_reached(view: RunView, spec: RunSpec) -> LimitHit | None:
     A limit is reached when what was used is equal to it or above. One that is
     not set is never reached.
     """
-    if spec.max_steps is not None and view.step >= spec.max_steps:
-        return LimitHit("steps", view.step, spec.max_steps)
+    if spec.max_steps is not None and view.counted_steps >= spec.max_steps:
+        return LimitHit("steps", view.counted_steps, spec.max_steps)
     if time_is_up(view, spec):
         return seconds_hit(view, spec)
     if spec.max_tokens is not None and view.used_tokens >= spec.max_tokens:
@@ -93,7 +93,10 @@ def near_a_limit(view: RunView, spec: RunSpec) -> bool:
     """
     milliseconds = None if spec.max_seconds is None else spec.max_seconds * 1000
     return (
-        (spec.max_steps is not None and view.step + _LAST_STEPS >= spec.max_steps)
+        (
+            spec.max_steps is not None
+            and view.counted_steps + _LAST_STEPS >= spec.max_steps
+        )
         or _in_last_quarter(view.used_ms, milliseconds)
         or _in_last_quarter(view.used_tokens, spec.max_tokens)
         or _in_last_quarter(view.used_micro_dollars, spec.max_micro_dollars)

@@ -38,12 +38,12 @@ public func skillPickQuery(_ draft: String) -> String? {
     return typed.contains(where: \.isWhitespace) ? nil : String(typed)
 }
 
-/// The skills the list offers for what was typed: only those in use, since
-/// only they can be loaded, those whose name starts with it first, then
-/// those whose name holds it, each in the service's order.
+/// The skills the list offers for what was typed: only those in use and not
+/// turned off, since only they can be loaded. Those whose name starts with it
+/// come first, then those whose name holds it, each in the service's order.
 public func skillsToPick(_ skills: [Skill], typed: String) -> [SkillPickRow] {
     let typed = typed.lowercased()
-    let inUse = skills.filter { $0.state == .inUse }
+    let inUse = skills.filter { $0.state == .inUse && $0.on }
     let starting = inUse.filter { $0.name.rawValue.hasPrefix(typed) }
     let holding = inUse.filter {
         !$0.name.rawValue.hasPrefix(typed) && $0.name.rawValue.contains(typed)

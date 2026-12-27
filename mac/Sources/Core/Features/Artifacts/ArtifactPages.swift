@@ -1,0 +1,24 @@
+// From an artifact to the text of the page that shows it: one function for
+// each type.
+
+import LinkRecords
+
+/// The text of the page that shows an artifact.
+public enum ArtifactPages {
+    /// The page's text, or nil when this version of the app can't show the
+    /// artifact. The text goes behind the walls round every page.
+    public static func text(of shown: ShownArtifact) -> String? {
+        switch shown.artifact.type {
+        case .page: page(shown.parts)
+        default: nil
+        }
+    }
+
+    /// A page is one part, whose body holds the text as it was written.
+    private static func page(_ parts: [ArtifactPart]) -> String? {
+        guard parts.count == 1, parts[0].kind == "page",
+            case .string(let html) = parts[0].body["html"]
+        else { return nil }
+        return html
+    }
+}

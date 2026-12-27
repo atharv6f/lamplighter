@@ -32,5 +32,4 @@ def stays_on_the_mac(
         return False
     if view.verdict is None or view.verdict.outcome != "pass":
         return False
-    scheduled, _ = job_from_json(job.row.job_json)
-    return scheduled.telling == "news_or_problem"
+    return job_from_json(job.row.job_json).telling == "news_or_problem"

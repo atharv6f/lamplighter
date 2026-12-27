@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.jobs_file import DeliverTo
+from lamplighter.ports.scheduled_job import DeliverTo
 from lamplighter.ports.value_rules import is_hash, is_id, is_time_text
 
 type OccurrenceState = Literal[
@@ -107,7 +107,6 @@ class OccurrenceRow:
     mode: OccurrenceMode | None
     session_id: str | None
     deliver_to: DeliverTo
-    jobs_hash: str
     job_hash: str
     job_json: str
     claimed_at: str
@@ -317,7 +316,7 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         return "has a key that does not start with its job id"
     if not is_time_text(row.due_at) or not is_time_text(row.claimed_at):
         return "has a time that is not a saved time"
-    if not is_hash(row.jobs_hash) or not is_hash(row.job_hash):
+    if not is_hash(row.job_hash):
         return "has a hash that is not 64 hex characters"
     if row.session_id is not None and not is_id(row.session_id):
         return "has a session id that breaks the id rule"
