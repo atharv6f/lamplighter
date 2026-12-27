@@ -46,6 +46,12 @@ def branch_point(clone: Path, commit: str) -> str:
     return _git(clone, "merge-base", commit, "origin/next").strip()
 
 
+def changed_files(clone: Path, before: str, after: str, pattern: str) -> list[str]:
+    """Give the files matching the pattern that differ between two commits."""
+    listed = _git(clone, "diff", "--name-only", "-z", before, after, "--", pattern)
+    return [name for name in listed.split("\0") if name]
+
+
 def make_copy(clone: Path, copy: Path, commit: str) -> None:
     """Make the copy again from nothing, at the commit.
 

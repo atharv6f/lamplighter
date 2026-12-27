@@ -10,10 +10,11 @@ from scripts.mac_checks.checks import CHECKS
 from scripts.mac_checks.code_copy import (
     GitRefused,
     branch_point,
+    changed_files,
     make_copy,
     new_files,
 )
-from scripts.mac_checks.drawn_before import judged
+from scripts.mac_checks.drawn_before import Before, NoComparison, issues, judged
 from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
 from scripts.mac_checks.waiting_line import Request
 
@@ -100,22 +101,35 @@ def _draw_before(
     output: Path,
     given: Mapping[str, str],
     clocks: Clocks,
-) -> Path:
-    """Draw the gallery at the commit's branch point, and give the pictures' folder.
+) -> Before | NoComparison:
+    """Draw the gallery at the commit's branch point.
 
-    In a copy of its own, so what the commit's own checks built stays.
+    In a copy of its own, so what the commit's own checks built stays. What
+    goes wrong here is not the commit's doing, so it is given back as the
+    reason, and the commit's next check goes on.
     """
-    before = output / "before"
-    copy = before / "copy"
-    before.mkdir(exist_ok=True)
-    start_clean = partial(make_copy, clone, copy, branch_point(clone, request.commit))
-    start_clean()
-    run = partial(
-        _run, "pictures", copy, before, before / "pictures.txt", given, clocks
-    )
-    run_until_awake(run, start_clean)
-    shutil.rmtree(copy)
-    return before / "differing"
+    folder = output / "before"
+    copy = folder / "copy"
+    printed = folder / "pictures.txt"
+    try:
+        point = branch_point(clone, request.commit)
+        if point == request.commit:
+            return NoComparison("`next` holds this commit already")
+        folder.mkdir(exist_ok=True)
+        start_clean = partial(make_copy, clone, copy, point)
+        start_clean()
+        run = partial(_run, "pictures", copy, folder, printed, given, clocks)
+        ended = run_until_awake(run, start_clean)
+        if ended.outcome != "passed" and issues(printed) is None:
+            return NoComparison(f"the branch point's drawing broke, see {printed}")
+        saved = changed_files(clone, point, request.commit, "mac/Gallery/*.png")
+        return Before(
+            folder / "differing", frozenset(Path(name).name for name in saved)
+        )
+    except (GitRefused, OSError) as error:
+        return NoComparison(str(error))
+    finally:
+        shutil.rmtree(copy, ignore_errors=True)
 
 
 def run_until_awake(run: Callable[[], Ended], start_clean: Callable[[], None]) -> Ended:
@@ -150,6 +164,10 @@ def forget_built_apps(copy: Path) -> None:
     notification's click. The copy built here must never be opened in place
     of the owner's own.
     """
-    for app in (copy / "mac" / "build").rglob("*.app"):
+    build = copy / "mac" / "build"
+    # A commit could hold a link here, to a folder of apps that are not its own.
+    if not build.resolve().is_relative_to(copy.resolve()):
+        return
+    for app in build.rglob("*.app"):
         subprocess.run([LSREGISTER, "-u", str(app)], check=False, capture_output=True)
         shutil.rmtree(app)

@@ -315,6 +315,76 @@ def test_a_picture_this_mac_draws_its_own_way_is_told_from_a_changed_one(
     assert left == ({"Chat.png"} if chat == "new" else set())
 
 
+def test_a_saved_picture_the_commit_changed_is_never_put_down_to_this_mac(
+    queue: Queue,
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    saved = queue.github / "mac" / "Gallery" / "blocks" / "Diagram.png"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"saved")
+    drawn(queue, "next", 1, Diagram="smooth")
+    saved.write_bytes(b"blank")
+    commit = drawn(queue, "work", 1, Diagram="smooth")
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, with 0 pictures drawn as before this commit" in said
+
+
+def test_pictures_of_a_commit_next_holds_are_not_compared_with_themselves(
+    queue: Queue,
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    commit = drawn(queue, "next", 1, Diagram="wrong")
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, compared with nothing: `next` holds this" in said
+
+
+@pytest.mark.parametrize(
+    ("at_the_branch_point", "why"),
+    [
+        # Its gallery does not compile, so it counts nothing.
+        ("broken", "the branch point's drawing broke"),
+        # It has no gallery to start in.
+        ("missing", "mac/Gallery"),
+    ],
+)
+def test_a_branch_point_that_cannot_be_drawn_is_said_and_stops_no_other_check(
+    queue: Queue, at_the_branch_point: str, why: str
+) -> None:
+    program(queue.home / "programs", "swift", "test -e broken && exit 1\n" + GALLERY)
+    if at_the_branch_point == "broken":
+        drawn(queue, "next", 1, Diagram="smooth", broken="")
+        broken = queue.github / "mac" / "Gallery" / "broken.txt"
+        broken.rename(broken.with_suffix(""))
+        git(queue.github, "add", "-A")
+        git(queue.github, "commit", "-q", "-m", "Made up")
+        broken.with_suffix("").unlink()
+    drawn(queue, "work", 1, Diagram="smooth")
+    commit = queue.commit("mac-link-check:\n", branch="work")
+    queue.ask("add", commit, "pictures", "link", "--asked-by", "A thread")
+
+    said = queue.ask("run", "mac")
+
+    assert "pictures: failed, compared with nothing: " in said and why in said
+    assert "link: passed" in said
+    assert not (queue.folder / "output" / "mac" / "1" / "before" / "copy").exists()
+
+
+def test_apps_a_commit_only_links_to_are_left_alone(tmp_path: Path) -> None:
+    app = tmp_path / "Applications" / "Mine.app"
+    app.mkdir(parents=True)
+    copy = tmp_path / "copy"
+    (copy / "mac").mkdir(parents=True)
+    (copy / "mac" / "build").symlink_to(app.parent)
+    checking.forget_built_apps(copy)
+    assert app.exists()
+
+
 # Stands in for Tart, with a folder as the machine's home. It writes down each
 # call, and runs what `exec` is given on this machine.
 TART = """
