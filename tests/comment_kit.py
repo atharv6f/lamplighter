@@ -108,6 +108,11 @@ class PlainForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         raise AssertionError("a comment inserts nothing")
 
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: these texts work nothing out."""
+        del at
+        return ()
+
     def word(self, part: ArtifactPart) -> str:
         return "paragraph"
 
