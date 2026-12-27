@@ -251,6 +251,14 @@ private let started = SessionStartReturns(
     #expect(makeStart(navigation: navigation).links.all.isEmpty)
 }
 
+@MainActor @Test func aNewChatOpensWithALinkAndWordsAboutIt() {
+    let navigation = Navigation()
+    navigation.openHome(linking: trip, writing: LinksWords.aJobReadsIt)
+    let start = makeStart(navigation: navigation)
+    #expect(start.links.all.map(\.thing.title) == ["Trip to Porto"])
+    #expect(start.draft == LinksWords.aJobReadsIt.text)
+}
+
 @MainActor @Test func aNewChatsLinksStayWithWhatIsWritten() {
     let written = NewChatDraft(attachments: nil)
     #expect(!written.isWritten)

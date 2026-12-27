@@ -130,6 +130,11 @@ struct ArtifactPanel: View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
                 RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+                if context.takesLinks {
+                    ArtifactLinksButton(
+                        artifact: shown.artifact.id, session: beside.comments.session,
+                        context: context)
+                }
             }
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
