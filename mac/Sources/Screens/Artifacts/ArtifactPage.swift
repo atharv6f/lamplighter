@@ -11,7 +11,10 @@ enum ArtifactPage {
     @MainActor static let line = ViewLine(route: .artifactAlone) { route, _, context in
         guard case .artifactAlone(let artifact) = route else { return AnyView(EmptyView()) }
         return AnyView(
-            ArtifactPanel(artifact: artifact, context: context) {
+            ArtifactPanel(
+                artifact: artifact, comments: ChatComments(ofNoChat: context.source.loader),
+                context: context
+            ) {
                 if context.navigation.canGoBack {
                     context.navigation.back()
                 } else {
