@@ -2,7 +2,7 @@
 
 Each capability that owns a kind of thing gives a source of its entries.
 The list joins them, oldest first, so the home line, the menu bar, the
-side menu and Activity read one list and always agree. An entry's id
+side menu and each page read one list and always agree. An entry's id
 starts with its kind, so two sources can never give the same id.
 """
 
