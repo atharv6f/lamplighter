@@ -312,13 +312,19 @@ struct JobFormDraftingView: View {
 }
 
 /// When the job runs: the days or how often, from a list, and each time of
-/// day for a job that runs at some.
+/// day for a job that runs at some. A start the form has no fields for is
+/// shown as it is, and where to change it.
 private struct JobFormScheduleControl: View {
     @Binding var schedule: JobsFormSchedule
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            picks
+            if case .asItIs(let line) = schedule {
+                JobsLineView(line, role: .pairValue)
+                Phrase(JobFormWords.changeInAChat, .note)
+            } else {
+                picks
+            }
             if timeDoesNotExist {
                 Phrase(JobFormWords.timeDoesNotExist, .note)
             }
@@ -436,6 +442,7 @@ enum JobFormWords {
     static let timeOfDay: AppWords = "Time"
     static let timeDoesNotExist: AppWords =
         "Type a time of day like 7:30 AM."
+    static let changeInAChat: AppWords = "Ask for a change of this in a chat."
     static let ifMissed: AppWords = "If a time is missed"
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"

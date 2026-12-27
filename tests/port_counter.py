@@ -58,6 +58,7 @@ from lamplighter.ports import (
     JobStore,
     JsonObject,
     KeyFile,
+    MailMark,
     MissedRunSearch,
     ModelClient,
     ModelEvent,
@@ -83,6 +84,7 @@ from lamplighter.ports import (
     RowsQuery,
     SavedAct,
     SavedJob,
+    SavedMailMark,
     SentRow,
     ServerQuestion,
     SessionInfo,
@@ -568,15 +570,19 @@ class CountedJobs:
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
         # A tick with no job in force writes nothing, so a kill on either
         # side of it leaves what a kill after the write before it leaves.
         # It is counted as a read, or every quiet tick would be two more kills.
-        idle = not rows and not horizons and not removed
+        idle = not rows and not horizons and not removed and not marks
         return await self.counter.around(
             "jobs.idle_tick" if idle else "jobs.record_tick",
-            lambda: self.inner.record_tick(rows, horizons, removed),
+            lambda: self.inner.record_tick(rows, horizons, removed, marks),
         )
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        return await self.counter.around("jobs.mail_marks", self.inner.mail_marks)
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
         return await self.counter.around("jobs.unsettled", self.inner.unsettled)

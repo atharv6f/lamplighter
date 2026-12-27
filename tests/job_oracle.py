@@ -10,7 +10,15 @@ the job.
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.ports import WEEKDAYS, AtTimes, Every, Once, ScheduledJob, Start
+from lamplighter.ports import (
+    WEEKDAYS,
+    AtTimes,
+    Every,
+    Once,
+    OnEmail,
+    ScheduledJob,
+    Start,
+)
 
 _MINUTE = timedelta(minutes=1)
 
@@ -48,6 +56,8 @@ def _is_due(start: Start, zone: ZoneInfo, minute: datetime) -> bool:
         case Once(at):
             on = datetime.strptime(at, "%Y-%m-%d %H:%M")
             return _lands_on(minute, zone, on.date(), on.time())
+        case OnEmail():
+            return False
         case AtTimes(times, days):
             return any(
                 WEEKDAYS[day.weekday()] in days
