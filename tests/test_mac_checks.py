@@ -335,7 +335,7 @@ exec)
     case "$2 $4" in
     pgrep*) ;;
     *launchctl*) ;;
-    *xcresulttool*) echo "which test failed, and why" ;;
+    *xcresulttool*) echo "how many ran, and which failed" ;;
     *)
         shared="$(cat "$HOME/shared")"
         given="$(echo "$4" | sed "s|/Volumes/My Shared Files/code|$shared|")"
@@ -359,7 +359,7 @@ def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
 
     printed = (queue.folder / "output" / "machine" / "1" / "screens.txt").read_text()
     assert str(queue.home / "machine" / "check") in printed
-    assert ("which test failed" in printed) == (said == "failed")
+    assert "how many ran, and which failed" in printed
     assert not (queue.home / "machine").exists()
     calls = (queue.home / "calls").read_text().splitlines()
     assert [call for call in calls if "launchctl bootout" in call]

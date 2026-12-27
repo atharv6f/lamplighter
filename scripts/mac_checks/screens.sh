@@ -41,9 +41,10 @@ tart exec "$machine" zsh -lc \
 
 tart exec "$machine" zsh -lc \
     'cp -R "/Volumes/My Shared Files/code" check'
-if ! tart exec "$machine" zsh -lc 'cd check && make mac-ui-test'; then
-    # The tests run quietly, and what they left says which failed and why.
-    tart exec "$machine" zsh -lc \
-        'cd check && xcrun xcresulttool get test-results tests --path mac/build/ui-test.xcresult'
-    exit 1
-fi
+passed=yes
+tart exec "$machine" zsh -lc 'cd check && make mac-ui-test' || passed=no
+# The tests run quietly, and what they left says how many ran, which failed
+# and why.
+tart exec "$machine" zsh -lc \
+    'cd check && xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult'
+test "$passed" = yes
