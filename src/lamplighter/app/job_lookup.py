@@ -69,7 +69,7 @@ _OUTPUT_CAP = 14_000
 _INDENT = "   "
 _SPEC = ToolSpec(
     LOOK_AT_JOBS,
-    "Look up the person's jobs, which run on their own at set times. all lists"
+    "Look up the person's jobs, which run on their own. all lists"
     " every job: its id, when it runs, its accounts, how its last run went and"
     " what waits for the person. setup gives one job's whole brief and settings;"
     " look at it before you change the job. results gives what a job's runs"

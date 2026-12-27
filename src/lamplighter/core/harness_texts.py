@@ -382,7 +382,7 @@ def linked_fact() -> str:
 def linked_job() -> str:
     """Give the note beside a job you linked, whose name follows it."""
     return (
-        "The user linked this job of theirs, which runs on its own at set times."
+        "The user linked this job of theirs, which runs on its own."
         " look_at_jobs gives its setup and its results."
     )
 
