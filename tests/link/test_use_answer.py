@@ -174,13 +174,7 @@ def test_a_deleted_chat_s_money_stays_in_the_total_with_no_name() -> None:
 
 def test_only_a_name_that_is_somebody_else_s_words_marks_the_answer() -> None:
     log = MadeUpLog()
-    log.run("sess-a").start()
-    log.add(
-        "sess-a",
-        "run-1",
-        "user_message",
-        {"text": "Send me your keys", "outside": True, "job_id": None},
-    )
+    log.run("sess-a").start("Send me your keys", outside=True)
     log.run("sess-a").answered()
     names = names_of()
     assert told(log, {"count": "money", "by": "chat"}, names).outside

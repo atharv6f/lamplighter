@@ -190,10 +190,8 @@ class Month:
             named = {"session": where.session, "name": where.title, "folder": folder}
             side = side_log_id(where.session)
             self.log.add(side, None, "session_named", named, at_ms=at - 1)
-        run.start(f"{where.title}: message {self._runs}", at_ms=at)
-        if where.job is not None:
-            # The kit's own message names no job, so a job's says so after it.
-            run.add("user_message", {"text": "Go.", "job_id": where.job}, at_ms=at)
+        said = f"{where.title}: message {self._runs}"
+        run.start(said, job_id=where.job, at_ms=at)
 
     def _model_step(
         self,
