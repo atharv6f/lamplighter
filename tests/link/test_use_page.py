@@ -1,6 +1,6 @@
 """What the Usage page shows of some days, and what its filter keeps of them."""
 
-from datetime import date
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -160,6 +160,14 @@ def test_only_the_days_asked_for_count_in_the_zone_you_are_in() -> None:
     # Each morning in UTC is still the evening before on Hawaii's clocks.
     west = shown(log, last=MONDAY, zone=ZoneInfo("Pacific/Honolulu"))
     assert west.total.cost == 200
+
+
+def test_a_day_starts_with_its_first_moment() -> None:
+    log = MadeUpLog()
+    midnight = datetime(2026, 11, 27, tzinfo=UTC).timestamp() * 1_000
+    works(log, "tea", int(midnight) - START_MS, 10)
+    works(log, "tea", int(midnight) - START_MS - 1, 3)
+    assert shown(log, first=TUESDAY).total.cost == 10
 
 
 def test_a_helper_s_money_counts_for_its_chat_and_its_time_once() -> None:
