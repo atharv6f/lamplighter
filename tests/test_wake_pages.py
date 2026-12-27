@@ -10,18 +10,25 @@ import pytest
 from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.core import Turned, TurnEnd, WakePages, run_turn
+from lamplighter.core.job_runs import job_of
 from lamplighter.core.wake_pages import PageCheck, check_pages
 from lamplighter.ports import (
     MOST_WAKE_EVIDENCE_CHARS,
     Event,
+    Every,
     Failure,
     JsonObject,
     JsonValue,
     NewEvent,
     OccurrenceState,
+    ScheduledJob,
+    ToldLine,
     ToolResult,
     ToolSpec,
     WakeAnswer,
+    job_hash,
+    job_json,
+    told_text,
 )
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -33,7 +40,8 @@ from tests.waiting_clock import JumpingClock
 
 FEED = "https://example.com/made-up-feed"
 NEWS = "https://example.com/made-up-news"
-PAGES = WakePages((FEED, NEWS), row_of().job_hash)
+JOB = job_of(row_of())
+PAGES = WakePages((FEED, NEWS), told_text(JOB), JOB.skill)
 WAKING = dataclasses.replace(SPEC, wake=PAGES)
 OLD_SESSION = "old-session"
 FETCH = ToolSpec(
@@ -107,12 +115,13 @@ def last_good(
     scene: Scene,
     pages: JsonValue,
     state: OccurrenceState = "ok",
-    job_hash: str = PAGES.job_hash,
+    job: ScheduledJob = JOB,
 ) -> None:
     """Save an earlier occurrence of the job that ended so, with its wake check."""
     earlier = dataclasses.replace(
         row_of(),
-        job_hash=job_hash,
+        job_hash=job_hash(job_json(job)),
+        job_json=job_json(job),
         key="notes@2026-11-30T07:35:00Z",
         job_id="notes",
         due_at="2026-11-30T07:35:00.000Z",
@@ -231,16 +240,29 @@ def test_other_pages_in_the_last_good_run_wake_the_job(pages: JsonValue) -> None
     assert checked(scene).payload["result"] == "wake"
 
 
-def test_a_good_run_of_the_job_before_it_was_edited_is_no_baseline() -> None:
-    # Your edit, or another job given the same id, runs once at least.
+def test_a_job_with_a_new_name_or_time_is_compared_with_its_last_good_run() -> None:
     scene = scene_of(SAME)
-    last_good(scene, SAVED, job_hash="f" * 64)
-    assert isinstance(turn(scene), TurnEnd)
-    found = checked(scene)
-    assert (found.payload["result"], found.payload["evidence"]) == (
-        "wake",
-        "No good run fetched these pages.",
+    last_good(
+        scene, SAVED, job=dataclasses.replace(JOB, name="Old", starts=(Every(60),))
     )
+    assert turn(scene) is None
+    assert checked(scene).payload["result"] == "nothing_new"
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        dataclasses.replace(JOB, told=(ToldLine("Tell me something else."),)),
+        dataclasses.replace(JOB, skill="made-up-skill"),
+    ],
+)
+def test_a_job_asked_for_other_work_since_its_last_good_run_wakes(
+    before: ScheduledJob,
+) -> None:
+    scene = scene_of(SAME)
+    last_good(scene, SAVED, job=before)
+    assert isinstance(turn(scene), TurnEnd)
+    assert checked(scene).payload["result"] == "wake"
 
 
 def test_only_a_run_that_ended_ok_counts_as_the_last_good_one() -> None:
@@ -337,7 +359,7 @@ def test_evidence_naming_a_long_address_is_cut_to_one_short_line() -> None:
     scene = scene_of({long: "big news"})
     last_good(scene, [{"url": long, "hash": hashed(long, "no news")}])
     deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
-    pages = WakePages((long,), PAGES.job_hash)
+    pages = WakePages((long,), told_text(JOB), JOB.skill)
     found = asyncio.run(check_pages(SESSION, pages, "notes", 1.0, deps))
     assert isinstance(found, PageCheck)
     evidence = found.answer.evidence

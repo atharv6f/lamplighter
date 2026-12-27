@@ -19,10 +19,16 @@ from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import forgotten
 from lamplighter.core.event_types import SESSION_BROUGHT_BACK, SESSION_EMPTIED
 from lamplighter.ports import (
+    ActChange,
     ByLamplighter,
     ByYou,
     Failure,
+    JobPut,
+    JobRemoval,
     MemoryItem,
+    SavedAct,
+    ScheduledJob,
+    ThingChange,
     ThingName,
     to_plain,
     utc_text,
@@ -39,6 +45,8 @@ from lamplighter.ports.owner_records import (
 )
 from tests.contract.test_memory_store import FISH, SISTER
 from tests.link.test_manage_sessions import CHAT, CLIENT, Bench, chats_bench, run
+from tests.saved_jobs_kit import jobs_on
+from tests.schedule_kit import job
 
 OTHER = "sess-other"
 
@@ -195,12 +203,50 @@ def test_a_folder_comes_back_with_the_chats_that_are_in_no_folder(
     bench.delete("sess-gone")
     done(bring_back(bench, "folder", trips), bench)
     assert [bench.shown(chat).folder for chat in chats[:3]] == [trips, trips, work]
-    changes = run(SqliteChangeStore(bench.connection).of(ThingName("folder", trips)))
-    assert isinstance(changes, tuple)
+    changes = changes_of(bench, ThingName("folder", trips))
     assert (changes[-1].what, changes[-1].by) == ("brought_back", ByYou(CLIENT))
     # The chat deleted since kept no place in the folder of its own.
     done(bring_back(bench, "chat", "sess-gone"), bench)
     assert bench.shown("sess-gone").folder is None
+
+
+def changes_of(bench: Bench, name: ThingName) -> tuple[ThingChange, ...]:
+    """Give every change of a folder or a job."""
+    found = run(SqliteChangeStore(bench.connection).of(name))
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def delete_job(bench: Bench, setup: ScheduledJob) -> None:
+    """Save a job, and delete it with the change `job.remove` makes."""
+    at = utc_text(bench.clock.now())
+    put = ActChange(put_job=JobPut(setup, None, ByYou(CLIENT)))
+    gone = ActChange(remove_job=JobRemoval(setup.id, ByYou(CLIENT)))
+    for number, change in enumerate((put, gone)):
+        act = SavedAct(f"req-job-{number}", "job.save", "a" * 64, {}, at)
+        saved = run(bench.runner_parts.acts.save(act, change))
+        assert not isinstance(saved, Failure), saved
+
+
+def test_a_job_comes_back_paused_as_it_was(bench: Bench) -> None:
+    paused_at = utc_text(bench.clock.now())
+    setup = dataclasses.replace(job("notes"), name="My notes", paused_at=paused_at)
+    delete_job(bench, setup)
+    assert titles(bench) == [("job", "My notes")]
+    done(bring_back(bench, "job", "notes"), bench)
+    assert jobs_on(bench.connection) == (setup,)
+    assert titles(bench) == []
+    back = changes_of(bench, ThingName("job", "notes"))[-1]
+    assert (back.what, back.by) == ("brought_back", ByYou(CLIENT))
+
+
+def test_an_emptied_job_leaves_none_of_its_words(bench: Bench) -> None:
+    delete_job(bench, dataclasses.replace(job("notes"), name="My notes"))
+    done(empty(bench), bench)
+    gone(bring_back(bench, "job", "notes"))
+    assert "My notes" not in "".join(bench.connection.iterdump())
+    changes = changes_of(bench, ThingName("job", "notes"))
+    assert [each.what for each in changes] == ["made", "deleted", "emptied"]
 
 
 @pytest.mark.parametrize("status", ["active", "quarantined"])

@@ -19,6 +19,7 @@ from lamplighter.ports.conversations import check_conversation
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbox_check import check_accept, proof_problem
+from lamplighter.ports.job_check import check_job_put
 from lamplighter.ports.job_ledger import OccurrenceRow, check_tick_rows
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.operation_store import OperationStart
@@ -80,7 +81,7 @@ def check_change(
         refused = check_enqueue(out, max_record_bytes, source)
         if refused is not None:
             return refused
-    refused = _check_ledger_row(change.ledger_row, source) or _check_sizes(
+    refused = _check_jobs(change, source) or _check_sizes(
         change, max_record_bytes, source
     )
     if refused is not None:
@@ -95,6 +96,18 @@ def check_change(
     return check_conversation(
         current.channel, current.conversation, current.session_id, source
     )
+
+
+def _check_jobs(change: ActChange, source: str) -> Failure | None:
+    if change.put_job is not None:
+        refused = check_job_put(change.put_job, source)
+        if refused is not None:
+            return refused
+    if change.remove_job is not None:
+        problem = by_problem(change.remove_job.by)
+        if problem is not None:
+            return invalid(problem, source)
+    return _check_ledger_row(change.ledger_row, source)
 
 
 def _check_ledger_row(row: OccurrenceRow | None, source: str) -> Failure | None:

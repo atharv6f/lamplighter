@@ -50,6 +50,7 @@ from lamplighter.ports import (
     canonical_json,
     hidden_character,
     is_job_id,
+    told_text,
 )
 
 DRAFT_CHECK = "draft_check"
@@ -114,7 +115,7 @@ def check_draft_request(
     Its reply may be as long as the model allows, up to `MAX_OUTPUT`.
     """
     body: JsonObject = {
-        "brief": job.brief,
+        "brief": told_text(job),
         "reading_tools": list(tools.reading),
         "changing_tools": {name: list(takes) for name, takes in tools.changing.items()},
     }

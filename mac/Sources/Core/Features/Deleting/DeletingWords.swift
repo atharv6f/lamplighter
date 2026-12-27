@@ -44,7 +44,7 @@ extension Deletable {
     public var consequence: AppWords {
         switch self {
         case .chat: DeletingWords.comesBack
-        case .job: "It won't run again. This can't be undone. The chats of its past runs stay."
+        case .job: "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
         case .jobDraft(_, isChange: false): "This can't be undone."
         case .jobDraft(_, isChange: true): "The job stays as it is."
         case .folder(_, chats: 0): DeletingWords.comesBack

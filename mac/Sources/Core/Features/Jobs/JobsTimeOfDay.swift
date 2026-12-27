@@ -1,4 +1,4 @@
-// A job's own times. The jobs file writes a time of day as "07:30" and a job
+// A job's own times. The link gives a time of day as "07:30" and a job
 // that runs once as "2026-12-20 09:00". The pages show both as every other
 // time, "7:30 AM", and the form takes what the owner types and gives the
 // service what it reads.
@@ -12,7 +12,7 @@ public func jobsTimeExists(_ text: String) -> Bool {
     jobsHourAndMinute(text) != nil
 }
 
-/// A time of day from the jobs file, as the pages show it: "7:30 AM". Text
+/// A time of day from the link, as the pages show it: "7:30 AM". Text
 /// that is no time of day is shown as it came.
 public func jobsTimeShown(_ written: String) -> JobsLine {
     guard let time = jobsHourAndMinute(written) else {

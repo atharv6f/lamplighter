@@ -131,7 +131,7 @@ TABLES = (
         ),
         rows_of={"chat": _BY_SESSION},
     ),
-    # The links on the chat. A link to it stays, and leads to a deleted chat.
+    # The links on the thing. A link to it stays, and leads to a deleted one.
     Table(
         "links",
         json=(),
@@ -145,7 +145,10 @@ TABLES = (
             "to_part",
             "saved_at",
         ),
-        rows_of={"chat": "from_kind = 'chat' AND from_id = :id"},
+        rows_of={
+            "chat": "from_kind = 'chat' AND from_id = :id",
+            "job": "from_kind = 'job' AND from_id = :id",
+        },
     ),
     # A chat's own changes are its events. One of a folder or a job may say
     # that a run made it, and it stays: it holds no word of the chat.
@@ -168,13 +171,20 @@ TABLES = (
             "mode",
             "session_id",
             "deliver_to",
-            "jobs_hash",
             "job_hash",
             "claimed_at",
             "ended_at",
             "check_hash",
             "wake_hash",
         ),
+    ),
+    # A job made in a chat outlives it. It keeps the chat's id, which then
+    # leads to a deleted chat.
+    Table(
+        "jobs",
+        json=("setup", "standing"),
+        plain=("job_id", "made_at"),
+        rows_of={"job": "job_id = :id"},
     ),
     Table("horizons", json=(), plain=("job_id", "at")),
     Table(

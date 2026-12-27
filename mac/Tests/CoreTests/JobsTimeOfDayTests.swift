@@ -1,4 +1,4 @@
-// A job's own times: how the pages show what the jobs file writes, and what
+// A job's own times: how the pages show what the link gives, and what
 // the form makes of what the owner types.
 
 import Core

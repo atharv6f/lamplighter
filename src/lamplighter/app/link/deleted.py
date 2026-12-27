@@ -1,6 +1,6 @@
 """The capability `deleted`: what you deleted, bringing it back, and emptying it.
 
-A deleted chat or folder is kept in the store, with its rows put aside. A
+A deleted chat, folder or job is kept in the store, with its rows put aside. A
 skill is kept in the config that held it last, and a fact in the memory
 store. Each kind says here how one of it comes back.
 
@@ -154,6 +154,16 @@ async def _bring_back_folder(
     return _saved(change)
 
 
+async def _bring_back_job(
+    context: LinkContext, thing: DeletedThing, by: ByYou
+) -> Plan | Refusal | Failure:
+    # It is on or paused as it was. The times it was due while it was deleted
+    # are not made up for: the next look at the jobs starts from that moment.
+    at, after = utc_text(context.clock.now()), {"name": thing.title}
+    line = ThingChange(thing.name, "brought_back", at, by, None, after)
+    return _saved(ActChange(restore=(thing.name,), changes=(line,)))
+
+
 def _chats_of(thing: DeletedThing) -> list[str]:
     # The folder's own delete saved the list of the chats in it.
     return cast(list[str], thing.kept["chats"])
@@ -213,6 +223,7 @@ type _Way = Callable[
 _WAYS: Mapping[str, _Way] = {
     "chat": _bring_back_chat,
     "folder": _bring_back_folder,
+    "job": _bring_back_job,
     "skill": bring_back_skill,
 }
 

@@ -137,14 +137,6 @@ class Seen:
     quiet_at: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class Jobs:
-    """The jobs in force through the run, in their file's zone."""
-
-    zone: str
-    jobs: tuple[ScheduledJob, ...]
-
-
 def of(events: Sequence[Event], *kinds: str) -> list[Event]:
     """Give the events of these types, in their order."""
     return [event for event in events if event.type in kinds]
@@ -431,7 +423,7 @@ def _short(seqs: Sequence[int]) -> str:
     return ", ".join(str(seq) for seq in seqs[:12]) + (" ..." if len(seqs) > 12 else "")
 
 
-def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
+def jobs_once(saved: Saved, seen: Seen, jobs: Sequence[ScheduledJob]) -> list[str]:
     """Each time a job was due has one row in an end state, and no row another time.
 
     A row of a run asked for by hand must end too, but is held to no time.
@@ -449,7 +441,7 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
         # A run you asked for by hand is at no time of the job's schedule.
         if row.mode != "by_hand":
             by_job.setdefault(row.job_id, []).append(row)
-    for job in jobs.jobs:
+    for job in jobs:
         horizons = [
             tick.horizons[job.id] for tick in seen.ticks if job.id in tick.horizons
         ]
@@ -457,10 +449,10 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
         if not horizons:
             wrong += [f"{row.key} has a row with no tick of its job" for row in rows]
             continue
-        due = due_times(job, jobs.zone, _instant(horizons[0]), _instant(horizons[-1]))
-        wrong += _rows_wrong(job.id, due if job.enabled else (), rows)
+        due = due_times(job, _instant(horizons[0]), _instant(horizons[-1]))
+        wrong += _rows_wrong(job.id, due if job.paused_at is None else (), rows)
     wrong += [
-        f"{row.key} is a row of no job in force"
+        f"{row.key} is a row of no job there is"
         for rows in by_job.values()
         for row in rows
     ]
@@ -1239,7 +1231,7 @@ def _inbox_row_of(
 class Expected:
     """What the run was given that the checker needs: its jobs and its secret."""
 
-    jobs: Jobs | None = None
+    jobs: tuple[ScheduledJob, ...] | None = None
     secret: Secret | None = None
 
 

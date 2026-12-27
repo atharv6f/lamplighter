@@ -94,6 +94,9 @@ _HOLD_CHECKS = frozenset(
         "occurrences",
         "waiting_message",
         "kept_aside",
+        "job_unchanged",
+        "job_id_unused",
+        "job_run_ended",
     }
 )
 

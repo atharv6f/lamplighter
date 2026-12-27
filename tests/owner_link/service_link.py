@@ -3,11 +3,10 @@
 The laws reach it through the same port as the fake. It offers every built
 capability, where the service offers the listed ones, so a law can call a
 handler whose need is not built yet. Its world moves the service's own
-parts: the jobs file's reading, and safe mode.
+parts: why the phone's channel stopped, and safe mode.
 """
 
 import asyncio
-import dataclasses
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -34,7 +33,6 @@ from lamplighter.core import (
     ReadySessions,
     Sender,
 )
-from lamplighter.core.jobs_reading import NO_JOBS, JobsReading
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
@@ -48,6 +46,7 @@ from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.owner_link.fake import CODE_REVISION
 from tests.owner_link.own_parts import own_parts_on
+from tests.saved_jobs_kit import NoJobs
 
 UP_SINCE = datetime(2026, 11, 26, 7, 0, tzinfo=UTC)
 # Where the service says it writes its log.
@@ -58,16 +57,29 @@ SERVICE_LOG = "~/Library/Logs/Lamplighter/made-up/service.log"
 class ServiceWorld:
     """What the service's parts hold that a law moves."""
 
-    jobs: JobsReading = NO_JOBS
+    phone_problem: str | None = None
     safe: bool = False
 
-    def jobs_file_broke(self, problem: str) -> None:
-        """The jobs ticker read a version of the file that fails."""
-        self.jobs = JobsReading(in_force=None, problem=problem, failing_hash="0" * 64)
+    def phone_stopped(self, problem: str) -> None:
+        """The sender found that the phone's channel takes nothing any more."""
+        self.phone_problem = problem
 
     def safe_mode_began(self) -> None:
         """The service started in safe mode."""
         self.safe = True
+
+
+class WorldSender(Sender):
+    """A sender whose phone channel stopped for the reason the world gives."""
+
+    def __init__(self, parts: SenderParts, world: ServiceWorld) -> None:
+        super().__init__(parts)
+        self._world = world
+
+    @property
+    def stopped(self) -> dict[str, str]:
+        problem = self._world.phone_problem
+        return {} if problem is None else {"telegram": problem}
 
 
 class NoActsSaved:
@@ -127,24 +139,24 @@ def service_link(world: ServiceWorld) -> LinkService:
         ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
-        sender=Sender(
-            SenderParts(loop.outbox, loop.log, loop.clock, channels, _no_channel)
+        sender=WorldSender(
+            SenderParts(loop.outbox, loop.log, loop.clock, channels, _no_channel),
+            world,
         ),
         up_since=UP_SINCE,
         telegram=None,
         heartbeat=None,
         health=None,
-        jobs=NO_JOBS,
+        jobs=NoJobs(),
         unused_copies=0,
     )
 
     settings = settings_parts()
 
     async def status() -> Status | Failure:
-        now = dataclasses.replace(parts, jobs=world.jobs)
         keep_here = settings.held.get().keep_here
         return await link_status(
-            now, world.safe, reading=False, keep_here=keep_here, log=SERVICE_LOG
+            parts, world.safe, reading=False, keep_here=keep_here, log=SERVICE_LOG
         )
 
     facts = HelloFacts(

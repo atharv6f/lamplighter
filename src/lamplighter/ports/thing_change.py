@@ -45,8 +45,8 @@ class ThingChange:
 
     `before` and `after` hold the fields that changed. `before` is None for a
     thing just made, and `after` for one that was deleted. They may hold a
-    name. They never hold a fact's words or any long text, since the list
-    outlives both.
+    name, and what a job was told. Both go from the list when the thing is
+    emptied. They never hold a fact's words, since the list outlives them.
     """
 
     thing: ThingName
@@ -58,18 +58,18 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed of folders. The act store saves each with its act.
+    """Reads what changed of folders and jobs. Each is saved with what it changed.
 
     The other kinds are not here: a fact's changes are in the memory store, a
     chat's are its own events, and no other kind keeps a list yet. For a thing
     of those kinds `of` gives none.
 
     Callers can rely on this:
-    - `of` gives every change of a folder, oldest first, a deleted one's too.
+    - `of` gives every change of a folder or a job, oldest first, a deleted one's too.
       One never changed since the list began has none.
-    - The changes of an emptied folder keep what was done, when and by whom.
-      Their `before` and `after` are None, so its names are gone with it.
-      Until then a deleted folder's changes keep both.
+    - The changes of an emptied one keep what was done, when and by whom.
+      Their `before` and `after` are None, so all it said is gone with it.
+      Until then a deleted one's changes keep both.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
       may know of the thing, and of the session in `by` only when it may
@@ -80,6 +80,11 @@ class ChangeStore(Protocol):
     async def of(self, thing: ThingName) -> tuple[ThingChange, ...] | Failure:
         """Give every change of the thing, oldest first."""
         ...
+
+
+def run_that_calls(arguments: JsonObject) -> ByRun:
+    """Give the run a job tool's call is made in, as the harness put it in the call."""
+    return ByRun(str(arguments["from_chat"]), str(arguments["from_run"]))
 
 
 def by_problem(by: ChangedBy) -> str | None:

@@ -102,6 +102,7 @@ private struct DeletedRowView: View {
         case .chat: .talk
         case .fact: .memory
         case .folder: .folder
+        case .job: .clock
         case .skill: .book
         default: .other
         }

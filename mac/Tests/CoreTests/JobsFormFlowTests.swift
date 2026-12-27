@@ -416,10 +416,15 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     // A form to change and draft, not the proposal's review.
     #expect(flow.stage == .filling)
     #expect(flow.values.job == nil)
-    // Its name is the proposed job's id, so drafting makes the same id.
+    // With no name of its own, its id makes the same id again.
     #expect(flow.values.name == "garden-water")
     #expect(flow.values.brief == "Made-up words of a job.")
     #expect(flow.values.canDraft)
+}
+
+@Test func aNewJobsFormKeepsTheNameItWasGiven() throws {
+    let named = JobsMadeUp.job("morning-brief", ["name": .string("Family news")])
+    #expect(try #require(JobsFormValues(named)).name == "Family news")
 }
 
 @Test func aJobWhoseWordsCameCutMakesNoForm() throws {

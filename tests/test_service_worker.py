@@ -180,7 +180,7 @@ class Service:
                     deps=self.deps,
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
-                    rehearsal_row=self.yours.get,
+                    rehearsal_row=self.rehearsal_row,
                     jobs=jobs,
                     settled=self.settle,
                     ready=ready,
@@ -197,6 +197,9 @@ class Service:
             for lane, ready in zip(self.lanes, self.readies, strict=True)
         ]
         self.worker = self.workers[0]
+
+    async def rehearsal_row(self, key: str) -> OccurrenceRow | None:
+        return self.yours.get(key)
 
     def worker_lanes(self) -> WorkerLanes:
         return WorkerLanes(dict(zip(self.lanes, self.workers, strict=True)))

@@ -6,6 +6,7 @@
     "chat": "A chat.",
     "fact": "A fact you forgot.",
     "folder": "A folder of chats.",
+    "job": "A job.",
     "skill": "A skill."
    }
   }
@@ -66,7 +67,7 @@
   "deleted.bring_back": {
    "kind": "act",
    "needs": "deleted",
-   "doc": "Put a deleted thing back where it was, with its id and everything it held. A chat whose folder is gone comes back in no folder.",
+   "doc": "Put a deleted thing back where it was, with its id and everything it held. A chat whose folder is gone comes back in no folder. A job comes back on or paused, as it was, and the times it missed are not made up for.",
    "params": [
     [
      "thing_kind",
@@ -81,7 +82,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "Nothing for a chat, a folder or a fact. A skill goes back into the version in use, which puts the owner's draft in use, so it takes what `skill.save` takes.",
+   "why": "Nothing for a chat, a folder, a job or a fact. A skill goes back into the version in use, which puts the owner's draft in use, so it takes what `skill.save` takes.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"

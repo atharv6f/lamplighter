@@ -26,7 +26,7 @@ from lamplighter.ports import (
 
 # The kinds whose changes are in the store's own list. A chat's are its
 # events, and a skill's are the configs that held it.
-_WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder"})
+_WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder", "job"})
 
 
 @dataclass(frozen=True)

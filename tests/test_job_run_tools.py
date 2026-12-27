@@ -34,7 +34,7 @@ ENTRIES = (
 
 
 def job(*tools: str) -> ScheduledJob:
-    return dataclasses.replace(job_of(row_of())[0], connector_tools=tools)
+    return dataclasses.replace(job_of(row_of()), connector_tools=tools)
 
 
 def test_it_has_the_built_in_tools_that_look_and_the_accounts_tools_it_names() -> None:

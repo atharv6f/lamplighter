@@ -68,6 +68,11 @@ WRITES: tuple[Write, ...] = (
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    # A chat's tool sets up or changes a job. The app's acts save theirs
+    # through the act store, and no run says yet where its
+    # job stands.
+    Write("JobStore", "put", "saved_jobs"),
+    Write("JobStore", "stand", "saved_jobs", on_service_path=False),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
@@ -147,6 +152,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
+    "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),

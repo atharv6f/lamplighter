@@ -179,7 +179,7 @@ def job_workspace_id(
     """Give the id of the copy a coding job's occurrences work in.
 
     It is in the form `session_workspace_id` gives. It is worked out from
-    the job, its repository, its base as the jobs file writes it, its
+    the job, its repository, its base as the job holds it, its
     privacy and its generation, the number of the job's copies discarded
     so far. So every occurrence of one job shares a copy, a private job
     and a cloud one never do, and a discard or a change of repository,

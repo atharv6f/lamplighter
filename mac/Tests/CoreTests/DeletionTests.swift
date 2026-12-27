@@ -82,9 +82,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test func onlyWhatIsKeptSaysThatItCanComeBack() {
     let kept: [Deletable] = [
         .chat(invoices), .folder(larkspur.id, chats: 1), .skill(SkillName(rawValue: "trip-plans")),
-        .fact(MemoryId(rawValue: "mem_1")),
+        .fact(MemoryId(rawValue: "mem_1")), .job(watch),
     ]
-    let gone: [Deletable] = [.job(watch), .jobDraft("drf_1", isChange: false), .everythingDeleted]
+    let gone: [Deletable] = [.jobDraft("drf_1", isChange: false), .everythingDeleted]
     for thing in kept {
         #expect(thing.consequence.text.hasSuffix("You can bring it back for 30 days."))
     }

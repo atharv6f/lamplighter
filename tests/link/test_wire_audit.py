@@ -21,11 +21,10 @@ from tests.fake_clock import FakeClock
 from tests.link.test_wire_jobs import sources_on
 
 
-def test_the_reader_reads_labels_from_the_book_and_gives_none() -> None:
+def test_the_reader_reads_labels_from_the_book_and_gives_none(tmp_path: Path) -> None:
     book = BenchBook(InMemoryLedger())
-    folder = Path("/made-up/store")
     sources = dataclasses.replace(
-        sources_on(folder, InMemoryJobLedger(), None), built=OwnParts((book,))
+        sources_on(tmp_path, InMemoryJobLedger(), None), built=OwnParts((book,))
     )
     # The wires `main` runs, but only these: the others need stores these
     # made-up sources leave unopened.
@@ -35,17 +34,17 @@ def test_the_reader_reads_labels_from_the_book_and_gives_none() -> None:
     assert (parts.ledger, parts.log, parts.store_dir) == (
         book.ledger,
         sources.stores.log,
-        folder,
+        tmp_path,
     )
     assert own.find(LabelGiving) is None
 
 
-def test_with_no_book_opened_the_audit_has_no_parts() -> None:
-    sources = sources_on(Path("/made-up/store"), InMemoryJobLedger(), None)
+def test_with_no_book_opened_the_audit_has_no_parts(tmp_path: Path) -> None:
+    sources = sources_on(tmp_path, InMemoryJobLedger(), None)
     assert wire_audit(sources) is None
 
 
-def test_the_service_gives_a_label_its_changes_ids_and_code() -> None:
+def test_the_service_gives_a_label_its_changes_ids_and_code(tmp_path: Path) -> None:
     effects = InMemoryEffectLedger(FakeClock(), 200_000)
     ids = CountingIds("made-up")
     stores = type("Stores", (), {"ledger": effects})
@@ -60,6 +59,6 @@ def test_the_service_gives_a_label_its_changes_ids_and_code() -> None:
             },
         ),
     )
-    sources = sources_on(Path("/made-up/store"), InMemoryJobLedger(), service)
+    sources = sources_on(tmp_path, InMemoryJobLedger(), service)
     giving = wire_label_giving(sources)
     assert giving == LabelGiving(effects, ids, "made-up")

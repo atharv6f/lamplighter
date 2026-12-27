@@ -3,11 +3,22 @@
 import dataclasses
 from datetime import UTC, datetime
 
-from lamplighter.ports import WEEKDAYS, JobsFile, ScheduledJob, Weekday
+from lamplighter.ports import (
+    WEEKDAYS,
+    AtTimes,
+    Every,
+    Once,
+    ScheduledJob,
+    Start,
+    ToldLine,
+    Weekday,
+    name_from_id,
+)
 
-# The run settings' limits the made-up jobs are read within: the budgets
-# `job` gives each one.
+# A made-up job codes in no repository.
 NO_REPOS = None
+PAUSED_AT = "2026-11-01T00:00:00.000Z"
+BRIEF = "Read my notes folder and tell me what I left open yesterday."
 
 
 def job(
@@ -17,40 +28,38 @@ def job(
     days: tuple[Weekday, ...] | None = None,
     every_minutes: int | None = None,
     once: str | None = None,
+    zone: str = "UTC",
     catch_up_hours: int = 12,
-    enabled: bool = True,
+    paused: bool = False,
     channel: str = "telegram",
 ) -> ScheduledJob:
-    if times is None and every_minutes is None and once is None:
-        times = ("07:30",)
+    start: Start = AtTimes(times or ("07:30",), days or WEEKDAYS)
+    if every_minutes is not None:
+        start = Every(every_minutes)
+    elif once is not None:
+        start = Once(once)
     return ScheduledJob(
         id=job_id,
-        times=times,
-        days=(days or WEEKDAYS) if times is not None else None,
-        every_minutes=every_minutes,
-        once=once,
-        brief="Read my notes folder and tell me what I left open yesterday.",
+        name=name_from_id(job_id),
+        zone=zone,
+        starts=(start,),
+        told=(ToldLine(BRIEF),),
         channel="terminal" if channel == "terminal" else "telegram",
-        private=False,
-        outside=False,
         catch_up_hours=catch_up_hours,
-        wait_hours=72,
         max_steps=30,
         max_seconds=600,
         max_micro_dollars=1_000_000,
-        enabled=enabled,
-        check="claims",
-        wake_test=None,
-        wake_on_change=None,
+        paused_at=PAUSED_AT if paused else None,
     )
 
 
-def jobs_file(*jobs: ScheduledJob, zone: str = "UTC") -> JobsFile:
-    return JobsFile(zone=zone, jobs=jobs, hash="a" * 64)
+def jobs_of(*jobs: ScheduledJob, zone: str = "UTC") -> tuple[ScheduledJob, ...]:
+    """Give the jobs with their times in `zone`."""
+    return tuple(dataclasses.replace(job, zone=zone) for job in jobs)
 
 
-def disabled(found: ScheduledJob) -> ScheduledJob:
-    return dataclasses.replace(found, enabled=False)
+def paused(found: ScheduledJob) -> ScheduledJob:
+    return dataclasses.replace(found, paused_at=PAUSED_AT)
 
 
 def utc(text: str) -> datetime:

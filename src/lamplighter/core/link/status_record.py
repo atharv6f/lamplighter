@@ -49,7 +49,6 @@ def status_record(
         ),
         programs=tuple(_program(health) for health in facts.health),
         next_jobs=tuple(_next_job(next_job) for next_job in facts.next_jobs),
-        jobs_problem=_harness(facts.jobs_problem),
         unused_copies=facts.unused_copies,
         results_waiting=results_waiting,
         keep_here=keep_here,
@@ -124,8 +123,8 @@ def _job_name(job: JobName) -> records.JobName:
 
 
 def _harness(text: str | None) -> records.MarkedText | None:
-    # A line the service wrote about its own state. A jobs file's line may
-    # quote a key from the file, so its unseen characters are marked.
+    # A line the service wrote about its own state. It may quote what another
+    # program said, so its unseen characters are marked.
     return None if text is None else marked(text, "harness")
 
 

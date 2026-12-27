@@ -7,8 +7,9 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.thing_name import ThingName
 
 # How one thing is linked to another, read from the first to the second. A
-# chat is `in` a folder.
-type HowLinked = Literal["in"]
+# chat is `in` a folder. A job was `set_up_in` a chat, `works_by` a skill and
+# works `with` an account.
+type HowLinked = Literal["in", "set_up_in", "works_by", "with"]
 
 
 @dataclass(frozen=True, slots=True)

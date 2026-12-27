@@ -553,7 +553,8 @@ public enum Calls {
             reasons: []))
 
     /// Put a deleted thing back where it was, with its id and everything it held. A chat whose
-    /// folder is gone comes back in no folder.
+    /// folder is gone comes back in no folder. A job comes back on or paused, as it was, and the
+    /// times it missed are not made up for.
     public static let deletedBringBack =
         Call<DeletedBringBackParams, DeletedBringBackReturns>(
         row: CallRow(
@@ -1023,9 +1024,21 @@ public enum Calls {
             capability: "jobs",
             confirm: "press",
             safeMode: "works",
-            reasons: []))
+            reasons: ["bad_job", "changed_since_shown"]))
 
-    /// Turn a paused job back on. It always takes the stronger confirmation.
+    /// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it
+    /// is a press.
+    public static let jobEnd =
+        Call<JobEndParams, JobEndReturns>(
+        row: CallRow(
+            name: "job.end",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
         row: CallRow(
@@ -1036,7 +1049,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
-    /// Remove a job. Its past runs stay in the record, and its id is never used again.
+    /// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs
+    /// stay in the record, and its id is never used again.
     public static let jobRemove =
         Call<JobRemoveParams, JobRemoveReturns>(
         row: CallRow(
@@ -1061,8 +1075,7 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["bad_job", "private_stays", "cap_reached", "local_model_down"]))
 
-    /// Put a draft in force, exactly as it was shown. The service writes the jobs file. A job
-    /// cannot be saved without a check.
+    /// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
     public static let jobSave =
         Call<JobSaveParams, JobSaveReturns>(
         row: CallRow(
@@ -2130,6 +2143,7 @@ public enum Calls {
         jobRunNow.row,
         jobSkip.row,
         jobPause.row,
+        jobEnd.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,
