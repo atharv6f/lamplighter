@@ -180,7 +180,7 @@ class PolicyContext:
     session's permission mode in force. `private_details` are the details the call would
     send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for. `repeat` says whether a repair makes the
-    change a second time.
+    change a second time. `started_by_mail` says that new email started the run.
     """
 
     tainted: bool
@@ -197,6 +197,7 @@ class PolicyContext:
     held_back: tuple[str, ...] = ()
     repeat: Repeat = "no"
     others_skill: bool = False
+    started_by_mail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +241,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     started to read. Each of a page reader's changes the table allows asks
     as `reader_change` instead, since a press or a typing on a site may act
     as you there. Under the mode `auto`, a read of the web, one of
-    `WEB_READS`, is spared `tainted_outward` too.
+    `WEB_READS`, is spared `tainted_outward` too, but not in a run that new
+    email started: whoever wrote to you chose that it runs, and what it reads.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -258,7 +260,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if held is not None:
         return held
     reader = context.sub_run_kind == READ_PAGES
-    web_read = context.mode == "auto" and action.tool in WEB_READS
+    freely = context.mode == "auto" and not context.started_by_mail
+    web_read = freely and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
     spared = action.action_class == "read" and (web_reader or web_read)
     leaving = _leaving_ask(action, context, spared)
