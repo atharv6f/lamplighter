@@ -16,6 +16,7 @@ from lamplighter.core.session_images import (
     image_labels,
     shown_images,
 )
+from lamplighter.core.session_links import shown_links, with_links_left_out
 from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
 from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
@@ -71,11 +72,11 @@ def _messages(
     numbers = first_numbers(below)
     for event in chosen:
         # The labels stay with the words, so the model knows an image was
-        # there even when the image itself is no longer shown. A file's note
-        # stays too, which says how to read the file again.
+        # there even when the image itself is no longer shown. The note of a
+        # file or a linked chat stays too, which says how to read it again.
         first = numbers[event.seq]
         labels = image_labels(event.payload, first)
-        said = [*labels, *_file_notes(event, first), shown_text(event.payload)]
+        said = [*labels, *_added_notes(event, first), shown_text(event.payload)]
         lines.append(f"<user_message>{'\n'.join(said)}</user_message>")
     return "\n".join(lines)
 
@@ -105,9 +106,10 @@ def pinned_images(
     return parts
 
 
-def _file_notes(event: Event, first: FirstNumbers) -> list[str]:
+def _added_notes(event: Event, first: FirstNumbers) -> list[str]:
     files = shown_files(with_files_left_out(event.payload), first.file)
-    return [part.text for part in files]
+    links = shown_links(with_links_left_out(event.payload))
+    return [part.text for part in (*files, *links)]
 
 
 def _chosen(
@@ -202,7 +204,7 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
 
 def _tokens(event: Event, fixed: Rate) -> int:
     # A file's note is as long whatever the file's number is.
-    said = [*_file_notes(event, FirstNumbers(1, 1)), shown_text(event.payload)]
+    said = [*_added_notes(event, FirstNumbers(1, 1)), shown_text(event.payload)]
     return tokens_at(fixed, sum(len(text.encode("utf-8")) for text in said))
 
 

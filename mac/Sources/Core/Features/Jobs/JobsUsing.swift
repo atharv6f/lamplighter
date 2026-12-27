@@ -25,8 +25,8 @@ public func jobsUsing(account server: String, in jobs: ReadState<JobListReturns>
     jobsUsers(in: jobs) { $0.connectorTools.contains { serverOfTool($0) == server } }
 }
 
-/// How many jobs a question names before it counts the rest.
-private let jobsNamedMost = 3
+/// How many things a question names before it counts the rest.
+private let namedMost = 3
 
 /// What to say before the skill is removed: which jobs won't run without it,
 /// or that the jobs aren't read. Nil when they are and none works by it.
@@ -59,10 +59,17 @@ private func jobsStop(_ users: [JobsUser], in jobs: ReadState<JobListReturns>) -
                 + " uses it and won't run without it."
         }
     }
-    var named = users.prefix(jobsNamedMost).map { JobsLine([.record($0.name)]) }
-    let rest = users.count - named.count
+    return JobsLine("The jobs ") + namesInALine(users.map(\.name))
+        + " use it and won't run without it."
+}
+
+/// "Mail sort, Morning news, Bills and 2 more": the first few names, and how
+/// many more there are.
+func namesInALine(_ names: [RecordText]) -> JobsLine {
+    var named = names.prefix(namedMost).map { JobsLine([.record($0)]) }
+    let rest = names.count - named.count
     if rest > 0 { named.append(JobsLine(countWords(rest) + " more")) }
-    return JobsLine("The jobs ") + jobsList(named) + " use it and won't run without it."
+    return jobsList(named)
 }
 
 private func jobsUsers(
