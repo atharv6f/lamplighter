@@ -19,7 +19,7 @@ from lamplighter.core.changed_call import (
     read_may_change,
     your_version,
 )
-from lamplighter.core.link import Outside, new_fold, timeline_of
+from lamplighter.core.link import Outside, new_fold, step_in_full, timeline_of
 from lamplighter.core.next_move import SaveAnswer, UseUp
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
@@ -306,6 +306,25 @@ def test_the_step_says_what_ran() -> None:
     assert (steps[-1].tool, steps[-1].changed) == ("gmail2__draft", True)
     [question] = [i for i in timeline.items if isinstance(i, records.Question)]
     assert (question.tool, question.changed) == ("gmail__draft", True)
+
+
+def test_a_step_in_full_has_your_version_and_the_model_s() -> None:
+    mine = "mira@fenwick.example"
+    whole = in_full(ChangedCall(0, {"to": mine}, None))
+    assert [(a.value.text, a.value.source) for a in whole.arguments] == [(mine, "you")]
+    assert whole.asked_arguments is not None
+    asked = [(each.value.text, each.value.source) for each in whole.asked_arguments]
+    assert asked == [(LEE, "model")]
+    moved = in_full(ChangedCall(0, {}, "gmail2"))
+    assert [each.value.source for each in moved.arguments] == ["model"]
+
+
+def in_full(change: ChangedCall) -> records.RunStepReturns:
+    """Give the draft's step in full, after a yes with this change."""
+    events = in_two_mailboxes(TwoMailboxes(), change)
+    items = timeline_of(new_fold(SESSION, Outside()), events).items
+    step = [item for item in items if isinstance(item, records.StepItem)][-1]
+    return step_in_full(step, events, frozenset(), events[-1].seq)
 
 
 def test_an_account_gone_since_the_question_gets_nothing() -> None:

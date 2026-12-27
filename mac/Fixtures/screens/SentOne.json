@@ -365,7 +365,8 @@
       },
       "job": {
        "job": "job-search",
-       "at": null
+       "private": false,
+       "rehearsal": false
       },
       "yes": "touch",
       "asked_at": "2026-12-08T10:13:05Z",

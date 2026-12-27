@@ -8,6 +8,7 @@ import pytest
 from lamplighter.core import Account
 from lamplighter.core.event_types import APPROVAL_ASKED, TOOL_RESULT
 from lamplighter.core.policy import CARRIED_OVER, UNKNOWN_ADDRESS, Rule
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import ChangedCall, Failure, JsonObject, ToolCallPart, ToolResult
 from tests.test_account_step import (
     HOME,
@@ -60,11 +61,12 @@ def chat_with(
     mail: dict[str, JsonObject],
     text: str,
     *calls: ToolCallPart | tuple[ToolCallPart, ...],
+    spec: RunSpec = SPEC,
 ) -> Chat:
     """Have both mailboxes read, then type the text, whose run makes the calls."""
     chat = Chat(MailInBoth(mail=mail))
-    chat.said("Any news?", OPEN, LOOK, spec=SPEC)
-    return chat.said(text, *calls, spec=SPEC)
+    chat.said("Any news?", OPEN, LOOK, spec=spec)
+    return chat.said(text, *calls, spec=spec)
 
 
 def questions(chat: Chat) -> list[JsonObject]:
@@ -109,6 +111,12 @@ def test_the_other_way_round_nothing_is_said() -> None:
     chat = chat_with({"gmail2": MAIL}, "Note Mira's number.", note)
     assert questions(chat) == []
     assert [name for name, _ in chat.tools.done] == ["gmail__draft"]
+    # Not even when your own account asks before each draft.
+    asks_too = replace(
+        SPEC, rules=(Rule("mine", "ask", tool="gmail__draft"), *SPEC.rules)
+    )
+    chat = chat_with({"gmail2": MAIL}, "Note Mira's number.", note, spec=asks_too)
+    assert [each["rule_id"] for each in questions(chat)] == ["mine"]
 
 
 def test_a_second_change_that_carries_a_detail_is_asked_about_alone() -> None:

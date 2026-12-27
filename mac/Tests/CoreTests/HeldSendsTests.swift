@@ -102,7 +102,8 @@ func aMacThatSleepsAndAWindowThatClosesSendNothingAndSaySo() async {
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aLinkThatDropsWhileItWaitsSendsNothing() async {
     let waiting = await Waiting()
-    await waiting.farEnd.close()
+    // The watcher says so as the link drops.
+    waiting.rig.sendSwitch.mayBeSent = false
     while waiting.card.answer?.state == .held, !Task.isCancelled { await Task.yield() }
     #expect(waiting.card.answer?.state == .ended(.linkDropped))
     waiting.passes(Limits.sendWaitsSeconds)

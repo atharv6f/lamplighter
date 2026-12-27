@@ -65,7 +65,10 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
                     [
                         "label": .string("added_event"), "about": words("Call with Halden"),
                         "yes": .string("not_asked"), "can_undo": .bool(true),
-                        "job": .object(["job": .string("job-search"), "at": .null]),
+                        "job": .object([
+                            "job": .string("job-search"), "private": .bool(false),
+                            "rehearsal": .bool(false),
+                        ]),
                     ]),
                 try change(4, at: "2026-12-08T10:14:00Z"),
             ],
@@ -88,9 +91,9 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
         ])
     #expect(
         rows.prefix(4).map { read($0.how) } == [
-            "On its own, for Job search, 9:05\u{202F}AM",
-            "You said yes with Touch ID, 10:14\u{202F}AM", "You asked for it, 9:00\u{202F}AM",
-            "You said yes, 6:42\u{202F}PM",
+            "On its own, for Job search, 9:05 AM",
+            "You said yes with Touch ID, 10:14 AM", "You asked for it, 9:00 AM",
+            "You said yes, 6:42 PM",
         ])
     #expect(rows.map(\.canUndo) == [true, false, false, false, false])
 }
@@ -104,7 +107,7 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
             try change(1, at: "2026-12-09T09:00:00Z", ["state": .string("unknown")]),
         ]
     ]).days[0].rows
-    #expect(rows[0].note == "Undone, 9:30\u{202F}AM")
+    #expect(rows[0].note == "Undone, 9:30 AM")
     #expect(!rows[0].canUndo, "it is back already")
     #expect(rows[1].note == "It may not have gone out. Look in Sent in Gmail.")
 }
@@ -117,7 +120,7 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
             "yes_at": .string("2026-12-09T10:14:00Z"), "changed": .bool(true),
         ])
     let page = sentOneState(sent, step: nil, accounts: .notAsked, now: now, zone: london)
-    #expect(page.when == "Today at 10:14\u{202F}AM")
+    #expect(page.when == "Today at 10:14 AM")
     #expect(
         page.story.map(\.words) == [
             "Lamplighter asked you.", "You changed it and said yes with Touch ID.", "It went out.",

@@ -204,6 +204,10 @@ def test_an_email_not_found_among_the_sent_is_not_said_to_be_there() -> None:
         post=httpx.Response(200, json={"id": "m-9"}), get_after=httpx.Response(500)
     )
     assert "isn't among" in said(ran(google, GmailTools(), SEND_EMAIL, EMAIL))
+    # Gmail has the message, and it hasn't gone yet.
+    waits = httpx.Response(200, json={"id": "m-9", "labelIds": ["DRAFT"]})
+    google = MadeUpGoogle(post=httpx.Response(200, json={"id": "m-9"}), get_after=waits)
+    assert "isn't among" in said(ran(google, GmailTools(), SEND_EMAIL, EMAIL))
 
 
 def test_an_answer_goes_into_the_same_conversation() -> None:
