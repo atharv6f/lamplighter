@@ -7873,7 +7873,7 @@ class MemoryListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryGetParams:
-    """One fact, where it came from, and the replies it shaped."""
+    """One fact, where it came from, and the runs that had it."""
 
     # Which.
     memory: MemoryId
@@ -7881,10 +7881,17 @@ class MemoryGetParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryGetReturns:
-    """One fact, where it came from, and the replies it shaped."""
+    """One fact, where it came from, and the runs that had it."""
 
     # The fact.
     fact: Fact
+
+    # The owner's message that holds the words the fact came from, in the chat it came
+    # from. Null when no message holds them, and for a fact the owner typed as one.
+    said_in: ItemId | None = None
+
+    # Whether the chat it came from is there no more.
+    chat_deleted: bool
 
     # For a fact that came after outside text, the outside text it came from.
     source: MarkedText | None = None
@@ -8021,6 +8028,35 @@ class MemoryForgetReturns:
 
     # The facts forgotten.
     forgotten: tuple[MemoryId, ...]
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryBringBackParams:
+    """Undo a forget: the fact is again as it was before, in use or held. One
+    forgotten so long ago that nothing says how it was comes back held."""
+
+    # The fact.
+    memory: MemoryId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryBringBackReturns:
+    """Undo a forget: the fact is again as it was before, in use or held. One
+    forgotten so long ago that nothing says how it was comes back held."""
+
+    # The fact as it now is, or the one in use that says the same.
+    fact: Fact
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10911,6 +10947,16 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "memory.bring_back": CallRow(
+        name="memory.bring_back",
+        kind="act",
+        capability="memory",
+        params=MemoryBringBackParams,
+        returns=MemoryBringBackReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "memory.test": CallRow(
         name="memory.test",
         kind="act",
@@ -11839,6 +11885,7 @@ CAPABILITIES = {
             "memory.decide",
             "memory.confirm",
             "memory.forget",
+            "memory.bring_back",
         ),
         ("sessions",),
     ),

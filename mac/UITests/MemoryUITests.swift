@@ -1,8 +1,8 @@
-// The memory page's UI test: the trial app started on the page's fixture,
-// driven as the owner would drive it. "Add a fact" opens the form, whose
-// field VoiceOver finds by its name and which takes the keys typed as it
-// opens, and "Add" waits for a fact. Escape closes the form, as Cancel does,
-// and a fault on the add is said under it.
+// The memory page's UI test: the trial app started on the page's fixtures,
+// driven as the owner would drive it. A press on a fact opens it in its place,
+// "Forget" leaves "Undo" there, the search narrows the list, and "Change" opens
+// a field that VoiceOver finds by its name, that takes the keys typed as it
+// opens and that Escape closes. A fault on "Save" is said under it.
 
 import XCTest
 
@@ -16,79 +16,79 @@ final class MemoryUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
 
-    @MainActor func testTheFactFieldIsNamedAndAddWaitsForAFact() throws {
-        let app = launched(on: "Memory")
-        let addAFact = app.buttons["Add a fact"]
-        XCTAssertTrue(addAFact.waitForExistence(timeout: drawn))
-        addAFact.click()
-        let fact = app.textFields["The fact"]
-        let found = fact.waitForExistence(timeout: drawn)
-        keepAPicture(of: app, named: "memory_form_open")
-        XCTAssertTrue(found)
-        XCTAssertFalse(app.buttons["Add"].isEnabled)
+    @MainActor func testAPressOpensAFactInItsPlaceAndASecondClosesIt() throws {
+        let app = launched(on: "MemoryFact")
+        XCTAssertTrue(app.buttons["Forget"].waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.links["From Flights to Porto, November 3"].exists)
+        let fact = app.buttons["Prefers early flights."]
+        fact.click()
+        XCTAssertTrue(app.buttons["Forget"].waitForNonExistence(timeout: drawn))
+        fact.click()
+        XCTAssertTrue(app.buttons["Forget"].waitForExistence(timeout: drawn))
     }
 
-    @MainActor func testTheFactFieldTakesTheKeyboardWhenTheFormOpens() throws {
-        let app = launched(on: "Memory")
-        let addAFact = app.buttons["Add a fact"]
-        XCTAssertTrue(addAFact.waitForExistence(timeout: drawn))
-        addAFact.click()
-        let fact = app.textFields["The fact"]
-        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
-        // No click on the field: the keys go wherever the focus is, so they
-        // reach the field only if it took the keyboard as it opened.
-        app.typeText("Ines")
-        let typed = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value ENDSWITH 'Ines'"), object: fact)
-        let took = XCTWaiter.wait(for: [typed], timeout: drawn) == .completed
-        keepAPicture(of: app, named: "memory_form_focus")
-        XCTAssertTrue(took, "The keys typed as the form opens do not reach the fact field")
+    @MainActor func testForgetLeavesUndoInTheFactsPlaceAndUndoBringsItBack() throws {
+        let app = launched(on: "Memory.open")
+        let forget = app.buttons["Forget"]
+        XCTAssertTrue(forget.waitForExistence(timeout: drawn))
+        forget.click()
+        let undo = app.buttons["Undo"]
+        let offered = undo.waitForExistence(timeout: drawn)
+        keepAPicture(of: app, named: "memory_forgotten")
+        XCTAssertTrue(offered)
+        XCTAssertFalse(app.buttons["Prefers early flights."].exists)
+        undo.click()
+        XCTAssertTrue(app.buttons["Prefers early flights."].waitForExistence(timeout: drawn))
+        XCTAssertFalse(undo.exists)
     }
 
-    @MainActor func testEscapeClosesTheForm() throws {
+    @MainActor func testTheSearchNarrowsTheListAndEscapeShowsItAll() throws {
         let app = launched(on: "Memory")
-        let addAFact = app.buttons["Add a fact"]
-        XCTAssertTrue(addAFact.waitForExistence(timeout: drawn))
-        addAFact.click()
-        let fact = app.textFields["The fact"]
-        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        let search = app.textFields["Search your facts"]
+        XCTAssertTrue(search.waitForExistence(timeout: drawn))
+        search.click()
+        app.typeText("launch")
+        let vegetarian = app.buttons["Sam is vegetarian., Still true?"]
+        let narrowed = vegetarian.waitForNonExistence(timeout: drawn)
+        keepAPicture(of: app, named: "memory_search")
+        XCTAssertTrue(narrowed)
+        XCTAssertTrue(app.buttons["Larkspur's launch is on January 19."].exists)
         app.typeKey(.escape, modifierFlags: [])
-        let closed = fact.waitForNonExistence(timeout: drawn)
-        keepAPicture(of: app, named: "memory_form_escape")
-        XCTAssertTrue(closed, "Escape left the form open")
+        XCTAssertTrue(vegetarian.waitForExistence(timeout: drawn))
     }
 
-    @MainActor func testEscapeClosesTheCorrection() throws {
+    @MainActor func testTheCorrectionTakesTheKeysAsItOpensAndEscapeClosesIt() throws {
         let app = launched(on: "MemoryFact")
         let change = app.buttons["Change"]
         XCTAssertTrue(change.waitForExistence(timeout: drawn))
         change.click()
         let fact = app.textFields["The fact as it should be"]
         XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        // No click on the field: the keys go wherever the focus is, so they
+        // reach the field only if it took the keyboard as it opened.
+        app.typeText("Ines")
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS 'Ines'"), object: fact)
+        let took = XCTWaiter.wait(for: [typed], timeout: drawn) == .completed
+        keepAPicture(of: app, named: "memory_correction_focus")
+        XCTAssertTrue(took, "The keys typed as the field opens do not reach it")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(fact.waitForNonExistence(timeout: drawn), "Escape left the correction open")
+        XCTAssertTrue(fact.waitForNonExistence(timeout: drawn), "Escape left the field open")
     }
 
-    @MainActor func testAFaultOnAddIsSaidUnderAdd() throws {
-        // The fixture's form is open with a fact typed, and its link answers
-        // the add with the service's fault.
-        let app = launched(on: "Memory.adding")
-        let add = app.buttons["Add"]
-        XCTAssertTrue(add.waitForExistence(timeout: drawn))
-        add.click()
+    @MainActor func testAFaultOnSaveIsSaidUnderSave() throws {
+        // The fixture's field is open with new words typed, and its link
+        // answers the save with the service's fault.
+        let app = launched(on: "MemoryFact.correcting")
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: drawn))
+        save.click()
         let said = waitForText(startingWith: "Lamplighter hit a fault.", in: app)
-        keepAPicture(of: app, named: "memory_add_fault")
-        let line = try XCTUnwrap(said, "No line under Add says the service hit a fault")
+        keepAPicture(of: app, named: "memory_save_fault")
+        let line = try XCTUnwrap(said, "No line under Save says the service hit a fault")
         XCTAssertTrue(line.isHittable, "The fault line is out of view")
         XCTAssertNotNil(text(startingWith: "The service hit a fault while saving.", in: app))
-    }
-
-    @MainActor func testTheCorrectionFieldIsNamed() throws {
-        let app = launched(on: "MemoryFact")
-        let change = app.buttons["Change"]
-        XCTAssertTrue(change.waitForExistence(timeout: drawn))
-        change.click()
-        XCTAssertTrue(app.textFields["The fact as it should be"].waitForExistence(timeout: drawn))
     }
 
     @MainActor private func launched(on screen: String) -> XCUIApplication {

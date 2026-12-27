@@ -11,7 +11,7 @@ import Words
 
 @MainActor private func state(_ facts: [Fact], by order: MemoryOrder = .subject) -> MemoryState {
     memoryState(
-        memoryListRead([memoryPage(facts)]), by: order, store: Store(), now: memoryNow,
+        memoryListRead([memoryPage(facts)]), MemoryShown(by: order), store: Store(), now: memoryNow,
         zone: memoryZone)
 }
 
@@ -41,10 +41,8 @@ private func outline(_ list: MemoryList) -> [String] {
     let page = state([held, memoryFact("m-flights")])
     #expect(page.held.map(\.id) == [MemoryId(rawValue: "m-held")])
     #expect(page.held.first?.shown == Rev(rawValue: "rev-held"))
-    #expect(
-        page.held.first?.line
-            == "It came after text from outside, read on Tuesday, so check that it's true. No chat uses it until you decide."
-    )
+    #expect(page.held.first?.line == MemoryWords.heldAfterOutside)
+    #expect(page.held.first?.cameAfterOutside == true)
     #expect(outline(page.list) == ["You: m-flights"])
 }
 
@@ -54,10 +52,9 @@ private func outline(_ list: MemoryList) -> [String] {
     let held = memoryFact(
         "m-cat", "My made-up cat is called Biscuit.", status: .quarantined, saidBy: "agent",
         session: "ses-porto", made: memoryDaysAgo(4), rev: "rev-cat")
-    #expect(
-        state([held]).held.first?.line
-            == "It was put forward on Tuesday without a quote from you. No chat uses it until you decide."
-    )
+    let card = state([held]).held.first
+    #expect(card?.line == "No message of yours says this word for word")
+    #expect(card?.cameAfterOutside == false)
 }
 
 @MainActor @Test func bySubjectTheHeadingsKeepTheirOrderAndTheNewestFactIsFirst() {
@@ -93,14 +90,14 @@ private func outline(_ list: MemoryList) -> [String] {
                 memoryFact("no-shellfish", session: chat.rawValue),
                 memoryFact("site", about: .project),
             ])
-        ]), by: .subject, store: store, now: memoryNow, zone: memoryZone)
+        ]), MemoryShown(by: .subject), store: store, now: memoryNow, zone: memoryZone)
     #expect(
         outline(page.list) == [
             "You: no-shellfish", "folder boat: mooring survey", "Your work: site",
         ])
 }
 
-@MainActor @Test func byDateEachFactIsUnderTheTimeItWasMade() {
+@MainActor @Test func byDateEachFactIsUnderTheDayItWasMade() {
     // Now is Saturday, December 12, 2026.
     let page = state(
         [
@@ -113,8 +110,8 @@ private func outline(_ list: MemoryList) -> [String] {
         ], by: .date)
     #expect(
         outline(page.list) == [
-            "Today: ahead today", "Past week: sunday", "Earlier in December: fifth",
-            "November: nov", "December 2025: last-december",
+            "Today: ahead today", "Sunday: sunday", "December 5: fifth", "November 3: nov",
+            "December 12, 2025: last-december",
         ])
 }
 
@@ -127,10 +124,54 @@ private func outline(_ list: MemoryList) -> [String] {
                     memoryFact("today", made: memoryDaysAgo(0)),
                     memoryFact("private", isPrivate: true), old,
                 ], lookAgain: ["old"])
-        ]), by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+        ]), MemoryShown(by: .subject), store: Store(), now: memoryNow, zone: memoryZone)
     let rows = groups(page.list).flatMap(\.rows)
     #expect(rows.map(\.day) == ["Today", "Nov 3", "Dec 12, 2025"])
     #expect(rows.map(\.note) == [nil, "Private chats only", "Still true?"])
+}
+
+/// The page in this state, over facts of which one is held.
+@MainActor private func state(_ shown: MemoryShown, more: String? = nil) -> MemoryState {
+    memoryState(
+        memoryListRead([
+            memoryPage(
+                [
+                    memoryFact("jose", "José keeps the boat in Porto."),
+                    memoryFact("rent", "Rent is due on Friday.", made: memoryDaysAgo(50)),
+                    memoryFact("bank", "The rent account ends 4471.", status: .quarantined),
+                ], next: more)
+        ]), shown, store: Store(), now: memoryNow, zone: memoryZone)
+}
+
+@MainActor @Test func theSearchFindsEveryWordInAnyOrderAndCaseWithOrWithoutItsAccents() {
+    func found(_ typed: String) -> [String] {
+        let page = state(MemoryShown(by: .subject, search: typed))
+        return outline(page.list) + page.held.map(\.id.rawValue)
+    }
+    #expect(found("porto jose") == ["You: jose"])
+    #expect(found("RENT") == ["You: rent", "bank"])
+    #expect(found("rent porto").isEmpty)
+    #expect(found("  ") == ["You: jose rent", "bank"])
+}
+
+@MainActor @Test func aForgottenFactKeepsItsPlaceWhetherTheListStillHoldsItOrNot() {
+    let rent = memoryFact("rent", "Rent is due on Friday.", made: memoryDaysAgo(50))
+    let gone = memoryFact("boat", "The boat is blue.", made: memoryDaysAgo(45))
+    let page = state(MemoryShown(by: .subject, forgotten: [rent, gone]))
+    #expect(outline(page.list) == ["You: jose boat rent"])
+    #expect(groups(page.list).flatMap(\.rows).map(\.isForgotten) == [false, true, true])
+}
+
+@MainActor @Test func aFactThePageWasOpenedAtIsOutOfUseOnlyOnceTheWholeListIsRead() {
+    let old = MemoryId(rawValue: "old")
+    #expect(state(MemoryShown(by: .subject, openedAt: old)).outOfUse == old)
+    #expect(state(MemoryShown(by: .subject, openedAt: old), more: "page-2").outOfUse == nil)
+    let held = MemoryShown(by: .subject, openedAt: MemoryId(rawValue: "bank"))
+    #expect(state(held).outOfUse == nil)
+    // Hidden by the search, a fact is still in use.
+    let hidden = MemoryShown(
+        by: .subject, search: "rent", openedAt: MemoryId(rawValue: "jose"))
+    #expect(state(hidden).outOfUse == nil)
 }
 
 @MainActor @Test func theFactsOfEveryPageReadAreListedAndTheListSaysThereIsMore() {
@@ -138,7 +179,8 @@ private func outline(_ list: MemoryList) -> [String] {
         memoryPage([memoryFact("a")], next: "page-2"),
         memoryPage([memoryFact("b", made: memoryDaysAgo(50))], next: "page-3"),
     ])
-    let page = memoryState(read, by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+    let page = memoryState(
+        read, MemoryShown(by: .subject), store: Store(), now: memoryNow, zone: memoryZone)
     #expect(outline(page.list) == ["You: a b"])
     guard case .groups(_, more: .ready) = page.list else {
         Issue.record("The list has more to read")
@@ -153,14 +195,17 @@ private func outline(_ list: MemoryList) -> [String] {
     ]
 
     let built = memoryState(
-        memoryListRead(pages), by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+        memoryListRead(pages), MemoryShown(by: .subject), store: Store(), now: memoryNow,
+        zone: memoryZone)
 
     #expect(built.unreadable == [RecordText("old.md")])
 }
 
 @MainActor @Test func theListIsLoadingOrFailedAsItsReadIs() {
     func list(_ read: ReadState<PagedList<MemoryListReturns>>) -> MemoryList {
-        memoryState(read, by: .subject, store: Store(), now: memoryNow, zone: memoryZone).list
+        memoryState(
+            read, MemoryShown(by: .subject), store: Store(), now: memoryNow, zone: memoryZone
+        ).list
     }
     #expect(list(.loading) == .loading)
     #expect(list(.notAsked) == .loading)

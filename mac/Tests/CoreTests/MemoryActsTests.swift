@@ -1,6 +1,6 @@
 // The memory page's presses: "Keep" carries the mark its card drew, a fact
-// that changed since is read again, and an add sends what the owner typed
-// and nothing when nothing was typed.
+// that changed since is read again, a forgotten one keeps its place until it is
+// brought back, and a search closes the open fact.
 
 import Foundation
 import LinkRecords
@@ -33,8 +33,8 @@ private let heldFact = memoryFact(
     await openList(rig, farEnd, memoryPage([heldFact]))
     let card = try #require(
         memoryState(
-            rig.link.loader.list(Calls.memoryList, MemoryPage.list), by: .subject, store: Store(),
-            now: memoryNow, zone: memoryZone
+            rig.link.loader.list(Calls.memoryList, MemoryPage.list), page.shown(by: .subject),
+            store: Store(), now: memoryNow, zone: memoryZone
         ).held.first)
     async let decided: Void = page.decide(card, keep: true)
     let line = await sentCall(farEnd)
@@ -57,8 +57,8 @@ private let heldFact = memoryFact(
     await openList(rig, farEnd, memoryPage([heldFact]))
     let card = try #require(
         memoryState(
-            rig.link.loader.list(Calls.memoryList, MemoryPage.list), by: .subject, store: Store(),
-            now: memoryNow, zone: memoryZone
+            rig.link.loader.list(Calls.memoryList, MemoryPage.list), page.shown(by: .subject),
+            store: Store(), now: memoryNow, zone: memoryZone
         ).held.first)
     async let decided: Void = page.decide(card, keep: false)
     let line = await sentCall(farEnd)
@@ -72,36 +72,99 @@ private let heldFact = memoryFact(
     await decided
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anAddSendsTheFactAsTypedWithItsKindAndPrivacy() async
-{
+private let boat = memoryFact("m-boat", "The boat is blue.")
+private let boatId = MemoryId(rawValue: "m-boat")
+
+/// The memory page over one fact in use, which is open, with its link.
+@MainActor private func pageOverTheBoat() async -> (ActRig, PipeFarEnd, MemoryPage) {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
-    let adding = MemoryAdding(acts: rig.runner)
-    adding.open()
-    adding.text = "The flat's shared channel is called flat."
-    adding.kind = .reference
-    adding.isPrivate = true
-    async let added: Void = adding.add()
-    let line = await sentCall(farEnd)
-    #expect(memoryParams(line)["text"] == .string("The flat's shared channel is called flat."))
-    #expect(memoryParams(line)["memory_type"] == .string("reference"))
-    #expect(memoryParams(line)["private"] == .bool(true))
-    await farEnd.write(
-        resultLine(callNumber(line), MemoryAddReturns(fact: memoryFact("m-new"), atPos: 4)))
-    await added
-    #expect(!adding.isOpen)
-    #expect(adding.text.isEmpty)
+    let page = MemoryPage(loader: rig.link.loader, acts: rig.runner, openedAt: boatId)
+    await openList(rig, farEnd, memoryPage([boat]))
+    return (rig, farEnd, page)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anEmptyFactIsNotAddedAndTheReaderAddsNothing() async
+/// Forgets the boat, and answers that it was.
+@MainActor private func forgetTheBoat(_ page: MemoryPage, _ farEnd: PipeFarEnd) async {
+    async let forgot: Void = page.forget(boatId)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("memory.forget"))
+    #expect(memoryParams(line)["memory"] == .string("m-boat"))
+    #expect(memoryParams(line)["session"] == nil)
+    await farEnd.write(
+        resultLine(callNumber(line), MemoryForgetReturns(forgotten: [boatId], atPos: 4)))
+    await forgot
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aForgottenFactClosesAndIsKeptForItsUndo() async {
+    let (_, farEnd, page) = await pageOverTheBoat()
+    #expect(page.asksAbout == .fact(boatId))
+    await forgetTheBoat(page, farEnd)
+    #expect(page.open == nil)
+    #expect(page.asksAbout == nil)
+    #expect(page.forgotten == [boat])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aForgetThatIsRefusedLeavesTheFactOpen() async {
+    let (_, farEnd, page) = await pageOverTheBoat()
+    async let forgot: Void = page.forget(boatId)
+    let line = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("not_found", kind: .conflict)))
+    await forgot
+    #expect(page.open == boatId)
+    #expect(page.forgotten.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func undoBringsTheFactBackAndReadsTheListBeforeItsPlaceGoes()
+    async
 {
+    let (_, farEnd, page) = await pageOverTheBoat()
+    await forgetTheBoat(page, farEnd)
+    async let back: Void = page.bringBack(boatId)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("memory.bring_back"))
+    #expect(memoryParams(line)["memory"] == .string("m-boat"))
+    await farEnd.write(
+        resultLine(callNumber(line), MemoryBringBackReturns(fact: boat, atPos: 5)))
+    let again = await sentCall(farEnd)
+    #expect(again["method"] == .string("memory.list"))
+    #expect(page.forgotten == [boat])
+    await farEnd.write(resultLine(callNumber(again), memoryPage([boat])))
+    await back
+    #expect(page.forgotten.isEmpty)
+    // Forgotten a second time, it can be brought back a second time.
+    await forgetTheBoat(page, farEnd)
+    #expect(page.forgotten == [boat])
+    #expect(page.undos[boatId] == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anUndoThatIsRefusedKeepsItsPlace() async {
+    let (_, farEnd, page) = await pageOverTheBoat()
+    await forgetTheBoat(page, farEnd)
+    async let back: Void = page.bringBack(boatId)
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("changed_since_shown", kind: .conflict)))
+    await back
+    #expect(page.forgotten == [boat])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSearchClosesTheOpenFact() async {
+    let (_, _, page) = await pageOverTheBoat()
+    page.search = ""
+    #expect(page.open == boatId)
+    page.search = "blue"
+    #expect(page.open == nil)
+    #expect(page.isSearching)
+    page.search = "  "
+    #expect(!page.isSearching)
+}
+
+@MainActor @Test func theReadersPageSendsNothing() async {
     let rig = ActRig(capabilities: capabilities)
-    let farEnd = await rig.link.connect()
-    let adding = MemoryAdding(acts: rig.runner)
-    adding.open()
-    adding.text = "  \n"
-    await adding.add()
-    #expect(adding.control?.state == .ready)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-    #expect(MemoryAdding(acts: nil).control == nil)
+    let page = MemoryPage(loader: rig.link.loader, acts: nil)
+    await page.forget(boatId)
+    await page.bringBack(boatId)
+    #expect(page.forgets.isEmpty && page.undos.isEmpty)
 }

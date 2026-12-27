@@ -31,13 +31,32 @@ def source_lines(item: MemoryItem, events: Sequence[Event]) -> tuple[str, ...]:
 def _said_line(quote: str | None, before: Sequence[Event]) -> str:
     if quote is None:
         return "Said: no quote was given."
+    said = _message_with(quote, before)
+    if said is None:
+        return "Said: no message of theirs before the call holds the quote."
+    return f"Said: {said.payload.get('text')}"
+
+
+def said_in(item: MemoryItem, events: Sequence[Event]) -> str | None:
+    """Give the event id of your message that holds the item's quote, or None.
+
+    `events` are the log of the item's session.
+    """
+    if item.quote is None or item.reply_seq is None:
+        return None
+    before = [event for event in events if event.seq < item.reply_seq]
+    said = _message_with(item.quote, before)
+    return None if said is None else said.event_id
+
+
+def _message_with(quote: str, before: Sequence[Event]) -> Event | None:
     wanted = normal(quote)
     for event in reversed(before):
         text = event.payload.get("text")
         own = event.type == USER_MESSAGE and event.payload.get("outside") is not True
         if own and isinstance(text, str) and wanted in normal(text):
-            return f"Said: {text}"
-    return "Said: no message of theirs before the call holds the quote."
+            return event
+    return None
 
 
 def outside_text(item: MemoryItem, events: Sequence[Event]) -> str | None:

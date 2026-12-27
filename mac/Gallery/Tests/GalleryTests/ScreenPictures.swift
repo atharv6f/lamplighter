@@ -30,7 +30,7 @@ private func fixtures(in folder: String) -> [String] {
         contentsOf: fixturesFolder.appendingPathComponent(folder).appendingPathComponent(file))
     let window = ShellWindow.picture(of: fixture.pictureFrame())
         .frame(height: CGFloat(fixture.app.height))
-    // Named by the file, so a second state of one screen ("Memory.adding")
+    // Named by the file, so a second state of one screen ("Memory.open")
     // keeps a picture of its own beside the screen's ("Memory").
     let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
     expectPicture(of: window, width: CGFloat(fixture.app.width), named: name, in: folder)

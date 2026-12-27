@@ -1,6 +1,7 @@
 // The memory page: a card for each fact that waits for the owner's OK, and
-// the facts in use as one list, under what each is about or under when it was
-// made. Its state is built from the reads it named; the builder keeps nothing.
+// the facts in use as one list, under what each is about or under the day it
+// was made, with those the owner looks for only. Its state is built from the
+// reads it named; the builder keeps nothing.
 
 import Foundation
 import LinkRecords
@@ -13,6 +14,9 @@ public struct MemoryState: Sendable, Equatable {
     public let held: [MemoryHeldCard]
     /// The facts in use, or why they are not shown.
     public let list: MemoryList
+    /// The fact the page was opened at, when it is neither a card nor a row:
+    /// one that is no longer in use.
+    public let outOfUse: MemoryId?
     /// The unreadable files of the memory folder, each as the service named
     /// it.
     public let unreadable: [RecordText]
@@ -24,9 +28,12 @@ public struct MemoryHeldCard: Sendable, Equatable, Identifiable {
     public let id: MemoryId
     /// The fact's words.
     public let text: MarkedText
-    /// Why it waits, and since when.
+    /// Why it waits.
     public let line: AppWords
-    /// The fact as the card drew it, which "Keep" and "Discard" pass back.
+    /// Whether outside text came before it, which may have been written to
+    /// mislead.
+    public let cameAfterOutside: Bool
+    /// The fact as the card drew it, which "Keep" and "No" pass back.
     public let shown: Rev
 }
 
@@ -71,6 +78,8 @@ public struct MemoryRow: Sendable, Equatable, Identifiable {
     public let note: AppWords?
     /// The day it was made.
     public let day: AppWords
+    /// Whether the owner forgot it on this page, which offers to undo that.
+    public let isForgotten: Bool
 }
 
 /// What the page puts the facts under.
@@ -81,15 +90,41 @@ public enum MemoryOrder: Sendable, Equatable {
     case date
 }
 
+/// What the memory page holds itself, beside its reads.
+public struct MemoryShown: Sendable, Equatable {
+    /// What the facts are put under.
+    public var order: MemoryOrder
+    /// What the owner typed in the page's search.
+    public var search: String
+    /// The fact the page was opened at.
+    public var openedAt: MemoryId?
+    /// The facts the owner forgot on this page, as they were.
+    public var forgotten: [Fact]
+
+    /// A page in this order that shows every fact, unless told otherwise.
+    public init(
+        by order: MemoryOrder, search: String = "", openedAt: MemoryId? = nil,
+        forgotten: [Fact] = []
+    ) {
+        self.order = order
+        self.search = search
+        self.openedAt = openedAt
+        self.forgotten = forgotten
+    }
+}
+
 /// Builds the memory page's state from the list as it was read so far, and the
 /// store's chats and folders, which say where a fact belongs.
 @MainActor public func memoryState(
-    _ read: ReadState<PagedList<MemoryListReturns>>, by order: MemoryOrder, store: Store,
+    _ read: ReadState<PagedList<MemoryListReturns>>, _ shown: MemoryShown, store: Store,
     now: Date, zone: DrawingZone
 ) -> MemoryState {
     var pages: [MemoryListReturns] = []
     if case .loaded(let held) = read { pages = held.pages }
-    let facts = pages.flatMap(\.facts)
+    let forgotten = Set(shown.forgotten.map(\.id))
+    let facts = pages.flatMap(\.facts).filter { !forgotten.contains($0.id) } + shown.forgotten
+    let search = MemorySearch(shown.search)
+    let found = facts.filter { search.finds($0.text.text) }
     let list: MemoryList =
         switch read {
         case .notAsked, .loading: .loading
@@ -97,33 +132,40 @@ public enum MemoryOrder: Sendable, Equatable {
         case .loaded(let held):
             .groups(
                 MemoryGrouping(
-                    facts: facts.filter { $0.status != .quarantined },
-                    lookAgain: Set(pages.flatMap(\.lookAgain)), now: now, zone: zone
-                ).groups(by: order, store: store),
+                    facts: found.filter { $0.status != .quarantined },
+                    lookAgain: Set(pages.flatMap(\.lookAgain)), forgotten: forgotten, now: now,
+                    zone: zone
+                ).groups(by: shown.order, store: store),
                 more: held.more)
         }
     return MemoryState(
-        held: memoryHeld(facts, now: now, zone: zone),
+        // A held fact is forgotten by its "No", never by "Forget".
+        held: memoryHeld(found),
+        list: list, outOfUse: outOfUse(shown.openedAt, facts, list),
         // Every page names the same files.
-        list: list, unreadable: (pages.last?.unreadable ?? []).map { RecordText($0) })
+        unreadable: (pages.last?.unreadable ?? []).map { RecordText($0) })
+}
+
+/// The fact the page was opened at, once the whole list is read and does not
+/// hold it.
+private func outOfUse(_ opened: MemoryId?, _ facts: [Fact], _ list: MemoryList) -> MemoryId? {
+    guard let opened, case .groups(_, more: .end) = list,
+        !facts.contains(where: { $0.id == opened })
+    else { return nil }
+    return opened
 }
 
 /// A card for each fact that waits for the owner's OK, in the list's order.
-func memoryHeld(_ facts: [Fact], now: Date, zone: DrawingZone) -> [MemoryHeldCard] {
-    facts.filter { $0.status == .quarantined }.map { heldCard($0, now: now, zone: zone) }
-}
-
-private func heldCard(_ fact: Fact, now: Date, zone: DrawingZone) -> MemoryHeldCard {
-    let when = MemoryDays.onNear(fact.createdAt.date, now: now, in: zone)
-    // The service holds a fact for one of two reasons, and knows neither
-    // way that the owner did not say it: only that outside text came first,
-    // or that no quote of their words was found.
-    let line: AppWords =
-        (fact.readOutside
-            ? "It came after text from outside, read \(when), so check that it's true."
-            : "It was put forward \(when) without a quote from you.")
-        + " No chat uses it until you decide."
-    return MemoryHeldCard(id: fact.id, text: fact.text, line: line, shown: fact.factRev)
+func memoryHeld(_ facts: [Fact]) -> [MemoryHeldCard] {
+    facts.filter { $0.status == .quarantined }.map { fact in
+        // The service holds a fact for one of two reasons, and knows neither
+        // way that the owner did not say it: only that outside text came
+        // first, or that no quote of their words was found.
+        MemoryHeldCard(
+            id: fact.id, text: fact.text,
+            line: fact.readOutside ? MemoryWords.heldAfterOutside : MemoryWords.heldWithoutQuote,
+            cameAfterOutside: fact.readOutside, shown: fact.factRev)
+    }
 }
 
 /// Whether a memory page's control shows its working dot: only while its
