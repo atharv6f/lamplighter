@@ -222,12 +222,11 @@ struct AskCardView: View {
             TextLink(QuestionWords.alwaysAllow) {
                 guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
                 pressedYes = true
-                let ask = ProofAsk(
-                    pick: pick, signing: question.signAlways,
-                    reason: reasonLine(
-                        nil, otherwise: QuestionWords.alwaysPromptReason, source: facts.source))
-                Task { await card.pressAlways(proving: ask) }
+                let reason = reasonLine(
+                    nil, otherwise: QuestionWords.alwaysPromptReason, source: facts.source)
+                Task { await card.pressAlways(proving: pick, reason: reason) }
             }
+            .accessibilityHint(Text(verbatim: program))
             .disabled(control != .enabled || !answerIsAtAnEnd)
             RecordTextView(program, role: .exactName)
             Phrase(QuestionWords.alwaysAllowsHow, .note)

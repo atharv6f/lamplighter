@@ -1,5 +1,7 @@
 """One touch on a question says yes to it and adds a rule for its command."""
 
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -51,7 +53,7 @@ def _stores(bench: ChatBench) -> VersionStores:
     return bench.context.own.get(VersionStores)
 
 
-def _ask(bench: ChatBench, offered: bool = True) -> None:
+def _ask(bench: ChatBench, offered: Sequence[str] | None = COMMAND) -> None:
     log = Log()
     events = [log.started(), log.run(), log.asked_model()]
     reply = log.replied(CALL, OTHER)
@@ -59,7 +61,7 @@ def _ask(bench: ChatBench, offered: bool = True) -> None:
         reply.seq,
         code_reason="cannot_undo",
         action_class="irreversible",
-        always=list(COMMAND) if offered else None,
+        always=None if offered is None else list(offered),
     )
     run(save_made(bench.log, *events, reply, asked))
     ask = ApprovalAsk("q1", "Run it?", "cannot_undo", EXPIRES_AT, True)
@@ -114,6 +116,9 @@ def _signed(text: str) -> records.Proof:
 
 
 def _refused(bench: ChatBench, found: object, reason: str) -> None:
+    # Nothing is written either: a stray rule in the settings would stand in the
+    # way of the next one.
+    assert "always_sips" not in _stores(bench).settings.read_text()
     assert isinstance(found, Refusal), found
     assert found.reason == reason
     assert _waiting(bench) == [] and _rules(bench) == []
@@ -155,8 +160,22 @@ def test_always_goes_only_with_a_yes_to_a_question_that_offers_it(
 
 
 def test_a_question_that_does_not_offer_it_adds_no_rule(bench: ChatBench) -> None:
-    _ask(bench, offered=False)
+    _ask(bench, offered=None)
     _refused(bench, _answer(bench), "bad_setting")
+
+
+def test_a_program_off_the_list_since_it_was_offered_adds_no_rule(
+    bench: ChatBench,
+) -> None:
+    _ask(bench, offered=("cp", "*"))
+    _refused(bench, _answer(bench), "bad_setting")
+
+
+def test_a_touch_that_comes_too_late_adds_no_rule(bench: ChatBench) -> None:
+    # The question is still open: no lane has looked since its time ended.
+    _ask(bench)
+    bench.clock.wall = datetime.fromisoformat(EXPIRES_AT)
+    _refused(bench, _answer(bench), "not_open")
 
 
 OTHER_EDIT = (
@@ -171,7 +190,10 @@ SAME_RULE = (
 def test_your_other_edits_are_not_put_in_use_by_this_touch(bench: ChatBench) -> None:
     _ask(bench)
     _edit(bench, OTHER_EDIT)
-    _refused(bench, _answer(bench), "bad_setting")
+    bench.service.proofs = ENROLLED
+    _refused(bench, _answer(bench, _signed(ALWAYS)), "bad_setting")
+    # A touch that came to nothing is not counted as one of the key's.
+    assert bench.service.keys_used == []
 
 
 def test_an_answer_sent_again_after_a_kill_finds_the_rule_it_wrote(

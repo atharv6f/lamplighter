@@ -4857,9 +4857,9 @@ public struct Question: Codable, Sendable, Equatable {
     /// power. A no is taken from anywhere. Null from a service older than this field.
     public let onlyOnMac: Bool?
 
-    /// The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Null when it
-    /// is not offered: the line is not one plain command, its program runs other programs or takes
-    /// files away, or the chat has read text from outside.
+    /// The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Offered only
+    /// for one plain command of a program on a short list that the service holds, where no rule but
+    /// the missing one makes it ask. Null otherwise, and in a chat that has read text from outside.
     public let always: [String]?
 
     /// The proofs the service takes for a yes, when it is strong.

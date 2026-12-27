@@ -3619,9 +3619,10 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
-    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Null
-    # when it is not offered: the line is not one plain command, its program runs other
-    # programs or takes files away, or the chat has read text from outside.
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`.
+    # Offered only for one plain command of a program on a short list that the service
+    # holds, where no rule but the missing one makes it ask. Null otherwise, and in a
+    # chat that has read text from outside.
     always: tuple[str, ...] | None = None
 
     # The proofs the service takes for a yes, when it is strong.
@@ -8996,7 +8997,9 @@ class QuestionAnswerParams:
     left open by a kill is closed with its run when the service next starts normally,
     and no answer means no. With `always`, the rule is in force before the answer is
     saved. A kill in between leaves the rule and the open question, and the same
-    answer sent again ends it."""
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # Which.
     question: QuestionId
@@ -9037,7 +9040,9 @@ class QuestionAnswerReturns:
     left open by a kill is closed with its run when the service next starts normally,
     and no answer means no. With `always`, the rule is in force before the answer is
     saved. A kill in between leaves the rule and the open question, and the same
-    answer sent again ends it."""
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with

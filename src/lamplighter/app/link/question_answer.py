@@ -23,6 +23,7 @@ from lamplighter.app.link.mac_rows import MAC_CHANNEL, MAC_SENDER, unfit
 from lamplighter.app.link.rules import always_allow
 from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
+from lamplighter.core.kept_yes import may_be_kept
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
 from lamplighter.core.signed_texts import always_text, question_text
 from lamplighter.ports import (
@@ -69,7 +70,8 @@ async def question_answer(
     if isinstance(asked, Refusal | Failure):
         return asked
     fold, question = asked
-    not_this = _not_this_question(params, question)
+    now = utc_text(context.clock.now())
+    not_this = _not_this_question(params, question, now)
     if not_this is not None:
         return not_this
     service = await context.feed.parts.service_now()
@@ -83,16 +85,10 @@ async def question_answer(
         return waits
     if waits:
         return refusal("not_open", _ALREADY_SAVED)
-    now = utc_text(context.clock.now())
     press = _press(params, question, proof, now)
     problem = unfit(press, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
-    # Counted once nothing is left to refuse the yes, before it is saved.
-    if proof is not None and proof.key is not None:
-        counted = await context.key_used(proof.key, now)
-        if counted is not None:
-            return counted
     saved = _answer_saved(params, question, now)
     change = ActChange(
         accept=(press,), side_logs=(SideLogEvents(question.session, (saved,)),)
@@ -103,7 +99,13 @@ async def question_answer(
         replace(question, answer_waiting=waiting), now_of(service, (fold,))
     )
     result = records.QuestionAnswerReturns(question=shown, at_pos=0)
-    return await _with_its_rule(context, params, question, Saved(change, result))
+    plan = await _with_its_rule(context, params, question, Saved(change, result))
+    # Counted once nothing is left to refuse the yes, before it is saved.
+    if isinstance(plan, Plan) and proof is not None and proof.key is not None:
+        counted = await context.key_used(proof.key, now)
+        if counted is not None:
+            return counted
+    return plan
 
 
 async def after_answer(
@@ -152,13 +154,17 @@ async def _open_question(
 
 
 def _not_this_question(
-    params: records.QuestionAnswerParams, question: records.Question
+    params: records.QuestionAnswerParams, question: records.Question, now: str
 ) -> Refusal | None:
     if params.shown != question.shown:
         return refusal("changed_since_shown", _CHANGED)
-    if params.always and (params.answer != "yes" or question.always is None):
+    if not params.always:
+        return None
+    if params.answer != "yes" or not may_be_kept(question.always or ()):
         return refusal("bad_setting", _NOT_OFFERED)
-    return None
+    # The lane drops an answer that comes too late, but the rule is in use
+    # before a lane sees it.
+    return refusal("not_open", _NOT_OPEN) if now >= question.expires_at else None
 
 
 async def _with_its_rule(

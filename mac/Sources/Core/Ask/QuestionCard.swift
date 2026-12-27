@@ -301,10 +301,11 @@ public struct AskedChange: Sendable, Equatable {
     }
 
     /// The owner pressed "Always allow": the proof first, over the rule as well,
-    /// then a yes that also adds the rule.
-    public func pressAlways(proving ask: ProofAsk) async {
+    /// then a yes that also adds the rule. `reason` is the Mac's prompt's line.
+    public func pressAlways(proving pick: ProofPick, reason: String) async {
         guard alwaysAllows != nil, armed.isArmed, let answer else { return }
         let drawn = question
+        let ask = ProofAsk(pick: pick, signing: drawn.signAlways, reason: reason)
         let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
             QuestionAnswerParams(
                 question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0, always: true)

@@ -1,12 +1,12 @@
 """The rule "Always allow" would make of a command you are asked about. Pure.
 
 It is offered only for a line that reads for sure as one plain command, and
-never for a program that runs other programs: a rule for `python` would allow
-everything a line of Python can do. The wall round each command stands either
+only for a program on a short list: one that reads, converts or makes files,
+and has no way to run another program or take a file away. A list of the
+dangerous ones would never be whole. The wall round each command stands either
 way. The rule only takes away the question.
 """
 
-import re
 from collections.abc import Sequence
 
 from lamplighter.core.action import Action
@@ -20,150 +20,60 @@ from lamplighter.core.policy import (
 from lamplighter.core.shell_words import shell_words
 
 _SHELL = "shell"
-# A plain name found on the path. A program named by its place could be one
-# that a run wrote in the work folder.
-_PROGRAM = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
-# Programs that run what their arguments, a file or a setting tell them to, by
-# the name before any version number.
-_RUNS_OTHERS = frozenset(
+# Before a program joins this list, read its manual for a flag that runs another
+# program or a plug-in: `rg` has one, and so have `sort`, `tar` and `ffmpeg`.
+# One that copies bytes it is given, as `cp` and `tee` do, stays out too.
+_MAY_BE_KEPT = frozenset(
     [
-        "ash",
-        "awk",
-        "bash",
-        "brew",
-        "builtin",
-        "bundle",
-        "busybox",
-        "bun",
-        "bunx",
-        "cargo",
-        "cc",
-        "clang",
-        "cmake",
-        "command",
-        "composer",
-        "coproc",
-        "csh",
-        "dash",
-        "deno",
-        "do",
-        "docker",
-        "doas",
-        "ed",
-        "emacs",
-        "enable",
-        "env",
-        "eval",
-        "ex",
-        "exec",
-        "expect",
-        "fd",
-        "find",
-        "fish",
-        "flock",
-        "gawk",
-        "gcc",
-        "gdb",
-        "gem",
-        "git",
-        "go",
-        "gradle",
-        "irb",
-        "java",
-        "jjs",
-        "ksh",
-        "lldb",
-        "login",
-        "lua",
-        "make",
-        "man",
-        "mawk",
-        "mvn",
-        "nano",
-        "nawk",
-        "nc",
-        "ncat",
-        "nice",
-        "ninja",
-        "node",
-        "nohup",
-        "npm",
-        "npx",
-        "nvim",
-        "open",
-        "osascript",
-        "parallel",
-        "perl",
-        "php",
-        "pip",
-        "pipx",
-        "pnpm",
-        "podman",
-        "poetry",
-        "pwsh",
-        "pytest",
-        "python",
-        "rake",
-        "Rscript",
-        "rsync",
-        "ruby",
-        "rustc",
-        "sandbox-exec",
-        "screen",
-        "script",
-        "sed",
-        "sh",
-        "socat",
-        "source",
-        "sqlite",
-        "ssh",
-        "su",
-        "sudo",
-        "swift",
-        "swiftc",
-        "tar",
-        "tclsh",
-        "tcsh",
-        "time",
-        "timeout",
-        "tmux",
-        "trap",
-        "tsx",
-        "uv",
-        "uvx",
-        "vi",
-        "view",
-        "vim",
-        "watch",
-        "wish",
-        "xargs",
-        "xcodebuild",
-        "xcrun",
-        "yarn",
-        "zip",
-        "zsh",
+        "afconvert",
+        "afinfo",
+        "cal",
+        "cat",
+        "cksum",
+        "cmp",
+        "column",
+        "comm",
+        "cut",
+        "cwebp",
+        "date",
+        "df",
+        "diff",
+        "du",
+        "dwebp",
+        "echo",
+        "expr",
+        "ffprobe",
+        "file",
+        "fold",
+        "grep",
+        "head",
+        "jq",
+        "ls",
+        "md5",
+        "mdls",
+        "mkdir",
+        "nl",
+        "od",
+        "paste",
+        "pdfimages",
+        "pdfinfo",
+        "pdfseparate",
+        "pdftoppm",
+        "pdftotext",
+        "pdfunite",
+        "plutil",
+        "printf",
+        "seq",
+        "shasum",
+        "sips",
+        "stat",
+        "strings",
+        "tail",
+        "textutil",
+        "tr",
+        "wc",
     ]
 )
-# What takes things away. One wrong word is enough, so each is worth a question.
-_TAKES_AWAY = frozenset(
-    [
-        "chmod",
-        "chown",
-        "dd",
-        "kill",
-        "killall",
-        "ln",
-        "mv",
-        "pkill",
-        "rm",
-        "rmdir",
-        "shred",
-        "srm",
-        "truncate",
-        "unlink",
-    ]
-)
-_VERSION = re.compile(r"[0-9]+$")
 
 
 def command_to_allow(
@@ -181,7 +91,7 @@ def command_to_allow(
         return None
     line = action.args.get("command")
     words = shell_words(line) if isinstance(line, str) else None
-    if words is None or not _may_be_kept(words[0]):
+    if words is None or words[0] not in _MAY_BE_KEPT:
         return None
     command = (words[0], "*")
     rule = Rule("offered", "allow", _SHELL, command=command)
@@ -198,7 +108,7 @@ def rule_for(command: Sequence[str], taken: Sequence[Rule]) -> Rule | None:
     wanted = tuple(command)
     if any((r.decision, r.tool, r.command) == ("allow", _SHELL, wanted) for r in taken):
         return None
-    base = "always_" + re.sub(r"[^a-z0-9]+", "_", wanted[0].lower())
+    base = f"always_{wanted[0]}"
     ids = {rule.id for rule in taken}
     count, rule_id = 1, base
     while rule_id in ids:
@@ -207,9 +117,9 @@ def rule_for(command: Sequence[str], taken: Sequence[Rule]) -> Rule | None:
     return Rule(rule_id, "allow", _SHELL, command=wanted)
 
 
-def _may_be_kept(program: str) -> bool:
-    if _PROGRAM.fullmatch(program) is None:
-        return False
-    named = _VERSION.sub("", program).lower()
-    known = {each.lower() for each in _RUNS_OTHERS | _TAKES_AWAY}
-    return named not in known
+def may_be_kept(command: Sequence[str]) -> bool:
+    """Say whether a command offered earlier would still be offered today.
+
+    A question can wait for days, and an update may take a program off the list.
+    """
+    return len(command) == 2 and command[0] in _MAY_BE_KEPT and command[1] == "*"

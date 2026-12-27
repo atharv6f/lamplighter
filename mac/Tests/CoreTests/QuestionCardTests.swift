@@ -110,19 +110,26 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     #expect(params["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
 }
 
+private let offersARule: [String: Json] = [
+    "level": .string("strong"), "always": .array([.string("sips"), .string("*")]),
+    "sign": .string("made-up yes"), "sign_always": .string("made-up yes, and always"),
+]
+
 @MainActor @Test(.timeLimit(.minutes(1))) func alwaysAllowIsAYesThatAsksForTheRule() async {
-    let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    let keys = KeysInMemory()
+    guard case .made(let key) = await keys.makeKey() else {
+        Issue.record("no key")
+        return
+    }
+    let rig = ActRig(keys: keys)
     let farEnd = await rig.link.connect()
-    let card = rig.card(
-        question([
-            "level": .string("strong"), "always": .array([.string("sips"), .string("*")]),
-        ]))
+    let card = rig.card(question(offersARule))
     #expect(card.alwaysAllows == "sips")
-    let ask = ProofAsk(pick: .presence, signing: nil, reason: "Always allow a command")
-    await card.pressAlways(proving: ask)
+    let pick = ProofPick.signature(key: key.id)
+    await card.pressAlways(proving: pick, reason: "Always allow a command")
     #expect(await rig.link.nextIsOnlyARead(farEnd), "before armed")
     await rig.arm(card)
-    async let pressed: Void = card.pressAlways(proving: ask)
+    async let pressed: Void = card.pressAlways(proving: pick, reason: "Always allow a command")
     let sent = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
@@ -133,7 +140,41 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     }
     #expect(params["answer"] == .string("yes"))
     #expect(params["always"] == .bool(true))
-    #expect(params["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
+    // The text that names the rule, never the one of a plain yes.
+    let signature = Data(Array("\(key.id):made-up yes, and always".utf8)).base64EncodedString()
+    #expect(
+        params["proof"]
+            == .object([
+                "kind": .string("signature"), "key": .string(key.id),
+                "signature": .string(signature),
+            ]))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func afterARefusedAlwaysTheYesForThisTimeStillWorks()
+    async
+{
+    let rig = ActRig(
+        presence: ScriptedPresence(answers: [.confirmedByTouchID, .confirmedByTouchID]))
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question(offersARule))
+    await rig.arm(card)
+    async let always: Void = card.pressAlways(proving: .presence, reason: "Always allow a command")
+    let refused = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(refused), madeUpRefusal("bad_setting", kind: .invalidInput)))
+    await always
+    async let once: Void = card.pressYes(
+        proving: ProofAsk(pick: .presence, signing: nil, reason: "Run it"))
+    let sent = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+    await once
+    guard case .object(let params) = sent["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["answer"] == .string("yes"))
+    #expect(params["always"] == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aQuestionThatOffersNoRuleTakesNoAlways() async {
@@ -148,7 +189,7 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
         let card = rig.card(question(fields))
         await rig.arm(card)
         #expect(card.alwaysAllows == nil)
-        await card.pressAlways(proving: ProofAsk(pick: .presence, signing: nil, reason: "Allow"))
+        await card.pressAlways(proving: .presence, reason: "Allow")
         #expect(await rig.presence.reasons.isEmpty)
         #expect(await rig.link.nextIsOnlyARead(farEnd))
     }

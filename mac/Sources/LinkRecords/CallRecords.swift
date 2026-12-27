@@ -6048,7 +6048,9 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
 /// with its run when the service next starts normally, and no answer means no. With `always`, the
 /// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it.
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -6094,7 +6096,9 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
 /// with its run when the service next starts normally, and no answer means no. With `always`, the
 /// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it.
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.

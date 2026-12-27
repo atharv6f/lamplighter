@@ -193,7 +193,7 @@ public enum QuestionWords {
     public static let alwaysAllow: AppWords = "Always allow"
     /// After the program's name that "Always allow" is for.
     public static let alwaysAllowsHow: AppWords =
-        "without asking. You can take this back in Settings."
+        "without asking, in every chat and job. You can take this back in Settings."
     /// The line the Mac's prompt shows for "Always allow". The program's name is
     /// the model's word, so it stands on the card and not here.
     public static let alwaysPromptReason: AppWords = "Always allow a command"

@@ -1696,7 +1696,9 @@ public enum Calls {
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
     /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
-    /// between leaves the rule and the open question, and the same answer sent again ends it.
+    /// between leaves the rule and the open question, and the same answer sent again ends it. The
+    /// rule stays when the question closes another way right after, as when a message set it aside.
+    /// After the question's time no rule is added.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(

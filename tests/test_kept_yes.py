@@ -6,7 +6,7 @@ import dataclasses
 import pytest
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
-from lamplighter.core.kept_yes import command_to_allow, rule_for
+from lamplighter.core.kept_yes import command_to_allow, may_be_kept, rule_for
 from lamplighter.core.policy import MODE_ASK, NO_RULE, Decision, Rule, table_decision
 from lamplighter.ports import (
     Action,
@@ -61,6 +61,12 @@ def test_a_plain_command_can_be_allowed_from_now_on(line: str) -> None:
         "make all",
         "osascript a.scpt",
         "open a.html",
+        "caffeinate -i ls",
+        "rg --pre ./x a",
+        "sort --compress-program=./x a",
+        # Each puts bytes of the run's choice anywhere in the folder.
+        "cp a.png b.png",
+        "tee a.txt",
         # Each takes something away.
         "rm a.png",
         "mv a.png b.png",
@@ -99,6 +105,13 @@ def test_the_rule_allows_that_command_and_no_other() -> None:
     assert decided("sips b.png") == "allow"
     assert decided("ls") == "ask"
     assert decided("sips b.png; ls") == "ask"
+
+
+def test_an_offer_made_before_an_update_is_checked_again() -> None:
+    assert may_be_kept(("sips", "*"))
+    assert not may_be_kept(("cp", "*"))
+    assert not may_be_kept(("sips", "-z"))
+    assert not may_be_kept(())
 
 
 def test_a_rule_there_already_is_not_made_twice_and_an_id_is_never_shared() -> None:

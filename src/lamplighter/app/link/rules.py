@@ -236,10 +236,10 @@ async def always_allow(
 
 def _holds_more(now: VersionNow, draft: JsonObject, command: Sequence[str]) -> bool:
     # Whether the draft differs from the version in use by more than this one
-    # rule, which a try before a kill may have written already. Before any
-    # version was put in use, the first change puts the draft in use.
+    # rule, which a try before a kill may have written already. A question comes
+    # from a run, and a run needs a version in use.
     if now.active is None:
-        return False
+        raise ValueError("a question was asked with no version in use")
     without = [_without_command(record, command) for record in (now.active, draft)]
     return config_record_id(without[0]) != config_record_id(without[1])
 
