@@ -80,7 +80,9 @@ class PlainForm:
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         return self.scope(at, part_id)
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         return None
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
