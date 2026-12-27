@@ -614,6 +614,7 @@ from lamplighter.ports.slides_layout import (
     TableSpot,
     TextRun,
     TextSpot,
+)
 from lamplighter.ports.standing_fields import (
     standing_from_json,
     standing_json,
@@ -1126,7 +1127,6 @@ __all__ = [
     "approval_code",
     "artifact_id_for",
     "artifact_part_id_for",
-    "read_jobs_file",
     "is_zone",
     "WEEKDAYS",
     "DEFAULT_WAIT_HOURS",
