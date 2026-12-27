@@ -18,7 +18,9 @@ SLIDES = LaidOutSlides(
 class NotingWriter:
     """Writes no real file, and each one has other bytes, as real ones have."""
 
-    given: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
+    given: list[tuple[str, tuple[str, ...]]] = field(
+        default_factory=list[tuple[str, tuple[str, ...]]]
+    )
 
     def write(self, title: str, slides: LaidOutSlides, notes: tuple[str, ...]) -> bytes:
         """Note what was asked for."""
