@@ -95,7 +95,7 @@ import WebKit
         defer { timer.cancel() }
         let isThere = await withCheckedContinuation { continuation in
             loaded = continuation
-            view.loadHTMLString(WalledText.page(html), baseURL: nil)
+            view.loadHTMLString(WalledText.page(html), baseURL: WalledText.url)
         }
         guard isThere else { return nil }
         // The Mac prints into a file and into nothing else.
