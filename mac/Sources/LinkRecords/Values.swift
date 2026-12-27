@@ -81,8 +81,11 @@ public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable 
     /// Puts the part after or before another.
     public static let move = ArtifactChangeKind(rawValue: "move")
 
+    /// Lays the part out as `settings` says, such as where a box was dragged to.
+    public static let arrange = ArtifactChangeKind(rawValue: "arrange")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move]
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange]
 }
 
 /// Where a comment stands after one of its lines.

@@ -335,10 +335,11 @@
  "ArtifactChangeAsked": {
   "after": "made-up text",
   "before": "made-up text",
-  "kind": "move",
+  "kind": "arrange",
   "new": "made-up text",
   "old": "made-up text",
   "part": "made-up text",
+  "settings": "made-up text",
   "text": "made-up text"
  },
  "ArtifactChangeParams": {
@@ -347,10 +348,11 @@
    {
     "after": "made-up text",
     "before": "made-up text",
-    "kind": "move",
+    "kind": "arrange",
     "new": "made-up text",
     "old": "made-up text",
     "part": "made-up text",
+    "settings": "made-up text",
     "text": "made-up text"
    }
   ],

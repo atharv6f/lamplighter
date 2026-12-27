@@ -135,8 +135,11 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     /// For `add` and `move`: the id of the part to go before.
     public let before: String?
 
+    /// For `arrange`: the settings that change, as the JSON text of an object.
+    public let settings: String?
+
     /// Makes the record from its fields.
-    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil) {
+    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil, settings: String? = nil) {
         self.kind = kind
         self.part = part
         self.old = old
@@ -144,6 +147,7 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         self.text = text
         self.after = after
         self.before = before
+        self.settings = settings
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -154,6 +158,7 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         case text
         case after
         case before
+        case settings
     }
 }
 

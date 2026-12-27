@@ -63,7 +63,7 @@ def empty(tmp_path: Path) -> Iterator[World]:
 
 def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
-        world.store, world.library, {"sheet": SHEETS}
+        world.store, world.library, world.comments, {"sheet": SHEETS}
     )
     own = OwnParts(
         [

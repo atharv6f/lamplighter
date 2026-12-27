@@ -217,6 +217,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
+from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
@@ -3689,6 +3690,7 @@ def artifact_parts(
     forms: tuple[ArtifactForm, ...] = (
         MarkdownDocuments(),
         sheets,
+        WhiteboardForm(),
         SlidesForm(AppSlidesLayout(pages.measured)),
         PageForm(stores.library, AppPageTrial(pages.measured), breaks.of),
     )

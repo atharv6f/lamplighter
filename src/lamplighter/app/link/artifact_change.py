@@ -32,7 +32,7 @@ from lamplighter.ports.owner_records import (
 _TOO_MANY = f"changes: from 1 to {MOST_CHANGES}."
 _NO_FORM = "Nothing can be changed in an artifact of this type yet."
 _CHANGED = "It changed since you opened it. Look again."
-_NAMES = ("part", "old", "new", "text", "after", "before")
+_NAMES = ("part", "old", "new", "text", "after", "before", "settings")
 
 
 @dataclass(frozen=True)

@@ -24,6 +24,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     Failure,
+    JsonObject,
     NewPartId,
     PageFault,
     PageTrial,
@@ -85,6 +86,10 @@ class PageForm:
             part.part_id for part in at.parts if part_id in (None, part.part_id)
         )
 
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give nothing: the one part of a page can't go."""
+        return ()
+
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the page's HTML as it was written."""
         return "\n".join(_html(part) for part in at.parts if part.part_id in scope)
@@ -127,6 +132,10 @@ class PageForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Refuse it: a page has no place for a second part."""
         return Unreadable((_ONE_PART,))
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for the part."""

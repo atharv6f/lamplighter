@@ -172,13 +172,16 @@ SPACING_VALUES: tuple[Spacing, ...] = (
 )
 
 # What a change does to an artifact.
-type ArtifactChangeKind = Literal["replace", "write", "add", "remove", "move"]
+type ArtifactChangeKind = Literal[
+    "replace", "write", "add", "remove", "move", "arrange"
+]
 ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "replace",
     "write",
     "add",
     "remove",
     "move",
+    "arrange",
 )
 
 # Where a comment stands after one of its lines.
@@ -1149,6 +1152,9 @@ class ArtifactChangeAsked:
 
     # For `add` and `move`: the id of the part to go before.
     before: str | None = None
+
+    # For `arrange`: the settings that change, as the JSON text of an object.
+    settings: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

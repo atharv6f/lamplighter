@@ -115,7 +115,9 @@ struct ArtifactPanel: View {
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
                 SaveAsMenu(
-                    files: pageFiles(shown) + ArtifactFileKind.fromService(shown, loader: loader))
+                    files: pageFiles(shown)
+                        + ArtifactFileKind.fromService(shown, loader: loader)
+                        + BoardFiles.kinds(shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
@@ -145,6 +147,10 @@ struct ArtifactPanel: View {
                 SlidesView(html: html, shown: slides)
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(artifact: shown, shown: page, ask: ask)
+            } else if shown.artifact.type == .whiteboard {
+                BoardView(
+                    shown: shown,
+                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html, page: document)
                     .overlay { CommentCardsView(beside: beside, context: context) }

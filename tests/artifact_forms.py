@@ -9,6 +9,7 @@ from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.slides import SlidesForm
+from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.artifact_looks import PLAIN
@@ -51,6 +52,18 @@ Week, People
 
 > [!NOTE]
 > Bring a cup."""
+
+WHITEBOARD = """\
+{"way": "right", "boxes": [
+  {"id": "b1", "text": "Order comes in", "group": "Shop"},
+  {"id": "b2", "text": "In stock?", "shape": "question", "group": "Shop"},
+  {"id": "b3", "text": "Pack it"},
+  {"id": "b4", "text": "Order more"},
+  {"id": "b5", "text": "No parcels on Sunday", "shape": "note"}],
+"arrows": [
+  {"from": "b1", "to": "b2"},
+  {"from": "b2", "to": "b3", "text": "yes"},
+  {"from": "b2", "to": "b4", "text": "no"}]}"""
 
 
 SHEET = """\
@@ -108,6 +121,13 @@ CASES: dict[str, Callable[[], FormCase]] = {
         "On 9 of 10",
         "On 8 of 10",
         "<section><h1>Bake more</h1></section>",
+    ),
+    "whiteboard": lambda: FormCase(
+        WhiteboardForm(),
+        WHITEBOARD,
+        "Pack it",
+        "Pack it well",
+        '{"boxes": [{"id": "b6", "text": "Post it", "shape": "note"}]}',
     ),
     "sheet": lambda: FormCase(
         SheetForm(IronCalcCalculator(()), lambda: date(2026, 1, 12)),
