@@ -423,19 +423,38 @@ uv run pytest -m mac
 
 ## Mac checks
 
-Some checks need a Mac: the Mac app's build and tests, its pictures, its link with the service, and the sandbox. When several branches need them at once, they take turns in a queue on one Mac:
+Some checks need a Mac: the Mac app's build and tests, its pictures, its screen tests, its link with the service, and the sandbox. When several branches need them at once, they take turns in a queue on one Mac:
 
 ```
 git clone https://github.com/atharv6f/lamplighter.git ~/lamplighter-mac-checks/repo
 cd ~/lamplighter-mac-checks/repo
 uv run python -m scripts.mac_checks add COMMIT app pictures --asked-by NAME
-uv run python -m scripts.mac_checks run
-uv run python -m scripts.mac_checks show
+uv run python -m scripts.mac_checks run mac
+uv run python -m scripts.mac_checks show mac
 ```
 
-`add` puts a commit, by its whole id, in the line with the checks it needs: `app`, `pictures`, `link` or `wall`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the number `add` gave.
+`add` puts a commit, by its whole id, in the line with the checks it needs: `app`, `pictures`, `link`, `wall` or `screens`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the place and the number `add` gave. A few pictures always come out slightly different here than on GitHub's Macs, which drew the saved ones. So when any differ, the point the branch left `next` at is drawn too, and a picture that came out the same there is put apart in `as-before` and does not fail the check, unless the commit changed the saved one. Ask for `pictures` before the branch joins `next`: after that there is no such point to compare with.
 
-No check calls a model, and none takes the screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
+The screen tests have a line of their own, so their quarter of an hour holds up nothing else: `run machine` and `show machine`. They start the app and press its buttons, on the desktop of a virtual machine without a window, which needs [Tart](https://tart.run) on the path, 8 GB of memory while it runs and about 36 GB of disk. Make it once, and never put a key or an account in it:
+
+```
+export TART_HOME=~/lamplighter-mac-checks/tart
+tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest screen-tests
+tart set screen-tests --cpu 4 --memory 8192 --disk-size 80
+```
+
+Then start it with `tart run screen-tests`, copy this Mac's Xcode into its `/Applications`, and in its Terminal:
+
+```
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch
+defaults write com.apple.dock autohide -bool true
+defaults write -g AppleKeyboardUIMode -int 2
+```
+
+Each check runs in a copy of that machine, which is deleted after it.
+
+No check calls a model, and none takes this Mac's own screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
 
 A check runs as you, with your home folder and your Keychain in reach. So a commit on a branch is code you let run on this Mac: give the right to push only to people you would give that to.
 

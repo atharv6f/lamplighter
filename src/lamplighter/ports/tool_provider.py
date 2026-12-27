@@ -45,6 +45,8 @@ class ToolEntry:
     `beside_others` says a read may run at the same time as other such
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
+    `in_work_folder` says a change writes in the run's work folder, so it
+    never runs beside another such change.
     """
 
     spec: ToolSpec
@@ -58,6 +60,7 @@ class ToolEntry:
     saves_first: bool = False
     checked_first: bool = False
     beside_others: bool = False
+    in_work_folder: bool = False
 
 
 @dataclass(frozen=True, slots=True)

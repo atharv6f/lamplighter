@@ -80,7 +80,32 @@ async def run_change(
     you to confirm the change first ran nothing, so its row is failed,
     and a decision that holds `confirmed`, your yes to its question, gives
     it to the tool.
+
+    A change in the work folder waits for its turn there first, before its
+    plan reads the folder, and keeps it until its result is saved. A stop
+    while it waits saves nothing: the next pass finds the stop.
     """
+    turns = deps.folder_turns if entry.in_work_folder else None
+    if turns is None:
+        return await _change(session_id, view, call, entry, spec, deps, decision)
+    if not await turns.take(deps.running.signal_for(session_id), deps.clock):
+        return None
+    try:
+        return await _change(session_id, view, call, entry, spec, deps, decision)
+    finally:
+        turns.give_back()
+
+
+async def _change(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+    decision: JsonObject,
+) -> Failure | None:
+    # The change itself, once it may go on.
     part = call.call
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never run")

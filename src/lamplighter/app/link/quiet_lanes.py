@@ -1,4 +1,4 @@
-"""The wait for both lanes to be quiet, which an undo holds for as long as it works.
+"""The wait for every lane to be quiet, which an undo holds for as long as it works.
 
 An undo checks each file it puts back against the one there now, and
 reads the effects of other runs, so no turn of any session may write
@@ -29,7 +29,7 @@ JUST_ENDED = "A turn was going on. Try again."
 
 @dataclass(frozen=True)
 class QuietLanes:
-    """The service's two lanes, for work that must not run beside a turn.
+    """The service's lanes, for work that must not run beside a turn.
 
     `workers` gives the lanes, or None where there are none: in safe mode,
     in the reader, and before the service has made them. No turn can be
@@ -47,9 +47,9 @@ class QuietLanes:
         work: Callable[[], Awaitable[T]],
         asked_about: str | None,
     ) -> T | Refusal | Failure:
-        """Do `work` with both lanes held, or refuse when a turn goes on too long.
+        """Do `work` with every lane held, or refuse when a turn goes on too long.
 
-        The work starts only once no turn of either lane is going on, and no
+        The work starts only once no turn of any lane is going on, and no
         turn starts until it ends. A turn still going on after
         `QUIET_WAIT_S` refuses with `work_going_on`, naming the chats at
         work, and the work is never started. `asked_about` is the session
