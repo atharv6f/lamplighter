@@ -97,6 +97,7 @@ struct AskCardView: View {
         return AskCard {
             QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
+            if let who = card.whoGetsIt { goesTo(who) }
             exactBox
         } why: {
             Phrase(words.sentence, .askWhy)
@@ -114,6 +115,18 @@ struct AskCardView: View {
             } else {
                 ruleLine
             }
+        }
+    }
+
+    /// Who gets it, in the size of a page's title: larger than anything else on
+    /// the card, since a touch is quicker than reading all of it.
+    private func goesTo(_ who: WhoGetsIt) -> some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            Phrase(QuestionWords.goesTo, .note)
+            ForEach(Array(who.names.enumerated()), id: \.offset) { _, name in
+                MarkedTextView(name, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
+            }
+            if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .note) }
         }
     }
 

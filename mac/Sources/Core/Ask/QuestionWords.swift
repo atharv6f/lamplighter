@@ -202,6 +202,12 @@ public enum QuestionWords {
     public static let promptReason: AppWords = "Confirm an action"
     /// Beside the mark on a card that waits for the owner's finger.
     public static let touchTheKey: AppWords = "Touch the key"
+    /// Over the names of who gets what the yes would send.
+    public static let goesTo: AppWords = "Goes to"
+    /// Under the first names, when there are more than the card says in large letters.
+    public static func andMore(_ count: Int) -> AppWords {
+        "and \(count) more, in the box below"
+    }
     /// In its place on a card that waits only after a click, as after a touch
     /// for the card before.
     public static let clickFirst: AppWords = "Click here first"

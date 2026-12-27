@@ -411,6 +411,11 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(folder.opens?.access == .change)
+    guard case .question(let sent) = try need("ChatAsk.sends") else {
+        Issue.record("The card of a send is missing")
+        return
+    }
+    #expect(sent.whyStrong == .othersSee)
     #expect(choice.answers.count == 2)
     #expect(try need("Chat.handed") == nil)
     let handed = try chat("Chat.handed").rows.contains { row in

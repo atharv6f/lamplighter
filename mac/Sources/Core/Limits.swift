@@ -46,6 +46,11 @@ public enum Limits {
     public static let proofHeldSeconds = 10.0
     /// How long after an ask card, or a control in a row, last changed or moved
     /// it takes a press.
+    /// A card that waits for a finger starts to wait after the same second. A
+    /// finger that was on its way to another card, or rests on the key, has
+    /// come and gone by then, and a second is about what it takes to read what
+    /// the card asks and who gets it. Longer would keep an owner who has read
+    /// it waiting.
     public static let armedAfterSeconds = 1.0
     /// How long after a touch a card that comes up needs a click before it
     /// waits for the next: a second touch may be meant for the card before.
