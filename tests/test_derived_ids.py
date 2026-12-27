@@ -9,7 +9,6 @@ from lamplighter.ports import (
     canonical_json,
     closed_answer_out_id,
     closed_out_id,
-    deleted_notice_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -241,16 +240,6 @@ def test_the_service_s_own_session_is_one_fixed_id() -> None:
     assert service_session_id() == (
         "bafa0b320717eebfee82f1b17997a996d57d9eb187a31b6bb87991e32fa9c27b"
     )
-
-
-def test_a_deleted_session_s_notice_is_worked_out_from_the_session_and_export() -> None:
-    assert deleted_notice_id("sess_a", "/out/a") == (
-        "9831d15c295a8038182b9d9970a69b8e63b407ddf7383c1b6142f9f3aeab63da"
-    )
-    assert deleted_notice_id("sess_a", "/out/a") != deleted_notice_id(
-        "sess_a", "/out/b"
-    )
-    assert deleted_notice_id("sess_a", "/out/a") != side_log_id("sess_a")
 
 
 def test_a_notice_s_rows_are_worked_out_from_the_notice() -> None:

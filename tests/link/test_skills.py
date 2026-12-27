@@ -13,6 +13,7 @@ from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
+from lamplighter.app.link.deleted import deleted_list
 from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
 from lamplighter.app.own_context import loadable
 from lamplighter.app.own_files import ReadSkill
@@ -29,6 +30,8 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    DeletedListParams,
+    DeletedListReturns,
     SkillGetParams,
     SkillGetReturns,
     SkillListParams,
@@ -328,8 +331,106 @@ def test_a_removed_skill_is_out_of_use_and_its_texts_are_kept(tmp_path: Path) ->
         asyncio.run(skill_get(link.context, SkillGetParams(name="careful"))), "no_such"
     )
     later(link)
-    save(link, OTHER_WORDS)
-    assert [each.skill_rev for each in got(link).versions] == [first]
+    assert bring_back(link) == {"at_pos": 0}
+    assert in_use_skills(link) == {"careful": skill_file_text("careful", LINE, WORDS)}
+    assert got(link).skill.skill_rev == first
+
+
+# Bringing back.
+
+
+def bring_back(link: VersionLink, name: str = "careful", **more: Any) -> object:
+    return link.act("deleted.bring_back", thing_kind="skill", id=name, **more)
+
+
+def deleted_skills(link: VersionLink) -> list[str]:
+    found = asyncio.run(deleted_list(link.context, DeletedListParams()))
+    assert isinstance(found, DeletedListReturns), found
+    return [each.id for each in found.things]
+
+
+def test_a_removed_skill_is_listed_until_it_is_back(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    assert deleted_skills(link) == []
+    link.act("skill.remove", name="careful")
+    assert deleted_skills(link) == ["careful"]
+    bring_back(link)
+    assert deleted_skills(link) == []
+    refused(bring_back(link), "no_such")
+
+
+def test_a_removed_skill_comes_back_with_its_references(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    notes = skill_file(link).parent / "references" / "notes.md"
+    notes.parent.mkdir()
+    notes.write_text("Made-up notes.\n")
+    link.draft_put_in_use()
+    link.act("skill.remove", name="careful")
+    assert not notes.exists()
+    assert bring_back(link) == {"at_pos": 0}
+    assert notes.read_text() == "Made-up notes.\n"
+
+
+def test_a_new_skill_never_takes_the_name_of_a_deleted_one(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    link.act("skill.remove", name="careful")
+    said = refused(save(link, OTHER_WORDS), "bad_skill").message.text
+    assert said == (
+        "You deleted a skill named careful. Bring it back, or pick another name."
+    )
+    empty = deleted_mark(link)
+    link.act("deleted.empty", expect=empty)
+    said = refused(save(link, OTHER_WORDS), "bad_skill").message.text
+    assert said == "You had a skill named careful. Pick another name."
+    # Removed again, it was gone already, and nothing of it is kept anew.
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    refused(bring_back(link), "no_such")
+
+
+def deleted_mark(link: VersionLink) -> str:
+    found = asyncio.run(deleted_list(link.context, DeletedListParams()))
+    assert isinstance(found, DeletedListReturns), found
+    return found.rev
+
+
+def test_going_back_to_a_deleted_skill_s_text_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    link.act("skill.remove", name="careful")
+    refused(link.act("skill.go_back", name="careful", to=first), "bad_skill")
+    assert "careful" not in in_use_skills(link)
+
+
+def test_a_deleted_skill_does_not_write_over_one_made_by_hand(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    link.act("skill.remove", name="careful")
+    file = hand_made(link)
+    refused(bring_back(link), "changed_since_shown")
+    assert skill_file(link).read_text() == file
+    # Once yours is in use it isn't deleted any more.
+    link.draft_put_in_use()
+    assert deleted_skills(link) == []
+
+
+def test_a_skill_brought_back_again_after_a_kill_goes_in_use(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    link.act("skill.remove", name="careful")
+    # The file is back and nothing else: a kill after the write.
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text(skill_file_text("careful", LINE, WORDS))
+    confirm, _ = asked(bring_back(link), "press")
+    assert bring_back(link, confirm=confirm) == {"at_pos": 0}
+    assert "careful" in in_use_skills(link)
+    assert deleted_skills(link) == []
+
+
+# Removing again.
 
 
 def test_removing_a_skill_out_of_use_changes_nothing(tmp_path: Path) -> None:
@@ -358,7 +459,30 @@ def test_a_remove_repeated_after_a_kill_before_the_override_puts_it_in_use(
     confirm, _ = asked(after_kill.act("skill.remove", name="careful"), "press")
     found = after_kill.act("skill.remove", name="careful", confirm=confirm)
     assert found == {"at_pos": 0}
+    assert deleted_skills(after_kill) == ["careful"]
     assert "careful" not in in_use_skills(link)
+
+
+def test_a_skill_made_again_by_hand_is_kept_when_its_remove_is_cut_short(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    link.act("skill.remove", name="careful")
+    link.act("deleted.empty", expect=deleted_mark(link))
+    # Made again, and in use at a later time than the delete.
+    file = hand_made(link)
+    link.stores.clock.wall += timedelta(days=1)  # type: ignore[attr-defined]
+    link.draft_put_in_use()
+    assert in_use_skills(link) == {"careful": file}
+    # Out of use, with nothing kept: a kill before the save.
+    skill_file(link).unlink()
+    skill_file(link).parent.rmdir()
+    link.draft_put_in_use()
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    assert deleted_skills(link) == ["careful"]
+    bring_back(link)
+    assert in_use_skills(link) == {"careful": file}
 
 
 def test_a_remove_takes_the_references_before_the_skill_file(

@@ -94,6 +94,39 @@ def test_a_deleted_sessions_uses_are_forgotten() -> None:
     assert [use.session for use in tallied(log.events).uses_of("trips")] == ["sess-b"]
 
 
+def test_the_reader_counts_a_chat_brought_back_and_no_helper_of_a_deleted_one() -> None:
+    made = MadeUpLog()
+    for session in ("sess-a", "sess-b"):
+        run = made.run(session, f"run-{session}")
+        run.start()
+        loads(run, "trips")
+    # Its helper's events stay in the log when the chat goes.
+    made.add("sess-c", None, "session_started", {"parent": {"session_id": "sess-b"}})
+    helper = made.run("sess-c", "run-helper")
+    helper.start()
+    loads(helper, "trips")
+    for kind, session in (
+        ("session_deleted", "sess-a"),
+        ("session_deleted", "sess-b"),
+        ("session_brought_back", "sess-a"),
+    ):
+        made.add("service", None, kind, {"session": session})
+    log = InMemoryEventLog({}, 200_000)
+
+    async def counted() -> list[str]:
+        places: dict[str, int] = {}
+        for event in made.events:
+            after = places.get(event.session_id, 0)
+            saved = await log.append(event.session_id, [saved_again(event)], after)
+            assert not isinstance(saved, Failure), saved
+            places[event.session_id] = after + 1
+        tally = await SkillUses(log).caught_up()
+        assert not isinstance(tally, Failure), tally
+        return [use.session for use in tally.uses_of("trips")]
+
+    assert asyncio.run(counted()) == ["sess-a"]
+
+
 def saved_again(event: Event) -> NewEvent:
     """Give the event as a store is asked to save it."""
     return NewEvent(

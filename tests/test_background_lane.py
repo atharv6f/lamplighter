@@ -34,7 +34,7 @@ from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
 from tests.test_service_worker import AT_1, AT_2, AT_3, Service, chat
 from tests.undo_kit import WatchedPutBack, undoing
-from tests.waiting_clock import JumpingClock
+from tests.waiting_clock import JumpingClock, JumpingPastThreadsClock
 from tests.workspace_kit import code_request
 
 # How long a model call takes on the clock: a long job.
@@ -201,7 +201,8 @@ class SlowPutBack(WatchedPutBack):
 
 
 def test_a_job_waits_for_an_undo_a_kill_cut_off(tmp_path: Path) -> None:
-    clock = JumpingClock()
+    # The undo reads and writes the folder in threads, which take real time.
+    clock = JumpingPastThreadsClock()
     undone: list[float] = []
     made_undo = undoing(
         tmp_path,

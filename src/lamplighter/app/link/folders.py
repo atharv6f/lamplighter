@@ -4,7 +4,8 @@ A folder changes nothing about what a session may do. The folders are rows
 of their own table, written only by an act, and a session's folder is a
 `session_named` in its side log. Removing a folder takes each of its
 sessions out of it, in the same transaction, so no session is left filed
-in a folder that is gone.
+in a folder that is gone. The folder is kept for 30 days, with the list of
+those sessions, and `deleted.bring_back` files them in it again.
 
 The failures each act expects: none from its store. A folder id that
 names no folder is refused with `no_such` before anything is saved, and
@@ -23,6 +24,7 @@ from lamplighter.ports import (
     ActChange,
     ByYou,
     ChangeWord,
+    DeletedThing,
     Failure,
     FolderRow,
     FolderStore,
@@ -125,14 +127,16 @@ async def folder_remove(
     if isinstance(links, Failure):
         return links
     at = utc_text(context.clock.now())
+    chats = [link.source.id for link in links if link.how == "in"]
     unfiled = tuple(
-        SideLogEvents(link.source.id, (filed_event(link.source.id, None, at),))
-        for link in links
-        if link.how == "in"
+        SideLogEvents(each, (filed_event(each, None, at),)) for each in chats
     )
+    # A folder is never private: you alone file chats in one.
+    folder = ThingName("folder", found.folder_id)
+    thing = DeletedThing(folder, found.name, False, at, kept={"chats": [*chats]})
     change = ActChange(
         side_logs=unfiled,
-        remove_folders=(params.folder,),
+        set_aside=(thing,),
         changes=(_change("deleted", found, None, at, client),),
     )
     return Plan(Saved(change, FolderRemoveReturns(at_pos=0)), state="")

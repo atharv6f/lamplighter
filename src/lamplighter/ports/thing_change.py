@@ -8,7 +8,8 @@ from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.thing_name import ThingName
 from lamplighter.ports.value_rules import is_id, is_native_text, is_one_line
 
-# `brought_back` undoes `deleted`. After `emptied` nothing is left to bring back.
+# `deleted` is put away for 30 days, and `brought_back` undoes it. After
+# `emptied` nothing is left to bring back.
 type ChangeWord = Literal["made", "changed", "deleted", "brought_back", "emptied"]
 
 
@@ -31,7 +32,12 @@ class ByRun:
     run_id: str
 
 
-type ChangedBy = ByYou | ByRun
+@dataclass(frozen=True, slots=True)
+class ByLamplighter:
+    """Lamplighter made the change by its own rule, such as after 30 days."""
+
+
+type ChangedBy = ByYou | ByRun | ByLamplighter
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,9 +45,9 @@ class ThingChange:
     """One change of a thing, saved together with the change itself.
 
     `before` and `after` hold the fields that changed. `before` is None for a
-    thing just made, and `after` for one that is gone whole. They may hold a
-    name, and what a job was told, which goes from the list with the job. They
-    never hold a fact's words, since the list outlives them.
+    thing just made, and `after` for one that was deleted. They may hold a
+    name, and what a job was told. Both go from the list when the thing is
+    emptied. They never hold a fact's words, since the list outlives them.
     """
 
     thing: ThingName
@@ -66,8 +72,9 @@ class ChangeStore(Protocol):
       too. One never changed since the list began has none.
     - The thing's name in each change of an artifact says in `at` which
       version it was from then on. A delete has none.
-    - The changes from before a delete keep what was done, when and by whom.
+    - The changes of an emptied one keep what was done, when and by whom.
       Their `before` and `after` are None, so all it said is gone with it.
+      Until then a deleted one's changes keep both.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
       may know of the thing, and of the session in `by` only when it may
@@ -91,6 +98,8 @@ def by_problem(by: ChangedBy) -> str | None:
         if is_native_text(by.client) and is_one_line(by.client):
             return None
         return "The name of what you used must be 1 to 256 long, on one line."
+    if isinstance(by, ByLamplighter):
+        return None
     if is_id(by.session_id) and is_id(by.run_id):
         return None
     return "A run that made a change must be named by the id rule."
@@ -100,6 +109,8 @@ def by_json(by: ChangedBy) -> JsonObject:
     """Give who made a change as it is saved."""
     if isinstance(by, ByYou):
         return {"who": "you", "client": by.client}
+    if isinstance(by, ByLamplighter):
+        return {"who": "lamplighter"}
     return {"who": "run", "session": by.session_id, "run": by.run_id}
 
 
@@ -110,5 +121,7 @@ def by_from_json(value: JsonValue) -> ChangedBy:
             return ByYou(client)
         case {"who": "run", "session": str(session_id), "run": str(run_id)}:
             return ByRun(session_id, run_id)
+        case {"who": "lamplighter"}:
+            return ByLamplighter()
         case _:
             raise ValueError("no one who changes things is saved so")

@@ -225,9 +225,9 @@ def test_what_a_run_said_is_shown_with_each_control_character_as_an_escape(
 class _DeletedAfter:
     """A log whose session the service deletes once the audit has read `reads` times.
 
-    The delete commits and then removes the session's packets, as
-    `store delete` does. The audit reads twice to gather the runs, and
-    once more to see that the run's session is still there.
+    The session is then emptied too, which removes its packets. The audit
+    reads twice to gather the runs, and once more to see that the run's
+    session is still there.
     """
 
     def __init__(self, log: EventLog, packets: Path, reads: int) -> None:
@@ -515,7 +515,7 @@ async def _blobs_copied(loop: Loop, events: Sequence[Event], folder: Path) -> No
             assert await store.put(data, handle.media_type) == handle
 
 
-def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
+def test_a_deleted_session_keeps_its_packets_and_its_labels(
     tmp_path: Path,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
@@ -533,13 +533,10 @@ def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
     path = settings(tmp_path)
     assert main(["--config", path, "audit"]) == 0
     assert (tmp_path / "store" / "audit" / SESSION).is_dir()
-    out = tmp_path_factory.mktemp("export") / "sess"
-    assert (
-        main(["--config", path, "store", "delete", SESSION, "--export-to", str(out)])
-        == 0
-    )
+    assert main(["--config", path, "store", "delete", SESSION]) == 0
     assert f"Deleted session {SESSION}" in capsys.readouterr().out
-    assert not (tmp_path / "store" / "audit" / SESSION).exists()
+    # It can come back, and its label names the packet.
+    assert any((tmp_path / "store" / "audit" / SESSION).iterdir())
     assert main(["--config", path, "audit", "report"]) == 0
     assert capsys.readouterr().out.startswith("All weeks: 0 wrong of 1: 0.0%")
 

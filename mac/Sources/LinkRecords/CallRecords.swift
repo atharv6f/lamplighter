@@ -1161,63 +1161,46 @@ public struct SessionExportReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Delete a session's saved data from this Mac. It always exports first, as today. The service
-/// saves that the session was deleted before it removes anything. It cannot be undone, and it takes
+/// Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes
 /// power from nobody, so it is a press on a control that says so.
 public struct SessionDeleteParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
-
-    /// The folder the export is written in before anything is removed.
-    public let exportTo: String
 
     /// The session's `newest_pos` as the owner saw it. A session that has moved on since is not
     /// deleted.
     public let expect: Pos
 
     /// Makes the record from its fields.
-    public init(session: SessionId, exportTo: String, expect: Pos) {
+    public init(session: SessionId, expect: Pos) {
         self.session = session
-        self.exportTo = exportTo
         self.expect = expect
     }
 
     private enum CodingKeys: String, CodingKey {
         case session
-        case exportTo = "export_to"
         case expect
     }
 }
 
-/// Delete a session's saved data from this Mac. It always exports first, as today. The service
-/// saves that the session was deleted before it removes anything. It cannot be undone, and it takes
+/// Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes
 /// power from nobody, so it is a press on a control that says so.
 public struct SessionDeleteReturns: Codable, Sendable, Equatable {
-    /// The export that was written.
-    public let path: String
-
-    /// How many events were removed.
+    /// How many events it held.
     public let events: Int
-
-    /// How much space came back.
-    public let bytes: Int
 
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(path: String, events: Int, bytes: Int, atPos: Pos) {
-        self.path = path
+    public init(events: Int, atPos: Pos) {
         self.events = events
-        self.bytes = bytes
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case path
         case events
-        case bytes
         case atPos = "at_pos"
     }
 }
@@ -2035,6 +2018,118 @@ public struct SiteTookSignInReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Everything deleted that can come back, the newest first. After 30 days a thing is emptied and is
+/// here no more.
+public struct DeletedListParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Everything deleted that can come back, the newest first. After 30 days a thing is emptied and is
+/// here no more.
+public struct DeletedListReturns: Codable, Sendable, Equatable {
+    /// The things.
+    public let things: [DeletedThing]
+
+    /// The mark of the `deleted` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(things: [DeletedThing], rev: Rev, atPos: Pos) {
+        self.things = things
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case things
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Put a deleted thing back where it was, with its id and everything it held. A chat whose folder
+/// is gone comes back in no folder. A job comes back on or paused, as it was, and the times it
+/// missed are not made up for.
+public struct DeletedBringBackParams: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: DeletedKind
+
+    /// Which.
+    public let id: String
+
+    /// Makes the record from its fields.
+    public init(thingKind: DeletedKind, id: String) {
+        self.thingKind = thingKind
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+    }
+}
+
+/// Put a deleted thing back where it was, with its id and everything it held. A chat whose folder
+/// is gone comes back in no folder. A job comes back on or paused, as it was, and the times it
+/// missed are not made up for.
+public struct DeletedBringBackReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Empty everything in the list now. It cannot be undone. A list that changed since the owner saw
+/// it is not emptied.
+public struct DeletedEmptyParams: Codable, Sendable, Equatable {
+    /// The `rev` of the list as the owner saw it.
+    public let expect: Rev
+
+    /// Makes the record from its fields.
+    public init(expect: Rev) {
+        self.expect = expect
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case expect
+    }
+}
+
+/// Empty everything in the list now. It cannot be undone. A list that changed since the owner saw
+/// it is not emptied.
+public struct DeletedEmptyReturns: Codable, Sendable, Equatable {
+    /// How many things were emptied.
+    public let emptied: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(emptied: Int, atPos: Pos) {
+        self.emptied = emptied
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case emptied
+        case atPos = "at_pos"
+    }
+}
+
 /// Events of the log as saved, in order.
 public struct RecordEventsParams: Codable, Sendable, Equatable {
     /// Only this session's.
@@ -2786,7 +2881,8 @@ public struct FolderRenameReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a folder. Its sessions are kept and no longer filed.
+/// Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back with the sessions it held.
 public struct FolderRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let folder: FolderId
@@ -2801,7 +2897,8 @@ public struct FolderRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a folder. Its sessions are kept and no longer filed.
+/// Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back with the sessions it held.
 public struct FolderRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -3902,7 +3999,8 @@ public struct JobResumeReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a job. Its past runs stay in the record, and its id is never used again.
+/// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
+/// in the record, and its id is never used again.
 public struct JobRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -3917,7 +4015,8 @@ public struct JobRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a job. Its past runs stay in the record, and its id is never used again.
+/// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
+/// in the record, and its id is never used again.
 public struct JobRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -5031,8 +5130,9 @@ public struct MemoryConfirmReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Forget a fact, or every fact that came from one session. It is no longer used. The fact's row
-/// stays, marked forgotten, so the record of what shaped past replies stays true.
+/// Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30
+/// days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the
+/// record of what shaped past replies stays true.
 public struct MemoryForgetParams: Codable, Sendable, Equatable {
     /// The fact.
     public let memory: MemoryId?
@@ -5052,8 +5152,9 @@ public struct MemoryForgetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Forget a fact, or every fact that came from one session. It is no longer used. The fact's row
-/// stays, marked forgotten, so the record of what shaped past replies stays true.
+/// Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30
+/// days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the
+/// record of what shaped past replies stays true.
 public struct MemoryForgetReturns: Codable, Sendable, Equatable {
     /// The facts forgotten.
     public let forgotten: [MemoryId]
@@ -7599,7 +7700,8 @@ public struct SkillSwitchReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+/// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let name: SkillName
@@ -7614,7 +7716,8 @@ public struct SkillRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+/// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

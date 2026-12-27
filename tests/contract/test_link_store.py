@@ -11,10 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteLinkStore
 from lamplighter.adapters.sqlite.link_store import set_links
-from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.ports import (
     ActChange,
@@ -24,12 +22,12 @@ from lamplighter.ports import (
     LinkStore,
     NewEvent,
     SavedAct,
-    SessionDelete,
     SideLogEvents,
     ThingLink,
     ThingName,
 )
 from lamplighter.ports.json_value import JsonValue
+from tests.deleted_kit import session_delete
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, opened, run
 
@@ -116,16 +114,14 @@ def test_a_save_that_fails_leaves_no_link(world: World) -> None:
     change = ActChange(side_logs=(named("sess-a", folder="fold-1"),))
     assert failure_of(run(world.acts.save(other, change))).kind == "conflict"
     missing = ActChange(
-        side_logs=(named("sess-a", folder="fold-1"),), remove_folders=("fold-9",)
+        side_logs=(named("sess-a", folder="fold-1"),),
+        restore=(ThingName("folder", "fold-9"),),
     )
-    assert failure_of(run(world.acts.save(None, missing))).kind == "invalid_input"
+    assert failure_of(run(world.acts.save(None, missing))).kind == "conflict"
     assert world.into(GARDEN) == []
 
 
-def test_a_deleted_chat_has_no_links_and_those_to_it_stay(
-    world: World, tmp_path: Path
-) -> None:
-    clock = FakeClock()
+def test_a_deleted_chat_has_no_links_and_those_to_it_stay(world: World) -> None:
     log = SqliteEventLog(world.connection, {}, 2_000)
     run(log.append("sess-a", [NewEvent("note", 1, {"text": "made up"}, AT)], 0))
     world.file("sess-a", folder="fold-1")
@@ -135,11 +131,6 @@ def test_a_deleted_chat_has_no_links_and_those_to_it_stay(
         world.connection,
         LinksSet(ThingName("chat", "sess-b", part="1"), "in", (gone,), AT),
     )
-    blobs = FileBlobStore(tmp_path / "blobs", clock, 2_000)
-    report = run(
-        export_session(world.connection, blobs, "sess-a", tmp_path / "out", clock)
-    )
-    assert not isinstance(report, Failure), report
-    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert (world.into(GARDEN), world.into(gone)) == ([], ["sess-b"])
