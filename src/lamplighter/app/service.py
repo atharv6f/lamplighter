@@ -257,8 +257,7 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `artifacts` is what a run makes and changes artifacts with. A
-    test whose runs make none leaves it out.
+    those too. `artifacts` is what a run makes and changes artifacts with.
     """
 
     stores: Stores
@@ -271,7 +270,7 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
-    artifacts: ArtifactParts | None = None
+    artifacts: ArtifactParts
 
 
 @dataclass(frozen=True)
@@ -1595,8 +1594,7 @@ class _Service:
 
     def _with_artifacts(self, spec: RunSpec) -> RunSpec:
         # A run in a copy of a repository gets none: its work is the code.
-        artifacts = self._opened.artifacts
-        return spec if artifacts is None else artifact_run_spec(spec, artifacts.forms)
+        return artifact_run_spec(spec, self._opened.artifacts.forms)
 
     def _deps(
         self,
