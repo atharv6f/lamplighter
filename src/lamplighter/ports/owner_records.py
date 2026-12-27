@@ -1021,7 +1021,7 @@ class CommentLine:
 
     # What it says. Empty for a Keep and an Undo. It may repeat text from outside when
     # the artifact holds some.
-    text: str
+    text: MarkedText
 
     # The version of the artifact it made. Null when it changed nothing.
     landed_in: int | None = None
@@ -4856,6 +4856,9 @@ class ArtifactGetReturns:
 
     # Where the next piece starts. Null at the end.
     next_offset: int | None = None
+
+    # The mark of the `artifacts` collection.
+    rev: Rev
 
     # The place in the event log this answer was read at.
     at_pos: Pos

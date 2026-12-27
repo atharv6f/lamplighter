@@ -9,6 +9,7 @@ from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
+from lamplighter.core.link import marked_up_to_limit
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
@@ -440,7 +441,9 @@ def _shown(
                 at=line.at,
                 by="you" if isinstance(line.by, ByYou) else "lamplighter",
                 state=line.state,
-                text=line.text,
+                text=marked_up_to_limit(
+                    line.text, "you" if isinstance(line.by, ByYou) else "model", None
+                ),
                 landed_in=line.landed_in,
             )
             for line in comment.lines

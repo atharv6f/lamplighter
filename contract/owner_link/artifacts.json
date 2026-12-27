@@ -191,7 +191,7 @@
     ],
     [
      "text",
-     "string",
+     "MarkedText",
      "What it says. Empty for a Keep and an Undo. It may repeat text from outside when the artifact holds some."
     ],
     [
@@ -307,6 +307,11 @@
      "next_offset",
      "int?",
      "Where the next piece starts. Null at the end."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `artifacts` collection."
     ]
    ]
   },

@@ -52,16 +52,20 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     /// Where the next piece starts. Null at the end.
     public let nextOffset: Int?
 
+    /// The mark of the `artifacts` collection.
+    public let rev: Rev
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
         self.artifact = artifact
         self.version = version
         self.look = look
         self.parts = parts
         self.nextOffset = nextOffset
+        self.rev = rev
         self.atPos = atPos
     }
 
@@ -71,6 +75,7 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
         case look
         case parts
         case nextOffset = "next_offset"
+        case rev
         case atPos = "at_pos"
     }
 }

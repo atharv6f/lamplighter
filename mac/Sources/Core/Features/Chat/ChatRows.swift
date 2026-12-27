@@ -9,6 +9,8 @@ import Words
 public enum ChatRow: Sendable, Equatable, Identifiable {
     /// A message the owner wrote.
     case message(MessageRow)
+    /// A comment the owner wrote on an artifact, with its answer.
+    case comment(CommentRow)
     /// Lamplighter's reply.
     case reply(ReplyRow)
     /// The service's own words about a run, never the model's.
@@ -36,6 +38,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     public var id: String {
         switch self {
         case .message(let row): "message:" + row.id
+        case .comment(let row): "comment:" + row.id
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
@@ -59,7 +62,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .question(let question): question.id.rawValue == item.rawValue
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working: false
+        case .runLine, .working, .comment: false
         }
     }
 

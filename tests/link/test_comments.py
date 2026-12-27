@@ -206,7 +206,8 @@ def test_a_comment_is_saved_shown_and_told_of(bench: Bench) -> None:
     assert said["changed"] is False
     assert said["marked"]["words"] == "Bread"
     (line,) = said["lines"]
-    assert (line["by"], line["state"], line["text"]) == ("you", "waiting", "Shorter")
+    assert (line["by"], line["state"]) == ("you", "waiting")
+    assert (line["text"]["text"], line["text"]["source"]) == ("Shorter", "you")
     assert len(bench.told) == 1
     assert bench.link.mark("comments") != before
     assert run(bench.world.comments.waiting())

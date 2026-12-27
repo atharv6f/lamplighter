@@ -152,13 +152,13 @@ public struct CommentLine: Codable, Sendable, Equatable {
 
     /// What it says. Empty for a Keep and an Undo. It may repeat text from outside when the
     /// artifact holds some.
-    public let text: String
+    public let text: MarkedText
 
     /// The version of the artifact it made. Null when it changed nothing.
     public let landedIn: Int?
 
     /// Makes the record from its fields.
-    public init(number: Int, at: Time, by: CommentWriter, state: CommentState, text: String, landedIn: Int? = nil) {
+    public init(number: Int, at: Time, by: CommentWriter, state: CommentState, text: MarkedText, landedIn: Int? = nil) {
         self.number = number
         self.at = at
         self.by = by

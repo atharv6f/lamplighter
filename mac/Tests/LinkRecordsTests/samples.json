@@ -303,7 +303,12 @@
      "landed_in": 7,
      "number": 7,
      "state": "undone",
-     "text": "made-up text"
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     }
    ],
    "marked": {
@@ -350,7 +355,12 @@
      "landed_in": 7,
      "number": 7,
      "state": "undone",
-     "text": "made-up text"
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     }
    ],
    "marked": {
@@ -379,7 +389,12 @@
      "landed_in": 7,
      "number": 7,
      "state": "undone",
-     "text": "made-up text"
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     }
    ],
    "marked": {
@@ -414,7 +429,12 @@
      "landed_in": 7,
      "number": 7,
      "state": "undone",
-     "text": "made-up text"
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     }
    ],
    "marked": {
@@ -446,7 +466,12 @@
       "by": "lamplighter",
       "number": 7,
       "state": "undone",
-      "text": "made-up text"
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
      }
     ],
     "marked": {
@@ -493,6 +518,7 @@
   },
   "next_offset": 7,
   "parts": "made-up text",
+  "rev": "made-up Rev",
   "version": 7
  },
  "ArtifactLook": {
@@ -1699,7 +1725,16 @@
     "landed_in": 7,
     "number": 7,
     "state": "undone",
-    "text": "made-up text"
+    "text": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    }
   ],
   "marked": {
@@ -1719,7 +1754,22 @@
   "landed_in": 7,
   "number": 7,
   "state": "undone",
-  "text": "made-up text"
+  "text": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "ComparisonRow": {
   "in_use": 2.5,
@@ -8940,7 +8990,12 @@
       "by": "lamplighter",
       "number": 7,
       "state": "undone",
-      "text": "made-up text"
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
      }
     ],
     "marked": {
