@@ -44,6 +44,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
     ChatSearch,
+    CountingIds,
     FakeCheck,
     FakeExecutor,
     FakeNameFinder,
@@ -145,6 +146,7 @@ from lamplighter.core import (
     Wake,
 )
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
@@ -1251,7 +1253,8 @@ def _parts(
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, world.redaction),
-                NO_SHEETS, PageLayouts(CountingIds("layout"))
+                NO_SHEETS,
+                PageLayouts(CountingIds("layout")),
             ),
         )
 

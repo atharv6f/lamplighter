@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
     ChatSearch,
+    CountingIds,
     FakeExecutor,
     FakeNameFinder,
     JobProposals,
@@ -59,6 +60,7 @@ from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -189,7 +191,9 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, NO_SECRETS), NO_SHEETS, PageLayouts(CountingIds("layout"))
+                artifact_stores_on(connection, config, clock, NO_SECRETS),
+                NO_SHEETS,
+                PageLayouts(CountingIds("layout")),
             ),
         )
         held.append(built)
