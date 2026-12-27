@@ -19,6 +19,14 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// What was typed isn't saved, since the same place was changed elsewhere.
+    static let changedWhileTyping: AppWords =
+        "This changed while you were typing. Your words are still here, but not saved yet."
+    /// Both the owner and somebody else wrote the same words anew.
+    static let bothWereKept: AppWords =
+        "This changed while you were typing. What you typed stands right after it."
+    /// A document's chart isn't written so that it can be drawn.
+    static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
     /// A box dragged on a whiteboard couldn't be saved in its new place.
     static func boxNotSaved(_ state: ActState) -> String {
         let back: AppWords = "The box went back."

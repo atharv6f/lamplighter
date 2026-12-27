@@ -5,14 +5,11 @@ import LinkRecords
 import Words
 
 /// A sheet while its page is open.
-@MainActor public final class SheetOnPage {
-    /// A function of the page's script, and the text it takes.
-    public struct Told: Sendable, Equatable {
-        /// The function's name.
-        public let function: String
-        /// The text it takes.
-        public let text: String
-    }
+@MainActor public final class SheetOnPage: ArtifactOnPage {
+    /// The name of the page's script.
+    public static let scriptName = SheetScript.name
+    /// The page's script.
+    public static let script = SheetScript.source
 
     /// The version on the page.
     public private(set) var shown: ShownArtifact
@@ -25,7 +22,7 @@ import Words
     /// Reads the sheet again.
     private let readAgain: @MainActor () async -> Void
     /// The change before, which the next one waits for.
-    private var saving: Task<Told?, Never>?
+    private var saving: Task<ToldPage?, Never>?
 
     /// A sheet of a source. A source that only reads has no `acts`.
     public init(
@@ -42,6 +39,11 @@ import Words
     /// Whether the owner can type in a cell.
     public var canWrite: Bool { acts != nil }
 
+    /// The whole page for a version.
+    public func page(of shown: ShownArtifact) -> String {
+        SheetPage.text(of: shown.tables, look: shown.look, canWrite: canWrite)
+    }
+
     /// The page shows this version from now on.
     public func shows(_ shown: ShownArtifact) {
         self.shown = shown
@@ -49,13 +51,13 @@ import Words
     }
 
     /// Has the page say what its version says.
-    public var filled: Told {
-        Told(function: "fill", text: SheetPage.content(of: shown.tables, canWrite: canWrite))
+    public var filled: ToldPage {
+        ToldPage(function: "fill", text: SheetPage.content(of: shown.tables, canWrite: canWrite))
     }
 
     /// Does what the page's script says the owner did. It gives what to tell
     /// the page, or nil when the page has no such thing.
-    public func hear(_ text: String) async -> Told? {
+    public func hear(_ text: String) async -> ToldPage? {
         switch SheetSaid(text, in: shown.tables) {
         case .pressed(let part): await behind(part)
         case .wrote(let row, let column, let typed):
@@ -72,7 +74,7 @@ import Words
     }
 
     /// Saves one cell after the ones typed before it.
-    private func write(part: String, _ row: String, _ text: String) async -> Told? {
+    private func write(part: String, _ row: String, _ text: String) async -> ToldPage? {
         let before = saving
         let now = Task {
             _ = await before?.value
@@ -82,7 +84,7 @@ import Words
         return await now.value
     }
 
-    private func save(part: String, _ row: String, _ text: String) async -> Told? {
+    private func save(part: String, _ row: String, _ text: String) async -> ToldPage? {
         guard let acts else { return nil }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
@@ -91,7 +93,7 @@ import Words
                 changes: [ArtifactChangeAsked(kind: .write, part: row, text: text)]))
         guard case .done = control.state, let version = control.result?.version else {
             if control.state.screenReadsAgain { await readAgain() }
-            return Told(
+            return ToldPage(
                 function: "refused", text: SheetScript.why(part, SheetWords.notSaved(control.state))
             )
         }
@@ -106,15 +108,15 @@ import Words
 
     /// Reads what is behind a number, at the version on the page: the owner
     /// pressed the number that stands there.
-    private func behind(_ part: String) async -> Told {
+    private func behind(_ part: String) async -> ToldPage {
         let params = SheetBehindParams(
             artifact: shown.artifact.id, version: shown.version, part: part)
         let answer = await loader.readOnce(Calls.sheetBehind, params)
         guard case .answered(let found) = answer else {
-            return Told(
+            return ToldPage(
                 function: "refused",
                 text: SheetScript.why(part, SheetWords.couldNotWorkOut.text))
         }
-        return Told(function: "behind", text: SheetScript.card(part, found))
+        return ToldPage(function: "behind", text: SheetScript.card(part, found))
     }
 }

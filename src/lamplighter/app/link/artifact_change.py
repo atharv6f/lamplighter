@@ -8,6 +8,7 @@ from lamplighter.app.link.artifacts import artifact_at
 from lamplighter.app.link.context import LinkContext
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
+    Edited,
     Refused,
     edits_for,
     part_ids,
@@ -74,23 +75,37 @@ async def artifact_change(
             return refusal("bad_change", edited.why)
         if isinstance(edited, Failure):
             return edited
-        changed = [getattr(edit, "part_id", "") for edit in edited.edits]
-        saved = await artifacts.store.save(
-            ArtifactChange(
-                artifact_id=at.head.artifact_id,
-                change_id=params.request_id,
-                edits=edited.edits,
-                by=ByYou(client),
-                asker="you",
-                outside=False,
-                line=replies.version_line(edited.at, form, changed),
-            )
-        )
-        if isinstance(saved, Failure):
-            return not_saved(saved)
-        return ArtifactChangeReturns(version=saved.version, at_pos=0)
+        if not edited.edits:
+            return ArtifactChangeReturns(version=at.version, at_pos=0)
+        version = await save_yours(artifacts, edited, params.request_id, client)
+        if isinstance(version, Refusal | Failure):
+            return version
+        return ArtifactChangeReturns(version=version, at_pos=0)
 
     return Plan(way=Written(write), state="")
+
+
+async def save_yours(
+    artifacts: ArtifactParts, edited: Edited, request_id: str, client: str
+) -> int | Refusal | Failure:
+    """Save what you changed as the next version, and give its number.
+
+    The same request again gets the store's first answer.
+    """
+    at = edited.at
+    changed = [getattr(edit, "part_id", "") for edit in edited.edits]
+    saved = await artifacts.store.save(
+        ArtifactChange(
+            artifact_id=at.head.artifact_id,
+            change_id=request_id,
+            edits=edited.edits,
+            by=ByYou(client),
+            asker="you",
+            outside=False,
+            line=replies.version_line(at, artifacts.forms[at.head.type], changed),
+        )
+    )
+    return not_saved(saved) if isinstance(saved, Failure) else saved.version
 
 
 def _asked(change: ArtifactChangeAsked) -> JsonObject:

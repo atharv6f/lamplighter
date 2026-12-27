@@ -174,6 +174,7 @@ READS: Mapping[str, frozenset[str]] = {
     "SheetCalculator": frozenset({"work_out"}),
     "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
+    "DocumentWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -198,6 +199,7 @@ READS: Mapping[str, frozenset[str]] = {
             "faults",
         }
     ),
+    "TypedText": frozenset({"edits"}),
     # Each makes something of the slides it is given. Nothing is saved.
     "SlidesFile": frozenset({"write"}),
     "SlidesLayout": frozenset({"lay_out"}),

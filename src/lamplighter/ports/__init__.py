@@ -185,6 +185,7 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
     check_begin,
     check_finish,
@@ -591,6 +592,7 @@ from lamplighter.ports.secret_store import (
     is_missing,
 )
 from lamplighter.ports.sent_link import (
+    LINKED_KINDS,
     MOST_MESSAGE_LINKS,
     LinkedKind,
     NewerTurns,
@@ -703,6 +705,14 @@ from lamplighter.ports.trace_sink import (
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
+from lamplighter.ports.typed_words import (
+    Typed,
+    TypedAway,
+    TypedPart,
+    TypedText,
+    TypedTick,
+    TypedWords,
+)
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -813,6 +823,7 @@ __all__ = [
     "SentLink",
     "NewerTurns",
     "LinkedKind",
+    "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
     "ByLamplighter",
     "DELETED_KEPT",
@@ -837,6 +848,12 @@ __all__ = [
     "PartDraft",
     "Place",
     "Unreadable",
+    "Typed",
+    "TypedAway",
+    "TypedPart",
+    "TypedText",
+    "TypedTick",
+    "TypedWords",
     "added",
     "ArtifactAt",
     "ArtifactHead",
@@ -1523,6 +1540,7 @@ __all__ = [
     "BookTab",
     "Workbook",
     "WorkbookWriter",
+    "DocumentWriter",
     "MOST_WORKBOOK_BYTES",
     "MOST_WORKBOOK_CELLS",
     "CellNote",

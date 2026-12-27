@@ -1,0 +1,169 @@
+"""Makes the Word file of a document, part by part."""
+
+# lxml, which python-docx builds on, comes without types.
+# pyright: reportUnknownMemberType=false, reportPrivateUsage=false
+
+import asyncio
+import io
+import zipfile
+
+import docx
+from docx.document import Document
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from docx.shared import Emu, Pt
+
+from lamplighter.adapters.word_documents import styles
+from lamplighter.adapters.word_documents.charts import add_chart
+from lamplighter.adapters.word_documents.lists import WordLists
+from lamplighter.adapters.word_documents.tables import add_table
+from lamplighter.adapters.word_documents.words import clean, tick_box, write_words
+from lamplighter.ports import ArtifactAt, ArtifactPart, Failure, JsonValue
+
+# The files inside a Word file each carry a time, and this is the first one
+# that can be written.
+_NO_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+class WordDocuments:
+    """Makes each file in memory. Satisfies DocumentWriter."""
+
+    async def write(self, at: ArtifactAt) -> bytes | Failure:
+        """Make the file on a thread, since a long one takes seconds."""
+        return await asyncio.to_thread(_written, at)
+
+
+def _written(at: ArtifactAt) -> bytes:
+    file = docx.Document()
+    _unname(file)
+    styles.set_styles(file, at.look)
+    _Body(file, at).write()
+    out = io.BytesIO()
+    file.save(out)
+    return _with_no_times(out.getvalue())
+
+
+def _unname(file: Document) -> None:
+    # The title and the time of the last change are those of the artifact now,
+    # and not of this version, so neither is written.
+    about = file.core_properties
+    # The empty file that every new one starts from names its own maker here.
+    about.author = about.comments = about.last_modified_by = ""
+    for each in about._element.xpath("dcterms:created|dcterms:modified"):
+        about._element.remove(each)
+
+
+def _with_no_times(data: bytes) -> bytes:
+    """Give the file without the time it was made, so it is the same each time."""
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(data)) as old,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new,
+    ):
+        for name in old.namelist():
+            new.writestr(
+                zipfile.ZipInfo(name, _NO_TIME), old.read(name), zipfile.ZIP_DEFLATED
+            )
+    return out.getvalue()
+
+
+class _Body:
+    """Writes the parts of one document into one file, in their order."""
+
+    def __init__(self, file: Document, at: ArtifactAt) -> None:
+        self._file = file
+        self._look = at.look
+        self._parts = at.parts
+        self._lists = WordLists(file)
+        self._charts = 0
+        self._room = Pt(styles.room(at.look))
+        section = file.sections[0]
+        sides = (section.left_margin or 0) + (section.right_margin or 0)
+        self._wide = Emu((section.page_width or 0) - sides)
+
+    def write(self) -> None:
+        title = _title(self._parts)
+        for part in self._parts:
+            if part.kind != "item":
+                self._lists.end(self._room)
+            if part is title:
+                self._words(part, styles.TITLE)
+            else:
+                self._write_part(part)
+
+    def _write_part(self, part: ArtifactPart) -> None:
+        match part.kind:
+            case "item":
+                self._write_item(part)
+            case "heading":
+                self._words(part, f"Heading {_count(part.settings['level'])}")
+            case "note":
+                self._words(part, styles.NOTE)
+            case "quote":
+                self._words(part, styles.QUOTE)
+            case "code":
+                self._write_code(str(part.body["text"]))
+            case "rule":
+                self._write_rule()
+            case "table":
+                add_table(self._file, part, self._look, self._wide)
+                self._add_space()
+            case "chart":
+                self._write_chart(part)
+            case _:
+                self._words(part, "Normal")
+
+    def _words(self, part: ArtifactPart, style: str) -> None:
+        write_words(self._file.add_paragraph(style=style), part.body["runs"])
+
+    def _write_item(self, part: ArtifactPart) -> None:
+        paragraph = self._file.add_paragraph(style=styles.ITEM)
+        mark = str(part.settings["mark"])
+        depth = _count(part.settings.get("depth", 0))
+        start = part.settings.get("start")
+        first = None if start is None else _count(start)
+        self._lists.place(paragraph, mark, depth, first)
+        if mark == "box":
+            tick_box(paragraph, part.body.get("done") is True)
+        write_words(paragraph, part.body["runs"])
+
+    def _write_code(self, text: str) -> None:
+        self._file.add_paragraph(clean(text), style=styles.CODE)
+
+    def _write_rule(self) -> None:
+        paragraph = self._file.add_paragraph()
+        color = styles.line_color(self._look)[1:]
+        paragraph._element.get_or_add_pPr().insert_element_before(
+            parse_xml(
+                f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="6" '
+                f'w:space="1" w:color="{color}"/></w:pBdr>'
+            ),
+            "w:spacing",
+        )
+
+    def _write_chart(self, part: ArtifactPart) -> None:
+        if "broken" in part.body:
+            self._write_code(str(part.body["broken"]))
+            return
+        if part.body.get("title"):
+            self._file.add_paragraph(clean(str(part.body["title"])), styles.CAPTION)
+        self._charts += 1
+        paragraph = self._file.add_paragraph()
+        add_chart(paragraph, part.body, self._look, self._charts, self._wide)
+
+    def _add_space(self) -> None:
+        """Keep the next part away from a table, which has no space of its own."""
+        space = self._file.add_paragraph()
+        space.paragraph_format.space_after = 0
+        space.paragraph_format.line_spacing = self._room
+
+
+def _title(parts: tuple[ArtifactPart, ...]) -> ArtifactPart | None:
+    """Give the first heading, when it is the only one of the highest level."""
+    headings = [part for part in parts if part.kind == "heading"]
+    tops = [part for part in headings if part.settings["level"] == 1]
+    return tops[0] if len(tops) == 1 and headings[0] is tops[0] else None
+
+
+def _count(value: JsonValue) -> int:
+    return value if isinstance(value, int) else 1

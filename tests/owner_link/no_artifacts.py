@@ -4,6 +4,7 @@ import sqlite3
 
 from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.adapters.markdown_documents import DocumentTyping
 from lamplighter.adapters.sqlite import (
     SqliteArtifactComments,
     SqliteArtifactLibrary,
@@ -12,6 +13,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.artifacts import ArtifactParts
+from lamplighter.app.link.document_typing import TypingParts
 from lamplighter.app.link.sheets import SheetParts
 from lamplighter.core import Deleted, Thing, Things
 from lamplighter.core import artifact_parts as core
@@ -50,6 +52,12 @@ def change_parts(loop: Loop) -> ChangeParts:
             FakeWorkbookReader(),
         )
     )
+
+
+def typing_parts(loop: Loop) -> TypingParts:
+    """Give what works typing out, which finds no document to type in."""
+    del loop
+    return TypingParts(DocumentTyping())
 
 
 def file_makers(loop: Loop) -> FileMakers:

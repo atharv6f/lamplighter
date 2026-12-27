@@ -31,6 +31,7 @@ from lamplighter.app.link import (
     deleted,
     delivery,
     developer,
+    document_typing,
     experiments,
     files,
     folders,
@@ -148,6 +149,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **artifact_change.ACTS,
+    **document_typing.ACTS,
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,

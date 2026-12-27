@@ -3,6 +3,7 @@
   "ArtifactFile": {
    "doc": "What a file made from an artifact is.",
    "values": {
+    "word": "A Word file of a document, with its look.",
     "excel": "An Excel file of a sheet, with its formulas and what they come to.",
     "csv": "A sheet's rows as plain text, with what its formulas come to.",
     "powerpoint": "A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The app lays the slides out for it, so it must be open.",

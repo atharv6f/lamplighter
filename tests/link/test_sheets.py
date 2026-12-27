@@ -32,7 +32,8 @@ from lamplighter.app.link.sheets import (
     sheet_behind,
     sheet_values,
 )
-from lamplighter.app.link.wire_sheets import wire_artifact_files, wire_sheets
+from lamplighter.app.link.wire_artifact_files import wire_artifact_files
+from lamplighter.app.link.wire_sheets import wire_sheets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import Owner
 from lamplighter.app.readers import ArtifactReader

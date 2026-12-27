@@ -68,12 +68,4 @@ extension Json {
         guard case .string(let text) = self else { return nil }
         return text
     }
-
-    fileprivate var number: Double? {
-        switch self {
-        case .int(let number): Double(number)
-        case .double(let number): number
-        default: nil
-        }
-    }
 }

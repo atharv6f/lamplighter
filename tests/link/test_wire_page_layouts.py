@@ -11,8 +11,8 @@ from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.adapters.slides import AppSlidesLayout
 from lamplighter.app.config import load_config
 from lamplighter.app.link.own_parts import OwnParts, WireSources
+from lamplighter.app.link.wire_artifact_files import wire_artifact_files
 from lamplighter.app.link.wire_page_layouts import wire_page_layouts
-from lamplighter.app.link.wire_sheets import wire_artifact_files
 from lamplighter.app.service import RunningService
 from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.core.page_layouts import PageLayouts
