@@ -15,6 +15,8 @@ from lamplighter.core import harness_texts
 from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.asking_checks import Heard, wrong_days
 from lamplighter.core.claimed_change import reply_differs
+from lamplighter.core.comment_end import last_kept
+from lamplighter.core.comment_texts import NOTHING_CHANGED_YET
 from lamplighter.core.connector_grant import app_opened_by
 from lamplighter.core.day_words import day_names, days_dated, days_named, wrong_weekdays
 from lamplighter.core.job_ending import job_ending
@@ -43,7 +45,8 @@ def why_sent_back(
     none, or when the reply says something was changed and nothing was. A
     rehearsal's changes are never made, and its model is told to go on as far
     as it can without them, so what it says of them is left alone. A comment's
-    run says what it changed too, and its change is saved after it. A job's
+    change is saved after its run, so its reply goes back when it neither kept a
+    new text nor asks you something. A job's
     own run goes back when it never said how the job went, unless it is near a
     limit. `heard` is what the days the reply names are held against.
     """
@@ -53,6 +56,8 @@ def why_sent_back(
         reasons.append(harness_texts.opened_and_not_used(unread))
     if spec.kind not in ("shadow", "comment") and reply_differs(text, view, effects):
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
+    if spec.kind == "comment" and _changed_nothing(text, view):
+        reasons.append(NOTHING_CHANGED_YET)
     days = _days_look_wrong(text, view, effects, heard)
     if days is not None:
         reasons.append(harness_texts.wrong_day_said(days))
@@ -80,6 +85,12 @@ def _days_look_wrong(
     if len(dated) != 1 or not named or named & dated[0]:
         return None
     return f"The change you made is on {' or '.join(day_names(dated[0]))}."
+
+
+def _changed_nothing(text: str, view: RunView) -> bool:
+    # Also after an answer that is right as it is. Whether a comment wants a change
+    # only a model can tell, and asking it again costs one short reply.
+    return last_kept(view.calls) is None and not text.rstrip().endswith("?")
 
 
 def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
