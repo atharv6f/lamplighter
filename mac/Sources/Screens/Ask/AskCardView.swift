@@ -35,7 +35,7 @@ struct AskCardView: View {
     var bodies: [CardField: AnyView] = [:]
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
-    @State private var pressedYes: Bool?
+    @State private var pressed: PressedAnswer?
     /// Whether the card's own window is in front.
     @Environment(\.appearsActive) private var appearsActive
 
@@ -84,7 +84,7 @@ struct AskCardView: View {
                     ruleLine
                 } notExpected: {
                     guard controls.no == .enabled else { return }
-                    pressedYes = false
+                    pressed = .no
                     Task { await card.pressUnexpected() }
                 }
             } else {
@@ -201,9 +201,9 @@ struct AskCardView: View {
     }
 
     private func yesButton(_ words: AppWords, control: AnswerControl) -> some View {
-        ActButton(words, kind: .ink, height: .small, state: buttonState(yes: true)) {
+        ActButton(words, kind: .ink, height: .small, state: buttonState(.yes)) {
             guard control == .enabled else { return }
-            pressedYes = true
+            pressed = .yes
             if question.level == .strong, let pick = facts.pick {
                 let ask = ProofAsk(
                     pick: pick, signing: question.sign,
@@ -220,9 +220,12 @@ struct AskCardView: View {
 
     /// Beside the whole yes, since it is the same yes with less in it.
     private func readOnlyButton(control: AnswerControl) -> some View {
-        ActButton(QuestionWords.onlyToRead, kind: .line, height: .small) {
+        ActButton(
+            QuestionWords.onlyToRead, kind: .line, height: .small,
+            state: buttonState(.readOnly)
+        ) {
             guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
-            pressedYes = true
+            pressed = .readOnly
             let reason = reasonLine(
                 nil, otherwise: QuestionWords.onlyToReadPromptReason, source: facts.source)
             Task { await card.pressReadOnly(proving: pick, reason: reason) }
@@ -235,7 +238,7 @@ struct AskCardView: View {
         FlowRow(spacing: Space.related, packedTo: .trailing) {
             TextLink(QuestionWords.alwaysAllow) {
                 guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
-                pressedYes = true
+                pressed = .yes
                 let reason = reasonLine(
                     nil, otherwise: QuestionWords.alwaysPromptReason, source: facts.source)
                 Task { await card.pressAlways(proving: pick, reason: reason) }
@@ -248,22 +251,30 @@ struct AskCardView: View {
     }
 
     private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
-        ActButton(words, kind: .line, height: .small, state: buttonState(yes: false)) {
+        ActButton(words, kind: .line, height: .small, state: buttonState(.no)) {
             guard control == .enabled else { return }
-            pressedYes = false
+            pressed = .no
             Task { await card.pressNo() }
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
-    private func buttonState(yes: Bool) -> ActButtonState {
-        answerIsAtAnEnd || pressedYes != yes ? .ready : .sending
+    private func buttonState(_ answer: PressedAnswer) -> ActButtonState {
+        answerIsAtAnEnd || pressed != answer ? .ready : .sending
     }
 
     /// Whether no answer is on its way. The reader's card has none to send.
     private var answerIsAtAnEnd: Bool {
         card.answer?.state.isAtAnEnd ?? true
     }
+}
+
+/// The answers with a button of their own, so only the pressed one shows that it
+/// is on its way.
+private enum PressedAnswer {
+    case yes
+    case readOnly
+    case no
 }
 
 /// Whether the answers are drawn at all: not for a question that is not open
