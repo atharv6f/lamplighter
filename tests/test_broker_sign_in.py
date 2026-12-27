@@ -391,7 +391,11 @@ def test_no_answer_in_time_says_so_and_closes_the_listener(
     got = run.run()
     assert time.monotonic() - started < 5
     assert isinstance(got, Failure)
-    assert got.message == "No answer came back for notes in 5 minutes."
+    assert got.message == (
+        "No answer came back for notes in 5 minutes. If the page said you're blocked,"
+        " that account isn't the one the key was made with. Sign in with that one, or"
+        " make a key for this one."
+    )
     assert port_is_free(port)
 
 

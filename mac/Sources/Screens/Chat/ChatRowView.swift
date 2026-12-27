@@ -50,6 +50,8 @@ struct ChatRowView: View {
             }
         case .undone(_, let words):
             ChatDivider { Phrase(words, TextRole.chatLine.on(ground)) }
+        case .connected(_, let line):
+            ChatDivider { MemoryLineText(line, role: TextRole.chatLine.on(ground)) }
         case .asked(let asked):
             AskedRowView(asked: asked)
         case .handed(let handed):

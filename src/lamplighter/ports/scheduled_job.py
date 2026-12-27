@@ -62,7 +62,8 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since.
+    may be deleted since. `without` are the apps its runs asked for that you told
+    it to do without, by their names in the code.
     """
 
     id: str
@@ -93,6 +94,7 @@ class ScheduledJob:
     paused_at: str | None = None
     paused_until: str | None = None
     ended_at: str | None = None
+    without: tuple[str, ...] = ()
 
 
 def told_text(job: ScheduledJob) -> str:

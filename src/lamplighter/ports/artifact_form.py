@@ -70,6 +70,9 @@ class ArtifactForm(Protocol):
       heading's is its section, and a paragraph's is the paragraph alone.
       With no part it is everything, and for a part that is not there it is
       empty.
+    - `carried` is what goes with a part when it is taken out or put elsewhere,
+      in reading order: a heading's is its section. It holds the part itself,
+      or nothing when the part can't go.
     - `written` holds no ids. `shown` does: it is what a model reads before
       it changes something, and each part it may name has its id beside it.
       A long artifact is shown as a list of what is in it, whose lines can be
@@ -80,12 +83,17 @@ class ArtifactForm(Protocol):
       edits. It saves nothing.
     - `insert` gives the edits that put what `text` says at a place that is
       there. What already is there gets no edit. Text that says nothing is
-      `Unreadable`, and never no edits.
+      `Unreadable`, and never no edits. So is every text for a type that is
+      always one part, such as a page.
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.
-    - `shown`, `rewrite` and `faults` may ask another program, such as one that
-      works out a sheet's formulas. When it can't answer they give its
+    - `results` gives what the artifact works out from itself, such as the total
+      of a sheet, each on one line with its name. A model is told them after
+      it saved something, so that it never works them out in its head. Most
+      types have none.
+    - `shown`, `rewrite`, `faults` and `results` may ask another program, such
+      as one that works out a sheet's formulas. When it can't answer they give its
       `Failure`. For `faults` that means "not checked", and never "nothing
       wrong". The run waits for them, a stop of yours too, so each ends within
       seconds whatever the other program does.
@@ -110,6 +118,10 @@ class ArtifactForm(Protocol):
         """Give the ids of the parts a change on this part may touch."""
         ...
 
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the ids of the parts that go or move with this one."""
+        ...
+
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as a model writes them."""
         ...
@@ -130,6 +142,13 @@ class ArtifactForm(Protocol):
         """Give the edits that put what `text` says at a place."""
         ...
 
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give a part's settings with what you changed by hand in the app.
+
+        None when the type has no such thing to change, or a value isn't right.
+        """
+        ...
+
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is, such as `paragraph`."""
         ...
@@ -140,6 +159,10 @@ class ArtifactForm(Protocol):
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what is wrong with the artifact as it is."""
+        ...
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
+        """Give what the artifact works out from itself, by name."""
         ...
 
 

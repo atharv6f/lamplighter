@@ -118,11 +118,11 @@ public enum SentWords {
 
     /// The day over a group: "Today", "Yesterday", "Sunday", "December 3".
     static func day(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
-        switch activityDaysFromToday(moment, now: now, in: zone) {
+        switch daysFromToday(moment, now: now, in: zone) {
         // A moment after now comes from a clock a little ahead.
         case 0...: "Today"
         case -1: "Yesterday"
-        case -6 ... -2: activityLongWeekday(moment, in: zone)
+        case -6 ... -2: longWeekday(moment, in: zone)
         default: dayAndWholeMonth(moment, in: zone)
         }
     }

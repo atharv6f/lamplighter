@@ -57,7 +57,7 @@ public func sentState(
 ) -> SentState {
     var days: [(day: Int, changes: [SentChange])] = []
     for change in list.pages.flatMap(\.changes) {
-        let day = activityDaysFromToday(change.at.date, now: now, in: zone)
+        let day = daysFromToday(change.at.date, now: now, in: zone)
         if days.last?.day == day {
             days[days.count - 1].changes.append(change)
         } else {

@@ -194,3 +194,36 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(!card.edits.isOpen)
     #expect(card.edits.value(of: field("body", of: card)!, in: card.changes[0].step) == "Hi Mira")
 }
+
+@MainActor @Test func whoGetsItFollowsWhatTheOwnerWrote() {
+    let card = ActRig().card(
+        draft([
+            "action_class": .string("external_message"), "label": .string("sent_email"),
+            "seen_by_others": .bool(true),
+        ]))
+    #expect(
+        card.whoGetsIt?.names.map(\.text.text) == ["mira@fenwick.example", "jo@fenwick.example"])
+    card.changeWords()
+    card.edits.write(
+        " ann@fenwick.example \n\n", in: field("to", of: card)!, of: card.changes[0].step)
+    #expect(card.whoGetsIt?.names.map(\.text.text) == ["ann@fenwick.example"])
+    #expect(card.whoGetsIt?.names.first?.text.source == .you)
+    card.cancelChanges()
+    #expect(card.whoGetsIt?.names.count == 2)
+}
+
+@MainActor @Test func aListReadsAsLinesOnlyWhereTheServiceSaysItIsOne() {
+    let raw = #"["mira@fenwick.example","jo@fenwick.example"]"#
+    let card = ActRig().card(draft())
+    let change = card.changes[0]
+    #expect(
+        card.shown(change.arguments[0], in: change).text
+            == "mira@fenwick.example\njo@fenwick.example")
+    #expect(card.shown(change.arguments[1], in: change) == change.arguments[1].value)
+    let bare = ActRig().card(draft(["may_change": .null]))
+    #expect(bare.shown(bare.changes[0].arguments[0], in: bare.changes[0]).text == raw)
+    // A text with a line break in it would read as two addresses.
+    let broken = ActRig().card(
+        draft(["arguments": .array([argument("to", #"["mira@fenwick.example\njo"]"#)])]))
+    #expect(broken.fields(of: broken.changes[0]).isEmpty)
+}

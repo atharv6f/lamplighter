@@ -1342,6 +1342,14 @@ def test_a_change_of_the_limits_leaves_a_job_s_config_id(tmp_path: Path) -> None
     assert first.config_id == second.config_id
 
 
+def test_a_job_s_run_is_told_which_apps_to_do_without(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    row = job_row('without = ["slack"]')
+    spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+    assert spec.go_without == ("slack",)
+
+
 def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     # Its check sees only its own session's changes, never a child's.
     config = service_config(tmp_path)

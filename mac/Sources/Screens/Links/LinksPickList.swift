@@ -66,7 +66,7 @@ private struct LinksPickCard: View {
         VStack(alignment: .leading, spacing: 0) { rows(state) }
             .padding(Space.related)
             .frame(width: Self.width, alignment: .leading)
-            .background(shape.fill(Palette.bg).dropShadow(.menu))
+            .background(shape.fill(Palette.sheet).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
             .liesOverThePage()
             .holdingRead(Calls.linkFind, asked, in: context.source.loader)
@@ -148,6 +148,7 @@ extension LinkedKind {
     var icon: Icon {
         switch self {
         case .fact: .memory
+        case .artifact: .page
         case .job: .clock
         default: .talk
         }

@@ -60,6 +60,17 @@ public struct EditField: Sendable, Equatable, Identifiable {
         written[step, default: [:]][field.name] = text == field.asked ? nil : text
     }
 
+    /// Whether the owner began to write, or picked another account.
+    public var isTouched: Bool { isOpen || !picked.isEmpty }
+
+    /// What the owner wrote in a field, as the question has a value, or nil when
+    /// they left it as it was.
+    func written(in field: EditField, of step: ItemId) -> MarkedText? {
+        guard let text = written[step]?[field.name] else { return nil }
+        return MarkedText(
+            text: field.form == .lines ? listed(text) : text, source: .you, unseen: [], cut: false)
+    }
+
     /// The account picked for a change, or nil when it is still the question's.
     public func account(of step: ItemId) -> AskedAccount? {
         picked[step]
@@ -90,6 +101,19 @@ extension Question {
     }
 }
 
+extension QuestionCard {
+    /// An argument's value as the card shows it: a list with a line for each text,
+    /// where the service says that it is one, and any other just as it came.
+    public func shown(_ argument: Argument, in change: AskedChange) -> MarkedText {
+        guard argument.value.unseen.isEmpty,
+            let field = fields(of: change).first(where: { $0.name == argument.name }),
+            field.form == .lines
+        else { return argument.value }
+        return MarkedText(
+            text: field.asked, source: argument.value.source, unseen: [], cut: false)
+    }
+}
+
 extension AskedChange {
     /// The fields the owner may write in, in the order of the arguments. A cut
     /// value has none, since what is not on the card would be lost.
@@ -105,6 +129,15 @@ extension AskedChange {
     }
 }
 
+/// The lines of a list as the question has one: its JSON, with no empty line.
+private func listed(_ lines: String) -> String {
+    let each = lines.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    let data = try? encoder.encode(each.filter { !$0.isEmpty })
+    return data.map { String(decoding: $0, as: UTF8.self) } ?? lines
+}
+
 /// The value as its form is written. The question has a list as its JSON, and
 /// the form has a line for each text. Nil for a form this app does not know.
 private func writtenOut(_ value: String, in form: ArgumentForm) -> String? {
@@ -112,7 +145,11 @@ private func writtenOut(_ value: String, in form: ArgumentForm) -> String? {
     case .text, .number, .yesNo: return value
     case .lines:
         let list = try? JSONDecoder().decode([String].self, from: Data(value.utf8))
-        return list?.joined(separator: "\n")
+        // One that holds a line break would read as two.
+        guard let list, !list.contains(where: { $0.contains(where: \.isNewline) }) else {
+            return nil
+        }
+        return list.joined(separator: "\n")
     default: return nil
     }
 }

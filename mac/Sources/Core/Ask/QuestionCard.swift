@@ -55,6 +55,8 @@ public struct AskedChange: Sendable, Equatable {
     public let heading: QuestionHeading
     /// The account it would be made in. Nil for a change in no account.
     public let account: AskedAccount?
+    /// Whether somebody else would see it once it is done.
+    let isSeenByOthers: Bool
     /// The fixed name for what the call would do.
     let label: String?
     /// Every argument, each replaced by its whole once read.
@@ -114,6 +116,8 @@ public struct AskedChange: Sendable, Equatable {
     /// The act that sends the answer. None on the reader, which takes no
     /// act, so its card offers no answer.
     public let answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?
+    /// The turn to wait for the owner's finger. Nil where no card waits for one.
+    public let finger: FingerTurn?
 
     /// Whether the question's time passed by the card's clock. A view that
     /// asks for the controls is drawn again when it turns.
@@ -134,8 +138,8 @@ public struct AskedChange: Sendable, Equatable {
     ) {
         self.init(
             question: question, client: runner.client,
-            answer: runner.control(for: Calls.questionAnswer), held: runner.held, clock: clock,
-            parts: parts)
+            answer: runner.control(for: Calls.questionAnswer), finger: runner.finger,
+            held: runner.held, clock: clock, parts: parts)
     }
 
     /// Makes the card for a question the reader draws: it shows the question
@@ -146,19 +150,22 @@ public struct AskedChange: Sendable, Equatable {
         parts: [CardField: any CardPart] = [:]
     ) {
         self.init(
-            question: question, client: client, answer: nil, held: nil, clock: clock, parts: parts)
+            question: question, client: client, answer: nil, finger: nil, held: nil,
+            clock: clock, parts: parts)
     }
 
     private init(
         question: Question, client: LinkClient,
-        answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?, held: HeldSends?,
-        clock: any Clock, parts: [CardField: any CardPart]
+        answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?,
+        finger: FingerTurn?, held: HeldSends?, clock: any Clock,
+        parts: [CardField: any CardPart]
     ) {
         self.question = question
         changes = question.changes
         armed = Armed(clock: clock)
         self.answer = answer
         self.held = held
+        self.finger = finger
         self.client = client
         self.clock = clock
         self.parts = parts
@@ -175,6 +182,17 @@ public struct AskedChange: Sendable, Equatable {
     public var isOpen: Bool {
         client.store.openQuestions[question.id] != nil && question.answerWaiting == nil
             && question.ending == nil
+    }
+
+    /// The program every command of which "Always allow" would let run, or nil when
+    /// the question does not offer it. A rule of another shape than this app knows
+    /// is not offered, since the card could not say what it allows. Nor is one beside
+    /// the owner's own words: the rule was made for the command as it was asked.
+    public var alwaysAllows: String? {
+        guard question.level == .strong, !edits.isTouched, let command = question.always,
+            command.count == 2, command[1] == "*"
+        else { return nil }
+        return command[0]
     }
 
     /// The arguments of one change that are drawn by name. A part draws only
@@ -312,13 +330,96 @@ public struct AskedChange: Sendable, Equatable {
                 question: drawn.id, answer: .yes, shown: version.shown, changes: version.changes,
                 proof: $0)
         }
-        var holding: (@MainActor () async -> Bool)?
-        if let held, let words = heldWords(for: drawn) {
-            holding = { await held.wait(for: drawn.id, words: words) }
-        }
         await answer.press(
             proving: ProofAsk(pick: ask.pick, signing: version.sign, reason: ask.reason),
-            until: drawn.expiresAt, holding: holding, withProof, stillAsShown: stillAsShown)
+            until: drawn.expiresAt, holding: holding(drawn), withProof,
+            stillAsShown: stillAsShown)
+        held?.ended(drawn.id, answer.state)
+        noteNotOpen()
+    }
+
+    /// The wait of a yes that can't be taken back, with Undo in view. Nil when it
+    /// goes at once.
+    private func holding(_ drawn: Question) -> (@MainActor () async -> Bool)? {
+        guard let held, let words = heldWords(for: drawn) else { return nil }
+        return { await held.wait(for: drawn.id, words: words) }
+    }
+
+    /// Whether the yes to this question is given by a touch the card waits for,
+    /// with no press before it. Once the owner writes on the card, a finger on the
+    /// key may only be resting there, and their version has a mark of its own: they
+    /// press the yes.
+    public func waitsForFinger(_ pick: ProofPick?) -> Bool {
+        guard question.level == .strong, finger?.isPossible == true, !edits.isTouched
+        else { return false }
+        return switch pick {
+        case .signature, .presence: true
+        case .needsThisMacsKey, .cannotConfirmHere, nil: false
+        }
+    }
+
+    /// Waits for the owner's finger while the card has the turn. The touch is
+    /// the yes: to the question as it was drawn when the wait began, and only
+    /// if the card would still take a press as the touch comes. `isInSight`
+    /// says whether the whole card can be seen.
+    public func waitForTouch(
+        proving ask: ProofAsk, _ maySend: MaySend, isInSight: @escaping @MainActor () -> Bool
+    ) async {
+        guard question.level == .strong, let answer, let finger else { return }
+        let drawn = question
+        let takesYes = { [self] in
+            controls(maySend, pick: ask.pick).yes == .enabled && isInSight()
+                && !edits.isTouched
+        }
+        guard takesYes(), let proof = await finger.proof(ask, for: drawn.id),
+            takesYes(), question.shown == drawn.shown
+        else { return }
+        let params = QuestionAnswerParams(
+            question: drawn.id, answer: .yes, shown: drawn.shown, proof: proof)
+        // The wait's own task ends as soon as the answer is on its way.
+        await Task {
+            await answer.press(
+                proved: params, until: drawn.expiresAt, holding: holding(drawn),
+                stillAsShown: stillAsShown)
+            held?.ended(drawn.id, answer.state)
+            noteNotOpen()
+        }.value
+    }
+
+    /// Whether the yes can be to less: a folder that was asked for to change can
+    /// be opened only to read.
+    public var opensOnlyToRead: Bool {
+        question.level == .strong && question.opens?.access == .change
+    }
+
+    /// The owner pressed the yes that opens the folder only to read. It signs a text
+    /// of its own, so it can never become the yes to change what is in it.
+    public func pressReadOnly(proving pick: ProofPick, reason: String) async {
+        guard opensOnlyToRead, armed.isArmed, let answer else { return }
+        let drawn = question
+        let ask = ProofAsk(pick: pick, signing: drawn.signReadOnly, reason: reason)
+        let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
+            QuestionAnswerParams(
+                question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0, readOnly: true)
+        }
+        await answer.press(
+            proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)
+        noteNotOpen()
+    }
+
+    /// The owner pressed "Always allow": the proof first, over the rule as well,
+    /// then a yes that also adds the rule. `reason` is the Mac's prompt's line.
+    public func pressAlways(proving pick: ProofPick, reason: String) async {
+        guard alwaysAllows != nil, armed.isArmed, let answer else { return }
+        let drawn = question
+        let ask = ProofAsk(pick: pick, signing: drawn.signAlways, reason: reason)
+        let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
+            QuestionAnswerParams(
+                question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0, always: true)
+        }
+        await answer.press(
+            proving: ask, until: drawn.expiresAt, holding: holding(drawn), withProof,
+            stillAsShown: stillAsShown)
         held?.ended(drawn.id, answer.state)
         noteNotOpen()
     }
@@ -329,6 +430,20 @@ public struct AskedChange: Sendable, Equatable {
             question: question.id, answer: given, shown: question.shown)
         await answer.press(params, stillAsShown: stillAsShown)
         noteNotOpen()
+    }
+
+    /// The changes with what the owner wrote in the place of what was asked.
+    var changesAsWritten: [AskedChange] {
+        changes.map { change in
+            var written = change
+            for field in fields(of: change) {
+                guard let at = change.arguments.firstIndex(where: { $0.name == field.name }),
+                    let text = edits.written(in: field, of: change.step)
+                else { continue }
+                written.arguments[at] = Argument(name: field.name, value: text)
+            }
+            return written
+        }
     }
 
     /// The fields the owner may write in for one change.

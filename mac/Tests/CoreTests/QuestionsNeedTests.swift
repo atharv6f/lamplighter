@@ -38,6 +38,8 @@ private func session(asks choice: String?) throws -> Session {
     return try chatRecord(sessionJSON().replacingOccurrences(of: #""state""#, with: field))
 }
 
+private let now = Date(timeIntervalSince1970: 1_796_825_704)
+
 @MainActor private func store(
     _ items: [String] = [], asks choice: String? = nil, asking: [Question] = []
 ) throws -> Store {
@@ -66,24 +68,24 @@ private func session(asks choice: String?) throws -> Session {
     let asked = MadeUp.question("q1", session: "s1")
     let other = MadeUp.question("q0", session: "s2")
     #expect(
-        questionsNeed(of: chat, store: try store(asks: choice(), asking: [asked]))
+        questionsNeed(of: chat, store: try store(asks: choice(), asking: [asked]), now: now)
             == .question(asked))
-    let alone = questionsNeed(of: chat, store: try store(asks: choice(), asking: [other]))
+    let alone = questionsNeed(of: chat, store: try store(asks: choice(), asking: [other]), now: now)
     guard case .choice(let shown) = alone else {
         Issue.record("The choice is not over the box")
         return
     }
     #expect(shown.id == day)
-    #expect(questionsNeed(of: chat, store: try store([])) == nil)
+    #expect(questionsNeed(of: chat, store: try store([]), now: now) == nil)
 }
 
 @MainActor @Test func aChoiceStandsOverTheBoxOnlyWhileNothingAnswersIt() throws {
     // The chat's own record says what is open, so a question further back than
     // the page of the talk that was read still has its card.
-    #expect(questionsNeed(of: chat, store: try store([choice(ending: "typed")])) == nil)
+    #expect(questionsNeed(of: chat, store: try store([choice(ending: "typed")]), now: now) == nil)
     let open = try store(asks: choice())
-    #expect(questionsNeed(of: chat, store: open) != nil)
-    #expect(questionsNeed(of: chat, store: open) { $0 == day } == nil)
+    #expect(questionsNeed(of: chat, store: open, now: now) != nil)
+    #expect(questionsNeed(of: chat, store: open, now: now) { $0 == day } == nil)
     // An answer that waits in the inbox, from here or from another window.
     let waiting = messageJSON("m1", "Tuesday", run: nil).replacingOccurrences(
         of: #""kept""#, with: #""answers": "c1", "kept""#)
@@ -96,7 +98,7 @@ private func session(asks choice: String?) throws -> Session {
                     #"{"message": \#(waiting), "session": \#(sessionJSON())}"#)
             ]))
     held.applyRead(SessionGetReturns(session: try session(asks: choice()), atPos: 100))
-    #expect(questionsNeed(of: chat, store: held) == nil)
+    #expect(questionsNeed(of: chat, store: held, now: now) == nil)
 }
 
 @MainActor @Test func whatWasAskedReadsAsWordsOfTheModelOnceItIsOver() throws {
@@ -165,7 +167,7 @@ private func session(asks choice: String?) throws -> Session {
         MadeUp.timelinePage(
             [try chatRecord(messageJSON("m9", "Tuesday", run: nil, takenBack: true))], at: 9),
         of: chat)
-    let need = questionsNeed(of: chat, store: store) { sends.isAnswered($0) }
+    let need = questionsNeed(of: chat, store: store, now: now) { sends.isAnswered($0) }
     #expect(need != nil)
 }
 
@@ -194,4 +196,55 @@ private func session(asks choice: String?) throws -> Session {
     // The words are Lamplighter's, so they never land in the owner's composer.
     #expect(sends.givenBack == nil)
     #expect(sends.refused != nil)
+}
+
+// An app the chat needs.
+
+/// What the chat asked for, and the message the service sent once it was there.
+private func appAsk(ending: String? = nil) -> String {
+    choice(ending: ending)
+        .replacingOccurrences(of: "Which day?", with: "I need Slack for this.")
+        .replacingOccurrences(
+            of: #""answers":"#,
+            with: #""app": {"service": "slack", "title": "Slack"}, "answers":"#)
+}
+
+private let connected = messageJSON("m2", "Slack is connected now. Go on with what I asked.")
+    .replacingOccurrences(of: #""source": "you""#, with: #""source": "harness""#)
+    .replacingOccurrences(of: #""sent_from""#, with: #""answers": "c1", "sent_from""#)
+
+@MainActor @Test func anAppThatIsConnectedIsALineAndNoMessageOfTheOwners() throws {
+    let shown = rows(try store([appAsk(ending: "connected"), connected]))
+    guard case .reply(let why)? = shown.first else {
+        Issue.record("the reason is gone")
+        return
+    }
+    #expect(why.text.text == "I need Slack for this.")
+    let line = ChatRow.connected(
+        ItemId(rawValue: "m2"), [.record(RecordText("Slack")), .words("'s connected.")])
+    #expect(shown.contains(line))
+    #expect(!shown.contains { if case .message = $0 { true } else { false } })
+}
+
+@MainActor @Test func anAppPutOffHasNoCardUntilItsTime() throws {
+    let later = MadeUp.attention(
+        "connect:c1",
+        with: [
+            "kind": .string("connect"), "session": .string("s1"),
+            "put_off_until": .string("2026-12-20T09:00:00Z"),
+        ])
+    let held = Store()
+    held.applySnapshot(MadeUp.snapshot(head: 1, attention: [later]))
+    held.applyRead(SessionGetReturns(session: try session(asks: appAsk()), atPos: 100))
+    let until = later.putOffUntil!.date
+    #expect(questionsNeed(of: chat, store: held, now: until.addingTimeInterval(-60)) == nil)
+    #expect(questionsNeed(of: chat, store: held, now: until) != nil)
+}
+
+@MainActor @Test func aConnectedLineWhoseAskIsFurtherBackSaysTheServicesWords() throws {
+    let shown = rows(try store([connected]))
+    let divider = shown.contains {
+        if case .divider(_, let words) = $0 { words.source == .harness } else { false }
+    }
+    #expect(divider)
 }

@@ -9,7 +9,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
-from lamplighter.core.asking import ASK_YOU, ASKED, ASKING_TOOLS, asked_in, asked_text
+from lamplighter.core.asking import (
+    ASK_YOU,
+    ASKED,
+    ASKING_TOOLS,
+    Asked,
+    asked_in,
+    asked_text,
+)
 from lamplighter.core.button_answers import (
     NotTaken,
     has_buttons,
@@ -17,6 +24,7 @@ from lamplighter.core.button_answers import (
     is_typed_yes_or_no,
 )
 from lamplighter.core.changed_call import changed_hash
+from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
@@ -84,7 +92,7 @@ from lamplighter.core.run_view import (
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
-from lamplighter.core.signed_texts import question_text
+from lamplighter.core.signed_texts import always_text, question_text, read_only_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -972,7 +980,7 @@ def _for_open_call(
         return _for_asked_call(view, first, first.request, rows, read)
     if must_report(view, spec):
         return AnswerCall(first, "must_report")
-    if rows and first.call.name == ASK_YOU:
+    if rows and _ends_with_an_ask(view, first.call.name):
         # Your message may be the answer, so it is read before you are asked.
         return MakeWay()
     return RunCall(first, None, messages_waiting=bool(rows))
@@ -990,7 +998,8 @@ def calls_after(
     found: list[OpenCall] = []
     ids = {call.call.id for call in view.open_calls[:1]}
     for call in view.open_calls[1:]:
-        if call.call.id in ids or call.call.name in ASKING_TOOLS:
+        name = call.call.name
+        if call.call.id in ids or name in ASKING_TOOLS or name == CONNECT_APP:
             break
         if why_never_run(view, call, entries) is not None:
             break
@@ -1003,7 +1012,7 @@ def why_never_run(
     view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
 ) -> HarnessKind | None:
     """Say what is wrong with the call itself or its place in the reply, or None."""
-    if asked_in(view.calls, first.reply_seq) is not None:
+    if _asked_by(view, first.reply_seq) is not None:
         return "after_question"
     if first.asked_place >= MOST_CALLS_OF_A_REPLY:
         return "over_the_most"
@@ -1104,9 +1113,16 @@ def _proof_holds(
     proofs: ProofsNow, proof: SavedProof, request: Request, shown: str
 ) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows with your changes to it, and its expiry.
-    text = question_text(request.approval_id, shown, request.expires_at)
-    return saved_proof_holds(proofs, proof, text)
+    # shows with your changes to it, and its expiry. "Always allow" signs a text of
+    # its own, and so does a yes that opens a folder only to read. Each says yes to
+    # this call as well.
+    asked = (request.approval_id, shown, request.expires_at)
+    texts = [question_text(*asked)]
+    if request.opens_folder:
+        texts.append(read_only_text(*asked))
+    if request.always is not None:
+        texts.append(always_text(*asked, request.always))
+    return any(saved_proof_holds(proofs, proof, text) for text in texts)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
@@ -1372,11 +1388,24 @@ def _after_a_whole_reply(
 def _asked_end(view: RunView, reply_seq: int) -> EndRun | None:
     # What the model wrote on the way is told with the question: it often
     # answers the first half of what you asked.
-    asked = asked_in(view.calls, reply_seq)
+    asked = _asked_by(view, reply_seq)
     if asked is None:
         return None
     told = "\n\n".join((*view.said_before, asked_text(asked)))
     return EndRun("done", ASKED, "reply", told)
+
+
+def _asked_by(view: RunView, reply_seq: int) -> Asked | AppAsk | None:
+    # What that reply ended the run with: a question to you, or an app to
+    # connect. A job's own run asks for an app and goes on.
+    question = asked_in(view.calls, reply_seq)
+    if question is not None or view.trigger != "message":
+        return question
+    return app_asked_in(view.calls, reply_seq)
+
+
+def _ends_with_an_ask(view: RunView, name: str) -> bool:
+    return name == ASK_YOU or (name == CONNECT_APP and view.trigger == "message")
 
 
 def _stopped(said: Sequence[str]) -> EndRun:

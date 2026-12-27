@@ -43,7 +43,7 @@ public enum DeletedWords {
 
     /// "today", "yesterday" or "January 8".
     private static func day(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
-        switch activityDaysFromToday(moment, now: now, in: zone) {
+        switch daysFromToday(moment, now: now, in: zone) {
         // A moment after now comes from a clock a little ahead.
         case 0...: "today"
         case -1: "yesterday"

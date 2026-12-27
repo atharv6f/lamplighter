@@ -3,6 +3,7 @@
 // worked out from the session alone, so a page that is no chat of its own can
 // draw the same card for the chat it works in.
 
+import Foundation
 import LinkRecords
 import Words
 
@@ -17,21 +18,38 @@ public enum QuestionsNeed: Sendable, Equatable {
 
 /// What the owner is asked in the chat now. A question for a yes comes before
 /// a choice: its run is stopped until the answer, and it closes by itself.
-/// `isAnswered` says whether an answer to the choice is on its way from here.
+/// What the owner put off is left out until its time. `isAnswered` says
+/// whether an answer to the choice is on its way from here.
 @MainActor public func questionsNeed(
-    of session: SessionId, store: Store, isAnswered: (ItemId) -> Bool = { _ in false }
+    of session: SessionId, store: Store, now: Date, isAnswered: (ItemId) -> Bool = { _ in false }
 ) -> QuestionsNeed? {
-    let open = store.openQuestions.values.filter { $0.session == session }
+    let open = questionsAskedNow(store, now: now).values.filter { $0.session == session }
     if let question = open.min(by: { ($0.at.date, $0.id.rawValue) < ($1.at.date, $1.id.rawValue) })
     {
         return .question(question)
     }
-    guard let choice = store.sessions[session]?.choice else { return nil }
+    let putOff = store.attention.contains {
+        asksInAChat($0, session) && isPutOff($0, now: now)
+    }
+    guard !putOff, let choice = store.sessions[session]?.choice else { return nil }
     // A message in the inbox may be its answer, which closes it once read.
     let waits = store.waiting.contains {
         $0.session.id == session && $0.message.answers == choice.id && !$0.message.takenBack
     }
     return waits || isAnswered(choice.id) ? nil : .choice(choice)
+}
+
+/// Whether the entry is what a chat asked and only the owner knows, or the app
+/// it needs. A job's need of an app is the job's own.
+public func asksInAChat(_ entry: AttentionEntry, _ session: SessionId) -> Bool {
+    entry.session == session
+        && (entry.kind == .choice || entry.kind == .connect && entry.job == nil)
+}
+
+/// The open questions, but for those the owner put off.
+@MainActor public func questionsAskedNow(_ store: Store, now: Date) -> [QuestionId: Question] {
+    let putOff = Set(store.attention.filter { isPutOff($0, now: now) }.compactMap(\.question))
+    return store.openQuestions.filter { !putOff.contains($0.key) }
 }
 
 /// The page something handed over is finished on.

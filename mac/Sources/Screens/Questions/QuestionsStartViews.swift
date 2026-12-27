@@ -146,7 +146,7 @@ private struct QuestionsReviewForm: View {
         .padding(.horizontal, Space.cards)
         .padding(.bottom, Space.inCard)
         .background(
-            RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg).dropShadow(.card)
+            RoundedRectangle(cornerRadius: Radius.card).fill(Palette.sheet).dropShadow(.card)
         )
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
     }

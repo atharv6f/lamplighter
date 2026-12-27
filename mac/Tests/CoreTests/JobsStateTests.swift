@@ -56,7 +56,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
 
 @MainActor @Test func aRowSaysItsOpenQuestionAndItsStepFromTheStore() {
     let store = Store()
-    let question = ActivityMadeUp.question("qst_rota", session: "ses_rota", job: "flat-rota")
+    let question = MadeUpWork.question("qst_rota", session: "ses_rota", job: "flat-rota")
     store.openQuestions = [question.id: question]
     let state = jobsListState(
         list: list([JobsMadeUp.job("flat-rota", ["next_due": .null])]),

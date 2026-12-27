@@ -21,6 +21,8 @@ struct ChatView: View {
     @State private var chat: OpenChat
     @State private var menuOpen = false
     @State private var asks = QuestionAsks()
+    /// "Later" and the presses beside it, on what the chat needs.
+    @State private var needsYou: NeedsYouPresses
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
 
@@ -72,6 +74,7 @@ struct ChatView: View {
         self.artifact = artifact
         self.around = around
         self.word = word
+        _needsYou = State(initialValue: NeedsYouPresses(acts: context.acts))
         // Made here rather than when the page appears, so the first frame
         // already draws the chat. A picture's fixture may hold what the
         // owner had typed.
@@ -116,8 +119,10 @@ struct ChatView: View {
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
+                needsYou.leave()
                 sentOnScreen.pageGone()
             }
+            .environment(\.needsYouPresses, needsYou)
             .environment(
                 \.chatPart,
                 ChatPartContext(
@@ -259,9 +264,14 @@ struct ChatView: View {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
-            if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending {
+            let place = NeedsYouPlace.chat(state.session)
+            let putOff = needsYouPutOff(place, store: context.source.store, now: context.now())
+            if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending, !putOff {
                 NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
                     .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
+                NeedsYouAfter(zone: context.zone)
+            } else if !state.isEarlierVersion {
+                NeedsYouHereView(place: place, context: context)
             }
             if !state.isEarlierVersion {
                 ChatAbove(chat: chat, context: context)
@@ -275,7 +285,10 @@ struct ChatView: View {
             }
         } panel: {
             if let artifact {
-                ArtifactPanel(artifact: artifact, comments: chat.comments, context: context) {
+                ArtifactPanel(
+                    artifact: artifact, comments: chat.comments, context: context,
+                    ask: { await chat.ask($0) }
+                ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
                 // Another artifact starts afresh.

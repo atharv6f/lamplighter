@@ -46,7 +46,7 @@ struct NeedCard: View {
     static let mostBoxHeight: CGFloat = 220
 
     var body: some View {
-        let need = questionsNeed(of: session, store: context.source.store) {
+        let need = questionsNeed(of: session, store: context.source.store, now: context.now()) {
             sends?.isAnswered($0) ?? false
         }
         if let need {
@@ -61,7 +61,17 @@ struct NeedCard: View {
                             .environment(\.chatItem, .question(question))
                     }
                 case .choice(let choice):
-                    ChoiceCard(choice: choice, sends: sends)
+                    let later = LaterPress(
+                        entry: context.source.store.attention.first { asksInAChat($0, session) },
+                        context: context)
+                    if let app = choice.app {
+                        ChatConnectCard(
+                            choice: choice, app: app, sends: sends, context: context, later: later
+                        )
+                        .id(choice.id)
+                    } else {
+                        ChoiceCard(choice: choice, sends: sends, later: later)
+                    }
                 }
             }
             // As over a helper's card: never narrower than its words can take,
@@ -78,9 +88,10 @@ struct NeedCard: View {
 struct ChoiceCard: View {
     let choice: ChoiceItem
     let sends: ChatSends?
+    let later: LaterPress
 
     var body: some View {
-        AskCard {
+        AskCard(NeedsYouWords.needsYou) {
             MarkedTextView(choice.question, role: .askTitle, outsideLabel: ShellWords.fromOutside)
         } exact: {
             VStack(alignment: .leading, spacing: Space.related) {
@@ -95,6 +106,7 @@ struct ChoiceCard: View {
             Phrase(QuestionsChoiceWords.orType, .askWhy)
         } actions: {
             FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                later
                 press(QuestionsChoiceWords.skipped.text) {
                     Text(verbatim: QuestionsChoiceWords.skip.text)
                 }

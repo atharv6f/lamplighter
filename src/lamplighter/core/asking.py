@@ -12,6 +12,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from lamplighter.core.connect_app import (
+    CONNECT_APP_SPEC,
+    AppAsk,
+    app_ask_text,
+    with_connect_app,
+)
 from lamplighter.core.harness_texts import ASKING_RULE
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord
@@ -130,7 +136,7 @@ def asking_run_spec(spec: RunSpec) -> RunSpec:
     hashed = saved_json(
         {
             "asks": spec.config_id,
-            "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC],
+            "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC, CONNECT_APP_SPEC],
             "rule": ASKING_RULE,
         }
     )
@@ -151,14 +157,14 @@ def with_asking_rule(texts: Sequence[str]) -> tuple[str, ...]:
 
 
 def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
-    """Give the entries with the two tools, by name.
+    """Give the entries with the two tools and the one that asks for an app, by name.
 
     Raises ValueError when another tool has the name of one of them.
     """
     taken = [entry.spec.name for entry in entries if entry.spec.name in ASKING_TOOLS]
     if taken:
         raise ValueError(f"a tool is named {taken[0]}, which a chat uses: rename it")
-    return tuple(sorted((*entries, *_ENTRIES), key=lambda entry: entry.spec.name))
+    return with_connect_app((*entries, *_ENTRIES))
 
 
 def asked_of(arguments: JsonObject) -> Asked:
@@ -195,8 +201,10 @@ def asked_in(calls: Sequence[CallRecord], reply_seq: int) -> Asked | None:
     return None
 
 
-def asked_text(asked: Asked) -> str:
-    """Give the question as text, for a place that shows no buttons."""
+def asked_text(asked: Asked | AppAsk) -> str:
+    """Give what was asked as text, for a place that shows no buttons."""
+    if isinstance(asked, AppAsk):
+        return app_ask_text(asked.title, asked.why)
     lines = [f"{n}. {answer}" for n, answer in enumerate(asked.answers, start=1)]
     return "\n".join((asked.question, *lines))
 

@@ -47,7 +47,7 @@ private struct JobsWeekView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.large))
             .background(
-                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.card)
+                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet).dropShadow(.card)
             )
             .overlay(RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Palette.line))
             key
@@ -66,7 +66,7 @@ private struct JobsWeekView: View {
                 }
                 .padding(.vertical, Space.related)
                 .frame(width: Self.day)
-                .background(day.isToday ? Palette.fill : Palette.bg)
+                .background(day.isToday ? Palette.fill : Palette.sheet)
             }
         }
     }
@@ -107,7 +107,7 @@ private struct JobsWeekRowView: View {
                 }
                 .frame(width: JobsWeekView.day)
                 .frame(maxHeight: .infinity)
-                .background(day.isToday ? Palette.fill : Palette.bg.opacity(0))
+                .background(day.isToday ? Palette.fill : Palette.sheet.opacity(0))
                 .accessibilityElement()
                 .accessibilityLabel(
                     Text(verbatim: dot.map { (day.name + ", " + $0.words).text } ?? "")

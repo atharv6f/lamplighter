@@ -52,7 +52,9 @@ struct StepPhrase: Sendable {
 }
 
 /// The words of every label this app knows.
-let stepPhrases = ownToolPhrases.merging(accountPhrases) { own, _ in own }
+let stepPhrases = [accountPhrases, artifactPhrases].reduce(ownToolPhrases) { all, more in
+    all.merging(more) { own, _ in own }
+}
 
 /// What Lamplighter's own tools do.
 private let ownToolPhrases: [String: StepPhrase] = [
@@ -186,6 +188,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Changed a skill", pastVerb: "Changed", beforeAsked: "Changed the skill",
         manyVerb: "Made", manyCalls: ("change to your skills", "changes to your skills"),
         atWork: "Changing a skill", atWorkOnAsked: "Changing the skill", kind: .skill),
+    "asked_for_folder": StepPhrase(
+        doneOne: "Asked for a folder", pastVerb: "Asked for", manyVerb: "Asked for",
+        manyCalls: ("folder", "folders"), atWork: "Asking for a folder",
+        atWorkOnAsked: "Asking for", kind: .read),
 ]
 
 /// What it does in the owner's mail, calendar, notes and messages.

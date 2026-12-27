@@ -26,7 +26,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
     let answers = kind.answers(strong: strong)
     let middle = strong ? strongWords(question, kind: kind) : pressWords(question, kind: kind)
     let closes: AppWords =
-        "No answer by " + activityMoment(question.expiresAt.date, now: now, in: zone)
+        "No answer by " + nearMoment(question.expiresAt.date, now: now, in: zone)
         + " means no."
     return AskWords(
         sentence: .joined(
@@ -40,6 +40,8 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
 /// plugged in for wins over the class of the act.
 private enum AskKind {
     case push, job, skill, skillChange, email, post, draft, event, read, several, other
+    /// A folder of the Mac, and what was asked for in it.
+    case folder(FolderAccess)
     /// A change to a job there is, with the words of its yes.
     case jobChange(yes: AppWords)
 
@@ -50,6 +52,8 @@ private enum AskKind {
             self = .push
         } else if let draft = question.proposesJob {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
+        } else if let opens = question.opens {
+            self = .folder(opens.access)
         } else if question.proposesSkill != nil {
             self = .skill
         } else if question.label == changedSkillLabel {
@@ -80,6 +84,8 @@ private enum AskKind {
         case .post: ("Post", "Don't post")
         case .draft: ("Save draft", "Don't save")
         case .event: ("Add", "Don't add")
+        case .folder(.change): ("Read and change", "Not now")
+        case .folder: ("Read only", "Not now")
         case .several: ("Do them all", "Do none")
         // "once" says a press is for this act alone. The strong yes says how
         // it is given instead.
@@ -160,7 +166,9 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
             }
         return what + " " + needs
     case .outsideText?:
-        return "Lamplighter read text from outside before it asked, " + needs
+        let read: AppWords = "Lamplighter read text from outside before it asked, " + needs
+        guard case .folder = kind else { return read }
+        return read + " The folder stays open in later chats and jobs."
     case .othersSee?: return "Someone else will see this, " + needs
     case .standingChange?:
         switch kind {
@@ -169,6 +177,10 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
                 + " You can pause or delete it at any time."
         case .jobChange:
             return "A job runs without you, so changing one needs the stronger confirmation."
+        case .folder:
+            return "It stays open in later chats and jobs, so this yes needs the stronger"
+                + " confirmation. Hidden files in it stay closed."
+                + " You can close it again in Settings."
         case .skill: return "A skill Lamplighter wrote outlasts this chat, " + needs
         default: return "This outlasts this chat, " + needs
         }
@@ -219,17 +231,55 @@ public enum QuestionWords {
     /// The line the Mac's prompt shows for a strong yes when the summary is
     /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
     public static let promptReason: AppWords = "Confirm an action"
+    /// Beside the mark on a card that waits for the owner's finger.
+    public static let touchTheKey: AppWords = "Touch the key"
+    /// Over the names of who gets what the yes would send.
+    public static let goesTo: AppWords = "Goes to"
+    /// Under the first names, as large as they are, when there are more.
+    public static func andMore(_ count: Int) -> AppWords {
+        "and \(count) more, in the box below"
+    }
+    /// Under a channel's id: a wrong one looks just like the right one.
+    public static let onlyChannelID: AppWords =
+        "This is a channel's id. Lamplighter doesn't know the channel's name."
+    /// In place of the names, when the change does not say them in a field for it.
+    public static let othersWillSee: AppWords =
+        "Others will see this. Read the box below for where it goes."
+    /// Under the names, when others would see something else as well.
+    public static let othersWillSeeMore: AppWords =
+        "Others will see more than this. Read the box below for where it goes."
+    /// In its place on a card that waits only after a click, as after a touch
+    /// for the card before.
+    public static let clickFirst: AppWords = "Click here first"
+    /// In its place on a card that is not all in sight, or lies under a sheet.
+    public static let showAllFirst: AppWords = "Scroll to see it all"
+    /// The control that asks through the Mac's prompt, which takes the password too.
+    public static let usePassword: AppWords = "Use your password"
+    /// The yes to less than was asked: the folder is opened, and nothing in it changes.
+    public static let onlyToRead: AppWords = "Read only, with Touch ID"
+    /// The line the Mac's prompt shows for it.
+    public static let onlyToReadPromptReason: AppWords = "Open a folder only to read"
+    /// The control that says yes and adds a rule. The program's name follows it,
+    /// then `alwaysAllowsHow`, and the three read as one sentence.
+    public static let alwaysAllow: AppWords = "Always allow"
+    /// After the program's name that "Always allow" is for.
+    public static let alwaysAllowsHow: AppWords =
+        "without asking, in every chat and job. You can take this back in Settings."
+    /// The line the Mac's prompt shows for "Always allow". The program's name is
+    /// the model's word, so it stands on the card and not here.
+    public static let alwaysPromptReason: AppWords = "Always allow a command"
     /// Why it asks, for the rules a chat meets most. The service gives its own
     /// words for every rule, and they stand for the rest.
     public static func askedBecause(rule: String) -> AppWords? {
         switch rule {
         case "mode_ask": "Asked because this chat's mode is Ask"
         case "others_see": "Asked because someone else will see it"
-        case "standing_change": "Asked because a job or a skill outlasts this chat"
+        case "standing_change": "Asked because a job, skill or open folder outlasts this chat"
         case "tainted_standing":
             "Asked because this chat has read text from outside and this outlasts it"
         case "tainted_outward":
             "Asked because this chat has read text from outside and others can see this"
+        case "no_rule": "Asked because no rule of yours covers it"
         case "others_skill": "Asked because this chat uses a skill someone else wrote"
         default: nil
         }

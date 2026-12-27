@@ -20,8 +20,13 @@ from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.carried_over import carried_over
 from lamplighter.core.check_step import run_check
+from lamplighter.core.connect_app import (
+    CONNECT_APP,
+    ConnectRead,
+    WithConnecting,
+    with_connect_app,
+)
 from lamplighter.core.connector_grant import (
-    accounts_in,
     app_opened_by,
     loaded_before_reply,
     loaded_sets,
@@ -131,6 +136,7 @@ from lamplighter.ports import (
     utc_text,
     visible_within,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 _SOURCE = "run_turn"
 # Room in a record for what `reply_ready` holds besides the reply: the
@@ -236,6 +242,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.for_job and not shadow:
+        provided = with_connect_app(provided)
     if spec.artifact_types:
         provided = with_artifacts(provided, spec.artifact_types)
     if spec.asks_you and not shadow:
@@ -679,24 +687,38 @@ async def _tool_move(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == CONNECT_APP:
+        connected = {each.whose.service for each in spec.connector_sets}
+        ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
+        deps = replace(deps, tools=WithConnecting(deps.tools, ask))
     if name in ASKING_TOOLS:
         read = await _asking_read(view, move.call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))
+    return await _decided_with_what_was_said(
+        session_id, view, move, events, shown, spec, deps, mode
+    )
 
+
+async def _decided_with_what_was_said(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    events: tuple[Event, ...],
+    shown: Mapping[str, ToolEntry],
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> Failure | None:
+    # Holds the call, and those after it that may be asked about with it, against
+    # what you said and what the run has read, and then decides it.
     def heard() -> Heard:
         return heard_in(events, view, spec, deps.clock.now(), deps.zone())
-
-    own = [
-        each.address
-        for each in accounts_in(spec.connector_sets)
-        if each.address is not None
-    ]
 
     def slip(call: OpenCall) -> Decision | None:
         arguments, entry = call.call.arguments or {}, shown[call.call.name]
         return wrong_day_refusal(
             arguments, entry, view, heard
-        ) or unknown_address_refusal(arguments, entry, own, heard)
+        ) or unknown_address_refusal(arguments, entry, spec, heard)
 
     def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
         carried = carried_over(call, shown[call.call.name], events, view, spec)
@@ -707,7 +729,7 @@ async def _tool_move(
         session_id,
         view,
         move,
-        shown[name],
+        shown[move.call.call.name],
         spec,
         deps,
         mode,

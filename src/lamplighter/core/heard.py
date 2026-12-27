@@ -6,6 +6,7 @@ from datetime import UTC, datetime, tzinfo
 
 from lamplighter.core.asking_checks import Heard, wrong_dates, wrong_days
 from lamplighter.core.carried_over import texts_in
+from lamplighter.core.connector_grant import accounts_in
 from lamplighter.core.harness_texts import WRONG_DAY_AGAIN
 from lamplighter.core.policy import UNKNOWN_ADDRESS, WRONG_DAY, Decision
 from lamplighter.core.private_detail import details_in
@@ -69,13 +70,13 @@ def _says(call: CallRecord, wrong: str) -> bool:
 def unknown_address_refusal(
     arguments: JsonObject,
     entry: ToolEntry,
-    own: Sequence[str],
+    spec: RunSpec,
     heard: Callable[[], Heard],
 ) -> Decision | None:
     """Refuse a message to an address that nobody gave and nothing said.
 
     A model can make up an address that looks right, and a wrong one reaches
-    a stranger. `own` are the addresses of your accounts. `heard` is called
+    a stranger. The addresses of your own accounts are known. `heard` is called
     only for a call that names one, as it reads the whole session.
     """
     if entry.action_class == "read" or not entry.outward:
@@ -83,6 +84,7 @@ def unknown_address_refusal(
     named = [text for key in _TO_WHOM for text in texts_in(arguments.get(key))]
     if not any("@" in text for text in named):
         return None
+    own = [each.address or "" for each in accounts_in(spec.connector_sets)]
     known = "\n".join((*own, *heard().texts)).casefold()
     for text in named:
         for detail in details_in(text):

@@ -25,11 +25,18 @@ public struct SignInPage: Sendable, Equatable {
     public let foot: AppWords?
     /// What the owner types, which says how a sign-in is waited for.
     public let typed: SignInTyped
+    /// Why the browser may show an error and no way on, and what to press
+    /// then. Google shows one to anyone but the key's own account, and sends
+    /// no answer back. Nil where that can't happen.
+    public let blocked: AppWords?
+    /// What still works once the account is disconnected, when something does.
+    public let kept: AppWords?
 
     /// The same page for an account that works, where nothing has ended.
     var renewing: SignInPage {
         SignInPage(
-            app: app, ended: nil, lead: lead, first: first, parts: parts, foot: foot, typed: typed)
+            app: app, ended: nil, lead: lead, first: first, parts: parts, foot: foot, typed: typed,
+            blocked: blocked, kept: kept)
     }
 }
 
@@ -83,15 +90,18 @@ func signInPage(_ connector: Connector, offered: OfferedConnector?, zone: Drawin
 
 /// The sign-in page of an app for what must be typed, with the owner's steps.
 func signInPage(
-    _ app: AppHead, ended: AppWords?, needs: SignInNeeds, steps: [SetUpStep]
+    _ app: AppHead, ended: AppWords?, needs: SignInNeeds, steps: [SetUpStep],
+    onBlocked: AppWords = AccountWords.useTheKeysAccount
 ) -> SignInPage {
     let typed = typedFor(needs)
-    let company = accountEntry(app.service)?.company
+    let entry = accountEntry(app.service)
+    let company = entry?.company
     return SignInPage(
         app: app, ended: ended, lead: typed == .token ? nil : AccountWords.browserOpens(company),
         first: typed == .clientIdAndSecret ? company.map(AccountWords.firstTime) : nil,
         parts: signInParts(company, steps: steps, typed: typed),
-        foot: holdsSecret(typed) ? AccountWords.keptInKeychain : nil, typed: typed)
+        foot: holdsSecret(typed) ? AccountWords.keptInKeychain : nil, typed: typed,
+        blocked: entry?.typedClient == .idAndSecret ? onBlocked : nil, kept: entry?.kept)
 }
 
 private func typedFor(_ needs: SignInNeeds) -> SignInTyped {

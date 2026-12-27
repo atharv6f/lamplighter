@@ -19,6 +19,7 @@ from lamplighter.core.accounts import (
 )
 from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.connector_grant import opens_account
+from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
@@ -69,6 +70,7 @@ LABELS = {
     "run_job": "ran_job",
     "propose_skill": "proposed_skill",
     "change_skill": "changed_skill",
+    "open_folder": "asked_for_folder",
     "browser_press": "pressed_on_page",
     "gmail__search_threads": "searched_mail",
     "gmail__get_thread": "read_email",
@@ -109,6 +111,8 @@ _ASKED_FOR = {
     "read_chat": "chat",
     "browser_press": "element",
     "load_skill": "name",
+    "make_artifact": "title",
+    "find_artifacts": "words",
     "remember": "text",
     "recall": "query",
     "look_at_jobs": "job",
@@ -248,7 +252,8 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     step = replace(
         step,
         state=_state_of(harness, is_error),
-        label=_label_once_done(step, payload.get("memory")),
+        label=saved_artifact_label(payload.get("artifact"))
+        or _label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
@@ -333,14 +338,15 @@ def _new_step(
     run = fold.run
     if run is None:
         raise ValueError("a step belongs to a run")
+    call = _call_at(fold, step_id)
     return records.StepItem(
         id=step_id,
         run=run.id,
         at=at,
         step=steps_in(fold.run_events),
         tool=tool,
-        label=step_label(tool),
-        asked_for=_asked_for(_call_at(fold, step_id)),
+        label=_label(tool, call),
+        asked_for=_asked_for(call),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -363,7 +369,7 @@ def _as_you_changed_it(
     return replace(
         step,
         tool=ran.name,
-        label=step_label(ran.name),
+        label=_label(ran.name, ran),
         asked_for=_asked_for(ran),
         changed=True,
     )
@@ -457,6 +463,10 @@ def _call_at(fold: SessionFold, step_id: str) -> ToolCallPart:
     if fold.reply is None:
         raise ValueError("a step belongs to a reply")
     return fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
+
+
+def _label(tool: str, call: ToolCallPart) -> str:
+    return artifact_label(tool, call.arguments or {}) or step_label(tool)
 
 
 def _asked_for(call: ToolCallPart) -> records.MarkedText | None:

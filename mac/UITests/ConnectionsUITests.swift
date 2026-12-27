@@ -21,6 +21,7 @@ final class ConnectionsUITests: XCTestCase {
         let app = launched(on: "ConnectorReview")
         let approve = app.buttons["Allow"]
         XCTAssertTrue(approve.waitForExistence(timeout: drawn))
+        app.bringAboveTheMessageBox(approve)
         approve.click()
 
         let confirm = app.buttons["Confirm, with Touch ID"]
@@ -37,6 +38,32 @@ final class ConnectionsUITests: XCTestCase {
         }
         XCTAssertNotNil(statement, "The card does not say what is approved")
         XCTAssertTrue(app.buttons["Cancel"].exists)
+    }
+
+    @MainActor func testAnAccountCanBeDisconnectedBeforeItIsAllowed() throws {
+        let app = launched(on: "Connector.slackChoose")
+        XCTAssertTrue(app.buttons["Allow"].waitForExistence(timeout: drawn))
+        let disconnect = app.buttons["Disconnect"]
+        XCTAssertTrue(disconnect.exists, "No way out before Allow")
+        disconnect.click()
+        // The question has a "Disconnect" of its own, beside its "Cancel".
+        let asked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "count == 2"),
+            object: app.buttons.matching(identifier: "Disconnect"))
+        XCTAssertEqual(XCTWaiter.wait(for: [asked], timeout: drawn), .completed)
+    }
+
+    @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {
+        let app = launched(on: "ChatAsk.connect")
+        let connect = app.buttons["Connect Notion"]
+        XCTAssertTrue(connect.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Not now"].exists)
+        connect.click()
+        let signIn = app.buttons["Sign in with Notion"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: drawn), "The card opens no sign-in")
+        XCTAssertTrue(connect.waitForNonExistence(timeout: drawn))
+        app.buttons["Cancel"].click()
+        XCTAssertTrue(connect.waitForExistence(timeout: drawn), "Cancel does not close the steps")
     }
 
     @MainActor func testAClickIntoEachFieldForGmailLetsItBeTyped() throws {

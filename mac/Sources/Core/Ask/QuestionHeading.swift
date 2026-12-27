@@ -54,7 +54,8 @@ extension Question {
     public var changes: [AskedChange] {
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
-            account: account, label: label, arguments: arguments)
+            account: account, isSeenByOthers: seenByOthers == true && actionClass != .read,
+            label: label, arguments: arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -62,7 +63,9 @@ extension Question {
                 return AskedChange(
                     step: more.step, tool: more.tool,
                     heading: heading ?? namedBy(more.target, tool: more.tool),
-                    account: more.account, label: more.label, arguments: more.arguments)
+                    account: more.account,
+                    isSeenByOthers: more.seenByOthers == true && more.actionClass != .read,
+                    label: more.label, arguments: more.arguments)
             }
     }
 }
@@ -94,6 +97,9 @@ private let questionsNamingArgument = [
 /// The label of a change to a line of a skill.
 let changedSkillLabel = "changed_skill"
 
+/// The label of an ask for one folder of the Mac.
+let folderAskedLabel = "asked_for_folder"
+
 /// The label of a press on a page.
 let questionsPressLabel = "pressed_on_page"
 
@@ -124,6 +130,7 @@ extension QuestionWords {
         case "sent_email": "Send this email?"
         case "saved_email_draft": "Save this draft?"
         case "added_event": "Add this event?"
+        case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil
         }
     }

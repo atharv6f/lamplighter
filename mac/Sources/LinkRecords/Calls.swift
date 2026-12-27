@@ -55,6 +55,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Save changes made in the app as the artifact's next version, all of them or none. Two cells
+    /// of one row can be written at once from two places.
+    public static let artifactChange =
+        Call<ArtifactChangeParams, ArtifactChangeReturns>(
+        row: CallRow(
+            name: "artifact.change",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// The comments on an artifact. When they are too many for one answer, the oldest that were
     /// kept or undone are left out first. A deleted artifact is `no_such`.
     public static let artifactComments =
@@ -155,7 +167,7 @@ public enum Calls {
             reasons: []))
 
     /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-    /// bar, the side menu and Activity always agree.
+    /// bar, the side menu and each page always agree.
     public static let attentionList =
         Call<AttentionListParams, AttentionListReturns>(
         row: CallRow(
@@ -547,7 +559,7 @@ public enum Calls {
             reasons: []))
 
     /// Approve a connector's tools exactly as they were shown. The connector is used from the next
-    /// run, with no restart.
+    /// run, with no restart. A chat that asked for the app carries on by itself.
     public static let connectorApprove =
         Call<ConnectorApproveParams, ConnectorApproveReturns>(
         row: CallRow(
@@ -841,6 +853,42 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
 
+    /// The folders opened, by path.
+    public static let diskFolderList =
+        Call<DiskFolderListParams, DiskFolderListReturns>(
+        row: CallRow(
+            name: "disk_folder.list",
+            kind: CallKind.read,
+            capability: "disk_folders",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Close a folder, with each open folder it lies in and each open one inside it, so nothing in
+    /// it can be reached. It is closed for the next step of a run that is going, too. Nothing in
+    /// the folder changes, and what was changed there can be undone again once it is open to
+    /// change.
+    public static let diskFolderClose =
+        Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
+        row: CallRow(
+            name: "disk_folder.close",
+            kind: CallKind.act,
+            capability: "disk_folders",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Save what was typed into a document in the app as its next version, all of it or none.
+    public static let documentType =
+        Call<DocumentTypeParams, DocumentTypeReturns>(
+        row: CallRow(
+            name: "document.type",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// The folders, in the owner's order.
     public static let folderList =
         Call<FolderListParams, FolderListReturns>(
@@ -1126,6 +1174,30 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["job_running"]))
+
+    /// Give a job an account that is connected already, for an app its run asked for. The job gets
+    /// each of its tools that is not answered with never, and then runs once, now.
+    public static let jobUseAccount =
+        Call<JobUseAccountParams, JobUseAccountReturns>(
+        row: CallRow(
+            name: "job.use_account",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "strong",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Have a job go on without an app its run asked for. Its runs are told so, and it asks for
+    /// that app no more. It gives the job nothing, so it is a press.
+    public static let jobGoWithout =
+        Call<JobGoWithoutParams, JobGoWithoutReturns>(
+        row: CallRow(
+            name: "job.go_without",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
 
     /// Pause a job. It takes power away, so it is a press.
     public static let jobPause =
@@ -1791,6 +1863,68 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The pages the service waits for now, the longest wait first. A page nobody lays out leaves
+    /// the list by itself after some seconds.
+    public static let pageLayoutWanted =
+        Call<PageLayoutWantedParams, PageLayoutWantedReturns>(
+        row: CallRow(
+            name: "page_layout.wanted",
+            kind: CallKind.read,
+            capability: "page_layouts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Tell the service where everything on a page stands. The first answer counts. One for a page
+    /// nobody waits for any more changes nothing.
+    public static let pageLayoutAnswer =
+        Call<PageLayoutAnswerParams, PageLayoutAnswerReturns>(
+        row: CallRow(
+            name: "page_layout.answer",
+            kind: CallKind.act,
+            capability: "page_layouts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// The rows a page may show: every table of the one sheet it names, with every formula worked
+    /// out. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page,
+    /// names no sheet, or names one that is gone or that a page may not show.
+    public static let pageRows =
+        Call<PageRowsParams, PageRowsReturns>(
+        row: CallRow(
+            name: "page.rows",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+    /// never a column or a formula.
+    public static let pageSave =
+        Call<PageSaveParams, PageSaveReturns>(
+        row: CallRow(
+            name: "page.save",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+    /// only while the service runs. What the error said is left out, since it can hold words of a
+    /// row.
+    public static let pageBroke =
+        Call<PageBrokeParams, PageBrokeReturns>(
+        row: CallRow(
+            name: "page.broke",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
     /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
@@ -1919,7 +2053,10 @@ public enum Calls {
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
     /// answer means no. A yes may carry the owner's own changes, and then what runs is the call
-    /// with those in it.
+    /// with those in it. With `always`, the rule is in force before the answer is saved. A kill in
+    /// between leaves the rule and the open question, and the same answer sent again ends it. The
+    /// rule stays when the question closes another way right after, as when a message set it aside.
+    /// After the question's time no rule is added.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -1928,7 +2065,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "changes_do_not_fit"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting", "changes_do_not_fit"]))
 
     /// Check what the owner changed in an open question, and give what a yes to their version is a
     /// yes to. It saves nothing.
@@ -2185,6 +2322,43 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
+    /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+    /// `artifact.get` does. `no_such` when the artifact is no sheet.
+    public static let sheetValues =
+        Call<SheetValuesParams, SheetValuesReturns>(
+        row: CallRow(
+            name: "sheet.values",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
+    /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+    public static let sheetBehind =
+        Call<SheetBehindParams, SheetBehindReturns>(
+        row: CallRow(
+            name: "sheet.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
+    /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
+    /// bytes. `no_such` when an artifact of its type can't be made into such a file.
+    public static let artifactFile =
+        Call<ArtifactFileParams, ArtifactFileReturns>(
+        row: CallRow(
+            name: "artifact.file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =
         Call<SkillListParams, SkillListReturns>(
@@ -2319,6 +2493,7 @@ public enum Calls {
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
         artifactGet.row,
+        artifactChange.row,
         artifactComments.row,
         sessionComments.row,
         artifactComment.row,
@@ -2385,6 +2560,9 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
+        diskFolderList.row,
+        diskFolderClose.row,
+        documentType.row,
         folderList.row,
         folderCreate.row,
         folderRename.row,
@@ -2410,6 +2588,8 @@ public enum Calls {
         jobUse.row,
         jobRunNow.row,
         jobSkip.row,
+        jobUseAccount.row,
+        jobGoWithout.row,
         jobPause.row,
         jobEnd.row,
         jobResume.row,
@@ -2466,6 +2646,11 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        pageLayoutWanted.row,
+        pageLayoutAnswer.row,
+        pageRows.row,
+        pageSave.row,
+        pageBroke.row,
         workPause.row,
         workResume.row,
         phoneGet.row,
@@ -2499,6 +2684,9 @@ public enum Calls {
         ruleRemove.row,
         instructionsGet.row,
         instructionsSave.row,
+        sheetValues.row,
+        sheetBehind.row,
+        artifactFile.row,
         skillList.row,
         skillGet.row,
         skillSave.row,

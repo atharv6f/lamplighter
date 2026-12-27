@@ -12,6 +12,7 @@ from lamplighter.core import Thing, Things
 from lamplighter.core.chat_turns import ChatTurn, shown_chat, turns_of
 from lamplighter.core.link.link_uses import told_of
 from lamplighter.ports import (
+    LINKED_KINDS,
     Event,
     Failure,
     NewerTurns,
@@ -23,7 +24,7 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
-NOT_A_LINK = "That isn't a link to a chat, a saved fact or a job."
+NOT_A_LINK = "That isn't a link to a chat, a job, a saved fact or an artifact."
 GONE = "What you linked is not there any more, so nothing was sent."
 PRIVATE_THING = "What you linked is private and this session isn't. Nothing was sent."
 ITSELF = "A chat can't be linked in itself."
@@ -59,7 +60,7 @@ async def links_named(
     kept = {(link.kind, link.id): link for link in held}
     for text in dict.fromkeys(links or ()):
         name = read_thing_link(text)
-        if name is None or name.kind not in ("chat", "fact", "job"):
+        if name is None or name.kind not in LINKED_KINDS:
             return refusal("bad_request", NOT_A_LINK)
         if any((name.kind, name.id) == (f.link.kind, f.link.id) for f in found):
             continue
@@ -143,6 +144,10 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
             "fact", name.id, words[:_FACT_TITLE], thing.title, thing.outside
         )
         return FoundLink(link, (), len(thing.title), thing.private)
+    if name.kind == "artifact":
+        version = None if thing.version is None else int(thing.version)
+        link = SentLink("artifact", name.id, thing.title, "", thing.outside, version)
+        return FoundLink(link, (), 0, thing.private)
     if name.kind == "job":
         link = SentLink("job", name.id, thing.title, thing.title, thing.outside)
         return FoundLink(link, (), len(thing.title), thing.private)
