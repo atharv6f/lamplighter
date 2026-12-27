@@ -15,11 +15,18 @@ import Security
 @MainActor public final class FingerMark: FingerWait {
     /// The mark. The card that waits puts it on the screen.
     public let view = NSView()
-    private let keys: EnclaveKey
+    private let holdsKey: @Sendable (String) async -> Bool
+    private let sign: Sign
 
-    /// The mark whose touch signs with these keys.
-    public init(keys: EnclaveKey) {
-        self.keys = keys
+    /// Signs the bytes with the key of that id, on a confirmation given already.
+    public typealias Sign =
+        @Sendable (_ bytes: [UInt8], _ id: String, AskedContext) async ->
+        Signing
+
+    /// The mark whose touch signs through these.
+    public init(holdsKey: @escaping @Sendable (String) async -> Bool, sign: @escaping Sign) {
+        self.holdsKey = holdsKey
+        self.sign = sign
         view.setAccessibilityHidden(true)
     }
 
@@ -30,10 +37,10 @@ import Security
 
     /// Waits for the finger, then signs on that touch alone.
     public func waitAndSign(_ bytes: [UInt8], withKey id: String, reason: String) async -> Signing {
-        guard await keys.heldKeys().contains(id) else { return .keyNotHeld }
+        guard await holdsKey(id) else { return .keyNotHeld }
         switch await touch(reason: reason) {
         case .touched(let context):
-            return await keys.sign(bytes, withKey: id, confirmedIn: context)
+            return await sign(bytes, id, context)
         case .cancelled: return .cancelled
         case .notPossible: return .notPossible
         }
@@ -51,10 +58,14 @@ import Security
     private func touch(reason: String) async -> Touch {
         guard canWait(), let finger = Self.fingerOnly() else { return .notPossible }
         guard await isOnScreen() else { return Task.isCancelled ? .cancelled : .notPossible }
-        guard NSApp.isActive, view.window?.isKeyWindow == true else { return .cancelled }
+        guard isInFront else { return .cancelled }
         let asked = AskedContext(context: LAContext())
         show(LAAuthenticationView(context: asked.context, controlSize: .small))
-        defer { show(nil) }
+        let leaving = endsWhenLeavingTheFront(asked)
+        defer {
+            leaving.forEach(NotificationCenter.default.removeObserver)
+            show(nil)
+        }
         let confirmed = await withTaskCancellationHandler {
             await withCheckedContinuation { answer in
                 asked.context.evaluateAccessControl(
@@ -66,7 +77,29 @@ import Security
         } onCancel: {
             asked.context.invalidate()
         }
-        return confirmed && !Task.isCancelled ? .touched(asked) : .cancelled
+        // Asked again, since the touch may come in the moment the window left.
+        return confirmed && !Task.isCancelled && isInFront ? .touched(asked) : .cancelled
+    }
+
+    /// Whether the mark can be seen, whole, in the window the owner works in.
+    private var isInFront: Bool {
+        NSApplication.shared.isActive && view.window?.isKeyWindow == true
+            && !view.isHiddenOrHasHiddenAncestor
+            && view.visibleRect.insetBy(dx: -1, dy: -1).contains(view.bounds)
+    }
+
+    /// Ends the wait the moment another window or app takes the keys: the next
+    /// touch may be meant for that.
+    private func endsWhenLeavingTheFront(_ asked: AskedContext) -> [any NSObjectProtocol] {
+        let left: [(Notification.Name, Any?)] = [
+            (NSWindow.didResignKeyNotification, view.window),
+            (NSApplication.didResignActiveNotification, nil),
+        ]
+        return left.map { name, object in
+            NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { _ in
+                asked.context.invalidate()
+            }
+        }
     }
 
     /// SwiftUI puts the view in its window a moment after the card is given
@@ -102,10 +135,4 @@ private enum Touch {
     case touched(AskedContext)
     case cancelled
     case notPossible
-}
-
-/// A context macOS was asked with. Apple allows its calls from any thread, but
-/// does not say so in its type.
-struct AskedContext: @unchecked Sendable {
-    let context: LAContext
 }

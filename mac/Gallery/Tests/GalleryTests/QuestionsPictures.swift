@@ -83,6 +83,7 @@ import Testing
     let view = whitePage {
         FingerMarkView(yes: "Send, with Touch ID", state: .waits) {}
         FingerMarkView(yes: "Send, with Touch ID", state: .needsClick) {}
+        FingerMarkView(yes: "Send, with Touch ID", state: .notInSight) {}
         FingerMarkView(yes: "Send, with Touch ID", state: .off) {}
     }
     expectPicture(of: view, width: 480, named: "Finger mark", in: "questions")

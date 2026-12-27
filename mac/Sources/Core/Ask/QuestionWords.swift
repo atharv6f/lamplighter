@@ -205,6 +205,8 @@ public enum QuestionWords {
     /// In its place on a card that waits only after a click, as after a touch
     /// for the card before.
     public static let clickFirst: AppWords = "Click here first"
+    /// In its place on a card that is not all in sight, or lies under a sheet.
+    public static let showAllFirst: AppWords = "Scroll to see it all"
     /// The control that asks through the Mac's prompt, which takes the password too.
     public static let usePassword: AppWords = "Use your password"
     /// The yes to less than was asked: the folder is opened, and nothing in it changes.

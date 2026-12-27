@@ -21,7 +21,9 @@ struct LamplighterApp: App {
 
     /// This Mac's signing keys, and the mark on a card whose touch signs with them.
     private static let signer = EnclaveKey()
-    @MainActor private static let mark = FingerMark(keys: signer)
+    @MainActor private static let mark = FingerMark(
+        holdsKey: { await signer.heldKeys().contains($0) },
+        sign: { await signer.sign($0, withKey: $1, confirmedIn: $2) })
 
     init() {
         putBackNoKeptWindows()

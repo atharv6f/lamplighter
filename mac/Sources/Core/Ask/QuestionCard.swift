@@ -318,13 +318,18 @@ public struct AskedChange: Sendable, Equatable {
 
     /// Waits for the owner's finger while the card has the turn. The touch is
     /// the yes: to the question as it was drawn when the wait began, and only
-    /// if the card would still take a press as the touch comes.
-    public func waitForTouch(proving ask: ProofAsk) async {
-        guard question.level == .strong, armed.isArmed, let answer, let finger else { return }
+    /// if the card would still take a press as the touch comes. `isInSight`
+    /// says whether the whole card can be seen.
+    public func waitForTouch(
+        proving ask: ProofAsk, _ maySend: MaySend, isInSight: @escaping @MainActor () -> Bool
+    ) async {
+        guard question.level == .strong, let answer, let finger else { return }
         let drawn = question
-        guard let proof = await finger.proof(ask, for: drawn.id),
-            armed.isArmed, question.shown == drawn.shown, isOpen, !refusedAsNotOpen,
-            clock.now() < drawn.expiresAt.date
+        let takesYes = { [self] in
+            controls(maySend, pick: ask.pick).yes == .enabled && isInSight()
+        }
+        guard takesYes(), let proof = await finger.proof(ask, for: drawn.id),
+            takesYes(), question.shown == drawn.shown
         else { return }
         let params = QuestionAnswerParams(
             question: drawn.id, answer: .yes, shown: drawn.shown, proof: proof)

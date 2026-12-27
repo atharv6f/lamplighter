@@ -20,6 +20,8 @@ enum FingerMarkState {
     case waits
     /// The card would wait, after a click that says the owner looks at it.
     case needsClick
+    /// The card would wait, were all of it in sight.
+    case notInSight
     /// The card takes no yes now.
     case off
 }
@@ -43,11 +45,12 @@ struct FingerMarkView: View {
                 ZStack(alignment: .leading) {
                     hint(QuestionWords.touchTheKey, isShown: state == .waits)
                     hint(QuestionWords.clickFirst, isShown: state == .needsClick)
+                    hint(QuestionWords.showAllFirst, isShown: state == .notInSight)
                 }
             }
         }
         .buttonStyle(.press(.link))
-        .disabled(state == .off)
+        .disabled(state == .off || state == .notInSight)
     }
 
     @ViewBuilder private var mark: some View {
@@ -79,5 +82,25 @@ private struct HeldView: NSViewRepresentable {
     func updateNSView(_ place: NSView, context: Context) {
         view.frame = place.bounds
         view.autoresizingMask = [.width, .height]
+    }
+}
+
+/// Whether all of a card can be seen. SwiftUI does not say what a window or a
+/// page that scrolls cuts off, and AppKit does, so an empty view of AppKit's lies
+/// behind the card.
+@MainActor final class CardSight {
+    fileprivate let view = NSView()
+
+    /// Whether no part of the card is cut off, to within a point, since sizes
+    /// are rounded to pixels.
+    var isWhole: Bool {
+        view.window != nil && view.visibleRect.insetBy(dx: -1, dy: -1).contains(view.bounds)
+    }
+}
+
+extension View {
+    /// Lets `sight` say whether all of this view can be seen.
+    func seen(by sight: CardSight) -> some View {
+        background { HeldView(view: sight.view).accessibilityHidden(true) }
     }
 }

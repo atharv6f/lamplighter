@@ -38,6 +38,11 @@ struct AskCardView: View {
     @State private var pressedYes: Bool?
     /// Whether the card's own window is in front.
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.isUnderASheet) private var isUnderASheet
+    @State private var sight = CardSight()
+    /// Whether all of the card could be seen when it was last armed. A card that
+    /// moved is armed again, so this is looked up again too.
+    @State private var isInSight = false
 
     var body: some View {
         if let ending = card.question.ending {
@@ -48,6 +53,17 @@ struct AskCardView: View {
             }
         } else {
             openCard
+                .seen(by: sight)
+                .onChange(of: card.armed.isArmed) { _, armed in
+                    isInSight = armed && sight.isWhole
+                }
+                .onChange(of: isReadyForFinger, initial: true) { _, ready in
+                    if ready {
+                        card.finger?.isReady(question)
+                    } else {
+                        card.finger?.isNotReady(question.id)
+                    }
+                }
                 .onAppear { card.armed.appeared() }
                 .onDisappear {
                     card.armed.gone()
@@ -66,6 +82,9 @@ struct AskCardView: View {
                 .task(id: card.question.id) { await card.waitForItsTime() }
                 // Touch ID comes and goes with the lid, which the app is not told of.
                 .task(id: appearsActive) { await card.finger?.look() }
+                // The next question in the same place is a new card, which must
+                // appear, and this one must go.
+                .id(card.question.id)
         }
     }
 
@@ -238,30 +257,36 @@ struct AskCardView: View {
     /// password. The card has the turn to wait only while the yes would take a
     /// press, so it waits for no finger while it moves or is behind.
     private func fingerYes(_ words: AppWords, control: AnswerControl) -> some View {
-        let isReady = control == .enabled && answerIsAtAnEnd
-        let waits = isReady && card.finger?.holder == question.id
+        let takesPress = control == .enabled && answerIsAtAnEnd
+        let state = fingerMarkState(takesPress: takesPress)
         return FlowRow(spacing: Space.blocks, packedTo: .trailing) {
             TextLink(QuestionWords.usePassword) {
-                guard isReady else { return }
+                guard takesPress else { return }
                 askThroughThePrompt()
             }
-            .disabled(!isReady)
-            FingerMarkView(yes: words, state: waits ? .waits : isReady ? .needsClick : .off) {
+            .disabled(!takesPress)
+            FingerMarkView(yes: words, state: state) {
                 card.finger?.clicked(question.id)
             }
         }
-        .onChange(of: isReady, initial: true) { _, ready in
-            if ready {
-                card.finger?.isReady(question)
-            } else {
-                card.finger?.isNotReady(question.id)
-            }
-        }
-        .task(id: waits) {
-            guard waits, let ask = yesAsk else { return }
+        .task(id: state == .waits) {
+            guard state == .waits, let ask = yesAsk else { return }
             pressedYes = true
-            await card.waitForTouch(proving: ask)
+            await card.waitForTouch(proving: ask, facts.maySend) { sight.isWhole }
         }
+    }
+
+    private func fingerMarkState(takesPress: Bool) -> FingerMarkState {
+        guard takesPress else { return .off }
+        guard isReadyForFinger else { return .notInSight }
+        return card.finger?.holder == question.id ? .waits : .needsClick
+    }
+
+    /// Whether a touch could be this card's yes now: it would take a press, and
+    /// the owner can see all of it.
+    private var isReadyForFinger: Bool {
+        card.waitsForFinger(facts.pick) && answerIsAtAnEnd && isInSight && !isUnderASheet
+            && card.controls(facts.maySend, pick: facts.pick).yes == .enabled
     }
 
     /// Beside the whole yes, since it is the same yes with less in it.

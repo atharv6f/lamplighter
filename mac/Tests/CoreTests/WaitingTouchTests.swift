@@ -29,6 +29,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     let finger: ScriptedFinger
     let rig: ActRig
     let card: QuestionCard
+    var isInSight = true
 
     init(finger: ScriptedFinger = ScriptedFinger(), presence: ScriptedPresence = .init()) {
         self.finger = finger
@@ -46,7 +47,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     /// A wait of the card's, begun.
     func wait(_ ask: ProofAsk = ask) async -> Task<Void, Never> {
         let before = await finger.waits
-        let task = Task { await card.waitForTouch(proving: ask) }
+        let task = Task { await card.waitForTouch(proving: ask, .yes) { self.isInSight } }
         while await finger.waits == before, !Task.isCancelled { await Task.yield() }
         return task
     }
@@ -94,16 +95,20 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     }
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aCardThatIsNotArmedWaitsForNoFinger() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aCardThatTakesNoYesWaitsForNoFinger() async {
     let made = WaitRig()
     await made.card.finger?.look()
     made.card.finger?.isReady(made.card.question)
-    await made.card.waitForTouch(proving: ask)
-    #expect(await made.finger.waits == 0)
+    await made.card.waitForTouch(proving: ask, .yes) { true }
+    #expect(await made.finger.waits == 0, "Not armed")
+    await made.rig.arm(made.card)
+    await made.card.waitForTouch(proving: ask, .yes) { false }
+    #expect(await made.finger.waits == 0, "Not all in sight")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aTouchAfterTheCardChangedSaysNothing() async {
     let changes: [(String, @MainActor (WaitRig) -> Void)] = [
+        ("out of sight", { $0.isInSight = false }),
         ("moved", { $0.card.armed.moved() }),
         ("behind", { $0.card.armed.windowWentBehind() }),
         (
@@ -149,13 +154,31 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     let made = WaitRig()
     await made.takeTheTurn()
     let wait = await made.wait()
+    let turn = made.card.finger
+    let other = question("another-question")
+    turn?.isReady(other)
+    // As after a finger that was not read. The owner tries again at once.
     await made.finger.end(.cancelled)
     await wait.value
-    let turn = made.card.finger
-    #expect(turn?.holder == nil)
+    #expect(turn?.holder == nil, "The next try could say yes to another card")
     #expect(turn?.isPossible == true)
     turn?.clicked(made.card.question.id)
     #expect(turn?.holder == made.card.question.id)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aTouchAfterAClickOnAnotherCardIsDropped() async {
+    let made = WaitRig()
+    let farEnd = await made.rig.link.connect()
+    await made.takeTheTurn()
+    let wait = await made.wait()
+    let other = question("another-question")
+    made.card.finger?.isReady(other)
+    made.card.finger?.clicked(other.id)
+    await made.finger.touch()
+    await wait.value
+    #expect(made.card.answer?.state == .ready)
+    #expect(await made.rig.link.nextIsOnlyARead(farEnd))
+    #expect(made.card.finger?.holder == other.id)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aTouchThatMadeNoProofBringsTheButtonBack() async {

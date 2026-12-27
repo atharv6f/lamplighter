@@ -86,7 +86,9 @@ public actor EnclaveKey: KeySigner {
 
     /// Signs the bytes on a confirmation the owner gave already. macOS may
     /// not ask again: where that confirmation is not enough, nothing is signed.
-    func sign(_ bytes: [UInt8], withKey id: String, confirmedIn asked: AskedContext) -> Signing {
+    public func sign(_ bytes: [UInt8], withKey id: String, confirmedIn asked: AskedContext)
+        -> Signing
+    {
         guard let handle = handles().first(where: { $0.id == id }) else { return .keyNotHeld }
         asked.context.interactionNotAllowed = true
         return Self.signature(of: bytes, with: handle, confirmedIn: asked.context)
@@ -212,6 +214,13 @@ public actor EnclaveKey: KeySigner {
         else { return nil }
         return String(cString: home)
     }
+}
+
+/// A confirmation the owner gave, as macOS holds it: what a signature may be made
+/// on without a second question. Apple allows its calls from any thread, but does
+/// not say so in its type.
+public struct AskedContext: @unchecked Sendable {
+    let context: LAContext
 }
 
 /// A key's handle as it was read: the key's id and the handle's bytes.

@@ -2,23 +2,21 @@
 // at a time, and a touch must never say yes to a card the owner has not
 // looked at.
 
-import Foundation
 import LinkRecords
 import Observation
 import Ports
 
 /// The one turn to wait for a finger, shared by every card of the app.
 ///
-/// A card asks for the turn while its yes can be given, and gives it back when
-/// it cannot: it moved, its window went behind, it was answered. The card that
-/// has the turn keeps it until then, so a card that comes up while the owner
-/// reaches for the key does not take their touch. A free turn goes to the
-/// question asked last.
+/// A card says when its yes can be given and when it cannot: it moved, its
+/// window went behind, it was answered. A free turn goes to the first card that
+/// says so, which keeps it until it cannot. So a card that comes up while the
+/// owner reaches for the key does not take their touch.
 ///
 /// The turn never slides from one card to another under the owner's finger.
-/// When a card gave it up, every other card that was there needs a click before
-/// it waits, and so does one that comes within a few seconds. After a touch the
-/// same holds for the card that was touched, and for one whose wait macOS ended.
+/// When it ends, every card that was there needs a click before it waits, and
+/// so does one that comes within a few seconds. Only a card that moved or went
+/// behind, and still asks the same, goes on by itself.
 @MainActor @Observable public final class FingerTurn {
     /// Whether a card can wait for a finger. False on a Mac with no Touch ID,
     /// and for the rest of the run once a touch could not be made a proof. A
@@ -29,12 +27,11 @@ import Ports
 
     @ObservationIgnored private let finger: any FingerWait
     @ObservationIgnored private let clock: any Clock
-    /// The cards that would take a touch now, by when their question was asked.
-    @ObservationIgnored private var ready: [QuestionId: Date] = [:]
+    /// The cards that would take a touch now, by what each shows.
+    @ObservationIgnored private var ready: [QuestionId: Shown] = [:]
     @ObservationIgnored private var needsClick: Set<QuestionId> = []
-    /// When the last turn ended, and the card that may take it up again by
-    /// itself: one that only moved or went behind for a moment.
-    @ObservationIgnored private var lastTurn: (at: Double, mayGoOn: QuestionId?)?
+    /// When the last turn ended, and what its card showed if it may go on.
+    @ObservationIgnored private var lastTurn: (at: Double, mayGoOn: Shown?)?
     @ObservationIgnored private var waiting: Task<ProofResult, Never>?
     /// How many prompts of macOS's are up. No card has the turn beside one.
     @ObservationIgnored private var prompts = 0
@@ -55,26 +52,28 @@ import Ports
 
     /// The card's yes can be given now.
     public func isReady(_ question: Question) {
-        if let lastTurn, lastTurn.mayGoOn != question.id,
+        let shown = Shown(question: question.id, mark: question.shown)
+        if let lastTurn, lastTurn.mayGoOn != shown,
             clock.elapsed() - lastTurn.at < Limits.secondTouchSeconds
         {
             needsClick.insert(question.id)
         }
-        ready[question.id] = question.at.date
-        choose()
+        ready[question.id] = shown
+        guard holder == nil, prompts == 0, !needsClick.contains(question.id) else { return }
+        holder = question.id
     }
 
     /// The card's yes cannot be given now, or the card is gone.
     public func isNotReady(_ question: QuestionId) {
-        ready[question] = nil
-        if holder == question { turnEnded(mayGoOn: question) }
-        choose()
+        let shown = ready.removeValue(forKey: question)
+        if holder == question { turnEnds(mayGoOn: shown) }
     }
 
     /// The owner clicked the card, so they look at it.
     public func clicked(_ question: QuestionId) {
         needsClick.remove(question)
-        guard ready[question] != nil, prompts == 0 else { return }
+        guard ready[question] != nil, prompts == 0, holder != question else { return }
+        waiting?.cancel()
         holder = question
     }
 
@@ -91,59 +90,57 @@ import Ports
         } onCancel: {
             wait.cancel()
         }
-        guard !wait.isCancelled else { return nil }
-        waiting = nil
+        guard !wait.isCancelled, holder == question else { return nil }
+        turnEnds(mayGoOn: nil)
         switch result {
         case .proof(let proof):
-            turnEnded(mayGoOn: nil)
-            choose()
             return proof
         case .cancelled:
-            needsClick.insert(question)
-            choose()
+            return nil
         case .notPossible:
             isPossible = false
             // With Touch ID at hand the touch itself is at fault, and would be
             // again. Without it, as with the lid closed, it may come back.
             gaveUp = await finger.canWait()
+            return nil
         }
-        return nil
     }
 
     /// A prompt of macOS's goes up. The wait ends first.
     func promptGoesUp() async {
         prompts += 1
-        choose()
+        turnEnds(mayGoOn: nil)
         await endWait()
     }
 
     /// A prompt of macOS's was answered or taken back.
     func promptEnded() {
         prompts -= 1
-        turnEnded(mayGoOn: nil)
-        choose()
+        turnEnds(mayGoOn: nil)
     }
 
-    private func endWait() async {
+    private func turnEnds(mayGoOn shown: Shown?) {
         waiting?.cancel()
-        _ = await waiting?.value
-        waiting = nil
-    }
-
-    private func turnEnded(mayGoOn question: QuestionId?) {
-        lastTurn = (clock.elapsed(), question)
+        holder = nil
+        lastTurn = (clock.elapsed(), shown)
         needsClick.formUnion(ready.keys)
     }
 
-    private func choose() {
-        guard prompts == 0 else {
-            holder = nil
-            return
+    /// macOS takes one wait at a time, so the last one is over before a next.
+    private func endWait() async {
+        while let wait = waiting {
+            wait.cancel()
+            _ = await wait.value
+            // Another card's wait may have begun meanwhile.
+            if waiting == wait { waiting = nil }
         }
-        let free = ready.filter { !needsClick.contains($0.key) }
-        if let holder, free[holder] != nil { return }
-        holder = free.max { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }?.key
     }
+}
+
+/// What a card shows: its question, and the service's mark of the text in it.
+private struct Shown: Equatable {
+    let question: QuestionId
+    let mark: Hash
 }
 
 /// Waits for the finger that gives the proof the table picked.

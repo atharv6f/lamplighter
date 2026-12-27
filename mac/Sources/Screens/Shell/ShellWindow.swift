@@ -45,6 +45,8 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
+    /// Whether a sheet covers the page, so no card under it waits for a finger.
+    @State private var isUnderASheet = false
 
     /// The shell, drawn from the frame. `showsDeveloper` is the app's own
     /// switch for the developer's place. `startService` runs `service_start`
@@ -102,7 +104,12 @@ public struct ShellWindow: View {
             }
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
-        .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
+        .environment(\.isUnderASheet, isUnderASheet)
+        .overlayPreferenceValue(WindowSheetKey.self) { sheet in
+            sheet?.view
+                .onAppear { isUnderASheet = true }
+                .onDisappear { isUnderASheet = false }
+        }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
         }

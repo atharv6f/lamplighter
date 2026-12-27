@@ -18,23 +18,12 @@ import Testing
     }
 }
 
-private func question(_ id: String, at time: String = "2026-12-09T22:14:00Z") -> Question {
-    MadeUp.question(id, session: "made-up-session", with: ["at": .string(time)])
+private func question(_ id: String, shown: String = "made-up-hash") -> Question {
+    MadeUp.question(id, session: "made-up-session", with: ["shown": .string(shown)])
 }
 
 private let first = question("first")
-private let second = question("second", at: "2026-12-09T22:14:30Z")
-
-@MainActor @Test func aFreeTurnGoesToTheQuestionAskedLast() async {
-    let rig = TurnRig()
-    rig.turn.isReady(second)
-    #expect(rig.turn.holder == second.id)
-    rig.turn.isNotReady(second.id)
-    rig.clock.advance(by: Limits.secondTouchSeconds)
-    // Both come up together, the older one first.
-    rig.turn.isReady(first)
-    #expect(rig.turn.holder == first.id)
-}
+private let second = question("second")
 
 @MainActor @Test func aCardThatComesUpDoesNotTakeTheTurn() {
     let rig = TurnRig()
@@ -50,6 +39,14 @@ private let second = question("second", at: "2026-12-09T22:14:30Z")
     #expect(rig.turn.holder == nil)
     rig.turn.isReady(first)
     #expect(rig.turn.holder == first.id)
+}
+
+@MainActor @Test func aCardThatChangedNeedsAClick() {
+    let rig = TurnRig()
+    rig.turn.isReady(first)
+    rig.turn.isNotReady(first.id)
+    rig.turn.isReady(question("first", shown: "another-hash"))
+    #expect(rig.turn.holder == nil, "A finger on its way said yes to the new text")
 }
 
 @MainActor @Test func theTurnDoesNotSlideToAnotherCardUnderTheFinger() {
