@@ -7,13 +7,17 @@ from typing import Literal
 
 from lamplighter.ports.value_rules import (
     is_account_id,
+    is_artifact_id,
     is_id,
     is_item_id,
     is_job_id,
+    is_part_id,
     is_skill_name,
 )
 
-type ThingKind = Literal["chat", "job", "fact", "skill", "folder", "account"]
+type ThingKind = Literal[
+    "chat", "job", "fact", "skill", "folder", "account", "artifact"
+]
 
 # Each kind, and the rule its ids keep. A job's run is a chat, so it has no
 # kind of its own.
@@ -24,6 +28,7 @@ _ID_RULES: Mapping[ThingKind, Callable[[str], bool]] = {
     "skill": is_skill_name,
     "folder": is_id,
     "account": is_account_id,
+    "artifact": is_artifact_id,
 }
 THING_KINDS: tuple[ThingKind, ...] = tuple(_ID_RULES)
 _KIND_OF_WORD: Mapping[str, ThingKind] = {kind: kind for kind in THING_KINDS}
@@ -33,8 +38,9 @@ _KIND_OF_WORD: Mapping[str, ThingKind] = {kind: kind for kind in THING_KINDS}
 # can hold is far below 18 digits, and the limit keeps a link short enough
 # to read as a number.
 _NUMBER = re.compile(r"[1-9][0-9]{0,17}")
+_KINDS_WITH_VERSIONS: frozenset[ThingKind] = frozenset({"chat", "artifact"})
 _LINK = re.compile(
-    r"lamplighter://([a-z]+)/([A-Za-z0-9_-]+)(?:/([0-9]+))?(?:\?at=([0-9]+))?"
+    r"lamplighter://([a-z]+)/([A-Za-z0-9_-]+)(?:/([a-z0-9.-]+))?(?:\?at=([0-9]+))?"
 )
 
 
@@ -43,10 +49,13 @@ class ThingName:
     """A kind and an id, with a part of the thing and a version of it if given.
 
     The id is the thing's own and never its title, so a new title breaks no
-    name. Only a chat has parts and versions: `part` is the number of one of
-    its events, in the chat's own count, and `at` the number of the last
-    event it had when the name was made. The log only grows, so `at` names
-    one exact text. A name that breaks its kind's rule can't be made.
+    name. Only a chat and an artifact have parts and versions. A chat's
+    `part` is the number of one of its events, in the chat's own count, and
+    `at` the number of the last event it had when the name was made. The log
+    only grows, so `at` names one exact text. An artifact's `part` is a
+    part's id, or a row's and a column's with a dot between for one cell,
+    and `at` is its version. A name that breaks its kind's rule can't be
+    made.
     """
 
     kind: ThingKind
@@ -95,8 +104,15 @@ def read_thing_link(text: str) -> ThingName | None:
 def _fits(kind: ThingKind, thing_id: str, part: str | None, at: int | None) -> bool:
     if not _ID_RULES[kind](thing_id):
         return False
-    if kind != "chat":
-        return part is None and at is None
-    return (part is None or _NUMBER.fullmatch(part) is not None) and (
-        at is None or _NUMBER.fullmatch(str(at)) is not None
+    if part is not None and not _is_part(kind, part):
+        return False
+    return at is None or (
+        kind in _KINDS_WITH_VERSIONS and _NUMBER.fullmatch(str(at)) is not None
     )
+
+
+def _is_part(kind: ThingKind, part: str) -> bool:
+    if kind == "chat":
+        return _NUMBER.fullmatch(part) is not None
+    row, dot, column = part.partition(".")
+    return kind == "artifact" and is_part_id(row) and (not dot or is_part_id(column))

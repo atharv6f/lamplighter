@@ -6,9 +6,10 @@ from typing import Literal, Protocol
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.thing_name import ThingName
-from lamplighter.ports.value_rules import is_id, is_native_text
+from lamplighter.ports.value_rules import is_id, is_native_text, is_one_line
 
-type ChangeWord = Literal["made", "changed", "deleted"]
+# `brought_back` undoes `deleted`. After `emptied` nothing is left to bring back.
+type ChangeWord = Literal["made", "changed", "deleted", "brought_back", "emptied"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,16 +53,19 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed of folders. The act store saves each with its act.
+    """Reads what changed of folders and of artifacts.
 
-    The other kinds are not here: a fact's changes are in the memory store, a
-    chat's are its own events, and no other kind keeps a list yet. For a thing
-    of those kinds `of` gives none.
+    The act store saves a folder's with its act, and the artifact store an
+    artifact's with its save. The other kinds are not here: a fact's changes
+    are in the memory store, a chat's are its own events, and no other kind
+    keeps a list yet. For a thing of those kinds `of` gives none.
 
     Callers can rely on this:
-    - `of` gives every change of a folder, oldest first, a deleted one's too.
-      One never changed since the list began has none.
-    - The changes of a deleted folder keep what was done, when and by whom.
+    - `of` gives every change of the thing, oldest first, a deleted one's
+      too. One never changed since the list began has none.
+    - The thing's name in each change of an artifact says in `at` which
+      version it was from then on. A delete has none.
+    - The changes from before a delete keep what was done, when and by whom.
       Their `before` and `after` are None, so its names are gone with it.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
@@ -78,9 +82,9 @@ class ChangeStore(Protocol):
 def by_problem(by: ChangedBy) -> str | None:
     """Give the line that refuses who made a change, or None when it can be saved."""
     if isinstance(by, ByYou):
-        if is_native_text(by.client):
+        if is_native_text(by.client) and is_one_line(by.client):
             return None
-        return "The name of what you used must be 1 to 256 long."
+        return "The name of what you used must be 1 to 256 long, on one line."
     if is_id(by.session_id) and is_id(by.run_id):
         return None
     return "A run that made a change must be named by the id rule."
