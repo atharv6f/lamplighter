@@ -141,7 +141,7 @@ def test_a_run_is_found_among_all_that_came_after_it(tmp_path: Path) -> None:
     assert asyncio.run(tool.check(plan.probe)) is True
 
 
-@pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "cannot_undo")])
+@pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "outside_text")])
 def test_a_run_asks_first_and_a_press_is_enough_in_a_clean_chat(
     tmp_path: Path, outside: bool, needs: str | None
 ) -> None:

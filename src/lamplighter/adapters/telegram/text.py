@@ -25,6 +25,7 @@ _WHY: dict[CodeReason, str] = {
     "cannot_undo": "This cannot be undone",
     "outside_text": "This session has read text from outside",
     "standing_change": "This changes what outlasts this session: a job or a skill",
+    "others_see": "Someone else will see this",
 }
 
 
@@ -106,6 +107,12 @@ def question_of(
             _button("Yes", f"y:{ask.approval_id}"),
             _button("No", f"n:{ask.approval_id}"),
         ]
+    elif ask.only_on_mac:
+        how = (
+            f"{_WHY[ask.code_reason]}. Say yes to it in the app on your Mac."
+            f" Press No to refuse.{aside} Answer by {closes}."
+        )
+        row = [_button("No", f"n:{ask.approval_id}")]
     else:
         other = " Any other message sets it aside." if ask.message_sets_aside else ""
         how = (

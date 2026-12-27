@@ -116,6 +116,7 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "rule_id",
         "reason",
         "code_reason",
+        "only_on_mac",
         "action_class",
         "outward",
         "target",
@@ -460,7 +461,9 @@ def test_any_other_message_sets_the_question_and_the_reply_aside() -> None:
         "superseded",
         request.payload["approval_id"],
     )
-    assert second["harness"] == "superseded" and "approval_id" not in second
+    # Both were asked about in one question.
+    assert second["harness"] == "superseded"
+    assert second["approval_id"] == request.payload["approval_id"]
     assert second["text"] == harness_texts.superseded("put")
     # The message reaches the model as a message.
     assert [e.payload["text"] for e in of_type(events, "user_message")] == [

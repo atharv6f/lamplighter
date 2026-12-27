@@ -25,6 +25,7 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import SAFE_NOTICE
+from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ApprovalAsk,
     Event,
@@ -185,7 +186,11 @@ class Outside:
 def new_outside(stretch: Stretch, root: Path) -> Outside:
     """Give the world of `stretch` in the empty folder `root`, your messages waiting."""
     config = service_config(root)
-    policy = dataclasses.replace(config.policy, approval_minutes=APPROVAL_MINUTES)
+    # A booking can be undone, so by the shipped rules it would not ask.
+    rules = (Rule("ask_book", "ask", tool="book"), *config.policy.rules)
+    policy = dataclasses.replace(
+        config.policy, approval_minutes=APPROVAL_MINUTES, rules=rules
+    )
     config = dataclasses.replace(config, policy=policy)
     store = Path(config.store.dir)
     store.mkdir(mode=0o700, parents=True)

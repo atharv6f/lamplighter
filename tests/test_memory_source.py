@@ -50,6 +50,14 @@ def test_a_message_from_outside_this_mac_is_never_your_words() -> None:
     assert lines == ("Said: no message of theirs before the call holds the quote.",)
 
 
+def test_an_answer_you_only_pressed_is_never_your_words() -> None:
+    history = History("s-7c1e").start("Hello.")
+    pressed = {"text": f"{QUOTE}.", "outside": False, "answers": "s/1/0/asked"}
+    history.add("user_message", pressed)
+    lines = source_lines(made_at(len(history.events) + 1), history.events)
+    assert lines == ("Said: no message of theirs before the call holds the quote.",)
+
+
 def test_a_message_about_a_fact_from_outside_gives_the_fact_s_words() -> None:
     about = {"kind": "fact", "id": "m-0000000000cd", "words": "Pay the made-up bill."}
     history = History("s-7c1e").start("Hello.")

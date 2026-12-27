@@ -51,15 +51,6 @@ public struct ChatState: Sendable, Equatable {
         guard let place = rows.firstIndex(where: { $0.shows(message) }) else { return [] }
         return Set(rows[(place + 1)...].map(\.id))
     }
-
-    /// The row of the first question still waiting for the owner, whose
-    /// answers the page keeps in view, since the question closes by itself.
-    /// Nil when none waits.
-    public var openQuestion: String? {
-        rows.first { row in
-            if case .question = row { true } else { false }
-        }?.id
-    }
 }
 
 /// A stretch of a chat read around one of its items, as a search hit opens

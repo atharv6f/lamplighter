@@ -1,0 +1,125 @@
+"""What code sees is wrong with a question to you, or with what it hands you. Pure.
+
+A model told to ask only when it must still asks for leave now and then, or
+asks what you just said. Code can see both. It turns a question back once, so
+a check that is wrong costs one step and never the question.
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from unicodedata import normalize
+
+from lamplighter.core.asking import Asked, HandedOver
+from lamplighter.core.day_words import days_from_nowhere, wrong_soon, wrong_weekdays
+from lamplighter.core.given_addresses import is_given
+
+_ASKS_LEAVE = re.compile(
+    r"\b(?:should|shall|may|can) i\b|\b(?:want|like) me to\b|\bready to\b"
+    r"|\bgo ahead\b|\bis (?:it|this|that) (?:ok|okay|right|fine)\b",
+    re.IGNORECASE,
+)
+_ASKS_MORE = re.compile(
+    r"\b(?:what|which|when|who|whom|whose|where|how|or)\b", re.IGNORECASE
+)
+# Shorter words, such as "the" or "at", stand in most messages by chance.
+_LEAST_LETTERS = 4
+# The search site takes these for "go straight to the first result" and "send me
+# to that site", so a press would open a page whose address you never saw.
+_JUMPS = re.compile(r"\\|(?<!\S)!|!(?!\S)")
+ASKS_LEAVE = (
+    "It asks for leave. Do what the user asked with your tools: a change that needs"
+    " their yes asks for it by itself."
+)
+THEY_FINISH_IT = (
+    "If only the user can finish this, call hand_over with what you know, and leave"
+    " out what you don't. If you can do it once you have the answer, ask again."
+)
+NO_ADDRESS = "Give an address, or words for a search."
+NOT_A_GIVEN_ADDRESS = (
+    "The address must start with https:// and be one the user typed, or one that a"
+    " page or a search gave you, letter by letter. Send it again with words for a"
+    " web search in search, and no address."
+)
+JUMPING_SEARCH = (
+    "A backslash, and a word that starts or ends with !, make the search site open"
+    " another page. Send the search again without them."
+)
+PRIVATE_SEARCH = (
+    "The search words hold a private detail, and the search site would get it. Send"
+    " it again without that detail."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Heard:
+    """What a question is held against.
+
+    `newest` is your newest message, `texts` all that you wrote and that was
+    read in the chat, and `today` the day where you are.
+    """
+
+    newest: str
+    texts: tuple[str, ...]
+    today: date
+
+
+def why_not_asked(asked: Asked, heard: Heard) -> str | None:
+    """Give what is wrong with the question, for the model, or None."""
+    if asked.after_the_answer == "user_pays_signs_or_signs_in":
+        return THEY_FINISH_IT
+    if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
+        return ASKS_LEAVE
+    said = _said_already(asked.answers, heard.newest)
+    if said is not None:
+        return f'The user said it already: "{said}". Go on with that.'
+    return wrong_days("\n".join((asked.question, *asked.answers)), heard)
+
+
+def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | None:
+    """Give what is wrong with what is handed over, for the model, or None.
+
+    `may_be_opened` are the texts an address may come from: what you typed,
+    and what a page or a search gave. One from a mail or a file is refused,
+    since a mail that says "pay here" must not get a button.
+    """
+    if handed.address is None and handed.search is None:
+        return NO_ADDRESS
+    if handed.address is not None and not is_given(handed.address, may_be_opened):
+        return NOT_A_GIVEN_ADDRESS
+    if handed.search is not None and _JUMPS.search(normalize("NFKC", handed.search)):
+        return JUMPING_SEARCH
+    return None
+
+
+def wrong_days(text: str, heard: Heard) -> str | None:
+    """Give what is wrong with the days the text names, for the model, or None."""
+    wrong = wrong_weekdays(text, heard.today) + wrong_soon(text, heard.today)
+    if wrong:
+        return f"{'. '.join(wrong)}. Put the day right."
+    nowhere = days_from_nowhere(text, heard.texts, heard.today)
+    if nowhere:
+        named = " and ".join(nowhere)
+        return (
+            f"{named} is in nothing the user said and nothing you read. Look the day"
+            " up, or leave it out."
+        )
+    return None
+
+
+def _said_already(answers: Sequence[str], newest: str) -> str | None:
+    # The one answer with a word of its own that stands in your message. When
+    # two have one, you named both and the question is a real one.
+    said = _words(newest)
+    found: list[str] = []
+    for answer in answers:
+        others = {word for each in answers if each != answer for word in _words(each)}
+        if (_words(answer) - others) & said:
+            found.append(answer)
+    return found[0] if len(found) == 1 else None
+
+
+def _words(text: str) -> set[str]:
+    words = re.findall(r"[^\W_]+", text.casefold())
+    return {word for word in words if len(word) >= _LEAST_LETTERS}

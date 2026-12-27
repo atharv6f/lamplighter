@@ -201,7 +201,8 @@ class SlowPutBack(WatchedPutBack):
 
 
 def test_a_job_waits_for_an_undo_a_kill_cut_off(tmp_path: Path) -> None:
-    # The undo reads and writes the folder in threads, which take real time.
+    # The files are put back in a thread, which on a busy machine takes longer
+    # than a clock that jumps past it would leave it.
     clock = JumpingPastThreadsClock()
     undone: list[float] = []
     made_undo = undoing(

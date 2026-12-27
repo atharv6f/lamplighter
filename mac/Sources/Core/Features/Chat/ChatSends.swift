@@ -52,6 +52,28 @@ import Observation
         await press(text, skill: skill, attachments: attachments, links: links, replaces: nil)
     }
 
+    /// The owner pressed a ready answer of what Lamplighter asked, or Skip. The
+    /// words are Lamplighter's, so none come back to the composer: when nothing
+    /// was saved, the question still stands over it.
+    public func send(_ answer: String, to choice: ItemId) async {
+        guard !isAnswered(choice) else { return }
+        refused = nil
+        let send = await press(
+            answer, skill: nil, attachments: [], links: [], replaces: nil, answers: choice)
+        if givenBack?.send == send.number { givenBack = nil }
+    }
+
+    /// Whether an answer to the choice is on its way. Once the service's record of
+    /// it is here, that record says whether the choice is answered: an answer
+    /// taken back leaves it open.
+    public func isAnswered(_ choice: ItemId) -> Bool {
+        let held = messageIds(in: store, of: session)
+        return sends.contains { send in
+            guard send.answers == choice, send.mayBeSaved else { return false }
+            return send.control.result.map { !held.contains($0.message.rawValue) } ?? true
+        }
+    }
+
     /// The owner sent a message they changed. It returns once the send has
     /// an answer, or none, and gives the text back when nothing was saved.
     func send(_ edit: MessageEdit) async -> GivenBack? {
@@ -71,19 +93,19 @@ import Observation
 
     @discardableResult private func press(
         _ text: String, skill: SkillName?, attachments: [Attachment], links: [DraftLink],
-        replaces: ItemId?
+        replaces: ItemId?, answers: ItemId? = nil
     ) async -> ChatSend {
         pressed += 1
         let send = ChatSend(
             number: pressed, text: text, skill: skill, attachments: attachments, links: links,
-            replaces: replaces,
-            control: acts.control(for: Calls.sessionSend),
+            replaces: replaces, answers: answers, control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
         await send.control.press(
             SessionSendParams(
                 session: session, text: text, skill: skill, images: imageIds(of: attachments),
-                files: fileIds(of: attachments), links: linkIds(of: links), replaces: replaces))
+                files: fileIds(of: attachments), links: linkIds(of: links), replaces: replaces,
+                answers: answers))
         await settle(send)
         return send
     }
@@ -156,6 +178,8 @@ import Observation
     let links: [DraftLink]
     /// The message it stands in for, when the owner changed one.
     let replaces: ItemId?
+    /// The choice it answers, when the owner pressed one of its answers.
+    let answers: ItemId?
     /// The act.
     public let control: ActControl<SessionSendParams, SessionSendReturns>
     /// The ids of the chat's messages drawn at the press. A message that
@@ -167,7 +191,7 @@ import Observation
 
     init(
         number: Int, text: String, skill: SkillName?, attachments: [Attachment],
-        links: [DraftLink], replaces: ItemId?,
+        links: [DraftLink], replaces: ItemId?, answers: ItemId?,
         control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
     ) {
         self.number = number
@@ -176,8 +200,19 @@ import Observation
         self.attachments = attachments
         self.links = links
         self.replaces = replaces
+        self.answers = answers
         self.control = control
         self.drawnAtPress = drawnAtPress
+    }
+
+    /// Whether the service may hold the message: not once it said that it
+    /// saved nothing, or the act ended with nothing sent.
+    var mayBeSaved: Bool {
+        switch control.state {
+        case .refused: unknown
+        case .ended: false
+        default: true
+        }
     }
 }
 
