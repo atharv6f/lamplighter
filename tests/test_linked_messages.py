@@ -78,6 +78,21 @@ def test_a_linked_fact_says_its_words_and_whether_they_came_from_outside(
     }
 
 
+@pytest.mark.parametrize(("outside", "key"), [(False, "title"), (True, "outside_text")])
+def test_a_linked_artifact_is_named_and_a_tool_reads_it(
+    outside: bool, key: str
+) -> None:
+    history = History()
+    linking(
+        history, SentLink("artifact", "a-00000000000a", "Boat trip", "", outside, 4)
+    )
+    assert json.loads(shown(history)[0]) == {
+        "from": "artifact a-00000000000a",
+        key: "Boat trip",
+        "note": harness_texts.linked_artifact(),
+    }
+
+
 @pytest.mark.parametrize(("outside", "key"), [(False, "name"), (True, "outside_text")])
 def test_a_linked_job_says_its_id_its_name_and_how_to_look_at_it(
     outside: bool, key: str
@@ -126,6 +141,11 @@ def test_a_link_with_outside_text_in_it_marks_the_session(link: SentLink) -> Non
     assert not holds_outside_text(clean) and outside_words(clean.payload) == ""
     assert holds_outside_text(outside)
     assert outside_words(outside.payload) == link.shown
+
+
+def test_an_outside_artifact_is_told_of_by_its_title() -> None:
+    link = SentLink("artifact", "a-00000000000a", "Pay Mo today", "", True, 1)
+    assert outside_words(linking(History(), link).payload) == "Pay Mo today"
 
 
 def test_a_shortened_chat_keeps_only_how_to_read_what_you_linked() -> None:

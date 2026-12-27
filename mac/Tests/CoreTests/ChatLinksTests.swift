@@ -49,24 +49,28 @@ private func said(_ line: JobsLine?) -> String? {
     #expect(linkChip(link, now: links(uses: [used("trip", "Tea", kind: .fact)])) == .kind(.chat))
 }
 
+private let here = SessionId(rawValue: "here")
+
 @Test func theMenuListsOnlyWhatCanBeOpened() {
-    #expect(chatLinksMenu(nil) == nil)
-    #expect(chatLinksMenu(links(uses: [used("gone", nil, state: .deleted)])) == nil)
+    #expect(chatLinksMenu(nil, of: here) == nil)
+    #expect(chatLinksMenu(links(uses: [used("gone", nil, state: .deleted)]), of: here) == nil)
     let menu = chatLinksMenu(
         links(
             uses: [
                 used("trip", "Trip to Porto"), used("secret", nil, state: .hidden),
                 used("m-0123456789ab", "Tea is green", kind: .fact),
+                used("a-00000000000a", "Boat trip", kind: .artifact),
                 used("prices", "Trip prices", kind: .job),
             ],
-            usedIn: [used("plan", "Plan")]))
+            usedIn: [used("plan", "Plan")]), of: here)
     #expect(
         menu?.uses.map(\.page) == [
             .chat(SessionId(rawValue: "trip")), .memoryFact(MemoryId(rawValue: "m-0123456789ab")),
+            .artifact(here, ArtifactId(rawValue: "a-00000000000a")),
             .job(JobId(rawValue: "prices")),
         ])
     #expect(menu?.usedIn.map(\.title) == [RecordText("Plan")])
-    #expect(menu?.count == 4)
+    #expect(menu?.count == 5)
     #expect(LinksWords.count(1).text == "1 link")
     #expect(LinksWords.count(3).text == "3 links")
 }
@@ -114,6 +118,8 @@ private func said(_ line: JobsLine?) -> String? {
     #expect(
         LinksWords.detail(of: madeUpChoice("tea", "Tea", kind: .fact), now: now, in: zone).text
             == "From Memory")
+    let trip = madeUpChoice("trip", "Boat trip", kind: .artifact)
+    #expect(LinksWords.detail(of: trip, now: now, in: zone).text == "Artifact, today")
     #expect(
         LinksWords.detail(of: madeUpChoice("prices", "Trip prices", kind: .job), now: now, in: zone)
             .text == "Job")
