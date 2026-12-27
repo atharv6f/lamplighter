@@ -44,7 +44,9 @@ struct ArtifactPanel: View {
             }
             Spacer(minLength: 0)
             if case .shown(let shown) = open.state {
-                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+                SaveAsMenu(
+                    files: ArtifactFileKind.fromService(shown, loader: loader)
+                        + BoardFiles.kinds(shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }

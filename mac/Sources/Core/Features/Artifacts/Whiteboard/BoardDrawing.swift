@@ -22,8 +22,8 @@ public struct BoardDrawing: Sendable {
 
     /// Draws the board away from the screen's own work, which a very full one
     /// would hold up.
-    @concurrent static func drawn(_ board: Board, style: BoardStyle, canMove: Bool) async
-        -> BoardDrawing
+    @concurrent public static func drawn(_ board: Board, style: BoardStyle, canMove: Bool = false)
+        async -> BoardDrawing
     {
         BoardDrawing(board, style: style, canMove: canMove)
     }
@@ -38,12 +38,21 @@ public struct BoardDrawing: Sendable {
         """
     }
 
+    /// The width at which the page shows the drawing in its full size.
+    public var pageWidth: Double {
+        max(layout.frame.width, 320) + Self.sides * 2
+    }
+
+    /// The room beside the drawing.
+    private static let sides = 32.0
+
     /// The drawing alone.
     public var svg: String {
         let frame = layout.frame
-        let size = "\(Self.short(frame.width)) \(Self.short(frame.height))"
+        let seen = [frame.left, frame.top, frame.width, frame.height].map(Self.short)
         return """
-            <svg id="board" class="\(canMove ? "movable" : "")" viewBox="\(Self.short(frame.left)) \(Self.short(frame.top)) \(size)" \
+            <svg id="board" class="\(canMove ? "movable" : "")" \
+            viewBox="\(seen.joined(separator: " "))" \
             style="width:\(Self.short(frame.width))px" role="group" \
             aria-label="\(Self.escaped(layout.board.title))">\
             <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" \
@@ -62,7 +71,7 @@ public struct BoardDrawing: Sendable {
         return """
             html { background: \(style.page.css); color: \(style.text.css) }
             body { margin: 0 }
-            main { padding: 28px 32px 40px }
+            main { padding: 28px \(Self.short(Self.sides))px 40px }
             h1 { margin: 0 0 22px; font: 400 \(Self.short(style.headingSize))px/1.3 \
             "\(style.headingFont)", \(fallback) }
             svg { display: block; max-width: 100%; height: auto; overflow: visible; \
