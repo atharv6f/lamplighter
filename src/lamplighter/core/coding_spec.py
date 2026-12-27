@@ -262,6 +262,8 @@ def _in_copy(
         workspace=handle,
         frozen=handle.frozen,
         tests=rules,
+        # Its work is the code, and what it reads there may be a stranger's.
+        artifact_types=(),
     )
 
 

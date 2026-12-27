@@ -7,7 +7,6 @@ from collections.abc import Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from typing import Any
 
 from tests.fake_clock import START
 
@@ -234,10 +233,19 @@ class _CountedThreads(ThreadPoolExecutor):
     ) -> Future[T]:
         with self._lock:
             self.busy += 1
-        future = super().submit(fn, *args, **kwargs)
-        future.add_done_callback(self._done)
-        return future
+        # A future of its own, so that the loop is told of the end before the
+        # job counts as done. A clock that looked in between would jump.
+        told = Future[T]()
+        told.set_running_or_notify_cancel()
 
-    def _done(self, _: Future[Any]) -> None:
-        with self._lock:
-            self.busy -= 1
+        def work() -> None:
+            try:
+                told.set_result(fn(*args, **kwargs))
+            except BaseException as error:
+                told.set_exception(error)
+            finally:
+                with self._lock:
+                    self.busy -= 1
+
+        super().submit(work)
+        return told
