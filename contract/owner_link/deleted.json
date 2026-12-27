@@ -5,6 +5,7 @@
    "values": {
     "artifact": "An artifact.",
     "chat": "A chat.",
+    "comment": "A comment on an artifact.",
     "fact": "A fact you forgot.",
     "folder": "A folder of chats.",
     "job": "A job.",
@@ -29,7 +30,7 @@
     [
      "title",
      "string",
-     "What it was called: a chat's name or its first words, a fact's words, an artifact's title, or a name. Empty for a chat that had neither."
+     "What it was called: a chat's name or its first words, a fact's words, an artifact's title, what a comment says first, or a name. Empty for a chat that had neither."
     ],
     [
      "deleted_at",
@@ -83,7 +84,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "Nothing for a chat, a folder, a job or a fact. A skill goes back into the version in use, which puts the owner's draft in use, so it takes what `skill.save` takes.",
+   "why": "Nothing for a chat, a folder, a job, a fact, an artifact or a comment. A skill goes back into the version in use, which puts the owner's draft in use, so it takes what `skill.save` takes.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"

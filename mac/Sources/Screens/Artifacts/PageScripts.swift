@@ -58,6 +58,10 @@ enum PageScriptError: Error {
     /// The calls that wait for their answer, by number.
     private var waiting: [Int: CheckedContinuation<Answer, Never>] = [:]
     private var calls = 0
+    /// The texts heard in the second that began then. A page that writes
+    /// itself anew starts the count of its own again, so the app counts too.
+    private var heard = 0
+    private var secondBegan = ContinuousClock.now
 
     /// A page can be busy for good, so a call waits no longer than the limit.
     init(_ scripts: [PageScript], timeLimit: Duration = .seconds(10)) {
@@ -151,6 +155,12 @@ enum PageScriptError: Error {
         guard message.frameInfo.isMainFrame, let view, message.webView === view,
             let text = message.body as? String, text.utf16.count <= Self.longestSaid
         else { return }
+        if secondBegan.duration(to: .now) >= .seconds(1) {
+            secondBegan = .now
+            heard = 0
+        }
+        heard += 1
+        guard heard <= Self.mostSaid else { return }
         scripts.first { $0.name == message.name }?.heard(text)
     }
 }

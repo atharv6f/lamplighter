@@ -29,6 +29,9 @@ struct ChatRowView: View {
                 MessageRowView(message: message, chat: chat, context: context)
                     .environment(\.chatMessage, message)
             }
+        case .comment(let comment):
+            CommentRowView(
+                row: comment, session: session, comments: chat.comments, context: context)
         case .reply(let reply):
             ReplyRowView(reply: reply, forms: chat.replyForms)
         case .notice(let notice):

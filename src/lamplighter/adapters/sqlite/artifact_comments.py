@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite.artifact_marks import (
 )
 from lamplighter.adapters.sqlite.artifact_rows import PartRows
 from lamplighter.adapters.sqlite.change_store import insert_changes
+from lamplighter.adapters.sqlite.deleted_things import is_deleted
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import Body, read, write
 from lamplighter.ports import (
@@ -37,6 +38,23 @@ from lamplighter.ports import (
 _SOURCE = "ArtifactComments/sqlite"
 _COMMENT = "comment_id, artifact_id, part_id, at_version, marked, session_id"
 _LINE = "number, at, made_by, state, text, landed_in"
+# Each comment beside its first line and its newest one.
+_FIRST_LINE = "first"
+_NEWEST_LINE = "newest"
+_SELECT = f"""
+SELECT m.comment_id, m.artifact_id, m.part_id, m.at_version, m.marked, m.session_id
+FROM artifact_comments AS m
+JOIN artifact_comment_lines AS {_FIRST_LINE}
+  ON {_FIRST_LINE}.comment_id = m.comment_id AND {_FIRST_LINE}.number = 1
+JOIN artifact_comment_lines AS {_NEWEST_LINE}
+  ON {_NEWEST_LINE}.comment_id = m.comment_id AND {_NEWEST_LINE}.number = (
+    SELECT max(l.number) FROM artifact_comment_lines AS l
+    WHERE l.comment_id = m.comment_id
+  )"""
+_KEPT = """EXISTS (
+  SELECT 1 FROM artifacts AS a
+  WHERE a.artifact_id = m.artifact_id AND a.deleted_at IS NULL
+)"""
 
 
 class SqliteArtifactComments:
@@ -93,20 +111,58 @@ class SqliteArtifactComments:
 
     async def on(self, artifact_id: str) -> tuple[ArtifactComment, ...] | Failure:
         """Give every comment on the artifact, oldest first."""
+        return self._read("m.artifact_id = ?", (artifact_id,), _FIRST_LINE)
 
+    async def get(self, comment_id: str) -> ArtifactComment | None | Failure:
+        """Give one comment, or None when there is none."""
+        found = self._read("m.comment_id = ?", (comment_id,), _FIRST_LINE)
+        if isinstance(found, Failure):
+            return found
+        return found[0] if found else None
+
+    async def waiting(self) -> tuple[ArtifactComment, ...] | Failure:
+        """Give every comment whose newest line is `waiting`, on any artifact."""
+        where = f"{_NEWEST_LINE}.state = 'waiting' AND {_KEPT}"
+        return self._read(where, (), _NEWEST_LINE)
+
+    async def mark(self) -> str | Failure:
+        """Give the mark of all comments together, as they are now."""
+        return read(self._connection, _SOURCE, _mark_of_all)
+
+    async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
+        """Give every comment shown in this chat, oldest first."""
+        where = f"m.session_id = ? AND {_KEPT}"
+        return self._read(where, (session_id,), _FIRST_LINE)
+
+    def _read(
+        self, where: str, values: tuple[str, ...], ordered_by: str
+    ) -> tuple[ArtifactComment, ...] | Failure:
+        # `where` and `ordered_by` are written in this file, and never typed.
         def body(c: sqlite3.Connection) -> tuple[ArtifactComment, ...]:
             rows = c.execute(
-                f"SELECT {_COMMENT} FROM artifact_comments AS m WHERE artifact_id = ?"
-                " ORDER BY (SELECT at FROM artifact_comment_lines AS l"
-                " WHERE l.comment_id = m.comment_id AND number = 1), comment_id",
-                (artifact_id,),
+                f"{_SELECT} WHERE {where} ORDER BY {ordered_by}.at, m.comment_id",
+                values,
             ).fetchall()
             return tuple(_comment_of(row, _lines_of(c, row[0])) for row in rows)
 
         try:
             return read(self._connection, _SOURCE, body)
         except ValueError:
-            return damaged(f"A comment on {artifact_id} does not fit.", _SOURCE)
+            return damaged("A comment's row does not fit its record.", _SOURCE)
+
+
+def _mark_of_all(c: sqlite3.Connection) -> str:
+    # Lines are only ever added, but for those of a comment that was deleted,
+    # brought back or emptied. The newest delete tells two of those apart that
+    # leave as many lines.
+    count, newest = c.execute(
+        "SELECT count(*), coalesce(max(at), '') FROM artifact_comment_lines"
+    ).fetchone()
+    (deleted,) = c.execute(
+        "SELECT coalesce(max(deleted_at), '') FROM deleted_things"
+        " WHERE kind = 'comment' AND emptied_at IS NULL"
+    ).fetchone()
+    return f"{count} {newest} {deleted}"
 
 
 def add_comment_line(
@@ -172,6 +228,8 @@ def _add(c: sqlite3.Connection, comment: NewComment, at: str) -> None | Failure:
         if saved == values and said == (comment.text, comment.by):
             return _mark(c, artifact_id, comment.by, comment.asker, comment.outside, at)
         return _conflict("same_comment", "Another comment is saved under this id.")
+    if is_deleted(c, ThingName("comment", comment.comment_id)):
+        return _conflict("same_comment", "The comment with this id was deleted.")
     if not 1 <= comment.at_version <= kept.version:
         return _invalid(f"The artifact has no version {comment.at_version}.")
     if comment.part_id is not None:

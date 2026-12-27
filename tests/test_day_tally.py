@@ -4,6 +4,8 @@ import asyncio
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import Held
 from lamplighter.core.day_tally import (
@@ -94,9 +96,12 @@ def test_half_of_an_odd_cap_is_not_rounded_down() -> None:
     assert tally.reached(DAY, DayCaps(5, RUNS)).half_spent
 
 
-def test_a_rehearsal_s_run_is_not_counted_but_its_spend_is() -> None:
+@pytest.mark.parametrize("trigger", ["shadow", "comment"])
+def test_a_rehearsal_s_or_a_comment_s_run_is_not_counted_but_its_spend_is(
+    trigger: str,
+) -> None:
     tally = DayTally(UTC_ZONE)
-    shadow = event(RUN_STARTED, f"{DAY}T07:00:00.000Z", {"trigger": "shadow"})
+    shadow = event(RUN_STARTED, f"{DAY}T07:00:00.000Z", {"trigger": trigger})
     tally.add([started(DAY), started(DAY), shadow, shadow, reply(DAY, 7)])
     assert tally.used(DAY) == DayCount(DAY, 7, RUNS, 0, "UTC")
     assert tally.reached(DAY, CAPS) == NONE_REACHED

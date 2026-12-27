@@ -1,0 +1,112 @@
+// The part of an artifact the owner pressed, from what the app's script in
+// the page says. The page may be one a model wrote, so nothing the script
+// passes on is taken as it is: the part must be one of the artifact's own,
+// and the words are only ever shown, and sent as the words of a comment.
+
+import Foundation
+import LinkRecords
+
+/// The part a comment will be on.
+public struct PressedPart: Sendable, Equatable {
+    /// The artifact.
+    public let artifact: ArtifactId
+    /// The version the owner saw.
+    public let version: Int
+    /// The part.
+    public let part: PartId
+    /// A few words that name it to the owner.
+    public let label: RecordText
+    /// The words in it the owner marked, or nil for the whole part.
+    public let marked: MarkedWords?
+    /// The same words as the owner sees them before the comment goes, or nil
+    /// when the label says it all. A page can choose other words than those
+    /// the owner marked.
+    public let shownMarked: RecordText?
+
+    /// The most characters of a name.
+    static let mostInLabel = 60
+    /// The most characters of the words marked.
+    static let mostMarked = 2_000
+
+    init?(_ said: SaidPress, in shown: ShownArtifact) {
+        // A page that is one part has no parts to press inside it, so what
+        // was pressed goes along as the words the comment is about.
+        let whole = shown.parts.count == 1 && said.part == nil
+        guard
+            let part = whole ? shown.parts.first : shown.parts.first(where: { $0.id == said.part })
+        else { return nil }
+        artifact = shown.artifact.id
+        version = shown.version
+        self.part = PartId(rawValue: part.id)
+        let name = said.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        label = RecordText(
+            name.count <= Self.mostInLabel
+                ? name : String(name.prefix(Self.mostInLabel - 1)) + "…")
+        if !said.words.isEmpty {
+            let words = String(said.words.prefix(Self.mostMarked))
+            marked = MarkedWords(before: said.before, words: words, after: said.after)
+            shownMarked = RecordText(words)
+        } else {
+            // Only what the label shows goes along, since a page can hold
+            // words nobody sees.
+            let words = String(name.prefix(Self.mostInLabel - 1))
+            marked =
+                whole && !words.isEmpty ? MarkedWords(before: "", words: words, after: "") : nil
+            shownMarked = nil
+        }
+    }
+}
+
+/// A press as the script tells of it.
+struct SaidPress: Decodable, Equatable {
+    /// The id the page gives the nearest part, or nil when none is marked.
+    let part: String?
+    /// The first words of what was pressed.
+    let label: String
+    /// The words marked, with a few on each side. Empty when none are.
+    let words: String
+    let before: String
+    let after: String
+}
+
+/// What the app's script in the page says.
+enum SaidByPage: Equatable {
+    /// The owner pressed something.
+    case pressed(SaidPress)
+    /// The owner pressed Escape.
+    case letGo
+    /// Where the part the script follows is now: its top edge, from the top
+    /// of what is in view. Nil when it isn't in the page.
+    case place(Double?)
+    /// Where the page is scrolled to, for the app to give back later.
+    case scrolled(String)
+    /// The script began, so nothing is marked: the page is new, or wrote
+    /// itself anew.
+    case began
+
+    /// Reads what the script said, or nil for what it never says.
+    init?(_ text: String) {
+        guard let said = try? JSONDecoder().decode(Lines.self, from: Data(text.utf8)) else {
+            return nil
+        }
+        switch said.say {
+        case "pressed":
+            guard let press = said.press else { return nil }
+            self = .pressed(press)
+        case "let_go": self = .letGo
+        case "began": self = .began
+        case "place": self = .place(said.top)
+        case "scrolled":
+            guard let to = said.to else { return nil }
+            self = .scrolled(to)
+        default: return nil
+        }
+    }
+
+    private struct Lines: Decodable {
+        let say: String
+        let press: SaidPress?
+        let top: Double?
+        let to: String?
+    }
+}

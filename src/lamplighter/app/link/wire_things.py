@@ -9,11 +9,13 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.wire_comments import wire_comments
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.readers import (
     AccountReader,
     ArtifactReader,
     ChatReader,
+    CommentReader,
     FactReader,
     FolderReader,
     JobReader,
@@ -44,5 +46,10 @@ def wire_things(sources: WireSources) -> Things:
                 connector_limits(sources.config),
             ),
             "artifact": ArtifactReader(SqliteArtifactLibrary(stores.connection)),
+            "comment": CommentReader(
+                wire_comments(sources).artifacts.comments,
+                SqliteArtifactLibrary(stores.connection),
+                deleted,
+            ),
         }
     )
