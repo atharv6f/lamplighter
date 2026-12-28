@@ -251,6 +251,9 @@ public struct ChatPage<
     let follows: Bool
     let toEndWords: AppWords
     let columnWidth: CGFloat?
+    /// The height the page is given, and what the band takes of it.
+    @State private var given: CGFloat? = nil
+    @State private var bandHeight: CGFloat = 0
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -296,8 +299,25 @@ public struct ChatPage<
 
     /// The band, then the chat's column beside the panel.
     public var body: some View {
+        ZStack(alignment: .top) {
+            // As tall as the page is given, also when its parts take more.
+            Color.clear.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                given = $0
+            }
+            parts.environment(\.mostChatFoot, given.map { $0 - bandHeight - headHeight })
+        }
+        .background(ground == .night ? Palette.night : Palette.bg)
+    }
+
+    private var parts: some View {
         VStack(spacing: 0) {
-            banner
+            banner.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                bandHeight = $0
+            }
             GivesWayRow {
                 VStack(spacing: 0) {
                     // Above the talk, so a menu opened from the head's
@@ -310,7 +330,6 @@ public struct ChatPage<
                 panel
             }
         }
-        .background(ground == .night ? Palette.night : Palette.bg)
     }
 
     private var head: some View {
@@ -367,7 +386,22 @@ public struct ChatPage<
         .padding(.top, roomUnderTheTalk)
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
+        .coordinateSpace(.chatFoot)
     }
+}
+
+/// The head of a chat's page, and a sliver of the talk under it.
+private let headHeight: CGFloat = 64
+
+extension EnvironmentValues {
+    /// The most height the foot of a chat's page can take: the message box and
+    /// what stands over it. Nil outside such a page.
+    @Entry public var mostChatFoot: CGFloat? = nil
+}
+
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// The foot of a chat's page: the message box and what stands over it.
+    public static var chatFoot: Self { .named("chatFoot") }
 }
 
 /// How far the composer stands under the talk.
