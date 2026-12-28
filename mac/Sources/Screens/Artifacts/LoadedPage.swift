@@ -10,6 +10,8 @@ import WebKit
 @MainActor final class LoadedPage {
     let html: String
     let version: Int
+    /// The sheet the page names for its rows.
+    let sheet: ArtifactId?
     let walled: WalledPage
     let rows: PageRows
     let numbers: PageNumbers
@@ -19,16 +21,18 @@ import WebKit
     /// app's own for it, `timeLimit` is how long such a script may take to
     /// answer, and `writes` puts words in the message box beside the page.
     init(
-        _ html: String, of artifact: ArtifactId, version: Int, loader: ReadLoader,
-        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10),
+        _ html: String, of artifact: ArtifactId, version: Int, in sheet: ArtifactId? = nil,
+        loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
+        timeLimit: Duration = .seconds(10),
         writes: (@MainActor (String) -> Void)? = nil
     ) {
         self.html = html
         self.version = version
+        self.sheet = sheet
         // A page that saves does it into the sheet the newest version names, so
         // it reads that one. One that only reads has the sheet it was made for.
         let rows = PageRows(
-            artifact, version: acts == nil ? version : nil, loader: loader, acts: acts)
+            artifact, version: acts == nil ? version : nil, in: sheet, loader: loader, acts: acts)
         rows.writes = writes
         self.rows = rows
         let numbers = PageNumbers(artifact, loader: loader)

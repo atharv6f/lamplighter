@@ -173,6 +173,75 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         #expect(rig.changes == 1)
     }
 
+    @Test(.timeLimit(.minutes(1))) func aDeletedSheetCanBeBroughtBackFromThePage() async {
+        let rig = await Rig()
+        let sheet = ArtifactId(rawValue: "a-00000000000b")
+        let rows = PageRows(
+            page, in: sheet, loader: rig.acts.link.loader, acts: rig.acts.runner)
+        async let answer = rows.answer(asksForRows)
+        await rig.answer("page.rows") { refusalLine($0, kind: "not_found", reason: "no_such") }
+        #expect(await answer == .refused("made-up"))
+        #expect(rows.sheet.isGone && !rows.sheet.canComeBack)
+
+        async let looked: Void = rows.sheet.look()
+        let at = Time(text: "2026-01-12T10:00:00Z")!
+        await rig.answer("deleted.list") {
+            resultLine(
+                $0,
+                DeletedListReturns(
+                    things: [
+                        DeletedThing(
+                            thingKind: .artifact, id: "a-00000000000c", title: "Other",
+                            deletedAt: at),
+                        DeletedThing(
+                            thingKind: .artifact, id: sheet.rawValue, title: "Log", deletedAt: at),
+                    ], rev: Rev(rawValue: "r"), atPos: 1))
+        }
+        await looked
+        #expect(rows.sheet.canComeBack)
+
+        async let back: Void = rows.sheet.bringBack()
+        let sent = await rig.answer("deleted.bring_back") {
+            resultLine($0, DeletedBringBackReturns(atPos: 2))
+        }
+        #expect(sent["id"] == .string(sheet.rawValue) && sent["thing_kind"] == .string("artifact"))
+        await back
+        async let seen: Void = rows.artifactsChanged()
+        await rig.answer("page.rows") { resultLine($0, piece("{}")) }
+        await seen
+        #expect(!rows.sheet.isGone && !rows.sheet.canComeBack)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anOpenPageHearsThatItsSheetWasDeleted() async {
+        let rig = await Rig()
+        let named = PageRows(
+            page, in: ArtifactId(rawValue: "a-00000000000b"), loader: rig.acts.link.loader,
+            acts: nil)
+        // A page that names no sheet is at fault itself.
+        for (rows, isGone) in [(named, true), (rig.rows!, false)] {
+            _ = await rig.read(of: rows)
+            async let seen: Void = rows.artifactsChanged()
+            await rig.answer("page.rows") {
+                refusalLine($0, kind: "not_found", reason: "no_such")
+            }
+            await seen
+            #expect(rows.sheet.isGone == isGone)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSheetThatCanNotBeWorkedOutIsNotGone() async {
+        let rig = await Rig()
+        let rows = PageRows(
+            page, in: ArtifactId(rawValue: "a-00000000000b"), loader: rig.acts.link.loader,
+            acts: nil)
+        async let answer = rows.answer(asksForRows)
+        await rig.answer("page.rows") {
+            refusalLine($0, kind: "unavailable", reason: "not_worked_out")
+        }
+        #expect(await answer == .refused("made-up"))
+        #expect(!rows.sheet.isGone)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRowIsAddedBeforeAnyWasAskedFor() async {
         let rig = await Rig()
         rig.rows.pressed()
