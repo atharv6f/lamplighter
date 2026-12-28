@@ -663,11 +663,14 @@ def test_senders_are_words_of_the_chat_that_gives_them(tmp_path: Path) -> None:
     jo: JsonObject = {"account": "gmail", "senders": ["jo@larkspur.example"]}
     changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone], outside=True)
     assert not bench.job("tide-watch").outside
-    refused = planned(tool, "tide-watch", on_email=[jo], private=True)
-    assert "so its senders can't be written from here" in str(refused)
+    # A chat kept here that names one asks before the job takes it elsewhere.
+    plan = planned(tool, "tide-watch", on_email=[jo], private=True)
+    assert isinstance(plan, Plan) and plan.whole["sends_out"] is True
     changed(tool, "tide-watch", on_email=[jo], outside=True)
     assert bench.job("tide-watch").outside
-    # Taking senders away writes none.
+    # Taking senders away writes none, so nothing goes out.
+    plan = planned(tool, "tide-watch", on_email=[anyone], private=True)
+    assert isinstance(plan, Plan) and plan.whole["sends_out"] is False
     changed(tool, "tide-watch", on_email=[anyone], private=True)
     assert bench.job("tide-watch").starts[1] == OnEmail("gmail")
 

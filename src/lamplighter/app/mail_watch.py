@@ -257,8 +257,8 @@ class MailWatch:
 
 def _cannot_look(job: ScheduledJob, why: str) -> str:
     return (
-        f"Job {job.id} can't start on new email now. {why} The email that comes meanwhile"
-        " waits, and the job gets it after that."
+        f"Job {job.id} can't start on new email now. {why} The email that comes"
+        " meanwhile waits, and the job gets it after that."
     )
 
 

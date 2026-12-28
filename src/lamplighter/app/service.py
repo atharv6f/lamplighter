@@ -32,7 +32,11 @@ from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.config import Config, Place
-from lamplighter.app.config_record import DraftReader
+from lamplighter.app.config_record import (
+    DraftReader,
+    config_record,
+    config_record_id,
+)
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.copies_at_start import (
     end_left_processes,
@@ -892,6 +896,10 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        # Safe mode makes no workers and still marks what you send, so it
+        # must know the config it started on without asking the store.
+        started_on = config.stored_as or config_record_id(config_record(config))
+        self._config_of.keep(started_on, config)
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -1581,7 +1589,6 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
-        self._config_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
