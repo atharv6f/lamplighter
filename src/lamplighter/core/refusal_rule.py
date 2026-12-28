@@ -18,14 +18,37 @@ thing itself, and a fourth can go another way. Each later one is told what the
 model has been told before.
 
 The count begins again when the run gets on: the tool takes a call, another tool
-changes something, you write a message, or the run moves to another model.
+changes something, you write a message, or the run moves to another model. A note
+from before that is no longer shown to the model. A call that never got to its
+tool, such as one too many in a reply, counts for nothing.
 """
 
+from collections.abc import Sequence
+
+from lamplighter.core.event_types import ROUTE_DECIDED
 from lamplighter.core.refusal import is_refusal
 from lamplighter.core.run_view import RunView
-from lamplighter.ports import JsonObject
+from lamplighter.core.user_message import is_typed
+from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, JsonObject
 
 REFUSALS_IN_A_ROW = 4
+
+
+def notes_hold_after(events: Sequence[Event]) -> int:
+    """Give the seq of the newest event that ended every count before it.
+
+    A model told to stop in an earlier run, or before you wrote again, may try
+    again now, and so may a stronger one the run moved to.
+    """
+    return next(
+        (
+            event.seq
+            for event in reversed(events)
+            if event.type in (RUN_STARTED, ROUTE_DECIDED)
+            or (event.type == USER_MESSAGE and is_typed(event.payload))
+        ),
+        0,
+    )
 
 
 def deserves_note(view: RunView, index: int, payload: JsonObject) -> bool:
@@ -56,7 +79,7 @@ def _refused_replies(view: RunView, index: int) -> set[int]:
     for call in reversed(view.calls[:index]):
         if call.reply_seq <= since or call.changed:
             break
-        if call.key[0] != tool:
+        if call.key[0] != tool or call.unrun:
             continue
         if not call.refused:
             break

@@ -6,6 +6,7 @@ from typing import Any, get_args
 
 import pytest
 
+from lamplighter.core.context_build import build_request
 from lamplighter.core.harness_texts import (
     REFUSALS_NOTE,
     HarnessKind,
@@ -14,6 +15,7 @@ from lamplighter.core.harness_texts import (
     with_repeat_warning,
     without_warnings,
 )
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.refusal import is_refusal, was_refused
 from lamplighter.core.refusal_rule import deserves_note, refused_too_often
 from lamplighter.core.route_signals import standing_signal
@@ -24,11 +26,13 @@ from lamplighter.ports import (
     JsonObject,
     ToolCallPart,
     ToolResult,
+    ToolResultPart,
 )
 from tests.artifact_chat import SESSION, ArtifactChat, make, open_chat, plain_text
 from tests.artifact_chat import call as artifact_call
-from tests.run_history import History, call
+from tests.run_history import CONTEXT, SPEC, History, call
 
+FRONT = Front((), ("You are a made-up helper.",))
 REFUSED: JsonObject = {"text": "No.", "is_error": True, "refused": True}
 
 
@@ -192,6 +196,8 @@ NO = ToolResult("No.", is_error=True, effect="none")
         ("read", NO, False),
         ("read", failed("invalid_input"), False),
         ("read", ToolResult("No.", True, "none", refused=True), True),
+        # Trouble on the way to a change is not the tool's no.
+        ("external_message", ToolResult("No.", True, "none", refused=False), False),
     ],
 )
 def test_which_answers_of_a_tool_are_refusals(
@@ -211,6 +217,74 @@ def test_a_noted_refusal_moves_the_run_up_when_a_model_above_is_there() -> None:
     history.step_with(edit(1))
     noted = history.result(edit(1), with_refusals_note("No."))
     assert standing_signal([noted]) == "repeated_call"
+
+
+@pytest.mark.parametrize("harness", ["over_the_most", "not_run", "after_question"])
+def test_a_call_that_never_got_to_its_tool_counts_for_nothing(harness: str) -> None:
+    history = History().start()
+    for n in range(4):
+        first, second = edit(n), edit(n + 10)
+        history.step_with(first, second)
+        answered(history, first, **REFUSED)
+        history.result(second, "Not run.", harness=harness)
+    assert next_is_stopped(history)
+
+
+@pytest.mark.parametrize(
+    ("memory", "begins_again"),
+    [
+        ({"item_id": "m-1", "outcome": "accepted"}, True),
+        ({"item_id": "m-1", "forgot": True, "changed": True}, True),
+        ({"item_id": None, "outcome": "rejected"}, False),
+        ({"item_ids": ["m-1"]}, False),
+    ],
+)
+def test_only_a_memory_call_that_saved_something_begins_the_count_again(
+    memory: JsonObject, begins_again: bool
+) -> None:
+    kept = call("keep_1", name="remember")
+    history = History().start()
+    refusals(history, 1, 2, 3)
+    history.step_with(kept)
+    history.intent(kept, "read")
+    answered(history, kept, text="Kept.", is_error=False, memory=memory)
+    refusals(history, 4)
+    assert next_is_stopped(history) != begins_again
+
+
+def noted_shown(history: History) -> bool:
+    """Say whether the model is shown the note, in the request built now."""
+    built = build_request(history.events, FRONT, CONTEXT, SPEC.models[0], 1_000_000)
+    assert not isinstance(built, Failure), built
+    parts = [part for message in built.messages for part in message.parts]
+    (result,) = [part for part in parts if isinstance(part, ToolResultPart)]
+    assert result.text.startswith("No.")
+    return REFUSALS_NOTE in result.text
+
+
+def test_the_note_is_shown_only_while_it_holds() -> None:
+    def noted() -> History:
+        history = History().start()
+        history.step_with(edit(1))
+        history.result(edit(1), with_refusals_note("No."))
+        return history
+
+    assert noted_shown(noted())
+    moved = noted()
+    moved.chose("model-b", 1)
+    assert not noted_shown(moved)
+    told = noted()
+    told.said("Try once more.", "m2")
+    assert not noted_shown(told)
+
+
+def test_asking_for_artifacts_that_are_not_there_is_no_refusal(tmp_path: Path) -> None:
+    chat = open_chat(tmp_path)
+    missing = [artifact_call("read_artifact", id=f"a-{n}") for n in range(6)]
+    results = chat.run(*missing)
+    assert [each["is_error"] for each in results] == [True] * 6
+    assert not any(is_refusal(each) for each in results)
+    assert ending(chat)["run_reason"] == "done"
 
 
 # --- end to end, with the tool the fault was found on
