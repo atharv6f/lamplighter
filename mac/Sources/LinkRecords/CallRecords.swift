@@ -128,6 +128,54 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown.
+    public let version: Int
+
+    /// The look.
+    public let look: OfferedLook
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, look: OfferedLook) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+    }
+}
+
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookReturns: Codable, Sendable, Equatable {
+    /// The version that has the look. The one shown, when it had it already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -492,6 +540,127 @@ public struct ArtifactListReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case artifacts
+        case atPos = "at_pos"
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
+    /// The versions. `artifact.get` gives any of them whole.
+    public let versions: [ArtifactVersion]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(versions: [ArtifactVersion], atPos: Pos) {
+        self.versions = versions
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case versions
+        case atPos = "at_pos"
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to put back.
+    public let to: Int
+
+    /// The newest version the owner was shown. A later change that going back would lose refuses
+    /// it.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, to: Int, version: Int) {
+        self.artifact = artifact
+        self.to = to
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case to
+        case version
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
+    /// The version that says it again. The one before, when it said that already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
@@ -2929,6 +3098,49 @@ public struct RecordTraceReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceParams: Codable, Sendable, Equatable {
+    /// Which chat, or which run of a job.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceReturns: Codable, Sendable, Equatable {
+    /// The address, always on 127.0.0.1. Null when there is none.
+    public let address: String?
+
+    /// Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet,
+    /// or its newest turn was deleted in the viewer.
+    public let whyNot: MarkedText?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(address: String? = nil, whyNot: MarkedText? = nil, atPos: Pos) {
+        self.address = address
+        self.whyNot = whyNot
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address
+        case whyNot = "why_not"
+        case atPos = "at_pos"
+    }
+}
+
 /// The day's report: one UTC day counted from the log.
 public struct RecordDayParams: Codable, Sendable, Equatable {
     /// The UTC day.
@@ -4712,6 +4924,45 @@ public struct JobEndReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The words that end the job, as its run said that they hold. When the job ends by other words
+    /// since, nothing is saved.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, words: String) {
+        self.job = job
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case words
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.
@@ -5722,6 +5973,45 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
+/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
+public struct ArtifactLinksParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
+/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
+public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
+    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    public let links: [ArtifactLink]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(links: [ArtifactLink], atPos: Pos) {
+        self.links = links
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case links
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
@@ -6183,6 +6473,16 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// The name of the model that answers what is kept on this Mac, if any.
     public let `private`: String?
 
+    /// The name of the model that work starts on now: the first that can answer, in the order the
+    /// runs try them. While `main` is on this Mac, only models on this Mac are tried, since what
+    /// starts here never moves to a paid one by itself. Null when none can. It leaves out a chat or
+    /// a job with a model of its own.
+    public let answersNow: String?
+
+    /// The name of the model on this Mac that what is kept here starts on now, and all work while
+    /// "Keep all work on this Mac" is on. Null when none can answer.
+    public let privateNow: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -6193,13 +6493,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, answersNow: String? = nil, privateNow: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
         self.main = main
         self.backup = backup
         self.`private` = `private`
+        self.answersNow = answersNow
+        self.privateNow = privateNow
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -6212,6 +6514,8 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case main
         case backup
         case `private`
+        case answersNow = "answers_now"
+        case privateNow = "private_now"
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"
@@ -6992,17 +7296,23 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
+    /// The version of the page that is shown, which may name another sheet than the newest does.
+    /// Left out, the newest.
+    public let pageVersion: Int?
+
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
         self.page = page
         self.version = version
         self.offset = offset
+        self.pageVersion = pageVersion
     }
 
     private enum CodingKeys: String, CodingKey {
         case page
         case version
         case offset
+        case pageVersion = "page_version"
     }
 }
 
@@ -7163,6 +7473,75 @@ public struct PageBrokeReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The table's name.
+    public let table: String
+
+    /// The rows' ids.
+    public let rows: [String]
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, table: String, rows: [String]) {
+        self.page = page
+        self.table = table
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case table
+        case rows
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindReturns: Codable, Sendable, Equatable {
+    /// The sheet they are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's title.
+    public let title: String
+
+    /// The names of the table's columns.
+    public let columns: [String]
+
+    /// The first of them in the table's order, 50 at most, with a cell for each column.
+    public let rows: [RowBehind]
+
+    /// How many of them are in the table.
+    public let count: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, title: String, columns: [String], rows: [RowBehind], count: Int, atPos: Pos) {
+        self.sheet = sheet
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+        self.count = count
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case title
+        case columns
+        case rows
+        case count
         case atPos = "at_pos"
     }
 }
@@ -9246,52 +9625,110 @@ public struct SkillAddReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Cost and runs by day, and the owner's limits.
-public struct UsageGetParams: Codable, Sendable, Equatable {
-    /// How many days back. Left out: 7.
-    public let days: Int?
-
+/// The owner's limits.
+public struct UsageLimitsParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
-    public init(days: Int? = nil) {
-        self.days = days
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case days
+    public init() {
     }
 }
 
-/// Cost and runs by day, and the owner's limits.
-public struct UsageGetReturns: Codable, Sendable, Equatable {
-    /// Today against the day's limits.
-    public let today: DayUse
-
-    /// Newest first.
-    public let days: [DayCost]
-
+/// The owner's limits.
+public struct UsageLimitsReturns: Codable, Sendable, Equatable {
     /// The limits in force now.
     public let limits: UsageLimits
-
-    /// Runs that moved up to a paid model in the period, by the code's reason for the move.
-    public let moveUps: [String: Int]
 
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(today: DayUse, days: [DayCost], limits: UsageLimits, moveUps: [String: Int], atPos: Pos) {
-        self.today = today
-        self.days = days
+    public init(limits: UsageLimits, atPos: Pos) {
         self.limits = limits
-        self.moveUps = moveUps
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case today
-        case days
         case limits
-        case moveUps = "move_ups"
+        case atPos = "at_pos"
+    }
+}
+
+/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+public struct UsageViewParams: Codable, Sendable, Equatable {
+    /// The first day. Left out: six days before the last.
+    public let first: Day?
+
+    /// The last day. Left out: today.
+    public let last: Day?
+
+    /// Only what these rows are of: any of the chats, jobs and folders, and any of the models. Left
+    /// out: everything.
+    public let keep: [UseKey]?
+
+    /// Makes the record from its fields.
+    public init(first: Day? = nil, last: Day? = nil, keep: [UseKey]? = nil) {
+        self.first = first
+        self.last = last
+        self.keep = keep
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case first
+        case last
+        case keep
+    }
+}
+
+/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+public struct UsageViewReturns: Codable, Sendable, Equatable {
+    /// The first day counted.
+    public let first: Day
+
+    /// The last day counted.
+    public let last: Day
+
+    /// Today.
+    public let today: Day
+
+    /// What was kept took together.
+    public let total: UseAmount
+
+    /// Each day that took anything, oldest first.
+    public let days: [UseDay]
+
+    /// By chat and job, the one that cost most first, 500 at most.
+    public let things: [UseRow]
+
+    /// By folder, likewise.
+    public let folders: [UseRow]
+
+    /// By model, likewise.
+    public let models: [UseRow]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(first: Day, last: Day, today: Day, total: UseAmount, days: [UseDay], things: [UseRow], folders: [UseRow], models: [UseRow], atPos: Pos) {
+        self.first = first
+        self.last = last
+        self.today = today
+        self.total = total
+        self.days = days
+        self.things = things
+        self.folders = folders
+        self.models = models
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case first
+        case last
+        case today
+        case total
+        case days
+        case things
+        case folders
+        case models
         case atPos = "at_pos"
     }
 }
@@ -9325,6 +9762,116 @@ public struct UsageSetLimitsReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// What a chat read from and took, all its answers together and each on its own.
+public struct UsageChatParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// What a chat read from and took, all its answers together and each on its own.
+public struct UsageChatReturns: Codable, Sendable, Equatable {
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
+    /// Where it read from, in the order it first did.
+    public let sources: [UseSource]
+
+    /// What it took.
+    public let totals: UseTotals
+
+    /// What each answer cost, newest first, 200 at most.
+    public let answers: [AnswerUse]
+
+    /// How many older answers there are beside these.
+    public let more: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(created: [UseCreated], sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+        self.created = created
+        self.sources = sources
+        self.totals = totals
+        self.answers = answers
+        self.more = more
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case created
+        case sources
+        case totals
+        case answers
+        case more
+        case atPos = "at_pos"
+    }
+}
+
+/// What one answer read from, what it took and where its time went.
+public struct UsageAnswerParams: Codable, Sendable, Equatable {
+    /// The run that gave it.
+    public let run: RunId
+
+    /// Makes the record from its fields.
+    public init(run: RunId) {
+        self.run = run
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case run
+    }
+}
+
+/// What one answer read from, what it took and where its time went.
+public struct UsageAnswerReturns: Codable, Sendable, Equatable {
+    /// The first words of the message it answers. Empty when it answers none.
+    public let said: MarkedText
+
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
+    /// Where it read from, in the order it first did.
+    public let sources: [UseSource]
+
+    /// What it took.
+    public let totals: UseTotals
+
+    /// Where its time went, the longest first.
+    public let steps: [UseStep]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(said: MarkedText, created: [UseCreated], sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
+        self.said = said
+        self.created = created
+        self.sources = sources
+        self.totals = totals
+        self.steps = steps
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case said
+        case created
+        case sources
+        case totals
+        case steps
         case atPos = "at_pos"
     }
 }

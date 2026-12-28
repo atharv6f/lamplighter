@@ -19,6 +19,10 @@ public enum ChatRoutes {
         // The stretch a search hit opens is the chat's page read around the
         // item found, so it names no screen of its own.
         RouteLine(route: .chatAround, screens: [], needs: ["link", "watch", "sessions"]),
+        // The whole chat's details are the answer's panel with a chat's
+        // numbers, so they name no screen of their own.
+        RouteLine(
+            route: .chatDetails, screens: [], needs: ["link", "watch", "sessions", "usage"]),
         RouteLine(
             route: .runDetails, screens: ["ChatDetails"], needs: ["link", "watch", "sessions"]),
         RouteLine(
@@ -39,7 +43,7 @@ public enum ChatRoutes {
     /// still downloading. And what came of a press in the menu beside the send
     /// button, with the card that asks before the chat is sent out.
     public static let parts = [
-        planInUse, askedAgain, modelWait, modelCard,
+        planInUse, askedAgain, modelWait, modelCard, detailsMenu,
     ]
 
     /// That a chat uses the owner's ChatGPT plan.
@@ -51,6 +55,9 @@ public enum ChatRoutes {
     /// The note while a chat waits for its model to download.
     public static let modelWait = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "models")
+    /// The chat's details, from its menu.
+    public static let detailsMenu = PartLine(
+        into: .chat, kind: .chatMenu, screens: [], needs: "usage")
     /// The card that asks before the chat is sent out, and what came of
     /// setting its model.
     public static let modelCard = PartLine(

@@ -48,7 +48,8 @@ struct ChatView: View {
     /// and its acts are another's; opening a panel, or going from a
     /// stretch to the newest, keeps the page.
     static let lines = [
-        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges, .artifact,
+        RouteName.chat, .chatAround, .chatDetails, .runDetails, .runStep, .undoPlan, .runChanges,
+        .artifact,
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
@@ -277,7 +278,16 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    ask: { await chat.ask($0) }
+                    chat: ChatBeside(
+                        ask: { await chat.ask($0) },
+                        begin: {
+                            showMessageBox(state)
+                            chat.begin($0)
+                        },
+                        write: {
+                            showMessageBox(state)
+                            chat.write($0, fromAPage: $1)
+                        })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
@@ -337,6 +347,13 @@ extension ChatView {
     fileprivate func showLatest() {
         chat.showNewestVersion()
         toldToEnd += 1
+    }
+
+    /// An earlier version of the chat has no message box, so words put there
+    /// by a panel would not be seen.
+    fileprivate func showMessageBox(_ state: ChatState) {
+        guard state.isEarlierVersion else { return }
+        state.stretch == nil ? showLatest() : goToNewest()
     }
 
     /// Leaves the stretch for the chat's newest items. "Back" comes back to
@@ -477,9 +494,9 @@ private struct ChatAbove: View {
             // A refused send offers no press of its own: the text is back in
             // the box, and Return sends it again.
             ActAfterLines(refused.after, drawing: []) { _ in }
-            if refused.offersTheCap, context.opens(.settings(.usage)) {
+            if refused.offersTheCap, context.opens(.settings(.usageLimits)) {
                 Button(ChatWords.changeLimit.text) {
-                    context.navigation.open(.settings(.usage))
+                    context.navigation.open(.settings(.usageLimits))
                 }
                 .buttonStyle(.canvas(.line, height: .small))
             }

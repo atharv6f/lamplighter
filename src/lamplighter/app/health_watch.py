@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 
 from lamplighter.app.link.tell import Telling, Told
-from lamplighter.core import Health
+from lamplighter.core import QUICK_HEALTH_SECONDS, Health, ask_health
 from lamplighter.ports import Clock, Failure, HealthCheck, JsonObject
 
 # One tick that fails may be a program starting again; three in a row is down.
@@ -53,8 +53,11 @@ class HealthWatch:
             told = await self._left(name)
             if told is not None:
                 return told
-        for name, check in self._checks.items():
-            failed = await check.health()
+        for name in self._checks:
+            # A tick can't wait for a slow answer: one that takes too long is
+            # taken for the Mac waking up. One slow answer tells you nothing.
+            asked = await ask_health(self._checks, [name], QUICK_HEALTH_SECONDS)
+            failed = asked[name]
             if failed is None:
                 told = await self._answered(name)
             else:

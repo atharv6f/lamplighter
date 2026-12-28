@@ -124,4 +124,4 @@ def _said(text: str) -> ToolResult:
 
 
 def _refused(text: str) -> ToolResult:
-    return ToolResult(text=text, is_error=True, effect="none")
+    return ToolResult(text=text, is_error=True, effect="none", refused=True)

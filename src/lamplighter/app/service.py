@@ -100,6 +100,7 @@ from lamplighter.app.local_models import (
     local_in_use,
     told_names,
 )
+from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -133,7 +134,12 @@ from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
-from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.service_status import (
+    AskedKept,
+    StatusParts,
+    link_status,
+    status_of,
+)
 from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
@@ -214,10 +220,12 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActChange,
     ActStore,
+    Asker,
     BlobStore,
     Channel,
     Clock,
@@ -226,6 +234,7 @@ from lamplighter.ports import (
     DiskFolderStore,
     Event,
     Failure,
+    FolderStore,
     HealthCheck,
     IdSource,
     JobLedger,
@@ -305,8 +314,10 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `artifacts` is what a run makes and changes artifacts with, and
-    `artifact_stores` where they are saved, which deleting reads.
+    those too. `use` counts what every run took: it is held once, since its
+    first count reads the whole log. `artifacts` is what a run makes and
+    changes artifacts with, and `artifact_stores` where they are saved, which
+    deleting reads.
     """
 
     stores: Stores
@@ -321,6 +332,8 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
+    folders: FolderStore
+    use: OwnUse
     artifacts: ArtifactParts
 
 
@@ -721,6 +734,7 @@ def store_tools(
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
     skill_changes: tuple[ToolProvider, ...],
+    told_zone: Callable[[], ZoneInfo],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
@@ -728,6 +742,8 @@ def store_tools(
     with every job in sight: a session that may use any model gets only the
     jobs that are not kept on this Mac. `skill_changes` is the tool that
     changes a skill, or nothing in a service that has no settings file.
+    `told_zone` gives the zone of the days your use is counted in, which are
+    the days the app shows.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -740,13 +756,27 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    saved, folders = opened.saved_jobs, opened.folders
+
+    def use_for(asker: Asker) -> LookAtUse:
+        return LookAtUse(opened.use, saved, folders, parts.clock, told_zone, asker)
+
     reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (
+            jobs,
+            *ordinary,
+            *chats,
+            use_for("run"),
+            *reminding,
+            parts.skill_tools,
+            *skill_changes,
+        ),
         (
             jobs,
             *tools_on_jobs(on_jobs),
             *private_chats,
+            use_for("private_run"),
             *reminding,
             parts.skill_tools,
             *skill_changes,
@@ -934,6 +964,7 @@ class _Service:
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
+        self._asked = AskedKept()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
@@ -1925,6 +1956,7 @@ class _Service:
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
+            saved_jobs=self._opened.saved_jobs,
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
@@ -1945,7 +1977,9 @@ class _Service:
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
-        projector = TraceProjector(stores.log, stores.blobs, sink, parts.cursor)
+        projector = TraceProjector(
+            stores.log, stores.blobs, stores.folders, sink, parts.cursor
+        )
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
@@ -2204,6 +2238,7 @@ class _Service:
                 starts_here=self._starts_here,
             ),
             self._skill_changes(),
+            self._told_zone,
         )
 
     def _skill_changes(self) -> tuple[ToolProvider, ...]:
@@ -2317,6 +2352,7 @@ class _Service:
             jobs=self._opened.saved_jobs,
             unused_copies=self._unused_copies,
             paused_since=self._settings.get().paused_since,
+            asked=self._asked,
         )
 
     async def _until_stopped(

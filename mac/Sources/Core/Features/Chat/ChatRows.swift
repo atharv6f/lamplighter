@@ -17,6 +17,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case notice(NoticeRow)
     /// The quiet line under a run that ended.
     case runLine(RunLine)
+    /// The card of an artifact a run made or changed, which opens it.
+    case artifact(ArtifactRow)
     /// The steps a run made one after another.
     case work(WorkRow)
     /// The line that says a run is at work, with the reply as it is written.
@@ -34,6 +36,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case asked(AskedRow)
     /// Something the owner alone can finish, such as a payment.
     case handed(HandedItem)
+    /// A count of the owner's own use, as a card.
+    case use(UseItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
     /// The offer to do the same again every week.
@@ -47,11 +51,13 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
+        case .artifact(let row): "artifact:" + row.id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
         case .asked(let row): "asked:" + row.id.rawValue
         case .handed(let item): "handed:" + item.id.rawValue
+        case .use(let item): "use:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
         }
@@ -66,9 +72,10 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): id == item
         case .asked(let row): row.id == item
         case .handed(let shown): shown.id == item
+        case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .comment, .keepGoing: false
+        case .runLine, .working, .artifact, .comment, .keepGoing: false
         }
     }
 
@@ -103,11 +110,23 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine),
+            (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
+            (.artifact, .artifact), (.artifact, .notice), (.artifact, .runLine),
+            (.artifact, .working):
             .sameAnswer
         default: .apart
         }
     }
+}
+
+/// The card of an artifact.
+public struct ArtifactRow: Sendable, Equatable {
+    /// The artifact.
+    public let id: ArtifactId
+    /// The title it was made with, when this chat made it. It names one that
+    /// is gone.
+    public let madeAs: MarkedText?
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -250,6 +269,8 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
+    /// The artifacts whose card stands already.
+    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -288,6 +309,16 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
+            // An artifact has one card in a chat, under the first run that
+            // saved it. The card shows it as it is now, so a second one under
+            // each later change would show the same.
+            for step in ofRuns.steps[id] ?? [] {
+                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
+                    continue
+                }
+                rows.append(
+                    .artifact(ArtifactRow(id: artifact, madeAs: step.askedFor)))
+            }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
         }
@@ -404,6 +435,8 @@ private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeede
         return choice.ending == nil ? [] : [.reply(ReplyRow(asked: choice))]
     case .handed(let handed):
         return [.handed(handed)]
+    case .use(let use):
+        return [.use(use)]
     case .step, .unknown:
         return []
     }
@@ -451,6 +484,7 @@ extension Item {
         case .marker(let item): item.run
         case .choice(let item): item.run
         case .handed(let item): item.run
+        case .use(let item): item.run
         case .undo, .unknown: nil
         }
     }

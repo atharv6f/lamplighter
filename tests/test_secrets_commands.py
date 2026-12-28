@@ -15,22 +15,26 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobStore,
     open_database,
 )
 from lamplighter.app.main import main
-from lamplighter.app.secrets import CHANGES, EFFECTS, EVENTS, INBOX
+from lamplighter.app.secrets import CHANGES, EFFECTS, EVENTS, INBOX, JOBS
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
     ActChange,
     EffectResult,
     Failure,
+    JobPut,
     NewEvent,
+    Standing,
     ThingChange,
     ThingName,
 )
 from tests.deleted_kit import deleted_folder
 from tests.memory_kit import YOU, item
 from tests.run_history import AT, inbound
+from tests.schedule_kit import job
 from tests.store_samples import action
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -75,6 +79,10 @@ async def planted(folder: Path, marker: str) -> None:
             thing = deleted_folder("f-1", title=name)
             saved = ActChange(changes=(change,), set_aside=(thing,))
             assert isinstance(await acts.save(None, saved), int)
+        jobs = SqliteJobStore(connection)
+        assert await jobs.put(JobPut(job("made-up"), None, YOU), AT) is None
+        stands = Standing(f"It is {marker}", "", (), AT, "sess-a", False, False)
+        assert await jobs.stand("made-up", stands) is None
         blobs = FileBlobStore(folder / "blobs", clock, 100_000)
         assert not isinstance(await blobs.put(b"clean", "text/plain"), Failure)
         kept = await blobs.put(f"a\n{marker}\n".encode(), "text/plain")
@@ -100,6 +108,7 @@ def test_the_scan_finds_the_key_in_each_store_and_names_each_place(
         "inbox: 1 (row 2)\n"
         "effect ledger: 1 (effect 1)\n"
         "changes: 1 (folder f-1 change 2)\n"
+        "jobs: 1 (job made-up)\n"
         "deleted things: 1 (folder f-1)\n"
         f"blobs: 1 ({sha})\n"
         f"memory: 1 ({HIT_ID})\n"
@@ -114,8 +123,8 @@ def test_a_clean_store_gives_only_zeros(
     store = FakeSecrets({"anthropic": MARKER})
     assert main(["--config", str(settings_in(tmp_path)), "secrets", "scan"], store) == 0
     assert capsys.readouterr().out == (
-        "event log: 0\ninbox: 0\neffect ledger: 0\nchanges: 0\ndeleted things: 0\n"
-        "blobs: 0\nmemory: 0\n"
+        "event log: 0\ninbox: 0\neffect ledger: 0\nchanges: 0\njobs: 0\n"
+        "deleted things: 0\nblobs: 0\nmemory: 0\n"
     )
 
 
@@ -173,7 +182,7 @@ def test_the_scan_reads_the_tables_the_adapters_make(tmp_path: Path) -> None:
         tables = {row[0] for row in rows}
     finally:
         connection.close()
-    assert {EVENTS, INBOX, EFFECTS, CHANGES} <= tables
+    assert {EVENTS, INBOX, EFFECTS, CHANGES, JOBS} <= tables
 
 
 def test_with_no_store_the_scan_says_so(

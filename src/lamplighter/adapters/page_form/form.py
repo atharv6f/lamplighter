@@ -133,7 +133,9 @@ class PageForm:
         """Refuse it: a page has no place for a second part."""
         return Unreadable((_ONE_PART,))
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 

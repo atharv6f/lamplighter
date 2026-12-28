@@ -174,8 +174,15 @@ def _session_deleted_from_1(payload: JsonObject, at: str) -> JsonObject:
     }
 
 
+def _session_deleted_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before what a deleted chat had spent stayed counted, it was not saved.
+    del at
+    return {**payload, "spent": []}
+
+
 UPCASTERS: Upcasters = {
     (SESSION_DELETED, 1): _session_deleted_from_1,
+    (SESSION_DELETED, 2): _session_deleted_from_2,
     (SESSION_STARTED, 1): _session_started_from_1,
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,

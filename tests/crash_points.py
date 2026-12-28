@@ -63,6 +63,7 @@ WRITES: tuple[Write, ...] = (
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
     Write("TraceSink", "export", "trace"),
+    Write("TraceSink", "clear_other_places", "trace"),
     Write("TraceSink", "forget", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
@@ -186,6 +187,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
     "SheetCalculator": frozenset({"work_out"}),
+    "WordReader": frozenset({"read"}),
     "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
     "DocumentWriter": frozenset({"write"}),
@@ -226,6 +228,7 @@ READS: Mapping[str, frozenset[str]] = {
             "get_at",
             "part_at",
             "versions",
+            "with_setting",
             "all",
             "deleted",
             "find",
@@ -253,7 +256,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
-    "TraceViewer": frozenset({"holds"}),
+    "TraceViewer": frozenset({"holds", "chat_page"}),
     "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {

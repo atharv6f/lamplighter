@@ -60,6 +60,7 @@ from tests.pending_undo_kit import pending_undo
 from tests.redaction_kit import NO_SECRETS
 from tests.run_history import SESSION
 from tests.test_undo_made_up import DELETE, connector_change
+from tests.trace_place_kit import ListedFolders
 from tests.undo_kit import FailingPutBack, Undoing, tree, undoing
 
 OLD = b"made-up old words\n"
@@ -112,6 +113,7 @@ class Command:
             blobs=loop.blobs,
             memory=InMemoryMemoryStore(),
             deleted=SqliteDeletedStore(sqlite3.connect(":memory:")),
+            folders=ListedFolders(),
             disk_folders=self.folders,
             looks_secret=secret_shape,
             close=self.close,

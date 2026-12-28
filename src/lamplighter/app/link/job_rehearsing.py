@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.free_run import begins_free
-from lamplighter.core import CapsReached
+from lamplighter.core import QUICK_HEALTH_SECONDS, CapsReached, ask_health
 from lamplighter.ports import Failure, HealthCheck, ModelProfile
 from lamplighter.ports.owner_link import Refusal, refusal
 
@@ -74,7 +74,8 @@ async def no_local_model(
         # No config is in use, or its models could not be read, so no
         # model of this Mac is known to be up.
         return refusal("local_model_down", down)
-    for check in checks.values():
-        if await check.health() is None:
-            return None
+    # Asked while other acts of yours wait, a stop among them, so quickly.
+    told = await ask_health(checks, list(checks), QUICK_HEALTH_SECONDS)
+    if None in told.values():
+        return None
     return refusal("local_model_down", down)

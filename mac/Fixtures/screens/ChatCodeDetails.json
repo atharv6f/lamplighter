@@ -21,7 +21,8 @@
       "jobs",
       "models",
       "run_record",
-      "coding"
+      "coding",
+      "usage"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -1206,6 +1207,181 @@
           },
           "problem": null,
           "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.answer",
+      "params": {
+        "run": "run_made_up_1"
+      },
+      "answer": {
+        "result": {
+          "said": {
+            "text": "Fix the failing date test in site-tools.",
+            "source": "you",
+            "unseen": [],
+            "cut": false
+          },
+          "created": [],
+          "sources": [
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/parser.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/settings.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/tests/test_dates.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/README.md",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/cli.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/dates/order.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/dates/read.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/dates/show.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/tests/test_order.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/tests/test_cli.py",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/Makefile",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "site-tools/pyproject.toml",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            }
+          ],
+          "totals": {
+            "cost": 0,
+            "unpriced_calls": 4,
+            "work_ms": 98000,
+            "waited_ms": 0,
+            "models": [
+              "local"
+            ]
+          },
+          "steps": [
+            {
+              "label": null,
+              "tool": null,
+              "count": 4,
+              "ms": 94650
+            },
+            {
+              "label": "edited_file",
+              "tool": "edit_file",
+              "count": 9,
+              "ms": 1350
+            },
+            {
+              "label": "read_file",
+              "tool": "read_file",
+              "count": 12,
+              "ms": 1200
+            },
+            {
+              "label": "searched_files",
+              "tool": "find_files",
+              "count": 1,
+              "ms": 800
+            }
+          ],
+          "at_pos": 40
         }
       }
     }

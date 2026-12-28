@@ -5,7 +5,9 @@ import LinkRecords
 
 /// Which side panel a route opens beside its chat.
 public enum ChatPanelPlace: Sendable, Equatable {
-    /// A run's details.
+    /// The whole chat's details.
+    case chat
+    /// One answer's details.
     case details(RunId)
     /// One step of a run in full.
     case step(RunId, ItemId)
@@ -17,6 +19,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
     /// The panel of a route, when the route opens one.
     public init?(_ route: Route) {
         switch route {
+        case .chatDetails: self = .chat
         case .runDetails(_, let run): self = .details(run)
         case .runStep(_, let run, let item): self = .step(run, item)
         case .undoPlan(_, let run): self = .undo(run)
@@ -25,9 +28,10 @@ public enum ChatPanelPlace: Sendable, Equatable {
         }
     }
 
-    /// The run the panel is about.
-    public var run: RunId {
+    /// The run the panel is about. Nil for the whole chat's.
+    public var run: RunId? {
         switch self {
+        case .chat: nil
         case .details(let run), .step(let run, _), .undo(let run), .changes(let run): run
         }
     }
@@ -37,7 +41,8 @@ public enum ChatPanelPlace: Sendable, Equatable {
 /// panels.
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
-    case .chat(let session), .chatAround(let session, _, _), .runDetails(let session, _),
+    case .chat(let session), .chatAround(let session, _, _), .chatDetails(let session),
+        .runDetails(let session, _),
         .runStep(let session, _, _), .undoPlan(let session, _), .runChanges(let session, _),
         .artifact(let session, _):
         session
@@ -56,7 +61,9 @@ public enum ChatPanel: Sendable, Equatable {
     case reading
     /// What it needs could not be read.
     case failed(ReadFailure)
-    /// A run's details.
+    /// What the whole chat read from and took.
+    case chat(ChatUse)
+    /// One answer's details.
     case details(ChatDetails)
     /// One step in full.
     case step(ChatStepPanel)
@@ -74,6 +81,7 @@ public enum ChatPanel: Sendable, Equatable {
     // The undo's plan and the ledger name their actions themselves, and
     // need no run.
     case .undo: return .undo
+    case .chat: return chatUsePanel(session, loader: loader)
     case .changes(let run): return .changes(chatChangesPage(run: run, loader: loader))
     case .details(let run):
         return withRun(run, loader: loader) { run in
@@ -100,6 +108,27 @@ public enum ChatPanel: Sendable, Equatable {
     return panel(run)
 }
 
+@MainActor private func chatUsePanel(_ session: SessionId, loader: ReadLoader) -> ChatPanel {
+    let models = loader.state(Calls.modelList, ModelListParams()).loaded?.models
+    switch loader.state(Calls.usageChat, UsageChatParams(session: session)) {
+    case .notAsked, .loading: return .reading
+    case .failed(let failure): return .failed(failure)
+    case .loaded(let answer): return .chat(chatUse(answer, models: models))
+    }
+}
+
+/// What one answer read from and took. Nil when the service does not count it.
+@MainActor private func answerUse(_ run: Run, loader: ReadLoader) -> ChatUsePart? {
+    guard loader.store.facts?.offers("usage") == true else { return nil }
+    let models = loader.state(Calls.modelList, ModelListParams()).loaded?.models
+    switch loader.state(Calls.usageAnswer, UsageAnswerParams(run: run.id)) {
+    case .notAsked, .loading: return .reading
+    case .failed(let failure): return .failed(failure)
+    case .loaded(let answer):
+        return .shown(chatUse(answer, thinking: run.thinking, models: models))
+    }
+}
+
 @MainActor private func detailsPanel(_ run: Run, session: SessionId, loader: ReadLoader)
     -> ChatPanel
 {
@@ -108,10 +137,15 @@ public enum ChatPanel: Sendable, Equatable {
         items: store.timelines[session]?.items ?? [],
         ledger: store.facts?.offers("run_record") == true
             ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
-        models: loader.state(Calls.modelList, ModelListParams()).loaded?.models,
-        tracePort: store.facts?.offers("developer") == true
-            ? loader.state(Calls.settingsGet, SettingsGetParams()).loaded?.settings.tracePort : nil)
+        use: answerUse(run, loader: loader),
+        tracePort: tracePort(loader))
     return .details(chatDetails(run, input: input))
+}
+
+/// Phoenix's port, or nil when the service keeps no traces to open.
+@MainActor public func tracePort(_ loader: ReadLoader) -> Int? {
+    guard loader.store.facts?.offers("developer") == true else { return nil }
+    return loader.state(Calls.settingsGet, SettingsGetParams()).loaded?.settings.tracePort
 }
 
 @MainActor private func stepPanel(

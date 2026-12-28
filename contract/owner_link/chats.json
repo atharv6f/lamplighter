@@ -92,6 +92,7 @@
    "values": {
     "pdf": "A PDF.",
     "text": "A text file of any kind, such as notes, a table or code.",
+    "word": "A Word file.",
     "workbook": "An Excel file."
    }
   },
@@ -104,6 +105,36 @@
     "newer": "Lamplighter asked something newer.",
     "replaced": "The owner changed an earlier message, and it fell away with the rest.",
     "connected": "The owner connected the app it asked for."
+   }
+  },
+  "UseCount": {
+   "doc": "What a count of the owner's own use counts, which says what its amounts are in.",
+   "values": {
+    "money": "What was spent, in millionths of a dollar.",
+    "work_time": "How long the work took, in milliseconds.",
+    "messages": "Messages the owner sent.",
+    "job_runs": "Runs of jobs.",
+    "chats": "Chats.",
+    "tool_calls": "Tool calls.",
+    "permission_asks": "Times the owner was asked for a yes.",
+    "tokens": "Tokens."
+   }
+  },
+  "UseBy": {
+   "doc": "What each row of a count of the owner's own use is of.",
+   "values": {
+    "total": "All of it.",
+    "tool": "A tool, by the name the code gives it.",
+    "model": "A model.",
+    "chat": "A chat.",
+    "folder": "A folder of chats.",
+    "job": "A job.",
+    "day": "A day.",
+    "weekday": "A day of the week.",
+    "hour": "An hour of the day.",
+    "part": "Models, tools and waiting for the owner.",
+    "run": "One run.",
+    "step": "One step of a run."
    }
   }
  },
@@ -757,6 +788,81 @@
      "The words of the web search, when it opens one. Null for a page."
     ]
    ]
+  },
+  "UseItemRow": {
+   "doc": "One row of a count of the owner's own use.",
+   "fields": [
+    [
+     "label",
+     "MarkedText",
+     "What it is of, such as a chat's title or a tool as the code names it."
+    ],
+    [
+     "amount",
+     "int",
+     "How much, in what the count is in."
+    ],
+    [
+     "opens",
+     "string?",
+     "The link to the chat or job it is of. Null when it is of neither."
+    ]
+   ]
+  },
+  "UseItem": {
+   "doc": "A count of the owner's own use that a run made for its answer, for the client to draw. The numbers are the service's own, never the model's. A run has one at most, its newest.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`use`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run that asked for it."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was counted."
+    ],
+    [
+     "count",
+     "UseCount",
+     "What was counted."
+    ],
+    [
+     "by",
+     "UseBy",
+     "What each row is of."
+    ],
+    [
+     "first",
+     "Day?",
+     "The first day counted. Null when every day until `last` was."
+    ],
+    [
+     "last",
+     "Day",
+     "The last day counted."
+    ],
+    [
+     "rows",
+     "[UseItemRow]",
+     "The biggest first, or days in their order."
+    ],
+    [
+     "more",
+     "int",
+     "How many rows there are beside these."
+    ]
+   ]
   }
  },
  "union": {
@@ -773,7 +879,8 @@
     "fact": "FactItem",
     "marker": "MarkerItem",
     "choice": "ChoiceItem",
-    "handed": "HandedItem"
+    "handed": "HandedItem",
+    "use": "UseItem"
    }
   }
  },

@@ -372,6 +372,8 @@
             }
           ],
           "choice": "this_mac_only",
+          "main": "local",
+          "private": "local",
           "routes": {
             "default": [
               "local"

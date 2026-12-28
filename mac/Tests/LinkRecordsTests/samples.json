@@ -106,6 +106,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -334,6 +335,29 @@
   "answers": "explain",
   "model": "made-up text",
   "thinking": "max"
+ },
+ "AnswerUse": {
+  "at": "2026-12-09T22:15:04Z",
+  "cost": 7,
+  "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "unpriced_calls": 7,
+  "work_ms": 7
  },
  "AppModel": {
   "can_delete": true,
@@ -630,6 +654,12 @@
   ],
   "rev": "made-up Rev"
  },
+ "ArtifactDeleteParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactDeleteReturns": {
+  "at_pos": 7
+ },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
   "as": "web_page",
@@ -677,6 +707,41 @@
   "rev": "made-up Rev",
   "version": 7
  },
+ "ArtifactGoBackParams": {
+  "artifact": "made-up ArtifactId",
+  "to": 7,
+  "version": 7
+ },
+ "ArtifactGoBackReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactLink": {
+  "artifact_type": "whiteboard",
+  "at": "2026-12-09T22:15:04Z",
+  "how": "used_in",
+  "id": "made-up text",
+  "rows": 7,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "ArtifactLinksParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLinksReturns": {
+  "at_pos": 7,
+  "links": [
+   {
+    "artifact_type": "whiteboard",
+    "at": "2026-12-09T22:15:04Z",
+    "how": "used_in",
+    "id": "made-up text",
+    "rows": 7,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "ArtifactListParams": {
   "folder": "made-up FolderId"
  },
@@ -709,6 +774,63 @@
   "text_color": "made-up text",
   "text_font": "made-up text",
   "text_size": 7
+ },
+ "ArtifactLookParams": {
+  "artifact": "made-up ArtifactId",
+  "look": "report",
+  "version": 7
+ },
+ "ArtifactLookReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactVersion": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "lamplighter",
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "version": 7,
+  "went_back_to": "2026-12-09T22:15:04Z",
+  "work": "undid"
+ },
+ "ArtifactVersionsParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactVersionsReturns": {
+  "at_pos": 7,
+  "versions": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "by": "lamplighter",
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "version": 7,
+    "went_back_to": "2026-12-09T22:15:04Z",
+    "work": "undid"
+   }
+  ]
  },
  "AskedAccount": {
   "address": "made-up text",
@@ -1035,6 +1157,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -2888,15 +3011,6 @@
   "run": "made-up RunId",
   "workspace": "made-up WorkspaceId"
  },
- "DayCost": {
-  "by_model": {
-   "made_up_key": 7
-  },
-  "cost": 7,
-  "day": "2026-12-09",
-  "runs": 7,
-  "unpriced_calls": 7
- },
  "DayUse": {
   "cap": 7,
   "cap_runs": 7,
@@ -4603,6 +4717,7 @@
     "id": "made-up text"
    }
   },
+  "over": "made-up text",
   "user_must": {
    "cut": true,
    "source": "outside",
@@ -4826,6 +4941,13 @@
   "service": "made-up text"
  },
  "JobGoWithoutReturns": {
+  "at_pos": 7
+ },
+ "JobKeepOnParams": {
+  "job": "made-up JobId",
+  "words": "made-up text"
+ },
+ "JobKeepOnReturns": {
   "at_pos": 7
  },
  "JobLimits": {
@@ -5296,6 +5418,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -6866,6 +6989,7 @@
  },
  "ModelListParams": {},
  "ModelListReturns": {
+  "answers_now": "made-up text",
   "at_pos": 7,
   "backup": "made-up text",
   "choice": "paid_only",
@@ -6891,6 +7015,7 @@
   ],
   "moved_up": 7,
   "private": "made-up text",
+  "private_now": "made-up text",
   "rev": "made-up Rev",
   "routes": {
    "made_up_key": [
@@ -7433,6 +7558,30 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PageBehindParams": {
+  "page": "made-up ArtifactId",
+  "rows": [
+   "made-up text"
+  ],
+  "table": "made-up text"
+ },
+ "PageBehindReturns": {
+  "at_pos": 7,
+  "columns": [
+   "made-up text"
+  ],
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "sheet": "made-up ArtifactId",
+  "title": "made-up text"
+ },
  "PageBrokeParams": {
   "error": "made-up text",
   "kind": "blocked",
@@ -7470,6 +7619,7 @@
  "PageRowsParams": {
   "offset": 7,
   "page": "made-up ArtifactId",
+  "page_version": 7,
   "version": 7
  },
  "PageRowsReturns": {
@@ -9094,6 +9244,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -9415,6 +9566,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10051,6 +10203,7 @@
      "id": "made-up text"
     }
    },
+   "over": "made-up text",
    "user_must": {
     "cut": true,
     "source": "outside",
@@ -10226,6 +10379,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10511,6 +10665,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10698,6 +10853,7 @@
   "result_failed": true,
   "step": {
    "action_class": "external_message",
+   "artifact": "made-up ArtifactId",
    "asked_for": {
     "cut": true,
     "source": "outside",
@@ -13003,6 +13159,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -13075,6 +13232,29 @@
     }
    }
   ]
+ },
+ "SessionTraceParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionTraceReturns": {
+  "address": "made-up text",
+  "at_pos": 7,
+  "why_not": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "SessionWaitingParams": {},
  "SessionWaitingReturns": {
@@ -14614,6 +14794,7 @@
  },
  "StepItem": {
   "action_class": "external_message",
+  "artifact": "made-up ArtifactId",
   "asked_for": {
    "cut": true,
    "source": "outside",
@@ -15187,40 +15368,140 @@
   "name": "made-up text",
   "start": 7
  },
- "UsageGetParams": {
-  "days": 7
+ "UsageAnswerParams": {
+  "run": "made-up RunId"
  },
- "UsageGetReturns": {
+ "UsageAnswerReturns": {
   "at_pos": 7,
-  "days": [
+  "created": [
    {
-    "by_model": {
-     "made_up_key": 7
-    },
-    "cost": 7,
-    "day": "2026-12-09",
-    "runs": 7,
-    "unpriced_calls": 7
+    "artifact": "made-up ArtifactId",
+    "title": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    }
   ],
-  "limits": {
-   "day_cost": 7,
-   "day_runs": 7,
-   "run_cost": 7,
-   "run_seconds": 7,
-   "run_steps": 7
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
   },
-  "move_ups": {
-   "made_up_key": 7
-  },
-  "today": {
-   "cap": 7,
-   "cap_runs": 7,
-   "day": "2026-12-09",
-   "resets_at": "2026-12-09T22:15:04Z",
-   "runs": 7,
-   "spent": 7,
-   "unpriced_calls": 7
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "steps": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "ms": 7,
+    "tool": "made-up text"
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
+  }
+ },
+ "UsageChatParams": {
+  "session": "made-up SessionId"
+ },
+ "UsageChatReturns": {
+  "answers": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "cost": 7,
+    "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "unpriced_calls": 7,
+    "work_ms": 7
+   }
+  ],
+  "at_pos": 7,
+  "created": [
+   {
+    "artifact": "made-up ArtifactId",
+    "title": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "more": 7,
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
   }
  },
  "UsageLimits": {
@@ -15229,6 +15510,17 @@
   "run_cost": 7,
   "run_seconds": 7,
   "run_steps": 7
+ },
+ "UsageLimitsParams": {},
+ "UsageLimitsReturns": {
+  "at_pos": 7,
+  "limits": {
+   "day_cost": 7,
+   "day_runs": 7,
+   "run_cost": 7,
+   "run_seconds": 7,
+   "run_steps": 7
+  }
  },
  "UsageSetLimitsParams": {
   "limits": {
@@ -15241,6 +15533,251 @@
  },
  "UsageSetLimitsReturns": {
   "at_pos": 7
+ },
+ "UsageViewParams": {
+  "first": "2026-12-09",
+  "keep": [
+   {
+    "id": "made-up text",
+    "kind": "other"
+   }
+  ],
+  "last": "2026-12-09"
+ },
+ "UsageViewReturns": {
+  "at_pos": 7,
+  "days": [
+   {
+    "day": "2026-12-09",
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "first": "2026-12-09",
+  "folders": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "last": "2026-12-09",
+  "models": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "things": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "today": "2026-12-09",
+  "total": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseAmount": {
+  "cost": 7,
+  "unpriced_calls": 7,
+  "work_ms": 7
+ },
+ "UseCreated": {
+  "artifact": "made-up ArtifactId",
+  "title": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "UseDay": {
+  "day": "2026-12-09",
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseItem": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "step",
+  "count": "tokens",
+  "first": "2026-12-09",
+  "id": "made-up ItemId",
+  "kind": "use",
+  "last": "2026-12-09",
+  "more": 7,
+  "rows": [
+   {
+    "amount": 7,
+    "label": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "opens": "made-up text"
+   }
+  ],
+  "run": "made-up RunId"
+ },
+ "UseItemRow": {
+  "amount": 7,
+  "label": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "opens": "made-up text"
+ },
+ "UseKey": {
+  "id": "made-up text",
+  "kind": "other"
+ },
+ "UseRow": {
+  "key": {
+   "id": "made-up text",
+   "kind": "other"
+  },
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseSource": {
+  "count": 7,
+  "label": "made-up text",
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "UseStep": {
+  "count": 7,
+  "label": "made-up text",
+  "ms": 7,
+  "tool": "made-up text"
+ },
+ "UseTotals": {
+  "cost": 7,
+  "models": [
+   "made-up text"
+  ],
+  "unpriced_calls": 7,
+  "waited_ms": 7,
+  "work_ms": 7
  },
  "Verdict": {
   "check": "made-up text",
