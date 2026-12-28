@@ -49,9 +49,7 @@ struct SetDeveloperPage: View {
 
     private func tools(_ state: SetDeveloperState) -> some View {
         SettingsGroup {
-            SetDeveloperTracesRow(state: state) { address in
-                Task { await presses.openViewer(address) }
-            }
+            SetDeveloperTracesRow(state: state, presses: presses)
             link(SetDeveloperWords.compare, to: .recordCompare(first: nil, second: nil))
             runLink(SetDeveloperWords.rerun, state.newestRun) { .rerun($0, step: 1) }
             link(SetDeveloperWords.safetyLog, to: .safetyRecord)
@@ -99,21 +97,27 @@ struct SetDeveloperPage: View {
 /// "Traces", which opens the trace viewer in the browser.
 private struct SetDeveloperTracesRow: View {
     let state: SetDeveloperState
-    let open: (TraceAddress) -> Void
+    let presses: SetDeveloperPresses
 
     var body: some View {
         switch state.viewer {
-        case .answering(let address): row(address, value: nil)
-        case .notAnswering(let address): row(address, value: SetDeveloperWords.notAnswering)
+        case .answering(let address):
+            row(value: nil) { Task { await presses.openViewer(address) } }
+        case .notAnswering(let address):
+            row(value: SetDeveloperWords.notAnswering) {
+                Task { await presses.openViewer(address) }
+            }
         case .off: plain(SetDeveloperWords.tracesOff)
         case .couldNotRead: plain(ReadWords.couldNotRead)
         case .loading: plain(nil)
         }
     }
 
-    @ViewBuilder private func row(_ address: TraceAddress, value: AppWords?) -> some View {
+    @ViewBuilder private func row(
+        value: AppWords?, open: @escaping () -> Void
+    ) -> some View {
         if state.opens {
-            SettingsLinkRow(SetDeveloperWords.traces, value: value) { open(address) }
+            SettingsLinkRow(SetDeveloperWords.traces, value: value, action: open)
         } else {
             plain(value)
         }

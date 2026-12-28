@@ -316,7 +316,7 @@ extension ModelListReturns {
 
 extension ReadState {
     /// The answer, once it came.
-    var answer: Answer? {
+    public var answer: Answer? {
         if case .loaded(let answer) = self { answer } else { nil }
     }
 
