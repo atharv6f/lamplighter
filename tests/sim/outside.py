@@ -96,7 +96,8 @@ class Outside:
     `stays` names, for each request the model got, whether the model it
     went to stays on the Mac. `answered` holds each question you have
     answered or chosen not to, and `asked_about` which of the stretch's calls a
-    question is about, once that was looked up. `waiting_answers` holds, by an older
+    question is about, once that was looked up. `typed_wrong` holds the calls, by
+    session, that you typed wrong digits for. `waiting_answers` holds, by an older
     message's tag, your messages queued to answer its reply once it is
     shown. `quiet_at` is the time the world was last seen quiet. `wrong`
     holds each failure of the outside world's own code, yours or the
@@ -141,6 +142,7 @@ class Outside:
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     answered: set[str] = field(default_factory=set[str])
     asked_about: dict[str, str] = field(default_factory=dict[str, str])
+    typed_wrong: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
     waiting_answers: dict[str, list[Update]] = field(
         default_factory=dict[str, list[Update]]
     )
@@ -477,7 +479,18 @@ def _answer_to(outside: Outside, asked: Event) -> Answer:
     # The stretch's answer for the call the question is about.
     if _a_job_s_after_the_end(outside, asked):
         return "no"
-    return _calls(outside.stretch)[_call_asked_about(outside, asked)].answer
+    call_id = _call_asked_about(outside, asked)
+    answer = _calls(outside.stretch)[call_id].answer
+    if answer != "wrong":
+        return answer
+    # The line of wrong digits ends the run that asks about what a job put aside, and
+    # you are asked again after it. A second wrong line would bring a third question,
+    # and so on without end, so then you say no.
+    typed = asked.session_id, call_id
+    if typed in outside.typed_wrong:
+        return "no"
+    outside.typed_wrong.add(typed)
+    return answer
 
 
 def _call_asked_about(outside: Outside, asked: Event) -> str:
