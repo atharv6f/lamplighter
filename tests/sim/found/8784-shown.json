@@ -2,6 +2,13 @@
  "plan": {
   "faults": [
    {
+    "at": 5340.71620026675,
+    "kind": "telegram",
+    "side": null,
+    "size": null,
+    "target": "500"
+   },
+   {
     "at": 6890,
     "kind": "kill",
     "side": "after",
@@ -14,13 +21,6 @@
     "side": "before",
     "size": 4503.092726194628,
     "target": "log.append reply_ready"
-   },
-   {
-    "at": 5340.71620026675,
-    "kind": "telegram",
-    "side": null,
-    "size": null,
-    "target": "500"
    },
    {
     "at": 22811.35453733531,
