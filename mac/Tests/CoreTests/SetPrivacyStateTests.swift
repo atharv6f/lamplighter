@@ -83,7 +83,7 @@ private func page(
                     heldHash: Hash(rawValue: "made-up-held"), atPos: 3))
         ).offline
     }
-    let does = SetPrivacyWords.offline(on: false, held: 0)
+    let does = SetPrivacyWords.offline(held: 0)
     #expect(offline(false, held: []) == SetPrivacyOffline(on: false, detail: does))
     #expect(offline(true, held: []) == SetPrivacyOffline(on: true, detail: does))
     #expect(

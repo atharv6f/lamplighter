@@ -23,7 +23,8 @@ public struct SetPrivacyState: Sendable, Equatable {
 public struct SetPrivacyOffline: Sendable, Equatable {
     /// Whether it is on.
     public let on: Bool
-    /// What it does while off, and what waits while on.
+    /// What waits for it to be switched off, or what it does while nothing
+    /// waits.
     public let detail: AppWords
 }
 
@@ -79,7 +80,7 @@ public func setPrivacyState(
     return SetPrivacyState(
         offline: keepHere.answer.map {
             SetPrivacyOffline(
-                on: $0.on, detail: SetPrivacyWords.offline(on: $0.on, held: $0.held.count))
+                on: $0.on, detail: SetPrivacyWords.offline(held: $0.held.count))
         },
         needsTouchID: keys.map { !$0.isEmpty }, today: went)
 }

@@ -22,16 +22,21 @@ import Testing
     #expect(broughtForward == 1)
 }
 
+/// The first thing that needs the owner, which a test puts there.
+@MainActor private final class FirstThing {
+    var page: Route?
+}
+
 @MainActor @Test func theFirstThingThatNeedsYouOpensOnlyWhileThereIsOne() {
     let navigation = Navigation(top: .memory)
-    var first: Route? = nil
+    let needsYou = FirstThing()
     var broughtForward = 0
     let commands = ShellCommands(
-        navigation: { navigation }, needsYouFirst: { first },
+        navigation: { navigation }, needsYouFirst: { needsYou.page },
         bringForward: { broughtForward += 1 }, textScale: .constant(1))
     commands.openWhatNeedsYou()
     #expect(navigation.current == .memory)
-    first = .job(JobId(rawValue: "j1"))
+    needsYou.page = .job(JobId(rawValue: "j1"))
     commands.openWhatNeedsYou()
     #expect(navigation.current == .job(JobId(rawValue: "j1")))
     #expect(broughtForward == 2)

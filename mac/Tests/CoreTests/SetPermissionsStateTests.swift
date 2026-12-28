@@ -110,11 +110,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let farEnd = await rig.link.connect()
     let presses = SetPermissionsPresses(acts: rig.runner)
     async let set: Void = presses.decide(
-        .deny, for: .runCommands, draftHash: draft, stillAsShown: { true })
+        .ask, for: .runCommands, draftHash: draft, stillAsShown: { true })
     let sent = await sentCall(farEnd)
     #expect(sent["method"] == .string("permission.set"))
     #expect(params(sent)["kind"] == .string("run_commands"))
-    #expect(params(sent)["decision"] == .string("deny"))
+    #expect(params(sent)["decision"] == .string("ask"))
     #expect(params(sent)["draft_hash"] == .string("made-up-draft"))
     #expect(presses.isChangingRules)
     await farEnd.write(resultLine(callNumber(sent), PermissionSetReturns(atPos: 4)))

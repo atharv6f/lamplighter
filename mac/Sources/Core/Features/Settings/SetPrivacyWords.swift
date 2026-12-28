@@ -22,9 +22,10 @@ public enum SetPrivacyWords {
     /// The row that opens the saved keys and passwords.
     public static let savedKeys: AppWords = "Saved keys"
 
-    /// Under the switch: what it does while off, what waits while on.
-    static func offline(on: Bool, held: Int) -> AppWords {
-        guard on, held > 0 else { return KeepHereWords.offLine }
+    /// Under the switch: what waits for it to be switched off, or what it does
+    /// while nothing waits.
+    static func offline(held: Int) -> AppWords {
+        guard held > 0 else { return KeepHereWords.offLine }
         return held == 1 ? "1 thing is waiting" : "\(countWords(held)) things are waiting"
     }
 
