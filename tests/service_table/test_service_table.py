@@ -880,7 +880,7 @@ NOT_YET: dict[str, str] = {
     "compensator.compensate": "no scenario's service has a connector",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",
-    "log.append:workspace_marked": "no coding run reads outside text or is kept on this Mac",
+    "log.append:workspace_marked": "no coding run reads outside text or is kept here",
     "remote.commit_for_push": "no coding run pushes",
     "remote.fetch_branches": "no coding run pushes",
     "remote.fetch_for_copy": "no coding run is of a repository on GitHub",
