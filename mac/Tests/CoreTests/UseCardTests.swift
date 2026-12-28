@@ -108,7 +108,7 @@ private func row(_ label: String, _ amount: Int, opens: String? = nil) -> String
 }
 
 @Test func theUsagePageOpensOnWhatTheCardCounted() throws {
-    let month = days("2026-12-01", "2026-12-31")
+    let month = try days("2026-12-01", "2026-12-31")
     let models = try opened(by: "model", first: "2026-12-01", last: "2026-12-31")
     #expect(models == UsageChoice(on: month, list: .models))
     #expect(models.barsRead.first == Day(rawValue: "2026-12-01"))
@@ -121,12 +121,12 @@ private func row(_ label: String, _ amount: Int, opens: String? = nil) -> String
 @Test func aCardOfOneDayOrOfEveryDayOpensDaysThePageCanDraw() throws {
     let day = try opened(by: "chat", first: "2026-12-09", last: "2026-12-09")
     #expect(day.picked == dayStart(Day(rawValue: "2026-12-09")))
-    #expect(day.span == days("2026-12-03", "2026-12-09"))
+    #expect(try day.span == days("2026-12-03", "2026-12-09"))
     let every = try opened(by: "chat", first: nil, last: "2026-12-09")
-    #expect(every.span == days("2025-12-10", "2026-12-09"))
+    #expect(try every.span == days("2025-12-10", "2026-12-09"))
     #expect(every.picked == nil)
     let ages = try opened(by: "chat", first: "0001-01-01", last: "2026-12-09")
-    #expect(ages.span == days("2016-12-09", "2026-12-09"))
+    #expect(try ages.span == days("2016-12-09", "2026-12-09"))
 }
 
 private func opened(by rows: String, first: String?, last: String) throws -> UsageChoice {
@@ -140,6 +140,6 @@ private func opened(by rows: String, first: String?, last: String) throws -> Usa
     return useCard(item).usage
 }
 
-private func days(_ first: String, _ last: String) -> UsageDays? {
-    UsageDays(Day(rawValue: first), Day(rawValue: last))
+private func days(_ first: String, _ last: String) throws -> UsageDays {
+    try #require(UsageDays(Day(rawValue: first), Day(rawValue: last)))
 }
