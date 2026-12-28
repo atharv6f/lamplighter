@@ -20,7 +20,8 @@ from lamplighter.ports import owner_records as records
 CHOICE_LINE = "Lamplighter asked you something."
 JOB_CHOICE_LINE = "A job asked you something."
 OVER_LINE = "A job says it is finished."
-# How long a failed run stays in the list when you do not mark it seen.
+# How long a run that failed, or left you something to do, stays in the list when
+# you do not mark it seen.
 FAILED_SHOWN = timedelta(days=30)
 
 
@@ -31,12 +32,15 @@ def run_entries(
 
     A failed run is one that ended `failed`, or whose check failed, in the
     last 30 days. A run not finished is a job's that said it couldn't, with
-    what it said was missing, whatever its check found. A run not checked is
-    one that ended with a verdict of `unknown`, and that you did not stop
-    yourself. The last two, of a job, stop being entries once a later run of
-    the same job has started. A run that asked you something is listed by its
-    question alone. A job's run is still told once a follow-up asks about what it
-    put aside.
+    what it said was missing, whatever its check found. A run that left you
+    something to do is a job's that named what only you can do, and what goes
+    wrong without it. A run not checked is one that ended with a verdict of
+    `unknown`, and that you did not stop yourself. A job's run not finished or
+    not checked stops being an entry once a later run of the same job has
+    started. One that failed, or left you something to do, does not: the later
+    run did not do it for you. Those two go after 30 days. A run that asked you
+    something is listed by its question alone, while that is open. A job's run is
+    still told once a follow-up asks about what it put aside.
 
     `jobs` are the jobs you have. A question of a job's run is listed until you
     end or remove its job, and only when it is the newest the job asked. One
@@ -55,14 +59,9 @@ def run_entries(
         job = session.job
         if session.session_kind not in _WHERE or (job is not None and job.rehearsal):
             continue
-        if _failed(run) and run.ended_at >= since:
-            entries.append(_entry("failed_run", session, run))
-        elif _run_again(run, job, newest_of_job) or run.id in asking:
-            continue
-        elif _unfinished(run):
-            entries.append(_entry("unfinished_run", session, run))
-        elif _unchecked(run):
-            entries.append(_entry("unchecked_run", session, run))
+        kind = _kind(run, since, _run_again(run, job, newest_of_job))
+        if kind == "failed_run" or (kind is not None and run.id not in asking):
+            entries.append(_entry(kind, session, run))
     return tuple(entries)
 
 
@@ -143,6 +142,22 @@ def _on(job: ScheduledJob, now: datetime) -> bool:
     return job_state(job, now) == "on"
 
 
+def _kind(
+    run: records.Run, since: str, run_again: bool
+) -> records.AttentionKind | None:
+    if _failed(run) and (run.ended_at or "") >= since:
+        return "failed_run"
+    # A run that couldn't finish and names what you must do is one entry, the
+    # unfinished one, which carries both.
+    if _left_to_you(run) and not _unfinished(run):
+        return "yours_to_do" if (run.ended_at or "") >= since else None
+    if run_again:
+        return None
+    if _unfinished(run):
+        return "unfinished_run"
+    return "unchecked_run" if _unchecked(run) else None
+
+
 def _failed(run: records.Run) -> bool:
     verdict = run.verdict
     return run.reason == "failed" or (verdict is not None and verdict.outcome == "fail")
@@ -151,6 +166,10 @@ def _failed(run: records.Run) -> bool:
 def _unfinished(run: records.Run) -> bool:
     said = run.job_ending
     return said is not None and said.ending == "could_not_finish"
+
+
+def _left_to_you(run: records.Run) -> bool:
+    return run.job_ending is not None and run.job_ending.user_must is not None
 
 
 def _unchecked(run: records.Run) -> bool:
@@ -186,13 +205,14 @@ def _entry(
     kind: records.AttentionKind, session: records.Session, run: records.Run
 ) -> records.AttentionEntry:
     assert run.ended_at is not None
-    job = session.job
+    job, said = session.job, run.job_ending
     return records.AttentionEntry(
         id=f"{kind}:{run.id}",
         kind=kind,
         since=run.ended_at,
         line=marked(_line(kind, session), "harness"),
         said=_said(run),
+        otherwise=None if _failed(run) or said is None else said.otherwise,
         session=session.id,
         run=run.id,
         job=None if job is None else job.job,
@@ -233,7 +253,9 @@ def _said(run: records.Run) -> records.MarkedText | None:
         # it failed.
         found = run.verdict.evidence if run.verdict else ()
         return run.detail or (found[0].text if found else None)
-    return run.job_ending.headline if run.job_ending and _unfinished(run) else None
+    if run.job_ending is None:
+        return None
+    return run.job_ending.headline if _unfinished(run) else run.job_ending.user_must
 
 
 # Where a run was, in the harness's own words. No name goes in the line:
@@ -253,4 +275,6 @@ def _line(kind: records.AttentionKind, session: records.Session) -> str:
         return f"{where} failed."
     if kind == "unfinished_run":
         return f"{where} couldn't finish."
+    if kind == "yours_to_do":
+        return f"{where} left you something to do."
     return f"{where} ended, and no check could judge it."

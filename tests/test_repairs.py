@@ -10,7 +10,6 @@ from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import UPCASTERS, TurnEnd, job_run_spec, run_turn
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.day_tally import CapsReached
-from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     Repair,
@@ -47,11 +46,11 @@ from lamplighter.ports import (
     OutboxRow,
     RepairOf,
     TextPart,
-    ToolCallPart,
     WakeAnswer,
     check_accept,
     inbound_event_id,
 )
+from tests.job_life_kit import ends
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import (
@@ -277,9 +276,10 @@ def test_a_question_waits_for_the_repair_unless_a_stop_calls_the_repair_off(
 ) -> None:
     clock = JumpingClock()
     asked: JsonObject = {"text": "Is the 9th fine?", "answers": ["Yes", "No"]}
-    ending: JsonObject = {"ending": "done", "headline": "One", "question": asked}
-    call = ToolCallPart("e1", END_JOB, ending)
-    replies = (ScriptedReply((call,), "tool_calls", USAGE), said("First try."))
+    replies = (
+        dataclasses.replace(ends("One", question=asked), usage=USAGE),
+        said("First try."),
+    )
     loop = in_memory(ModelByRequest(in_order(*replies), clock), clock)
     asyncio.run(loop.inbox.accept(job_inbound(ROW, None)))
     held = HeldCheck(SCRIPT_HASH, {"First try.": "fail"})

@@ -20,6 +20,7 @@ from lamplighter.ports.act_store import (
     SideLogEvents,
 )
 from lamplighter.ports.artifact_check import (
+    LONGEST_SEARCH,
     check_artifact_change,
     check_comment,
     check_comment_line,
@@ -184,6 +185,11 @@ from lamplighter.ports.derived_ids import (
     trace_id_for,
     turned_away_out_id,
     workspace_notice_out_id,
+)
+from lamplighter.ports.disk_folder_store import (
+    DiskFolder,
+    DiskFolderStore,
+    FolderAccess,
 )
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
@@ -415,7 +421,6 @@ from lamplighter.ports.memory_store import (
     visible,
     with_change,
 )
-from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -493,6 +498,13 @@ from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.read_gate import Asker, may_know, run_asker
+from lamplighter.ports.reminder_recipe import (
+    REMINDERS_SERVER,
+    ReminderSet,
+    reminder_of,
+    remove_reminder,
+)
+from lamplighter.ports.reminders import Reminder, Reminders, RepeatEvery
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -620,6 +632,7 @@ from lamplighter.ports.sent_link import (
     SentLink,
 )
 from lamplighter.ports.session_search import (
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -725,6 +738,7 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
+    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -781,6 +795,14 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.word_reader import (
+    MOST_WORD_BYTES,
+    MOST_WORD_CHARS,
+    NOT_TEXT,
+    NotText,
+    ReadWordFile,
+    WordReader,
+)
 from lamplighter.ports.workbook_reader import (
     MOST_WORKBOOK_BYTES,
     MOST_WORKBOOK_CELLS,
@@ -858,6 +880,7 @@ __all__ = [
     "check_nesting",
     "check_new_artifact",
     "look_problem",
+    "LONGEST_SEARCH",
     "check_search",
     "ArtifactComment",
     "ArtifactComments",
@@ -912,6 +935,9 @@ __all__ = [
     "is_part_id",
     "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
+    "DiskFolder",
+    "DiskFolderStore",
+    "FolderAccess",
     "FolderRow",
     "FolderStore",
     "PutOffRow",
@@ -939,10 +965,9 @@ __all__ = [
     "ServiceEvents",
     "SessionDelete",
     "SessionSearch",
-    "MissedRunSearch",
-    "FoundMissed",
     "FoundName",
     "FoundSource",
+    "FoundInRun",
     "FoundText",
     "SideLogEvents",
     "check_act",
@@ -976,6 +1001,13 @@ __all__ = [
     "author_parts",
     "PullHeads",
     "HostedRepo",
+    "REMINDERS_SERVER",
+    "Reminder",
+    "ReminderSet",
+    "Reminders",
+    "RepeatEvery",
+    "remove_reminder",
+    "reminder_of",
     "RepoHost",
     "MOST_NEW_MAIL",
     "MOST_SENDERS",
@@ -1308,6 +1340,7 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
+    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",
@@ -1594,4 +1627,10 @@ __all__ = [
     "ReadTab",
     "ReadWorkbook",
     "WorkbookReader",
+    "WordReader",
+    "ReadWordFile",
+    "NotText",
+    "NOT_TEXT",
+    "MOST_WORD_BYTES",
+    "MOST_WORD_CHARS",
 ]

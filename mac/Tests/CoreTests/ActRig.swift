@@ -26,7 +26,8 @@ import TestKit
 
     init(
         capabilities: [String] = ["link", "sessions", "run_record"],
-        presence: ScriptedPresence = ScriptedPresence(), keys: KeysInMemory = KeysInMemory()
+        presence: ScriptedPresence = ScriptedPresence(), keys: KeysInMemory = KeysInMemory(),
+        finger: ScriptedFinger? = nil
     ) {
         link = LoaderRig(capabilities: capabilities)
         let sendSwitch = sendSwitch
@@ -34,7 +35,8 @@ import TestKit
         self.keys = keys
         runner = ActRunner(
             client: link.client, ids: CountingIds(), clock: clock, log: log, presence: presence,
-            signer: keys, maySend: { _ in sendSwitch.mayBeSent })
+            signer: keys, finger: finger.map { [clock] in FingerTurn(finger: $0, clock: clock) },
+            maySend: { _ in sendSwitch.mayBeSent })
     }
 
     /// A control for renaming a chat.

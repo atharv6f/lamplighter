@@ -62,6 +62,8 @@ def test_nothing_new_from_a_job_set_to_tell_news_stays_on_the_mac(
         JobEnding("done", "Two mails need a reply"),
         JobEnding("could_not_finish", "No Gmail account"),
         JobEnding("nothing_new", "No mail from the school", question=WHICH),
+        # Nothing new came, and something still waits for you.
+        JobEnding("nothing_new", "No reply yet", "Pick a day", "The table goes"),
         # It never said, so what it holds isn't known.
         None,
     ],
@@ -100,7 +102,18 @@ def place_of_reply(
     """Run a job's brief to its end, and give the place its reply's row names."""
     clock = JumpingClock()
     says = ScriptedReply(
-        (ToolCallPart("c1", END_JOB, {"ending": ending, "headline": "Made up"}),),
+        (
+            ToolCallPart(
+                "c1",
+                END_JOB,
+                {
+                    "ending": ending,
+                    "headline": "Made up",
+                    "user_must": "",
+                    "otherwise": "",
+                },
+            ),
+        ),
         "tool_calls",
     )
     model = ModelByRequest(in_order(says, DONE), clock)

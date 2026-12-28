@@ -83,11 +83,12 @@ FIXTURE_CHECK = (
 # the conversations recorded with it.
 APP_TESTS = "tests/owner_link/"
 # What can build on one Xcode and not on the next: the code that touches
-# macOS, the two apps, the manifests, the project, and how CI and make
+# macOS, the apps, the manifests, the project, and how CI and make
 # build them. Only these run the build with the newest Xcode.
 NEXT_XCODE = (
     "mac/Sources/MacAdapters/",
     "mac/App/",
+    "mac/RemindersApp/",
     "mac/TrialApp/",
     "mac/Package.swift",
     "mac/Gallery/Package.swift",

@@ -84,7 +84,12 @@ def test_a_repair_s_reads_count_the_attempts_before_it_and_no_run_of_yours() -> 
 
 def test_a_job_s_check_is_given_the_looks_a_run_made_and_no_other_free_call() -> None:
     clock = JumpingClock()
-    ending = {"ending": "done", "headline": "Read the made-up note"}
+    ending = {
+        "ending": "done",
+        "headline": "Read the made-up note",
+        "user_must": "",
+        "otherwise": "",
+    }
     turns = (
         ScriptedReply((call("c1"),), "tool_calls", USAGE),
         ScriptedReply((call("c2", END_JOB, **ending),), "tool_calls", USAGE),

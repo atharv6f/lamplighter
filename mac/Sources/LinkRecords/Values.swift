@@ -166,6 +166,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// ends the job or keeps it going, or a later run no longer says so.
     public static let jobOver = AttentionKind(rawValue: "job_over")
 
+    /// A job's run ended with something only the owner can do. It stays until the owner marks it as
+    /// seen or carries on in its session, for 30 days at most.
+    public static let yoursToDo = AttentionKind(rawValue: "yours_to_do")
+
     /// A run ended and could not be checked. It stays until the owner marks it as seen, runs it
     /// again or labels it. New to build.
     public static let uncheckedRun = AttentionKind(rawValue: "unchecked_run")
@@ -186,7 +190,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.jobOver, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.jobOver, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -411,11 +415,14 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A text file of any kind, such as notes, a table or code.
     public static let text = AttachedFileKind(rawValue: "text")
 
+    /// A Word file.
+    public static let word = AttachedFileKind(rawValue: "word")
+
     /// An Excel file.
     public static let workbook = AttachedFileKind(rawValue: "workbook")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.workbook]
+    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.word, AttachedFileKind.workbook]
 }
 
 /// How a choice ended.
@@ -631,6 +638,26 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.comment, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
+}
+
+/// What the file tools may do in a folder of the Mac the owner opened.
+public struct FolderAccess: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Read what is in it, and change nothing.
+    public static let read = FolderAccess(rawValue: "read")
+
+    /// Read and change what is in it.
+    public static let change = FolderAccess(rawValue: "change")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FolderAccess] = [FolderAccess.read, FolderAccess.change]
 }
 
 /// What was typed into a document.
@@ -989,6 +1016,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Connector servers and their tools.
     public static let connectors = CollectionName(rawValue: "connectors")
 
+    /// The folders of the Mac the owner opened.
+    public static let diskFolders = CollectionName(rawValue: "disk_folders")
+
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
@@ -1032,7 +1062,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let deleted = CollectionName(rawValue: "deleted")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.diskFolders, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -1966,6 +1996,62 @@ public struct UndoHeading: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [UndoHeading] = [UndoHeading.willUndo, UndoHeading.changedSince, UndoHeading.cannotUndo]
+}
+
+/// How often a reminder comes again.
+public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Every day.
+    public static let day = ReminderRepeat(rawValue: "day")
+
+    /// Every week, on its weekday.
+    public static let week = ReminderRepeat(rawValue: "week")
+
+    /// Every month, on its day.
+    public static let month = ReminderRepeat(rawValue: "month")
+
+    /// Every year, on its date.
+    public static let year = ReminderRepeat(rawValue: "year")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
+}
+
+/// What a search found.
+public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, by its name or by a message or a reply in it.
+    public static let chat = FoundKind(rawValue: "chat")
+
+    /// An artifact, by its title or by one of its parts.
+    public static let artifact = FoundKind(rawValue: "artifact")
+
+    /// A saved fact.
+    public static let fact = FoundKind(rawValue: "fact")
+
+    /// A job, by its name, what it was told, where it stands, or a message or a reply in one of its
+    /// runs.
+    public static let job = FoundKind(rawValue: "job")
+
+    /// A skill, by its name or its text.
+    public static let skill = FoundKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

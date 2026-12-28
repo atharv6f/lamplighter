@@ -35,6 +35,12 @@ struct NoAnswerCard: View {
             }
             if let paid = offers?.paid { sentOut(paid) }
             if notOpened { Phrase(NoAnswerWords.notOpened, .note) }
+            if let entry = context.source.store.attention.first(where: { $0.run == ended.run }) {
+                HStack(spacing: Space.blocks) {
+                    LaterPress(entry: entry, context: context)
+                    DonePress(run: ended.run)
+                }
+            }
         } actions: {
             if let offers { presses(offers) }
         }

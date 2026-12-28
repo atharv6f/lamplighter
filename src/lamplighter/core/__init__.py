@@ -40,6 +40,8 @@ from lamplighter.core.call_spans import (
     model_call_span,
     tool_call_span,
 )
+from lamplighter.core.chat_helpers import SavedSession, helpers_of
+from lamplighter.core.chat_runs import runs_of_chat
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -85,8 +87,8 @@ from lamplighter.core.day_tally import (
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
-    session_brought_back,
-    session_deleted,
+    sessions_brought_back,
+    sessions_deleted,
     sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
@@ -204,6 +206,7 @@ from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
 from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
+from lamplighter.core.next_request import KeepGoing, next_request, read_next
 from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -221,13 +224,19 @@ from lamplighter.core.occurrence_facts import (
 from lamplighter.core.offer_look import (
     CHOOSE_OFFER,
     Chosen,
+    Line,
     Look,
     look_at,
     look_request,
     read_look,
 )
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
-from lamplighter.core.offer_reasons import reasons_of
+from lamplighter.core.offer_reasons import (
+    WeeklyHabit,
+    reasons_of,
+    same_requests,
+    weekly_habit,
+)
 from lamplighter.core.offer_replay import Around, Replied, Replies
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
@@ -290,6 +299,7 @@ from lamplighter.core.rehearsals import (
     rehearsal_row,
     shadow_inbound,
 )
+from lamplighter.core.repeat_limits import OffersMade, offered_payload
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
 from lamplighter.core.results_waiting import results_waiting
@@ -492,6 +502,15 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "Line",
+    "same_requests",
+    "KeepGoing",
+    "OffersMade",
+    "WeeklyHabit",
+    "next_request",
+    "offered_payload",
+    "read_next",
+    "weekly_habit",
     "ArtifactParts",
     "CommentDesk",
     "CommentParts",
@@ -528,8 +547,10 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "session_brought_back",
-    "session_deleted",
+    "sessions_brought_back",
+    "sessions_deleted",
+    "SavedSession",
+    "helpers_of",
     "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
@@ -851,6 +872,7 @@ __all__ = [
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",
+    "runs_of_chat",
     "TurnEnd",
     "Waiting",
     "Wake",

@@ -5,6 +5,10 @@ couldn't: with a whole reply. Only the model knows which it was, so a job's
 run is given one more tool to say it with, and is asked for it once when it
 ends without. What it says is the model's word and never a check's: it can
 show that a job wasn't done, and never that one was.
+
+It also says what only you can do now, if anything. What a run brings is
+mostly news, and only a thing that would stay stuck or go wrong without you
+belongs with what needs you.
 """
 
 import hashlib
@@ -43,9 +47,21 @@ END_JOB_SPEC = ToolSpec(
         " you found is bad news. It is nothing_new when you looked and there is"
         " nothing to report. It is could_not_finish when any part of it couldn't be"
         " done, such as an account, a page or a file you couldn't reach, and the"
-        " headline then names what was missing. The rest is for a job that goes on"
-        " over many runs. Leave out each that has nothing new to say, and write"
-        ' each to the person, as "you".'
+        " headline then names what was missing."
+        " user_must and otherwise are for what only the user can do. Ask yourself:"
+        " if they never saw this, what would happen? When something would stay"
+        " stuck, be lost or go wrong for them, that only they can prevent by"
+        " answering, deciding, signing, paying, going there or signing in, say in"
+        " user_must what they have to do and in otherwise what goes wrong if they"
+        " don't. It's the same when they asked to be told once a thing is there to"
+        " take, and now it's there and won't wait. When it's already done, when you"
+        " or someone else will do it, or when it only tells them how things are,"
+        " leave both empty, however urgent it sounds. What you couldn't find or do"
+        " isn't theirs to do: the headline says it, unless you can't go on before"
+        " they sign in or decide."
+        " stands, next, question and over are for a job that goes on over many"
+        " runs. Leave out each that has nothing new to say, and write each to the"
+        ' person, as "you".'
     ),
     arguments_schema={
         "type": "object",
@@ -55,6 +71,15 @@ END_JOB_SPEC = ToolSpec(
                 "enum": ["done", "nothing_new", "could_not_finish"],
             },
             "headline": {"type": "string", "description": "At most eight words."},
+            "user_must": {
+                "type": "string",
+                "description": "What the user has to do, in a few words, or empty.",
+            },
+            "otherwise": {
+                "type": "string",
+                "description": "What goes wrong if they don't, in a few words, or"
+                " empty.",
+            },
             "stands": {
                 "type": "string",
                 "description": (
@@ -86,7 +111,8 @@ END_JOB_SPEC = ToolSpec(
                 "description": (
                     "One question that only the person can answer and that the job"
                     " can't go on without. It is shown under your reply, so don't ask"
-                    " it there too. Never ask again what is still open."
+                    " it there too, nor name it in user_must. Never ask again what is"
+                    " still open."
                 ),
                 "properties": {
                     "text": {"type": "string", "minLength": 1, "maxLength": 300},
@@ -108,16 +134,16 @@ END_JOB_SPEC = ToolSpec(
                 ),
             },
         },
-        "required": ["ending", "headline"],
+        "required": ["ending", "headline", "user_must", "otherwise"],
         "additionalProperties": False,
     },
 )
 NOTED = "Noted. Now write the whole reply for the person to read."
 # What a policy reads as the thing the call touches.
 _TARGET = "job"
-# The headline is one line in a list. A model asked for eight words may still
-# write a paragraph.
-MOST_HEADLINE_CHARS = 120
+# Each is one line in a list or on a card. A model asked for a few words may
+# still write a paragraph.
+MOST_LINE_CHARS = 120
 
 _ENTRY = ToolEntry(
     spec=END_JOB_SPEC,
@@ -142,6 +168,8 @@ class JobQuestion:
 class JobEnding:
     """How a job's run said it went, in the model's own words. Nothing checked it.
 
+    `user_must` is what only you can do now and `otherwise` what goes wrong if
+    you don't. Both are empty for news.
     `stands` and `next` say where the whole job stands, each None when the run
     left it as it was. `question` is what it asks you. `over` holds the words
     that say when the job is over, when the run said that they hold now.
@@ -149,6 +177,8 @@ class JobEnding:
 
     ending: JobEndingKind
     headline: str
+    user_must: str = ""
+    otherwise: str = ""
     stands: str | None = None
     next: tuple[NextStep, ...] | None = None
     question: JobQuestion | None = None
@@ -160,10 +190,21 @@ class _Given:
     # The arguments of a call of `end_job`, which the schema has checked.
     ending: JobEndingKind
     headline: str
+    user_must: str = ""
+    otherwise: str = ""
     stands: str | None = None
     next: tuple[NextStep, ...] | None = None
     question: JobQuestion | None = None
     over: bool = False
+
+
+def is_yours_to_do(said: JobEnding) -> bool:
+    """Say whether a run left you something to do.
+
+    Both halves have to be there: a model that can't say what goes wrong
+    without you has only news.
+    """
+    return bool(said.user_must and said.otherwise)
 
 
 def job_run_spec(spec: RunSpec) -> RunSpec:
@@ -224,7 +265,9 @@ def _said_in(arguments: JsonObject, until: str | None) -> JobEnding:
         asked = asked if all((asked.text, *answers)) else None
     return JobEnding(
         ending=given.ending,
-        headline=_one_line(given.headline)[:MOST_HEADLINE_CHARS],
+        headline=_one_line(given.headline)[:MOST_LINE_CHARS],
+        user_must=_one_line(given.user_must)[:MOST_LINE_CHARS],
+        otherwise=_one_line(given.otherwise)[:MOST_LINE_CHARS],
         # A model that fills in every field leaves this one blank for nothing new.
         stands=_one_line(given.stands or "") or None,
         next=None

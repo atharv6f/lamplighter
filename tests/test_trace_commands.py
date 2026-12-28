@@ -35,7 +35,7 @@ from lamplighter.app.traces import (
     export_spans,
     reset_cursor,
 )
-from lamplighter.core import SPAN_LAYOUT
+from lamplighter.core import SPAN_LAYOUT, TraceProjector
 from lamplighter.ports import Event, Failure, NewEvent, canonical_json
 from tests.fake_clock import FakeClock
 from tests.ledger_kit import audited
@@ -47,6 +47,7 @@ from tests.span_kit import MadeUpLog, tool_call
 from tests.test_connector_commands import reviewed
 from tests.test_connector_file import HTTP_FILE
 from tests.test_day_report import made_up_day
+from tests.trace_place_kit import ListedFolders
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 DELETE = "Stop every chat, delete the file and start again."
@@ -84,10 +85,9 @@ def export(
     out, errors = io.StringIO(), io.StringIO()
     code = asyncio.run(
         export_spans(
-            log,
-            InMemoryBlobStore(1_000_000),
-            sink,
-            cursor,
+            TraceProjector(
+                log, InMemoryBlobStore(1_000_000), ListedFolders(), sink, cursor
+            ),
             clock or FakeClock(),
             out,
             errors,
@@ -286,7 +286,7 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
     with stand_in() as server:
         path = settings(tmp_path, server.url)
         code = main(["--config", path, "traces", "export"], keychain_with_key())
-        held = set(server.names("lamplighter"))
+        held = set(server.names())
 
     assert code == 0
     assert capsys.readouterr().out == (
@@ -320,6 +320,23 @@ def test_an_export_scrubs_every_secret_the_store_was_saved_with(
     assert code == 0, capsys.readouterr().err
     assert f"The key is <secret {name}>.".encode() in sent
     assert MADE_UP_KEY.encode() not in sent
+
+
+def test_no_part_of_a_secret_is_in_the_name_a_chat_has_there(tmp_path: Path) -> None:
+    log = MadeUpLog()
+    run = log.run()
+    # The title is cut at 80 characters, which is inside the key.
+    run.start(f"{'Made up. ' * 8}{MADE_UP_KEY}")
+    run.answered()
+    run.end()
+    saved(tmp_path, log.events)
+    with stand_in() as server:
+        path = settings(tmp_path, server.url)
+        secrets = FakeSecrets({SECRET_NAMES[0]: MADE_UP_KEY})
+        assert main(["--config", path, "traces", "export"], secrets) == 0
+        [(_, name)] = set(server.filed().values())
+
+    assert MADE_UP_KEY[:6] not in name
 
 
 def test_an_export_with_no_store_gives_the_store_commands_line(
@@ -621,7 +638,7 @@ def test_an_export_goes_to_your_trace_port(
         owner_file(tmp_path, f"v = 2\ntrace_port = {port}\n")
         path = settings(tmp_path, "http://127.0.0.1:1")
         code = main(["--config", path, "traces", "export"])
-        held = set(server.names("lamplighter"))
+        held = set(server.names())
 
     assert code == 0, capsys.readouterr().err
     assert held == TRUTH

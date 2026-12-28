@@ -20,7 +20,7 @@ public struct PickButtonStyle: ButtonStyle {
         .padding(.leading, Space.inCard)
         .padding(.trailing, Space.blocks)
         .frame(minHeight: 34)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.sheet))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
         .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
@@ -46,7 +46,7 @@ public struct ChipStyle: ButtonStyle {
         .padding(.leading, Space.blocks)
         .padding(.trailing, opensList ? Space.related : Space.blocks)
         .frame(minHeight: 30)
-        .background(Capsule().fill(Palette.bg))
+        .background(Capsule().fill(Palette.sheet))
         .overlay(Capsule().strokeBorder(Palette.line))
         .contentShape(Capsule())
     }
@@ -62,7 +62,7 @@ public struct PillStyle: ButtonStyle {
             .fixedSize()
             .padding(.vertical, Space.related)
             .padding(.horizontal, Space.inCard)
-            .background(Capsule().fill(Palette.bg))
+            .background(Capsule().fill(Palette.sheet))
             .overlay(Capsule().strokeBorder(Palette.line))
             .contentShape(Capsule())
     }

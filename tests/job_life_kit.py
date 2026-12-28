@@ -72,7 +72,8 @@ def ends(
     headline: str = "Asked two venues", ending: str = "done", **more: JsonValue
 ) -> ScriptedReply:
     """Give the call that says how the job went."""
-    arguments = {"ending": ending, "headline": headline, **more}
+    news = {"user_must": "", "otherwise": ""}
+    arguments = {"ending": ending, "headline": headline, **news, **more}
     return ScriptedReply((ToolCallPart("e1", END_JOB, arguments),), "tool_calls")
 
 

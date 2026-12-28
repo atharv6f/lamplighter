@@ -1145,7 +1145,8 @@ def _late_answers(events: Sequence[Event], came: Mapping[str, str]) -> list[str]
     return wrong
 
 
-# What only a session's side log holds: the owner's own acts on it.
+# What only a session's side log holds: the owner's own acts on it, and the
+# one offer the service makes beside it.
 SIDE_LOG_TYPES = frozenset(
     {
         "session_named",
@@ -1156,6 +1157,8 @@ SIDE_LOG_TYPES = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
     }
 )
 

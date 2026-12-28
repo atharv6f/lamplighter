@@ -210,7 +210,7 @@ private struct PanelWorkRow: View {
                         .fill(Palette.white)
                         .frame(width: 9, height: 9)
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(Palette.ink))
+                        .background(Circle().fill(Palette.teal))
                 }
                 .buttonStyle(.press(.mark(radius: 14)))
                 .accessibilityLabel(Text(verbatim: MenuBarWords.stop.text))

@@ -51,6 +51,7 @@ final class FirstFieldUITests: XCTestCase {
         let addRule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add a rule'"))
             .firstMatch
         XCTAssertTrue(addRule.waitForExistence(timeout: drawn))
+        app.bringAboveTheMessageBox(addRule)
         addRule.click()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))

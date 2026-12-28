@@ -210,7 +210,7 @@ def shown_words(payload: JsonObject) -> str:
     # characters `\n`: read as it is, the n would join the next line's word.
     try:
         wrapped = cast(JsonValue, json.JSONDecoder().raw_decode(text)[0])
-    except ValueError:
+    except (ValueError, RecursionError):
         return text
     inner = wrapped.get("outside_text") if isinstance(wrapped, dict) else None
     return inner if isinstance(inner, str) else text
