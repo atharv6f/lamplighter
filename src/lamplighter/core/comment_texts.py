@@ -83,6 +83,15 @@ def kept_with_faults(faults: Sequence[str]) -> str:
     )
 
 
+# A reply that comes with no change goes back once with this, since a small model
+# may say that it made one, or write the new text to the person instead.
+NOTHING_CHANGED_YET = (
+    "Nothing is changed yet. If they want a change, call change now, with the whole"
+    " new text in the call and not in your reply. If they only asked something, change"
+    " nothing."
+)
+
+
 def changed_a(word: str | None) -> str:
     """Say that a part was changed, by its plain word, such as `paragraph`."""
     if word is None:

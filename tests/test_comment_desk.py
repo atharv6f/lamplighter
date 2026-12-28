@@ -40,6 +40,7 @@ DOES = {
     "Add jam": Does("I added jam.", longer),
     "Which bread?": Does("Any bread will do."),
     "Add the place": Does("Which place is it?"),
+    "Louder please": Does("It's louder now.", louder, "I made it louder."),
     "Split it": Does("It's two now.", lambda message: "Bring bread.\n\nAnd butter."),
     "Start over": Does("All new.", lambda message: "Bring nothing."),
 }
@@ -83,6 +84,31 @@ def test_a_question_gets_an_answer_and_changes_nothing(tmp_path: Path) -> None:
         assert (first.lines[-1].state, first.lines[-1].landed_in) == ("done", None)
         assert second.lines[-1].state == "asks"
         assert await kit.texts() == ["Bring bread.", "Bring cheese.", "Meet at noon."]
+
+    asyncio.run(scenario())
+
+
+def test_a_change_only_told_of_is_asked_for_once_and_then_made(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        told = await kit.add(1, "Louder please", ONE)
+        await kit.until_answered()
+        last = (await kit.comment(told)).lines[-1]
+        assert (last.text, last.landed_in) == ("It's louder now.", 2)
+        assert (await kit.texts())[0] == "Bring bread!"
+        assert len(kit.model.requests) == 3
+        assert words.NOTHING_CHANGED_YET in str(kit.model.requests[1].messages)
+
+        # A question is asked about once more too, and never a third time. One the
+        # helper asks back goes to you at once.
+        kit.model.requests.clear()
+        await kit.add(2, "Which bread?", TWO)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 2
+        await kit.add(3, "Add the place", THREE)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 3
 
     asyncio.run(scenario())
 

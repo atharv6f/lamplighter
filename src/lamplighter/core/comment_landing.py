@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.comment_answer import without_artifact_text
 from lamplighter.core.comment_change import CommentChange
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_texts import (
@@ -59,9 +60,15 @@ async def land(
         if end.again and landing.attempt < MOST_ATTEMPTS:
             return "try_again"
         return await _answer(landing, comments, "asks", end.words)
+    words = without_artifact_text(
+        end.words, change.form.written(change.at, change.scope)
+    )
     if end.new_text is None:
-        asks = end.words.endswith("?")
-        return await _answer(landing, comments, "asks" if asks else "done", end.words)
+        if words != end.words:
+            # It wrote the change to you and never made it, though it was asked again.
+            return await _answer(landing, comments, "asks", NOT_TAKEN)
+        asks = words.endswith("?")
+        return await _answer(landing, comments, "asks" if asks else "done", words)
     edits = await change.edits(end.new_text)
     if isinstance(edits, Unreadable | Failure):
         # The text could be read when it was kept. Since then the form has
@@ -69,14 +76,14 @@ async def land(
         # sheet's calculator, gives no answer now.
         return await _answer(landing, comments, "asks", NOT_TAKEN)
     if not edits:
-        words = end.words or NOTHING_TO_CHANGE
-        return await _answer(landing, comments, "done", words)
-    return await _save(landing, edits, store, comments)
+        return await _answer(landing, comments, "done", words or NOTHING_TO_CHANGE)
+    return await _save(landing, edits, words, store, comments)
 
 
 async def _save(
     landing: Landing,
     edits: tuple[ArtifactEdit, ...],
+    words: str,
     store: ArtifactStore,
     comments: ArtifactComments,
 ) -> Literal["over", "try_again"] | Failure:
@@ -84,7 +91,7 @@ async def _save(
     changed = changed_a(_word(landing))
     comment = landing.comment
     line = NewCommentLine(
-        comment.comment_id, comment.lines[-1].number, "done", end.words or changed
+        comment.comment_id, comment.lines[-1].number, "done", words or changed
     )
     saved = await store.save(
         ArtifactChange(

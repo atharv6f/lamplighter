@@ -11,6 +11,7 @@ import pytest
 from lamplighter.core import comment_texts as words
 from lamplighter.core.artifact_tools import artifact_run_spec
 from lamplighter.core.asking import asking_run_spec
+from lamplighter.core.comment_answer import without_artifact_text
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_landing import Landing, land
@@ -298,6 +299,54 @@ def test_what_an_end_comes_to(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class AsJson(PlainForm):
+    """A form whose text is JSON, as a board's and a sheet's are."""
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return json.dumps({"boxes": [super().written(at, scope)]})
+
+
+BOARD = '{"boxes": [{"id": "b1", "text": "Item returned"}]}'
+
+
+@pytest.mark.parametrize(
+    ("new_text", "words_of_it", "state", "said"),
+    [
+        # It was asked again and still made no change, so it isn't called done.
+        (None, f"Shortened it.\n\n{BOARD}", "asks", words.NOT_TAKEN),
+        ("Rolls.", f"Shortened it.\n\n{BOARD}", "done", "Shortened it."),
+        ("Rolls.", f"Shortened it.\nThe new board:\n{BOARD}", "done", "Shortened it."),
+        ("Rolls.", BOARD, "done", "Changed a paragraph."),
+    ],
+)
+def test_the_text_of_a_board_never_reaches_you(
+    tmp_path: Path, new_text: str | None, words_of_it: str, state: str, said: str
+) -> None:
+    end = dataclasses.replace(GOOD, words=words_of_it, new_text=new_text)
+    _, line = landed(tmp_path, end, form=AsJson())
+    assert (line.state, line.text) == (state, said)
+
+
+@pytest.mark.parametrize(
+    ("answer", "written", "left"),
+    [
+        ('Done.\n```json\n{"way": "down"}\n```\nBye.', '{"way": "right"}', "Done."),
+        ('Done: [{"id": "b1"}]', "{}", ""),
+        ("It adds up [Amount] and {Share}.", "{}", None),
+        ("Bigger now.\n<section>\n<h1>Hi</h1>\n</section>", "<section>", "Bigger now."),
+        ("Bigger now.\n```html\n<h1>Hi</h1>\n```", "<!DOCTYPE html>", "Bigger now."),
+        ("It is less than 5 < 6.", "<section>", None),
+        # In a document it may be what you asked about.
+        ('It sets the size:\n```json\n{"size": 3}\n```', "Set the size.", None),
+        ('It sets {"size": 3}.', "", None),
+    ],
+)
+def test_what_is_left_of_an_answer(answer: str, written: str, left: str | None) -> None:
+    expected = answer if left is None else left
+    assert without_artifact_text(answer, written) == expected
+
+
 def test_a_change_that_cannot_be_put_in_says_so(tmp_path: Path) -> None:
     result, line = landed(tmp_path, GOOD, form=NoAnswer())
     assert (result, line.state, line.text) == ("over", "asks", words.NOT_TAKEN)
@@ -314,6 +363,11 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         " undo a change with one press. Only when you need a fact that you don't"
         " have, ask for it and change nothing. You can't look anything up. If a"
         " comment needs that, say so and change nothing."
+    )
+    assert words.NOTHING_CHANGED_YET == (
+        "Nothing is changed yet. If they want a change, call change now, with the"
+        " whole new text in the call and not in your reply. If they only asked"
+        " something, change nothing."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."
