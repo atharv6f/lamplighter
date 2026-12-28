@@ -60,7 +60,9 @@ import Testing
     defer { forgetTheFrame(savedAs: madeUpName) }
     let shown = window()
     keepFrame(of: shown, as: madeUpName)
-    let own = NSRect(x: 60, y: 50, width: 700, height: 460)
+    // Clear of the Dock, since macOS moves a window that comes back out from
+    // behind it.
+    let own = NSRect(x: 60, y: 200, width: 700, height: 460)
     shown.setFrame(own, display: false)
     showSetUpSize(in: shown)
     #expect(shown.contentLayoutRect.size == CGSize(width: 1000, height: 680))
