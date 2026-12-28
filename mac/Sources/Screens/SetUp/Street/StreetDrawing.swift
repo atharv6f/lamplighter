@@ -17,13 +17,20 @@ struct StreetDrawing {
     let scene: StreetScene
     let motion: StreetMotion
 
-    /// Draws everything but the cat's tail, which moves by itself.
-    func draw(in context: GraphicsContext, size: CGSize) {
+    /// Draws what stands behind the cat's tail: the sky, the houses and the rest
+    /// of the cat.
+    func drawBehind(in context: GraphicsContext, size: CGSize) {
         drawSky(in: context, size: size)
         let street = placed(context, size: size)
         for shape in StreetArt.farHouses + StreetArt.houses { street.draw(shape) }
         drawWindows(in: street)
         drawCat(in: street)
+    }
+
+    /// Draws what stands before the tail, so that a lamp's light falls over it
+    /// as over the cat: the ground, the lamps and the man.
+    func drawInFront(in context: GraphicsContext, size: CGSize) {
+        let street = placed(context, size: size)
         drawGround(in: street, width: size.width / scene.nearness)
         for lamp in scene.lamps { draw(lamp, in: street) }
         drawMan(in: street)

@@ -23,12 +23,7 @@ struct StreetView: View {
 
     var body: some View {
         ZStack {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: isStill || hasEnded)) { now in
-                let motion = motion(at: now.date)
-                Canvas { context, size in
-                    StreetDrawing(scene: scene, motion: motion).draw(in: context, size: size)
-                }
-            }
+            playing { $0.drawBehind(in: $1, size: $2) }
             // The tail moves slowly, so it needs fewer drawings, and only it
             // is drawn again.
             TimelineView(.animation(minimumInterval: 1 / 15, paused: isStill)) { now in
@@ -38,9 +33,22 @@ struct StreetView: View {
                         .drawTail(leaning: lean, in: context, size: size)
                 }
             }
+            playing { $0.drawInFront(in: $1, size: $2) }
         }
         .accessibilityHidden(true)
         .task(id: SceneKey(scene: scene)) { await play() }
+    }
+
+    /// A part of the street that is drawn anew while the scene's motion runs.
+    private func playing(
+        _ draw: @escaping (StreetDrawing, GraphicsContext, CGSize) -> Void
+    ) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: isStill || hasEnded)) { now in
+            let motion = motion(at: now.date)
+            Canvas { context, size in
+                draw(StreetDrawing(scene: scene, motion: motion), context, size)
+            }
+        }
     }
 
     private var isStill: Bool { reduceMotion || standsStill }
