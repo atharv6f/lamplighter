@@ -385,7 +385,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FOLDER
 ```
 
-`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj`, which holds the two files of unsloth's UD-Q4_K_M GGUF, `mmproj-F16.gguf`, which lets it see images, and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
+`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj`, which holds the two files of unsloth's UD-Q4_K_M GGUF, `mmproj-F16.gguf`, which lets it see images, and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route is the one of every chat and job kept on this Mac, and holds only that entry, so they need the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1.
 
@@ -416,7 +416,7 @@ uv run lamplighter models bakeoff table                                      # p
 
 `--count-with` is a settings file with one `llama_cpp` entry, for an exact count of each request; give one for each candidate's model. The notes file is TOML you write for each candidate: `weights_source`, `quant`, `added_bytes`, `adapter_per_request` (`yes`, `no` or `at_start`) with `adapter_evidence`, and one `[[hard]]` table with `name`, `passed` and `evidence` for each of `broken_call_visible`, `prompt_over_window_caught`, `loopback_only` and `pinned`. The soak keeps the Mac awake with `caffeinate`, and a soak cut short is written as not whole by the next one.
 
-`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac on the trials' route takes (a trial is never private), and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
+`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac on the trials' route takes (no trial is kept on this Mac), and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
 
 Some tests run programs only macOS has, such as `lsof` and `caffeinate`, so `make check` leaves them out:
 
