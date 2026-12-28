@@ -83,6 +83,27 @@ private let presses = """
         #expect(heard.texts == ["made up"])
     }
 
+    /// WebKit now and then never tells a page that the keyboard went away, so
+    /// the app does.
+    @Test(.timeLimit(.minutes(1))) func aScriptHearsThatTheKeyboardLeft() async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: "silent", source: "return {}"),
+            PageScript(name: "typing", source: "return { keyboardLeft: () => say('left') }") {
+                heard.texts.append($0)
+            },
+        ])
+        await page.show("<p>Moving day</p>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        window.makeFirstResponder(view)
+        #expect(heard.texts == [])
+        window.makeFirstResponder(nil)
+        #expect(try await comesTrue { heard.texts == ["left"] })
+    }
+
     @Test(.timeLimit(.minutes(1))) func noFrameInThePageHasTheScripts() async throws {
         let heard = Heard()
         let (page, view, window) = try await opened(

@@ -24,6 +24,7 @@ from lamplighter.core.job_ending import (
     JobEnding,
     job_ending,
     saved_ending,
+    words_that_end,
 )
 from lamplighter.core.job_question import question_text
 from lamplighter.core.job_run_before import job_facts
@@ -307,8 +308,7 @@ async def _job_row(
 
 
 def _until_words(row: OccurrenceRow | None) -> str | None:
-    until = None if row is None else job_from_json(row.job_json).until
-    return None if until is None else until.words
+    return None if row is None else words_that_end(job_from_json(row.job_json))
 
 
 async def _stand(

@@ -58,12 +58,20 @@ enum CommentScript {
         const drawnText = node => {
             const line = closest(node, 'text')
             return line ? textOf(line)
-                : [...allUnder(node, 'text')].map(textOf).join(' ') || textOf(node).trim()
+                : [...allUnder(node, 'figcaption, text')].map(textOf).join(' ') || textOf(node).trim()
                     || read(node, 'aria-label') || ''
         }
+        const isDrawnFigure = node =>
+            closest(node, 'figure') === node && allUnder(node, 'svg text').length > 0
         const nameOf = node =>
-            (node instanceof SVGElement ? drawnText(node) : seenText(node)).trim().slice(0, 200)
-        const wordsOf = range => range ? range.toString().trim().slice(0, 4000) : ''
+            (node instanceof SVGElement || isDrawnFigure(node) ? drawnText(node) : seenText(node)).trim().slice(0, 200)
+        // The lines of a drawing stand apart, with nothing between them in the text.
+        const linesApart = range => {
+            const inside = range.cloneContents(), lines = [...allIn(inside, 'text')]
+            for (const line of lines) setText(line, ` ${textOf(line)} `)
+            return lines.length ? textOf(inside).replace(/\s+/g, ' ') : range.toString()
+        }
+        const wordsOf = range => range ? linesApart(range).trim().slice(0, 4000) : ''
         const picked = () => {
             const now = getSelection()
             return now?.rangeCount && !now.isCollapsed ? now.getRangeAt(0).cloneRange() : null

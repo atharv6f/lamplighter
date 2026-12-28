@@ -295,6 +295,21 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await page.asks().html?.contains("Bread!") == true)
     }
 
+    @Test(.timeLimit(.minutes(2))) func typingIsSavedAlsoWhenThePageHearsNoBlur() async throws {
+        let page = try await HandledPage()
+        defer { page.close() }
+        _ = try await page.ask(
+            "addEventListener('blur', event => event.stopImmediatePropagation(), true)")
+        try await page.press(part(heading), clicks: 2)
+        try await page.type("!", atEndOf: part(heading))
+        page.leavesTheKeyboard()
+        #expect(try await page.asks().html?.contains("Bread!") == true)
+        // A blur that comes later finds nothing more to save.
+        page.leavesTheKeyboard()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(page.isQuiet)
+    }
+
     @Test(.timeLimit(.minutes(2))) func enterInAListMakesAnotherItem() async throws {
         let page = try await HandledPage()
         defer { page.close() }
