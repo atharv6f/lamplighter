@@ -59,6 +59,8 @@ public enum Icon: CaseIterable, Sendable {
     case look
     case star
     case sendOut
+    case filter
+    case model
     case other
 }
 
@@ -120,6 +122,8 @@ extension Icon {
         case .look: "eye"
         case .star: "star"
         case .sendOut: "paperplane"
+        case .filter: "line.3.horizontal.decrease"
+        case .model: "cpu"
         case .other: "puzzlepiece.extension"
         }
     }

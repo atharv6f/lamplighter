@@ -342,6 +342,8 @@ def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
         fields["tainted"] = True
     if result.others_skill:
         fields["others_skill"] = True
+    if result.use is not None:
+        fields["use"] = to_plain(result.use)
     return fields
 
 

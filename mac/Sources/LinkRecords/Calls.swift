@@ -2454,11 +2454,22 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_skill", "no_such"]))
 
-    /// Cost and runs by day, and the owner's limits.
-    public static let usageGet =
-        Call<UsageGetParams, UsageGetReturns>(
+    /// The owner's limits.
+    public static let usageLimits =
+        Call<UsageLimitsParams, UsageLimitsReturns>(
         row: CallRow(
-            name: "usage.get",
+            name: "usage.limits",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+    public static let usageView =
+        Call<UsageViewParams, UsageViewReturns>(
+        row: CallRow(
+            name: "usage.view",
             kind: CallKind.read,
             capability: "usage",
             confirm: nil,
@@ -2476,6 +2487,28 @@ public enum Calls {
             confirm: "none",
             safeMode: "works",
             reasons: ["bad_setting"]))
+
+    /// What a chat read from and took, all its answers together and each on its own.
+    public static let usageChat =
+        Call<UsageChatParams, UsageChatReturns>(
+        row: CallRow(
+            name: "usage.chat",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What one answer read from, what it took and where its time went.
+    public static let usageAnswer =
+        Call<UsageAnswerParams, UsageAnswerReturns>(
+        row: CallRow(
+            name: "usage.answer",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
@@ -2682,7 +2715,10 @@ public enum Calls {
         skillLookLink.row,
         skillLookFile.row,
         skillAdd.row,
-        usageGet.row,
+        usageLimits.row,
+        usageView.row,
         usageSetLimits.row,
+        usageChat.row,
+        usageAnswer.row,
     ]
 }
