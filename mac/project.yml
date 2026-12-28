@@ -1,4 +1,4 @@
-# The Xcode project for the two apps and the UI test, as text. XcodeGen
+# The Xcode project for the two apps, the small app inside one of them, and the UI test, as text. XcodeGen
 # turns it into Lamplighter.xcodeproj, which is not checked in: `make
 # mac-project` makes it. The apps' code lives in the Swift package beside
 # this file. Each app target holds only its `main` file and its Info.plist.
@@ -60,7 +60,38 @@ targets:
         product: Screens
       - package: Lamplighter
         product: MacAdapters
+      # The small app for Reminders goes inside, signed on its own.
+      - target: LamplighterReminders
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     scheme: {}
+
+  # The small app that puts reminders in the owner's lists. macOS lets an app
+  # into Reminders and asks the owner about it by its name, and the service is
+  # no app, so the service opens this one. The trial app has none: a trial's
+  # reminders never reach a real list.
+  LamplighterReminders:
+    type: application
+    platform: macOS
+    sources: [RemindersApp]
+    settings:
+      base:
+        PRODUCT_NAME: Lamplighter Reminders
+        PRODUCT_MODULE_NAME: RemindersApp
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.reminders
+        INFOPLIST_FILE: RemindersApp/Info.plist
+        # Under the hardened runtime macOS asks the owner for calendars and
+        # reminders only for an app with this one entitlement.
+        CODE_SIGN_ENTITLEMENTS: RemindersApp/RemindersApp.entitlements
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: Lamplighter
+        product: ReminderDesk
 
   LamplighterTrial:
     type: application

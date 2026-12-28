@@ -126,7 +126,7 @@ private let notInTheOwnersApp: [Forbidden] = [
 /// Every Swift file of the targets and both apps, as paths from the package.
 private func appSourceFiles() throws -> [String] {
     let targets = try targetFolders().flatMap { swiftFiles(of: $0) }.map { "Sources/" + $0 }
-    let apps = ["App", "TrialApp"].flatMap { folder in
+    let apps = ["App", "RemindersApp", "TrialApp"].flatMap { folder in
         let found =
             FileManager.default.enumerator(
                 atPath: packageFolder.appendingPathComponent(folder).path)?.allObjects ?? []
