@@ -261,6 +261,10 @@ private func asked(by step: StepItem, chats: [String: MarkedText]) -> MarkedText
     return step.askedFor.flatMap { chats[$0.text] }
 }
 
+private let artifactTools: Set = [
+    "make_artifact", "read_artifact", "change_artifact", "find_artifacts",
+]
+
 private let readChatLabel = "read_chat"
 
 /// The names of the chats these items say the model read, by their ids. A
@@ -286,9 +290,11 @@ private let readChatLabel = "read_chat"
 /// account touches what the rules know it by: its tool's own name, then ids,
 /// and the step in full has those. One that reads the rest of a long output
 /// touches it by the code it was saved under, and one that reads another chat
-/// by that chat's id.
+/// by that chat's id. The tools for artifacts all touch one word.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
-    guard tool != "read_output", tool != "read_chat" else { return nil }
+    guard tool != "read_output", tool != "read_chat",
+        !artifactTools.contains(tool)
+    else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }

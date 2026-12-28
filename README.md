@@ -141,7 +141,7 @@ A run started under some texts is never carried on under others. The texts that 
 
 ## What a chat makes for you to keep
 
-In the service, a chat or a job can make a document or slides and change them later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
+In the service, a chat or a job can make a document or slides and change them later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about. The Mac app's chat shows a card for each, with its title and what it is.
 
 A model that writes a document before it was told how gets the rules back, and nothing is made. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
 

@@ -4992,6 +4992,9 @@ class StepItem:
     # Null when the model wrote nothing.
     said: MarkedText | None = None
 
+    # The artifact it made or changed. Null when it saved none.
+    artifact: ArtifactId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UndoItem:

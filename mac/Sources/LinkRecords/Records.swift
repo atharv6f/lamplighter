@@ -6848,8 +6848,11 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// model wrote nothing.
     public let said: MarkedText?
 
+    /// The artifact it made or changed. Null when it saved none.
+    public let artifact: ArtifactId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, artifact: ArtifactId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -6870,6 +6873,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = flagged
         self.helper = helper
         self.said = said
+        self.artifact = artifact
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6894,6 +6898,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case flagged
         case helper
         case said
+        case artifact
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -6919,6 +6924,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = try container.decode(Bool.self, forKey: .flagged)
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
         self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
+        self.artifact = try container.decodeIfPresent(ArtifactId.self, forKey: .artifact)
     }
 
     /// Writes the record with its fixed tag.
@@ -6945,6 +6951,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(flagged, forKey: .flagged)
         try container.encodeIfPresent(helper, forKey: .helper)
         try container.encodeIfPresent(said, forKey: .said)
+        try container.encodeIfPresent(artifact, forKey: .artifact)
     }
 }
 
