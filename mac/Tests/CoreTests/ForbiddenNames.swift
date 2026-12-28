@@ -33,6 +33,8 @@ private let fileWriters: Set<String> = [
     "Sources/MacAdapters/EnclaveKey.swift",
     // The Mac prints a PDF only into a file. It is read and deleted at once.
     "Sources/Screens/Artifacts/PaperFile.swift",
+    // The Mac's share menu and its email app take a file, and not its bytes.
+    "Sources/Screens/Artifacts/ShareOut.swift",
     "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
     // The trial app's recording of the trial copy's lines, with --record.
     "Sources/TestKit/RecordingTransport.swift",

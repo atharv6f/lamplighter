@@ -711,6 +711,28 @@
               }
             },
             {
+              "name": "gmail__send_file",
+              "server_tool": "google_api/send_file",
+              "action_class": "external_message",
+              "seen_by_others": true,
+              "can_undo": false,
+              "answer": "ask",
+              "may_allow": false,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__send_file: a message to someone, seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Send an email with a file from this account.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
               "name": "gmail__star",
               "server_tool": "label_message",
               "action_class": "compensable",

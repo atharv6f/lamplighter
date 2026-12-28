@@ -63,7 +63,7 @@ NOTION = Account("notion", "notion", "Notion", "Home", None)
 LEE = "lee@halyard.example"
 WORD = b"a made-up Word file"
 TOOLS = {"drive": "save_copy", "gmail": "send_file", "notion": "create_page"}
-UNDO: JsonObject = {"kind": "compensate", "v": 1, "arguments": {"id": "f-1"}}
+UNDO: JsonObject = {"kind": "compensate", "v": 1, "arguments": {"fileId": "f-1"}}
 
 
 @dataclass
@@ -337,7 +337,7 @@ def test_the_same_press_again_sends_nothing_twice(ready: Desk) -> None:
     [
         ("notion", {"page_ids": ["1f-2a"]}, "https://www.notion.so/1f2a"),
         ("notion", {"page_ids": ["1", "2"]}, None),
-        ("google_drive", {"id": "f-1&next=https://bad.example"}, None),
+        ("google_drive", {"fileId": "f-1&next=https://bad.example"}, None),
         ("google_drive", {}, None),
         ("gmail", {"id": "m-1"}, None),
     ],

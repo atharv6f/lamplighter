@@ -45,14 +45,14 @@ import Words
     /// The rows put back while the page is open, before the list is read again.
     public private(set) var putBack: Set<EffectId> = []
 
-    /// The owner pressed Undo on a row.
-    public func press(_ row: SentRow) async {
-        guard takesPress, row.canUndo, let acts else { return }
-        pressed = row.id
+    /// The owner pressed Undo on one thing that a chat, a job or a send made.
+    public func press(_ effect: EffectId, of session: SessionId) async {
+        guard takesPress, let acts else { return }
+        pressed = effect
         undo = nil
         left = nil
         isReading = true
-        let one = ChatUndo(session: row.session, effect: row.id, loader: loader, acts: acts)
+        let one = ChatUndo(session: session, effect: effect, loader: loader, acts: acts)
         await loader.open(Calls.undoPlan, one.plan)
         // Forgotten after the press: a plan read now may not be what an undo
         // would do later.
@@ -64,10 +64,10 @@ import Words
             left = .notRead
             return
         }
-        guard answer.plan.lines.map(\.effect) == [row.id],
+        guard answer.plan.lines.map(\.effect) == [effect],
             answer.plan.lines[0].heading == .willUndo, !answer.plan.lines[0].unsure
         else {
-            left = .notNow(answer.plan.lines.first { $0.effect == row.id }?.reason)
+            left = .notNow(answer.plan.lines.first { $0.effect == effect }?.reason)
             return
         }
         undo = one

@@ -287,7 +287,7 @@ def link_of(place: records.SendPlace, undo: JsonObject | None) -> str | None:
     arguments = None if undo is None else undo.get("arguments")
     if not isinstance(arguments, dict):
         return None
-    if place == "google_drive" and isinstance(found := arguments.get("id"), str):
+    if place == "google_drive" and isinstance(found := arguments.get("fileId"), str):
         return f"https://drive.google.com/open?id={found}" if _plain(found) else None
     pages = arguments.get("page_ids")
     if place == "notion" and isinstance(pages, list) and len(pages) == 1:
