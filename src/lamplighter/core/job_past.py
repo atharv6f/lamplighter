@@ -413,5 +413,5 @@ def _kept_on_lines(job: ScheduledJob) -> list[str]:
         return []
     return [
         "A run said that the job is over, and the person chose to keep it going."
-        " Go on with it, and don't say again that it is over."
+        " Go on with it. Don't say again that it is over, and don't ask them to end it."
     ]

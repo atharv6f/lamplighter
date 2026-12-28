@@ -49,6 +49,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 from tests.test_job_runs import row_of
@@ -129,6 +130,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         lambda: False,
         lambda private: account_tools(sets, private),
         any_skill,
+        no_places,
         chat.clock,
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)

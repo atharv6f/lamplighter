@@ -28,6 +28,7 @@ from lamplighter.ports import (
     JsonValue,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     ServerTransport,
     SignIn,
     StaticSignIn,
@@ -96,8 +97,10 @@ _TOOL_KEYS = frozenset(
         "target",
         "most_items",
         "undo",
+        "sends",
     }
 )
+_SENDS_KEYS = frozenset({"to", "text", "look_up", "query", "name_line", "place_line"})
 # The most items a file may let a list argument hold.
 _MOST_ITEMS = 10_000
 _UNDO_KEYS = frozenset(
@@ -162,6 +165,7 @@ class MappedRow:
     target: tuple[str, ...]
     most_items: Mapping[str, int]
     undo: UndoRule | None
+    sends: SendRule | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,6 +353,9 @@ def _known_keys(top: dict[str, Any]) -> None:
         _only(entry, _SET_KEYS, f"set {place}")
     for place, entry in enumerate(_tables(top.get("tool", []), "tool"), 1):
         _only(entry, _TOOL_KEYS, f"tool {place}")
+        if "sends" in entry:
+            where = f"tool {place}.sends"
+            _only(_table(entry["sends"], where), _SENDS_KEYS, where)
         if "undo" in entry:
             _only(
                 _table(entry["undo"], f"tool {place}.undo"),
@@ -557,6 +564,11 @@ def _rows(names: _SetNames, given: object, limits: FileLimits) -> tuple[MappedRo
         if any(found.model_name == row.model_name for found in rows):
             raise _Refused(f"tool {place}", f"the name of {row.model_name} is taken")
         rows.append(row)
+    reads = {row.model_name for row in rows if row.action_class == "read"}
+    for row in rows:
+        if row.sends is not None and row.sends.look_up not in reads:
+            where = f"tool {row.model_name.split(_JOINED_BY, 1)[1]}.sends.look_up"
+            raise _Refused(where, "must be the name of a read of this file")
     return tuple(rows)
 
 
@@ -604,6 +616,7 @@ def _row(
         target=target,
         most_items=most_items,
         undo=_undo_of(table, cast(ActionClass, action_class), where),
+        sends=_sends_of(names, table, target, where),
     )
 
 
@@ -648,6 +661,26 @@ def _apart(
     for name in target:
         if name in fixed or name in drop:
             raise _Refused(f"{where}.target", f"{name} is fixed or dropped")
+
+
+def _sends_of(
+    names: _SetNames, table: dict[str, Any], target: tuple[str, ...], where: str
+) -> SendRule | None:
+    if "sends" not in table:
+        return None
+    where = f"{where}.sends"
+    if table.get("class") == "read":
+        raise _Refused(where, "a read sends nothing")
+    given = _table(table["sends"], where)
+    for key in sorted(_SENDS_KEYS):
+        value = given.get(key)
+        if not isinstance(value, str) or not value or not value.isprintable():
+            raise _Refused(f"{where}.{key}", "must be a text on a line")
+    if target != (given["to"],):
+        # What the rules read as the call's target is then the place itself.
+        raise _Refused(f"{where}.to", "must be the tool's one target")
+    look_up = f"{names.server}{_JOINED_BY}{given['look_up']}"
+    return SendRule(**{**cast(dict[str, str], given), "look_up": look_up})
 
 
 def _undo_of(

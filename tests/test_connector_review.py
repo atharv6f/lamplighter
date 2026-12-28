@@ -35,7 +35,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import START, FakeClock
 from tests.test_connector_approval import TOOLS
-from tests.test_connector_file import HTTP_FILE, URL, limits, with_confirm
+from tests.test_connector_file import HTTP_FILE, SENDS, URL, limits, with_confirm
 from tests.test_mcp_provider import NotesServer
 
 TOKEN = "made-up-token-1"
@@ -454,6 +454,21 @@ def test_an_undo_says_where_each_of_its_values_comes_from(tmp_path: Path) -> Non
         in review.said
     )
     assert '  The undo\'s fixed values: {"kind":"made-up"}' in review.said
+
+
+def test_a_tool_a_job_may_send_with_says_how(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    note = tool_named("create_note")
+    note["inputSchema"]["properties"]["body"] = {"type": "string"}
+    review.server.tools[1] = note
+    review.write(HTTP_FILE + SENDS)
+    review.run()
+    assert (
+        "  A job may send with it by itself, to a place you agree to with the job:"
+        " title names the place, body is the text, and notes__list_notes looks the"
+        " place up."
+    ) in review.said
 
 
 def test_an_undo_says_which_list_of_its_result_it_gathers_from(

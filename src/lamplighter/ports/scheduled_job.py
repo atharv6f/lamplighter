@@ -37,6 +37,22 @@ class Until:
 
 
 @dataclass(frozen=True, slots=True)
+class SendLine:
+    """One place a job may send to by itself, as you agreed to with one touch.
+
+    `tool` is the full name of the one tool, so it holds the account. `to` is the
+    place as its service names it, compared to the character, and `name` is what
+    that service called it when you agreed. `most` is how many times one run of
+    the job may.
+    """
+
+    tool: str
+    to: str
+    name: str
+    most: int = 1
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduledJob:
     """The setup of a job, which only a decision of yours changes.
 
@@ -63,7 +79,9 @@ class ScheduledJob:
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
     may be deleted since. `kept_on` holds the words of `until` that a run said
-    hold, when you chose to keep the job going all the same.
+    hold, when you chose to keep the job going all the same. `sends` are the
+    places it may send to with nobody looking first. Any other change waits for
+    your yes.
     """
 
     id: str
@@ -95,6 +113,7 @@ class ScheduledJob:
     paused_until: str | None = None
     ended_at: str | None = None
     kept_on: str | None = None
+    sends: tuple[SendLine, ...] = ()
 
 
 def told_text(job: ScheduledJob) -> str:

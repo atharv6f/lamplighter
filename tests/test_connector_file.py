@@ -18,6 +18,7 @@ from lamplighter.ports import (
     HttpServer,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     StaticSignIn,
     StdioServer,
     UndoRule,
@@ -148,6 +149,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 target=(),
                 most_items={},
                 undo=None,
+                sends=None,
             ),
             MappedRow(
                 model_name="notes__add_note",
@@ -161,6 +163,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 target=("title",),
                 most_items={},
                 undo=UndoRule("delete_note", {}, {}, {"id": "/id"}, {}, "Made-up."),
+                sends=None,
             ),
         ),
         confirm=None,
@@ -653,6 +656,56 @@ def test_the_sets_and_the_rows_are_checked_by_their_tables(
     tmp_path: Path, old: str, new: str, line: str
 ) -> None:
     assert refused(changed(old, new), tmp_path) == f"connectors/notes.toml: {line}."
+
+
+SENDS = """
+[tool.sends]
+to = "title"
+text = "body"
+look_up = "list_notes"
+query = "words"
+name_line = "Name:"
+place_line = "ID:"
+"""
+
+
+def test_a_tool_may_say_how_a_job_sends_with_it(tmp_path: Path) -> None:
+    found = read(HTTP_FILE + SENDS, tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.rows[0].sends is None
+    assert found.rows[1].sends == SendRule(
+        "title", "body", "notes__list_notes", "words", "Name:", "ID:"
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        (SENDS, SENDS + "more = 1\n", "tool 2.sends: more is not a key of this table"),
+        ('text = "body"', "text = 3", "tool add_note.sends.text: must be a text on a"),
+        ('query = "words"\n', "", "tool add_note.sends.query: must be a text on a"),
+        (
+            'to = "title"',
+            'to = "body"',
+            "tool add_note.sends.to: must be the tool's one target",
+        ),
+        (
+            'look_up = "list_notes"',
+            'look_up = "add_note"',
+            "tool add_note.sends.look_up: must be the name of a read of this file",
+        ),
+        ('class = "compensable"', 'class = "read"', "tool add_note.sends: a read"),
+    ],
+)
+def test_how_a_job_sends_is_checked_by_its_table(
+    tmp_path: Path, old: str, new: str, line: str
+) -> None:
+    text = HTTP_FILE + SENDS
+    assert old in text
+    if "class" in old:
+        text = text.replace(text[text.index("undo = {") :].splitlines()[0], "")
+    found = read(text.replace(old, new), tmp_path)
+    assert isinstance(found, str) and line in found, found
 
 
 def test_a_model_name_is_at_most_64_characters(tmp_path: Path) -> None:

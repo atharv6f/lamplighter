@@ -28,6 +28,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.job_sends import HeldBefore, Sending, line_of
 from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
@@ -42,6 +43,8 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
+    HELD_SEND,
+    JOB_LINE,
     MODE_READ_ONLY,
     POLICY_ERROR,
     PRIVATE_DETAIL,
@@ -128,6 +131,7 @@ _REFUSED_TEXTS = {
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
     WRONG_DAY: harness_texts.wrong_day,
+    HELD_SEND: harness_texts.held_send,
     WRONG_MOMENT: harness_texts.wrong_moment,
 }
 
@@ -157,6 +161,7 @@ async def decide_and_run(
     leaving: Leaving,
     wrong_day: Decision | None = None,
     following: Sequence[NextCall] = (),
+    sending: Sending | HeldBefore | None = None,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -176,8 +181,10 @@ async def decide_and_run(
     a call that names a day that looks wrong, and takes the place of a run
     or a question. A change of a job's own run is put aside where it
     would ask. `following` are the calls right after it in the reply that
-    may be asked about in the same question. A standing call goes on with
-    its session's marks in its arguments, which the model is not asked for.
+    may be asked about in the same question. `sending` is how a line of the job
+    covers the call, with its text read already, or why its text was held earlier. A
+    standing call goes on with its session's marks in its arguments, which the model
+    is not asked for.
     """
     call = as_made = move.call
     if call.intents:
@@ -195,7 +202,7 @@ async def decide_and_run(
         ):
             return await _look_first(session_id, view, call, move.approved, deps)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
-    decision = _decided(action, entry, view, spec, mode, leaving)
+    decision = _decided(action, entry, view, spec, mode, leaving, sending)
     may_run = decision.decision in ("allow", "ask")
     if may_run and wrong_day is not None:
         target = action.target
@@ -221,6 +228,27 @@ async def decide_and_run(
     return await _as_decided(
         session_id, view, (move, action), entry, decision, spec, deps
     )
+
+
+def goes_by_the_line(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    sending: Sending,
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> bool:
+    """Say whether the policy lets a call go that a line of the job covers.
+
+    Asked before its text is read, so no model reads one that you will see, or
+    that a rule refuses.
+    """
+    action = _action(session_id, call, entry, spec, deps)
+    unread = replace(sending, read=None)
+    found = _decided(action, entry, view, spec, mode, Leaving(), unread)
+    return found.rule_id == HELD_SEND
 
 
 def _with_joining(
@@ -504,7 +532,13 @@ async def _put_aside(
         summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS - _MORE_IN_A_FOLLOW_UP:
         return await _too_long(session_id, view, call, action, deps)
-    text = warned_if_repeated(view, call, harness_texts.put_aside(call.call.name))
+    found = await line_of(session_id, call, entry, deps)
+    if isinstance(found, Failure):
+        return found
+    say = harness_texts.put_aside(call.call.name)
+    if found is not None:
+        say = harness_texts.put_aside_to_send(call.call.name, found[0].name)
+    text = warned_if_repeated(view, call, say)
     payload = {
         **harness_result(call, "put_aside", text),
         "decision": "ask",
@@ -601,6 +635,7 @@ def _decided(
     spec: RunSpec,
     mode: PermissionMode,
     leaving: Leaving,
+    sending: Sending | HeldBefore | None = None,
 ) -> Decision:
     if leaving.unread is not None:
         # A name may be in it, and you are told of no name here, so neither
@@ -623,9 +658,14 @@ def _decided(
         private_details=leaving.details,
         held_back=leaving.held_back,
         repeat=view.repeats.of(action.target, action.reply_seq),
+        job_line=isinstance(sending, Sending),
     )
     try:
-        return _asked_all_the_same(view, decide(action, context, spec.rules))
+        found = decide(action, context, spec.rules)
+        if isinstance(sending, Sending) and found.rule_id == JOB_LINE:
+            return sending.answer(found)
+        found = _asked_all_the_same(view, found)
+        return sending.answer(found) if isinstance(sending, HeldBefore) else found
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.
@@ -698,6 +738,8 @@ async def deny(
     call, target = refused
     say = _REFUSED_TEXTS.get(decision.rule_id, harness_texts.denied)
     text = say(call.call.name, decision.reason)
+    if decision.others_words:
+        text = f"{text}\n{harness_texts.what_a_reading_said(decision.others_words)}"
     said = harness_result(call, "denied", warned_if_repeated(view, call, text))
     payload = {
         **noted_if_refused(view, call, said),

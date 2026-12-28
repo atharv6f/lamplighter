@@ -377,6 +377,12 @@ def row_lines(
         lines.append(f"  Dropped by your file: {escaped(', '.join(mapped.drop))}.")
     lines += _bound_lines(row, mapped)
     lines += _undo_lines(row, definitions)
+    if row.sends is not None:
+        lines.append(
+            "  A job may send with it by itself, to a place you agree to with the job:"
+            f" {escaped(row.sends.to)} names the place, {escaped(row.sends.text)} is"
+            f" the text, and {escaped(row.sends.look_up)} looks the place up."
+        )
     return lines
 
 

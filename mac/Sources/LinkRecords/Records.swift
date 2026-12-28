@@ -3309,6 +3309,36 @@ public struct JobUntil: Codable, Sendable, Equatable {
     }
 }
 
+/// One place a job may send to by itself, as the owner agreed to.
+public struct JobSend: Codable, Sendable, Equatable {
+    /// The full name of the tool it sends with, which holds the account.
+    public let tool: String
+
+    /// The place, as its service names it.
+    public let to: String
+
+    /// What the place is called there.
+    public let name: String
+
+    /// How many times one run may.
+    public let most: Int
+
+    /// Makes the record from its fields.
+    public init(tool: String, to: String, name: String, most: Int) {
+        self.tool = tool
+        self.to = to
+        self.name = name
+        self.most = most
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tool
+        case to
+        case name
+        case most
+    }
+}
+
 /// One thing that comes next in a job.
 public struct JobNextStep: Codable, Sendable, Equatable {
     /// What.
@@ -3450,6 +3480,9 @@ public struct Job: Codable, Sendable, Equatable {
     /// The connector tools it may use.
     public let connectorTools: [String]
 
+    /// The places it may send to with nobody looking first. Any other change asks.
+    public let sends: [JobSend]?
+
     /// The repository it works on, for a coding job.
     public let repo: String?
 
@@ -3473,7 +3506,7 @@ public struct Job: Codable, Sendable, Equatable {
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3500,6 +3533,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.check = check
         self.firstLook = firstLook
         self.connectorTools = connectorTools
+        self.sends = sends
         self.repo = repo
         self.base = base
         self.mode = mode
@@ -3536,6 +3570,7 @@ public struct Job: Codable, Sendable, Equatable {
         case check
         case firstLook = "first_look"
         case connectorTools = "connector_tools"
+        case sends
         case repo
         case base
         case mode

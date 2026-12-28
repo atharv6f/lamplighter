@@ -291,6 +291,31 @@
     ]
    ]
   },
+  "JobSend": {
+   "doc": "One place a job may send to by itself, as the owner agreed to.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "The full name of the tool it sends with, which holds the account."
+    ],
+    [
+     "to",
+     "string",
+     "The place, as its service names it."
+    ],
+    [
+     "name",
+     "string",
+     "What the place is called there."
+    ],
+    [
+     "most",
+     "int",
+     "How many times one run may."
+    ]
+   ]
+  },
   "JobNextStep": {
    "doc": "One thing that comes next in a job.",
    "fields": [
@@ -473,6 +498,11 @@
      "connector_tools",
      "[string]",
      "The connector tools it may use."
+    ],
+    [
+     "sends",
+     "[JobSend]?",
+     "The places it may send to with nobody looking first. Any other change asks."
     ],
     [
      "repo",
