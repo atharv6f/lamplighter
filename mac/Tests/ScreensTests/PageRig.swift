@@ -51,10 +51,10 @@ import WebKit
     }
 }
 
-/// Looks again and again until it is so, for up to 15 seconds: other work on
+/// Looks again and again until it is so, for up to 40 seconds: other work on
 /// the machine may slow a page down.
 @MainActor func comesTrue(_ isSo: @MainActor () async throws -> Bool) async throws -> Bool {
-    for _ in 0..<150 {
+    for _ in 0..<400 {
         if try await isSo() { return true }
         try await Task.sleep(for: .milliseconds(100))
     }

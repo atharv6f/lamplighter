@@ -87,6 +87,8 @@ def test_a_search_finds_what_the_page_says_and_not_its_script() -> None:
     [
         ("Just some words.", "That is no HTML."),
         ("<p>" + "x" * MOST_PAGE_CHARS, "45,000 is the most"),
+        # Its length is told first, so nobody looked through it.
+        ("x" * (MOST_PAGE_CHARS + 1), "45,000 is the most"),
         ('<meta name="rows" content="Training">', 'says "Training"'),
         ('<meta name="rows" content="">', 'says ""'),
         (
@@ -143,6 +145,25 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
             "<script>const now = new Date(); go(now.toISOString())</script>",
             "Use lamplighter.today",
         ),
+        (
+            '<script>go(new Date("2026-12-27").toDateString())</script>',
+            "the day before",
+        ),
+        (
+            r'<script>go(miles.toString().replace(/\.?0+$/, ""))</script>',
+            "makes 1 of 10",
+        ),
+        ('<script>go(String(miles).replace(/0+$/, ""))</script>', "makes 1 of 10"),
+        ("<script>new Date(row.Day).toLocaleDateString()</script>", "the day before"),
+        (
+            "<script>const d = new Date(lamplighter.today); go(d.getDay())</script>",
+            "the day before",
+        ),
+        (
+            "<script>const d = new Date(row['Date']);"
+            " d.toLocaleDateString('en-US', {weekday: 'short'})</script>",
+            "the day before",
+        ),
     ],
 )
 def test_what_can_t_work_is_told_with_its_line(
@@ -155,7 +176,7 @@ def test_what_can_t_work_is_told_with_its_line(
 
 
 def test_what_works_is_not_taken_for_a_fault(world: World) -> None:
-    fine = """\
+    fine = r"""\
 <a href="#top">Up</a>
 <a href="javascript:void(0)" onclick="go()">Go</a>
 <img src="data:image/png;base64,AAAA">
@@ -168,6 +189,11 @@ const list = { fetch() {} }
 list.fetch(); prefetch(1)
 const day = new Date(lamplighter.today)
 go(day.toISOString(), new Date(row.Day).toISOString())
+go(day.getUTCDay(), day.toLocaleDateString("en-US", {timeZone: "UTC"}))
+go(new Date(row.Day).toLocaleDateString("en-US", inUtc), new Date().toDateString())
+go(new Date(row.Day + "T12:00").getDay(), new Date(2026, 0, 12).toDateString())
+let some = new Date(row.Day); some = new Date(2026, 0, 12); go(some.getDate())
+go(miles.toFixed(2).replace(/\.?0+$/, ""), String(miles).replace(/\.0+$/, ""))
 let one = new Date(); one = new Date(row.Day); go(one.toISOString())
 </script>
 <p>See https://shop.example, and don't call fetch() here.</p>"""

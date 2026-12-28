@@ -157,8 +157,8 @@ import Words
     }
 
     private static func isChanged(_ end: End) -> Bool {
-        guard case .refused(.refused(let refused)) = end else { return false }
-        return refused.refusal?.reason == "changed_since_shown"
+        guard case .refused(let state) = end else { return false }
+        return state.foundItChanged
     }
 
     private static func why(_ end: End) -> String {

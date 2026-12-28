@@ -39,6 +39,7 @@ import httpx
 from lamplighter.adapters import (
     HELPER,
     AdminKeyFolder,
+    AppDiagramLayout,
     AppleNameFinder,
     AppleReminders,
     ChatSearch,
@@ -2006,6 +2007,12 @@ def sheet_source(config: Config) -> SheetSource:
     return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
 
 
+def _word_source(pages: PageLayouts | None) -> WordSource:
+    # Waits nobody connects say that the app isn't open.
+    waits = PageLayouts(SystemIds()) if pages is None else pages
+    return WordSource(WordDocuments(), AppDiagramLayout(waits.measured))
+
+
 def _slides_parts(pages: PageLayouts | None) -> tuple[object, ...]:
     # Only the app can lay slides out, so without its waits there is no file.
     if pages is None:
@@ -2058,7 +2065,7 @@ def link_wired(
             ImageSource(image_preparer(config)),
             FileSource(file_readers(config)),
             sheet_source(config),
-            WordSource(WordDocuments()),
+            _word_source(parts.page_layouts),
             _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -4824,7 +4831,8 @@ async def _read_until_closed(
             book,
             # A sheet can be read while the service is down too.
             sheet_source(config),
-            WordSource(WordDocuments()),
+            # Its diagrams wait for the service, since only the app places them.
+            _word_source(None),
         ]
     )
     sources = WireSources(

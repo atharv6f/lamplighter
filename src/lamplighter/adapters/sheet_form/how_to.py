@@ -29,6 +29,9 @@ formula: in each row (`formula`), below a column (`total`), or above the table \
 - A sum for each kind, person or month goes in `numbers` of the table that has the \
 rows, one number for each, with SUMIF or SUMIFS. It then counts the rows added later \
 too. Never make a second table for such sums: a formula reaches only its own table.
+- A sum for this week, from Monday on, is \
+"=SUMIFS([Amount],[Date],\\">=\\"&TODAY()-WEEKDAY(TODAY(),3))". For this month it is \
+"=SUMIFS([Amount],[Date],\\">\\"&EOMONTH(TODAY(),-1))".
 - A formula names columns in [ ], never cells such as B2. In a row, [Amount] is \
 that row's own amount, and SUM([Amount]) adds up the whole column. The functions \
 are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.
