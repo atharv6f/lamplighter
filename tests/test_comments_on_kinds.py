@@ -13,6 +13,7 @@ from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_message import MOST_SHOWN, CommentWork, comment_message
+from lamplighter.core.comment_texts import KEPT_INSTEAD
 from lamplighter.core.sheet import read_sheet
 from lamplighter.core.user_message import shown_text, user_message_payload
 from lamplighter.ports import (
@@ -284,7 +285,7 @@ def test_rows_that_a_text_leaves_out_are_kept_until_it_is_sent_again(
     assert told(tools, {"name": "Soup", "rows": [*rows, new]}) == ("Kept.", True)
     # They may have asked for two of them to go.
     assert not told(tools, {"name": "Soup", "rows": rows[:1]})[1]
-    assert told(tools, {"name": "Soup", "rows": rows[:1]}) == ("Kept.", True)
+    assert told(tools, {"name": "Soup", "rows": rows[:1]}) == (KEPT_INSTEAD, True)
 
 
 def test_a_long_list_of_rows_left_out_is_cut() -> None:
@@ -361,7 +362,7 @@ def test_a_row_or_box_that_a_new_one_is_written_over_is_asked_about() -> None:
     assert not kept and '- row "Alma"\n' in said
     assert told(tools, {"name": "Soup", "rows": [alma, bread]}) == ("Kept.", True)
     dearer = {**alma, "Price": 2}
-    assert told(tools, {"name": "Soup", "rows": [dearer]}) == ("Kept.", True)
+    assert told(tools, {"name": "Soup", "rows": [dearer]}) == (KEPT_INSTEAD, True)
 
     drawn = board()
     written = json.loads(BOARDS.written(drawn, BOARDS.scope(drawn, None)))

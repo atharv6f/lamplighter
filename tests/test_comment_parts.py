@@ -191,9 +191,9 @@ def test_a_text_that_changes_nothing_is_said_to(tmp_path: Path) -> None:
     assert (said.text, said.is_error, said.refused) == (words.ALREADY_SO, True, True)
     # After a change it takes that one back, and so it is kept.
     tools = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m"))
-    for new in ("Rolls.", "Bread."):
+    for new, answer in (("Rolls.", "Kept."), ("Bread.", words.KEPT_INSTEAD)):
         result = asyncio.run(tools.call("change", {"text": new}))
-        assert result == ToolResult("Kept.", is_error=False, effect="none")
+        assert result == ToolResult(answer, is_error=False, effect="none")
 
 
 def test_a_shorter_section_of_a_document_is_kept_at_once(tmp_path: Path) -> None:
@@ -536,6 +536,10 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         "Kept. This is open now:\nThe arrow says nothing.\nIf your own change forgot"
         " it, call change again. If it needs something they didn't say, leave it and"
         " tell them."
+    )
+    assert words.KEPT_INSTEAD == (
+        "Kept, in place of the text you sent before. Only this one is put in, so it"
+        " has to hold all that you change."
     )
     assert words.PART_OUT == "Kept. That part is taken out."
     assert words.others_lost('- row "Alma"', 2) == (

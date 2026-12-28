@@ -9,6 +9,12 @@ CHANGE = "change"
 CHANGE_DESCRIPTION = "Puts a new text in place of the part the comment is on."
 CHANGE_TEXT = "The whole new text of the part. An empty text takes the part out."
 KEPT = "Kept."
+# Measured with a model on this Mac: it raised all prices, then sent one more text for
+# one row, and told of both.
+KEPT_INSTEAD = (
+    "Kept, in place of the text you sent before. Only this one is put in, so it has to"
+    " hold all that you change."
+)
 ALREADY_SO = (
     "Nothing is changed: that is how it reads already. An empty text takes the part"
     " out."

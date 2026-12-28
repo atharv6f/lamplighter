@@ -18,6 +18,7 @@ from lamplighter.core.comment_texts import (
     CHANGE_TEXT,
     HOW_IT_GOES,
     KEPT,
+    KEPT_INSTEAD,
     MOST_LOST_NAMED,
     PART_OUT,
     kept_with_faults,
@@ -258,9 +259,11 @@ class CommentTools:
             names = names_of(self._change.at, self._change.form, named)
             said = others_lost(names, len(lost) - len(named))
             return ToolResult(said, is_error=True, effect="none", refused=True)
+        kept = KEPT_INSTEAD if self._kept_one else KEPT
+        if self._change.part_id in taken_out(edits):
+            kept = PART_OUT
         self._kept_one = True
         faults = await self._new_faults(edits)
-        kept = PART_OUT if self._change.part_id in taken_out(edits) else KEPT
         if not faults:
             said = kept
         elif self._change.form.type == "whiteboard":
