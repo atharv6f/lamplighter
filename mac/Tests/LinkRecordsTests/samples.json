@@ -6951,6 +6951,7 @@
  },
  "ModelListParams": {},
  "ModelListReturns": {
+  "answers_now": "made-up text",
   "at_pos": 7,
   "backup": "made-up text",
   "choice": "paid_only",
@@ -6973,6 +6974,7 @@
   ],
   "moved_up": 7,
   "private": "made-up text",
+  "private_now": "made-up text",
   "rev": "made-up Rev",
   "routes": {
    "made_up_key": [

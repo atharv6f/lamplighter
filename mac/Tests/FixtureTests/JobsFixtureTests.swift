@@ -296,7 +296,7 @@ private func line(_ line: JobsLine) -> String {
 @MainActor @Test func theModelDownPictureSaysWhichJobWaits() throws {
     let frame = try screenFixture("ModelDown").pictureFrame()
     let loader = frame.source.loader
-    #expect(loader.modelDown?.onlyModel == false)
+    #expect(loader.modelDown?.work == .waitsOnThisMac)
     guard case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
         let words = jobsWaitingForThisMac(answer.jobs, now: frame.now(), zone: frame.zone)
     else {

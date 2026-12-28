@@ -31,6 +31,7 @@ from lamplighter.core import (
     RunSpec,
     WakePages,
     came_before,
+    ask_health,
     catch_up_ends,
     held_to,
     job_ask,
@@ -59,6 +60,7 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
     CameBefore,
     CheckRef,
@@ -205,12 +207,15 @@ class JobTicker:
         # The accounts whose sign-in the last tick found ended, for a job
         # that is due and waits to start.
         self.awaited_accounts: frozenset[str] = frozenset()
+        # Whether each model on this Mac that was asked in this tick answered.
+        self._models_up: dict[str, bool] = {}
         # When the sign-in was made that did not hold for this long, by its
         # server, so its provider is not asked again at each tick.
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def tick(self) -> Failure | None:
         """Write the tick's rows, then start and settle each open row."""
+        self._models_up = {}
         failed = None if self._parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -615,10 +620,12 @@ class JobTicker:
         checks = await self._parts.local_models(own_model)
         if checks is None or isinstance(checks, Failure):
             return checks
-        for check in checks.values():
-            if await check.health() is None:
-                return True
-        return False
+        # Asked at once. A tick that takes too long is taken for the Mac
+        # waking up, so jobs that start in one tick share each model's wait.
+        new = [name for name in checks if name not in self._models_up]
+        told = await ask_health(checks, new, MODEL_HEALTH_SECONDS)
+        self._models_up |= {name: down is None for name, down in told.items()}
+        return any(self._models_up[name] for name in checks)
 
     async def _refusal_told(self, row: OccurrenceRow) -> str | None | Failure:
         # The reason of the refusal already told for this row, if one was.

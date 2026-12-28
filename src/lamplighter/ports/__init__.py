@@ -269,7 +269,7 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
-from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
@@ -1462,6 +1462,7 @@ __all__ = [
     "ModelEvent",
     "ModelProfile",
     "HealthCheck",
+    "MODEL_HEALTH_SECONDS",
     "hidden_character",
     "ModelRequest",
     "NewEvent",
