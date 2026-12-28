@@ -4,7 +4,6 @@
 import AppKit
 import Core
 import LinkRecords
-import PDFKit
 import WebKit
 
 /// One version of a page a model wrote.
@@ -70,16 +69,29 @@ import WebKit
         else { return nil }
         let settings = WKPDFConfiguration()
         settings.rect = CGRect(x: 0, y: 0, width: view.bounds.width, height: points)
-        guard let made = try? await view.pdf(configuration: settings),
-            let document = PDFDocument(data: made)
+        guard let made = try? await view.pdf(configuration: settings) else { return nil }
+        return Self.onlyWhatIsDrawn(of: made)
+    }
+
+    /// The PDF drawn anew. In the app a pressed link opens nothing. In a PDF
+    /// it would open an address the page made up, with whatever it wrote into
+    /// it, and newer versions of macOS keep the address in a second place too.
+    private static func onlyWhatIsDrawn(of made: Data) -> Data? {
+        let drawn = NSMutableData()
+        guard let source = CGDataProvider(data: made as CFData),
+            let document = CGPDFDocument(source), document.numberOfPages > 0,
+            let target = CGDataConsumer(data: drawn),
+            let context = CGContext(consumer: target, mediaBox: nil, nil)
         else { return nil }
-        for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            // In the app a pressed link opens nothing. In a PDF it would open
-            // an address the page made up, with whatever it wrote into it.
-            for each in page.annotations { page.removeAnnotation(each) }
+        for number in 1...document.numberOfPages {
+            guard let page = document.page(at: number) else { return nil }
+            var box = page.getBoxRect(.mediaBox)
+            context.beginPage(mediaBox: &box)
+            context.drawPDFPage(page)
+            context.endPage()
         }
-        return document.dataRepresentation()
+        context.closePDF()
+        return drawn as Data
     }
 
     private func pause(_ time: Duration) async { try? await Task.sleep(for: time) }
