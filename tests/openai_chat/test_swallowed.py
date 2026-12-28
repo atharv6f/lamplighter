@@ -48,6 +48,11 @@ def test_the_argument_after_an_empty_one_is_given_back() -> None:
     }
 
 
+def test_an_empty_one_before_an_empty_last_one_is_given_back() -> None:
+    came = {"new_text": "</parameter>\n<parameter=old_text>"}
+    assert give_back_swallowed(came, SCHEMA) == {"new_text": "", "old_text": ""}
+
+
 def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
     came = {"new_text": swallowed("note", swallowed("old_text", "- tea"))}
     assert give_back_swallowed(came, SCHEMA) == {
