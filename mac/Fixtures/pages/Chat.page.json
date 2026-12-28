@@ -1437,14 +1437,16 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 0,
-              "title": "Invoices go to the shared folder"
+              "title": "Invoices go to the shared folder",
+              "private": false
             },
             {
               "thing_kind": "chat",
               "id": "ses_made_up_5",
-              "state": "hidden",
+              "state": "deleted",
               "at": "2026-12-09T14:01:00Z",
-              "newer_turns": 0
+              "newer_turns": 0,
+              "private": false
             }
           ],
           "used_in": [
@@ -1454,7 +1456,8 @@
               "state": "there",
               "at": "2026-12-09T13:27:00Z",
               "newer_turns": 0,
-              "title": "Landlord mail"
+              "title": "Landlord mail",
+              "private": false
             }
           ],
           "at_pos": 1
