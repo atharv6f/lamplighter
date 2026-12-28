@@ -130,7 +130,8 @@
                 "job": "bills-reminder",
                 "private": false,
                 "rehearsal": false
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_made_up_2",
@@ -164,7 +165,8 @@
                 "job": "release-watch",
                 "private": false,
                 "rehearsal": false
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_made_up_3",
@@ -198,7 +200,8 @@
                 "job": "release-watch",
                 "private": false,
                 "rehearsal": false
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_made_up_4",
@@ -227,7 +230,8 @@
                 ],
                 "moved_up": false,
                 "skills": []
-              }
+              },
+              "answers": "normal"
             }
           ],
           "checks": {},

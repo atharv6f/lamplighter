@@ -404,7 +404,8 @@
               "ref": null
             }
           ]
-        }
+        },
+        "answers": "normal"
       }
     ],
     "timelines": {
@@ -563,7 +564,8 @@
                   "changes": 0,
                   "can_undo": false,
                   "second_look": [],
-                  "seen": true
+                  "seen": true,
+                  "answers": "normal"
                 }
               },
               {
@@ -633,7 +635,8 @@
                   "second_look": [],
                   "seen": true,
                   "ended_at": "2026-12-09T14:15:20Z",
-                  "reason": "done"
+                  "reason": "done",
+                  "answers": "normal"
                 }
               },
               {

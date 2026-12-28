@@ -19,9 +19,9 @@ private func held(_ method: String, _ result: String) throws -> HeldAnswer {
 
 private let models = #"""
     {"models": [{"name": "local", "label": "Made-up 35B", "shown_as": "Work",
-                 "on_this_mac": true, "priced": false, "up": true},
-                {"name": "made-up-paid", "on_this_mac": false, "priced": true},
-                {"name": "made-up-unpriced", "on_this_mac": false, "priced": false}],
+                 "on_this_mac": true, "priced": false, "up": true, "thinking": []},
+                {"name": "made-up-paid", "on_this_mac": false, "priced": true, "thinking": []},
+                {"name": "made-up-unpriced", "on_this_mac": false, "priced": false, "thinking": []}],
      "choice": "this_mac_only", "routes": {}, "moved_up": 0, "rev": "v", "at_pos": 1}
     """#
 

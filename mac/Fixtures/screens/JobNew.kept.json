@@ -368,7 +368,8 @@
           "check_hash": "hash-claims",
           "read_outside": false,
           "evidence": []
-        }
+        },
+        "answers": "normal"
       }
     ],
     "timelines": {
