@@ -24,6 +24,7 @@ from lamplighter.ports import (
     CommentLine,
     CommentState,
     Failure,
+    GoBack,
     NewCommentLine,
     TakeOutPart,
     ThingName,
@@ -47,6 +48,7 @@ from tests.artifact_kit import (
     YOU,
     World,
     change,
+    done,
     ids,
     new,
     open_world,
@@ -370,6 +372,29 @@ def test_a_comment_names_the_parts_that_read_as_it_left_them(bench: Bench) -> No
     on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
     assert isinstance(on, ArtifactCommentsReturns)
     assert on.comments[0].parts == ()
+
+
+def test_going_back_leaves_a_comment_nothing_to_undo(bench: Bench) -> None:
+    def changed() -> bool:
+        asked = ArtifactCommentsParams(artifact=ARTIFACT)
+        on = run(artifact_comments(bench.link.context, asked))
+        assert isinstance(on, ArtifactCommentsReturns)
+        return on.comments[0].changed
+
+    def go_back(to: int) -> None:
+        at = bench.world.now().version
+        edit = GoBack(to, at)
+        done(run(bench.world.store.save(change(edit, change_id=f"back-{at}"))))
+
+    before = bench.world.now().version
+    bench.said()
+    landed = bench.helper_changes("Rolls.")
+    bench.type(THREE, "When, and where")
+    assert changed()
+    go_back(before)
+    assert not changed()
+    go_back(landed)
+    assert changed()
 
 
 def test_a_press_sent_twice_is_one_press(bench: Bench) -> None:

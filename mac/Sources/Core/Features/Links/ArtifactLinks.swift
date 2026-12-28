@@ -45,3 +45,23 @@ public func artifactLinkGroups(
         return entries.isEmpty ? nil : ArtifactLinkGroup(heading: heading, entries: entries)
     }
 }
+
+/// What to say before a sheet is deleted: which pages keep their rows in it.
+/// Nil when none does.
+public func pagesStopWithout(sheet links: ReadState<ArtifactLinksReturns>) -> JobsLine? {
+    // An unread list looks like one with no pages, and saying nothing then
+    // would let the owner break a page without knowing.
+    switch links {
+    case .notAsked, .loading:
+        return JobsLine(LinksWords.checkingPages)
+    case .failed:
+        return JobsLine(LinksWords.pagesNotRead)
+    case .loaded(let found):
+        let pages = found.links.filter { $0.how == .usedIn && $0.artifactType == .page }
+        guard !pages.isEmpty else { return nil }
+        let names = namesInALine(pages.map { RecordText($0.title) })
+        return pages.count == 1
+            ? JobsLine(LinksWords.thePage) + names + LinksWords.itKeepsRowsHere
+            : JobsLine(LinksWords.thePages) + names + LinksWords.theyKeepRowsHere
+    }
+}
