@@ -26,7 +26,7 @@ from lamplighter.ports import Effect, Event
 
 # The tools that write what a job is to do. Their names are written here too,
 # since core imports neither an adapter nor the app.
-_WRITE_JOBS = ("propose_job", "change_job")
+_WRITE_JOBS = ("propose_job", "change_job", "set_up_check", "change_check")
 
 
 def why_sent_back(

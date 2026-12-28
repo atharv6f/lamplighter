@@ -23,7 +23,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.core.put_aside import PutAside
 from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.core.user_message import before_of, in_tags, is_outside
+from lamplighter.core.user_message import before_of, in_tags, is_outside, picked_in
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -396,19 +396,24 @@ def is_yours(event: Event) -> bool:
         return False
     text = event.payload.get("text")
     typed = isinstance(text, str) and bool(text.strip())
-    return typed and not is_outside(event.payload)
+    return (typed or bool(picked_in(event.payload))) and not is_outside(event.payload)
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= MOST_MESSAGE_CHARS else f"{text[:MOST_MESSAGE_CHARS]}…"
 
 
 def your_words(event: Event) -> str:
     """Give what you wrote in a message as a run is told it later."""
     text = str(event.payload["text"]).strip()
+    if picked := picked_in(event.payload):
+        chosen = f"they chose the answers: {in_tags(list(picked))}"
+        return f"{chosen} and wrote: {in_tags(_cut(text))}" if text else chosen
     if event.payload.get("answers") is None:
-        if len(text) > MOST_MESSAGE_CHARS:
-            text = f"{text[:MOST_MESSAGE_CHARS]}…"
         if not text:
             return "they sent an image or a file, which is in that chat."
         # As JSON, so that a line of yours never reads as a line of this list.
-        return f"they wrote: {in_tags(text)}"
+        return f"they wrote: {in_tags(_cut(text))}"
     if text == SKIPPED:
         return "they skipped the question."
     return f"they chose the answer: {in_tags(text)}"

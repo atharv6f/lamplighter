@@ -50,6 +50,8 @@ SHADOW_READ = "shadow_read"
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
 # A call of a check's look that would ask you, which has nobody to ask.
 LOOK_NEVER_ASKS = "look_never_asks"
+# A change of a check that can only make it tell you more, which asks for no yes.
+TELLS_MORE = "tells_more"
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
@@ -72,7 +74,7 @@ WRONG_DAY = "wrong_day"
 # A reminder whose day does not fit the words that say when, refused once.
 WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
-_JOB_WORDS = frozenset({"propose_job", "change_job"})
+_JOB_WORDS = frozenset({"propose_job", "change_job", "set_up_check", "change_check"})
 # What you said of a tool on its account's page, that a change in an account asks
 # as others see it or nothing puts it back, and that every change asks in an
 # account an organization runs.
@@ -100,6 +102,7 @@ RESERVED_IDS = (
     SHADOW_RUN,
     SHADOW_READ,
     LOOK_NEVER_ASKS,
+    TELLS_MORE,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,

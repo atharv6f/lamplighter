@@ -24,7 +24,12 @@ from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, before_of, is_typed
+from lamplighter.core.user_message import (
+    about_of,
+    before_of,
+    is_typed,
+    picked_in,
+)
 from lamplighter.ports import (
     Event,
     Failure,
@@ -140,6 +145,8 @@ class SessionWords:
         # A repair's first message quotes the reply it repairs.
         typed = is_typed(payload) and payload.get("repair") is None
         self._put(typed, payload)
+        # The answers you pressed are a model's words, whatever you typed beside them.
+        self._put(False, {"text": "\n".join(picked_in(payload))})
         about = about_of(payload)
         if about is not None and about.words is not None:
             # A saved fact's words, which you did not type here.

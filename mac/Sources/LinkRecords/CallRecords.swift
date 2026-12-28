@@ -971,8 +971,12 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// Refused with nothing saved when it is closed, or when a press for it already waits.
     public let answers: ItemId?
 
+    /// The answers marked, each word for word, for a choice that takes several. Given with
+    /// `answers`. `text` is then what the owner typed beside them, and may be empty.
+    public let picked: [String]?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, picked: [String]? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -981,6 +985,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.links = links
         self.replaces = replaces
         self.answers = answers
+        self.picked = picked
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -992,6 +997,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case links
         case replaces
         case answers
+        case picked
     }
 }
 

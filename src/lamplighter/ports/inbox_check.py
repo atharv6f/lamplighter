@@ -135,6 +135,8 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.answers)
     ):
         return "Only a message answers a choice, whose id is 1 to 256 long."
+    if inbound.picked and inbound.answers is None:
+        return "Only a message that answers a choice picks answers."
     return _links_problem(inbound) or _images_problem(inbound)
 
 

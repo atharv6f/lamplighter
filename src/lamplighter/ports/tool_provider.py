@@ -46,7 +46,10 @@ class ToolEntry:
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
-    never runs beside another such change.
+    never runs beside another such change. `only_tells` says that what a
+    standing call sets up only reads and tells you, and changes and sends
+    nothing. A press is then enough for its yes, after outside text too, and
+    its plan may say that no yes is needed.
     """
 
     spec: ToolSpec
@@ -61,6 +64,7 @@ class ToolEntry:
     checked_first: bool = False
     beside_others: bool = False
     in_work_folder: bool = False
+    only_tells: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +85,8 @@ class Plan:
     `press_is_enough` says the change is one you make with a single press on
     its own page, such as pausing a job, so its question may be answered with
     a press too, though the tool's other changes ask for the stronger yes.
+    `needs_no_yes` says that this change can only make a check tell you more. It
+    counts for a tool whose entry says `only_tells`, and for no other.
     """
 
     target: str
@@ -89,6 +95,7 @@ class Plan:
     whole: JsonObject | None = None
     press_is_enough: bool = False
     said: str | None = None
+    needs_no_yes: bool = False
 
 
 @dataclass(frozen=True, slots=True)

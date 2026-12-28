@@ -706,11 +706,15 @@ public struct MessageItem: Codable, Sendable, Equatable {
     public let replaces: ItemId?
 
     /// The choice it answers, when the owner pressed an answer or Skip. The words are then
-    /// Lamplighter's own. Left out for a message the owner typed.
+    /// Lamplighter's own, unless `picked` holds those. Left out for a message the owner typed.
     public let answers: ItemId?
 
+    /// The answers the owner marked, where more than one could be. `text` is then what the owner
+    /// typed beside them, and may be empty.
+    public let picked: [MarkedText]?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, picked: [MarkedText]? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -725,6 +729,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.about = about
         self.replaces = replaces
         self.answers = answers
+        self.picked = picked
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -743,6 +748,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case about
         case replaces
         case answers
+        case picked
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -762,6 +768,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
         self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
         self.answers = try container.decodeIfPresent(ItemId.self, forKey: .answers)
+        self.picked = try container.decodeIfPresent([MarkedText].self, forKey: .picked)
     }
 
     /// Writes the record with its fixed tag.
@@ -782,6 +789,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(about, forKey: .about)
         try container.encodeIfPresent(replaces, forKey: .replaces)
         try container.encodeIfPresent(answers, forKey: .answers)
+        try container.encodeIfPresent(picked, forKey: .picked)
     }
 }
 
@@ -1191,6 +1199,16 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
     /// Two or three ready answers, in the model's words. A press sends one's text as a message.
     public let answers: [MarkedText]
 
+    /// True when more than one answer may be pressed. A press then marks an answer, and one message
+    /// sends all that are marked.
+    public let several: Bool?
+
+    /// Its place among the questions asked in a row, from 1. Left out when it is the only one.
+    public let number: Int?
+
+    /// How many of them there will be, never below `number`. Left out with it.
+    public let of: Int?
+
     /// How it ended. Null while it is open.
     public let ending: ChoiceEnding?
 
@@ -1198,13 +1216,16 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
     public let endedAt: Time?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
+    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], several: Bool? = nil, number: Int? = nil, of: Int? = nil, ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
         self.id = id
         self.session = session
         self.run = run
         self.at = at
         self.question = question
         self.answers = answers
+        self.several = several
+        self.number = number
+        self.of = of
         self.ending = ending
         self.endedAt = endedAt
     }
@@ -1217,6 +1238,9 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         case at
         case question
         case answers
+        case several
+        case number
+        case of
         case ending
         case endedAt = "ended_at"
     }
@@ -1230,6 +1254,9 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         self.at = try container.decode(Time.self, forKey: .at)
         self.question = try container.decode(MarkedText.self, forKey: .question)
         self.answers = try container.decode([MarkedText].self, forKey: .answers)
+        self.several = try container.decodeIfPresent(Bool.self, forKey: .several)
+        self.number = try container.decodeIfPresent(Int.self, forKey: .number)
+        self.of = try container.decodeIfPresent(Int.self, forKey: .of)
         self.ending = try container.decodeIfPresent(ChoiceEnding.self, forKey: .ending)
         self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
     }
@@ -1244,6 +1271,9 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(question, forKey: .question)
         try container.encode(answers, forKey: .answers)
+        try container.encodeIfPresent(several, forKey: .several)
+        try container.encodeIfPresent(number, forKey: .number)
+        try container.encodeIfPresent(of, forKey: .of)
         try container.encodeIfPresent(ending, forKey: .ending)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
     }

@@ -245,6 +245,15 @@ def test_an_answer_you_pressed_is_not_marked_as_yours() -> None:
     assert found.parts[-1].text.source == "outside"
 
 
+def test_a_message_with_answers_you_marked_is_not_marked_as_yours() -> None:
+    marked = dataclasses.replace(
+        inbound("n1", "And Ana."), answers="s/1/0/asked", picked=("Sam Ortiz",)
+    )
+    loop, _ = two_steps(marked)
+    found = _found(_context(loop), _run_of(loop), 1)
+    assert found.parts[-1].text.source == "outside"
+
+
 def test_a_request_sent_when_the_model_was_named_on_its_own_marks_it_as_ours() -> None:
     texts = ("You are a made-up helper.", "The model answering now is Made-up Tiny.")
     loop, _ = two_steps(inbound("n1", "What time is it?"), spec_texts=texts)

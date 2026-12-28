@@ -25,7 +25,7 @@ from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
-from lamplighter.core.user_message import about_of
+from lamplighter.core.user_message import about_of, picked_in
 from lamplighter.ports import (
     COMMENT_CHANNEL,
     AboutThing,
@@ -93,6 +93,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
         answers=answers,
+        picked=_picked(picked_in(event.payload)),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -293,5 +294,10 @@ def waiting_message(
         about=about_record(row.about),
         replaces=row.replaces,
         answers=row.answers,
+        picked=_picked(row.picked),
     )
     return records.WaitingMessage(session=session, message=message)
+
+
+def _picked(answers: Sequence[str]) -> tuple[records.MarkedText, ...] | None:
+    return tuple(marked(answer, "model") for answer in answers) or None

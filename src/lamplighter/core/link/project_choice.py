@@ -21,6 +21,7 @@ from lamplighter.core.job_ending import JobQuestion
 from lamplighter.core.job_question import as_asked
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.core.questions_in_a_row import asks_back
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports import owner_records as records
 
@@ -76,7 +77,7 @@ def after_message(folded: Folded, event: Event) -> Folded:
         return _ended(folded, "skipped" if text == SKIPPED else "answered", event.at)
     if payload.get("outside") is True or payload.get("job_id") is not None:
         return folded
-    if text.endswith("?"):
+    if asks_back(payload):
         # You asked something back, so the question still waits for you.
         after = (*fold.after_choice, event.event_id)
         return replace(folded, fold=replace(fold, after_choice=after))
@@ -99,6 +100,7 @@ def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
     session = fold.session
     if session is None or event.run_id is None:
         raise ValueError("a run asks inside a session")
+    number, planned = _place_in_a_row(fold, asked)
     choice = records.ChoiceItem(
         id=item_id,
         session=session.id,
@@ -106,6 +108,9 @@ def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
         at=event.at,
         question=marked(asked.question, "model"),
         answers=tuple(marked(answer, "model") for answer in asked.answers),
+        several=asked.several or None,
+        number=number,
+        of=planned,
     )
     session = replace(session, choice=choice)
     fold = replace(fold, session=session, choice=choice, after_choice=())
@@ -115,6 +120,15 @@ def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
         records.SessionChange(session=session),
     )
     return Folded(fold, changes, True)
+
+
+def _place_in_a_row(
+    fold: SessionFold, asked: Asked
+) -> tuple[int, int] | tuple[None, None]:
+    # Said only when there is more than one. The model may plan fewer than it asks.
+    number = fold.in_a_row.next_number
+    planned = max(asked.of or 1, number)
+    return (None, None) if planned == 1 else (number, planned)
 
 
 def _ended(folded: Folded, ending: records.ChoiceEnding, at: str) -> Folded:

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.mode_in_force import in_force
+from lamplighter.core.questions_in_a_row import QuestionsInARow
 from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
 
@@ -89,6 +90,8 @@ class SessionFold:
     `own_run` is its newest run that isn't one telling what a check found, and
     `found_runs` are those that came since, and left you something to do.
 
+    `in_a_row` counts the questions it asked you one after another.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -126,6 +129,7 @@ class SessionFold:
     job_asked_at: str | None = None
     own_run: records.Run | None = None
     found_runs: tuple[records.Run, ...] = ()
+    in_a_row: QuestionsInARow = QuestionsInARow()
 
 
 @dataclass(frozen=True, slots=True)

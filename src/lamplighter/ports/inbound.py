@@ -206,7 +206,8 @@ class Inbound:
     message you changed: the event id of the message it is sent in place of,
     which started a run on the session's live path. `answers` is set on an
     answer you pressed to what a run asked you: the choice's id. Its words
-    are the model's, which you chose. `links` are the saved
+    are the model's, which you chose. Where you could press several, `picked` holds
+    those and `text` is what you typed beside them. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
     `before` is set on a job's brief: what came before this run of the job.
@@ -246,6 +247,7 @@ class Inbound:
     about: AboutThing | None = None
     replaces: str | None = None
     answers: str | None = None
+    picked: tuple[str, ...] = ()
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     before: CameBefore | None = None

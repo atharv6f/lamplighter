@@ -243,6 +243,17 @@ def test_a_full_name_that_only_a_file_gave_is_held() -> None:
     assert finder.read == ["Grant Hollis"]
 
 
+def test_a_name_in_an_answer_you_marked_is_held_but_not_one_you_typed() -> None:
+    marks = {"answers": "s/1/0/asked", "picked": ["Ask Grant Hollis"]}
+    for typed, held in (("Do.", Leaving((NAME,))), ("Grant Hollis?", Leaving())):
+        history = History().start("Who is it?")
+        payload = {**history.events[-1].payload, "text": typed, **marks}
+        event_id = inbound_event_id("terminal", "m2")
+        history.add("user_message", payload, event_id=event_id)
+        finder = FakeNameFinder("Grant Hollis")
+        assert _leaving(history, NAME_SEARCH, finder=finder) == held
+
+
 @pytest.mark.parametrize("typed", [True, False])
 def test_a_name_you_typed_or_a_page_gave_may_go_out(typed: bool) -> None:
     finder = FakeNameFinder("Grant Hollis")

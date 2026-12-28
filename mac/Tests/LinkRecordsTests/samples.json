@@ -1691,6 +1691,8 @@
   "ending": "replaced",
   "id": "made-up ItemId",
   "kind": "choice",
+  "number": 7,
+  "of": 7,
   "question": {
    "cut": true,
    "source": "outside",
@@ -1708,7 +1710,8 @@
    }
   },
   "run": "made-up RunId",
-  "session": "made-up SessionId"
+  "session": "made-up SessionId",
+  "several": true
  },
  "ClientInfo": {
   "name": "made-up text",
@@ -1738,6 +1741,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -1749,7 +1754,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -1870,6 +1876,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -1881,7 +1889,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -2014,6 +2023,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -2025,7 +2036,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -3791,6 +3803,18 @@
      "id": "made-up text",
      "thing_kind": "job",
      "title": "made-up text"
+    }
+   ],
+   "picked": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
     }
    ],
    "replaces": "made-up ItemId",
@@ -6386,6 +6410,24 @@
     "id": "made-up text",
     "thing_kind": "job",
     "title": "made-up text"
+   }
+  ],
+  "picked": [
+   {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
    }
   ],
   "replaces": "made-up ItemId",
@@ -10881,6 +10923,8 @@
    "ending": "replaced",
    "id": "made-up ItemId",
    "kind": "choice",
+   "number": 7,
+   "of": 7,
    "question": {
     "cut": true,
     "source": "outside",
@@ -10898,7 +10942,8 @@
     }
    },
    "run": "made-up RunId",
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "several": true
   },
   "first_words": {
    "cut": true,
@@ -11027,6 +11072,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11038,7 +11085,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11193,6 +11241,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11204,7 +11254,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11348,6 +11399,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11359,7 +11412,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11474,6 +11528,8 @@
      "ending": "replaced",
      "id": "made-up ItemId",
      "kind": "choice",
+     "number": 7,
+     "of": 7,
      "question": {
       "cut": true,
       "source": "outside",
@@ -11481,7 +11537,8 @@
       "unseen": []
      },
      "run": "made-up RunId",
-     "session": "made-up SessionId"
+     "session": "made-up SessionId",
+     "several": true
     },
     "first_words": {
      "cut": true,
@@ -11578,6 +11635,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11589,7 +11648,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11701,6 +11761,9 @@
   "links": [
    "made-up text"
   ],
+  "picked": [
+   "made-up text"
+  ],
   "replaces": "made-up ItemId",
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
@@ -11733,6 +11796,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11744,7 +11809,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11860,6 +11926,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11871,7 +11939,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -11987,6 +12056,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -11998,7 +12069,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -12133,6 +12205,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -12144,7 +12218,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -12300,6 +12375,14 @@
       "id": "made-up text",
       "thing_kind": "job",
       "title": "made-up text"
+     }
+    ],
+    "picked": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
      }
     ],
     "replaces": "made-up ItemId",
@@ -12473,6 +12556,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -14671,6 +14755,18 @@
      "title": "made-up text"
     }
    ],
+   "picked": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
    "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
@@ -14709,6 +14805,8 @@
     "ending": "replaced",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -14720,7 +14818,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -14831,6 +14930,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -15365,6 +15465,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",

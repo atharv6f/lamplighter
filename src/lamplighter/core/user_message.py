@@ -89,6 +89,8 @@ def user_message_payload(
         payload["replaces"] = inbound.replaces
     if inbound.answers is not None:
         payload["answers"] = inbound.answers
+    if inbound.picked:
+        payload["picked"] = list(inbound.picked)
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
@@ -143,6 +145,7 @@ def shown_text(payload: JsonObject) -> str:
         # The key order is fixed, so the note comes before the text it is about.
         wrapper = {"from": "forwarded", "note": FORWARDED_NOTE, "outside_text": text}
         text = json.dumps(wrapper, ensure_ascii=False)
+    text = with_picked(payload, text)
     about = about_of(payload)
     if about is not None:
         text = f"{_about_line(about)}\n{text}"
@@ -156,6 +159,17 @@ def shown_text(payload: JsonObject) -> str:
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def picked_in(payload: JsonObject) -> tuple[str, ...]:
+    """Give the answers you pressed where several could hold, or none."""
+    picked = payload.get("picked")
+    return tuple(map(str, picked)) if isinstance(picked, list) else ()
+
+
+def with_picked(payload: JsonObject, text: str) -> str:
+    """Give a message's text after the answers you pressed, each on a line."""
+    return "\n".join((*picked_in(payload), *([text] if text else ())))
 
 
 def _shown_beside(commented: JsonObject) -> str:
@@ -294,9 +308,12 @@ def is_outside(payload: JsonObject) -> bool:
 def is_typed(payload: JsonObject) -> bool:
     """Say whether you wrote a message's text.
 
-    A press, a follow-up and the note over what a check found have code's.
+    A press, a follow-up and the note over what a check found have code's. Where you
+    could press several, what you pressed is kept apart and the text is your own.
     """
-    by_code = ("answers", "follow_up", "found")
+    by_code = ["follow_up", "found"]
+    if not picked_in(payload):
+        by_code.append("answers")
     return all(payload.get(name) is None for name in by_code) and not is_outside(
         payload
     )

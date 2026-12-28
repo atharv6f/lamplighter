@@ -1840,7 +1840,8 @@ class _Service:
             spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
-            return self._with_artifacts(spec)
+            # A look changes nothing, so it makes no artifact.
+            return spec if spec.look is not None else self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, private), kind="shadow")

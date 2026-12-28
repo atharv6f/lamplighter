@@ -61,6 +61,7 @@ from lamplighter.core.link import (
     project_undo,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
+from lamplighter.core.questions_in_a_row import with_event
 from lamplighter.ports import (
     ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
@@ -175,6 +176,8 @@ def fold(state: SessionFold, event: Event) -> Folded:
         folded = unplaced
     if on_side:
         return folded
+    counted = with_event(folded.fold.in_a_row, event)
+    folded = replace(folded, fold=replace(folded.fold, in_a_row=counted))
     # Each of these reads any event, whatever its own case made of it.
     for also in (
         project_session.read_outside,

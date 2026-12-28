@@ -16,6 +16,7 @@ from lamplighter.core.asking_checks import (
     why_not_asked,
     why_not_handed,
 )
+from lamplighter.core.questions_in_a_row import MOST_IN_A_ROW
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     Failure,
@@ -33,6 +34,7 @@ HANDED_NOTED = (
     " finish it. Say so in your closing words."
 )
 NOT_ASKED = "Not asked."
+ENOUGH_ASKED = "You asked three already. Go on with your best guess."
 _NOT_HANDED = "Not handed over."
 # What a policy reads as the thing the call touches.
 _TARGET = "you"
@@ -43,19 +45,22 @@ class AskingRead:
     """What the two tools are answered from, read as the call is made.
 
     `may_be_opened` are the texts an address may come from. `private_search`
-    says the search words hold a detail that may not leave this Mac.
+    says the search words hold a detail that may not leave this Mac. `number` is the
+    place a question would have among those asked in a row.
     """
 
     calls: tuple[CallRecord, ...]
     heard: Heard
     may_be_opened: tuple[str, ...]
     private_search: bool
+    number: int = 1
 
 
 class WithAsking:
     """A provider's tools, with the two answered here. A ToolProvider.
 
-    A question is turned back once in a run at most for the same thing. An
+    A question is turned back once in a run at most for the same thing, but each
+    time when too many came before it. An
     address that nobody gave is turned back each time: a wrong page is worse
     than none.
     """
@@ -84,6 +89,8 @@ class WithAsking:
         return self._hand_over(arguments)
 
     def _ask(self, arguments: JsonObject) -> ToolResult:
+        if self._read.number > MOST_IN_A_ROW:
+            return _refused(f"{NOT_ASKED} {ENOUGH_ASKED}")
         for wrong in why_not_asked(asked_of(arguments), self._read.heard):
             if not _was_told(self._read.calls, wrong):
                 return _refused(f"{NOT_ASKED} {wrong}")

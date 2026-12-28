@@ -22,7 +22,7 @@ from lamplighter.core.link import SessionFold
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
-from lamplighter.core.user_message import about_of
+from lamplighter.core.user_message import about_of, picked_in
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
@@ -212,6 +212,7 @@ def _row(
         on_this_mac=on_this_mac,
         about=about_of(payload),
         answers=answers if isinstance(answers, str) else None,
+        picked=picked_in(payload),
     )
 
 

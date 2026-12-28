@@ -95,6 +95,7 @@ def job_of_watch(job: ScheduledJob, plan: WatchPlan) -> ScheduledJob:
         until=plan.until,
         paused_at=job.paused_at,
         paused_until=job.paused_until,
+        ended_at=job.ended_at,
         kept_on=job.kept_on,
         watch=watch,
     )

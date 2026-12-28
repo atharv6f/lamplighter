@@ -155,6 +155,20 @@ def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
     assert row.answers == "s/1/0/asked"
 
 
+def test_answers_you_marked_are_sent_again_apart_from_your_words(
+    tmp_path: Path,
+) -> None:
+    made, log = chat_bench(tmp_path), Log()
+    started = [log.started("mac"), log.run("run-1")]
+    said = _said(log, "Two rooms.", "run-1")
+    marks = {"answers": "s/1/0/asked", "picked": ["A lower rent", "An open day"]}
+    marked = dataclasses.replace(said, payload={**said.payload, **marks})
+    run(save_made(made.log, *started, marked, log.in_run(RUN_END, DONE, "run-1")))
+    assert isinstance(_again(made), dict)
+    (row,) = _waiting(made)
+    assert row.picked == ("A lower rent", "An open day") and row.text == "Two rooms."
+
+
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:
     first = _again(bench)
     assert _again(bench) == first

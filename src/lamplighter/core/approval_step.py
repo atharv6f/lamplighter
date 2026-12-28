@@ -51,6 +51,7 @@ from lamplighter.core.policy import (
     REPEATED_CHANGE,
     SECRET_DETAIL,
     STANDING_RULES,
+    TELLS_MORE,
     TOO_LONG_TO_SHOW,
     WRONG_DAY,
     WRONG_MOMENT,
@@ -211,6 +212,7 @@ async def decide_and_run(
         return await _put_aside(session_id, view, (as_made, action), entry, shown, deps)
     if server_asks:
         return await _asked(session_id, view, move, action, entry, decision, spec, deps)
+    decision = await _freed_by_plan(action, entry, decision, mode, deps)
     changes: tuple[Change, ...] = ()
     if may_share(entry, decision) and not move.messages_waiting:
         first = _change(call, action, entry, decision, view)
@@ -271,7 +273,26 @@ def _asked_call(
         standing=entry.standing,
         tainted=view.tainted,
         press_is_enough=plan is not None and plan.press_is_enough,
+        only_tells=entry.only_tells,
     )
+
+
+async def _freed_by_plan(
+    action: Action,
+    entry: ToolEntry,
+    decision: Decision,
+    mode: PermissionMode,
+    deps: Deps,
+) -> Decision:
+    # A change that can only make a check tell you more is made at once, and you can
+    # undo it. In a session you set to ask before each change it asks like any other.
+    asks = decision.decision == "ask" and decision.rule_id in STANDING_RULES
+    if not (entry.only_tells and asks and mode == "auto"):
+        return decision
+    planned = await deps.tools.plan(action.tool, action.args)
+    if not isinstance(planned, Plan) or not planned.needs_no_yes:
+        return decision
+    return Decision("allow", TELLS_MORE, "it can only make a check tell you more")
 
 
 async def _as_decided(

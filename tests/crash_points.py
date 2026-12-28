@@ -173,6 +173,7 @@ READS: Mapping[str, frozenset[str]] = {
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
     "JobStore": frozenset({"all", "used_ids"}),
+    "FindingStore": frozenset({"waiting", "of_job"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),

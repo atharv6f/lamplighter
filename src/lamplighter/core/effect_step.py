@@ -111,7 +111,7 @@ async def _change(
     part = call.call
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never run")
-    planned = await _plan_as_shown(call, part.name, part.arguments, deps)
+    planned = await _plan_as_shown(call, entry, part.name, part.arguments, deps)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
     action = action_for(
@@ -185,7 +185,7 @@ async def _change(
 
 
 async def _plan_as_shown(
-    call: OpenCall, name: str, arguments: JsonObject, deps: Deps
+    call: OpenCall, entry: ToolEntry, name: str, arguments: JsonObject, deps: Deps
 ) -> Plan | ToolResult | Failure:
     # The call's plan, or the result that says why it changes nothing.
     planned = await deps.tools.plan(name, arguments)
@@ -195,7 +195,10 @@ async def _plan_as_shown(
         # The policy decides on the target `target` gives, so a plan that
         # touches something else breaks the port's promise.
         raise ValueError(f"the plan of {name} has another target")
-    if call.request is not None and call.request.whole != planned.whole:
+    asked = call.request
+    # A check can have changed since the call was found to need no yes.
+    unasked = entry.only_tells and asked is None and not planned.needs_no_yes
+    if unasked or (asked is not None and asked.whole != planned.whole):
         return ToolResult(
             harness_texts.SHOWN_HAS_CHANGED, is_error=True, effect="none", clean=True
         )

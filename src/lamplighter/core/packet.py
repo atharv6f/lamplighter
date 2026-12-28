@@ -28,6 +28,7 @@ from lamplighter.core.failure_cases import Case, holds_outside
 from lamplighter.core.memory_tools import FORGET, RECALL, REMEMBER
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
+from lamplighter.core.user_message import with_picked
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
@@ -119,6 +120,8 @@ def _first_message(run: Sequence[Event]) -> str | None:
     if holds_outside(first):
         return OUTSIDE
     text = first.payload.get("text")
+    if isinstance(text, str):
+        text = with_picked(first.payload, text)
     return _cut(text, FIRST_MESSAGE_CHARS) if isinstance(text, str) else None
 
 

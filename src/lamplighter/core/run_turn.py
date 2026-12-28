@@ -89,6 +89,7 @@ from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
 from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
+from lamplighter.core.questions_in_a_row import questions_in_a_row
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.right_of_way import GaveWay, is_paused, may_call_here
 from lamplighter.core.route_step import is_private, profiles, route_step
@@ -738,6 +739,7 @@ async def _asking_read(
         heard=heard_in(events, view, spec, deps.clock.now(), deps.zone()),
         may_be_opened=texts_that_give(events),
         private_search=private,
+        number=questions_in_a_row(events).next_number,
     )
 
 

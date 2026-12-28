@@ -323,7 +323,12 @@
     [
      "answers",
      "ItemId?",
-     "The choice it answers, when the owner pressed an answer or Skip. The words are then Lamplighter's own. Left out for a message the owner typed."
+     "The choice it answers, when the owner pressed an answer or Skip. The words are then Lamplighter's own, unless `picked` holds those. Left out for a message the owner typed."
+    ],
+    [
+     "picked",
+     "[MarkedText]?",
+     "The answers the owner marked, where more than one could be. `text` is then what the owner typed beside them, and may be empty."
     ]
    ]
   },
@@ -619,6 +624,21 @@
      "answers",
      "[MarkedText]",
      "Two or three ready answers, in the model's words. A press sends one's text as a message."
+    ],
+    [
+     "several",
+     "bool?",
+     "True when more than one answer may be pressed. A press then marks an answer, and one message sends all that are marked."
+    ],
+    [
+     "number",
+     "int?",
+     "Its place among the questions asked in a row, from 1. Left out when it is the only one."
+    ],
+    [
+     "of",
+     "int?",
+     "How many of them there will be, never below `number`. Left out with it."
     ],
     [
      "ending",
@@ -1043,6 +1063,11 @@
      "answers",
      "ItemId?",
      "The choice, or the offer, this message answers by a press. `text` is then one of the choice's answers, or \"Skip this one.\", or the offer's `yes`, and nothing is attached. Refused with nothing saved when it is closed, or when a press for it already waits."
+    ],
+    [
+     "picked",
+     "[string]?",
+     "The answers marked, each word for word, for a choice that takes several. Given with `answers`. `text` is then what the owner typed beside them, and may be empty."
     ]
    ],
    "result": [

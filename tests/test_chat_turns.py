@@ -110,6 +110,17 @@ def test_what_came_with_a_message_is_named_and_a_link_by_its_link_alone() -> Non
     )
 
 
+def test_the_answers_you_marked_come_before_what_you_typed() -> None:
+    message = dataclasses.replace(
+        inbound("m9", "Two rooms."), answers="s/1/0/asked", picked=("Rent", "Days")
+    )
+    history = History().start("First.")
+    history.add("user_message", user_message_payload(message))
+    history.answered()
+    (made,) = turns_of(history.events)
+    assert made.said == "First.\nRent\nDays\nTwo rooms."
+
+
 def test_an_image_is_named_and_a_call_that_never_ran_is_no_step() -> None:
     history = History().start("First.")
     said(history, "Look.", images=(PHOTO,))

@@ -52,6 +52,17 @@ ASK_YOU_SPEC = ToolSpec(
                 "minItems": 2,
                 "maxItems": 3,
             },
+            "several": {
+                "type": "boolean",
+                "description": "true when more than one answer may hold.",
+            },
+            "of": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "How many questions you will ask in all, with those"
+                " just before this one. Left out, only this one.",
+            },
             # The values say what happens. With "finished_by" and "user", a model
             # took it for who answers the question.
             "after_the_answer": {
@@ -104,11 +115,17 @@ _ENTRIES = tuple(
 
 @dataclass(frozen=True, slots=True)
 class Asked:
-    """A question to you, with its ready answers, in the model's own words."""
+    """A question to you, with its ready answers, in the model's own words.
+
+    With `several`, more than one answer may hold. `of` is how many questions the
+    model means to ask in all, this one and those before it too.
+    """
 
     question: str
     answers: tuple[str, ...]
     after_the_answer: Literal["you_do_it", "user_pays_signs_or_signs_in"]
+    several: bool = False
+    of: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,7 +180,7 @@ def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
 
 def asked_of(arguments: JsonObject) -> Asked:
     """Give the question a call of `ask_you` holds, each text as one line."""
-    said = from_plain(Asked, arguments)
+    said = from_plain(Asked, {"several": False, "of": None, **arguments})
     return replace(
         said,
         question=_one_line(said.question),

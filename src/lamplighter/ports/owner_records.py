@@ -1563,8 +1563,13 @@ class MessageItem:
     replaces: ItemId | None = None
 
     # The choice it answers, when the owner pressed an answer or Skip. The words are
-    # then Lamplighter's own. Left out for a message the owner typed.
+    # then Lamplighter's own, unless `picked` holds those. Left out for a message the
+    # owner typed.
     answers: ItemId | None = None
+
+    # The answers the owner marked, where more than one could be. `text` is then what
+    # the owner typed beside them, and may be empty.
+    picked: tuple[MarkedText, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1770,6 +1775,17 @@ class ChoiceItem:
     # Two or three ready answers, in the model's words. A press sends one's text as a
     # message.
     answers: tuple[MarkedText, ...]
+
+    # True when more than one answer may be pressed. A press then marks an answer, and
+    # one message sends all that are marked.
+    several: bool | None = None
+
+    # Its place among the questions asked in a row, from 1. Left out when it is the only
+    # one.
+    number: int | None = None
+
+    # How many of them there will be, never below `number`. Left out with it.
+    of: int | None = None
 
     # How it ended. Null while it is open.
     ending: ChoiceEnding | None = None
@@ -6447,6 +6463,10 @@ class SessionSendParams:
     # attached. Refused with nothing saved when it is closed, or when a press for it
     # already waits.
     answers: ItemId | None = None
+
+    # The answers marked, each word for word, for a choice that takes several. Given
+    # with `answers`. `text` is then what the owner typed beside them, and may be empty.
+    picked: tuple[str, ...] | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.

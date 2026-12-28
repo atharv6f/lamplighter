@@ -120,6 +120,12 @@ from lamplighter.ports.check import (
     WakeAnswer,
     WakeResult,
 )
+from lamplighter.ports.check_recipe import (
+    CHECKS_SERVER,
+    CheckChanged,
+    check_changed_in,
+    put_check_back,
+)
 from lamplighter.ports.child_tools import ChildStart, ChildTools
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.compensator import Compensated, Compensator
@@ -1038,6 +1044,10 @@ __all__ = [
     "PullHeads",
     "HostedRepo",
     "REMINDERS_SERVER",
+    "CHECKS_SERVER",
+    "CheckChanged",
+    "check_changed_in",
+    "put_check_back",
     "Reminder",
     "ReminderSet",
     "Reminders",
