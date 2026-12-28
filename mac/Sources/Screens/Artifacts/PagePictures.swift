@@ -73,14 +73,20 @@ import WebKit
         let timer = Task {
             try? await Task.sleep(for: limit)
             guard !Task.isCancelled else { return }
-            ranOut[html.hashValue, default: 0] += 1
             shot.end(with: nil)
         }
         defer { timer.cancel() }
         let height = pageWidth * Self.size.height / Self.size.width
-        return await shot.take(
+        let began = ContinuousClock.now
+        let picture = await shot.take(
             html, page: CGSize(width: pageWidth, height: height), width: Self.size.width,
             within: limit)
+        // The page's own wait can end a moment before the timer does, so the
+        // timer can't be what counts. A page that failed sooner didn't run out.
+        if picture == nil, !Task.isCancelled, began.duration(to: .now) >= limit {
+            ranOut[html.hashValue, default: 0] += 1
+        }
+        return picture
     }
 }
 
