@@ -15,11 +15,13 @@ from lamplighter.ports import (
     ArtifactHead,
     ArtifactVersion,
     FoundArtifact,
+    GoBack,
     GoBackLayout,
     JsonObject,
     MovePart,
     SetLook,
     SetTitle,
+    TakeBack,
     TakeOutPart,
     WriteCells,
     WritePart,
@@ -139,10 +141,36 @@ def test_each_version_says_who_made_it_and_whether_the_layout_changed(
     layouts = [v.version for v in versions if v.layout]
     assert layouts == [8, 5, 4, 1]
     assert [v.version for v in versions if v.titled] == [6, 1]
+    assert [v.version for v in versions if v.parts] == [8, 7, 4, 3, 2, 1]
     assert versions[6] == ArtifactVersion(
-        2, "2026-11-26T07:35:13.345Z", RUN, "Fixed a name", layout=False, titled=False
+        2,
+        "2026-11-26T07:35:13.345Z",
+        RUN,
+        "Fixed a name",
+        layout=False,
+        parts=True,
+        titled=False,
     )
     assert (versions[7].by, versions[7].at) == (YOU, "2026-11-26T07:35:12.345Z")
+
+
+def test_a_version_that_put_another_back_says_which(world: World) -> None:
+    world.make(*eating_list())
+    world.saved(WriteCells(part_id(10), 1, {TWO: "Cafe Zero"}))
+    world.saved(GoBack(1, 2))
+    world.saved(TakeBack(3, 3))
+    world.saved(GoBackLayout(1, 4), SetTitle("Picnic plan", "Lunch plan"))
+    versions = run(world.library.versions(ARTIFACT))
+    assert isinstance(versions, tuple)
+    told = [(v.version, v.back_to, v.undid) for v in versions]
+    assert told[-4:] == [
+        (4, None, True),
+        (3, 1, False),
+        (2, None, False),
+        (1, None, False),
+    ]
+    # The new title is a version. Going back with nothing to put back is told too.
+    assert told[:-4] == [(5, 1, False)]
 
 
 def test_a_later_mark_does_not_add_a_version_or_change_its_maker(world: World) -> None:

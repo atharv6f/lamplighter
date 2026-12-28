@@ -37,6 +37,11 @@
      "offset",
      "int?",
      "Where to start in the text of the tables, in Unicode code points. Left out, at its start."
+    ],
+    [
+     "page_version",
+     "int?",
+     "The version of the page that is shown, which may name another sheet than the newest does. Left out, the newest."
     ]
    ],
    "result": [

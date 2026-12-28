@@ -48,6 +48,14 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         return params
     }
 
+    /// Has a page ask for its rows, and gives the params of the read.
+    func read(of rows: PageRows) async -> [String: Json] {
+        async let answer = rows.answer(asksForRows)
+        let params = await self.answer("page.rows") { resultLine($0, piece("{}")) }
+        _ = await answer
+        return params
+    }
+
     /// Asks for the rows, and has the service give this version of them.
     func reads(version: Int) async {
         async let answer = rows.answer(asksForRows)
@@ -68,6 +76,17 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
 }
 
 @MainActor @Suite struct PageRowsTests {
+    @Test(.timeLimit(.minutes(1))) func anEarlierPageAsksForTheRowsItWasMadeFor() async {
+        let rig = await Rig()
+        let newest = await rig.read(of: rig.rows)
+        #expect(newest["page_version"] == nil)
+        let earlier = PageRows(page, version: 2, loader: rig.acts.link.loader, acts: nil)
+        let asked = await rig.read(of: earlier)
+        #expect(asked["page_version"] == .int(2))
+        // It is the version of the page, and not of the sheet.
+        #expect(asked["version"] == nil)
+    }
+
     @Test(.timeLimit(.minutes(1))) func longRowsAreJoinedAtOneVersion() async {
         let rig = await Rig()
         #expect(!rig.rows.wereAsked)

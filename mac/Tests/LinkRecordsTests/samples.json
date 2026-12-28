@@ -571,6 +571,12 @@
   ],
   "rev": "made-up Rev"
  },
+ "ArtifactDeleteParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactDeleteReturns": {
+  "at_pos": 7
+ },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
   "as": "web_page",
@@ -616,6 +622,15 @@
   "next_offset": 7,
   "parts": "made-up text",
   "rev": "made-up Rev",
+  "version": 7
+ },
+ "ArtifactGoBackParams": {
+  "artifact": "made-up ArtifactId",
+  "to": 7,
+  "version": 7
+ },
+ "ArtifactGoBackReturns": {
+  "at_pos": 7,
   "version": 7
  },
  "ArtifactLink": {
@@ -665,6 +680,54 @@
  "ArtifactLookReturns": {
   "at_pos": 7,
   "version": 7
+ },
+ "ArtifactVersion": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "lamplighter",
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "version": 7,
+  "went_back_to": "2026-12-09T22:15:04Z",
+  "work": "undid"
+ },
+ "ArtifactVersionsParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactVersionsReturns": {
+  "at_pos": 7,
+  "versions": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "by": "lamplighter",
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "version": 7,
+    "went_back_to": "2026-12-09T22:15:04Z",
+    "work": "undid"
+   }
+  ]
  },
  "AskedAccount": {
   "address": "made-up text",
@@ -7105,6 +7168,7 @@
  "PageRowsParams": {
   "offset": 7,
   "page": "made-up ArtifactId",
+  "page_version": 7,
   "version": 7
  },
  "PageRowsReturns": {

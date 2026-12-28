@@ -72,7 +72,7 @@ async def page_rows(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows_of(context, params.page, params.version)
+    rows = await _rows_of(context, params.page, params.version, params.page_version)
     if isinstance(rows, Refusal | Failure):
         return rows
     calculator = context.own.get(SheetParts).calculator
@@ -121,9 +121,12 @@ async def page_behind(
 
 
 async def _rows_of(
-    context: LinkContext, page_id: str, version: int | None
+    context: LinkContext,
+    page_id: str,
+    version: int | None,
+    page_version: int | None = None,
 ) -> _Rows | Refusal | Failure:
-    page = await artifact_at(context, page_id, None)
+    page = await artifact_at(context, page_id, page_version)
     if isinstance(page, Refusal | Failure):
         return page
     # The page's text names the sheet, and never the caller: a script that

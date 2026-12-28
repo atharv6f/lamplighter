@@ -10,6 +10,7 @@ public enum Icon: CaseIterable, Sendable {
     case activity
     case dashboard
     case clock
+    case history
     case settings
     case send
     case back
@@ -72,6 +73,7 @@ extension Icon {
         case .activity: "waveform.path.ecg"
         case .dashboard: "square.grid.2x2"
         case .clock: "clock"
+        case .history: "clock.arrow.circlepath"
         case .settings: "gearshape"
         case .send: "arrow.up"
         case .back: "chevron.left"

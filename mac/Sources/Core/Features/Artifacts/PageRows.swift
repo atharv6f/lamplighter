@@ -50,6 +50,8 @@ public enum PageAnswer: Sendable, Equatable {
     public private(set) var savedByItself = false
 
     private let page: ArtifactId
+    /// The version of the page, when it isn't the newest.
+    private let version: Int?
     private let loader: ReadLoader
     private let acts: ActRunner?
     private let now: @MainActor () -> ContinuousClock.Instant
@@ -65,12 +67,14 @@ public enum PageAnswer: Sendable, Equatable {
     /// The save before, which the next one waits for.
     private var saving: Task<PageAnswer, Never>?
 
-    /// The rows of a page. A page with no `acts` only reads.
+    /// The rows of a page, at a version or as it is now. A page with no `acts`
+    /// only reads.
     public init(
-        _ page: ArtifactId, loader: ReadLoader, acts: ActRunner?,
+        _ page: ArtifactId, version: Int? = nil, loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.page = page
+        self.version = version
         self.loader = loader
         self.acts = acts
         self.now = now
@@ -98,7 +102,8 @@ public enum PageAnswer: Sendable, Equatable {
         // The page's first rows may be on their way, from before the change.
         _ = await reading?.value
         guard let shown = known else { return }
-        let newest = await loader.readOnce(Calls.pageRows, PageRowsParams(page: page))
+        let newest = await loader.readOnce(
+            Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
         guard case .answered(let piece) = newest, piece.version > max(shown, known ?? 0) else {
             return
         }
@@ -186,7 +191,8 @@ public enum PageAnswer: Sendable, Equatable {
         var version: Int?
         var offset: Int?
         for _ in 0..<ArtifactPieces.most {
-            let params = PageRowsParams(page: page, version: version, offset: offset)
+            let params = PageRowsParams(
+                page: page, version: version, offset: offset, pageVersion: self.version)
             switch await loader.readOnce(Calls.pageRows, params) {
             case .answered(let piece):
                 text += piece.tables

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
@@ -25,7 +25,7 @@ from lamplighter.app.link.sheets import SheetParts
 from lamplighter.app.page_files import PageFiles
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.core import artifact_parts
-from lamplighter.ports import ByYou, Failure, PageFault
+from lamplighter.ports import ByYou, Failure, PageFault, ShapePart
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ArtifactFileParams,
@@ -40,7 +40,15 @@ from lamplighter.ports.owner_records import (
 )
 from tests.artifact_kit import ARTIFACT, World, open_world, part_id
 from tests.link.test_notices import context_of
-from tests.page_kit import LOG, SHEET_ID, SHEETS, TRAINING, make_page, make_sheet
+from tests.page_kit import (
+    LOG,
+    PAGE_PART,
+    SHEET_ID,
+    SHEETS,
+    TRAINING,
+    make_page,
+    make_sheet,
+)
 from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
@@ -72,6 +80,7 @@ def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkCo
         world.comments,
         {"sheet": SHEETS},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
     own = OwnParts(
         [
@@ -183,6 +192,16 @@ def test_only_a_page_with_a_sheet_that_is_there_has_rows(world: World) -> None:
     gone = asked(world)
     assert reason(gone) == "no_such"
     assert save(world, "add", cells={"Weight": 1}) == gone
+
+
+def test_an_earlier_version_of_a_page_has_the_rows_it_was_made_for(
+    world: World,
+) -> None:
+    before = asked(world)
+    world.saved(ShapePart(PAGE_PART, 1, "", {}))
+    assert reason(asked(world)) == "no_such"
+    assert asked(world, page_version=1) == before
+    assert reason(asked(world, page_version=9)) == "no_such"
 
 
 def test_a_page_that_names_no_sheet_has_no_rows(empty: World) -> None:

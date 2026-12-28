@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.core import ArtifactParts, artifact_replies
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
@@ -368,6 +368,18 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     assert versions[0].line == "We meet at one."
 
 
+def test_a_change_of_text_that_turns_the_line_round_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    number = "\u202a+1 555 0100\u202c"
+    chat.run(change(artifact_id, 1, {"do": "add", "after": "last", "text": number}))
+    versions = asyncio.run(chat.world.library.versions(artifact_id))
+    assert not isinstance(versions, Failure)
+    assert (versions[0].version, versions[0].line) == (2, "+1 555 0100")
+    assert number in whole(now(chat, artifact_id))
+
+
 def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     soup = id_of(now(chat, artifact_id), "Soup")
@@ -641,7 +653,12 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     world = chat.world
     store: Any = DiesOnce(world.store)
     chat.loop.artifacts = ArtifactParts(
-        store, world.library, world.comments, FORMS, FakeWorkbookReader()
+        store,
+        world.library,
+        world.comments,
+        FORMS,
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     with pytest.raises(Killed):
         chat.run(asked)

@@ -209,6 +209,24 @@ COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
     "lamplighter",
 )
 
+# Who made a version of an artifact.
+type VersionMaker = Literal["you", "lamplighter"]
+VERSION_MAKER_VALUES: tuple[VersionMaker, ...] = (
+    "you",
+    "lamplighter",
+)
+
+# What a version of an artifact did.
+type VersionWork = Literal["made", "changed", "look", "title", "went_back", "undid"]
+VERSION_WORK_VALUES: tuple[VersionWork, ...] = (
+    "made",
+    "changed",
+    "look",
+    "title",
+    "went_back",
+    "undid",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
@@ -326,10 +344,11 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
 )
 
 # What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text", "workbook"]
+type AttachedFileKind = Literal["pdf", "text", "word", "workbook"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+    "word",
     "workbook",
 )
 
@@ -1266,6 +1285,29 @@ class Comment:
 
     # Its lines, oldest first. The newest one's `state` is the comment's.
     lines: tuple[CommentLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersion:
+    """One version of an artifact, without its parts."""
+
+    # Its number, from 1.
+    version: int
+
+    # When it was saved.
+    at: Time
+
+    # Who made it.
+    by: VersionMaker
+
+    # What it did.
+    work: VersionWork
+
+    # A few words of what it changed, on one line. Null when there are none to give.
+    line: MarkedText | None = None
+
+    # For `went_back`: when the version it put back was saved.
+    went_back_to: Time | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6058,6 +6100,91 @@ class ArtifactCommentDeleteReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsParams:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsReturns:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # The versions. `artifact.get` gives any of them whole.
+    versions: tuple[ArtifactVersion, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackParams:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version to put back.
+    to: int
+
+    # The newest version the owner was shown. A later change that going back would lose
+    # refuses it.
+    version: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackReturns:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # The version that says it again. The one before, when it said that already.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteParams:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteReturns:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DeliveryShownParams:
     """Say that a message to the owner has been shown on this Mac. A client sends it
     for every message it draws that carries an `out_id`. The first receipt marks the
@@ -10481,6 +10608,10 @@ class PageRowsParams:
     # start.
     offset: int | None = None
 
+    # The version of the page that is shown, which may name another sheet than the
+    # newest does. Left out, the newest.
+    page_version: int | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PageRowsReturns:
@@ -12131,6 +12262,36 @@ CALLS = {
         capability="artifacts",
         params=ArtifactCommentDeleteParams,
         returns=ArtifactCommentDeleteReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "artifact.versions": CallRow(
+        name="artifact.versions",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactVersionsParams,
+        returns=ArtifactVersionsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.go_back": CallRow(
+        name="artifact.go_back",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactGoBackParams,
+        returns=ArtifactGoBackReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.delete": CallRow(
+        name="artifact.delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactDeleteParams,
+        returns=ArtifactDeleteReturns,
         confirm="press",
         safe_mode="works",
         reasons=(),
@@ -14272,6 +14433,9 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.versions",
+            "artifact.go_back",
+            "artifact.delete",
             "document.type",
             "page.rows",
             "page.save",
