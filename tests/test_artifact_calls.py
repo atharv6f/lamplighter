@@ -310,8 +310,11 @@ def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
     assert artifact_id in paid.one(call("find_artifacts", words="bread"))
     assert "None found" not in paid.one(call("find_artifacts"))
-    changed = paid.one(change(artifact_id, 1, title="Our picnic"))
+    warm: JsonObject = {"page": "#fff4e5"}
+    changed = paid.one(change(artifact_id, 1, title="Our picnic", look=warm))
     assert "version 2" in changed
+    back = call("change_artifact", id=artifact_id, version=2, back_to=1)
+    assert "version 3" in paid.one(back)
     # It stays kept from every other chat.
     assert now(paid, artifact_id).head.private
     told = paid.one(call("read_artifact", id=artifact_id), session="other")

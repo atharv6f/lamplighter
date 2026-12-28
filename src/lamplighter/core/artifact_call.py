@@ -384,13 +384,17 @@ def _one_line(title: str) -> str:
 # --- change
 
 
-async def _change(work: _Call, kept: JsonObject) -> _Did:
-    opened = await _opened(work)
+def _not_opened(opened: ToolResult | Failure) -> _Did:
     if isinstance(opened, Failure):
         return _Did(opened)
-    if isinstance(opened, ToolResult):
-        text = replies.refused(opened.text, replies.NOTHING_CHANGED)
-        return _Did(replace(opened, text=text))
+    text = replies.refused(opened.text, replies.NOTHING_CHANGED)
+    return _Did(replace(opened, text=text))
+
+
+async def _change(work: _Call, kept: JsonObject) -> _Did:
+    opened = await _opened(work)
+    if not isinstance(opened, tuple):
+        return _not_opened(opened)
     head, form = opened
     read = await _versions(work, head, kept)
     if isinstance(read, Failure):
@@ -502,10 +506,8 @@ async def _renamed(
 async def _go_back(work: _Call) -> _Did:
     """Save an earlier version again. The store puts it back, and no model writes it."""
     opened = await _opened(work)
-    if isinstance(opened, Failure):
-        return _Did(opened)
-    if isinstance(opened, str):
-        return _not_changed(opened)
+    if not isinstance(opened, tuple):
+        return _not_opened(opened)
     head, form = opened
     if any(name in work.arguments for name in ("changes", "title", "look")):
         return _not_changed(replies.BACK_ALONE)
@@ -519,7 +521,7 @@ async def _go_back(work: _Call) -> _Did:
             change_id=work.key,
             edits=(GoBack(to, read),),
             by=work.by,
-            asker=run_asker(work.private),
+            asker=run_asker(work.private or head.private),
             outside=work.outside,
         )
     )

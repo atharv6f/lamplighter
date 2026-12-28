@@ -5898,8 +5898,8 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
 }
 
 /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
-/// when no artifact has the id.
+/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
+/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
 public struct ArtifactLinksParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -5915,8 +5915,8 @@ public struct ArtifactLinksParams: Codable, Sendable, Equatable {
 }
 
 /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
-/// when no artifact has the id.
+/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
+/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
 public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
     /// Those it was made in first, then where its rows are, then what uses it, the newest first.
     public let links: [ArtifactLink]

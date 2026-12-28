@@ -1614,8 +1614,8 @@ public enum Calls {
             reasons: []))
 
     /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
-    /// left out, and so is a private one when the artifact is not private. Neither is counted.
-    /// `no_such` when no artifact has the id.
+    /// left out and not counted. A page's sheet is left out too when it is kept on this Mac and the
+    /// page is not, since the page then has no rows of it. `no_such` when no artifact has the id.
     public static let artifactLinks =
         Call<ArtifactLinksParams, ArtifactLinksReturns>(
         row: CallRow(

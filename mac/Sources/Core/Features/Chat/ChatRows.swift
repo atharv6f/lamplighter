@@ -120,15 +120,6 @@ extension ChatRow {
 public struct ArtifactRow: Sendable, Equatable {
     /// The artifact.
     public let id: ArtifactId
-    /// Whether the chat the card stands in is private.
-    public let chatIsPrivate: Bool
-
-    /// Whether the card may show what the artifact is about. A private chat
-    /// may have changed one that this chat made, and its words don't belong
-    /// on the screen here before you ask for them.
-    public func mayShow(_ artifact: Artifact) -> Bool {
-        chatIsPrivate || !artifact.private
-    }
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -317,7 +308,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             for artifact in (ofRuns.steps[id] ?? []).compactMap(\.artifact)
             where carded.insert(artifact).inserted {
                 rows.append(
-                    .artifact(ArtifactRow(id: artifact, chatIsPrivate: input.session.private)))
+                    .artifact(ArtifactRow(id: artifact)))
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)

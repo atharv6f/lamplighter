@@ -59,23 +59,6 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
     #expect(shownRows(store).map(\.id) == ["message:m1", "work:t1", "artifact:" + made])
 }
 
-@MainActor @Test(arguments: [(true, true, true), (true, false, false), (false, false, true)])
-func aPrivateArtifactIsNotNamedInAChatThatIsNot(
-    artifact: Bool, chat: Bool, shown: Bool
-) throws {
-    let store = try chatStore(
-        session: sessionJSON(isPrivate: chat), items: [madeStep("t1", artifact: made)],
-        runs: [runJSON(isPrivate: chat, fields: endedDone)])
-    let row = try #require(
-        shownRows(store).lazy.compactMap { row -> ArtifactRow? in
-            if case .artifact(let found) = row { found } else { nil }
-        }.first)
-    let saved = Artifact(
-        id: row.id, type: .page, title: "Rent or buy", private: artifact, outside: false,
-        version: 1)
-    #expect(row.mayShow(saved) == shown)
-}
-
 @Test func everyTypeOfArtifactHasItsWord() {
     #expect(ArtifactType.known.allSatisfy { ArtifactWords.type($0) != nil })
     #expect(ArtifactWords.type(ArtifactType(rawValue: "made_up")) == nil)

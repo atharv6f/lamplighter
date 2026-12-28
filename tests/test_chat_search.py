@@ -316,6 +316,6 @@ def test_its_entry_stays_on_this_mac_and_counts_as_outside_text() -> None:
 
 
 def test_words_it_cannot_look_for_count_as_a_refusal() -> None:
-    tool = ChatSearch(Saved([]), "run")
+    tool = ChatSearch(Saved([]), "run", title_of)
     said = asyncio.run(tool.call("search_chats", {"words": ""}))
     assert isinstance(said, ToolResult) and said.refused
