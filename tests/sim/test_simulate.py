@@ -235,6 +235,32 @@ def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> N
     assert deadline(outside) == closes + work
 
 
+def test_wrong_digits_for_what_a_job_put_aside_bring_one_more_question(
+    root: Path,
+) -> None:
+    # Your line of digits ends the run that asks, and you are asked again after it.
+    # You say no then, or every line would bring the next question.
+    # A private job's question is answered on the Mac, by a line in its own session.
+    job = _job("job-1", every_minutes=None, daily_at="14:00")
+    job = dataclasses.replace(job, private=True)
+    stretch = asking([("telegram", "book", "yes")], jobs=(job,))
+    book = Call("call-9", "book", {"slot": "job-slot"}, "wrong")
+    turns = tuple(
+        Turn(t.tag, ((book,),), t.text) if t.tag == "job-1" else t
+        for t in stretch.turns
+    )
+    outside = _played(dataclasses.replace(stretch, turns=turns), root)
+    [events] = [
+        events
+        for events in outside.saved().events.values()
+        if any(e.payload.get("trigger") == "follow_up" for e in events)
+    ]
+    assert _closings(events) == [
+        ("approval_superseded", None),
+        ("approval_answered", "no"),
+    ]
+
+
 def _job(job_id: str, every_minutes: int | None, daily_at: str | None) -> StretchJob:
     return StretchJob(
         job_id=job_id,
