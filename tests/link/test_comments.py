@@ -441,6 +441,16 @@ def test_a_part_that_is_gone_keeps_its_name(bench: Bench) -> None:
     assert on.comments[0].label == "What to bring"
 
 
+def test_a_part_keeps_the_name_it_had_when_you_wrote(bench: Bench) -> None:
+    bench.said(part=ONE)
+    bench.type(ONE, "What to pack")
+    bench.said(comment=SECOND, part=ONE)
+    context = bench.link.context
+    on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
+    assert isinstance(on, ArtifactCommentsReturns)
+    assert [each.label for each in on.comments] == ["What to bring", "What to pack"]
+
+
 def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:
     marks = [bench.link.mark("artifacts")]
     bench.type(TWO, "Rolls.")
