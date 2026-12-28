@@ -818,6 +818,34 @@
     "changed_since_shown"
    ]
   },
+  "artifact.rename": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Give an artifact another title, as its next version. What links it, such as a page that keeps its rows in it, goes by its id and stays linked.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "before",
+     "string",
+     "The title the owner was shown. Another one there now refuses it."
+    ],
+    [
+     "title",
+     "string",
+     "The new title."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  },
   "artifact.delete": {
    "kind": "act",
    "needs": "artifacts",

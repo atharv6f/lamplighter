@@ -6298,6 +6298,38 @@ class ArtifactGoBackReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameParams:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The title the owner was shown. Another one there now refuses it.
+    before: str
+
+    # The new title.
+    title: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameReturns:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactDeleteParams:
     """Delete an artifact with every version of it and its comments. It is kept for
     30 days, and `deleted.bring_back` puts it back."""
@@ -12565,6 +12597,19 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "artifact.rename": CallRow(
+        name="artifact.rename",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactRenameParams,
+        returns=ArtifactRenameReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
     "artifact.delete": CallRow(
         name="artifact.delete",
         kind="act",
@@ -14756,6 +14801,7 @@ CAPABILITIES = {
             "artifact.list",
             "artifact.versions",
             "artifact.go_back",
+            "artifact.rename",
             "artifact.delete",
             "document.type",
             "page.rows",

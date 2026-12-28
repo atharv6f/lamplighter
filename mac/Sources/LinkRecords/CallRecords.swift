@@ -632,6 +632,49 @@ public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The title the owner was shown. Another one there now refuses it.
+    public let before: String
+
+    /// The new title.
+    public let title: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, before: String, title: String) {
+        self.artifact = artifact
+        self.before = before
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case before
+        case title
+    }
+}
+
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
 /// `deleted.bring_back` puts it back.
 public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
