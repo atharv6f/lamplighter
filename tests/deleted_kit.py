@@ -20,6 +20,8 @@ def deleted_folder(
     return DeletedThing(ThingName("folder", folder_id), title, False, at, kept=kept)
 
 
-def session_delete(session_id: str, *unshown: str) -> SessionDelete:
+def session_delete(
+    session_id: str, *unshown: str, helpers: tuple[str, ...] = ()
+) -> SessionDelete:
     """The delete of a chat, which takes the unshown replies named with it."""
-    return SessionDelete(deleted_chat(session_id), frozenset(unshown))
+    return SessionDelete(deleted_chat(session_id), frozenset(unshown), helpers)

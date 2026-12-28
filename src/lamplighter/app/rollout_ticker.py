@@ -41,6 +41,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     SHADOW_CHANNEL,
     Approval,
+    CameBefore,
     Failure,
     OccurrenceRow,
     ReportBody,
@@ -133,7 +134,9 @@ class RolloutTicker:
             return await self._after_shadow(rollout, rollout.shadow_report, rule)
         return await self._shadow_report(rollout, rule)
 
-    async def rehearse(self, row: OccurrenceRow) -> Failure | None:
+    async def rehearse(
+        self, row: OccurrenceRow, before: CameBefore | None = None
+    ) -> Failure | None:
         """Put the rehearsal of a job's occurrence, when the shadow has room for it.
 
         Called as the occurrence's run starts, before its brief is put, so
@@ -141,6 +144,7 @@ class RolloutTicker:
         and the inbox keeps it once. Only an occurrence due since the
         shadow began, of a job that is not private, is rehearsed, and only
         while the counted and open rehearsals are fewer than the rule's.
+        `before` is what the job's own run is told of the past.
         """
         rule = self._parts.rule
         if isinstance(rule, Failure) or job_of(row).private:
@@ -164,7 +168,7 @@ class RolloutTicker:
         if shadow_room(rehearsals, rule) == 0:
             return None
         accepted = await self._parts.inbox.accept(
-            shadow_inbound(row, rollout.candidate)
+            shadow_inbound(row, rollout.candidate, before)
         )
         return accepted if isinstance(accepted, Failure) else None
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
@@ -69,6 +69,7 @@ def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkCo
         world.comments,
         {"sheet": SHEETS},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
     own = OwnParts(
         [

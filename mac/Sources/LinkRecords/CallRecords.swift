@@ -2875,6 +2875,49 @@ public struct RecordTraceReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceParams: Codable, Sendable, Equatable {
+    /// Which chat, or which run of a job.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceReturns: Codable, Sendable, Equatable {
+    /// The address, always on 127.0.0.1. Null when there is none.
+    public let address: String?
+
+    /// Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet,
+    /// or its newest turn was deleted in the viewer.
+    public let whyNot: MarkedText?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(address: String? = nil, whyNot: MarkedText? = nil, atPos: Pos) {
+        self.address = address
+        self.whyNot = whyNot
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address
+        case whyNot = "why_not"
+        case atPos = "at_pos"
+    }
+}
+
 /// The day's report: one UTC day counted from the log.
 public struct RecordDayParams: Codable, Sendable, Equatable {
     /// The UTC day.
@@ -4568,6 +4611,45 @@ public struct JobEndParams: Codable, Sendable, Equatable {
 /// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a
 /// press.
 public struct JobEndReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The words that end the job, as its run said that they hold. When the job ends by other words
+    /// since, nothing is saved.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, words: String) {
+        self.job = job
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case words
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

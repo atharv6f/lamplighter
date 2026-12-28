@@ -104,6 +104,8 @@ def _note(file: AttachedFile, shown: int) -> str:
 def _what(file: AttachedFile) -> str:
     if file.kind == "workbook":
         return "Excel file"
+    if file.kind == "word":
+        return "Word file"
     if file.pages is None:
         return "text file"
     return "PDF of 1 page" if file.pages == 1 else f"PDF of {file.pages} pages"

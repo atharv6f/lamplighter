@@ -1,4 +1,4 @@
-"""Pausing a job, ending it, and turning it back on, over the owner link.
+"""Pausing a job, ending it, keeping it going, and turning it back on, over the link.
 
 Each changes the job's setup, saved in one transaction with the act. It
 holds only for the job as it was read: one that a chat changed meanwhile
@@ -6,6 +6,7 @@ is refused, and nothing is written.
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.context import LinkContext
@@ -30,6 +31,8 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     JobEndParams,
     JobEndReturns,
+    JobKeepOnParams,
+    JobKeepOnReturns,
     JobPauseParams,
     JobPauseReturns,
     JobResumeParams,
@@ -84,6 +87,29 @@ async def job_end(
     )
 
 
+async def job_keep_on(
+    context: LinkContext, params: JobKeepOnParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan keeping a job going after a run said that it is over.
+
+    It names the words the run said hold. A job that ends by other words since is
+    refused, as no run said those hold. One you kept going on the same words
+    before is left as it is.
+    """
+    found = await saved_job(context.own.get(JobsParts), params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    words = None if found.job.until is None else found.job.until.words
+    if words != params.words:
+        return refusal("changed_since_shown", CHANGED)
+    kept = replace(found.job, kept_on=words)
+    if kept == found.job:
+        return Unchanged(JobKeepOnReturns(at_pos=0))
+    return Plan(
+        _put(found.job, kept, JobKeepOnReturns(at_pos=0), client), state=params.job
+    )
+
+
 async def job_resume(
     context: LinkContext, params: JobResumeParams, client: str
 ) -> Plan | Unchanged | Refusal | Failure:
@@ -128,5 +154,6 @@ def _put(
 ACTS: Mapping[str, ActRow] = {
     "job.pause": ActRow(handler=job_pause),
     "job.end": ActRow(handler=job_end),
+    "job.keep_on": ActRow(handler=job_keep_on),
     "job.resume": ActRow(handler=job_resume),
 }
