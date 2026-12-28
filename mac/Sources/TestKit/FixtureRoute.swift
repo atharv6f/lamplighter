@@ -103,8 +103,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .notices: return .notices
         case .keepHere: return .keepHere
         case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsModelTest,
-            .settingsPermissions,
-            .settingsShortcuts, .settingsInstructions, .settingsNotifications, .settingsUsage, .settingsLimits, .settingsPrivacy,
+            .settingsPermissions, .settingsShortcuts, .settingsInstructions,
+            .settingsNotifications, .settingsUsage, .settingsLimits, .settingsPrivacy,
             .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
             .settingsSecrets, .settingsSecretAdd, .settingsDeveloper:
             throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)

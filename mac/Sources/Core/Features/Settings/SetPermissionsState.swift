@@ -76,7 +76,8 @@ public enum SetPermissionsFolders: Sendable, Equatable {
 public struct SetPermissionsFolder: Sendable, Equatable {
     /// Its whole path, which closing it names and the pointer's help shows.
     public let path: String
-    /// Its own name, the last part of the path.
+    /// Its own name, the last part of the path. The whole path while another
+    /// opened folder has the same name, so the owner closes the one they mean.
     public let name: RecordText
     /// What may be done in it.
     public let access: ShownValue
@@ -118,8 +119,8 @@ private func rules(_ inputs: SetPermissionsInputs) -> SetPermissionsRules {
         return .listed(
             SetPermissionsListed(
                 work: answer.permissions.compactMap(work),
-                allowed: answer.rules.filter { $0.decision == .allow }.compactMap(rule),
-                others: answer.rules.filter { $0.decision != .allow }.compactMap(rule),
+                allowed: answer.rules.filter { $0.decision == .allow }.map(rule),
+                others: answer.rules.filter { $0.decision != .allow }.map(rule),
                 set: inputs.state.maySend(Calls.permissionSet.row, offered: inputs.facts),
                 remove: inputs.state.maySend(Calls.ruleRemove.row, offered: inputs.facts),
                 draftHash: answer.draftHash))
@@ -137,11 +138,10 @@ private func work(_ permission: Permission) -> SetPermissionsWork? {
             ?? .words(SetPermissionsWords.mixed))
 }
 
-private func rule(_ rule: Rule) -> SetPermissionsRule? {
-    SettingsRuleShown(rule).map {
-        SetPermissionsRule(
-            id: rule.id, shown: $0, decision: SettingsRuleWords.decision.shown(rule.decision))
-    }
+private func rule(_ rule: Rule) -> SetPermissionsRule {
+    SetPermissionsRule(
+        id: rule.id, shown: SettingsRuleShown(rule),
+        decision: SettingsRuleWords.decision.shown(rule.decision))
 }
 
 private func folders(_ inputs: SetPermissionsInputs) -> SetPermissionsFolders {
@@ -149,10 +149,12 @@ private func folders(_ inputs: SetPermissionsInputs) -> SetPermissionsFolders {
     case .notAsked, .loading: return .notShown
     case .failed: return .couldNotRead
     case .loaded(let answer):
+        let names = answer.folders.map { folderName($0.path) }
         return .listed(
-            answer.folders.map { folder in
-                SetPermissionsFolder(
-                    path: folder.path, name: folderName(folder.path),
+            zip(answer.folders, names).map { folder, name in
+                let isAlone = names.filter { $0 == name }.count == 1
+                return SetPermissionsFolder(
+                    path: folder.path, name: RecordText(isAlone ? name : folder.path),
                     access: SetPermissionsWords.access.shown(folder.access))
             },
             close: inputs.state.maySend(Calls.diskFolderClose.row, offered: inputs.facts))
@@ -160,6 +162,6 @@ private func folders(_ inputs: SetPermissionsInputs) -> SetPermissionsFolders {
 }
 
 /// The last part of a path, or the whole of one that has no parts, such as "/".
-private func folderName(_ path: String) -> RecordText {
-    RecordText(path.split(separator: "/").last.map(String.init) ?? path)
+private func folderName(_ path: String) -> String {
+    path.split(separator: "/").last.map(String.init) ?? path
 }

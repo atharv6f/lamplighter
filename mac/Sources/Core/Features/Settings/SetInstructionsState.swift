@@ -25,7 +25,9 @@ public func setInstructionsState(
     case .loaded(let answer):
         .shown(
             text: answer.text.text, draftHash: answer.draftHash,
-            save: state.maySend(Calls.instructionsSave.row, offered: facts))
+            // Words cut to fit the link would lose their end if saved again.
+            save: answer.text.cut
+                ? .leftOut : state.maySend(Calls.instructionsSave.row, offered: facts))
     }
 }
 

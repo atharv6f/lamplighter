@@ -5,6 +5,7 @@
 import AppKit
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 import Testing
 
@@ -14,11 +15,26 @@ import Testing
     let navigation = Navigation(top: .jobs)
     var broughtForward = 0
     let commands = ShellCommands(
-        navigation: { navigation }, bringForward: { broughtForward += 1 },
-        textScale: .constant(1))
+        navigation: { navigation }, needsYouFirst: { nil },
+        bringForward: { broughtForward += 1 }, textScale: .constant(1))
     commands.open(.search)
     #expect(navigation.isSearching)
     #expect(broughtForward == 1)
+}
+
+@MainActor @Test func theFirstThingThatNeedsYouOpensOnlyWhileThereIsOne() {
+    let navigation = Navigation(top: .memory)
+    var first: Route? = nil
+    var broughtForward = 0
+    let commands = ShellCommands(
+        navigation: { navigation }, needsYouFirst: { first },
+        bringForward: { broughtForward += 1 }, textScale: .constant(1))
+    commands.openWhatNeedsYou()
+    #expect(navigation.current == .memory)
+    first = .job(JobId(rawValue: "j1"))
+    commands.openWhatNeedsYou()
+    #expect(navigation.current == .job(JobId(rawValue: "j1")))
+    #expect(broughtForward == 2)
 }
 
 @MainActor @Test func biggerTextKeepsItsWordsAndGrowsItsTypeAndLines() throws {

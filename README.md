@@ -86,7 +86,7 @@ uv run lamplighter chat --session SESSION  # carry on a session
 uv run lamplighter chat --private          # a session only a model on this Mac reads
 ```
 
-`--private` makes the session private, until you turn Private off in the Mac app: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was used. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private, until you turn Private off in the Mac app: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Work offline" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was used. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 

@@ -120,7 +120,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "SetUsage", calls: ["usage.get", "usage.set_limits"], steps: []),
     ScreenRow(name: "SetUsageLocal", calls: ["usage.get", "usage.set_limits"], steps: []),
     ScreenRow(name: "Limits", calls: ["protection.list"], steps: []),
-    ScreenRow(name: "SetPrivacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here", "key.list"], steps: []),
+    ScreenRow(name: "SetPrivacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], steps: []),
     ScreenRow(name: "PrivacyLeft", calls: ["privacy.left"], steps: []),
     ScreenRow(name: "Protections", calls: [], steps: []),
     ScreenRow(name: "KeySetup", calls: ["key.list", "key.offer"], steps: ["key_make"]),

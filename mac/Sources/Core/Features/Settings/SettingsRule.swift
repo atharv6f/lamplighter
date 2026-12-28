@@ -18,9 +18,10 @@ public enum SettingsRuleShown: Sendable, Equatable {
 
 extension SettingsRuleShown {
     /// What a rule is for, the most narrow of what it names first: a command's
-    /// words are a use of the tool that runs commands. Nil for a rule that
-    /// names none of the three, which the app can't draw.
-    init?(_ rule: Rule) {
+    /// words are a use of the tool that runs commands. A rule that
+    /// names none of the three is drawn by its id: one that lets something
+    /// through is never left out of the page that takes it back.
+    init(_ rule: Rule) {
         if let words = rule.command, !words.isEmpty {
             self = .command(RecordText(words.joined(separator: " "), look: .mono))
         } else if let tool = rule.tool {
@@ -28,7 +29,7 @@ extension SettingsRuleShown {
         } else if let kind = rule.actionClass {
             self = .kind(SettingsRuleWords.kind.shown(kind))
         } else {
-            return nil
+            self = .kind(.notKnown(RecordText(rule.id, look: .mono)))
         }
     }
 }

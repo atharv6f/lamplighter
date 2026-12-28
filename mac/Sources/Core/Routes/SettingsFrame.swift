@@ -58,7 +58,8 @@ extension SettingsPage {
         switch self {
         case .deleted, .shortcuts, .instructions: (.general, SettingsEntry.general.words)
         case .modelTest: (.developer, SettingsEntry.developer.words)
-        case .privacyLeft, .protections, .secrets, .signedConfirmation: (.privacy, SettingsEntry.privacy.words)
+        case .privacyLeft, .protections, .secrets, .signedConfirmation:
+            (.privacy, SettingsEntry.privacy.words)
         case .limits: (.protections, ProtectionsWords.title)
         case .secretAdd: (.secrets, "Secrets")
         case .general, .models, .permissions, .notifications, .usage, .privacy, .developer:

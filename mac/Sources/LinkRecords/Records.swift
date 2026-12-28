@@ -4147,7 +4147,7 @@ public struct Status: Codable, Sendable, Equatable {
     /// Messages to the owner that no client has shown yet.
     public let resultsWaiting: Int
 
-    /// Whether "Keep all work on this Mac" is on. New to build.
+    /// Whether "Work offline" is on. New to build.
     public let keepHere: Bool
 
     /// Since when the owner has all work but the chats paused. Null while it is not.

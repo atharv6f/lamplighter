@@ -38,8 +38,8 @@ struct LamplighterApp: App {
         }
         .commands {
             ShellCommands(
-                navigation: { app.frame.navigation }, bringForward: { app.bringWindowForward() },
-                textScale: $textScale)
+                navigation: { app.frame.navigation }, needsYouFirst: { app.frame.needsYouFirst },
+                bringForward: { app.bringWindowForward() }, textScale: $textScale)
         }
         // At first, the canvas's size; the screen makes it smaller if need be.
         .defaultSize(width: 1440, height: 900)
@@ -91,7 +91,7 @@ private struct MainWindow: View {
 
     var body: some View {
         ShellWindow(
-            frame: app.frame, showsDeveloper: app.switches.value(of: .showDeveloper),
+            frame: app.frame,
             startService: startService, backToMine: backToMine,
             tryAgain: { app.watcher.tryAgain() }
         )

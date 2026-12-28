@@ -3490,7 +3490,7 @@ class Status:
     # Messages to the owner that no client has shown yet.
     results_waiting: int
 
-    # Whether "Keep all work on this Mac" is on. New to build.
+    # Whether "Work offline" is on. New to build.
     keep_here: bool
 
     # Since when the owner has all work but the chats paused. Null while it is not.

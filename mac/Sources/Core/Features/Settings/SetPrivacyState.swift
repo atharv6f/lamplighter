@@ -78,7 +78,8 @@ public func setPrivacyState(
         }
     return SetPrivacyState(
         offline: keepHere.answer.map {
-            SetPrivacyOffline(on: $0.on, detail: SetPrivacyWords.offline(on: $0.on, held: $0.held.count))
+            SetPrivacyOffline(
+                on: $0.on, detail: SetPrivacyWords.offline(on: $0.on, held: $0.held.count))
         },
         needsTouchID: keys.map { !$0.isEmpty }, today: went)
 }

@@ -35,7 +35,6 @@ enum ShellWords {
         case .memory: "Memory"
         case .skills: "Skills"
         case .connections: "Connections"
-        case .developer: "Developer"
         }
     }
 }

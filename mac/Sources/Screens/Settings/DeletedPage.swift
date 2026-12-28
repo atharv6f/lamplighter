@@ -32,7 +32,7 @@ struct DeletedPage: View {
                 now: context.now(), zone: context.zone),
             presses: presses)
         PlacePage(
-            title: { PageTitle(DeletedWords.title) },
+            title: { PageTitle(DeletedWords.title) }, width: .settings,
             back: { SettingsBack(page: .deleted, navigation: context.navigation) },
             action: { empty(list, may: state.empty) },
             lead: { Phrase(DeletedWords.lead, .lead) }
@@ -78,7 +78,7 @@ private struct DeletedRowView: View {
         VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow(
                 title: { name },
-                detail: { Phrase(row.line, .itemDetail) },
+                detail: { Phrase(row.line, .note) },
                 control: { control })
             if let act = presses.control(of: row.id) {
                 PageActAfter(control: act, zone: context.zone, pressAgain: nil)
@@ -90,9 +90,9 @@ private struct DeletedRowView: View {
         HStack(spacing: Space.related) {
             IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
             if let name = row.name {
-                RecordTextView(name, role: .itemTitle).lineLimit(2)
+                RecordTextView(name, role: .settingName).lineLimit(2)
             } else {
-                Phrase(ShellWords.unnamedChat, .itemTitle)
+                Phrase(ShellWords.unnamedChat, .settingName)
             }
         }
     }

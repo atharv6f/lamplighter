@@ -159,7 +159,8 @@ public enum AlertStep: Sendable, Equatable {
     /// waits for.
     private func waiting(_ entry: AttentionEntry) -> AlertThing? {
         if entry.kind == .choice {
-            let place: Route = entry.job.map { .job($0) } ?? entry.session.map { .chat($0) } ?? .home
+            let place: Route =
+                entry.job.map { .job($0) } ?? entry.session.map { .chat($0) } ?? .home
             return AlertThing(kind: .question, id: entry.id, place: place)
         }
         if entry.kind == .signInEnding, let server = entry.connector,

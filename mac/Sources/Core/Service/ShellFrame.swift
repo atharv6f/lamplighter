@@ -22,7 +22,7 @@ import Ports
     /// Where the shell is in the window.
     public let navigation: Navigation
     /// What only the views hold, such as typed text or an open menu, by
-    /// names each led by its area's: `chat.typed`, `shell.shows_developer`.
+    /// names each led by its area's: `chat.typed`.
     /// A picture takes it from its fixture; in the apps it is empty, and
     /// each view starts from its own state.
     public let local: [String: Json]
@@ -63,6 +63,12 @@ import Ports
     /// The time now, on the app's clock.
     public func now() -> Date {
         clock.now()
+    }
+
+    /// The page of the first thing that needs the owner, as the side list
+    /// has them. Nil while nothing does.
+    public var needsYouFirst: Route? {
+        needsYouRows(main.store, now: now()).first?.place.page
     }
 
     /// The Mac's time zone now, by its name.

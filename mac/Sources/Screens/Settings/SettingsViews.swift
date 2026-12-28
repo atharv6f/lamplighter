@@ -10,11 +10,10 @@ import SwiftUI
 enum SettingsViews {
     /// Its view lines.
     @MainActor static let lines = [
-        SetGeneralPage.line, DeletedPage.line, SetModelsPage.line, ModelTestPage.line,
-        SetPermissionsPage.line,
-        RuleTryPage.line, SetUsagePage.line, LimitsPage.line, SetPrivacyPage.line,
-        PrivacyLeftPage.line, ProtectionsPage.line, SetSecretsPage.line, SecretAddPage.line,
-        SetDeveloperPage.line,
+        SetGeneralPage.line, SetShortcutsPage.line, SetInstructionsPage.line, DeletedPage.line,
+        SetModelsPage.line, ModelTestPage.line, SetPermissionsPage.line, SetNotificationsPage.line,
+        SetUsagePage.line, SetPrivacyPage.line, PrivacyLeftPage.line, ProtectionsPage.line,
+        LimitsPage.line, SetSecretsPage.line, SecretAddPage.line, SetDeveloperPage.line,
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
