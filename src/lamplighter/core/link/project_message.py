@@ -29,6 +29,7 @@ from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     AboutThing,
     AttachedFile,
     Event,
@@ -124,8 +125,9 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
-    # A rehearsal's reply is sent to nobody, and a comment's is put under it.
-    kept = run is not None and run.trigger in ("shadow", "comment")
+    # A rehearsal's reply is sent to nobody, a comment's is put under it, and a
+    # handed call's end is shown where you pressed.
+    kept = run is not None and run.trigger in ("shadow", "comment", "handed")
     unsent = held or session.parent is not None or kept
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
@@ -271,12 +273,13 @@ def is_waiting(entry: InboxEntry) -> bool:
     A row taken back waits for nothing, and a command or a typed answer
     is not a message: an answer leaves its session asking. What starts a
     follow-up is a line of the harness for its model, so it is none either. A
-    comment waits itself, and is shown so, and not the message its helper gets.
+    comment waits itself, and is shown so, and not the message its helper gets. A
+    call the app hands over is a press.
     """
     inbound = entry.inbound
     is_message = inbound.kind == "message" and inbound.follow_up is None
-    a_comments = inbound.channel == COMMENT_CHANNEL
-    return is_message and not entry.taken_back and not a_comments
+    typed = inbound.channel not in (COMMENT_CHANNEL, HANDED_CHANNEL)
+    return is_message and not entry.taken_back and typed
 
 
 def waiting_message(

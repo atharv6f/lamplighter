@@ -31,6 +31,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.goes_to import goes_to
+from lamplighter.core.handed_call import HANDED, always_asked
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.job_sends import HeldBefore, Sending, line_of
 from lamplighter.core.kept_yes import command_to_allow
@@ -202,11 +203,7 @@ async def decide_and_run(
     call = move.call
     action = _action(session_id, call, entry, spec, deps)
     if move.approved is not None:
-        # A yes to a call on a saved copy is bound to that save, which no
-        # night changes.
-        if not entry.saves_first and looked_at_first(
-            action, move.approved.at, deps.clock.now()
-        ):
+        if _looks_first(view, entry, action, move.approved, deps):
             return await _look_first(session_id, view, call, move.approved, deps)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving, sending)
@@ -235,6 +232,16 @@ async def decide_and_run(
     return await _as_decided(
         session_id, view, (move, action), entry, decision, spec, deps
     )
+
+
+def _looks_first(
+    view: RunView, entry: ToolEntry, action: Action, approved: Request, deps: Deps
+) -> bool:
+    # A yes to a call on a saved copy is bound to that save, which no night
+    # changes. A handed call has no model to look, and you just read the card.
+    if entry.saves_first or view.trigger == HANDED:
+        return False
+    return looked_at_first(action, approved.at, deps.clock.now())
 
 
 def goes_by_the_line(
@@ -541,6 +548,8 @@ def _shown(policy: Decision, action: Action, view: RunView) -> Decision:
 
 
 def _asked_all_the_same(view: RunView, decision: Decision) -> Decision:
+    if view.trigger == HANDED:
+        return always_asked(decision)
     # What the job's run was told waits for your yes, such as a change made
     # twice, is asked about, also when no rule asks here. Before its first model
     # request, a follow-up has only the calls that code made again.
@@ -1076,7 +1085,7 @@ def _answered_at_once(
     # The answer saved with the question when no person answers it.
     match spec.kind:
         # A comment's only tool is one its own table allows, so it asks nothing.
-        case "chat" | "comment":
+        case "chat" | "comment" | "handed":
             return None
         case "shadow":
             answer, by = "no", "shadow"

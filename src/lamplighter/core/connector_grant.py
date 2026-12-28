@@ -52,7 +52,8 @@ class GrantedSet:
     repositories or calendars, and None for an account with no such read.
     `answers` is what you said a run may do with each tool you answered for:
     use it without asking, or after asking. `always_ask` are those of its tools
-    that ask each time, whatever a rule or an answer allows.
+    that ask each time, whatever a rule or an answer allows. A set that is
+    `by_hand` is only for a call the app hands over.
     """
 
     name: str
@@ -62,6 +63,7 @@ class GrantedSet:
     reach: str | None = None
     answers: tuple[tuple[str, Verdict], ...] = ()
     always_ask: tuple[str, ...] = ()
+    by_hand: bool = False
 
     @property
     def server(self) -> str:
@@ -111,6 +113,7 @@ def granted_sets(
                     None if reach is None else full_name(server.name, reach),
                     tuple((tool, said[tool]) for tool in tools if tool in said),
                     tuple(sorted(row.model_name for row in rows if _always_asks(row))),
+                    each.by_hand,
                 )
             )
     return tuple(sorted(granted, key=lambda one: one.name))

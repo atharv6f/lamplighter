@@ -1828,8 +1828,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// A comment of the owner's on an artifact.
     public static let comment = RunTrigger(rawValue: "comment")
 
+    /// One call the app handed over, with no model asked.
+    public static let handed = RunTrigger(rawValue: "handed")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment, RunTrigger.handed]
 }
 
 /// Where a run stands.
