@@ -61,7 +61,7 @@ public enum SignedConfirmationWords {
     public static let onlySignatureTitle: AppWords = "Only a signature counts on this Mac"
     /// The line under it.
     public static let onlySignatureDetail: AppWords =
-        "The terminal chat no longer takes a typed code for these questions. It sends you here or to your phone. Your phone keeps its typed code."
+        "The terminal chat no longer takes a typed code for these questions. It sends you here."
     /// What changes: a new Mac needs a new key.
     public static let newMacTitle: AppWords = "A new Mac needs a new key"
     /// The line under it.

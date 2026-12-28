@@ -107,7 +107,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test func thePageOfWhatIsGoneGivesWayToThePageThatListedIt() {
-    let navigation = Navigation(top: .activity)
+    let navigation = Navigation(top: .jobs)
     navigation.open(.job(watch))
     // Another job went, and a job from a list: the page shown stays.
     navigation.deleted(.job(JobId(rawValue: "another-job")))

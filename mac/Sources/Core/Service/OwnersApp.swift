@@ -146,7 +146,7 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// How many things need the owner today, for the menu bar's lamp.
     public var needsYouToday: Int {
-        activityTodayCount(main.store, now: ports.clock.now(), zone: LampFacts(of: main).zone)
+        needsYouRows(main.store, now: ports.clock.now()).count
     }
 
     /// The ports `main` built; the frame reads the clock.

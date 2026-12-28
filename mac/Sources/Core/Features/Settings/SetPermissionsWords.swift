@@ -62,12 +62,6 @@ public enum SetPermissionsWords {
         + "private, withdrawing a change."
     /// Under the group.
     public static let strongerNote: AppWords = "It holds in every mode."
-    /// After it, while the service takes the phone's code.
-    public static let strongerByCode: AppWords =
-        "On the phone it is a four-digit code typed for that one question."
-    /// After it, once the service takes only this Mac's signature.
-    public static let strongerOnThisMacOnly: AppWords =
-        "It cannot be given on the phone, only on this Mac."
     /// The instructions' group.
     public static let instructions: AppWords = "Instructions"
     /// Its row.

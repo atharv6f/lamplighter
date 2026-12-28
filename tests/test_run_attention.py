@@ -18,8 +18,15 @@ def verdict(outcome: str) -> records.Verdict:
     return dataclasses.replace(sample_record(records.Verdict), outcome=outcome)
 
 
-def ending(said: records.JobEndingKind) -> records.JobEnding:
-    return records.JobEnding(ending=said, headline=marked("No Gmail account", "model"))
+def ending(said: records.JobEndingKind, must: str | None) -> records.JobEnding:
+    return records.JobEnding(
+        ending=said,
+        headline=marked("No Gmail account", "model"),
+        user_must=None if must is None else marked(must, "model"),
+        otherwise=None
+        if must is None
+        else marked("The trip goes on without Leo", "model"),
+    )
 
 
 def fold(
@@ -34,6 +41,7 @@ def fold(
     ended_at: str | None = ENDED,
     seen: bool = False,
     said: records.JobEndingKind | None = None,
+    must: str | None = None,
 ) -> SessionFold:
     session = dataclasses.replace(
         sample_record(records.Session),
@@ -55,7 +63,7 @@ def fold(
         else marked("The model gave no answer.", "harness"),
         verdict=None if outcome is None else verdict(outcome),
         seen=seen,
-        job_ending=None if said is None else ending(said),
+        job_ending=None if said is None else ending(said, must),
     )
     return SessionFold(
         session_id=session_id,
@@ -264,3 +272,62 @@ def test_a_failed_run_s_entry_says_how_it_ended_and_an_unchecked_one_s_nothing()
         ("failed_run", marked("The model gave no answer.", "harness")),
         ("unchecked_run", None),
     ]
+
+
+def test_a_job_that_left_you_something_to_do_says_what_and_what_goes_wrong() -> None:
+    news = fold("a" * 64, outcome="pass", job=job("tidy"), said="done")
+    yours = fold(
+        "b" * 64, outcome="pass", job=job("school"), said="done", must="Sign the form"
+    )
+
+    (entry,) = run_entries((news, yours), NOW)
+    assert (entry.kind, entry.job) == ("yours_to_do", "school")
+    assert entry.line.text == "A job's run left you something to do."
+    assert entry.said == marked("Sign the form", "model")
+    assert entry.otherwise == marked("The trip goes on without Leo", "model")
+
+
+def test_what_a_job_left_you_stays_when_the_job_runs_again() -> None:
+    # The later run found nothing new, and the form still isn't signed.
+    left = fold(
+        "a" * 64,
+        outcome="pass",
+        job=job("school"),
+        started_at="2026-12-20T06:00:00.000Z",
+        said="done",
+        must="Sign the form",
+    )
+    again = fold("b" * 64, outcome="pass", job=job("school"), said="nothing_new")
+    assert [kind for kind, _ in kinds(left, again)] == ["yours_to_do"]
+
+
+def test_what_a_job_left_you_goes_when_you_mark_it_and_after_thirty_days() -> None:
+    marked_seen = fold(
+        "a" * 64, job=job("school"), said="done", must="Sign the form", seen=True
+    )
+    old = fold(
+        "b" * 64,
+        job=job("tax"),
+        said="done",
+        must="Sign the form",
+        ended_at="2026-11-01T00:00:00.000Z",
+    )
+    assert kinds(marked_seen, old) == []
+
+
+def test_a_job_that_could_not_finish_without_you_is_one_entry_with_both() -> None:
+    stuck = fold(
+        "a" * 64, job=job("tax"), said="could_not_finish", must="Set a new password"
+    )
+    (entry,) = run_entries((stuck,), NOW)
+    assert entry.kind == "unfinished_run"
+    assert entry.said == marked("No Gmail account", "model")
+    assert entry.otherwise == marked("The trip goes on without Leo", "model")
+
+
+def test_a_failed_run_keeps_its_own_reason_and_no_guess_at_what_goes_wrong() -> None:
+    failed = fold(
+        "a" * 64, reason="failed", job=job("tax"), said="done", must="Sign the form"
+    )
+    (entry,) = run_entries((failed,), NOW)
+    assert (entry.kind, entry.otherwise) == ("failed_run", None)

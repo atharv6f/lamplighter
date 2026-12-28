@@ -1,5 +1,5 @@
 // Pictures of the two side menus: the main one with a chat open inside a
-// folder, the same while the service is not running, the first one before
+// folder and two things that need the owner, the same while the service is not running, the first one before
 // any chat, one naming a new folder, and the settings' menu. Every word is
 // made up.
 
@@ -10,19 +10,19 @@ import Testing
 @Test @MainActor func theSideMenu() {
     let view = sideMenu(
         brand: SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, tone: .quiet, isHere: false
+            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
         ) {},
-        count: .count("6"), asking: .asking("Is asking you something"))
+        live: true, asking: .asking("Is asking you something"))
     expectPicture(of: view, named: "Side menu", in: "blocks")
 }
 
 @Test @MainActor func theSideMenuWhileNotRunning() {
     let view = sideMenu(
         brand: SideBrand(
-            "Lamplighter", line: "Not running since 14:16", lamp: .unknown, tone: .down,
+            "Lamplighter", line: "Not running since 14:16", lamp: .unknown,
             isHere: false
         ) {},
-        count: .savedCount("6"),
+        live: false,
         asking: .wasAsking("Was asking you something when Lamplighter stopped"))
     expectPicture(of: view, named: "Side menu, not running", in: "blocks")
 }
@@ -30,13 +30,13 @@ import Testing
 @Test @MainActor func theFirstSideMenu() {
     let view = SideMenu {
         SideBrand(
-            "Lamplighter", line: "Not set up yet", lamp: .unknown, tone: .quiet, isHere: false
+            "Lamplighter", line: "Not set up yet", lamp: .unknown, isHere: false
         ) {}
     } top: {
         SideItem("New chat", icon: .newChat, isHere: true) {}
         SideItem("Search", icon: .search, isHere: false) {}
     } places: {
-        SideItem("Activity", icon: .activity, isHere: false) {}
+        SideItem("Jobs", icon: .clock, isHere: false) {}
     } chats: {
         SideHeading("Chats")
         SideNote("No chats yet")
@@ -50,12 +50,12 @@ import Testing
 @Test @MainActor func theSideMenuNamingAFolder() {
     let view = SideMenu {
         SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, tone: .quiet, isHere: false
+            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
         ) {}
     } top: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
     } places: {
-        SideItem("Activity", icon: .activity, isHere: false) {}
+        SideItem("Jobs", icon: .clock, isHere: false) {}
     } chats: {
         SideHeading("Chats") {
             IconButton(.folderPlus, "New folder", size: .small) {}
@@ -84,7 +84,7 @@ import Testing
     expectPicture(of: view, named: "Settings menu", in: "blocks")
 }
 
-@MainActor private func sideMenu(brand: SideBrand, count: SideMark, asking: SideMark)
+@MainActor private func sideMenu(brand: SideBrand, live: Bool, asking: SideMark)
     -> some View
 {
     SideMenu {
@@ -92,10 +92,24 @@ import Testing
     } top: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Search", icon: .search, isHere: false) {}
+    } needs: {
+        SideNeeds("Needs you") {
+            SideNeedItem(isHere: false, live: live) {
+            } name: {
+                Phrase("Kitchen repair", .sideNeedName)
+            } need: {
+                Phrase("Which of the two dates suits you, Tuesday or Friday?", .sideNeed)
+            }
+            SideNeedItem(isHere: false, live: live) {
+            } name: {
+                Phrase("Gmail", .sideNeedName)
+            } need: {
+                Phrase("Sign in again", .sideNeed)
+            }
+        }
     } places: {
-        SideItem("Activity", icon: .activity, isHere: false, mark: count) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
-        SideItem("Memory", icon: .memory, isHere: false, mark: asking) {}
+        SideItem("Memory", icon: .memory, isHere: false) {}
     } chats: {
         SideHeading("Chats") {
             IconButton(.folderPlus, "New folder", size: .small) {}
