@@ -1394,14 +1394,14 @@ def test_a_model_that_is_away_refuses_no_job_that_is_set_to_another(
     jobs = Jobs(tmp_path)
     jobs.local = {"other": Health(False)}
     jobs.local_of = {"local": {"local": Health(True)}}
-    own = PRIVATE.replace("diary", "letters") + 'model = "local"\n'
+    own = PRIVATE.replace("diary", "album") + 'model = "local"\n'
     jobs.write(HEAD + PRIVATE + own)
     started(jobs)
     jobs.at(5)
     jobs.tick()
     # Both start in one tick, and one's answer is not the other's.
     states = {row.key.split("@")[0]: row.reason for row in jobs.rows()}
-    assert states == {"diary": "local_model_down", "letters": None}
+    assert states == {"diary": "local_model_down", "album": None}
 
 
 def test_a_job_kept_here_asks_the_local_models_of_its_config_at_its_start(
