@@ -118,6 +118,9 @@ type RunId = str
 # The row of one action in the action ledger.
 type EffectId = int
 
+# The id of a copy of an artifact that was sent out.
+type SendId = str
+
 # An id the client makes for one act, new for each act and kept for its repeats. A UUID
 # is right.
 type RequestId = str
@@ -1081,6 +1084,28 @@ FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
     "fact",
     "job",
     "skill",
+)
+
+# Where a copy of an artifact can be sent.
+type SendPlace = Literal["google_drive", "notion", "gmail"]
+SEND_PLACE_VALUES: tuple[SendPlace, ...] = (
+    "google_drive",
+    "notion",
+    "gmail",
+)
+
+# How far a copy is.
+type SendState = Literal[
+    "starting", "asking", "sending", "sent", "not_sent", "unknown", "taken_back"
+]
+SEND_STATE_VALUES: tuple[SendState, ...] = (
+    "starting",
+    "asking",
+    "sending",
+    "sent",
+    "not_sent",
+    "unknown",
+    "taken_back",
 )
 
 # What kind of failure a refusal is. These are the code's own kinds.
@@ -5623,6 +5648,49 @@ class SearchHit:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSend:
+    """A copy of an artifact that the owner pressed to send out."""
+
+    # Its id.
+    id: SendId
+
+    # The version it was made from.
+    version: int
+
+    # Where it was to go.
+    place: SendPlace
+
+    # When the owner pressed.
+    at: Time
+
+    # The session that asks and sends it. Its open question is the copy's.
+    session: SessionId
+
+    # How far it is.
+    state: SendState
+
+    # The id of the account, as `connector.list` gives it. It is the one the owner chose
+    # when they changed it. Null before a call names one.
+    account: str | None = None
+
+    # Who an email went to.
+    to: MarkedText | None = None
+
+    # The address of the copy, for a browser. It is made from the copy's id in its app,
+    # and never taken from the app's words.
+    link: str | None = None
+
+    # Its row in the action ledger, which `undo.plan` takes. Null before the yes.
+    effect: EffectId | None = None
+
+    # Whether an undo can be asked for.
+    can_undo: bool
+
+    # Why it was not sent, when the app said so.
+    why_not: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OwnerSettings:
     """The owner's own settings. Settings that belong to the app alone, such as its
     look, whether Developer is shown and whether it may check for updates, stay in
@@ -6840,7 +6908,8 @@ class ArtifactRenameReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactDeleteParams:
     """Delete an artifact with every version of it and its comments. It is kept for
-    30 days, and `deleted.bring_back` puts it back."""
+    30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is
+    asked about sending it out."""
 
     # Which.
     artifact: ArtifactId
@@ -6856,7 +6925,8 @@ class ArtifactDeleteParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactDeleteReturns:
     """Delete an artifact with every version of it and its comments. It is kept for
-    30 days, and `deleted.bring_back` puts it back."""
+    30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is
+    asked about sending it out."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12407,6 +12477,76 @@ class SearchFindReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendParams:
+    """Send a copy of an artifact out. It makes the file and hands the call over, and
+    no model takes part. Nothing leaves this Mac before the owner says yes to the
+    question that its session then asks. `no_such` when an artifact of this type
+    can't go there."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner sees.
+    version: int
+
+    # Where to.
+    place: SendPlace
+
+    # The account it goes to. Left out, the app's main one, and the owner can change it
+    # in the question.
+    account: str | None = None
+
+    # Who an email goes to. Only for an email, which needs one at least.
+    people: tuple[str, ...] | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendReturns:
+    """Send a copy of an artifact out. It makes the file and hands the call over, and
+    no model takes part. Nothing leaves this Mac before the owner says yes to the
+    question that its session then asks. `no_such` when an artifact of this type
+    can't go there."""
+
+    # The copy.
+    send: SendId
+
+    # The session that asks.
+    session: SessionId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendsParams:
+    """The copies of an artifact that the owner pressed to send out, newest first,
+    with how far each is."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendsReturns:
+    """The copies of an artifact that the owner pressed to send out, newest first,
+    with how far each is."""
+
+    # Newest first.
+    sends: tuple[ArtifactSend, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SettingsGetParams:
     """The owner's settings."""
 
@@ -13396,7 +13536,7 @@ CALLS = {
         returns=ArtifactDeleteReturns,
         confirm="press",
         safe_mode="works",
-        reasons=(),
+        reasons=("run_open",),
     ),
     "delivery.shown": CallRow(
         name="delivery.shown",
@@ -15358,6 +15498,30 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.send": CallRow(
+        name="artifact.send",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactSendParams,
+        returns=ArtifactSendReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(
+            "no_account",
+            "all_kept_here",
+            "not_worked_out",
+        ),
+    ),
+    "artifact.sends": CallRow(
+        name="artifact.sends",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactSendsParams,
+        returns=ArtifactSendsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "settings.get": CallRow(
         name="settings.get",
         kind="read",
@@ -15670,6 +15834,8 @@ CAPABILITIES = {
             "page.save",
             "page.broke",
             "page.behind",
+            "artifact.send",
+            "artifact.sends",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -16214,6 +16380,8 @@ REASONS = {
     "not_open": ReasonRow("not_open", "conflict", False),
     "proof_needed": ReasonRow("proof_needed", "needs_user", False),
     "changes_do_not_fit": ReasonRow("changes_do_not_fit", "invalid_input", False),
+    "no_account": ReasonRow("no_account", "needs_user", False),
+    "all_kept_here": ReasonRow("all_kept_here", "needs_user", False),
     "confirmation_needed": ReasonRow("confirmation_needed", "needs_user", True),
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),

@@ -7831,6 +7831,78 @@ public struct SearchHit: Codable, Sendable, Equatable {
     }
 }
 
+/// A copy of an artifact that the owner pressed to send out.
+public struct ArtifactSend: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: SendId
+
+    /// The version it was made from.
+    public let version: Int
+
+    /// Where it was to go.
+    public let place: SendPlace
+
+    /// When the owner pressed.
+    public let at: Time
+
+    /// The session that asks and sends it. Its open question is the copy's.
+    public let session: SessionId
+
+    /// How far it is.
+    public let state: SendState
+
+    /// The id of the account, as `connector.list` gives it. It is the one the owner chose when they
+    /// changed it. Null before a call names one.
+    public let account: String?
+
+    /// Who an email went to.
+    public let to: MarkedText?
+
+    /// The address of the copy, for a browser. It is made from the copy's id in its app, and never
+    /// taken from the app's words.
+    public let link: String?
+
+    /// Its row in the action ledger, which `undo.plan` takes. Null before the yes.
+    public let effect: EffectId?
+
+    /// Whether an undo can be asked for.
+    public let canUndo: Bool
+
+    /// Why it was not sent, when the app said so.
+    public let whyNot: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(id: SendId, version: Int, place: SendPlace, at: Time, session: SessionId, state: SendState, account: String? = nil, to: MarkedText? = nil, link: String? = nil, effect: EffectId? = nil, canUndo: Bool, whyNot: MarkedText? = nil) {
+        self.id = id
+        self.version = version
+        self.place = place
+        self.at = at
+        self.session = session
+        self.state = state
+        self.account = account
+        self.to = to
+        self.link = link
+        self.effect = effect
+        self.canUndo = canUndo
+        self.whyNot = whyNot
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case version
+        case place
+        case at
+        case session
+        case state
+        case account
+        case to
+        case link
+        case effect
+        case canUndo = "can_undo"
+        case whyNot = "why_not"
+    }
+}
+
 /// The owner's own settings. Settings that belong to the app alone, such as its look, whether
 /// Developer is shown and whether it may check for updates, stay in the app and never cross the
 /// link.

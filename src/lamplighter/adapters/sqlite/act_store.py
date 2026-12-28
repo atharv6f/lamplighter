@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Sequence
 from functools import partial
 
+from lamplighter.adapters.sqlite.artifact_sends import add_artifact_send
 from lamplighter.adapters.sqlite.change_store import insert_changes
 from lamplighter.adapters.sqlite.conversations import put_current
 from lamplighter.adapters.sqlite.deleted_things import (
@@ -231,6 +232,8 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
     insert_changes(c, change.changes)
     save_put_off(c, change.put_off, change.bring_back, at)
     save_disk_folders(c, change.open_on_disk, change.close_on_disk)
+    if change.send is not None:
+        add_artifact_send(c, change.send)
     # A due time skipped twice is skipped once.
     c.executemany(
         "INSERT INTO job_skips (job_id, due_at, saved_at, v) VALUES (?, ?, ?, 1)"

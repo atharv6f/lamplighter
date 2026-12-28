@@ -1,0 +1,179 @@
+{
+ "scalar": {
+  "SendId": {
+   "doc": "The id of a copy of an artifact that was sent out.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "SendPlace": {
+   "doc": "Where a copy of an artifact can be sent.",
+   "values": {
+    "google_drive": "Google Drive, as a Google document, sheet or slides.",
+    "notion": "Notion, as a page.",
+    "gmail": "An email from Gmail, with the artifact as a file."
+   }
+  },
+  "SendState": {
+   "doc": "How far a copy is.",
+   "values": {
+    "starting": "It is about to be asked about.",
+    "asking": "Its question waits for the owner.",
+    "sending": "The owner said yes, and it is on its way.",
+    "sent": "It is there.",
+    "not_sent": "It did not go out: the owner said no, the question closed, or the app refused it.",
+    "unknown": "Nobody can say whether it went out.",
+    "taken_back": "It was there, and an undo took it away."
+   }
+  }
+ },
+ "record": {
+  "ArtifactSend": {
+   "doc": "A copy of an artifact that the owner pressed to send out.",
+   "fields": [
+    [
+     "id",
+     "SendId",
+     "Its id."
+    ],
+    [
+     "version",
+     "int",
+     "The version it was made from."
+    ],
+    [
+     "place",
+     "SendPlace",
+     "Where it was to go."
+    ],
+    [
+     "at",
+     "Time",
+     "When the owner pressed."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session that asks and sends it. Its open question is the copy's."
+    ],
+    [
+     "state",
+     "SendState",
+     "How far it is."
+    ],
+    [
+     "account",
+     "string?",
+     "The id of the account, as `connector.list` gives it. It is the one the owner chose when they changed it. Null before a call names one."
+    ],
+    [
+     "to",
+     "MarkedText?",
+     "Who an email went to."
+    ],
+    [
+     "link",
+     "string?",
+     "The address of the copy, for a browser. It is made from the copy's id in its app, and never taken from the app's words."
+    ],
+    [
+     "effect",
+     "EffectId?",
+     "Its row in the action ledger, which `undo.plan` takes. Null before the yes."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo can be asked for."
+    ],
+    [
+     "why_not",
+     "MarkedText?",
+     "Why it was not sent, when the app said so."
+    ]
+   ]
+  }
+ },
+ "reason": {
+  "no_account": {
+   "kind": "needs_user",
+   "doc": "The app has no account connected that this can go to."
+  },
+  "all_kept_here": {
+   "kind": "needs_user",
+   "doc": "All work is kept on this Mac, by the owner's own setting, so nothing is sent."
+  }
+ },
+ "method": {
+  "artifact.send": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. `no_such` when an artifact of this type can't go there.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner sees."
+    ],
+    [
+     "place",
+     "SendPlace",
+     "Where to."
+    ],
+    [
+     "account",
+     "string?",
+     "The account it goes to. Left out, the app's main one, and the owner can change it in the question."
+    ],
+    [
+     "people",
+     "[string]?",
+     "Who an email goes to. Only for an email, which needs one at least."
+    ]
+   ],
+   "result": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session that asks."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_account",
+    "all_kept_here",
+    "not_worked_out"
+   ]
+  },
+  "artifact.sends": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The copies of an artifact that the owner pressed to send out, newest first, with how far each is.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "sends",
+     "[ArtifactSend]",
+     "Newest first."
+    ]
+   ]
+  }
+ }
+}

@@ -676,7 +676,7 @@ public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -692,7 +692,7 @@ public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -8633,6 +8633,109 @@ public struct SearchFindReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case hits
+        case atPos = "at_pos"
+    }
+}
+
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner sees.
+    public let version: Int
+
+    /// Where to.
+    public let place: SendPlace
+
+    /// The account it goes to. Left out, the app's main one, and the owner can change it in the
+    /// question.
+    public let account: String?
+
+    /// Who an email goes to. Only for an email, which needs one at least.
+    public let people: [String]?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.place = place
+        self.account = account
+        self.people = people
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case place
+        case account
+        case people
+    }
+}
+
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendReturns: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The session that asks.
+    public let session: SessionId
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(send: SendId, session: SessionId, atPos: Pos) {
+        self.send = send
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsReturns: Codable, Sendable, Equatable {
+    /// Newest first.
+    public let sends: [ArtifactSend]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sends: [ArtifactSend], atPos: Pos) {
+        self.sends = sends
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sends
         case atPos = "at_pos"
     }
 }

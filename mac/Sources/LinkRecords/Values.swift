@@ -2319,6 +2319,64 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
+/// Where a copy of an artifact can be sent.
+public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Google Drive, as a Google document, sheet or slides.
+    public static let googleDrive = SendPlace(rawValue: "google_drive")
+
+    /// Notion, as a page.
+    public static let notion = SendPlace(rawValue: "notion")
+
+    /// An email from Gmail, with the artifact as a file.
+    public static let gmail = SendPlace(rawValue: "gmail")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail]
+}
+
+/// How far a copy is.
+public struct SendState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is about to be asked about.
+    public static let starting = SendState(rawValue: "starting")
+
+    /// Its question waits for the owner.
+    public static let asking = SendState(rawValue: "asking")
+
+    /// The owner said yes, and it is on its way.
+    public static let sending = SendState(rawValue: "sending")
+
+    /// It is there.
+    public static let sent = SendState(rawValue: "sent")
+
+    /// It did not go out: the owner said no, the question closed, or the app refused it.
+    public static let notSent = SendState(rawValue: "not_sent")
+
+    /// Nobody can say whether it went out.
+    public static let unknown = SendState(rawValue: "unknown")
+
+    /// It was there, and an undo took it away.
+    public static let takenBack = SendState(rawValue: "taken_back")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendState] = [SendState.starting, SendState.asking, SendState.sending, SendState.sent, SendState.notSent, SendState.unknown, SendState.takenBack]
+}
+
 /// What kind of failure a refusal is. These are the code's own kinds.
 public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

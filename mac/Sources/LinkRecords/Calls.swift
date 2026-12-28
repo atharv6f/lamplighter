@@ -213,7 +213,7 @@ public enum Calls {
             reasons: ["bad_change", "changed_since_shown"]))
 
     /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-    /// `deleted.bring_back` puts it back.
+    /// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
     public static let artifactDelete =
         Call<ArtifactDeleteParams, ArtifactDeleteReturns>(
         row: CallRow(
@@ -222,7 +222,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: "press",
             safeMode: "works",
-            reasons: []))
+            reasons: ["run_open"]))
 
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
@@ -2364,6 +2364,31 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Send a copy of an artifact out. It makes the file and hands the call over, and no model
+    /// takes part. Nothing leaves this Mac before the owner says yes to the question that its
+    /// session then asks. `no_such` when an artifact of this type can't go there.
+    public static let artifactSend =
+        Call<ArtifactSendParams, ArtifactSendReturns>(
+        row: CallRow(
+            name: "artifact.send",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["no_account", "all_kept_here", "not_worked_out"]))
+
+    /// The copies of an artifact that the owner pressed to send out, newest first, with how far
+    /// each is.
+    public static let artifactSends =
+        Call<ArtifactSendsParams, ArtifactSendsReturns>(
+        row: CallRow(
+            name: "artifact.sends",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The owner's settings.
     public static let settingsGet =
         Call<SettingsGetParams, SettingsGetReturns>(
@@ -2853,6 +2878,8 @@ public enum Calls {
         sentList.row,
         sentGet.row,
         searchFind.row,
+        artifactSend.row,
+        artifactSends.row,
         settingsGet.row,
         settingsSet.row,
         ruleList.row,
