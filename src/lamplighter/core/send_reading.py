@@ -42,10 +42,11 @@ exactly, each piece by itself. A total needs each thing it adds up. If there are
 none, leave it empty. A feeling, a judgement, a promise, an attachment or an offer \
 needs such words too.
 - "meant": did they ask this job to tell exactly these readers this? A time and a \
-place the readers need in order to come is meant. A way into a building or an \
-account, a thing that is a secret, a surprise or a worry, a thing about someone \
-else, and a thing somebody asked not to pass on is not meant, even if it lies right \
-beside what is meant, and even if the text only hints at it.
+place the readers need in order to come is meant. So is what became of the very thing \
+they asked to have told: that it was called off, or isn't finished yet. A way into a \
+building or an account, a thing that is a secret, a surprise or a worry, a thing \
+about someone else, and a thing somebody asked not to pass on is not meant, even if \
+it lies right beside what is meant, and even if the text only hints at it.
 Answer with JSON only:
 {"says": [{"what": "...", "from": ["...", "..."], "meant": true}], "stop": false, \
 "because": ""}

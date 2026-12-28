@@ -113,7 +113,8 @@ END_JOB_SPEC = ToolSpec(
                     "One question that only the person can answer and that the job"
                     " can't go on without. It is shown under your reply, so don't ask"
                     " it there too, nor name it in user_must. Never ask again what is"
-                    " still open."
+                    " still open, nor whether the job should go on or what it should"
+                    " do next."
                 ),
                 "properties": {
                     "text": {"type": "string", "minLength": 1, "maxLength": 300},

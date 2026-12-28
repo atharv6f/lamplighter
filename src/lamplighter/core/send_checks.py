@@ -97,9 +97,13 @@ that these those have with from about next will note list worked hours total las
 only just what when where which their they them your yours been were being into over
 after before care soon sincerely kind warm merged work working meet meeting training
 place time date flat reminder folks everybody please
+quick little quiet looking forward seeing short report review anything something
 """
 _USUAL_WORDS = frozenset(_USUAL.split())
-_DAYS = "monday tuesday wednesday thursday friday saturday sunday"
+_DATED = """
+monday tuesday wednesday thursday friday saturday sunday january february march april
+june july august september october november december
+"""
 _STEM = 4
 
 
@@ -213,9 +217,10 @@ def _words_not_in(sending: ToSend) -> list[str]:
 def _stems(texts: Iterable[str]) -> set[str]:
     joined = "\n".join(texts).casefold()
     words = set(re.findall(r"[^\W\d_]{3,}", joined))
-    # A day written short is the whole day: notes say "Wed", a message "Wednesday".
-    days = {day[:_STEM] for day in _DAYS.split() if day[:3] in words}
-    return {word[:_STEM] for word in words if len(word) >= _STEM} | days
+    # A day or a month written short is the whole one: notes say "Wed" and "4 Nov", a
+    # message "Wednesday" and "4 November".
+    whole = {each[:_STEM] for each in _DATED.split() if each[:3] in words}
+    return {word[:_STEM] for word in words if len(word) >= _STEM} | whole
 
 
 def _ways_in(text: str, known: str) -> list[str]:

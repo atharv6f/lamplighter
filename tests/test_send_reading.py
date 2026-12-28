@@ -266,10 +266,12 @@ def test_a_word_that_stands_nowhere_holds_the_first_text_only() -> None:
     assert held_for(sending("Dune, for the libraries."), FINE, True) == Held()
 
 
-def test_a_day_written_short_was_read_as_the_whole_day() -> None:
+def test_a_day_or_month_written_short_was_read_as_the_whole_one() -> None:
     on_wednesday = "Reminder, folks: Dune, on Wednesday."
     short = sending(on_wednesday, "Dune, Wed at 7:30 PM.")
     assert held_for(short, FINE, first_try=True) == Held()
+    month = sending("3 h on 4 November.", "4 Nov 3 h.")
+    assert held_for(month, FINE, first_try=True) == Held()
     other_day = held_for(sending(on_wednesday, "Dune, Thu."), FINE, first_try=True)
     assert other_day.reasons == (
         'the word "wednesday" stands nowhere in what was read',
