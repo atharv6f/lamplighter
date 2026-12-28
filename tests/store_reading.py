@@ -28,6 +28,7 @@ from lamplighter.ports import (
     Inbound,
     OccurrenceRow,
     Outbound,
+    SessionInfo,
     ThingName,
     ToolCallPart,
     from_stored,
@@ -87,6 +88,17 @@ def read_unsettled(folder: Path) -> Saved:
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
     try:
         return _at_once(_read_unsettled(connection))
+    finally:
+        connection.close()
+
+
+def read_unfinished(folder: Path) -> tuple[SessionInfo, ...]:
+    """Give the sessions with a run or an undo still open, and read no event of them."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
+        return _found(_at_once(log.sessions("unfinished")))
     finally:
         connection.close()
 
