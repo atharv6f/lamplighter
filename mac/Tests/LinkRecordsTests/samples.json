@@ -748,6 +748,14 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactRenameParams": {
+  "artifact": "made-up ArtifactId",
+  "before": "made-up text",
+  "title": "made-up text"
+ },
+ "ArtifactRenameReturns": {
+  "at_pos": 7
+ },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
   "by": "lamplighter",

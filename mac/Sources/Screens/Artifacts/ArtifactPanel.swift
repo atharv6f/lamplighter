@@ -28,6 +28,7 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
+    @State private var rename: ArtifactRename
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -73,6 +74,7 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
+        _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -90,6 +92,7 @@ struct ArtifactPanel: View {
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
+            ArtifactRenameLines(rename: rename, zone: context.zone)
             if let earlier = versions.shown, !isGone {
                 // Another version is another view.
                 EarlierVersionView(versions: versions, earlier: earlier, context: context)
@@ -133,7 +136,20 @@ struct ArtifactPanel: View {
             // The owner went to a comment, which stands by the newest version.
             if comment != nil { versions.showNewest() }
         }
-        .onDisappear { beside.comments.closed(beside.read.artifact) }
+        .onChange(of: rename.act?.state) { _, state in
+            // However it was done: at once, or after "Try again".
+            guard let state else { return }
+            Task {
+                await rename.came(to: state) { [open] in
+                    await open.tryAgain()
+                    return if case .shown(let now) = open.state { now.artifact.title } else { nil }
+                }
+            }
+        }
+        .onDisappear {
+            beside.comments.closed(beside.read.artifact)
+            rename.cancel()
+        }
     }
 
     /// Whether it was deleted, with every version of it.
@@ -182,7 +198,7 @@ struct ArtifactPanel: View {
         FoldingBar {
             HStack(spacing: Space.inCard) {
                 if case .shown(let shown) = open.state {
-                    RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+                    ArtifactTitle(title: shown.artifact.title, rename: rename)
                     if context.takesLinks {
                         ArtifactLinksButton(
                             artifact: shown.artifact.id, session: beside.comments.session,
@@ -217,7 +233,7 @@ struct ArtifactPanel: View {
             SaveAsMenu(files: files(of: shown))
         }
         EarlierVersionsMenu(versions: versions, context: context)
-        ArtifactMoreMenu(artifact: shown.artifact, context: context)
+        ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {

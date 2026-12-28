@@ -18,6 +18,8 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
+    /// What VoiceOver calls the field an artifact is renamed in.
+    public static let title: AppWords = "Title"
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
     /// What it is, on its card. Nil for a type this app doesn't know.
