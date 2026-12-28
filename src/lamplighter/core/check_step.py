@@ -9,7 +9,11 @@ from dataclasses import replace
 
 from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import CHECK_VERDICT
-from lamplighter.core.harness_texts import CHECK_NOT_RUN, FAIL_NOT_COUNTED
+from lamplighter.core.harness_texts import (
+    CHECK_NOT_RUN,
+    FAIL_BEFORE_YOUR_YES,
+    FAIL_NOT_COUNTED,
+)
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
 from lamplighter.core.next_move import RunCheck
 from lamplighter.core.run_changes import changes_to_judge
@@ -56,7 +60,7 @@ async def run_check(
         job_id=view.stamp.job_id if view.stamp is not None else None,
         attempt=view.attempt,
     )
-    verdict = _counted(await _verdict(view.check, result, deps))
+    verdict = _counted(await _verdict(view.check, result, deps), view)
     cause = view.last_reply.event_id if view.last_reply is not None else None
     event = in_run(
         view,
@@ -79,13 +83,21 @@ async def _verdict(ref: CheckRef, result: JobResult, deps: Deps) -> CheckVerdict
     return await deps.check.run(ref, result)
 
 
-def _counted(verdict: CheckVerdict) -> CheckVerdict:
+def _counted(verdict: CheckVerdict, view: RunView) -> CheckVerdict:
     # A check that fails good work would have each good run repaired, and a
     # repair can do twice what the run did well once. Its pass still counts:
-    # work that satisfies a strict check satisfies a fair one.
-    if verdict.outcome != "fail" or verdict.measured != "too_strict":
+    # work that satisfies a strict check satisfies a fair one. One that fails a
+    # run which put a change aside may only miss that change, and a repair
+    # would put the same change aside again.
+    if verdict.outcome != "fail":
         return verdict
-    why = Evidence("note", FAIL_NOT_COUNTED)
+    if view.put_aside:
+        note = FAIL_BEFORE_YOUR_YES
+    elif verdict.measured == "too_strict":
+        note = FAIL_NOT_COUNTED
+    else:
+        return verdict
+    why = Evidence("note", note)
     return replace(
         verdict,
         outcome="unknown",

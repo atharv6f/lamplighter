@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.core.harness_texts import follow_up
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     Action,
@@ -898,6 +899,14 @@ def _with_tool(request: SeenRequest, name: str) -> SeenRequest:
     )
 
 
+def _said(request: SeenRequest, text: str) -> SeenRequest:
+    message = Message(role="user", parts=(TextPart(text),))
+    messages = (*request.request.messages, message)
+    return dataclasses.replace(
+        request, request=dataclasses.replace(request.request, messages=messages)
+    )
+
+
 def _runs_by(*triggers: str) -> Saved:
     runs = [("run_started", {"trigger": trigger}) for trigger in triggers]
     return dataclasses.replace(clean()[0], events={SESSION: _stream(SESSION, runs)})
@@ -918,6 +927,18 @@ def test_your_message_in_a_job_s_session_has_a_front_of_its_own() -> None:
     [_] = _fronts(both, of_the_job, of_yours, _request())
     [_] = _fronts(_runs_by("job"), of_the_job, of_yours)
     [_] = _fronts(_runs_by("message"), of_the_job, of_yours)
+
+
+def test_the_run_that_asks_what_a_job_put_aside_has_a_front_of_its_own() -> None:
+    of_the_job = _with_tool(_request(), "end_job")
+    asking = _said(_with_tool(_request(), "explore"), follow_up("job-1"))
+    of_yours = _said(_request(), "A made-up message.")
+    runs = _runs_by("job", "follow_up", "message")
+    assert _fronts(runs, of_the_job, asking, asking, of_yours, of_yours) == []
+    # It keeps its one front, and a run of the job never passes for it.
+    [_] = _fronts(runs, of_the_job, asking, _said(_request(), follow_up("job-1")))
+    [_] = _fronts(runs, of_the_job, _said(_with_tool(of_the_job, "explore"), "Go on."))
+    [_] = _fronts(_runs_by("job", "follow_up"), of_the_job, _request())
 
 
 def test_every_rule_has_a_break() -> None:
@@ -1213,6 +1234,7 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         "run_started:job": {"trigger": "job", "attempt": 0},
         "run_started:repair": {"trigger": "repair", "attempt": 1},
         "run_started:second_repair": {"trigger": "repair", "attempt": 2},
+        "run_started:follow_up": {"trigger": "follow_up"},
         "reply_ready:repair": {"repair": True},
         "reply_ready:no_repair": {"repair": False},
     }
@@ -1234,6 +1256,9 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         (("wake_checked", "run_started"), False),
         (("run_started:job", "reply_ready:no_repair", "run_end"), False),
         (("run_started:job", "reply_ready:repair", "run_end"), True),
+        # What the job put aside waits for your yes, and its next time does not.
+        (("run_started:job", "run_end", "run_started:follow_up"), False),
+        (("run_started:job", "run_end", "run_started:follow_up", "run_end"), False),
         (
             (
                 "run_started:job",
@@ -1291,6 +1316,8 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         "nothing_new_then_yours",
         "no_repair_asked",
         "repair_to_come",
+        "asks_you_after_it",
+        "asked_you_after_it",
         "yours_ended_before_the_repair",
         "repair_ended",
         "second_repair_to_come",

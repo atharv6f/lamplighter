@@ -34,6 +34,7 @@ func copyName(of file: MessageFile) -> String {
         switch file.fileKind {
         case .pdf: ".pdf"
         case .workbook: ".xlsx"
+        case .word: ".docx"
         default: ".txt"
         }
     let name = file.name.replacing("/", with: "-")

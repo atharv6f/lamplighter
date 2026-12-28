@@ -292,7 +292,9 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CameBefore,
     CommentedText,
+    FollowUp,
     Inbound,
     PullAsk,
     RepairOf,
@@ -669,9 +671,11 @@ from lamplighter.ports.slides_layout import (
     TextSpot,
 )
 from lamplighter.ports.standing_fields import (
+    fitting_standing,
     standing_from_json,
     standing_json,
     standing_problem,
+    without_words_of,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -734,6 +738,7 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
+    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -759,6 +764,7 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
+from lamplighter.ports.use_card import UseBy, UseCard, UseCount, UseRow
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_artifact_id,
@@ -790,6 +796,14 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.word_reader import (
+    MOST_WORD_BYTES,
+    MOST_WORD_CHARS,
+    NOT_TEXT,
+    NotText,
+    ReadWordFile,
+    WordReader,
+)
 from lamplighter.ports.workbook_reader import (
     MOST_WORKBOOK_BYTES,
     MOST_WORKBOOK_CELLS,
@@ -846,6 +860,10 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "UseBy",
+    "UseCard",
+    "UseCount",
+    "UseRow",
     "page_error_name",
     "PageErrorName",
     "PageFault",
@@ -1227,6 +1245,8 @@ __all__ = [
     "told_text",
     "standing_from_json",
     "standing_json",
+    "fitting_standing",
+    "without_words_of",
     "standing_problem",
     "zone_names",
     "job_hash",
@@ -1325,6 +1345,7 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
+    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",
@@ -1409,6 +1430,8 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "CameBefore",
+    "FollowUp",
     "Inbound",
     "COMMENT_CHANNEL",
     "CommentedText",
@@ -1609,4 +1632,10 @@ __all__ = [
     "ReadTab",
     "ReadWorkbook",
     "WorkbookReader",
+    "WordReader",
+    "ReadWordFile",
+    "NotText",
+    "NOT_TEXT",
+    "MOST_WORD_BYTES",
+    "MOST_WORD_CHARS",
 ]

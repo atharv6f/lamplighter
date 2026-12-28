@@ -16,6 +16,7 @@ from lamplighter.app.config import (
     StoreSettings,
     TraceSettings,
     load_config,
+    read_place,
     store_folder,
 )
 from lamplighter.app.main import build_models
@@ -203,7 +204,6 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ("max_blob_bytes = 67_108_864\n", "max_blob_bytes = 26_214_399\n"),
         ("max_record_bytes = 4_194_304\n", "max_record_bytes = 305_535\n"),
         ("[traces]", "[trace]"),
-        ('project = "made-up-project"\n', ""),
         ('phoenix_url = "http://127.0.0.1:6006"', 'phoenix_url = ""'),
         ('phoenix_url = "http://127.0.0.1:6006"', "phoenix_url = 6006"),
         ('project = "made-up-project"', 'project = ""'),
@@ -269,6 +269,15 @@ def test_a_settings_file_without_the_trace_section_is_refused(
     section = GOOD.index("[traces]")
     with pytest.raises(ValueError):
         load_config(write(tmp_path, GOOD[:section]))
+
+
+def test_with_no_project_each_folder_is_one_of_its_own(tmp_path: Path) -> None:
+    text = GOOD.replace('project = "made-up-project"\n', "")
+    assert text != GOOD
+    settings = write(tmp_path, text)
+    assert load_config(settings).traces.project is None
+    # The service reads the place alone, whatever the rest of the file says.
+    assert read_place(settings).traces.project is None
 
 
 @pytest.mark.parametrize("project", ["a", "a" * 64, "made_up-9", "z0"])
@@ -438,7 +447,7 @@ def test_the_settings_file_in_the_repo_holds_the_first_run_settings() -> None:
 
 def test_the_settings_file_in_the_repo_sends_spans_to_a_phoenix_on_this_mac() -> None:
     assert load_config(SETTINGS).traces == TraceSettings(
-        phoenix_url="http://127.0.0.1:6006", project="lamplighter"
+        phoenix_url="http://127.0.0.1:6006", project=None
     )
 
 

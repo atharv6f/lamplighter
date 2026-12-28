@@ -18,6 +18,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.app import job_ticker
 from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
@@ -44,12 +45,15 @@ from lamplighter.core import (
     by_hand_row,
     job_run_spec,
 )
+from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.job_runs import job_of
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
     ArrivedMail,
     AtTimes,
+    CameBefore,
     CheckRef,
     DeliveryReceipt,
     Failure,
@@ -64,6 +68,8 @@ from lamplighter.ports import (
     OccurrenceRow,
     Outbound,
     Secret,
+    Standing,
+    TextPart,
     ToolEntry,
     WorkspaceInfo,
     config_record_id,
@@ -89,6 +95,7 @@ from tests.settings_text import with_local
 from tests.skipping_ledger import SkippingLedger
 from tests.sqlite.helpers import opened
 from tests.stub_tools import StubTools
+from tests.test_attempts import verdict_of
 from tests.test_job_runs import row_of as job_row
 from tests.tooling_kit import tooling_for
 
@@ -186,6 +193,7 @@ class Jobs:
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
         self.rehearsal: Failure | None = None
+        self.rehearsed_with: CameBefore | None = None
         # Whether you have all work paused.
         self.paused = False
         # Every copy, as the workspace lists them, or its failure.
@@ -226,8 +234,11 @@ class Jobs:
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         return self.copies
 
-    async def rehearse(self, row: OccurrenceRow) -> Failure | None:
+    async def rehearse(
+        self, row: OccurrenceRow, before: CameBefore | None
+    ) -> Failure | None:
         self.rehearsed.append(row)
+        self.rehearsed_with = before
         return self.rehearsal
 
     async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
@@ -454,6 +465,62 @@ def test_a_starting_run_asks_for_its_rehearsal_before_its_brief(
     # A run that has its brief asks for no rehearsal again.
     jobs.tick()
     assert jobs.rehearsed == [row, row]
+
+
+STOOD = Standing(
+    headline="Two notes were new.",
+    line="",
+    next=(),
+    due_at="2026-11-26T07:30:00.000Z",
+    session_id="s" * 64,
+    outside=False,
+    private=False,
+)
+
+
+def stand(jobs: Jobs, headline: str) -> None:
+    """Say where the made-up job stands, as a run of an earlier day would."""
+    if run(jobs.log.read(STOOD.session_id, 0)) == ():
+        wrote = _new(History(STOOD.session_id).start(trigger="job"))[:2]
+        saved = run(jobs.log.append(STOOD.session_id, wrote, 0))
+        assert not isinstance(saved, Failure), saved
+    store = SqliteJobStore(opened(jobs.folder / "state.db"))
+    standing = dataclasses.replace(STOOD, headline=headline)
+    assert run(store.stand("notes", standing)) is None
+
+
+def test_a_run_and_its_rehearsal_are_told_the_same_of_the_job_s_past(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    stand(jobs, STOOD.headline)
+    jobs.at(5)
+    jobs.tick()
+    (brief,) = _waiting(jobs)
+    before = brief.before
+    assert before is not None and "Two notes were new." in before.told
+    assert jobs.rehearsed_with == before
+
+
+def test_a_failure_to_read_the_job_s_past_puts_no_brief_and_is_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    with monkeypatch.context() as broken:
+        broken.setattr(job_ticker, "came_before", _not_read)
+        assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    assert _waiting(jobs) == [] and jobs.rehearsed == []
+    jobs.tick()
+    assert len(_waiting(jobs)) == 1
+
+
+async def _not_read(*_: object) -> Failure:
+    return MADE_UP_FAILURE
 
 
 def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
@@ -1264,6 +1331,40 @@ def test_a_run_that_ended_and_was_delivered_settles_ok(tmp_path: Path) -> None:
     assert run(jobs.outbox.mark_sent(reply.out_id, sent)) is None
     assert run(jobs.ticker.settled(row)) is None
     assert jobs.rows()[0].state == "ok"
+
+
+def test_a_repair_is_told_what_its_first_attempt_was(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    stand(jobs, STOOD.headline)
+    jobs.at(5)
+    jobs.tick()
+    (first,) = _waiting(jobs)
+    (row,) = jobs.rows()
+    session = row.session_id or ""
+    history = History(session).start(trigger="job")
+    told = user_message_payload(first)
+    history.events[2] = dataclasses.replace(history.events[2], payload=told)
+    history.request()
+    history.reply(TextPart("Done."))
+    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0, None))
+    history.ready(held=True, repair=True)
+    history.end()
+    assert not isinstance(run(jobs.log.append(session, _new(history), 0)), Failure)
+    # Where the job stands has changed since, and the repair still starts as
+    # its first attempt did.
+    stand(jobs, "Later.")
+    assert run(jobs.ticker.settled(row)) is None
+    (_, repair) = _waiting(jobs)
+    assert repair.native_id != first.native_id
+    assert repair.before == first.before
+
+
+def _waiting(jobs: Jobs) -> list[Inbound]:
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    return [entry.inbound for entry in pending]
 
 
 def _new(history: History) -> tuple[NewEvent, ...]:

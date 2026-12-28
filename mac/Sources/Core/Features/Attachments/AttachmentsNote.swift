@@ -131,13 +131,14 @@ public enum AttachmentWords {
         }
     }
 
-    /// What a file is: "PDF, 12 pages", "Excel" or "Text".
+    /// What a file is: "PDF, 12 pages", "Excel", "Word" or "Text".
     public static func kind(of file: MessageFile) -> AppWords {
         switch (file.fileKind, file.pages) {
         case (.pdf, 1): "PDF, 1 page"
         case (.pdf, let pages?): "PDF, \(countWords(pages)) pages"
         case (.pdf, nil): "PDF"
         case (.workbook, _): "Excel"
+        case (.word, _): "Word"
         default: "Text"
         }
     }

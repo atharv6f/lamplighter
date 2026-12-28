@@ -52,6 +52,7 @@ TOLD_RULE = (
 BRIEF_RULE = (
     "what it is told must be 1 to 4,000 characters, spaces at both ends not counted"
 )
+KEPT_ON_RULE = "kept_on must be words of 1 to 200 characters on a line"
 UNTIL_RULE = (
     "until must be a date YYYY-MM-DD, words of 1 to 200 characters on a line, or both"
 )
@@ -249,6 +250,8 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
             "paused_at must be a time as 2026-12-17T07:30:00.000Z",
         ),
         ("paused_until", "24-12-2026", "paused_until must be a date YYYY-MM-DD"),
+        ("kept_on", "Two\nlines", KEPT_ON_RULE),
+        ("kept_on", "x" * 201, KEPT_ON_RULE),
         ("ended_at", "now", "ended_at must be a time as 2026-12-17T07:30:00.000Z"),
         ("enabled", True, "enabled is not a field of a job"),
         ("brief", "x", "brief is not a field of a job"),
@@ -329,6 +332,7 @@ FULL = ScheduledJob(
     until=Until("2027-01-04", "The made-up shop closes."),
     paused_at=NOON,
     paused_until="2026-12-20",
+    kept_on="The made-up shop closes.",
 )
 
 
@@ -357,7 +361,7 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools"}
+    later |= {"telling", "permission_mode", "connector_tools", "kept_on"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 
