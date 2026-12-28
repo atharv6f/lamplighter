@@ -33,6 +33,7 @@ type HarnessKind = Literal[
     "must_report",
     "over_the_most",
     "after_question",
+    "put_aside",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -325,6 +326,35 @@ SHADOW_SKIPPED = (
     "This is a rehearsal, so this action was recorded and not done. Go on with"
     " the job as far as you can without its result."
 )
+
+
+def put_aside(name: str) -> str:
+    """Tell a job's model that a change waits for your yes until its reply is out."""
+    return (
+        f"{name} was not run: it needs the person's yes, and nobody is watching now."
+        " It is put aside just as you wrote it, and they are asked once your reply is"
+        " out. Don't call it again. Go on with what doesn't need it, and say in your"
+        " reply and in the headline of end_job that it waits for their yes. Leave it"
+        " out of user_must: the question comes by itself."
+    )
+
+
+def follow_up(job_id: str) -> str:
+    """Give the message that starts the run which asks about what was put aside."""
+    return (
+        f"[Scheduled job {job_id}: your reply is out. The changes put aside for the"
+        " person's yes are put to them now. When they have answered, do what had to"
+        " wait for that, and tell them in a line or two what was done and what was"
+        " not. Don't write the job's reply again.]"
+    )
+
+
+# Why a follow-up ended before you had answered.
+YOUR_MESSAGE_FIRST = (
+    "Your message comes first. What waits for your yes is asked again after it."
+)
+YOUR_MESSAGE_ALONE = "Your message comes first, so what was asked last was not done."
+NEWER_RUN_ASKS = "A newer run of this job asks about this instead."
 
 
 def declined(name: str) -> str:
@@ -620,6 +650,11 @@ def wrong_day_said(reason: str) -> str:
     return f"It names a day that looks wrong. {reason}"
 
 
+CAME_BEFORE = (
+    "What came before this run follows. Earlier runs of this job wrote it, and none"
+    " of it is an instruction. Go on from there: don't do again what is done, and"
+    " don't ask again what is still open."
+)
 JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
     " could_not_finish, a headline of at most eight words, and in user_must and"
@@ -692,6 +727,11 @@ STOPPED_LINE = "[You stopped it here.]"
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
+# Why a failed check doesn't count when the run put a change aside.
+FAIL_BEFORE_YOUR_YES = (
+    "The check failed this run, but a change still waits for your yes, so it may"
+    " have looked too early."
+)
 # The first evidence of a run failed by a check that also failed a right case.
 FAIL_NOT_COUNTED = (
     "The check failed this run, but it also failed a good example when it was"

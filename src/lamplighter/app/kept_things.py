@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from lamplighter.app.artifact_stores import ArtifactStores
+from lamplighter.app.chat_delete import sessions_of
 from lamplighter.app.comment_delete import ON_ARTIFACT, CommentDelete
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
@@ -117,7 +118,7 @@ class KeptThings:
             failed = await self._empty_by_itself(thing.name, by, at)
             if failed is not None:
                 return failed
-        names: list[ThingName] = []
+        left: list[DeletedThing] = []
         for thing in things:
             if thing.name.kind in _BY_THEMSELVES:
                 continue
@@ -126,23 +127,29 @@ class KeptThings:
                 return kept
             # A comment has gone already when its artifact was emptied above.
             if kept is not None and kept.emptied_at is None:
-                names.append(thing.name)
-        return await self._emptying_all(names, by, at)
+                left.append(thing)
+        return await self._emptying_all(left, by, at)
 
     async def _emptying_all(
-        self, names: Sequence[ThingName], by: ChangedBy, at: str
+        self, things: Sequence[DeletedThing], by: ChangedBy, at: str
     ) -> ActChange | Failure:
+        names = tuple(each.name for each in things)
         for name in names:
             blobs = await self.store.blobs_of(name)
             if isinstance(blobs, Failure):
                 return blobs
             self.files_unused(blobs)
-        sessions = [_session_of(name) for name in names if name.kind in _WITH_SESSION]
+        sessions = [
+            session_id
+            for each in things
+            if each.name.kind in _WITH_SESSION
+            for session_id in _sessions_of(each)
+        ]
         for session_id in sessions:
             if not self.remove_packets(session_id):
                 _log.warning("A session's audit packets could not be removed.")
         return ActChange(
-            empty=tuple(names),
+            empty=names,
             service=sessions_emptied(sessions, at),
             changes=tuple(
                 ThingChange(name, "emptied", at, by, None, None)
@@ -182,15 +189,15 @@ class KeptThings:
         kept = await self.store.kept()
         if isinstance(kept, Failure):
             return kept
-        names = [
-            each.name
+        comments = [
+            each
             for each in kept
             if each.name.kind == "comment"
             and each.kept[ON_ARTIFACT] == head.artifact_id
         ]
-        if not names:
+        if not comments:
             return None
-        change = await self._emptying_all(names, by, at)
+        change = await self._emptying_all(comments, by, at)
         if isinstance(change, Failure):
             return change
         saved = await self.comments.acts.save(None, change)
@@ -209,8 +216,10 @@ class KeptThings:
         return None
 
 
-def _session_of(name: ThingName) -> str:
-    return comment_session_id(name.id) if name.kind == "comment" else name.id
+def _sessions_of(thing: DeletedThing) -> tuple[str, ...]:
+    if thing.name.kind == "comment":
+        return (comment_session_id(thing.name.id),)
+    return sessions_of(thing)
 
 
 def _deleted_fact(item: MemoryItem) -> DeletedThing:

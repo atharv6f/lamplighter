@@ -252,10 +252,14 @@ def test_the_shorter_form_leaves_out_the_text_of_files() -> None:
 @pytest.mark.parametrize(
     ("kind", "pages", "said"),
     [("pdf", 1, "PDF of 1 page."), ("pdf", 2, "PDF of 2 pages.")]
-    + [("text", None, "text file."), ("workbook", None, "Excel file.")],
+    + [
+        ("text", None, "text file."),
+        ("workbook", None, "Excel file."),
+        ("word", None, "Word file."),
+    ],
 )
 def test_the_note_says_what_kind_of_file_it_is(
-    kind: Literal["pdf", "text", "workbook"], pages: int | None, said: str
+    kind: Literal["pdf", "text", "workbook", "word"], pages: int | None, said: str
 ) -> None:
     file = dataclasses.replace(text_file("Green tea.")[0], kind=kind, pages=pages)
     payload: JsonObject = {"files": [to_plain(SentFile(file, "Green tea."))]}

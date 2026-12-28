@@ -80,6 +80,10 @@ class SessionFold:
     `choice` is what a run asked you and nothing has answered yet, and
     `after_choice` the messages you sent since that left it open.
 
+    `job_run` is the newest run its job started here that has ended, also when
+    a run of yours came after it. `job_asked_at` is when a run its job started
+    here last asked you something, also once it is answered.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -113,6 +117,8 @@ class SessionFold:
     choice: records.ChoiceItem | None = None
     after_choice: tuple[records.ItemId, ...] = ()
     once_private: bool = False
+    job_run: records.Run | None = None
+    job_asked_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

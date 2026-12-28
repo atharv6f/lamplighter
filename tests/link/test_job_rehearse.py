@@ -37,6 +37,7 @@ from lamplighter.ports import (
     NewEvent,
     OperationRow,
     ScheduledJob,
+    Standing,
     rehearsal_session_id,
 )
 from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelParams
@@ -280,6 +281,31 @@ def test_a_rehearsal_saves_its_brief_with_its_work_and_wakes_the_workers(
                 break
             await asyncio.sleep(0.01)
         assert made.woken == [None]
+
+    scene(test)
+
+
+def test_a_rehearsal_is_told_what_a_run_of_the_job_would_be(tmp_path: Path) -> None:
+    made = rehearsing(tmp_path)
+    standing = Standing(
+        headline="Two notes were new.",
+        line="",
+        next=(),
+        due_at="2026-11-25T07:30:00.000Z",
+        session_id="s" * 64,
+        outside=False,
+        private=False,
+    )
+
+    async def test() -> None:
+        saved = made.link.context.own.get(JobsParts).saved
+        assert await saved.stand("notes", standing) is None
+        wrote = [_as_new(event) for event in History("s" * 64).start().events[:2]]
+        assert not isinstance(await made.log.append("s" * 64, wrote, 0), Failure)
+        await made.started()
+        (brief,) = await made.pending()
+        assert brief.before is not None
+        assert "Two notes were new." in brief.before.told
 
     scene(test)
 
