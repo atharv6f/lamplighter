@@ -39,9 +39,9 @@ import Observation
 
     @ObservationIgnored private let loader: ReadLoader
 
-    /// The newest version of the artifact, on a source.
-    public init(_ artifact: ArtifactId, loader: ReadLoader) {
-        read = ArtifactGetParams(artifact: artifact)
+    /// The artifact on a source, at a version or as it is now.
+    public init(_ artifact: ArtifactId, version: Int? = nil, loader: ReadLoader) {
+        read = ArtifactGetParams(artifact: artifact, version: version)
         self.loader = loader
     }
 

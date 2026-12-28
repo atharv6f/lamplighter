@@ -19,7 +19,9 @@ _TURNED = re.compile(
 # It lets a page be typed in where the app doesn't expect it.
 _TYPED_IN = re.compile(r"user-modify", re.I)
 _FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
-_FONT = re.compile(r"var\(\s*--(heading|text)-font\b", re.I)
+# The fonts a style names, which `font` can do too, after the size.
+_FONT = re.compile(r"(?<![\w-])font(?:-family)?\s*:([^;}]*)", re.I)
+_FONT_OF_THE_LOOK = re.compile(r"var\(\s*--(heading|text)-font\b|^\s*inherit\b", re.I)
 
 
 def clean_css(css: str) -> str:
@@ -56,11 +58,10 @@ def css_faults(css: str) -> tuple[str, ...]:
     found += turned(css)
     if _FIXED.search(css):
         found.append("Use position: absolute or relative, not fixed or sticky.")
-    if {each.lower() for each in _FONT.findall(css)} != {"heading", "text"}:
+    if any(not _FONT_OF_THE_LOOK.search(each) for each in _FONT.findall(css)):
         found.append(
-            "Set font-family from var(--heading-font) for headings and from "
-            "var(--text-font) for the rest. Without that a new look can't "
-            "change the letters."
+            "Leave out font-family, or write font-family: var(--heading-font) or "
+            "font-family: var(--text-font). Another font stays when the look changes."
         )
     return tuple(found)
 

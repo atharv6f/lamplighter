@@ -4,7 +4,6 @@
 import AppKit
 import Core
 import LinkRecords
-import PDFKit
 import WebKit
 
 /// One version of a page a model wrote.
@@ -13,23 +12,35 @@ import WebKit
     let version: Int
     let walled: WalledPage
     let rows: PageRows
+    let numbers: PageNumbers
     let breaks = PageBreaks()
 
     /// A page with no `acts` can't save. `beside` is another script of the
-    /// app's own for it, and `timeLimit` is how long such a script may take to
-    /// answer.
+    /// app's own for it, `timeLimit` is how long such a script may take to
+    /// answer, and `writes` puts words in the message box beside the page.
     init(
         _ html: String, of artifact: ArtifactId, version: Int, loader: ReadLoader,
-        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10)
+        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10),
+        writes: (@MainActor (String) -> Void)? = nil
     ) {
         self.html = html
         self.version = version
-        let rows = PageRows(artifact, loader: loader, acts: acts)
+        // A page that saves does it into the sheet the newest version names, so
+        // it reads that one. One that only reads has the sheet it was made for.
+        let rows = PageRows(
+            artifact, version: acts == nil ? version : nil, loader: loader, acts: acts)
+        rows.writes = writes
         self.rows = rows
+        let numbers = PageNumbers(artifact, loader: loader)
+        self.numbers = numbers
         let door = PageDoor()
         let watch = PageScript(
             name: PageScripting.watch, source: PageScripting.inTheAppsWorld
-        ) { [weak rows] _ in rows?.pressed() }
+        ) { [weak rows, weak numbers] said in
+            if said == PageScripting.pressed { return rows?.pressed() ?? () }
+            if said == PageScripting.pressBegan { return rows?.pressBegan() ?? () }
+            Task { await numbers?.hear(said) }
+        }
         walled = WalledPage(
             scripts: [watch] + (other.map { [$0] } ?? []), door: door, timeLimit: timeLimit)
         door.heard = { [weak breaks, weak rows] text in
@@ -61,16 +72,29 @@ import WebKit
         else { return nil }
         let settings = WKPDFConfiguration()
         settings.rect = CGRect(x: 0, y: 0, width: view.bounds.width, height: points)
-        guard let made = try? await view.pdf(configuration: settings),
-            let document = PDFDocument(data: made)
+        guard let made = try? await view.pdf(configuration: settings) else { return nil }
+        return Self.onlyWhatIsDrawn(of: made)
+    }
+
+    /// The PDF drawn anew. In the app a pressed link opens nothing. In a PDF
+    /// it would open an address the page made up, with whatever it wrote into
+    /// it, and newer versions of macOS keep the address in a second place too.
+    private static func onlyWhatIsDrawn(of made: Data) -> Data? {
+        let drawn = NSMutableData()
+        guard let source = CGDataProvider(data: made as CFData),
+            let document = CGPDFDocument(source), document.numberOfPages > 0,
+            let target = CGDataConsumer(data: drawn),
+            let context = CGContext(consumer: target, mediaBox: nil, nil)
         else { return nil }
-        for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            // In the app a pressed link opens nothing. In a PDF it would open
-            // an address the page made up, with whatever it wrote into it.
-            for each in page.annotations { page.removeAnnotation(each) }
+        for number in 1...document.numberOfPages {
+            guard let page = document.page(at: number) else { return nil }
+            var box = page.getBoxRect(.mediaBox)
+            context.beginPage(mediaBox: &box)
+            context.drawPDFPage(page)
+            context.endPage()
         }
-        return document.dataRepresentation()
+        context.closePDF()
+        return drawn as Data
     }
 
     private func pause(_ time: Duration) async { try? await Task.sleep(for: time) }

@@ -164,6 +164,43 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The versions of an artifact, the newest first. What the owner changed by hand within ten
+    /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
+    /// and the first version. A deleted artifact is `no_such`.
+    public static let artifactVersions =
+        Call<ArtifactVersionsParams, ArtifactVersionsReturns>(
+        row: CallRow(
+            name: "artifact.versions",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Put an earlier version back exactly, look included, as the artifact's next version. Every
+    /// version in between is kept, and the title stays.
+    public static let artifactGoBack =
+        Call<ArtifactGoBackParams, ArtifactGoBackReturns>(
+        row: CallRow(
+            name: "artifact.go_back",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+    /// `deleted.bring_back` puts it back.
+    public static let artifactDelete =
+        Call<ArtifactDeleteParams, ArtifactDeleteReturns>(
+        row: CallRow(
+            name: "artifact.delete",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -1531,6 +1568,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
+    /// left out, and so is a private one when the artifact is not private. Neither is counted.
+    /// `no_such` when no artifact has the id.
+    public static let artifactLinks =
+        Call<ArtifactLinksParams, ArtifactLinksReturns>(
+        row: CallRow(
+            name: "artifact.links",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The facts, held ones first.
     public static let memoryList =
         Call<MemoryListParams, MemoryListReturns>(
@@ -1923,6 +1973,19 @@ public enum Calls {
             capability: "artifacts",
             confirm: "none",
             safeMode: "works",
+            reasons: []))
+
+    /// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+    /// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+    /// table.
+    public static let pageBehind =
+        Call<PageBehindParams, PageBehindReturns>(
+        row: CallRow(
+            name: "page.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
             reasons: []))
 
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
@@ -2465,6 +2528,9 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactVersions.row,
+        artifactGoBack.row,
+        artifactDelete.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2581,6 +2647,7 @@ public enum Calls {
         operationCancel.row,
         linkFind.row,
         linkList.row,
+        artifactLinks.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,
@@ -2614,6 +2681,7 @@ public enum Calls {
         pageRows.row,
         pageSave.row,
         pageBroke.row,
+        pageBehind.row,
         workPause.row,
         workResume.row,
         phoneGet.row,

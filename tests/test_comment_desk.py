@@ -67,7 +67,7 @@ def test_a_change_its_answer_and_done_are_saved_together(tmp_path: Path) -> None
         assert last.by.session_id == comment_session_id(comment_id)
         versions = await kit.world.library.versions(ARTIFACT)
         assert not isinstance(versions, Failure)
-        assert {v.line for v in versions} == {"", "Changed a paragraph."}
+        assert {v.line for v in versions} == {"", "Bring bread!"}
         assert kit.changed == 1
 
     asyncio.run(scenario())

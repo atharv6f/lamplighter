@@ -219,9 +219,11 @@ private let presses = """
         #expect(view !== first)
         #expect(try await comesTrue { page.state == .open })
         #expect(try await page.call("words", of: "presses") == "Receipts")
-        // What the old page's script says is no longer heard.
-        _ = try await first.callAsyncJavaScript(
-            "lamplighter.presses.long('1')", arguments: [:], contentWorld: PageScripts.world)
+        // The old page's program has ended, so its script says nothing more.
+        await #expect(throws: (any Error).self) {
+            try await first.callAsyncJavaScript(
+                "lamplighter.presses.long('1')", arguments: [:], contentWorld: PageScripts.world)
+        }
         _ = try await page.call("long", of: "presses", with: "2")
         #expect(try await comesTrue { !heard.texts.isEmpty })
         #expect(heard.texts == ["xx"])

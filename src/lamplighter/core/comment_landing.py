@@ -3,7 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.core.comment_answer import without_artifact_text
+from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_replies import version_line
+from lamplighter.core.comment_answer import PlainAnswer, plain_answer
 from lamplighter.core.comment_change import CommentChange
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_texts import (
@@ -61,15 +63,19 @@ async def land(
         if end.again and landing.attempt < MOST_ATTEMPTS:
             return "try_again"
         return await _answer(landing, comments, "asks", end.words)
-    words = without_artifact_text(end.words, change.form.type)
-    if end.new_text is None:
-        if words != end.words:
-            # It wrote the change to you and most likely says that it made it.
-            said = f"{words}\n{NOTHING_WAS_CHANGED}" if words else NOT_TAKEN
-            return await _answer(landing, comments, "asks", said)
+    answer = plain_answer(end.words, change.form.type)
+    words, new_text = answer.words, end.new_text
+    if new_text is None and answer.texts:
+        new_text = _written_to_you(change, answer)
+        if new_text is None:
+            # What it says is most likely that it made the change.
+            return await _answer(landing, comments, "asks", NOTHING_WAS_CHANGED)
+    if new_text is None:
         asks = words.endswith("?")
         return await _answer(landing, comments, "asks" if asks else "done", words)
-    edits = await change.edits(end.new_text)
+    edits = await change.edits(new_text)
+    if end.new_text is None and (not edits or isinstance(edits, Unreadable | Failure)):
+        return await _answer(landing, comments, "asks", NOTHING_WAS_CHANGED)
     if isinstance(edits, Unreadable | Failure):
         # The text could be read when it was kept. Since then the form has
         # changed, in another version of the app, or what it asks, such as a
@@ -78,6 +84,20 @@ async def land(
     if not edits:
         return await _answer(landing, comments, "done", words or NOTHING_TO_CHANGE)
     return await _save(landing, edits, words, store, comments)
+
+
+def _written_to_you(change: CommentChange, answer: PlainAnswer) -> str | None:
+    """Give the new text a helper wrote in its answer in place of calling `change`.
+
+    A small model may do so again after it was told. Undo is there for this one as
+    for any other. A question back, two texts, or one much shorter than the part, such
+    as a line it only quotes, is not taken for a change.
+    """
+    if len(answer.texts) != 1 or answer.words.endswith("?"):
+        return None
+    (text,) = answer.texts
+    now = change.form.written(change.at, change.scope)
+    return text if len(text) * 2 >= len(now) else None
 
 
 async def _save(
@@ -101,7 +121,9 @@ async def _save(
             by=landing.by,
             asker=landing.asker,
             outside=end.outside,
-            line=changed,
+            line=version_line(
+                with_edits(change.at, edits), change.form, edited_parts(edits)
+            ),
             comment_line=line,
         )
     )

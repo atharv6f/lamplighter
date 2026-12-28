@@ -15,10 +15,13 @@ from lamplighter.ports import (
     ArtifactHead,
     ArtifactVersion,
     FoundArtifact,
+    GoBack,
     GoBackLayout,
+    JsonObject,
     MovePart,
     SetLook,
     SetTitle,
+    TakeBack,
     TakeOutPart,
     WriteCells,
     WritePart,
@@ -42,6 +45,7 @@ from tests.artifact_kit import (
 from tests.sqlite.helpers import run
 
 ONE, TWO, THREE = ids(1, 2, 3)
+SETTING: JsonObject = {"rows_in": "a-b"}
 OTHER, THIRD = "a-00000000000b", "a-00000000000c"
 
 
@@ -137,10 +141,36 @@ def test_each_version_says_who_made_it_and_whether_the_layout_changed(
     layouts = [v.version for v in versions if v.layout]
     assert layouts == [8, 5, 4, 1]
     assert [v.version for v in versions if v.titled] == [6, 1]
+    assert [v.version for v in versions if v.parts] == [8, 7, 4, 3, 2, 1]
     assert versions[6] == ArtifactVersion(
-        2, "2026-11-26T07:35:13.345Z", RUN, "Fixed a name", layout=False, titled=False
+        2,
+        "2026-11-26T07:35:13.345Z",
+        RUN,
+        "Fixed a name",
+        layout=False,
+        parts=True,
+        titled=False,
     )
     assert (versions[7].by, versions[7].at) == (YOU, "2026-11-26T07:35:12.345Z")
+
+
+def test_a_version_that_put_another_back_says_which(world: World) -> None:
+    world.make(*eating_list())
+    world.saved(WriteCells(part_id(10), 1, {TWO: "Cafe Zero"}))
+    world.saved(GoBack(1, 2))
+    world.saved(TakeBack(3, 3))
+    world.saved(GoBackLayout(1, 4), SetTitle("Picnic plan", "Lunch plan"))
+    versions = run(world.library.versions(ARTIFACT))
+    assert isinstance(versions, tuple)
+    told = [(v.version, v.back_to, v.undid) for v in versions]
+    assert told[-4:] == [
+        (4, None, True),
+        (3, 1, False),
+        (2, None, False),
+        (1, None, False),
+    ]
+    # The new title is a version. Going back with nothing to put back is told too.
+    assert told[:-4] == [(5, 1, False)]
 
 
 def test_a_later_mark_does_not_add_a_version_or_change_its_maker(world: World) -> None:
@@ -175,6 +205,29 @@ def test_private_ones_are_as_if_never_made_to_who_may_not_know(world: World) -> 
     assert find(world, "drinks", private=False) == ()
     assert find(world, "lemonade", private=False) == ()
     assert len(find(world, "lemon", private=True)) == 3
+
+
+def test_the_ones_with_a_setting_have_it_now(world: World) -> None:
+    def named(private: bool = True, value: str = "a-b") -> list[str]:
+        found = run(world.library.with_setting("rows_in", value, private))
+        assert isinstance(found, tuple), found
+        return [head.artifact_id for head in found]
+
+    for artifact_id, asker in ((OTHER, "you"), (THIRD, "private_run")):
+        world.clock.wall += timedelta(seconds=1)
+        # Two parts with it are one artifact.
+        parts = [
+            replace(text(int(artifact_id[-1], 16) * 100 + n, "Hm."), settings=SETTING)
+            for n in (1, 2)
+        ]
+        made = replace(new(*parts, artifact_id=artifact_id), asker=asker)
+        done(run(world.store.make(made)))
+    assert named() == [THIRD, OTHER] and named(private=False) == [OTHER]
+    assert named(value="a-") == [] == named(value="a-c")
+    first, second = ids(1101, 1102)
+    let_go = change(TakeOutPart(first, 1), TakeOutPart(second, 1))
+    done(run(world.store.save(replace(let_go, artifact_id=OTHER))))
+    assert named() == [THIRD]
 
 
 def test_a_search_gives_titles_first_then_parts_and_each_artifact_once(

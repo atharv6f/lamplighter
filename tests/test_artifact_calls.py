@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
-from lamplighter.core import ArtifactParts
+from lamplighter.core import ArtifactParts, artifact_replies
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
@@ -113,7 +113,7 @@ def test_the_type_alone_answers_how_to_write_one_and_makes_none(
     chat: ArtifactChat,
 ) -> None:
     (result,) = chat.run(call("make_artifact", type="document"))
-    assert result["text"] == DOCUMENTS.how_to
+    assert result["text"] == artifact_replies.HOW.format(how=DOCUMENTS.how_to)
     assert "artifact" not in result
     assert asyncio.run(chat.world.library.all(True)) == ()
 
@@ -410,6 +410,18 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     versions = asyncio.run(chat.world.library.versions(artifact_id))
     assert not isinstance(versions, Failure)
     assert versions[0].line == "We meet at one."
+
+
+def test_a_change_of_text_that_turns_the_line_round_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    number = "\u202a+1 555 0100\u202c"
+    chat.run(change(artifact_id, 1, {"do": "add", "after": "last", "text": number}))
+    versions = asyncio.run(chat.world.library.versions(artifact_id))
+    assert not isinstance(versions, Failure)
+    assert (versions[0].version, versions[0].line) == (2, "+1 555 0100")
+    assert number in whole(now(chat, artifact_id))
 
 
 def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:

@@ -5,6 +5,7 @@ saved, so a model never tells you of a change that isn't there.
 """
 
 from collections.abc import Collection, Sequence
+from datetime import datetime, tzinfo
 from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
@@ -14,8 +15,11 @@ from lamplighter.ports import (
     ArtifactForm,
     ArtifactHead,
     ArtifactType,
+    ArtifactVersion,
+    ByYou,
     FoundArtifact,
 )
+from lamplighter.ports.value_rules import is_one_line
 
 NOTHING_MADE = "Nothing was made."
 NOTHING_CHANGED = "Nothing was changed."
@@ -38,6 +42,7 @@ _KEEPS_LOOK = (
     " so that all can be read. If the colors they named can't be read together, tell"
     " them which, and leave the look."
 )
+HOW = "This is for you alone. The user doesn't see it, so don't speak of it.\n\n{how}"
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
@@ -50,6 +55,10 @@ WRITTEN_UNTOLD = (
     " put it right with change_artifact."
 )
 SAYS_THAT_ALREADY = "It already says that."
+BACK_ALONE = "Give back_to alone. Make any other change after it."
+WENT_BACK = (
+    "It is version {to} again, exactly. Don't change it any further unless asked."
+)
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
 _FAULTS = "What is wrong in it:"
@@ -94,6 +103,9 @@ NOT_FROM_FILE = (
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
+_EARLIER = "Earlier versions, for back_to in change_artifact:"
+# A longer list is in the app. Each line is read by every model that reads one.
+_MOST_EARLIER = 8
 
 
 def refused(why: str, nothing: str) -> str:
@@ -123,6 +135,29 @@ def saved_text(
     lines += _named(at, form, changed, "Parts written now:")
     lines += _named(at, form, theirs, "Changed by somebody else since you read it:")
     return "\n".join(lines)
+
+
+def earlier_text(before: Sequence[ArtifactVersion], zone: tzinfo) -> str:
+    """List earlier versions, newest first, with what each one did."""
+    if not before:
+        return ""
+    lines = [_earlier_line(each, zone) for each in before[:_MOST_EARLIER]]
+    if len(before) > _MOST_EARLIER:
+        # The first one is what "as it was at the start" means.
+        lines[-1] = _earlier_line(before[-1], zone)
+    return "\n".join(["", _EARLIER, *lines])
+
+
+def _earlier_line(version: ArtifactVersion, zone: tzinfo) -> str:
+    at = datetime.fromisoformat(version.at).astimezone(zone)
+    who = "the user" if isinstance(version.by, ByYou) else "you"
+    if version.version == 1:
+        did = "made it"
+    elif version.back_to is not None:
+        did = f"went back to {version.back_to}"
+    else:
+        did = f"changed {version.line or 'it'}"
+    return f"- {version.version}, {at:%Y-%m-%d %H:%M}, {who} {did}"
 
 
 def _named(
@@ -255,6 +290,9 @@ def version_line(at: ArtifactAt, form: ArtifactForm, changed: Sequence[str]) -> 
     if not there:
         return ""
     label = " ".join(form.label(at, there[0]).split())
+    # The store refuses a line with a character that turns text or can't be
+    # seen, and a change must not fail for one in the text it is about.
+    label = "".join(filter(is_one_line, label))
     # The store takes a line of 256, and a list shows far less of it.
     line = label if len(label) <= 80 else label[:79] + "…"
     return line if len(there) == 1 else f"{line} and {len(there) - 1} more"
