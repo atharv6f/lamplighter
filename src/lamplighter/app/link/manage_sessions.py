@@ -228,10 +228,11 @@ async def session_delete(
     helpers = await helpers_of(context.log, params.session)
     if isinstance(helpers, Failure):
         return helpers
-    for session_id in (params.session, *(each.session_id for each in helpers)):
-        kept = _kept_by(parts.delete_refused(session_id, unshown), session)
-        if kept is not None:
-            return kept
+    sessions = (params.session, *(each.session_id for each in helpers))
+    refused = (parts.delete_refused(each, unshown) for each in sessions)
+    kept = _kept_by(next(filter(None, refused), None), session)
+    if kept is not None:
+        return kept
     if session.newest_pos != params.expect:
         return refusal("changed_since_shown", _CHANGED)
     at = utc_text(context.clock.now())
