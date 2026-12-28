@@ -20,6 +20,17 @@ from lamplighter.ports import (
 NOTHING_MADE = "Nothing was made."
 NOTHING_CHANGED = "Nothing was changed."
 NO_SUCH = "No artifact has the id {id}. Look for it with find_artifacts."
+# Measured with a model on this Mac: told how to write one, it made up an id and
+# changed that. Sent to look for it, it wrote into another chat's artifact.
+MADE_UP_ID = (
+    '"{id}" is no id. An artifact has one only after make_artifact saved it. To make'
+    " a new one, call make_artifact with type, title and text. Never change another"
+    " one in its place."
+)
+MAKE_IT_NOW = (
+    "Nothing is made yet, so there is no id. Now call make_artifact with type, title"
+    " and text."
+)
 DELETED = "The user deleted {id}. It can't be read or changed."
 NO_FORM = "A {type} can't be read or changed in a chat yet."
 NO_PART = "No part of {id} has the id {part}. Read it without a part."
@@ -67,7 +78,7 @@ praises. Count, add and compare again, step by step. A view the user asked for m
 stay. So may general advice, with its numbers, such as how deep to plant a seed: it \
 needs no fact, so leave it word for word. Put right what is wrong with \
 change_artifact, and take out what no fact can put right. If nothing is wrong, \
-change nothing. Then answer."""
+change nothing. Then answer. Don't say that you checked it."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
