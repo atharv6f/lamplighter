@@ -100,6 +100,10 @@ import Observation
     /// change saved from it: both get the one read, since a large sheet takes
     /// the service seconds each time.
     private func joined(startingWith first: ArtifactGetReturns) async -> Pieces<ShownArtifact> {
+        // One that came whole is there at once, with no moment of an empty bar.
+        guard first.artifact.type == .sheet || first.nextOffset != nil else {
+            return await ArtifactPieces.all(startingWith: first, loader: loader)
+        }
         if let joining, joining.version == first.version {
             let whole = await joining.pieces.value
             // It ended with the screen that began it, and this one still waits.

@@ -96,6 +96,17 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func anArtifactInOnePieceIsThereBeforeTheScreenIsDrawnAgain() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>Kites</p>")))
+    // What is asked of the main actor second runs once the first lets go of it.
+    let follows = Task { await opened.open.follow() }
+    let seen = Task { shownText(opened.open) }
+    #expect(await seen.value == "<p>Kites</p>")
+    await follows.value
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let opened = await Opened()
     let whole = onePage("<p>Bring a rug 🧺</p>")
@@ -236,6 +247,16 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     for type in [ArtifactType.sheet, ArtifactType(rawValue: "made_up")] {
         #expect(ArtifactPages.text(of: try shown(type, page)) == nil, "\(type)")
     }
+}
+
+@Test func aPageWithRowsInASheetHasNoPicture() throws {
+    let page = onePage("<p>Miles in all: 0</p>")
+    #expect(ArtifactPages.pictured(try shown(.page, page)) == "<p>Miles in all: 0</p>")
+    let withRows = page.replacing(
+        "\"settings\":{}", with: #""settings":{"rows_in":"a-00000000000b"}"#)
+    #expect(ArtifactPages.pictured(try shown(.page, withRows)) == nil)
+    // Only its picture goes: it opens as before.
+    #expect(ArtifactPages.text(of: try shown(.page, withRows)) != nil)
 }
 
 @MainActor @Test func anArtifactOpensBesideItsChatAndClosesBackToIt() {

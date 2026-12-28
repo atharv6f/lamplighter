@@ -25,16 +25,9 @@ public enum PageMenuWidth: Sendable {
     fileprivate var points: CGFloat? {
         switch self {
         case .regular: 264
-        case .wide: 400
-        case .fitted: nil
-        }
-    }
-
-    fileprivate var points: CGFloat {
-        switch self {
-        case .regular: 264
         case .medium: 304
         case .wide: 400
+        case .fitted: nil
         }
     }
 }

@@ -42,6 +42,15 @@ private func fixtures(in folder: String) -> [String] {
     try expectWindow(file, in: "screens")
 }
 
+/// A menu wider than a narrow page draws itself narrower and stays inside it.
+@MainActor @Test func aPictureOfTheUsageCalendarInANarrowWindow() throws {
+    let fixture = try Fixture(
+        contentsOf: fixturesFolder.appendingPathComponent("screens/SetUsage.calendar.json"))
+    let window = ShellWindow.picture(of: fixture.pictureFrame()).frame(height: 900)
+    // The window can hardly be made narrower: its page and side menu need 720.
+    expectPicture(of: window, width: 740, named: "SetUsage-calendar, narrow", in: "states")
+}
+
 /// The states that show only with a read or a press in flight, which a store
 /// alone cannot hold, so the gallery cannot picture them. The UI test drives
 /// the trial app to those it can reach and keeps their pictures.

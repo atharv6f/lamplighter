@@ -61,8 +61,8 @@ private struct TourView: View {
     @ViewBuilder private var page: some View {
         if let app {
             ShellWindow(
-                frame: app.frame(at: stop), showsDeveloper: false, startService: {},
-                backToMine: nil, tryAgain: {}
+                frame: app.frame(at: stop), startService: {}, backToMine: nil,
+                tryAgain: {}
             )
             .id(stop)
         } else {
