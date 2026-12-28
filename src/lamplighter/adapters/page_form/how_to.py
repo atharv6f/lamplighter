@@ -35,10 +35,11 @@ draw()
   just as in the sheet. A number is a number, a day is "2026-01-31", a tick is true
   or false, and an empty cell is null.
 - Take today from lamplighter.today, which is the user's own day, also without a sheet.
-  new Date().toISOString() is a day ahead or behind for part of each day. Count other
-  days from it in UTC:
+  new Date().toISOString() is a day ahead or behind for part of each day. A day is
+  midnight in UTC once it is a Date, so count and show days in UTC alone:
   const day = new Date(lamplighter.today); day.setUTCDate(day.getUTCDate() - 6);
   day.toISOString().slice(0, 10)
+  day.toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", day: "numeric"})
 - onChange calls draw each time rows have changed, and not when the page opens, so
   call it once yourself. Let draw ask for the rows and show the whole page from them.
 - behind shows the rows of a number when the user presses it. Call it in draw for
