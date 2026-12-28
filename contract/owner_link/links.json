@@ -22,6 +22,7 @@
    "values": {
     "made_in": "The chat it was made in.",
     "rows_in": "The sheet that a page keeps its rows in.",
+    "kept_by": "The job whose runs keep it up to date.",
     "used_in": "What uses it: a chat whose message links it, or a page that keeps its rows in it."
    }
   }
@@ -153,7 +154,7 @@
     [
      "at",
      "Time",
-     "When a chat was made or last linked it, or when an artifact last changed."
+     "When a chat was made or last linked it, when a job began to keep it, or when an artifact last changed."
     ]
    ]
   }
@@ -232,7 +233,7 @@
   "artifact.links": {
    "kind": "read",
    "needs": "links",
-   "doc": "What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left out, and so is a private one when the artifact is not private. Neither is counted. `no_such` when no artifact has the id.",
+   "doc": "What an artifact was made in, where a page's rows are, the job that keeps it up to date, and what uses it. A deleted thing is left out, and so is a private one when the artifact is not private. Neither is counted. `no_such` when no artifact has the id.",
    "params": [
     [
      "artifact",
@@ -244,7 +245,7 @@
     [
      "links",
      "[ArtifactLink]",
-     "Those it was made in first, then where its rows are, then what uses it, the newest first."
+     "Those it was made in first, then where its rows are, then the job that keeps it, then what uses it, the newest first."
     ]
    ]
   }

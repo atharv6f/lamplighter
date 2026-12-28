@@ -43,6 +43,7 @@ STRONG_FIELDS = (
     "model",
     "paused_until",
     "ended_at",
+    "keeps",
 )
 # What a job is called gives it no power.
 NAME_FIELDS = ("name",)

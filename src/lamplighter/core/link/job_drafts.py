@@ -52,6 +52,7 @@ _LABELS = {
     "mode": "Its permission mode",
     "telling": "When it tells you",
     "skill": "The skill it works by",
+    "keeps": "The page it keeps up to date",
     "limits.steps": "Model calls a run may make",
     "limits.seconds": "Seconds a run may take",
     "limits.cost": "Dollars a run may spend",

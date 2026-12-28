@@ -26,6 +26,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, SEVERAL_TIMES
+from lamplighter.core.kept_artifact import NO_SUCH
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.ports import (
     CLAIMS,
@@ -164,6 +165,19 @@ def test_a_job_is_not_given_a_skill_that_is_not_in_use(tmp_path: Path) -> None:
     assert planned(JobChanges(bench.parts()), "morning-mail", skill="report") == (
         "No skill named report is in use. The ones in use: none."
     )
+
+
+def test_a_job_is_given_a_page_to_keep_and_has_it_taken_away(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool, page = JobChanges(bench.parts()), "a-0123456789ab"
+    changed(tool, "morning-mail", page=page)
+    # A page that is gone since stands in the way of no other change.
+    bench.pages = set()
+    changed(tool, "morning-mail", days=["mon"])
+    assert bench.job("morning-mail").keeps == page
+    changed(tool, "morning-mail", page="")
+    assert bench.job("morning-mail").keeps is None
+    assert planned(tool, "morning-mail", page=page) == NO_SUCH.format(id=page)
 
 
 def test_a_failure_to_read_the_skills_is_given_as_it_is(tmp_path: Path) -> None:

@@ -645,10 +645,11 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
 )
 
 # How an artifact is linked with another thing.
-type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+type ArtifactLinkKind = Literal["made_in", "rows_in", "kept_by", "used_in"]
 ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
     "made_in",
     "rows_in",
+    "kept_by",
     "used_in",
 )
 
@@ -3056,6 +3057,10 @@ class Job:
     # form.
     from_chat: SessionId | None = None
 
+    # The page or sheet its runs keep up to date, which is its own page. The owner may
+    # have deleted it since.
+    keeps: ArtifactId | None = None
+
     # When it is next due. New email comes at no known time, so a job that only email
     # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
@@ -3935,7 +3940,8 @@ class ArtifactLink:
     # How many rows a sheet has. Null for anything else.
     rows: int | None = None
 
-    # When a chat was made or last linked it, or when an artifact last changed.
+    # When a chat was made or last linked it, when a job began to keep it, or when an
+    # artifact last changed.
     at: Time
 
 
@@ -9940,9 +9946,10 @@ class LinkListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksParams:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out, and so is a private one when the artifact is not
-    private. Neither is counted. `no_such` when no artifact has the id."""
+    """What an artifact was made in, where a page's rows are, the job that keeps it
+    up to date, and what uses it. A deleted thing is left out, and so is a private
+    one when the artifact is not private. Neither is counted. `no_such` when no
+    artifact has the id."""
 
     # Which.
     artifact: ArtifactId
@@ -9950,12 +9957,13 @@ class ArtifactLinksParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksReturns:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out, and so is a private one when the artifact is not
-    private. Neither is counted. `no_such` when no artifact has the id."""
+    """What an artifact was made in, where a page's rows are, the job that keeps it
+    up to date, and what uses it. A deleted thing is left out, and so is a private
+    one when the artifact is not private. Neither is counted. `no_such` when no
+    artifact has the id."""
 
-    # Those it was made in first, then where its rows are, then what uses it, the newest
-    # first.
+    # Those it was made in first, then where its rows are, then the job that keeps it,
+    # then what uses it, the newest first.
     links: tuple[ArtifactLink, ...]
 
     # The place in the event log this answer was read at.

@@ -505,6 +505,11 @@
      "The chat that set it up. It may be deleted since. Absent for a job set up on the form."
     ],
     [
+     "keeps",
+     "ArtifactId?",
+     "The page or sheet its runs keep up to date, which is its own page. The owner may have deleted it since."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due. New email comes at no known time, so a job that only email starts has none, and so has one that is paused or over."

@@ -99,6 +99,7 @@ def tool(
     phone_paired: bool = True,
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
     skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
+    pages: Callable[[str, bool], Awaitable[str | Failure | None]] = any_page,
     saved: JobStore | None = None,
 ) -> JobProposals:
     return JobProposals(
@@ -108,7 +109,7 @@ def tool(
         lambda: phone_paired,
         lambda private: accounts,
         skills,
-        any_page,
+        pages,
         FakeClock(),
     )
 
@@ -390,6 +391,20 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
     assert refused(propose(made, proposed(skill="gone"))) == "No such skill."
     assert propose(made, proposed(skill="unread")) == down
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_is_saved_with_the_page_it_is_to_keep(tmp_path: Path) -> None:
+    page = "a-0123456789ab"
+
+    async def pages(artifact_id: str, private: bool) -> str | None:
+        return None if (artifact_id, private) == (page, False) else "No such page."
+
+    made = tool(tmp_path, pages=pages)
+    assert propose(made, proposed(page=page)) == saved("evening-walk")
+    other = proposed(id="walk-2", page="a-0000000000ff")
+    assert refused(propose(made, other)) == "No such page."
+    assert propose(made, proposed(id="walk-2", page="")) == saved("walk-2")
+    assert [job.keeps for job in jobs_saved(tmp_path)] == [page, None]
 
 
 def test_a_job_keeps_the_chat_that_set_it_up(tmp_path: Path) -> None:

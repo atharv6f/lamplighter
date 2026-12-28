@@ -3357,12 +3357,16 @@ public struct Job: Codable, Sendable, Equatable {
     /// The chat that set it up. It may be deleted since. Absent for a job set up on the form.
     public let fromChat: SessionId?
 
+    /// The page or sheet its runs keep up to date, which is its own page. The owner may have
+    /// deleted it since.
+    public let keeps: ArtifactId?
+
     /// When it is next due. New email comes at no known time, so a job that only email starts has
     /// none, and so has one that is paused or over.
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3395,6 +3399,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.telling = telling
         self.skill = skill
         self.fromChat = fromChat
+        self.keeps = keeps
         self.nextDue = nextDue
     }
 
@@ -3431,6 +3436,7 @@ public struct Job: Codable, Sendable, Equatable {
         case telling
         case skill
         case fromChat = "from_chat"
+        case keeps
         case nextDue = "next_due"
     }
 }
@@ -4999,7 +5005,8 @@ public struct ArtifactLink: Codable, Sendable, Equatable {
     /// How many rows a sheet has. Null for anything else.
     public let rows: Int?
 
-    /// When a chat was made or last linked it, or when an artifact last changed.
+    /// When a chat was made or last linked it, when a job began to keep it, or when an artifact
+    /// last changed.
     public let at: Time
 
     /// Makes the record from its fields.

@@ -1604,9 +1604,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
-    /// left out, and so is a private one when the artifact is not private. Neither is counted.
-    /// `no_such` when no artifact has the id.
+    /// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
+    /// what uses it. A deleted thing is left out, and so is a private one when the artifact is not
+    /// private. Neither is counted. `no_such` when no artifact has the id.
     public static let artifactLinks =
         Call<ArtifactLinksParams, ArtifactLinksReturns>(
         row: CallRow(

@@ -5855,9 +5855,9 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
-/// when no artifact has the id.
+/// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
+/// what uses it. A deleted thing is left out, and so is a private one when the artifact is not
+/// private. Neither is counted. `no_such` when no artifact has the id.
 public struct ArtifactLinksParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -5872,11 +5872,12 @@ public struct ArtifactLinksParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
-/// when no artifact has the id.
+/// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
+/// what uses it. A deleted thing is left out, and so is a private one when the artifact is not
+/// private. Neither is counted. `no_such` when no artifact has the id.
 public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
-    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    /// Those it was made in first, then where its rows are, then the job that keeps it, then what
+    /// uses it, the newest first.
     public let links: [ArtifactLink]
 
     /// The place in the event log this answer was read at.

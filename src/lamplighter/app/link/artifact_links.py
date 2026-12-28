@@ -1,4 +1,4 @@
-"""What an artifact was made in, where a page's rows are, and what uses it."""
+"""What an artifact was made in, where its rows are, and who keeps and uses it."""
 
 from lamplighter.app.link.artifacts import artifact_at
 from lamplighter.app.link.chat_links import (
@@ -25,6 +25,7 @@ from lamplighter.ports.owner_records import (
     ArtifactLinkKind,
     ArtifactLinksParams,
     ArtifactLinksReturns,
+    LinkedKind,
 )
 
 
@@ -41,7 +42,7 @@ async def artifact_links(
     links: list[ArtifactLink] = []
     # A private thing is named beside a private artifact alone.
     asker = run_asker(artifact.head.private)
-    for read in (_made_in, _rows_in, _used_in):
+    for read in (_made_in, _rows_in, _kept_by, _used_in):
         found = await read(context, artifact, asker)
         if isinstance(found, Failure):
             return found
@@ -64,7 +65,7 @@ async def _made_in(
         if isinstance(chat, Failure):
             return chat
         if isinstance(chat, Thing):
-            found.append(_chat("made_in", chat, link.at))
+            found.append(_thing("made_in", "chat", chat, link.at))
     return found
 
 
@@ -84,6 +85,25 @@ async def _rows_in(
     return [_artifact("rows_in", sheet.head, rows)]
 
 
+async def _kept_by(
+    context: LinkContext, artifact: ArtifactAt, asker: Asker
+) -> list[ArtifactLink] | Failure:
+    name = ThingName("artifact", artifact.head.artifact_id)
+    links = await context.own.get(ChatLinkParts).links.linked_to(name)
+    if isinstance(links, Failure):
+        return links
+    found: list[ArtifactLink] = []
+    for link in links:
+        if link.how != "keeps":
+            continue
+        job = await context.own.get(Things).look(link.source, asker)
+        if isinstance(job, Failure):
+            return job
+        if isinstance(job, Thing):
+            found.append(_thing("kept_by", "job", job, link.at))
+    return found
+
+
 async def _used_in(
     context: LinkContext, artifact: ArtifactAt, asker: Asker
 ) -> list[ArtifactLink] | Failure:
@@ -96,17 +116,19 @@ async def _used_in(
     )
     if isinstance(pages, Failure):
         return pages
-    found = [_chat("used_in", chat, at) for chat, at in chats]
+    found = [_thing("used_in", "chat", chat, at) for chat, at in chats]
     found += [_artifact("used_in", page) for page in pages]
     return sorted(found, key=lambda each: (each.at, each.id), reverse=True)
 
 
-def _chat(how: ArtifactLinkKind, chat: Thing, at: str) -> ArtifactLink:
+def _thing(
+    how: ArtifactLinkKind, kind: LinkedKind, thing: Thing, at: str
+) -> ArtifactLink:
     return ArtifactLink(
         how=how,
-        thing_kind="chat",
-        id=chat.name.id,
-        title=on_one_line(chat.title),
+        thing_kind=kind,
+        id=thing.name.id,
+        title=on_one_line(thing.title),
         at=at,
     )
 

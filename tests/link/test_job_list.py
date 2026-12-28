@@ -54,6 +54,7 @@ permission_mode = "read_only"
 telling = "news_or_problem"
 skill = "weekly-report"
 from_chat = "chat-1"
+keeps = "a-00000000000a"
 max_steps = 12
 
 [[jobs]]
@@ -149,6 +150,7 @@ def test_the_jobs_come_in_the_order_they_were_set_up_with_every_default_filled_i
     assert found.jobs[1].telling == "always"
     assert [job.skill for job in found.jobs[:2]] == ["weekly-report", None]
     assert [job.from_chat for job in found.jobs[:2]] == ["chat-1", None]
+    assert [job.keeps for job in found.jobs[:2]] == ["a-00000000000a", None]
     assert notes.limits == records.JobLimits(steps=12, seconds=None, cost=None)
     assert (notes.catch_up_hours, notes.wait_hours) == (12, 72)
     assert notes.check == "claims"

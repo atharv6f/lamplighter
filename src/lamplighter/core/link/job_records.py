@@ -88,6 +88,7 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         telling=job.telling,
         skill=job.skill,
         from_chat=job.from_chat,
+        keeps=job.keeps,
         next_due=None if due is None else utc_text(due),
     )
 
