@@ -30,16 +30,16 @@ extension View {
                     let control = page[open.control]
                     let atLeft = open.edge == .leading
                     let sides = Space.related
-                    let room = page.size.width - 2 * sides
+                    let width = page.size.width
                     let seen = page.bounds(of: .scrollView) ?? page.frame(in: .local)
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu
-                            .environment(\.roomForMenu, room)
+                            .environment(\.roomForMenu, width - 2 * sides)
                             .fixedSize()
                             .alignmentGuide(.leading) { menu in
                                 let inLine = atLeft ? control.minX : control.maxX - menu.width
-                                let furthest = page.size.width - sides - menu.width
+                                let furthest = width - sides - menu.width
                                 return -max(sides, min(inLine, furthest))
                             }
                             .alignmentGuide(.top) { menu in
