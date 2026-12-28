@@ -98,7 +98,7 @@ struct ArtifactCard: View {
 
     private func caption(_ artifact: Artifact) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            RecordTextView(RecordText(artifact.title), role: .artifactTitle)
+            RecordTextView(RecordText(artifact.title), role: .artifactTitle).lineLimit(1)
             Spacer(minLength: 0)
             if let type = ArtifactWords.type(artifact.type) {
                 Phrase(type, .artifactType).fixedSize()

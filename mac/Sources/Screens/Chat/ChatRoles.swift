@@ -53,9 +53,10 @@ extension TextRole {
     static let chatDetailText = TextRole(.body, Palette.ink2)
     /// What one step did, at the head of its panel.
     static let chatStepTitle = TextRole(.heading, Palette.ink, heading: true)
-    /// The title of an artifact, over its page beside the chat.
-    static let artifactTitle = TextRole(
-        .body.semibold, Palette.ink, oneLine: true, heading: true)
+    /// The title of an artifact, over its page and on its card. Where there is
+    /// too little room for it, it is cut: a title as wide as its words would
+    /// push the window past the edge of the screen.
+    static let artifactTitle = TextRole(.body.semibold, Palette.ink, heading: true)
     /// What an artifact is, beside its title on its card.
     static let artifactType = TextRole(.small, Palette.ink3, oneLine: true)
     /// When a step ran, and a quiet note in its panel.
