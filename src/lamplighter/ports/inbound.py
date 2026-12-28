@@ -140,9 +140,10 @@ class AboutThing:
 
     `id` is the job's or the fact's id, or the page's name. `words` is what the
     fact said then, and None for a job or a page, which the model looks up.
-    `outside` is set for a fact that came after text from outside this Mac: its words are read as
-    that text is. `sent_out` is the version of a thing kept on this Mac that
-    you said to send to this session's model, and None when none was needed.
+    `outside` is set for a fact that came after text from outside this Mac: its
+    words are read as that text is. `sent_out` is the version of a thing kept on
+    this Mac that you said to send to this session's model, and None when none was
+    needed.
     """
 
     kind: AboutKind

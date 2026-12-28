@@ -5,7 +5,7 @@ from lamplighter.core import UndoPlan
 from lamplighter.core.link import marked, own_change_record
 from lamplighter.core.undo_plan import UndoItem
 from lamplighter.core.undo_text import makes_up_call, makes_up_note
-from lamplighter.ports import ReminderSet, put_back_of, reminder_of
+from lamplighter.ports import ReminderSet, reminder_of
 from lamplighter.ports import owner_records as records
 
 
@@ -23,8 +23,8 @@ def undo_line(item: UndoItem) -> records.UndoLine:
     # The target and a command came from the model's call. A reason is
     # the harness's own words.
     reminder = None if item.compensate is None else reminder_of(item.compensate)
-    back = None if item.compensate is None else put_back_of(item.compensate)
-    plain = reminder is None and back is None
+    own = item.own_change
+    plain = reminder is None and own is None
     return records.UndoLine(
         effect=item.effect_id,
         tool=item.tool,
@@ -40,7 +40,7 @@ def undo_line(item: UndoItem) -> records.UndoLine:
         # harm.
         unsure=item.unsure_before and plain,
         reminder=None if reminder is None else _reminder_line(reminder),
-        own_change=None if back is None else own_change_record(back.change),
+        own_change=None if own is None else own_change_record(own),
     )
 
 
@@ -59,7 +59,7 @@ def _makes_up_by(item: UndoItem) -> records.MarkedText | None:
     # has a change on Lamplighter's own pages.
     if item.compensate is None or reminder_of(item.compensate) is not None:
         return None
-    if put_back_of(item.compensate) is not None:
+    if item.own_change is not None:
         return None
     return marked(makes_up_call(item.compensate), "outside")
 

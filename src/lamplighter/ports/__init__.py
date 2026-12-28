@@ -488,6 +488,8 @@ from lamplighter.ports.own_change import (
     OwnChange,
     PageStep,
     WayBack,
+    no_way_back_recipe,
+    own_change_of,
     put_back_of,
     put_back_recipe,
 )
@@ -1597,6 +1599,8 @@ __all__ = [
     "OwnChange",
     "PageStep",
     "WayBack",
+    "no_way_back_recipe",
+    "own_change_of",
     "put_back_of",
     "put_back_recipe",
     "PageLink",

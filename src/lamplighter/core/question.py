@@ -18,6 +18,7 @@ from lamplighter.core.policy import (
     COMPANY_ACCOUNT,
     NO_RULE,
     OTHERS_SKILL,
+    OWN_PAGE,
     PRIVATE_DETAIL,
     READER_CHANGE,
     REPEATED_CHANGE,
@@ -221,6 +222,8 @@ def _why(decision: Decision) -> str:
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
+    if decision.rule_id == OWN_PAGE:
+        return f"{decision.reason[0].upper()}{decision.reason[1:]}."
     if decision.reason == not_plain_reason(decision.rule_id):
         return (
             "The line cannot be read for sure, and the rule"

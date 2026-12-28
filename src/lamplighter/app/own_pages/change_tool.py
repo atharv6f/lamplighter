@@ -27,6 +27,7 @@ from lamplighter.ports import (
     ToolSpec,
     WayBack,
     from_stored,
+    no_way_back_recipe,
     put_back_recipe,
     to_plain,
 )
@@ -186,6 +187,7 @@ class ChangeTool:
             whole={OWN_CHANGE: to_plain(change.shown), "takes": takes},
             page_yes=takes,
             asks_after_outside=change.asks_after_outside,
+            said=change.shown.line,
         )
 
     async def apply(
@@ -286,9 +288,9 @@ def _probed(probe: JsonObject) -> tuple[PageStep, str, PageYes]:
     return step, str(probe["made"]), cast(PageYes, probe["takes"])
 
 
-def _undo(change: Change) -> JsonObject | None:
+def _undo(change: Change) -> JsonObject:
     if change.back is None:
-        return None
+        return no_way_back_recipe(change.shown)
     return put_back_recipe(WayBack(change.shown, change.back, change.made))
 
 

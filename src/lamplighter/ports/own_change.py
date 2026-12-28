@@ -12,6 +12,8 @@ from lamplighter.ports.plain import from_stored, to_plain
 
 OWN_PAGES_SERVER = "lamplighter_pages"
 _PUT_BACK = "put_back"
+# The mark of a change that only you can take back, on the page it is on.
+_NO_WAY_BACK = "no_way_back"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,3 +71,21 @@ def put_back_of(recipe: JsonObject) -> WayBack | None:
     if recipe.get("kind") != "compensate" or not isinstance(given, dict):
         raise ValueError("not a recipe of a change on Lamplighter's own pages")
     return from_stored(WayBack, given)
+
+
+def no_way_back_recipe(change: OwnChange) -> JsonObject:
+    """Give what stands in a recipe's place for a change with no undo.
+
+    It carries nothing out. It keeps what the change was, for its line.
+    """
+    return {"kind": _NO_WAY_BACK, "v": 1, "change": to_plain(change)}
+
+
+def own_change_of(recipe: JsonObject | None) -> OwnChange | None:
+    """Give the change a recipe is of, with a way back or none, or None for another."""
+    if recipe is None:
+        return None
+    if recipe.get("kind") == _NO_WAY_BACK:
+        return from_stored(OwnChange, recipe["change"])
+    back = put_back_of(recipe)
+    return None if back is None else back.change

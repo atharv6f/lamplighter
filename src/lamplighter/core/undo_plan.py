@@ -17,8 +17,10 @@ from lamplighter.ports import (
     Effect,
     Entry,
     JsonObject,
+    OwnChange,
     PathChange,
     entries_match,
+    own_change_of,
 )
 
 type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
@@ -27,6 +29,7 @@ NOT_KNOWN = "its outcome is not known"
 NOT_UNSENT = "a message to someone cannot be unsent"
 NO_MAKING_UP = "its tool gives no way to make up for it"
 RESULT_LACKS_UNDO = "its result did not say what to undo"
+ON_ITS_PAGE = "you change it back on its own page"
 # The mark on an undo's row whose call may have run though the row failed.
 MAY_HAVE_RUN = "may_have_run"
 # The kinds of a connector change's recipe: one call that makes up for
@@ -71,6 +74,8 @@ class UndoItem:
     the recipe of the one call that makes up for it, so the plan's hash
     covers the very call your yes allows. `unsure_before` says an earlier
     undo of the effect was cut off, so its call may have run already.
+    `own_change` is what the effect changed on one of Lamplighter's own pages,
+    under every heading, or None for any other effect.
     """
 
     effect_id: int
@@ -84,6 +89,7 @@ class UndoItem:
     folders: tuple[FolderMode, ...] = ()
     compensate: JsonObject | None = None
     unsure_before: bool = False
+    own_change: OwnChange | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +226,8 @@ def _no_compensation(recipe: JsonObject | None) -> str | None:
     kind = None if recipe is None else recipe.get("kind")
     if kind == COMPENSATE:
         return None
+    if own_change_of(recipe) is not None:
+        return ON_ITS_PAGE
     return RESULT_LACKS_UNDO if kind == _LACKS_UNDO else NO_MAKING_UP
 
 
@@ -327,4 +335,5 @@ def _judged(
         reason=reason,
         paths=paths,
         folders=folders,
+        own_change=own_change_of(effect.undo),
     )

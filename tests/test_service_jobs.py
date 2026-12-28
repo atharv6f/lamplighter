@@ -626,7 +626,13 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(
-        made.parts, stores, lambda: "UTC", lambda: True, on_jobs, (changes,)
+        made.parts,
+        stores,
+        lambda: "UTC",
+        lambda: True,
+        on_jobs,
+        (changes,),
+        lambda: None,
     )
     blobs = stores.stores.blobs
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)

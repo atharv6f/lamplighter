@@ -47,6 +47,7 @@ _SAID: dict[AccountAnswer, str] = {
     "ask": "asks first",
     "never": "never",
 }
+NO_MORE = "{about} may do no more than that now, so nothing was changed."
 _STATES: dict[ConnectorState, str] = {
     "ready": "ready",
     "held_back": "held back, since its tools changed",
@@ -106,12 +107,15 @@ async def allow_less(
     whole = server_of(what) == what
     name = called(asking, server_of(what))
     about = name if whole else f"{_words(tools[0])} in {name}"
+    if all(less[each.name] == each.answer for each in tools):
+        return NO_MORE.format(about=about)
     line = (
         f"{about} asks you before anything it does."
         if to == "ask"
         else f"Lamplighter doesn't use {about}."
     )
-    return _change(tools, less, server_of(what), line, PageStep("allow_less", what, to))
+    step = PageStep("allow_less", what, to)
+    return _change(tools, less, server_of(what), (line, _as_before(name)), step)
 
 
 async def answer_as_before(
@@ -124,18 +128,23 @@ async def answer_as_before(
         return tools
     # A tool that is gone since, or new, keeps out of it.
     there = tuple(each for each in tools if each.name in answers)
-    line = f"{called(asking, what)} may do again what it could."
+    line = _as_before(called(asking, what))
     step = PageStep("answer_as_before", what, to)
-    return _change(there, answers, what, line, step)
+    return _change(there, answers, what, (line, None), step)
+
+
+def _as_before(name: str) -> str:
+    return f"Lamplighter may do in {name} what it could before."
 
 
 def _change(
     tools: Sequence[ConnectorTool],
     answers: dict[str, AccountAnswer],
     server: str,
-    line: str,
+    lines: tuple[str, str | None],
     step: PageStep,
 ) -> Change:
+    line, was = lines
     now = {each.name: each.answer for each in tools}
     made: dict[str, AccountAnswer] = {name: answers[name] for name in now}
     return Change(
@@ -149,7 +158,7 @@ def _change(
             ),
             request_id=NO_REQUEST_YET,
         ),
-        shown=OwnChange(line=line, page=PAGE, id=server),
+        shown=OwnChange(line=line, page=PAGE, was=was, id=server),
         step=step,
         now=canonical_json(now),
         made=canonical_json(made),

@@ -133,8 +133,9 @@ async def _change(
     limit: _Limit, asking: Asking, name: str, to: str | None
 ) -> Change | str | Refusal | Failure:
     said = (to or "").strip().casefold()
-    amount = None if said in (NONE, "no limit") else limit.unit.read(said)
-    if amount is None and said not in (NONE, "no limit"):
+    no_limit = said in (NONE, "no limit")
+    amount = None if no_limit else limit.unit.read(said)
+    if not no_limit and (amount is None or amount <= 0):
         return cant_be(name, to, limit.unit.can_be)
     found = await _usage(asking)
     if not isinstance(found, UsageGetReturns):

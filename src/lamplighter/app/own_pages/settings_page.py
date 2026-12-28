@@ -33,7 +33,8 @@ async def look(asking: Asking) -> Look | Refusal | Failure:
         now = await setting.now(asking)
         if not isinstance(now, str):
             return now
-        lines.append(f"{name}: {now}. It {setting.about}. Can be {setting.can_be}.")
+        about = setting.about[0].upper() + setting.about[1:]
+        lines.append(f"{name}: {now}. {about}. Can be {setting.can_be}.")
     models = await models_there(asking)
     if not isinstance(models, tuple):
         return models

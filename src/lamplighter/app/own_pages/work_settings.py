@@ -43,8 +43,14 @@ _A_MODEL = "a model from the list of models, by its name"
 _MIXED = "mixed"
 _DECISIONS: Mapping[str, Decision] = {"allow": "allow", "ask": "ask", "never": "deny"}
 _KINDS: Mapping[PermissionKind, tuple[str, str]] = {
-    "read_files": ("reading files in the folders you opened", "read files there"),
-    "change_files": ("changing files in the folders you opened", "change files there"),
+    "read_files": (
+        "reading files in the folders the person opened",
+        "read files there",
+    ),
+    "change_files": (
+        "changing files in the folders the person opened",
+        "change files there",
+    ),
     "read_websites": ("reading websites", "read websites"),
     "save_drafts": (
         "saving drafts and private events",
@@ -312,13 +318,13 @@ def _use_line(use: ModelUse, found: ModelListReturns, name: str | None) -> str:
         )
     if name is None:
         return "No model takes over when the main one can't finish."
-    return f"{_with_place(found, name)} takes over when the main model can't finish."
+    return f"When the main model can't finish, work goes to {_with_place(found, name)}."
 
 
 def _chat_line(found: ModelListReturns, name: str | None) -> str:
     if name is None:
-        return "This chat uses the main model from your next message."
-    return f"This chat uses {_with_place(found, name)} from your next message."
+        return "From your next message, this chat uses the main model."
+    return f"From your next message, this chat uses {_with_place(found, name)}."
 
 
 WORK_SETTINGS: Mapping[str, Setting] = {

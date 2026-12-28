@@ -241,6 +241,11 @@ def connector_parts(loop: Loop) -> ConnectorParts:
     `tests/link/test_connectors.py` builds a made-up server.
     """
     del loop
+    return no_accounts()
+
+
+def no_accounts() -> ConnectorParts:
+    """Give the connectors' parts of someone who connected nothing."""
     return ConnectorParts(
         "/made-up/own",
         "/made-up/store",

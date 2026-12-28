@@ -43,6 +43,9 @@ ASKED: dict[str, tuple[JsonObject, ...]] = {
 # These name a job to act on. `test_job_changing.py` and `test_job_starting.py`
 # check that one kept here is to a paid run as one that never was.
 ACTS_ON_A_JOB = {"change_job", "run_job"}
+# These are about Lamplighter's own pages, which only a service that runs can read.
+# `own_pages/test_kept_here.py` checks that they tell a paid run of nothing kept.
+OWN_PAGES = {"look_at_lamplighter", "change_lamplighter"}
 # These give back nothing that a chat, a job or a fact holds.
 TELLS_NOTHING_SAVED = {
     "change_skill",
@@ -90,7 +93,7 @@ def test_each_tool_of_the_service_has_a_case_here(short_tmp: Path) -> None:
     stores, paid, _ = both_toolings(served(short_tmp))
     stores.connection.close()
     names = {entry.spec.name for entry in paid.tools.list_tools()}
-    assert names == set(ASKED) | ACTS_ON_A_JOB | TELLS_NOTHING_SAVED
+    assert names == set(ASKED) | ACTS_ON_A_JOB | OWN_PAGES | TELLS_NOTHING_SAVED
 
 
 def test_no_tool_gives_a_paid_run_a_word_that_is_kept_here(short_tmp: Path) -> None:

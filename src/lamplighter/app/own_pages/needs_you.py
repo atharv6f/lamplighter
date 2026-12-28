@@ -31,6 +31,7 @@ from lamplighter.ports.owner_records import (
     AttentionListParams,
     AttentionListReturns,
     AttentionPutOffParams,
+    MarkedText,
 )
 
 PAGE = "needs_you"
@@ -61,8 +62,9 @@ async def look(asking: Asking) -> Look | Refusal | Failure:
         if about is not None and about.private and not asking.knows_kept:
             left_out.append(_kept(about))
             continue
-        # A thing's title and an entry's line may hold words that came from outside.
-        outside = outside or entry.line.source == "outside"
+        # A thing's title may hold words that came from outside, and so may what a
+        # run said it needs, which a model wrote after it read a page or a mail.
+        outside = outside or any(each.source != "harness" for each in _words(entry))
         outside = outside or (about is not None and about.outside)
         lines.append(_line(asking, entry, about))
         links.append(_row(entry, about))
@@ -184,9 +186,16 @@ def _kept(thing: Thing) -> LeftOut:
     return LeftOut(cast(LeftOutKind, thing.name.kind), thing.name.id, thing.title)
 
 
+def _words(entry: AttentionEntry) -> list[MarkedText]:
+    # What the entry is about, what you must do, and what goes wrong if you don't.
+    said = (entry.line, entry.said, entry.otherwise)
+    return [each for each in said if each is not None]
+
+
 def _line(asking: Asking, entry: AttentionEntry, about: Thing | None) -> str:
     zone = _zone(asking)
-    parts = [f"{entry.id}: {entry.line.text}"]
+    said = " ".join(each.text for each in _words(entry))
+    parts = [f"{entry.id}: {' '.join(said.split())}"]
     if about is not None and about.title:
         parts.append(f"In {about.name.kind} {about.title!r} ({about.name.id}).")
     if entry.due is not None:
@@ -197,9 +206,11 @@ def _line(asking: Asking, entry: AttentionEntry, about: Thing | None) -> str:
 
 
 def _row(entry: AttentionEntry, about: Thing | None) -> PageLink:
+    # The first line names it. The arguments of a call that asks stand under it.
+    line = entry.line.text.partition("\n")[0]
     if about is None or not about.title:
-        return PageLink(PAGE, entry.line.text)
-    return PageLink(about.name.kind, about.title, about.name.id, entry.line.text)
+        return PageLink(PAGE, line)
+    return PageLink(about.name.kind, about.title, about.name.id, line)
 
 
 def _zone(asking: Asking) -> ZoneInfo:
