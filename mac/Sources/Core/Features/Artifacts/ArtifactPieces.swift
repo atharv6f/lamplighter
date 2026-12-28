@@ -20,6 +20,8 @@ enum Pieces<Whole> {
     }
 }
 
+extension Pieces: Sendable where Whole: Sendable {}
+
 /// Reads an artifact's later pieces.
 enum ArtifactPieces {
     /// The most pieces of one artifact the app reads: far more than any page

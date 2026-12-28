@@ -32,12 +32,18 @@ import Observation
     /// The artifact, once every piece is in.
     private var whole: ShownArtifact?
     private var couldNotJoin = false
+    /// Whether the service works out the sums of a sheet now, which may take
+    /// it some seconds.
+    public private(set) var isWorkingOut = false
     /// Whether it was gone when last asked about. Only an answer that has it
     /// again changes that, so a deleted page doesn't come back on the screen
     /// while a later read is on its way, or when that one fails.
     private var isGone = false
 
     @ObservationIgnored private let loader: ReadLoader
+    /// The read of the later pieces that began last, and the version it is of.
+    @ObservationIgnored private var joining:
+        (version: Int, pieces: Task<Pieces<ShownArtifact>, Never>)?
 
     /// The artifact on a source, at a version or as it is now.
     public init(_ artifact: ArtifactId, version: Int? = nil, loader: ReadLoader) {
@@ -75,7 +81,7 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
+        let pieces = await joined(startingWith: first)
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
         switch pieces {
@@ -83,6 +89,33 @@ import Observation
         case .gone: drop()
         case .failed: couldNotJoin = true
         }
+    }
+
+    /// Reads the later pieces. The screen follows each answer, and so does a
+    /// change saved from it: both get the one read, since a large sheet takes
+    /// the service seconds each time.
+    private func joined(startingWith first: ArtifactGetReturns) async -> Pieces<ShownArtifact> {
+        if let joining, joining.version == first.version {
+            let whole = await joining.pieces.value
+            // It ended with the screen that began it, and this one still waits.
+            guard joining.pieces.isCancelled, !Task.isCancelled else { return whole }
+        }
+        let pieces = Task { [loader] in
+            await ArtifactPieces.all(startingWith: first, loader: loader)
+        }
+        joining = (first.version, pieces)
+        isWorkingOut = first.artifact.type == .sheet
+        let whole = await withTaskCancellationHandler {
+            await pieces.value
+        } onCancel: {
+            pieces.cancel()
+        }
+        // A later version may be read by now.
+        if joining?.pieces == pieces {
+            joining = nil
+            isWorkingOut = false
+        }
+        return whole
     }
 
     private func drop() {

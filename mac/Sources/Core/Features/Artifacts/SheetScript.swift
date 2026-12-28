@@ -123,11 +123,20 @@ public enum SheetScript {
     /// another element: every tag in a sheet's page is the app's own, and none
     /// is a label.
     public static let source = #"""
+        const DEAF_MS = 600
         let card = null, pressed = null, field = null
         // The keys typed while a cell is being saved. They are for the next cell.
         let ahead = []
-        const parted = part => document.querySelector(
-            `[data-part="${CSS.escape(part)}"], [data-new="${CSS.escape(part)}"]`)
+        // Until when keys are let go. Whoever types without looking types on
+        // after a cell was refused, and those keys were for the next one.
+        let deafUntil = 0
+        // A column's name and its total have the same id: the total is what one
+        // can press.
+        const parted = part => {
+            const id = CSS.escape(part)
+            return document.querySelector(`button[data-part="${id}"]`)
+                ?? document.querySelector(`[data-part="${id}"], [data-new="${id}"]`)
+        }
         // A cell of the empty row is no part yet, so nobody can write about it.
         const nameOf = cell => cell.dataset.part ?? cell.dataset.new
         const made = (tag, text = '', kind = '') => {
@@ -153,6 +162,8 @@ public enum SheetScript {
             const left = Math.min(at.left, all.right - card.offsetWidth) - all.left
             card.style.left = `${Math.max(0, left)}px`
             card.style.top = `${at.bottom - all.top + 8}px`
+            // A total often stands at the window's edge, with no room under it.
+            card.scrollIntoView({ block: 'nearest' })
         }
         const tableOf = (columns, rows) => {
             const table = made('table'), names = made('tr')
@@ -241,10 +252,20 @@ public enum SheetScript {
             return other?.cells[at]
         }
 
-        // The cell before or after this one that takes text, over the rows' ends.
+        // The cell or tick before or after this one, over the rows' ends.
         const onward = (cell, back) => {
-            const cells = [...cell.closest('table').querySelectorAll('td[data-edit]')]
+            const cells = [...cell.closest('table')
+                .querySelectorAll('td[data-edit], .tick:enabled')]
             return cells[cells.indexOf(cell) + (back ? -1 : 1)]
+        }
+        const goTo = next => {
+            if (next.classList.contains('tick')) next.focus()
+            else edit(next)
+        }
+        const turn = tick => {
+            const typed = String(tick.getAttribute('aria-checked') !== 'true')
+            tick.setAttribute('aria-checked', typed)
+            say(JSON.stringify({ part: tick.dataset.part, typed }))
         }
         // Tab saves the cell and opens the one after it, with Shift the one before.
         const tab = back => {
@@ -252,7 +273,7 @@ public enum SheetScript {
             if (input.value !== first) return sendOn(back)
             const next = onward(cell, back)
             stop()
-            if (next) edit(next)
+            if (next) goTo(next)
         }
         // The cell keeps the keys while it is saved: a field that takes none
         // would let them go.
@@ -265,7 +286,12 @@ public enum SheetScript {
         // What a key does in the field, or in a cell that is only chosen. It is
         // also how the keys typed ahead are typed.
         const typeKey = (key, back) => {
-            if (!field) {
+            const tick = document.activeElement?.closest('.tick')
+            if (!field && tick) {
+                const next = key === 'Tab' && onward(tick, back)
+                if (next) goTo(next)
+                if (key === ' ') turn(tick)
+            } else if (!field) {
                 const cell = document.activeElement?.closest('td[data-edit]')
                 if (cell && key !== 'Tab') edit(cell, key === 'Enter' ? undefined : key)
             } else if (field.sent) ahead.push([key, back])
@@ -293,7 +319,7 @@ public enum SheetScript {
             const other = pressedCell && parted(pressedCell)
             if (other) return (row && other.dataset.new ? row.cells[other.cellIndex] : other).focus()
             const next = back === undefined ? null : onward(typed, back)
-            if (next) edit(next)
+            if (next) goTo(next)
             else (row ? beside(typed, 'ArrowRight') ?? typed : typed).focus()
             for (const [key, back] of keys) typeKey(key, back)
         }
@@ -314,10 +340,7 @@ public enum SheetScript {
             if (empty) return edit(empty)
             if (!button || again) return
             if (button.classList.contains('tick')) {
-                const typed = String(button.getAttribute('aria-checked') !== 'true')
-                button.setAttribute('aria-checked', typed)
-                say(JSON.stringify({ part: button.dataset.part, typed }))
-                return
+                return turn(button)
             }
             askBehind(button)
             // What is behind it shows, and what you write next is about it.
@@ -341,6 +364,10 @@ public enum SheetScript {
             if (!event.isTrusted || event.isComposing) return
             if (field) {
                 if (field.sent) return waits(event)
+                if (performance.now() < deafUntil && event.key.length === 1) {
+                    deafUntil = performance.now() + DEAF_MS
+                    return event.preventDefault()
+                }
                 if (event.key === 'Enter') {
                     event.preventDefault()
                     return field.input.validity.badInput || typeKey('Enter')
@@ -354,6 +381,11 @@ public enum SheetScript {
                 return
             }
             if (event.key === 'Escape') return close()
+            const tick = event.target.closest?.('.tick')
+            if (tick && event.key === 'Tab' && onward(tick, event.shiftKey)) {
+                event.preventDefault()
+                return typeKey('Tab', event.shiftKey)
+            }
             const cell = event.target.closest?.('td[data-edit]')
             if (!cell || event.metaKey || event.ctrlKey || event.altKey) return
             if (event.key.startsWith('Arrow')) {
@@ -401,6 +433,7 @@ public enum SheetScript {
                     field.sent = false
                     field.input.disabled = false
                     field.input.focus()
+                    if (field.back !== undefined) deafUntil = performance.now() + DEAF_MS
                 } else if (about.classList.contains('tick')) {
                     const on = about.getAttribute('aria-checked') === 'true'
                     about.setAttribute('aria-checked', String(!on))
@@ -416,6 +449,7 @@ public enum SheetScript {
                     ? { part: nameOf(field.cell), typed: field.input.value, asDay: field.asDay }
                     : null
                 const behind = pressed?.dataset.part
+                const tick = document.activeElement?.closest('.tick')?.dataset.part
                 field = null
                 close()
                 document.querySelector('main').innerHTML = text
@@ -426,6 +460,7 @@ public enum SheetScript {
                     edit(parted(typing.part), typing.asDay ? typing.typed : undefined)
                     if (field) field.input.value = typing.typed
                 } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
+                else if (tick) parted(tick)?.focus()
                 reach()
             },
         }

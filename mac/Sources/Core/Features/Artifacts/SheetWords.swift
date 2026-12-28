@@ -5,6 +5,9 @@ import Words
 
 /// The app's own words on a sheet's page.
 public enum SheetWords {
+    /// In a sheet's place, when it takes more than a moment.
+    public static let workingOut: AppWords = "Working out the sums…"
+
     /// Before the service's reason, when a table's formulas couldn't be worked out.
     static let sumsNotShown: AppWords = "What you typed is saved, but the sums can't be shown now."
 
