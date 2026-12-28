@@ -241,7 +241,7 @@ async def session_delete(
         title=title_of(session),
         private=was_private(session, events),
         folder=session.folder,
-        events=len(events),
+        events=events,
         helpers=helpers,
     )
     result = SessionDeleteReturns(events=len(events), at_pos=0)

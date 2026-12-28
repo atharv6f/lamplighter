@@ -11,12 +11,12 @@ class Listener:
     """The program on a port.
 
     `program` is its full path. `calls_out` says it had a connection it
-    opened to another computer, so its work may be done there. It is True
-    too when its connections could not be read.
+    opened to another computer, so its work may be done there. None is that
+    its connections could not be read in time.
     """
 
     program: str
-    calls_out: bool
+    calls_out: bool | None
 
 
 def listener_on(port: int, seconds: float) -> Listener | None:
@@ -34,7 +34,7 @@ def listener_on(port: int, seconds: float) -> Listener | None:
     if not program:
         return None
     talking = _lsof(["-a", "-p", process, "-iTCP", "-sTCP:ESTABLISHED", "-Fn"], each)
-    return Listener(program, talking is None or _calls_out(talking, port))
+    return Listener(program, None if talking is None else _calls_out(talking, port))
 
 
 def _lsof(words: list[str], seconds: float) -> str | None:

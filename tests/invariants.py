@@ -548,17 +548,22 @@ def run_open(events: Sequence[Event]) -> bool:
     """Say whether a job's session has its run still to come, or one not ended.
 
     A repair still to come counts too: once an attempt has ended asking
-    for one, the job is still at work until the repair's run ends.
+    for one, the job is still at work until the repair's run ends. A run that
+    waits for your yes to what the job put aside does not count: the job's own
+    run has ended, and its next time does not wait for you.
     """
     if any(
         e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
         for e in events
     ):
         return False
-    kinds = [e.type for e in events if e.type in ("run_started", "run_end")]
-    if not kinds or kinds[-1] == "run_started":
+    marks = [e for e in events if e.type in ("run_started", "run_end")]
+    if not marks:
         return True
-    # The last run ended, so the last attempt has too: the service's ticker
+    last = marks[-1]
+    if last.type == "run_started" and last.payload.get("trigger") != "follow_up":
+        return True
+    # The job's last run of its own ended, so the last attempt has too: the ticker
     # counts it open while its end asked for a repair whose run has not begun.
     attempts = _attempts(events)
     return bool(attempts) and any(

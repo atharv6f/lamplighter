@@ -107,7 +107,12 @@ class LocalServers:
                 if kind == "llama_cpp":
                     listed = await self._get(f"{base}/v1/models")
                     props = await self._get(f"{base}/props")
-                    return llama_cpp_models(listed, props, listener.calls_out)
+                    return llama_cpp_models(
+                        # Not known is not taken for this Mac.
+                        listed,
+                        props,
+                        calls_out=listener.calls_out is not False,
+                    )
                 listed = await self._get(f"{base}/api/v1/models")
             linked = await asyncio.to_thread(self._linked, _LOOKUP_S)
             return lm_studio_models(listed, linked)

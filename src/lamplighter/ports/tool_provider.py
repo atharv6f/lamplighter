@@ -9,6 +9,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
+from lamplighter.ports.use_card import UseCard
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -130,7 +131,14 @@ class ToolResult:
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
     it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote.
+    instructions of a skill someone else wrote. `refused` says of an error with
+    `effect` "none" whether the call was turned down as it was written, so
+    writing it again the same way is no use. None leaves that to the kind of
+    tool: a change that gave such an error was turned down, and a read was
+    not, since its errors are mostly about what it looked for. A read that
+    checks what it is given says True, and a change that met trouble, such
+    as a browser that stopped, says False. `use` is what a count of
+    your own use found, which the app draws beside the answer.
     """
 
     text: str
@@ -141,6 +149,8 @@ class ToolResult:
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
     others_skill: bool = False
+    refused: bool | None = None
+    use: UseCard | None = None
 
 
 @dataclass(frozen=True, slots=True)

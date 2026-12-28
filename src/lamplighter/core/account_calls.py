@@ -172,8 +172,9 @@ def not_an_account_s(arguments: JsonObject) -> ToolResult:
     return ToolResult(
         f"{arguments['tool']} is not an account's tool. The answer to opening an"
         " account lists its tools by their full names. Call any other tool by itself.",
-        True,
-        "none",
+        is_error=True,
+        effect="none",
+        refused=True,
     )
 
 
@@ -185,5 +186,6 @@ def _through_one(call: ToolCallPart, pick: SavedPick | None) -> ToolCallPart:
     whose: JsonObject = (
         {"account": pick.name} if pick is not None and pick.several else {}
     )
-    asked: JsonObject = {"tool": tool, **whose, "arguments": call.arguments}
+    # In the order the tool's own schema has them.
+    asked: JsonObject = {"tool": tool, "arguments": call.arguments, **whose}
     return replace(call, name=USE_ACCOUNT_TOOL, arguments=asked)
