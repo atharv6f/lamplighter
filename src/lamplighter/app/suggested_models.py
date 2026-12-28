@@ -1,8 +1,9 @@
 """Which model to suggest for a Mac, by how much memory it has.
 
 The facts are kept here and not asked for, so that looking at a Mac sends
-nothing off it. The download itself asks Hugging Face for each file's size and
-hash, so a repository that changed since cannot give a wrong model.
+nothing off it. The download asks Hugging Face for each file's size and hash,
+which guards the transfer. It does not guard against a repository whose owner
+puts another file there: these are taken from Unsloth's own, as named here.
 """
 
 from dataclasses import dataclass

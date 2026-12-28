@@ -118,7 +118,7 @@ struct ModelStep: View {
             // The note has its own way on.
             EmptyView()
         } else if choice.account != nil {
-            StreetPress(SetUpWords.back) { choice.closeKey() }
+            StreetPress(SetUpWords.back) { choice.closeKey() }.disabled(choice.isBusy)
         } else {
             if choice.isSigningIn {
                 // The row that waits has its own way out.

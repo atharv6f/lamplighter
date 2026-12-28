@@ -207,8 +207,16 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aStepThatWasLeftMovesTheWindowNoMore() async {
     let rig = ChoiceRig()
+    let farEnd = await rig.acts.link.connect()
+    await rig.shows(Calls.modelList, ModelListParams(), before, on: farEnd)
     await rig.presses.leave()
+    // The key's check ends after the owner left: no model is changed.
+    await rig.presses.accountAdded("openai")
+    async let used: Void = rig.presses.use(.named("paid"))
+    await rig.answers(before, on: farEnd)
+    await used
     rig.presses.given()
+    #expect(rig.presses.uses.last == nil)
     #expect(rig.goneOn == 0)
 }
 

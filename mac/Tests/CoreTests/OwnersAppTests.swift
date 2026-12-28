@@ -515,8 +515,9 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
             == .setUp(.checkMac))
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aSetUpLeftPartWayGoesOnOnceTheServiceIsThere() async
-{
+/// The app started again with its set-up left at the apps, once the service
+/// serves with this needing the owner.
+@MainActor private func startedAgain(needing attention: [AttentionEntry]) async -> AppRig {
     let rig = AppRig()
     for step: AppSetting in [.settingUp, .setUpPastCheck, .setUpPastModel] {
         rig.app.switches.set(step, to: true)
@@ -530,12 +531,28 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     #expect(rig.app.navigation.current == .home, "the service has not answered")
     await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
     let open = await sentCall(farEnd)
-    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
-    await waitUntil { rig.app.navigation.current != .home }
-    #expect(rig.app.navigation.current == .setUp(.connectApps))
-    #expect(rig.app.isSettingUp)
+    let snapshot = MadeUp.snapshot(
+        head: 1, status: MadeUp.status("serving"), attention: attention)
+    await farEnd.write(resultLine(callNumber(open), snapshot))
+    await farEnd.write(
+        Array(#"{"jsonrpc":"2.0","method":"watch.caught_up","params":{"pos":1}}"#.utf8) + [10])
+    await waitUntil { rig.app.watcher.state == .serving }
+    for _ in 0..<100 { await Task.yield() }
     running.cancel()
     following.cancel()
+    return rig
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSetUpLeftPartWayGoesOnOnceTheServiceServes() async {
+    let rig = await startedAgain(needing: [])
+    #expect(rig.app.navigation.current == .setUp(.connectApps))
+    #expect(rig.app.isSettingUp)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whatNeedsTheOwnerIsNotCoveredByTheSetUp() async {
+    let rig = await startedAgain(needing: [MadeUp.attention("a1")])
+    #expect(rig.app.needsYouToday == 1)
+    #expect(rig.app.navigation.current == .home)
 }
 
 @MainActor @Test func aStepOfferedLaterKeepsTheAppsOwnWindow() {

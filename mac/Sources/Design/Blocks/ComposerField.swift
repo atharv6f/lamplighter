@@ -50,8 +50,10 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.cursor = cursor
         view.onReturn = onReturn
         view.filePaste = context.environment.composerFilePaste
-        view.isEditable = context.environment.isEnabled
-        view.isSelectable = context.environment.isEnabled
+        // On a page that is only shown, words typed here would go nowhere.
+        let takesWords = context.environment.isEnabled && !context.environment.isOnlyShown
+        view.isEditable = takesWords
+        view.isSelectable = takesWords
         view.textColor = Palette.forAppKit(colour)
         view.insertionPointColor = Palette.forAppKit(colour)
         // The screen empties the draft after a send. Writing the same words

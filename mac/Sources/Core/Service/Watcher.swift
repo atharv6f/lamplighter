@@ -35,14 +35,6 @@ public enum WatcherState: Sendable, Equatable {
 }
 
 extension WatcherState {
-    /// Whether the service answers, so a page that asks it has what it needs.
-    public var isLinked: Bool {
-        switch self {
-        case .catchingUp, .reading, .serving, .safeMode, .notKnown: true
-        case .notSetUp, .connecting, .starting, .notRunning, .reconnecting, .cannotTalk: false
-        }
-    }
-
     /// Whether the service is on its way, so a read that failed is sent again
     /// by itself soon.
     var isOnItsWay: Bool {

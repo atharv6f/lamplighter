@@ -29,7 +29,7 @@ public enum SetUpWords {
     public static let skip: AppWords = "Skip"
     /// What is looked at, before anything is.
     public static let whatIsChecked: AppWords =
-        "I'll check these three apps and this Mac's memory. Nothing leaves this Mac."
+        "I'll look in these three apps. Nothing leaves this Mac."
     /// While it looks.
     public static let looking: AppWords = "Let me look…"
     /// A model was found.

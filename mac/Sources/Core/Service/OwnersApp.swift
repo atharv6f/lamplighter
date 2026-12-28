@@ -300,10 +300,11 @@ public struct BuiltWith: Sendable, Equatable {
             case .notSetUp:
                 goesOn = false
                 if !navigation.isInSetUp { navigation.openTop(.setUp(.welcome)) }
-            // The set-up's pages have no "Start Lamplighter", so the owner
-            // stays where it is until the service answers.
-            case let linked where linked.isLinked:
-                if goesOn, !navigation.isInSetUp { setUp.way.goOn() }
+            // The set-up's pages have no "Start Lamplighter" and no word of
+            // safe mode or of what needs the owner, so it opens over none of
+            // them. What needs the owner now comes before it in this run.
+            case .serving:
+                if goesOn, !navigation.isInSetUp, needsYouToday == 0 { setUp.way.goOn() }
                 goesOn = false
             default: break
             }

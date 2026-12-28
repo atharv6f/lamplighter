@@ -54,7 +54,7 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     public private(set) var unused: String?
     /// Whether a press is on its way, so no other can be made.
     public var isBusy: Bool {
-        isWorking || uses.isGiving || download?.state == .sending || download?.state == .proving
+        isWorking || uses.isGiving || account?.stage == .checking || plan.stage == .checking || download?.state == .sending || download?.state == .proving
     }
     /// The act that starts the download. None on a source that takes no act.
     public let download: ActControl<ModelDownloadParams, ModelDownloadReturns>?
@@ -65,7 +65,8 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     }
 
     private var isWorking = false
-    /// Whether the owner left the step, so nothing here may move the window.
+    /// Whether the owner left the step, so nothing here may change the main
+    /// model or move the window.
     @ObservationIgnored private var hasLeft = false
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
@@ -131,6 +132,7 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     /// The account is there: its newest model becomes the main one, also in
     /// place of another, since the owner chose the account here.
     public func accountAdded(_ name: String) async {
+        guard !hasLeft else { return }
         isWorking = true
         defer { isWorking = false }
         account = nil
@@ -170,7 +172,8 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     }
 
     private func give(_ pick: ModelPick) async {
-        guard let mark = ModelsMark(loader) else { return }
+        // An owner who left gave up on it, so nothing is changed behind them.
+        guard !hasLeft, let mark = ModelsMark(loader) else { return }
         await uses.give(.main, pick, mark.rev, mark.stillAsShown)
         if uses.isGiven { given() }
     }
