@@ -58,7 +58,7 @@ async def deleted_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    things = await _listed(context, context.own.get(KeptThings))
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     shown = tuple(map(_shown, things))
@@ -89,7 +89,7 @@ async def deleted_empty(
 ) -> Plan | Failure:
     """Plan to empty everything in the list, as you saw it."""
     kept = context.own.get(KeptThings)
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
 
@@ -253,9 +253,9 @@ _WAYS: Mapping[str, _Way] = {
 }
 
 
-async def _listed(
-    context: LinkContext, kept: KeptThings
-) -> tuple[DeletedThing, ...] | Failure:
+async def listed_now(context: LinkContext) -> tuple[DeletedThing, ...] | Failure:
+    """Give everything that can be brought back now, the newest first."""
+    kept = context.own.get(KeptThings)
     things = await kept.listed()
     if isinstance(things, Failure):
         return things
@@ -289,10 +289,9 @@ def _mark(things: tuple[records.DeletedThing, ...]) -> records.Rev:
 async def _deleted_rev(context: LinkContext) -> records.Rev | Failure:
     # A link with no such parts, such as a test's that does not build them,
     # has nothing deleted.
-    kept = context.own.find(KeptThings)
-    if kept is None:
+    if context.own.find(KeptThings) is None:
         return _mark(())
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     return _mark(tuple(map(_shown, things)))

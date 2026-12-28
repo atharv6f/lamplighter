@@ -321,7 +321,8 @@ public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let fact = AboutKind(rawValue: "fact")
 
     /// One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's
-    /// name, as `OwnPage` has it, or `settings`, `artifacts`, `memory`, `skills` or `jobs`.
+    /// name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`,
+    /// `artifacts`, `memory` or `skills`.
     public static let page = AboutKind(rawValue: "page")
 
     /// Every value this app knows, in the contract's order.

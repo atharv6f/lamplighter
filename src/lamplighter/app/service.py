@@ -87,6 +87,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.app_asks import chats_carried_on
+from lamplighter.app.link.chat_acts import ChatActs
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
@@ -114,6 +115,12 @@ from lamplighter.app.opened_folders import (
     UndoInFolders,
 )
 from lamplighter.app.other_version import other_version
+from lamplighter.app.own_pages import (
+    ChangeTool,
+    LookTool,
+    OwnPagesUndo,
+    UndoWithOwnPages,
+)
 from lamplighter.app.owner import (
     Owner,
     day_zone,
@@ -230,10 +237,12 @@ from lamplighter.ports import (
     IdSource,
     JobLedger,
     JobStore,
+    JsonObject,
     ModelProfile,
     NameFinder,
     OccurrenceRow,
     OperationStore,
+    PageYes,
     RolloutLedger,
     ScheduledJob,
     Secret,
@@ -520,7 +529,8 @@ class RunningService:
     they are made, and when its tools cannot put files back. `holders`
     gives each copy an open run holds, with its session, or None while
     that is not known: in safe mode, and until the runs a kill left open
-    are noted.
+    are noted. `own_page_takes` says how much of a yes it takes to put back a
+    change a chat made on one of Lamplighter's own pages.
 
     `act_lock` is the act lock, which the service's notices take too. It
     is held only for the store's and the owner file's writes, never while
@@ -553,6 +563,7 @@ class RunningService:
     comment_helpers: CommentHelpers
     pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
+    own_page_takes: Callable[[JsonObject], Awaitable[PageYes | Failure]]
     holders: Callable[[], Mapping[str, str] | None]
     model_health: Callable[[], Mapping[str, HealthCheck]]
     models_down: Callable[[], Mapping[str, datetime]]
@@ -721,6 +732,7 @@ def store_tools(
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
     skill_changes: tuple[ToolProvider, ...],
+    chat_acts: Callable[[], ChatActs | None],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
@@ -728,6 +740,7 @@ def store_tools(
     with every job in sight: a session that may use any model gets only the
     jobs that are not kept on this Mac. `skill_changes` is the tool that
     changes a skill, or nothing in a service that has no settings file.
+    `chat_acts` gives what the tools for Lamplighter's own pages act through.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -742,7 +755,16 @@ def store_tools(
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (
+            jobs,
+            *ordinary,
+            *chats,
+            *reminding,
+            parts.skill_tools,
+            *skill_changes,
+            LookTool(chat_acts, knows_kept=False),
+            ChangeTool(chat_acts, knows_kept=False),
+        ),
         (
             jobs,
             *tools_on_jobs(on_jobs),
@@ -750,6 +772,8 @@ def store_tools(
             *reminding,
             parts.skill_tools,
             *skill_changes,
+            LookTool(chat_acts, knows_kept=True),
+            ChangeTool(chat_acts, knows_kept=True),
         ),
         opened.stores.disk_folders,
     )
@@ -819,8 +843,8 @@ def with_opened_folders(
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
     # These tools write no file of the work folder, so they need no wall, and the
-    # undoer stays the tools' own. Undo takes back only a reminder, by its
-    # own call.
+    # undoer stays the tools' own. Undo takes back only a reminder and a change on
+    # Lamplighter's own pages, each by its own call.
     for each in tools:
         tooling = replace(tooling, tools=JoinedTools(tooling.tools, each))
     return tooling
@@ -946,6 +970,9 @@ class _Service:
         # an undoer. A connection can come before the workers are made, so an
         # undo waits for them.
         self._undo: UndoDeps | None = None
+        # The pages' own reads and acts, for a chat. The link's service makes them.
+        self._chat_acts: ChatActs | None = None
+        self._own_pages_undo = OwnPagesUndo(lambda: self._chat_acts)
         self._workers_made = asyncio.Event()
         # Set once the workers have noted the runs a kill left open, which
         # hold their copies from before this start. Never set in safe mode.
@@ -1192,6 +1219,7 @@ class _Service:
             comment_helpers=self._comment_helpers,
             pause_changed=self._pause_changed,
             undo=lambda: self._undo,
+            own_page_takes=self._own_pages_undo.takes,
             holders=self._holders,
             model_health=lambda: self._local,
             models_down=self._models_down,
@@ -1280,6 +1308,7 @@ class _Service:
             ids=self._parts.ids,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
+        self._chat_acts = ChatActs(context, runner, self._parts.ids)
         return LinkService(context, facts, listed_capabilities(), runner)
 
     def _lanes_moved(self) -> None:
@@ -1919,7 +1948,9 @@ class _Service:
             sign_in_state=self._sign_in_state,
             undoer=tooling.undoer,
             screen=models.screen,
-            compensator=tooling.connectors.compensator,
+            compensator=UndoWithOwnPages(
+                self._own_pages_undo, tooling.connectors.compensator
+            ),
             place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
@@ -2204,6 +2235,7 @@ class _Service:
                 starts_here=self._starts_here,
             ),
             self._skill_changes(),
+            lambda: self._chat_acts,
         )
 
     def _skill_changes(self) -> tuple[ToolProvider, ...]:

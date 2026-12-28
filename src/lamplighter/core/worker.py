@@ -61,7 +61,7 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_answering import answering_as, how_run_answers
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
-from lamplighter.core.session_model import model_now
+from lamplighter.core.session_model import model_of_turn
 from lamplighter.core.session_privacy import (
     open_run_is_private,
     private_now,
@@ -680,7 +680,7 @@ class Worker:
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
-        name = await model_now(session_id, log)
+        name = await model_of_turn(session_id, events, log)
         if isinstance(name, Failure):
             return name
 

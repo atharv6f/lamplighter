@@ -831,7 +831,7 @@ public struct OpenThing: Codable, Sendable, Equatable {
     /// What it is.
     public let aboutKind: AboutKind
 
-    /// The job's or the fact's id.
+    /// The job's or the fact's id, or the page's name.
     public let id: String
 
     /// Makes the record from its fields.

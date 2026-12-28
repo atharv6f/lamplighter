@@ -1697,7 +1697,7 @@ class OpenThing:
     # What it is.
     about_kind: AboutKind
 
-    # The job's or the fact's id.
+    # The job's or the fact's id, or the page's name.
     id: str
 
 

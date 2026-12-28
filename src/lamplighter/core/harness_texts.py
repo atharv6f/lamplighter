@@ -491,6 +491,28 @@ def about_fact(fact_id: str, words: str) -> str:
     )
 
 
+# The pages with a box of their own, by the name the app gives, as you see them.
+BOX_PAGES = {
+    "needs_you": "Needs you",
+    "sent_and_changed": "Sent and changed",
+    "connections": "Connections",
+    "deleted": "Deleted",
+    "settings": "Settings",
+    "jobs": "Jobs",
+    "artifacts": "Artifacts",
+    "memory": "Memory",
+    "skills": "Skills",
+}
+
+
+def about_page(page: str) -> str:
+    """Give the line over a message typed in the box on one of the app's pages."""
+    return (
+        f"[Written in the box on Lamplighter's page {BOX_PAGES[page]}: it is likely"
+        " about what is there, and may be about anything else.]"
+    )
+
+
 def linked_chat(turns: int, full_from: int | None, shown: bool) -> str:
     """Give the note beside a chat you linked, whose shown turns follow it.
 

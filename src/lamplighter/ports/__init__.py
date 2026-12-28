@@ -734,6 +734,7 @@ from lamplighter.ports.thing_name import (
 from lamplighter.ports.tool_provider import (
     CLOSED_PATHS,
     LeftOut,
+    LeftOutKind,
     PageLink,
     PageYes,
     Plan,
@@ -881,6 +882,7 @@ __all__ = [
     "SentLink",
     "NewerTurns",
     "LeftOut",
+    "LeftOutKind",
     "LinkedKind",
     "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
