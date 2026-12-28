@@ -102,6 +102,13 @@ private struct SetGeneralThisMac: View {
                 ) { on in keepAwake(on) }
                 .disabled(!stayAwake.flip.sends || presses.stayAwake?.state.isAtAnEnd != true)
             }
+            SettingsRow(SetGeneralWords.appearance) {
+                SettingsPicker(
+                    shown: SetGeneralWords.looks.shown(state.look),
+                    choices: pickerChoices(state.looks, SetGeneralWords.looks),
+                    chosen: state.look
+                ) { presses.draw(in: $0) }
+            }
             SettingsRow(SetGeneralWords.openFromAnyApp) {
                 SettingsPicker(
                     shown: .words(

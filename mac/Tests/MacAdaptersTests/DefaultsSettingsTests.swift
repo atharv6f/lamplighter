@@ -23,7 +23,9 @@ private let suite = "io.github.atharv6f.lamplighter.tests.settings"
     defer { defaults.removePersistentDomain(forName: name) }
     defaults.set("made-up text", forKey: DefaultsSettings.key(of: .showInMenuBar))
     defaults.set(7, forKey: DefaultsSettings.key(of: .notifyMe))
+    defaults.set("sepia", forKey: DefaultsSettings.lookKey)
     let settings = DefaultsSettings(suite: name)
+    #expect(settings.look() == .sameAsTheMac)
     #expect(settings.value(of: .showInMenuBar) == AppSetting.showInMenuBar.startingValue)
     #expect(settings.value(of: .notifyMe) == AppSetting.notifyMe.startingValue)
 }

@@ -75,7 +75,7 @@ public struct CanvasButtonStyle: ButtonStyle {
     /// private, so the contrast test reads the colours the button draws.
     var kindColours: (words: Color, ground: Color, border: Color) {
         switch kind {
-        case .ink: (Palette.white, Palette.teal, Palette.teal)
+        case .ink: (Palette.onStrong, Palette.teal, Palette.teal)
         case .line: (Palette.ink, Palette.sheet, Palette.line)
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
@@ -83,12 +83,13 @@ public struct CanvasButtonStyle: ButtonStyle {
         }
     }
 
-    /// The colour of the shade over the button: ink over a light ground,
-    /// white over a dark one, so the shade shows on both.
+    /// The colour of the shade over the button: that of its words, or as far
+    /// from its ground, so the shade shows in both looks.
     var shade: Color {
         switch kind {
         case .line, .nightInk, .remove: Palette.ink
-        case .ink, .night: Palette.white
+        case .ink: Palette.onStrong
+        case .night: Palette.white
         }
     }
 }

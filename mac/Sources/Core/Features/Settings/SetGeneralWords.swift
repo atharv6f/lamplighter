@@ -1,6 +1,7 @@
 // The general settings page's words: the canvas's own, and the cards the
 // owner's build adds before its two steps.
 
+import Ports
 import Words
 
 /// The general page's words, as the canvas writes them, and the cards the
@@ -20,6 +21,14 @@ public enum SetGeneralWords {
     /// Under it.
     public static let stayAwakeDetail: AppWords =
         "Your Mac won't sleep on power, so jobs run on time"
+    /// The look the app draws in.
+    public static let appearance: AppWords = "Appearance"
+    /// Each look.
+    public static let looks = WordTable<AppLook>([
+        .sameAsTheMac: "Same as the Mac",
+        .light: "Light",
+        .dark: "Dark",
+    ])
     /// The key that opens the app from any other app.
     public static let openFromAnyApp: AppWords = "Open from any app"
     /// That key, by its name.

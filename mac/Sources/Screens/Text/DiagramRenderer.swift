@@ -34,23 +34,23 @@ import WebKit
 
     private struct KeptKey: Hashable {
         let code: String
-        let night: Bool
+        let ground: Palette.PageGround
     }
 
-    /// The diagram of the code as a PDF, on the dark ground when
-    /// night is true, or nil when it could not be drawn.
+    /// The diagram of the code as a PDF on the ground given, or nil when it
+    /// could not be drawn.
     ///
     /// A draw no longer wanted when its turn comes, such as one for code a
     /// reply has since written more of, gives nil without drawing.
-    func picture(of code: String, night: Bool) async -> Data? {
-        let key = KeptKey(code: code, night: night)
+    func picture(of code: String, on ground: Palette.PageGround) async -> Data? {
+        let key = KeptKey(code: code, ground: ground)
         if let pdf = kept[key] { return pdf }
         guard code.count <= Self.longestCode, !failed.contains(key) else { return nil }
         await takeTurn()
         defer { endTurn() }
         if let pdf = kept[key] { return pdf }
         guard !Task.isCancelled, !failed.contains(key) else { return nil }
-        guard let pdf = await withinTimeLimit({ await self.draw(code, night: night) }) else {
+        guard let pdf = await withinTimeLimit({ await self.draw(code, on: ground) }) else {
             if failed.count >= Self.keptLimit { failed.removeAll() }
             failed.insert(key)
             return nil
@@ -78,15 +78,12 @@ import WebKit
 
     /// Draws the code in the page and takes the drawing as a PDF of the
     /// size the page gives it.
-    private func draw(_ code: String, night: Bool) async -> Data? {
+    private func draw(_ code: String, on ground: Palette.PageGround) async -> Data? {
         guard let page = await openedPage() else { return nil }
         do {
             let answer = try await page.callAsyncJavaScript(
                 "return await draw(code, dark, ground)",
-                arguments: [
-                    "code": code, "dark": night,
-                    "ground": night ? Palette.pageNight2 : Palette.pageSide,
-                ],
+                arguments: ["code": code, "dark": ground.isDark, "ground": ground.css],
                 contentWorld: .page)
             guard let size = answer as? [NSNumber], size.count == 2,
                 size[0].doubleValue > 0, size[1].doubleValue > 0

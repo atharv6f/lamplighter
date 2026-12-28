@@ -4,6 +4,10 @@
 // them. A radius and a space are named by what they do, and a shadow by where
 // the canvas puts it. The quiet colours have a deeper value for the Mac's
 // Increase Contrast.
+//
+// Each colour has a second value for the dark look, which the canvas names in
+// Settings and does not draw. Its grounds and greys are those the canvas gives
+// the iPhone's dark screens, and the rest were picked to read as well on them.
 
 import AppKit
 import SwiftUI
@@ -17,103 +21,107 @@ public enum Palette {
     // The 22 colours the generator names.
 
     /// The page.
-    public static let bg = rgb(0xFBFAF8)
+    public static let bg = rgb(0xFBFAF8, dark: 0x171614)
     /// What stands on the page: a card, a field, a menu.
-    public static let sheet = rgb(0xFFFFFF)
+    public static let sheet = rgb(0xFFFFFF, dark: 0x211F1D)
     /// The side menu.
-    public static let side = rgb(sideValue)
+    public static let side = rgb(Tones.side)
     /// A soft area inside a page: a code box, a quiet band.
-    public static let fill = rgb(0xF4F2EE)
+    public static let fill = rgb(0xF4F2EE, dark: 0x252320)
     /// A row under the pointer.
-    public static let hover = rgb(0xEFEDE9)
+    public static let hover = rgb(0xEFEDE9, dark: 0x292724)
     /// The row of a side menu whose page is open.
-    public static let picked = rgb(0xEAE8E3)
+    public static let picked = rgb(0xEAE8E3, dark: 0x302D2A)
     /// A message the owner wrote.
-    public static let bubble = rgb(0xEFEDE8)
+    public static let bubble = rgb(0xEFEDE8, dark: 0x2B2926)
     /// A card's border and a rule between rows.
-    public static let line = rgb(Deepen.line)
+    public static let line = rgb(Tones.line)
     /// A rule inside a soft card.
-    public static let line2 = rgb(Deepen.line2)
+    public static let line2 = rgb(Tones.line2)
     /// A mark or a control that is at rest.
-    public static let soft = rgb(Deepen.soft)
+    public static let soft = rgb(Tones.soft)
     /// The main text.
-    public static let ink = rgb(0x2B2D2E)
+    public static let ink = rgb(0x2B2D2E, dark: 0xF1EEE8)
     /// Text one step quieter.
-    public static let ink2 = rgb(Deepen.ink2)
+    public static let ink2 = rgb(Tones.ink2)
     /// Text two steps quieter. A little darker than the canvas's 0x6B6E70,
     /// which fell under 4.5 to 1 on a row that is open or under the pointer;
     /// the difference is hard to see, but every pair now passes.
-    public static let ink3 = rgb(Deepen.ink3)
+    public static let ink3 = rgb(Tones.ink3)
     /// What needs the owner, and nothing else.
-    public static let amber = rgb(0xC08A35)
+    public static let amber = rgb(0xC08A35, dark: 0xE5AE55)
     /// The ground of a band or a card that needs the owner.
-    public static let amberBg = rgb(0xF6F0E4)
+    public static let amberBg = rgb(0xF6F0E4, dark: 0x2F2619)
     /// Text on that ground, and the words "Needs you".
-    public static let amberInk = rgb(0x7A5A20)
+    public static let amberInk = rgb(0x7A5A20, dark: 0xE9BC70)
     /// The app's own colour: the lamp, the one thing to do on a page, a link,
     /// running well and passed.
-    public static let teal = rgb(0x3F6672)
+    public static let teal = rgb(0x3F6672, dark: 0x7DBBB4)
     /// A failure.
-    public static let fail = rgb(0xA24A2C)
+    public static let fail = rgb(0xA24A2C, dark: 0xEB9A7D)
     /// The ground of a band or a card about a failure.
-    public static let failBg = rgb(0xF8EFEA)
+    public static let failBg = rgb(0xF8EFEA, dark: 0x34221B)
     /// Text on that ground.
-    public static let failInk = rgb(0x77452F)
+    public static let failInk = rgb(0x77452F, dark: 0xEDB5A0)
     /// The ground of a line a change adds, as `failBg` is of one it
     /// removes.
-    public static let addedBg = rgb(0xE9F1EC)
+    public static let addedBg = rgb(0xE9F1EC, dark: 0x1D2B23)
     /// The dark ground of a shown secret or of a message that wasn't sent.
-    public static let night = rgb(0x1B1917)
+    public static let night = rgb(0x1B1917, dark: 0x2F2C29)
     /// A raised part on the dark ground.
-    public static let night2 = rgb(night2Value)
+    public static let night2 = rgb(Tones.night2)
     /// A border on the dark ground.
-    public static let nline = rgb(Deepen.nline)
+    public static let nline = rgb(Tones.nline)
     /// Text on the dark ground.
     public static let ntext = rgb(0xF3F0EA)
     /// Quieter text on the dark ground.
-    public static let ntext2 = rgb(Deepen.ntext2)
+    public static let ntext2 = rgb(Tones.ntext2)
 
     // The colours the generator writes inside single screens and pieces.
 
-    /// Text and the knob on a control in the app's own colour.
+    /// What stands on a control in the app's own colour or in ink: its words,
+    /// its icon and a switch's knob.
+    public static let onStrong = rgb(0xFFFFFF, dark: 0x171614)
+    /// A letter on an account's stamp, and the knob of a switch that is off.
     public static let white = rgb(0xFFFFFF)
     /// The border of a band about a failure, and of a control that throws
     /// something away.
-    public static let failLine = rgb(Deepen.failLine)
+    public static let failLine = rgb(Tones.failLine)
     /// The halo round the dot of a step that is working.
-    public static let workHalo = rgb(0x3F6672, opacity: 0.14)
+    public static let workHalo = rgb(0x3F6672, opacity: 0.14, dark: 0x7DBBB4, darkOpacity: 0.18)
     /// The halo round the dot of what is happening now in a chat or a job.
-    public static let nowHalo = rgb(0x3F6672, opacity: 0.14)
+    public static let nowHalo = rgb(0x3F6672, opacity: 0.14, dark: 0x7DBBB4, darkOpacity: 0.18)
     /// The halo round the lamp while Lamplighter runs well.
-    public static let lampHalo = rgb(0x3F6672, opacity: 0.13)
+    public static let lampHalo = rgb(0x3F6672, opacity: 0.13, dark: 0x7DBBB4, darkOpacity: 0.18)
     /// The halo round the lamp while the service itself needs the owner.
-    public static let lampNeedsHalo = rgb(0xC08A35, opacity: 0.20)
+    public static let lampNeedsHalo = rgb(
+        0xC08A35, opacity: 0.20, dark: 0xE5AE55, darkOpacity: 0.24)
 
     /// Over the window while a sheet waits for an answer.
-    public static let scrim = rgb(0x2B2D2E, opacity: 0.18)
+    public static let scrim = rgb(0x2B2D2E, opacity: 0.18, dark: 0x000000, darkOpacity: 0.45)
 
     /// Every second row of a table in a reply.
-    public static let rowTint = rgb(0xF7F5F2)
+    public static let rowTint = rgb(0xF7F5F2, dark: 0x1D1C1A)
     /// Every second row of a table on the dark ground.
-    public static let nrowTint = rgb(0x221F1C)
+    public static let nrowTint = rgb(0x221F1C, dark: 0x35322E)
 
     // The grounds and the marks of the tiles accounts are drawn in, so each
     // is told from the others at a glance.
 
     /// A mail account's tile, and the mark on it.
-    public static let mailTile = rgb(0xFBEAE4)
+    public static let mailTile = rgb(0xFBEAE4, dark: 0x3B241D)
     /// The mark on that tile.
-    public static let mailMark = rgb(0xA5402A)
+    public static let mailMark = rgb(0xA5402A, dark: 0xF0A08A)
     /// A calendar's tile.
-    public static let calendarTile = rgb(0xE7EEF8)
+    public static let calendarTile = rgb(0xE7EEF8, dark: 0x1E2A3B)
     /// The mark on that tile.
-    public static let calendarMark = rgb(0x2B5C9E)
+    public static let calendarMark = rgb(0x2B5C9E, dark: 0x8FB6EA)
     /// The tile of an account of messages.
-    public static let messagesTile = rgb(0xF2E8F1)
+    public static let messagesTile = rgb(0xF2E8F1, dark: 0x352334)
     /// The mark on that tile.
-    public static let messagesMark = rgb(0x6F3169)
+    public static let messagesMark = rgb(0x6F3169, dark: 0xD79AD0)
     /// The tile under GitHub's mark, which is black.
-    public static let githubTile = rgb(0xE8EAED)
+    public static let githubTile = rgb(0xE8EAED, dark: 0x33302D)
 
     /// The grounds of the round stamps that tell one account from another,
     /// under a white letter.
@@ -126,17 +134,17 @@ public enum Palette {
     // the night ones on night2.
 
     /// Words the language keeps for itself, such as `def` or `return`.
-    public static let codeKeyword = rgb(0x8A3B8F)
+    public static let codeKeyword = rgb(0x8A3B8F, dark: 0xD7A1DA)
     /// The name a function or a type is given where it is made.
-    public static let codeTitle = rgb(0x1F5C99)
+    public static let codeTitle = rgb(0x1F5C99, dark: 0x93BDEB)
     /// A type or a name the language gives, such as `int`.
-    public static let codeType = rgb(0x7A4E00)
+    public static let codeType = rgb(0x7A4E00, dark: 0xDDB868)
     /// A string, and a line a change adds.
-    public static let codeString = rgb(0x2F6B2F)
+    public static let codeString = rgb(0x2F6B2F, dark: 0x9FCC92)
     /// A number.
-    public static let codeNumber = rgb(0x9A4A00)
+    public static let codeNumber = rgb(0x9A4A00, dark: 0xEFA772)
     /// A line a change removes.
-    public static let codeRemoved = rgb(0xAD4827)
+    public static let codeRemoved = rgb(0xAD4827, dark: 0xF09A80)
     /// Words the language keeps for itself, on the dark ground.
     public static let ncodeKeyword = rgb(0xD7A1DA)
     /// A name where it is made, on the dark ground.
@@ -150,16 +158,23 @@ public enum Palette {
     /// A line a change removes, on the dark ground.
     public static let ncodeRemoved = rgb(0xF09A80)
 
-    // The ground of a code block, written for a web page: the page a
-    // diagram is drawn in takes the ground of the block it is shown in.
+    /// The ground of a code block as a web page writes it, and whether it is
+    /// dark: the page a diagram is drawn in takes the ground of the block it
+    /// is shown in.
+    public struct PageGround: Hashable, Sendable {
+        /// The colour, as `#` and six hex digits.
+        public let css: String
+        /// Whether what is drawn on it must be light.
+        public let isDark: Bool
+    }
 
-    /// A code block's ground, the side's colour, for a web page.
-    public static let pageSide = css(sideValue)
-    /// A code block's dark ground, for a web page.
-    public static let pageNight2 = css(night2Value)
-
-    private static let sideValue: UInt32 = 0xF5F4F1
-    private static let night2Value: UInt32 = 0x272420
+    /// The ground of a code block that stands on `ground` in the look drawn.
+    public static func pageGround(on ground: Ground, in look: ColorScheme) -> PageGround {
+        let tone = ground == .night ? Tones.night2 : Tones.side
+        return PageGround(
+            css: css(look == .dark ? tone.dark : tone.light),
+            isDark: ground == .night || look == .dark)
+    }
 
     /// A colour written as a web page writes it: `#` and six hex digits.
     static func css(_ hex: UInt32) -> String {
@@ -174,7 +189,7 @@ public enum Palette {
     public static let focusRing = Color(nsColor: .keyboardFocusIndicatorColor)
 
     /// A colour from its sRGB value written as six hex digits, as the
-    /// canvas writes it.
+    /// canvas writes it, the same in both looks.
     static func rgb(_ hex: UInt32, opacity: Double = 1) -> Color {
         Color(
             .sRGB,
@@ -185,15 +200,29 @@ public enum Palette {
         )
     }
 
-    /// A colour that is deeper while the Mac's Increase Contrast is on:
-    /// quiet text darker, and rules and borders strong enough to see.
-    /// AppKit then draws the app's light appearance in its higher-contrast
-    /// form, and this picks the deeper value for it.
-    static func rgb(_ colour: Deepened) -> Color {
+    /// A colour with a value for each look.
+    static func rgb(
+        _ light: UInt32, opacity: Double = 1, dark: UInt32, darkOpacity: Double = 1
+    ) -> Color {
+        inEachLook { look in
+            Tone.isDark(look) ? rgb(dark, opacity: darkOpacity) : rgb(light, opacity: opacity)
+        }
+    }
+
+    /// A colour that also stands out more while the Mac's Increase Contrast
+    /// is on: quiet text further from its ground, and rules and borders
+    /// strong enough to see.
+    static func rgb(_ tone: Tone) -> Color {
+        inEachLook { look in rgb(tone.value(in: look)) }
+    }
+
+    /// A colour picked anew for the look it is drawn in.
+    private static func inEachLook(
+        _ colour: @escaping @Sendable (NSAppearance.Name?) -> Color
+    ) -> Color {
         Color(
             nsColor: NSColor(name: nil) { appearance in
-                let match = appearance.bestMatch(from: [.aqua, .accessibilityHighContrastAqua])
-                return NSColor(rgb(colour.value(in: match)))
+                NSColor(colour(appearance.bestMatch(from: Tone.looks)))
             })
     }
 
@@ -205,30 +234,59 @@ public enum Palette {
     }
 }
 
-/// A colour of the canvas and the deeper value it takes while the Mac's
-/// Increase Contrast is on.
-struct Deepened: Sendable {
-    let canvas: UInt32
-    let deeper: UInt32
+/// A colour's values: in the light look, in the dark one, and in each while the
+/// Mac's Increase Contrast is on.
+struct Tone: Sendable {
+    let light: UInt32
+    let dark: UInt32
+    let lightContrast: UInt32
+    let darkContrast: UInt32
 
-    /// The value to draw in the appearance AppKit matched: the deeper one in
-    /// the light appearance's higher-contrast form.
-    func value(in match: NSAppearance.Name?) -> UInt32 {
-        match == .accessibilityHighContrastAqua ? deeper : canvas
+    /// The looks a value is picked for. While Increase Contrast is on, AppKit
+    /// draws the look an app has in its higher-contrast form by itself.
+    static let looks: [NSAppearance.Name] = [
+        .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+    ]
+
+    /// Whether the look AppKit matched is a dark one.
+    static func isDark(_ look: NSAppearance.Name?) -> Bool {
+        look == .darkAqua || look == .accessibilityHighContrastDarkAqua
+    }
+
+    /// The value to draw in the look AppKit matched.
+    func value(in look: NSAppearance.Name?) -> UInt32 {
+        switch look {
+        case .darkAqua?: dark
+        case .accessibilityHighContrastAqua?: lightContrast
+        case .accessibilityHighContrastDarkAqua?: darkContrast
+        default: light
+        }
     }
 }
 
-/// The colours that Increase Contrast deepens, by the names they have in
-/// `Palette`.
-enum Deepen {
-    static let line = Deepened(canvas: 0xEFEDE8, deeper: 0x948E85)
-    static let line2 = Deepened(canvas: 0xE6E3DD, deeper: 0x8E887F)
-    static let soft = Deepened(canvas: 0xD9D7D2, deeper: 0x7F7970)
-    static let ink2 = Deepened(canvas: 0x46494B, deeper: 0x2E3032)
-    static let ink3 = Deepened(canvas: 0x63686B, deeper: 0x46494B)
-    static let nline = Deepened(canvas: 0x3B3731, deeper: 0x77716A)
-    static let ntext2 = Deepened(canvas: 0xB8B2A8, deeper: 0xE2DDD5)
-    static let failLine = Deepened(canvas: 0xE9C3B6, deeper: 0xC07A63)
+/// The colours that Increase Contrast changes, and the two a web page takes
+/// too, by the names they have in `Palette`.
+enum Tones {
+    static let line = Tone(
+        light: 0xEFEDE8, dark: 0x33302C, lightContrast: 0x948E85, darkContrast: 0x7A746B)
+    static let line2 = Tone(
+        light: 0xE6E3DD, dark: 0x3A3733, lightContrast: 0x8E887F, darkContrast: 0x7F7970)
+    static let soft = Tone(
+        light: 0xD9D7D2, dark: 0x4A4640, lightContrast: 0x7F7970, darkContrast: 0x857F75)
+    static let ink2 = Tone(
+        light: 0x46494B, dark: 0xC4BFB7, lightContrast: 0x2E3032, darkContrast: 0xE2DDD5)
+    static let ink3 = Tone(
+        light: 0x63686B, dark: 0xA9A39A, lightContrast: 0x46494B, darkContrast: 0xCBC5BB)
+    static let nline = Tone(
+        light: 0x3B3731, dark: 0x4E4943, lightContrast: 0x77716A, darkContrast: 0x938C82)
+    static let ntext2 = Tone(
+        light: 0xB8B2A8, dark: 0xC2BCB2, lightContrast: 0xE2DDD5, darkContrast: 0xE2DDD5)
+    static let failLine = Tone(
+        light: 0xE9C3B6, dark: 0x6B4032, lightContrast: 0xC07A63, darkContrast: 0xB5735C)
+    static let side = Tone(
+        light: 0xF5F4F1, dark: 0x1C1B19, lightContrast: 0xF5F4F1, darkContrast: 0x1C1B19)
+    static let night2 = Tone(
+        light: 0x272420, dark: 0x3A3632, lightContrast: 0x272420, darkContrast: 0x3A3632)
 }
 
 /// The corner radii, in points: four sizes, the bigger the thing, the bigger
@@ -285,16 +343,20 @@ public struct Shadow: Sendable, Equatable {
     /// Under a card that stands on the page: an ask card, the composer, a
     /// card of the settings.
     public static let card = Shadow(
-        color: Palette.rgb(0x2B2D2E, opacity: 0.06), blur: 14, x: 0, y: 2)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.06, dark: 0x000000, darkOpacity: 0.30), blur: 14,
+        x: 0, y: 2)
     /// Under the card that is picked in a list of cards.
     public static let picked = Shadow(
-        color: Palette.rgb(0x2B2D2E, opacity: 0.08), blur: 10, x: 0, y: 2)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.08, dark: 0x000000, darkOpacity: 0.35), blur: 10,
+        x: 0, y: 2)
     /// Under a menu, which stands over the page.
     public static let menu = Shadow(
-        color: Palette.rgb(0x2B2D2E, opacity: 0.14), blur: 36, x: 0, y: 10)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.14, dark: 0x000000, darkOpacity: 0.50), blur: 36,
+        x: 0, y: 10)
     /// At the left of a side panel that slides over the page.
     public static let drawer = Shadow(
-        color: Palette.rgb(0x2B2D2E, opacity: 0.08), blur: 40, x: -18, y: 0)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.08, dark: 0x000000, darkOpacity: 0.35), blur: 40,
+        x: -18, y: 0)
 }
 
 extension View {

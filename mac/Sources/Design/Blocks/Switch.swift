@@ -10,14 +10,15 @@ public struct CanvasSwitchStyle: ToggleStyle {
     /// The switch alone; its label is for VoiceOver only, as the canvas
     /// writes the row's words beside it.
     public func makeBody(configuration: Configuration) -> some View {
-        Button {
+        let knob = configuration.isOn ? Palette.onStrong : Palette.white
+        return Button {
             configuration.isOn.toggle()
         } label: {
             Capsule()
                 .fill(configuration.isOn ? Palette.teal : Palette.soft)
                 .frame(width: 44, height: 26)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(Palette.white).frame(width: 20, height: 20).padding(3)
+                    Circle().fill(knob).frame(width: 20, height: 20).padding(3)
                 }
                 .contentShape(Capsule())
         }

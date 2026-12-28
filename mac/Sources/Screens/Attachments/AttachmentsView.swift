@@ -115,7 +115,7 @@ private struct RemoveMark: View {
     var body: some View {
         Button(action: action) {
             IconView(.close, size: .size12)
-                .foregroundStyle(Palette.white)
+                .foregroundStyle(Palette.onStrong)
                 .scaleEffect(0.7)
                 .frame(width: 20, height: 20)
                 .background(Circle().fill(Palette.ink))

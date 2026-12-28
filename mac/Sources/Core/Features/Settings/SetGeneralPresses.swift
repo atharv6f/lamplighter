@@ -43,6 +43,11 @@ import Ports
         switches.set(.showInMenuBar, to: on)
     }
 
+    /// The owner picked the look.
+    public func draw(in look: AppLook) {
+        switches.set(look: look)
+    }
+
     /// The owner picked whether Option-Space opens the app from any app.
     public func openFromAnyApp(_ on: Bool) {
         switches.set(.openFromAnyApp, to: on)

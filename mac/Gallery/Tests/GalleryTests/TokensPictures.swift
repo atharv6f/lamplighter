@@ -14,7 +14,8 @@ private let colours: [(String, Color)] = [
     ("amberInk", Palette.amberInk), ("teal", Palette.teal), ("fail", Palette.fail),
     ("failBg", Palette.failBg), ("failInk", Palette.failInk), ("night", Palette.night),
     ("night2", Palette.night2), ("nline", Palette.nline), ("ntext", Palette.ntext),
-    ("ntext2", Palette.ntext2), ("white", Palette.white), ("failLine", Palette.failLine),
+    ("ntext2", Palette.ntext2), ("white", Palette.white), ("onStrong", Palette.onStrong),
+    ("failLine", Palette.failLine),
     ("workHalo", Palette.workHalo), ("nowHalo", Palette.nowHalo),
     ("lampHalo", Palette.lampHalo), ("lampNeedsHalo", Palette.lampNeedsHalo),
 ]
@@ -60,7 +61,12 @@ private let shadows: [(String, Shadow)] = [
 }
 
 @Test @MainActor func theColours() {
-    let view = whitePage {
+    expectPicture(of: everyColour, named: "Colours", in: "blocks")
+    expectPicture(of: everyColour, look: .darkAqua, named: "ColoursDark", in: "blocks")
+}
+
+@MainActor private var everyColour: some View {
+    whitePage {
         fourAcross(colours.count) { index in
             let (name, colour) = colours[index]
             HStack(spacing: 10) {
@@ -72,7 +78,6 @@ private let shadows: [(String, Shadow)] = [
             }
         }
     }
-    expectPicture(of: view, named: "Colours", in: "blocks")
 }
 
 @Test @MainActor func theTextStyles() {

@@ -37,6 +37,20 @@ public struct DefaultsSettings: AppSettings {
         defaults.set(value, forKey: Self.key(of: setting))
     }
 
+    /// The look as it was set last. A name the app doesn't know, as another
+    /// program could write, reads as the Mac's.
+    public func look() -> AppLook {
+        defaults.string(forKey: Self.lookKey).flatMap(AppLook.init(rawValue:)) ?? .sameAsTheMac
+    }
+
+    /// Sets the look.
+    public func set(look: AppLook) {
+        defaults.set(look.rawValue, forKey: Self.lookKey)
+    }
+
+    /// Where the look is kept.
+    static let lookKey = "look"
+
     /// The name each switch is kept under. A name is never changed once
     /// shipped, or the owner's choice would be lost.
     static func key(of setting: AppSetting) -> String {

@@ -174,6 +174,26 @@ private func working(_ session: String, job: String? = nil) -> Working {
     #expect(shown.version == RecordText("a1b2c3d", look: .mono))
 }
 
+@MainActor @Test func theLookPickedIsKeptAndDrawn() {
+    let settings = SettingsTable()
+    let switches = AppSwitches(settings: settings)
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, loginItem: nil)
+    #expect(page(inputs(), switches: switches).look == .sameAsTheMac)
+    #expect(switches.drawsDark == nil)
+    let shown: [ShownValue] = page(inputs(), switches: switches).looks.map {
+        SetGeneralWords.looks.shown($0)
+    }
+    #expect(shown == [.words("Same as the Mac"), .words("Light"), .words("Dark")])
+    presses.draw(in: .dark)
+    #expect(page(inputs(), switches: switches).look == .dark)
+    #expect(switches.drawsDark == true)
+    // The next start draws as this one did.
+    #expect(AppSwitches(settings: settings).drawsDark == true)
+    presses.draw(in: .light)
+    #expect(switches.drawsDark == false)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func pickingThisMacsZoneSendsItsNameWithTheMark()
     async
 {

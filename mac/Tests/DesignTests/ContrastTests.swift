@@ -27,22 +27,8 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     return (max(one, two) + 0.05) / (min(one, two) + 0.05)
 }
 
-@Test @MainActor func theAskCardsTextCanBeRead() throws {
-    // Every line of the card sits on the card's ground.
-    let ground = Palette.sheet
-    #expect(try contrast(TextRole.askTitle.colour, on: ground) >= 4.5, "the title")
-    #expect(try contrast(TextRole.askWhy.colour, on: ground) >= 4.5, "the lines after it")
-    for kind in [ButtonKind.ink, .line, .remove] {
-        let colours = CanvasButtonStyle(kind).kindColours
-        #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
-    }
-}
-
-@Test @MainActor func aStampsLetterCanBeRead() throws {
-    for (place, ground) in Palette.stamps.enumerated() {
-        #expect(try contrast(Palette.white, on: ground) >= 4.5, "stamp \(place)")
-    }
-}
+/// The two looks the app draws in.
+private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
 
 /// The colour as drawn in an appearance.
 @MainActor private func drawn(_ color: Color, in name: NSAppearance.Name) throws -> Color {
@@ -54,30 +40,82 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     return Color(nsColor: try #require(resolved))
 }
 
-@Test @MainActor func increaseContrastDeepensQuietTextAndBorders() throws {
-    // A colour as AppKit draws it in the light appearance's higher-contrast
-    // form, which only the Mac's own setting gives: an app cannot ask for it.
-    func deeper(_ colour: Deepened) -> Color {
-        Palette.rgb(colour.value(in: .accessibilityHighContrastAqua))
+/// Checks two colours as each look draws them.
+@MainActor private func expectContrast(
+    _ text: Color, on ground: Color, atLeast least: Double, _ what: String
+) throws {
+    for look in bothLooks {
+        #expect(
+            try contrast(try drawn(text, in: look), on: try drawn(ground, in: look)) >= least,
+            "\(what), \(look.rawValue)")
     }
-    // Quiet text reaches 7 to 1, and a border or a rule 3 to 1, as WCAG 2.2
-    // asks of enhanced text contrast and of the parts of a control.
-    for text in [Deepen.ink2, Deepen.ink3] {
-        #expect(try contrast(deeper(text), on: Palette.bg) >= 7)
-    }
-    for border in [Deepen.line, Deepen.line2, Deepen.soft, Deepen.failLine] {
-        #expect(try contrast(deeper(border), on: Palette.bg) >= 3)
-    }
-    // On the dark ground of a private chat, the same.
-    #expect(try contrast(deeper(Deepen.ntext2), on: Palette.night) >= 7)
-    #expect(try contrast(deeper(Deepen.nline), on: Palette.night) >= 3)
-    // In the plain light appearance, or none matched, the canvas's own stay.
-    #expect(Deepen.line.value(in: .aqua) == Deepen.line.canvas)
-    #expect(Deepen.line.value(in: nil) == Deepen.line.canvas)
-    #expect(try contrast(try drawn(Palette.line, in: .aqua), on: Palette.bg) < 1.5)
 }
 
-@Test func everyTextColourCanBeReadOnEveryGround() throws {
+@Test @MainActor func theAskCardsTextCanBeRead() throws {
+    // Every line of the card sits on the card's ground.
+    let ground = Palette.sheet
+    try expectContrast(TextRole.askTitle.colour, on: ground, atLeast: 4.5, "the title")
+    try expectContrast(TextRole.askWhy.colour, on: ground, atLeast: 4.5, "the lines after it")
+    for kind in [ButtonKind.ink, .line, .remove] {
+        let colours = CanvasButtonStyle(kind).kindColours
+        try expectContrast(colours.words, on: colours.ground, atLeast: 4.5, "the \(kind) control")
+    }
+}
+
+@Test @MainActor func whatStandsOnAStrongControlCanBeRead() throws {
+    for (name, ground) in [("teal", Palette.teal), ("ink", Palette.ink)] {
+        try expectContrast(Palette.onStrong, on: ground, atLeast: 4.5, name)
+    }
+}
+
+@Test @MainActor func aStampsLetterCanBeRead() throws {
+    for (place, ground) in Palette.stamps.enumerated() {
+        try expectContrast(Palette.white, on: ground, atLeast: 4.5, "stamp \(place)")
+    }
+}
+
+@Test @MainActor func increaseContrastStrengthensQuietTextAndBorders() throws {
+    // Only the Mac's own setting gives a look's higher-contrast form: an app
+    // cannot ask for it, so the values are read as AppKit would pick them.
+    let looks: [(plain: NSAppearance.Name, stronger: NSAppearance.Name)] = [
+        (.aqua, .accessibilityHighContrastAqua), (.darkAqua, .accessibilityHighContrastDarkAqua),
+    ]
+    for look in looks {
+        func stronger(_ tone: Tone) -> Color { Palette.rgb(tone.value(in: look.stronger)) }
+        let page = try drawn(Palette.bg, in: look.plain)
+        let night = try drawn(Palette.night, in: look.plain)
+        // Quiet text reaches 7 to 1, and a border or a rule 3 to 1, as WCAG
+        // 2.2 asks of enhanced text contrast and of the parts of a control.
+        for text in [Tones.ink2, Tones.ink3] {
+            #expect(try contrast(stronger(text), on: page) >= 7)
+        }
+        for border in [Tones.line, Tones.line2, Tones.soft, Tones.failLine] {
+            #expect(try contrast(stronger(border), on: page) >= 3)
+        }
+        #expect(try contrast(stronger(Tones.ntext2), on: night) >= 7)
+        #expect(try contrast(stronger(Tones.nline), on: night) >= 3)
+        // Without it a rule stays as quiet as the canvas draws it.
+        #expect(try contrast(try drawn(Palette.line, in: look.plain), on: page) < 1.5)
+    }
+    #expect(Tones.line.value(in: nil) == Tones.line.light)
+}
+
+@Test @MainActor func eachLookDrawsItsOwnColours() throws {
+    // The page and the words on it change places, and a thing that stands on
+    // the page is lighter than it in both.
+    let (day, dark) = (
+        try luminance(try drawn(Palette.bg, in: .aqua)),
+        try luminance(try drawn(Palette.bg, in: .darkAqua))
+    )
+    #expect(day > 0.9 && dark < 0.02)
+    for look in bothLooks {
+        let page = try luminance(try drawn(Palette.bg, in: look))
+        #expect(try luminance(try drawn(Palette.sheet, in: look)) > page)
+    }
+    #expect(try luminance(try drawn(Palette.night, in: .darkAqua)) > dark)
+}
+
+@Test @MainActor func everyTextColourCanBeReadOnEveryGround() throws {
     // Each colour text is drawn in, on each ground a page, a card, a row or
     // a band can have, meets the 4.5 to 1 that small text needs. The
     // quietest grey fell under it on three grounds before it was darkened.
@@ -95,43 +133,43 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     ]
     for (textName, text) in texts {
         for (groundName, ground) in grounds {
-            #expect(try contrast(text, on: ground) >= 4.5, "\(textName) on \(groundName)")
+            try expectContrast(text, on: ground, atLeast: 4.5, "\(textName) on \(groundName)")
         }
     }
-    // The dark ground of a private chat or a shown secret.
+    // The dark ground of a shown secret or of a message that wasn't sent.
     for (textName, text) in [("ntext", Palette.ntext), ("ntext2", Palette.ntext2)] {
         for (groundName, ground) in [
             ("night", Palette.night), ("night2", Palette.night2), ("nrowTint", Palette.nrowTint),
         ] {
-            #expect(try contrast(text, on: ground) >= 4.5, "\(textName) on \(groundName)")
+            try expectContrast(text, on: ground, atLeast: 4.5, "\(textName) on \(groundName)")
         }
     }
 }
 
-@Test func codeColoursCanBeReadOnACodeBlock() throws {
-    // A code block's ground is the side's colour, and night2 in a private
-    // chat. A comment is drawn in the quietest grey of each, already checked
+@Test @MainActor func codeColoursCanBeReadOnACodeBlock() throws {
+    // A code block's ground is the side's colour, and night2 on the
+    // dark ground. A comment is drawn in the quietest grey of each, already checked
     // above.
     let day = [
         Palette.codeKeyword, Palette.codeTitle, Palette.codeType, Palette.codeString,
         Palette.codeNumber, Palette.codeRemoved,
     ]
     for (number, colour) in day.enumerated() {
-        #expect(try contrast(colour, on: Palette.side) >= 4.5, "day colour \(number)")
+        try expectContrast(colour, on: Palette.side, atLeast: 4.5, "day colour \(number)")
     }
     let night = [
         Palette.ncodeKeyword, Palette.ncodeTitle, Palette.ncodeType, Palette.ncodeString,
         Palette.ncodeNumber, Palette.ncodeRemoved,
     ]
     for (number, colour) in night.enumerated() {
-        #expect(try contrast(colour, on: Palette.night2) >= 4.5, "night colour \(number)")
+        try expectContrast(colour, on: Palette.night2, atLeast: 4.5, "night colour \(number)")
     }
 }
 
-@Test func everyTilesMarkStandsOutFromItsGround() throws {
+@Test @MainActor func everyTilesMarkStandsOutFromItsGround() throws {
     // A mark that is not text needs 3 to 1.
     for tint in TileTint.allCases {
         let (ground, mark) = tint.colours
-        #expect(try contrast(mark, on: ground) >= 3, "\(tint)")
+        try expectContrast(mark, on: ground, atLeast: 3, "\(tint)")
     }
 }
