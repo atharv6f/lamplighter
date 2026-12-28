@@ -46,11 +46,10 @@ final class ConnectionsUITests: XCTestCase {
         let disconnect = app.buttons["Disconnect"]
         XCTAssertTrue(disconnect.exists, "No way out before Allow")
         disconnect.click()
-        // The question has a "Disconnect" of its own, beside its "Cancel".
-        let asked = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "count == 2"),
-            object: app.buttons.matching(identifier: "Disconnect"))
-        XCTAssertEqual(XCTWaiter.wait(for: [asked], timeout: drawn), .completed)
+        // The question's own two buttons. While it is open, macOS tells of
+        // nothing behind it, "Allow" and the page's "Disconnect" included.
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: drawn), "No question")
+        XCTAssertTrue(app.buttons["Disconnect"].exists)
     }
 
     @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {
@@ -62,7 +61,7 @@ final class ConnectionsUITests: XCTestCase {
         let signIn = app.buttons["Sign in with Notion"]
         XCTAssertTrue(signIn.waitForExistence(timeout: drawn), "The card opens no sign-in")
         XCTAssertTrue(connect.waitForNonExistence(timeout: drawn))
-        app.buttons["Cancel"].click()
+        app.links["Cancel"].click()
         XCTAssertTrue(connect.waitForExistence(timeout: drawn), "Cancel does not close the steps")
     }
 
