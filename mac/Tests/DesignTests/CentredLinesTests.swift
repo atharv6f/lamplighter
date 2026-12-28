@@ -109,8 +109,9 @@ func swiftUIsWordsAreMovedLevelWithTheOthers(_ own: TextStyle, _ beside: TextSty
 }
 
 /// Every other style of the chat is within a point of the middle as SwiftUI
-/// draws it, so it needs no move.
-@MainActor @Test(arguments: [TextStyle.title, .heading, .body, .small])
+/// draws it, so it needs no move. The titles in Newsreader are not among them:
+/// each stands on a line of its own, with no selectable text beside it.
+@MainActor @Test(arguments: [TextStyle.heading, .body, .small])
 func swiftUIsOtherWordsStandInTheMiddle(_ style: TextStyle) throws {
     let drawn = try lowestInk(of: Text(verbatim: "H").textStyle(style))
     #expect(abs(drawn - style.middleBaseline) <= 1, "drawn at \(drawn)")
@@ -118,7 +119,7 @@ func swiftUIsOtherWordsStandInTheMiddle(_ style: TextStyle) throws {
 
 /// A title's tails are drawn whole: a "g" reaches as far under the baseline as
 /// it does with room to spare, on one line and on the last of two.
-@MainActor @Test(arguments: [TextStyle.greeting, .pageTitle, .brand])
+@MainActor @Test(arguments: [TextStyle.greeting, .pageTitle, .title, .brand])
 func theTailsOfATitleAreNotCut(_ style: TextStyle) throws {
     _ = Typefaces.load()
     let font = style.appKitFont()

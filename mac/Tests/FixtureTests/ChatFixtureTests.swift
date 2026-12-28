@@ -384,18 +384,24 @@ private struct FixtureNotAChat: Error {}
     #expect(asking.composer.prompt == "Send a message instead of answering")
     #expect(asking.composer.stops != nil)
     let (source, session) = try chatSource("ChatAsk")
-    guard case .question = questionsNeed(of: session, store: source.store) else {
+    guard
+        case .question = questionsNeed(
+            of: session, store: source.store, now: Date(timeIntervalSince1970: 1_796_825_704))
+    else {
         Issue.record("The question is not over the message box")
         return
     }
     let (quiet, other) = try chatSource("Chat")
-    #expect(questionsNeed(of: other, store: quiet.store) == nil)
+    #expect(
+        questionsNeed(
+            of: other, store: quiet.store, now: Date(timeIntervalSince1970: 1_796_825_704)) == nil)
 }
 
 @MainActor @Test func eachThingAChatAsksHasItsCard() throws {
     func need(_ screen: String) throws -> QuestionsNeed? {
         let (source, session) = try chatSource(screen)
-        return questionsNeed(of: session, store: source.store)
+        return questionsNeed(
+            of: session, store: source.store, now: Date(timeIntervalSince1970: 1_796_825_704))
     }
     guard case .question(let several) = try need("ChatAsk.several"),
         case .choice(let choice) = try need("ChatAsk.choice")
@@ -404,6 +410,21 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(several.changes.count == 3)
+    guard case .question(let command) = try need("ChatAsk.always") else {
+        Issue.record("The command's card is missing")
+        return
+    }
+    #expect(command.always == ["sips", "*"])
+    guard case .question(let folder) = try need("ChatAsk.folder") else {
+        Issue.record("The folder's card is missing")
+        return
+    }
+    #expect(folder.opens?.access == .change)
+    guard case .question(let sent) = try need("ChatAsk.sends") else {
+        Issue.record("The card of a send is missing")
+        return
+    }
+    #expect(sent.seenByOthers == true)
     #expect(choice.answers.count == 2)
     #expect(try need("Chat.handed") == nil)
     let handed = try chat("Chat.handed").rows.contains { row in

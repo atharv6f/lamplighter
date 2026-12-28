@@ -70,7 +70,7 @@ public struct OutsideBox<Content: View>: View {
         .padding(.vertical, Space.blocks)
         .padding(.horizontal, Space.inCard)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.sheet))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
@@ -223,7 +223,7 @@ public struct UnseenMark: View {
 }
 
 /// A box on the side menu's ground, set apart from the page's white: what is
-/// happening now in a job's run, or on the activity board's card.
+/// happening now in a job's run, or on a card.
 public struct SideBox<Content: View>: View {
     let content: Content
 

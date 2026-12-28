@@ -58,9 +58,7 @@ struct FolderView: View {
             } content: {
                 VStack(alignment: .leading, spacing: Space.parts) {
                     if !page.openNow.isEmpty {
-                        ActivityRowsView(
-                            heading: ChatsInOrderWords.openNow, rows: page.openNow,
-                            context: context, answer: answer)
+                        openNow(page.openNow)
                     }
                     chats(page)
                     if context.source.store.facts?.offers("memory") == true {
@@ -154,7 +152,7 @@ struct FolderView: View {
             Phrase(ChatsInOrderWords.noChatsYet, .note)
         } else {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                Phrase(ChatsInOrderWords.folderChats, .activityHead)
+                Phrase(ChatsInOrderWords.folderChats, .partHead)
                 RowList {
                     ForEach(page.chats, id: \.id) { chat in
                         FolderChatRow(chat: chat) {
@@ -170,12 +168,31 @@ struct FolderView: View {
         }
     }
 
-    /// A question or a result is answered in its chat, where what led to it
-    /// is in view.
-    private func answer(_ row: ActivityRow) {
-        switch row.answer {
-        case .page(let route, _): context.navigation.open(route)
-        case .here: if let chat = row.entry.session { context.navigation.open(.chat(chat)) }
+    /// What the folder's chats need. Each is answered in its chat, where what
+    /// led to it is in view.
+    private func openNow(_ rows: [NeedsYouRow]) -> some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            Phrase(ChatsInOrderWords.openNow, .partHead)
+            RowList {
+                ForEach(rows, id: \.place) { row in
+                    Button {
+                        context.navigation.open(row.place.page)
+                    } label: {
+                        ListRow {
+                            ChatsInOrderChatName(name: row.name, role: .itemTitle)
+                        } detail: {
+                            NeedsYouTextView(text: row.need, role: .itemDetail, inRow: true)
+                        } mark: {
+                            Dot(.needs)
+                        } trailing: {
+                            Chevron()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press(.row))
+                }
+            }
+            .rowsOnWhiteSheet()
         }
     }
 }
@@ -198,7 +215,7 @@ private struct FolderFacts: View {
                 tryAgain: { Task { await loader.tryAgain(Calls.memoryList, MemoryPage.list) } }
             ) { rows in
                 if !rows.isEmpty {
-                    Phrase(ChatsInOrderWords.folderFacts, .activityHead)
+                    Phrase(ChatsInOrderWords.folderFacts, .partHead)
                     RowList {
                         ForEach(rows) { FolderFactRow(row: $0, context: context) }
                     }

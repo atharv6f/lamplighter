@@ -99,7 +99,7 @@ struct DropHere: View {
     var body: some View {
         if over {
             RoundedRectangle(cornerRadius: Radius.large)
-                .fill(Palette.bg)
+                .fill(Palette.sheet)
                 .overlay(
                     RoundedRectangle(cornerRadius: Radius.large)
                         .strokeBorder(Palette.teal, lineWidth: 2)

@@ -22,7 +22,7 @@ struct SideRowWithTheKeyboard: PreferenceKey {
 }
 
 extension View {
-    /// Makes this view a row of the side menu's chats, under `row`: the
+    /// Makes this view a row of the side menu's lists, under `row`: the
     /// menu can scroll to it, for the open chat or for the keyboard.
     public func sideMenuRow<Row: Hashable>(_ row: Row) -> some View {
         background(alignment: .top) {
@@ -32,7 +32,7 @@ extension View {
             // its ring a few points outside the row. Either way the ring is
             // drawn whole.
             Color.clear.id(row).padding(.top, -Space.related).padding(
-                .bottom, -sideMenuChatsFade)
+                .bottom, -sideMenuListFade)
         }
         .environment(\.sideMenuRow, AnyHashable(row))
     }
