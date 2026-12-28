@@ -302,7 +302,16 @@ def _line(head: ArtifactHead) -> str:
 def version_line(at: ArtifactAt, form: ArtifactForm, changed: Sequence[str]) -> str:
     """Give the short line that Earlier versions shows for a change of parts."""
     wanted = set(changed)
-    there = [part.part_id for part in at.parts if part.part_id in wanted]
+    there: list[str] = []
+    told: set[str] = set()
+    for part in at.parts:
+        # What stands under a part that is told, such as the texts of a new slide,
+        # is no change of its own. A part comes before those under it.
+        if part.parent in told:
+            told.add(part.part_id)
+        elif part.part_id in wanted:
+            there.append(part.part_id)
+            told.add(part.part_id)
     if not there:
         return ""
     label = " ".join(form.label(at, there[0]).split())
