@@ -129,6 +129,10 @@ WRITES: tuple[Write, ...] = (
     # The undo of a connector change: a call that leaves this Mac. The
     # service makes it when it carries out an undo you said yes to.
     Write("Compensator", "compensate", "compensator"),
+    # Each is made inside a tool's apply or an undo, whose own points stand
+    # around it.
+    Write("Reminders", "add", "reminders"),
+    Write("Reminders", "remove", "reminders"),
     # The owner link saves each act of yours, with the change it makes, in
     # one transaction; a note saves an act whose change is a file; the sweep
     # drops old acts.
@@ -239,6 +243,7 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "TraceViewer": frozenset({"holds"}),
+    "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {
             "horizons",
@@ -252,6 +257,7 @@ READS: Mapping[str, frozenset[str]] = {
             "of_session",
             "newest_ok",
             "skips",
+            "mail_marks",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict
@@ -272,6 +278,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
+    "Reminders": frozenset({"has"}),
     "RepoHost": frozenset({"repos"}),
     "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
@@ -331,6 +338,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
         "notice_saved",
         "session_deleted",
         "session_brought_back",
@@ -354,6 +363,8 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
         "notice_saved",
         "session_deleted",
         "session_brought_back",

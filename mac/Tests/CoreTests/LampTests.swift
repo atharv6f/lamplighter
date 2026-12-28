@@ -29,49 +29,49 @@ private let partDown: Json = .array([
 
 @Test func eachStateWithoutTheServiceUpHasAnUnlitRing() {
     let since = Time(Date(timeIntervalSince1970: 1_796_825_760))  // 14:16 in London, in December
-    let rows: [(WatcherState, AppWordsAndTone)] = [
-        (.notSetUp(.neverRan), ("Not set up yet", .quiet)),
-        (.starting, ("Starting", .quiet)),
-        (.notRunning(since: since), ("Not running since 2:16 PM", .failure)),
-        (.connecting, ("Connecting", .quiet)),
-        (.reconnecting, ("Reconnecting", .quiet)),
-        (.catchingUp, ("Catching up", .quiet)),
-        (.cannotTalk(.noAnswers), ("This app cannot talk to this Lamplighter", .quiet)),
+    let rows: [(WatcherState, AppWords)] = [
+        (.notSetUp(.neverRan), "Not set up yet"),
+        (.starting, "Starting"),
+        (.notRunning(since: since), "Not running since 2:16 PM"),
+        (.connecting, "Connecting"),
+        (.reconnecting, "Reconnecting"),
+        (.catchingUp, "Catching up"),
+        (.cannotTalk(.noAnswers), "This app cannot talk to this Lamplighter"),
         (
             .notKnown(ServiceState(rawValue: "a-state-not-known")),
-            ("Lamplighter is in a state this app does not know", .quiet)
+            "Lamplighter is in a state this app does not know"
         ),
     ]
-    for (state, (line, tone)) in rows {
+    for (state, line) in rows {
         let lit = lamp(state, facts(MadeUp.status("serving")))
-        #expect(lit == Lamp(light: .ring, line: line, tone: tone), "\(state)")
+        #expect(lit == Lamp(light: .ring, line: line), "\(state)")
     }
 }
 
 @Test func safeModeAndReadingHaveTheirOwnRows() {
-    #expect(lamp(.safeMode, facts()) == Lamp(light: .needs, line: "Safe mode", tone: .amber))
-    #expect(lamp(.reading, facts()) == Lamp(light: .lit, line: "Checking open runs", tone: .quiet))
+    #expect(lamp(.safeMode, facts()) == Lamp(light: .needs, line: "Safe mode"))
+    #expect(lamp(.reading, facts()) == Lamp(light: .lit, line: "Checking open runs"))
 }
 
 @Test func aServiceThatServesSaysTheDaysSpend() {
     let status = MadeUp.status(with: ["state": .string("serving"), "today": today(spent: 400_000)])
     #expect(
         lamp(.serving, facts(status))
-            == Lamp(light: .lit, line: "Running, $0.40 today", tone: .quiet))
+            == Lamp(light: .lit, line: "Running, $0.40 today"))
 }
 
 @Test func onlyTheModelOnThisMacHasNoSpendToShow() {
     let status = MadeUp.status(with: ["state": .string("serving"), "today": today(spent: 400_000)])
     #expect(
         lamp(.serving, facts(status, onlyThisMac: true))
-            == Lamp(light: .lit, line: "Running", tone: .quiet))
+            == Lamp(light: .lit, line: "Running"))
 }
 
 @Test func workKeptOnThisMacComesBeforeTheModelsRow() {
     let status = MadeUp.status(with: ["state": .string("serving"), "keep_here": .bool(true)])
     #expect(
         lamp(.serving, facts(status, onlyThisMac: true))
-            == Lamp(light: .held, line: "Running. Kept on this Mac", tone: .second))
+            == Lamp(light: .held, line: "Running. Kept on this Mac"))
 }
 
 @Test func everythingPausedComesBeforeWorkKeptOnThisMac() {
@@ -80,7 +80,7 @@ private let partDown: Json = .array([
         "paused_since": .string("2026-12-09T14:00:00Z"),
     ])
     #expect(
-        lamp(.serving, facts(status)) == Lamp(light: .held, line: "Paused", tone: .second))
+        lamp(.serving, facts(status)) == Lamp(light: .held, line: "Paused"))
 }
 
 @Test func aPartDownComesFirst() {
@@ -89,25 +89,25 @@ private let partDown: Json = .array([
     ])
     #expect(
         lamp(.serving, facts(status, onlyThisMac: true))
-            == Lamp(light: .needs, line: "One part is down", tone: .amber))
+            == Lamp(light: .needs, line: "One part is down"))
 }
 
 @Test func aServiceThatServesWithNoStatusYetIsRunning() {
-    #expect(lamp(.serving, facts()) == Lamp(light: .lit, line: "Running", tone: .quiet))
+    #expect(lamp(.serving, facts()) == Lamp(light: .lit, line: "Running"))
 }
 
 @Test func inTheMenuBarALitLampNeedsTheOwnerWhileSomethingIsOpen() {
     let spends = MadeUp.status(with: ["state": .string("serving"), "today": today(spent: 400_000)])
     #expect(
         menuBarLamp(.serving, facts(spends), needsYou: 2)
-            == Lamp(light: .needs, line: "Running, $0.40 today", tone: .quiet))
+            == Lamp(light: .needs, line: "Running, $0.40 today"))
     #expect(
         menuBarLamp(.reading, facts(), needsYou: 1)
-            == Lamp(light: .needs, line: "Checking open runs", tone: .quiet))
+            == Lamp(light: .needs, line: "Checking open runs"))
     let held = MadeUp.status(with: ["state": .string("serving"), "keep_here": .bool(true)])
     #expect(
         menuBarLamp(.serving, facts(held), needsYou: 1)
-            == Lamp(light: .needs, line: "Running. Kept on this Mac", tone: .second))
+            == Lamp(light: .needs, line: "Running. Kept on this Mac"))
 }
 
 @Test func inTheMenuBarNothingOpenLeavesTheTablesLamp() {
@@ -124,5 +124,3 @@ private let partDown: Json = .array([
         #expect(menuBarLamp(state, facts(), needsYou: 3) == lamp(state, facts()), "\(state)")
     }
 }
-
-private typealias AppWordsAndTone = (AppWords, LampTone)

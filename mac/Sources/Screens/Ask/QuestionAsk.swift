@@ -82,7 +82,10 @@ struct QuestionAsk: View {
                     Calls.questionAnswer.row, offered: context.source.store.facts),
                 pick: pick, now: context.now(), zone: context.zone,
                 source: context.source.role),
-            bodies: kept.bodies
+            bodies: kept.bodies,
+            later: LaterPress(
+                entry: context.source.store.attention.first { $0.question == question.id },
+                context: context)
         )
         // The page may hand the question again after the card was made, as a
         // row drawn again once it scrolls back, with what the stream brought

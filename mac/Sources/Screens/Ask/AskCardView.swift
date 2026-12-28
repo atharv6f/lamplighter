@@ -33,6 +33,8 @@ struct AskCardView: View {
     /// The views of the bodies whose parts the card was made with, drawn
     /// under the tool and its arguments.
     var bodies: [CardField: AnyView] = [:]
+    /// "Later", on a page where the question may be put off.
+    var later: LaterPress?
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
     @State private var pressed: PressedAnswer?
@@ -94,7 +96,7 @@ struct AskCardView: View {
         let controls = card.controls(facts.maySend, pick: facts.pick)
         let words = askWords(for: question, now: facts.now, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
-        return AskCard {
+        return AskCard(NeedsYouWords.needsYou) {
             QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
             if let who = card.whoGetsIt { goesTo(who) }
@@ -154,8 +156,8 @@ struct AskCardView: View {
     }
 
     /// The tool by its plain name and the account it would use, then each
-    /// argument's name and its value whole or to its cut, then an edit's lines. Names from the code are for
-    /// Developer pages only.
+    /// argument's name and its value whole or to its cut, then an edit's lines.
+    /// Names from the code are for Developer pages only.
     private func changeBox(_ change: AskedChange, at place: Int) -> some View {
         ExactBox {
             if card.changes.count > 1 {
@@ -218,6 +220,7 @@ struct AskCardView: View {
                 // At the card's bottom right with the yes last, on every
                 // card, so the main act always stands in the same place.
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    later
                     noButton(words.no, control: controls.no)
                     if card.opensOnlyToRead { readOnlyButton(control: controls.yes) }
                     if card.waitsForFinger(facts.pick) {

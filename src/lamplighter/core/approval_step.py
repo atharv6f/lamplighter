@@ -51,6 +51,7 @@ from lamplighter.core.policy import (
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
     WRONG_DAY,
+    WRONG_MOMENT,
     Decision,
     PolicyContext,
     decide,
@@ -60,6 +61,7 @@ from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     child_question_text,
     closed_text,
+    escaped,
     question_text,
     server_asks_decision,
     server_lines,
@@ -120,6 +122,7 @@ _REFUSED_TEXTS = {
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
     WRONG_DAY: harness_texts.wrong_day,
+    WRONG_MOMENT: harness_texts.wrong_moment,
 }
 
 
@@ -555,6 +558,7 @@ def _decided(
         protected=spec.protected,
         standing=entry.standing,
         frozen=spec.frozen,
+        started_by_mail=spec.started_by_mail,
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
         reads_off_mac=spec.reads_off_mac,
@@ -793,6 +797,8 @@ async def ask(
     summary = summary_of(
         action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
+    if plan is not None and plan.said is not None:
+        summary = f"{summary}\n  {escaped(plan.said)}"
     saved = _saved_for(entry, view, spec)
     if saved is not None:
         room = MOST_SUMMARY_CHARS - len(summary) - 1

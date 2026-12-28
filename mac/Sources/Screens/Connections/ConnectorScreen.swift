@@ -13,6 +13,7 @@ import Words
 struct ConnectorScreen: View {
     let context: ScreenContext
     @State private var acts: ConnectorActs
+    @State private var needsYou: NeedsYouPresses
 
     init(server: String, context: ScreenContext) {
         self.context = context
@@ -20,6 +21,7 @@ struct ConnectorScreen: View {
             initialValue: ConnectorActs(
                 server: server, loader: context.source.loader, acts: context.acts,
                 steps: context.steps, source: context.stepSource))
+        _needsYou = State(initialValue: NeedsYouPresses(acts: context.acts))
     }
 
     var body: some View {
@@ -33,7 +35,11 @@ struct ConnectorScreen: View {
                     Color.clear.holdingRead(Calls.connectorGet, acts.params, in: loader)
                 }
             }
-            .onDisappear { acts.closed() }
+            .environment(\.needsYouPresses, needsYou)
+            .onDisappear {
+                acts.closed()
+                needsYou.leave()
+            }
     }
 
     @ViewBuilder private func page(_ state: ConnectorPageState) -> some View {
@@ -107,7 +113,10 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
         } action: {
             action
         } content: {
-            VStack(alignment: .leading, spacing: Space.cards) { content }
+            VStack(alignment: .leading, spacing: Space.cards) {
+                AccountNeedsYou(context: context)
+                content
+            }
         }
     }
 }

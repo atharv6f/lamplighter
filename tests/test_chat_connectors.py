@@ -43,6 +43,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     ModelRequest,
+    Reminders,
     Secret,
     SecretStore,
     ToolResult,
@@ -270,10 +271,13 @@ def test_a_chat_is_built_with_your_connectors_on_one_folder_handle(
 
     class Spy:
         def __init__(
-            self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+            self,
+            secrets: SecretStore,
+            on_new_secret: Callable[[Secret], None],
+            reminders: Reminders | None,
         ) -> None:
             handed.append(on_new_secret)
-            self._real = real_connectors(secrets, on_new_secret)
+            self._real = real_connectors(secrets, on_new_secret, reminders)
 
         def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
             joined.append(config)

@@ -56,14 +56,14 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
 
 @MainActor @Test func aRowSaysItsOpenQuestionAndItsStepFromTheStore() {
     let store = Store()
-    let question = ActivityMadeUp.question("qst_rota", session: "ses_rota", job: "flat-rota")
+    let question = MadeUpWork.question("qst_rota", session: "ses_rota", job: "flat-rota")
     store.openQuestions = [question.id: question]
     let state = jobsListState(
         list: list([JobsMadeUp.job("flat-rota", ["next_due": .null])]),
         today: ran([
             JobsMadeUp.occurrence("flat-rota", due: "2026-12-09T09:00:00Z", state: "waiting")
         ]), left: [], store: store, now: now, zone: london)
-    guard case .loaded(let days, _, _) = state, case .run(let row) = days[0].rows[0] else {
+    guard case .loaded(let days, _, _, _) = state, case .run(let row) = days[0].rows[0] else {
         Issue.record("The list did not load")
         return
     }
@@ -74,11 +74,20 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     let once: [String: Json] = [
         "times": .null, "once": .string("2026-12-09 09:00"), "next_due": .null,
     ]
+    let waiting: [String: Json] = [
+        "times": .null, "next_due": .null,
+        "starts": .array([
+            .object([
+                "kind": .string("email"), "account": .string("gmail"), "senders": .array([]),
+            ])
+        ]),
+    ]
     let state = jobsListState(
         list: list(
             [
                 JobsMadeUp.job("flat-rota", ["enabled": .bool(false)]),
                 JobsMadeUp.job("book-table", once), JobsMadeUp.job("old-errand", once),
+                JobsMadeUp.job("post-room", waiting),
                 JobsMadeUp.job(
                     "inbox-digest", ["next_due": .string("2026-12-10T14:15:00Z")]),
             ],
@@ -87,10 +96,13 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
             JobsMadeUp.occurrence("flat-rota", due: "2026-12-09T09:00:00Z", state: "ok"),
             JobsMadeUp.occurrence("book-table", due: "2026-12-09T09:00:00Z", state: "ok"),
         ]), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(_, let resting, let drafts) = state else {
+    guard case .loaded(_, let onEmail, let resting, let drafts) = state else {
         Issue.record("The list did not load")
         return
     }
+    // A job that waits for email is always to come, so it is not among the rest.
+    #expect(onEmail.map(\.job.rawValue) == ["post-room"])
+    #expect(words(onEmail[0].detail) == "When new email arrives")
     // A paused job is there on a day it ran too, which says it is paused.
     #expect(resting.map(\.job.rawValue) == ["flat-rota", "old-errand"])
     #expect(words(resting[0].detail) == "Every day at 2:15 PM. Paused")
@@ -117,7 +129,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         ], rev: Rev(rawValue: "made-up"), atPos: 1)
     let state = jobsListState(
         list: .loaded(list), today: ran(), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(_, _, _, let drafts) = state else {
         Issue.record("The list did not load")
         return
     }
@@ -151,7 +163,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: true)]),
         today: ran(), left: [left], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(_, _, _, let drafts) = state else {
         Issue.record("The list did not load")
         return
     }
@@ -165,7 +177,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     let state = jobsListState(
         list: list([], drafts: [none]), today: ran(), left: [], store: Store(), now: now,
         zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(_, _, _, let drafts) = state else {
         Issue.record("The list did not load")
         return
     }
@@ -177,7 +189,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: false)]),
         today: ran(), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(let days, _, let drafts) = state else {
+    guard case .loaded(let days, _, _, let drafts) = state else {
         Issue.record("The list did not load")
         return
     }

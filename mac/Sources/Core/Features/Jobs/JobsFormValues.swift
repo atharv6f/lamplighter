@@ -94,8 +94,8 @@ public func jobsNameMakesAnId(_ name: String) -> Bool {
     }
 }
 
-/// When a job on the form runs: at times of day, every so many minutes, or
-/// once.
+/// When a job on the form runs: at times of day, every so many minutes, once,
+/// or in a way that only a chat can change.
 public enum JobsFormSchedule: Sendable, Equatable {
     /// At these times, on these days, or every day when none.
     case atTimes([String], days: [Weekday]?)
@@ -103,6 +103,10 @@ public enum JobsFormSchedule: Sendable, Equatable {
     case every(minutes: Int)
     /// Once, at this local time.
     case once(String)
+    /// In several ways, or when new email comes, in the words that say so. The
+    /// form has no fields for it, so it is sent with no start and the job keeps
+    /// its own.
+    case asItIs(JobsLine)
 
     var times: [String]? {
         if case .atTimes(let times, _) = self { return times }
@@ -151,7 +155,9 @@ extension JobsFormValues {
         // from, so drafting it again makes the same id.
         name = job.name ?? job.id.rawValue
         brief = job.brief.text
-        if let minutes = job.everyMinutes {
+        if (job.starts ?? []).count > 1 || jobsStartsOnEmail(job) {
+            schedule = .asItIs(jobsRhythm(job))
+        } else if let minutes = job.everyMinutes {
             schedule = .every(minutes: minutes)
         } else if let once = job.once {
             schedule = .once(once)

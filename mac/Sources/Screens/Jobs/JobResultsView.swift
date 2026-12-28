@@ -1,7 +1,6 @@
 // A job's results on its page: one on a white sheet, with when it ran, what
 // it said it found and its reply as written. The arrows go a result back or
-// on, and the date opens the list of them. A question the job waits with is
-// answered here, and a failed run shows what it tried.
+// on, and the date opens the list of them. A failed run shows what it tried.
 
 import Core
 import Design
@@ -14,9 +13,6 @@ struct JobResultsView: View {
     let results: JobResultsList
     let context: ScreenContext
     let job: JobId
-    /// The parts the gate let in on this page, the question card's bodies
-    /// among them.
-    let plugged: [PartLine]
     /// The result picked, by its time's key, or nil for the newest.
     @Binding var picked: OccurrenceKey?
     let readMore: () -> Void
@@ -67,7 +63,7 @@ struct JobResultsView: View {
             // much further left for the arrow to stand over the result's edge.
             .padding(.leading, -Space.related)
             if listed { list(results, at: at, more: more) }
-            JobResultBody(context: context, job: job, result: result, plugged: plugged)
+            JobResultBody(context: context, job: job, result: result)
                 // Another result's card or reply starts anew.
                 .id(result.key)
         }
@@ -102,7 +98,7 @@ struct JobResultsView: View {
                     .padding(Space.related)
                     .background(
                         RoundedRectangle(cornerRadius: Radius.small)
-                            .fill(result.key == results[at].key ? Palette.fill : Palette.bg)
+                            .fill(result.key == results[at].key ? Palette.fill : Palette.sheet)
                     )
                     .contentShape(Rectangle())
                 }
@@ -118,8 +114,6 @@ private struct JobResultBody: View {
     let context: ScreenContext
     let job: JobId
     let result: JobResult
-    let plugged: [PartLine]
-    @State private var asks = QuestionAsks()
 
     /// Whether the service gives the chats that replies are read from.
     private var givesChats: Bool {
@@ -144,13 +138,8 @@ private struct JobResultBody: View {
                 JobsLineView(result.line, role: .jobsSaid)
             }
         case .asks(let session):
-            if let question = context.source.store.openQuestions.values.first(where: {
-                $0.job?.job == job
-            }) {
-                QuestionAsk(question: question, asks: asks, plugged: plugged, context: context)
-            } else {
-                Phrase(JobsWords.waits, .jobsSaid)
-            }
+            // The card that takes the answer is at the top of the page.
+            Phrase(JobsWords.waits, .jobsSaid)
             if let session { JobChatLink(context: context, session: session) }
         case .words(let words):
             Phrase(words, .jobsSaid)

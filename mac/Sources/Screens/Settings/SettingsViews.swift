@@ -14,7 +14,7 @@ enum SettingsViews {
         SetPermissionsPage.line,
         RuleTryPage.line, SetUsagePage.line, LimitsPage.line, SetPrivacyPage.line,
         PrivacyLeftPage.line, ProtectionsPage.line, SetSecretsPage.line, SecretAddPage.line,
-        SetPhonePage.line, SetDeveloperPage.line,
+        SetDeveloperPage.line,
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []

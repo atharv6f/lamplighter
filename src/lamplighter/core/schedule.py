@@ -13,6 +13,7 @@ from lamplighter.ports import (
     AtTimes,
     Every,
     Once,
+    OnEmail,
     ScheduledJob,
     Start,
 )
@@ -71,7 +72,8 @@ def next_after(job: ScheduledJob, after: datetime) -> datetime | None:
 
     A start at times of the day comes within a week and one every few
     minutes within a day, so only that far is looked at. A start that is once
-    has its one instant.
+    has its one instant. New email comes at no known time, so a job that only
+    it starts has none.
     """
     span = _span_when_on(job, after, _FAR_AWAY)
     if span is None:
@@ -114,6 +116,9 @@ def _instants(
             return _every(minutes, after, upto)
         case Once(at):
             return _once(at, zone)
+        case OnEmail():
+            # It has no time of its own: `mail_starts` says when it fires.
+            return []
 
 
 # How a key writes its instant, in UTC.

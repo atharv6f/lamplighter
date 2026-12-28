@@ -89,9 +89,12 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
+from lamplighter.app.offer_marks import offer_book
+from lamplighter.app.offers import AskModel, model_on_this_mac
 from lamplighter.app.open_folder_tool import OpenFolderTool
 from lamplighter.app.opened_folders import (
     FileToolsInFolders,
@@ -113,6 +116,7 @@ from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.read_chat import ReadChat
+from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -182,6 +186,7 @@ from lamplighter.core import (
     asking_run_spec,
     held_to,
     named_account,
+    no_room_for_a_run,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -218,6 +223,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OperationStore,
     RolloutLedger,
+    ScheduledJob,
     Secret,
     SecretStore,
     ToolProvider,
@@ -234,6 +240,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
+DAY_IS_FULL = "the day's cap on use is reached"
 EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
@@ -341,6 +348,11 @@ type JobTools = Callable[
 ]
 
 
+def _no_reminders(zone: Callable[[], str | None]) -> tuple[ToolProvider, ...]:
+    del zone
+    return ()
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -407,6 +419,8 @@ class ServiceParts:
     gives is called, and does nothing in a service a test builds.
     `folder_tools` builds the file tools on one folder of this Mac you
     opened, or is None in a service a test builds, which then asks for none.
+    `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
+    where there is no Reminders.
     """
 
     models: Callable[[Config], ModelSet]
@@ -450,6 +464,9 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
+        _no_reminders
+    )
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
     folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
@@ -711,9 +728,10 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
         opened.stores.disk_folders,
     )
 
@@ -781,8 +799,9 @@ def with_opened_folders(
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
-    # These tools write only the store, so they need no wall, and undo
-    # never puts back what they wrote. The undoer stays the tools' own.
+    # These tools write no file of the work folder, so they need no wall, and the
+    # undoer stays the tools' own. Undo takes back only a reminder, by its
+    # own call.
     for each in tools:
         tooling = replace(tooling, tools=JoinedTools(tooling.tools, each))
     return tooling
@@ -857,6 +876,12 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        self._settings_of = BuiltConfigs[Config](
+            lambda each: each,
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -924,16 +949,17 @@ class _Service:
             )
         )
         self._comment_helpers = CommentHelpers(self._let_go, self._take_up)
+        self._things = kept_things(
+            opened.connection,
+            stores.memory,
+            opened.artifact_stores,
+            CommentDelete(self._comment_helpers, stores.log, opened.acts),
+            parts.file_sweep,
+            Path(self._config.store.dir),
+        )
         self._emptier = DailyEmptier(
             EmptierParts(
-                things=kept_things(
-                    opened.connection,
-                    stores.memory,
-                    opened.artifact_stores,
-                    CommentDelete(self._comment_helpers, stores.log, opened.acts),
-                    parts.file_sweep,
-                    Path(self._config.store.dir),
-                ),
+                things=self._things,
                 acts=opened.acts,
                 clock=parts.clock,
                 lock=self._act_lock,
@@ -990,6 +1016,17 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._mail = MailWatch(
+            MailWatchParts(
+                saved=self._opened.saved_jobs,
+                ledger=self._opened.jobs,
+                clock=parts.clock,
+                connectors=self._chat_connectors,
+                why_not_now=self._why_no_job_now,
+                paused=self._paused,
+                teller=self._teller,
+            )
+        )
         # Notices said from inside a call, which cannot wait for the store:
         # a task of their own saves them in order.
         self._said: asyncio.Queue[Told] = asyncio.Queue()
@@ -1016,6 +1053,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
+            mail=lambda could_start: self._mail.ready(could_start),
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -1515,6 +1553,7 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
+        self._settings_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1640,6 +1679,34 @@ class _Service:
         if isinstance(coding, NoCoding):
             return ()
         return await coding.workspace.workspaces()
+
+    async def _why_no_job_now(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | None | Failure:
+        # New email can wait for tomorrow. Started now, a run that one of the
+        # day's caps ends at once would use the mail up and read none of it.
+        problem = await self._jobs.why_not_now(job)
+        if problem is not None:
+            return problem
+        used = await self._caps.used()
+        free = await self._is_free(job)
+        if isinstance(used, Failure):
+            return used
+        if isinstance(free, Failure):
+            return free
+        if no_room_for_a_run(used, self._caps.caps, free):
+            return "daily_cap", DAY_IS_FULL
+        return None
+
+    async def _is_free(self, job: ScheduledJob) -> bool | Failure:
+        # Whether a run of the job starts on a model of this Mac.
+        if job.private or self._keep_here():
+            return True
+        config = await self._of_active(self._settings_of)
+        if config is None or isinstance(config, Failure):
+            return config or False
+        first = job.model or config.routes[-1].models[0]
+        return any(m.name == first and m.profile.stays_on_mac for m in config.models)
 
     async def _active_local_models(
         self,
@@ -1830,14 +1897,44 @@ class _Service:
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
+            "offers": asyncio.ensure_future(_offering(self._repeat_offers())),
         }
         tasks["intake"] = asyncio.ensure_future(
             self._phone.line.run(
                 lambda channel: run_chat_intake(self._intake(channel, False))
             )
         )
+        tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
+
+    def _repeat_offers(self) -> RepeatOffers:
+        opened = self._opened
+        return RepeatOffers(
+            RepeatParts(
+                log=opened.stores.log,
+                acts=opened.acts,
+                jobs=opened.saved_jobs,
+                deleted=self._things.store,
+                outside=self._outside_of,
+                book=offer_book(self._folder),
+                model=self._model_on_this_mac,
+                way=self._way,
+                clock=self._parts.clock,
+                zone=self._zone_now,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
+            )
+        )
+
+    async def _model_on_this_mac(self) -> AskModel | Failure:
+        config = await self._of_active(self._settings_of)
+        if isinstance(config, Failure):
+            return config
+        # The offers' look runs in this very process, so a model file that
+        # Lamplighter holds is not loaded a second time.
+        used = config or self._config
+        return await model_on_this_mac(used, self._models_of(used), False)
 
     def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
         stores = self._opened.stores
@@ -1933,6 +2030,7 @@ class _Service:
         # in the same one, and one found signed in to is not.
         now = utc_text(self._parts.clock.now())
         awaited = {(account, now) for account in self._jobs.awaited_accounts}
+        awaited |= self._mail.awaited_accounts()
         if self._workers is not None:
             awaited.update(self._workers.awaited_accounts())
         return await self._sign_in_notices.look(awaited)
@@ -2273,6 +2371,15 @@ async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None
         await project_while_open(projector.run_pass, clock, first_failure, ended)
     except Exception:
         _log.exception("Sending spans stopped after an error in the projector.")
+    return None
+
+
+async def _offering(offers: RepeatOffers) -> Failure | None:
+    # An offer is an extra: a bug in it must not end the service.
+    try:
+        await offers.run()
+    except Exception:
+        _log.exception("The chats' offers stopped after an error.")
     return None
 
 

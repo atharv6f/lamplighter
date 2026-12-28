@@ -207,6 +207,7 @@ type AttentionKind = Literal[
     "choice",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -219,6 +220,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -493,11 +495,12 @@ TELLING_VALUES: tuple[Telling, ...] = (
 )
 
 # What starts a job.
-type JobStartKind = Literal["times", "every", "once"]
+type JobStartKind = Literal["times", "every", "once", "email"]
 JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
     "times",
     "every",
     "once",
+    "email",
 )
 
 # Where the service reads the owner's public keys from. The anchor is what makes a key
@@ -941,6 +944,15 @@ UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
     "cannot_undo",
 )
 
+# How often a reminder comes again.
+type ReminderRepeat = Literal["day", "week", "month", "year"]
+REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
+    "day",
+    "week",
+    "month",
+    "year",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -1268,8 +1280,12 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found. For a held fact, the fact.
+    # harness's sentence, or else what its check found. For something the owner has to
+    # do, what it is. For a held fact, the fact.
     said: MarkedText | None = None
+
+    # What goes wrong if the owner doesn't, when a job's run said so.
+    otherwise: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
     # ends.
@@ -1424,6 +1440,10 @@ class Session:
     # Its open choice, whole: what Lamplighter asked the owner, when nothing has
     # answered it yet. Its run has ended, so its state is `idle`.
     choice: ChoiceItem | None = None
+
+    # What Lamplighter offers under the newest reply: to do the same again every week.
+    # The owner's next message takes it away, whatever it says. Null almost always.
+    offer: RepeatOffer | None = None
 
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
@@ -1724,6 +1744,33 @@ class ChoiceItem:
 
     # When it ended.
     ended_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RepeatOffer:
+    """An offer to do again every week what the owner asked for on three days a week
+    or more apart. Lamplighter makes it once for the same thing, and nothing happens
+    until the owner says yes."""
+
+    # Its id, which the press on it names.
+    id: ItemId
+
+    # The day it would be done on, as `Friday`.
+    weekday: str
+
+    # On how many of those days they asked.
+    times: int
+
+    # What ends it, in a few words that follow `until`, such as `the parcel has
+    # arrived`. Null when it goes on until the owner ends it.
+    until: MarkedText | None = None
+
+    # The message that says yes to it. Send it with `session.send`, as it is, with the
+    # offer's id as `answers`. The job's own question follows, as for any job.
+    yes: MarkedText
+
+    # When it was made.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2638,6 +2685,14 @@ class JobEnding:
     # wrote it, so its source is `model`.
     headline: MarkedText
 
+    # What only the owner can do now, in the model's words, at most 120 characters. Null
+    # when the run brought only news.
+    user_must: MarkedText | None = None
+
+    # What goes wrong if they don't, in the model's words, at most 120 characters. Null
+    # when `user_must` is.
+    otherwise: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DueTime:
@@ -2742,6 +2797,22 @@ class OnceStart:
 
     # The local time, as 2027-01-04 09:00.
     at: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EmailStart:
+    """A job starts when new email comes into one account. The service looks every
+    five minutes."""
+
+    # `email`.
+    kind: Literal["email"] = "email"
+
+    # The account's id, as gmail2, which is its connector's name.
+    account: str
+
+    # The addresses and domains whose email counts, none for anyone's. Whoever sends an
+    # email writes its sender, so this is no proof of who sent it.
+    senders: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2893,7 +2964,8 @@ class Job:
     # form.
     from_chat: SessionId | None = None
 
-    # When it is next due.
+    # When it is next due. New email comes at no known time, so a job that only email
+    # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
 
 
@@ -4936,6 +5008,23 @@ class UndoItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReminderSet:
+    """A reminder a run put in the owner's Reminders, as its line says it."""
+
+    # What it reminds them of.
+    title: MarkedText
+
+    # Its day, as 2026-12-28. Null for one with no time, which never rings.
+    day: str | None = None
+
+    # Its time where the owner is, as 12:30. Null for the whole day.
+    time: str | None = None
+
+    # How often it comes again, or null for once.
+    repeats: ReminderRepeat | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UndoLine:
     """What the plan does with one action."""
 
@@ -4973,6 +5062,11 @@ class UndoLine:
 
     # True when the state before it is not known for sure.
     unsure: bool
+
+    # The reminder the action set, when it set one that will be taken out again. Such a
+    # line has false for `makes_up`: the reminder is gone after it, as if it was never
+    # set.
+    reminder: ReminderSet | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5569,7 +5663,7 @@ type Item = (
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
 # the job starts in a way it cannot show.
-type JobStart = AtTimesStart | EveryStart | OnceStart
+type JobStart = AtTimesStart | EveryStart | OnceStart | EmailStart
 
 # One thing a saved event changed. A client replaces what it holds under the same id. A
 # client that does not know a value of `kind` skips that change.
@@ -5607,7 +5701,13 @@ UNIONS = {
         },
     ),
     "JobStart": Tagged(
-        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
+        "kind",
+        {
+            "times": AtTimesStart,
+            "every": EveryStart,
+            "once": OnceStart,
+            "email": EmailStart,
+        },
     ),
     "Change": Tagged(
         "kind",
@@ -5988,7 +6088,7 @@ class DeliveryShownReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListParams:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -5996,7 +6096,7 @@ class AttentionListParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListReturns:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # Oldest first.
     entries: tuple[AttentionEntry, ...]
@@ -6279,9 +6379,10 @@ class SessionSendParams:
     # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
 
-    # The choice this message answers by a press. `text` is then one of its answers, or
-    # "Skip this one.", and nothing is attached. Refused with nothing saved when the
-    # choice is closed, or when a press for it already waits.
+    # The choice, or the offer, this message answers by a press. `text` is then one of
+    # the choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is
+    # attached. Refused with nothing saved when it is closed, or when a press for it
+    # already waits.
     answers: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -6303,6 +6404,38 @@ class SessionSendReturns:
 
     # True in safe mode.
     kept: bool
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferParams:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # Which.
+    session: SessionId
+
+    # The offer.
+    offer: ItemId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferReturns:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # The session as it now is.
+    session: Session
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12101,6 +12234,16 @@ CALLS = {
             "private_thing",
         ),
     ),
+    "session.decline_offer": CallRow(
+        name="session.decline_offer",
+        kind="act",
+        capability="sessions",
+        params=SessionDeclineOfferParams,
+        returns=SessionDeclineOfferReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("not_open",),
+    ),
     "image.add": CallRow(
         name="image.add",
         kind="read",
@@ -14136,6 +14279,7 @@ CAPABILITIES = {
             "session.timeline",
             "session.start",
             "session.send",
+            "session.decline_offer",
             "session.stop",
             "session.waiting",
             "question.answer",

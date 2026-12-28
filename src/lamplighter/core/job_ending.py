@@ -5,6 +5,10 @@ couldn't: with a whole reply. Only the model knows which it was, so a job's
 run is given one more tool to say it with, and is asked for it once when it
 ends without. What it says is the model's word and never a check's: it can
 show that a job wasn't done, and never that one was.
+
+It also says what only you can do now, if anything. What a run brings is
+mostly news, and only a thing that would stay stuck or go wrong without you
+belongs with what needs you.
 """
 
 import hashlib
@@ -42,6 +46,17 @@ END_JOB_SPEC = ToolSpec(
         " nothing to report. It is could_not_finish when any part of it couldn't be"
         " done, such as an account, a page or a file you couldn't reach, and the"
         " headline then names what was missing."
+        " user_must and otherwise are for what only the user can do. Ask yourself:"
+        " if they never saw this, what would happen? When something would stay"
+        " stuck, be lost or go wrong for them, that only they can prevent by"
+        " answering, deciding, signing, paying, going there or signing in, say in"
+        " user_must what they have to do and in otherwise what goes wrong if they"
+        " don't. It's the same when they asked to be told once a thing is there to"
+        " take, and now it's there and won't wait. When it's already done, when you"
+        " or someone else will do it, or when it only tells them how things are,"
+        " leave both empty, however urgent it sounds. What you couldn't find or do"
+        " isn't theirs to do: the headline says it, unless you can't go on before"
+        " they sign in or decide."
     ),
     arguments_schema={
         "type": "object",
@@ -51,17 +66,26 @@ END_JOB_SPEC = ToolSpec(
                 "enum": ["done", "nothing_new", "could_not_finish"],
             },
             "headline": {"type": "string", "description": "At most eight words."},
+            "user_must": {
+                "type": "string",
+                "description": "What the user has to do, in a few words, or empty.",
+            },
+            "otherwise": {
+                "type": "string",
+                "description": "What goes wrong if they don't, in a few words, or"
+                " empty.",
+            },
         },
-        "required": ["ending", "headline"],
+        "required": ["ending", "headline", "user_must", "otherwise"],
         "additionalProperties": False,
     },
 )
 NOTED = "Noted. Now write the whole reply for the person to read."
 # What a policy reads as the thing the call touches.
 _TARGET = "job"
-# The headline is one line in a list. A model asked for eight words may still
-# write a paragraph.
-MOST_HEADLINE_CHARS = 120
+# Each is one line in a list or on a card. A model asked for a few words may
+# still write a paragraph.
+MOST_LINE_CHARS = 120
 
 _ENTRY = ToolEntry(
     spec=END_JOB_SPEC,
@@ -76,10 +100,25 @@ _ENTRY = ToolEntry(
 
 @dataclass(frozen=True, slots=True)
 class JobEnding:
-    """How a job's run said it went, in the model's own words. Nothing checked it."""
+    """How a job's run said it went, in the model's own words. Nothing checked it.
+
+    `user_must` is what only you can do now and `otherwise` what goes wrong if
+    you don't. Both are empty for news.
+    """
 
     ending: JobEndingKind
     headline: str
+    user_must: str = ""
+    otherwise: str = ""
+
+
+def is_yours_to_do(said: JobEnding) -> bool:
+    """Say whether a run left you something to do.
+
+    Both halves have to be there: a model that can't say what goes wrong
+    without you has only news.
+    """
+    return bool(said.user_must and said.otherwise)
 
 
 def job_run_spec(spec: RunSpec) -> RunSpec:
@@ -117,9 +156,17 @@ def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:
         name, _, arguments = call.key
         if name == END_JOB and call.result is not None and not call.is_error:
             said = from_plain(JobEnding, json.loads(arguments))
-            line = " ".join(said.headline.split())
-            return replace(said, headline=line[:MOST_HEADLINE_CHARS])
+            return replace(
+                said,
+                headline=_one_line(said.headline),
+                user_must=_one_line(said.user_must),
+                otherwise=_one_line(said.otherwise),
+            )
     return None
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())[:MOST_LINE_CHARS]
 
 
 class WithJobEnd:

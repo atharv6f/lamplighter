@@ -35,7 +35,6 @@ struct JobsScreen: View {
 
     private var controls: some View {
         HStack(spacing: Space.blocks) {
-            DashboardLink(view: .jobs, context: context)
             Segments(
                 JobsWords.view,
                 choices: [(false, JobsWords.timeline), (true, JobsWords.week)], picked: asWeek
@@ -120,23 +119,13 @@ private struct JobsListView: View {
             EmptyView()
         case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
-        case .loaded(let days, let resting, let drafts)
-        where !days.contains(where: \.hasJobs) && resting.isEmpty && drafts.isEmpty:
+        case .loaded(let days, let onEmail, let resting, let drafts)
+        where !days.contains(where: \.hasJobs) && (onEmail + resting).isEmpty && drafts.isEmpty:
             Phrase(JobsWords.noJobs, .lead)
-        case .loaded(let days, let resting, let drafts):
+        case .loaded(let days, let onEmail, let resting, let drafts):
             JobsTimelineView(days: days, context: context)
-            if !resting.isEmpty {
-                JobsGroupView(title: JobsWords.resting) {
-                    ForEach(resting, id: \.job) { row in
-                        JobsRowView(name: row.name, detail: row.detail) {
-                            context.navigation.open(.job(row.job))
-                        }
-                        .deletable(context.canDelete(by: Calls.jobRemove)) {
-                            context.askToDelete(job: row.job)
-                        }
-                    }
-                }
-            }
+            group(JobsWords.onEmail, of: onEmail)
+            group(JobsWords.resting, of: resting)
             if !drafts.isEmpty {
                 JobsGroupView(title: JobsWords.notSaved) {
                     ForEach(drafts, id: \.draft) { row in
@@ -146,6 +135,24 @@ private struct JobsListView: View {
                         .deletable(row.isHeld && context.canDelete(by: Calls.jobDiscardDraft)) {
                             context.askToDelete(draft: row)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension JobsListView {
+    /// The jobs of one group under its title, or nothing when there are none.
+    @ViewBuilder private func group(_ title: AppWords, of jobs: [JobsRow]) -> some View {
+        if !jobs.isEmpty {
+            JobsGroupView(title: title) {
+                ForEach(jobs, id: \.job) { row in
+                    JobsRowView(name: row.name, detail: row.detail) {
+                        context.navigation.open(.job(row.job))
+                    }
+                    .deletable(context.canDelete(by: Calls.jobRemove)) {
+                        context.askToDelete(job: row.job)
                     }
                 }
             }

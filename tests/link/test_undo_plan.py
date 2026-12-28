@@ -16,7 +16,7 @@ from lamplighter.app.link.undo_plan import (
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import UndoScope, Worker, plan_hash
 from lamplighter.core.link import marked
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, Reminder, remove_reminder
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.fake_clock import FakeClock
@@ -160,6 +160,17 @@ def test_a_connector_change_is_made_up_for(tmp_path: Path) -> None:
     # The call a yes allows, and your note on it, are shown before the yes.
     assert line.makes_up_by == marked('notes delete_note {"id":"n-7"}', "outside")
     assert line.makes_up_note == marked("Made up: the note the call made.", "you")
+
+
+def test_a_reminder_is_taken_out_again_as_if_it_was_never_set(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    set_to = Reminder("k-1", "Call the dentist", "2026-12-28", "12:30", "UTC", None)
+    connector_change(undo, remove_reminder(set_to))
+    [line] = undo_link(undo, tmp_path).shown().lines
+    assert (line.heading, line.makes_up, line.makes_up_by) == ("will_undo", False, None)
+    assert line.reminder == records.ReminderSet(
+        title=marked("Call the dentist", "model"), day="2026-12-28", time="12:30"
+    )
 
 
 def test_a_line_that_is_not_made_up_for_carries_no_call(tmp_path: Path) -> None:
