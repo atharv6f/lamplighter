@@ -151,7 +151,7 @@ private func emailStep(_ arguments: [(name: String, text: Json)]) throws -> RunS
     return try chatRecord(
         #"""
         {"step": {"id": "i1", "run": "r1", "at": "2026-12-09T10:14:00Z", "step": 1,
-          "tool": "send_message", "action_class": "irreversible", "outward": true,
+          "tool": "send_message", "label": "sent_email", "action_class": "irreversible", "outward": true,
           "decision": "ask", "rule": "made-up", "rule_reason": \#(madeUpWords("Made up")),
           "state": "done", "read_outside": false, "flagged": false},
          "arguments": \#(written), "asked_arguments": \#(written), "result_failed": false,
