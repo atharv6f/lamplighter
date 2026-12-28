@@ -12,7 +12,9 @@ private func italicized(_ style: TextStyle) -> NSAttributedString {
         .italicized()
 }
 
-@Test func italicWordsAreSetInTheTypefacesItalicFace() throws {
+// Both ask on the main thread, as the app does: off it, macOS now and then gave
+// a face that isn't italic.
+@Test @MainActor func italicWordsAreSetInTheTypefacesItalicFace() throws {
     for style in [TextStyle.reading, .body, .body.semibold, .code] {
         let set = italicized(style)
         let font = try #require(set.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
@@ -22,7 +24,7 @@ private func italicized(_ style: TextStyle) -> NSAttributedString {
     }
 }
 
-@Test func italicWordsKeepTheirWeight() throws {
+@Test @MainActor func italicWordsKeepTheirWeight() throws {
     for style in [TextStyle.body, .body.semibold] {
         let upright = style.appKitFont().fontDescriptor
         let set = italicized(style)

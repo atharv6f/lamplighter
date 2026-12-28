@@ -56,6 +56,7 @@ struct ArtifactPanel: View {
     }
 
     var body: some View {
+        let marks = beside.marks
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
@@ -67,12 +68,14 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
-        .task(id: Drawn(page: openPage, began: beside.began, text: beside.marks)) {
-            // Many changes close together are marked once.
+        .task(id: Drawn(page: openPage, began: beside.began, text: marks)) {
+            // Many changes close together are marked once. The page is told what
+            // was drawn, not what is so by now: a change that is over before the
+            // next drawing would stay marked, since nothing is drawn after it.
             guard openPage != nil, (try? await Task.sleep(for: .milliseconds(50))) != nil else {
                 return
             }
-            await call("mark", beside.marks)
+            await call("mark", marks)
         }
         .task(id: Drawn(page: openPage, began: 0, text: beside.partToShow ?? "")) {
             guard openPage != nil, let part = beside.partToShow else { return }
