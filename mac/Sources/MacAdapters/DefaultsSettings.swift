@@ -52,6 +52,7 @@ public struct DefaultsSettings: AppSettings {
         case .setUpPastModel: "setUpPastModel"
         case .setUpPastApps: "setUpPastApps"
         case .setUpPastTouch: "setUpPastTouch"
+        case .skippedModel: "skippedModel"
         }
     }
 }

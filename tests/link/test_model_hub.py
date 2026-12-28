@@ -70,9 +70,9 @@ def link_on(
     here: bool = True,
     chat: ChatParts | None = None,
     memory: int = MEMORY,
+    free: int = SPARE_DISK_BYTES * 2,
 ) -> VersionLink:
     folder = tmp_path / "downloads"
-    free = SPARE_DISK_BYTES * 2
     parts = DownloadParts(hub.client, PacedClock(), folder, lambda _: free)
     own = ModelHub(hub.client, ModelDownloads(parts), memory)
     model = FoundModel(str(path(tmp_path)), "Made Up", 500, 262_144, True, True)
@@ -421,6 +421,29 @@ def test_a_suggested_model_that_was_downloaded_before_is_here(tmp_path: Path) ->
     file.write_bytes(b"m")
     again = suggested_on(tmp_path, 16 * GIB).suggested
     assert again is not None and again.here
+
+
+def test_a_suggested_model_is_here_only_with_its_last_file(tmp_path: Path) -> None:
+    model = suggested_on(tmp_path, 64 * GIB).suggested
+    assert model is not None
+    first = Path(model.name)
+    first.parent.mkdir(parents=True)
+    first.write_bytes(b"m")
+    half = suggested_on(tmp_path, 64 * GIB).suggested
+    assert half is not None and not half.here
+    first.with_name(first.name.replace("00001-of", "00002-of")).write_bytes(b"m")
+    whole = suggested_on(tmp_path, 64 * GIB).suggested
+    assert whole is not None and whole.here
+
+
+def test_a_download_the_disk_has_no_room_for_is_refused_at_once(tmp_path: Path) -> None:
+    link = link_on(tmp_path, site(), here=False, free=SPARE_DISK_BYTES + 499)
+    no = refused(link.act("model.download", repo=REPO, file=FILE), "bad_request")
+    assert no.message.text == "This Mac's disk is too full. The model needs 1 GB."
+    assert downloads(link).downloads == ()
+    # Exactly enough is enough.
+    roomy = link_on(tmp_path / "b", site(), here=False, free=SPARE_DISK_BYTES + 500)
+    assert isinstance(roomy.act("model.download", repo=REPO, file=FILE), dict)
 
 
 def test_each_suggested_model_leaves_the_mac_room_beside_it() -> None:

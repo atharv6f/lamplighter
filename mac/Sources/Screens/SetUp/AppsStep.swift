@@ -22,7 +22,7 @@ struct AppsStep: View {
         StreetStep(scene: .apps(lit: Set(lit))) {
             ForEach(Array(zip(SetUpApp.allCases, StreetScene.appPosts)), id: \.0) { app, post in
                 AppSign(app: app, isConnected: state.connected.contains(app)) {
-                    context.navigation.open(app.opens)
+                    context.navigation.open(state.opens(app))
                 }
                 .onStreet(x: post - AppSign.width / 2, y: 446)
             }

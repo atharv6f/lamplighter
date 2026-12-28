@@ -27,7 +27,8 @@ struct CheckStep: View {
     var body: some View {
         let loader = context.source.loader
         let state = macCheckState(
-            asked: asked, apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
+            asked: asked, state: context.state,
+            apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
             memory: loader.state(Calls.modelSuggest, ModelSuggestParams()),
             models: loader.state(Calls.modelList, ModelListParams()))
         let lit = state.houses.firstIndex(where: \.isLit)
@@ -67,7 +68,7 @@ struct CheckStep: View {
         case .couldNotRead: Phrase(SetUpWords.couldNotLook, .spoken)
         case .found(let model):
             MemoryLineText(SetUpWords.alreadyHave(model.short), role: .spoken)
-        case .closed(let app): Phrase(SetUpWords.isClosed(app.sign), .spoken)
+        case .unseen(let app, let why): Phrase(SetUpWords.unseen(app.sign, why), .spoken)
         case .nothing: Phrase(SetUpWords.foundNone, .spoken)
         }
     }
@@ -76,19 +77,24 @@ struct CheckStep: View {
         switch stage {
         case .asking: StreetPress(SetUpWords.check, .main) { asked = true }
         case .couldNotRead: StreetPress(SetUpWords.tryAgain, .main) { lookAgain() }
-        case .closed: StreetPress(SetUpWords.check, .main) { lookAgain() }
-        case .nothing: StreetPress(SetUpWords.goOn, .main) { goOn() }
+        case .unseen(_, let why) where why.mayPass:
+            StreetPress(SetUpWords.check, .main) { lookAgain() }
+        case .nothing, .unseen: StreetPress(SetUpWords.goOn, .main) { goOn() }
         case .found(let model):
             StreetPress(SetUpWords.goOn, .main) { Task { await choice.use(model.pick) } }
                 .disabled(choice.isBusy)
         case .looking: EmptyView()
         }
-        if case .found = stage {
-            StreetPress(SetUpWords.useAnother) { goOn() }
-        } else if stage != .nothing {
-            StreetPress(SetUpWords.skip) { goOn() }
+        switch stage {
+        case .found:
+            StreetPress(SetUpWords.useAnother) { goOn() }.disabled(choice.isBusy)
+        case .unseen(_, let why) where why.mayPass: skip
+        case .asking, .looking, .couldNotRead: skip
+        case .nothing, .unseen: EmptyView()
         }
     }
+
+    private var skip: some View { StreetPress(SetUpWords.skip) { goOn() } }
 
     private func goOn() { context.setUpWay.pass(.checkMac) }
 
@@ -101,10 +107,10 @@ struct CheckStep: View {
         }
     }
 
-    /// Nothing tells of an app the owner opens, so one that is closed is
-    /// looked at again every few seconds.
+    /// Nothing tells of an app the owner opens, so one that is closed or still
+    /// starts is looked at again every few seconds.
     private func follow(_ stage: MacCheckStage) async {
-        guard case .closed = stage else { return }
+        guard case .unseen(_, let why) = stage, why.mayPass else { return }
         await context.source.loader.sendAgainUntilCancelled(
             Calls.modelOnApps, ModelOnAppsParams(), every: 5)
     }

@@ -43,16 +43,24 @@ extension SetUpPage {
     }
 
     /// The owner is done with these steps, or skipped them. Outside the set-up,
-    /// where the app asked only for a model, the owner goes home.
+    /// where the app asks only for a model, the look for one is followed by the
+    /// choice, and then the owner goes home.
     public func pass(_ pages: SetUpPage...) {
         guard isUnderWay else {
-            navigation.openTop(.home)
+            navigation.openTop(pages == [.checkMac] ? .setUp(.chooseModel) : .home)
             return
         }
         for page in pages {
             if let behind = page.behind { switches.set(behind, to: true) }
         }
         goOn()
+    }
+
+    /// The owner wants no model now. The app remembers it, and asks again by
+    /// itself only once it had a model and lost it.
+    public func skipModel() {
+        switches.set(.skippedModel, to: true)
+        pass(.chooseModel)
     }
 
     /// Opens the first step still ahead.

@@ -21,7 +21,7 @@ private func looked(
     models: ModelListReturns = ModelsMadeUp.models([absent], main: "local"), asked: Bool = true
 ) -> MacCheckState {
     macCheckState(
-        asked: asked,
+        asked: asked, state: .serving,
         apps: .loaded(ModelOnAppsReturns(apps: apps, rev: ModelsMadeUp.rev, atPos: 2)),
         memory: .loaded(
             ModelSuggestReturns(
@@ -83,8 +83,8 @@ private func found(_ state: MacCheckState) -> FoundModel? {
 
 @Test func anAppThatIsClosedIsAskedToBeOpened() {
     let closed = AppOnThisMac(app: .lmStudio, state: .closed, models: [])
-    #expect(looked([closed]).stage == .closed(.lmStudio))
-    #expect(looked([closed]).houses[1].line == .words(SetUpWords.notOpen))
+    #expect(looked([closed]).stage == .unseen(.lmStudio, .closed))
+    #expect(looked([closed]).houses[1].line == .words("Not open"))
     // Not once another app has a model to use.
     let open = AppOnThisMac(app: .ollama, state: .ready, models: [model("Qwen4 35B")])
     #expect(found(looked([closed, open])) != nil)
@@ -101,11 +101,17 @@ private func found(_ state: MacCheckState) -> FoundModel? {
 
 @Test func whileItLooksAndWhenItCannotItSaysSo() {
     let list = ReadState<ModelListReturns>.loaded(ModelsMadeUp.models([absent]))
-    func stage(_ apps: ReadState<ModelOnAppsReturns>) -> MacCheckStage {
-        macCheckState(asked: true, apps: apps, memory: .loading, models: list).stage
+    func stage(_ apps: ReadState<ModelOnAppsReturns>, _ state: WatcherState = .serving)
+        -> MacCheckStage
+    {
+        macCheckState(asked: true, state: state, apps: apps, memory: .loading, models: list).stage
     }
     #expect(stage(.loading) == .looking)
     #expect(stage(.failed(.noAnswer)) == .couldNotRead)
+    // Right after "Get started" the service is still on its way, which is no
+    // failure.
+    #expect(stage(.failed(.notLinked), .starting) == .looking)
+    #expect(stage(.failed(.notLinked), .notRunning(since: memoryDaysAgo(1))) == .couldNotRead)
 }
 
 @Test func aModelsNameIsShortenedToWhatComesBeforeItsSize() {
@@ -114,4 +120,21 @@ private func found(_ state: MacCheckState) -> FoundModel? {
     #expect(shortModelName("Made Up") == "Made Up")
     // A size alone is all the name it has.
     #expect(shortModelName("35B") == "35B")
+}
+
+@Test func anAppThatDoesNotSayWhatItHasIsNeverCalledClosedOrEmpty() {
+    func looks(_ state: ModelAppState) -> MacCheckState {
+        looked([AppOnThisMac(app: .llamaCpp, state: state, models: [])])
+    }
+    #expect(looks(.loading).stage == .unseen(.llamaCpp, .starting))
+    #expect(looks(.needsToken).stage == .unseen(.llamaCpp, .needsToken))
+    #expect(looks(.unreadable).stage == .unseen(.llamaCpp, .notReadable))
+    #expect(looks(.needsToken).houses[2].line == .words("Needs a token"))
+    #expect(WhyUnseen.starting.mayPass && !WhyUnseen.needsToken.mayPass)
+    // The one that may still say it is spoken of first.
+    let both = looked([
+        AppOnThisMac(app: .ollama, state: .needsToken, models: []),
+        AppOnThisMac(app: .lmStudio, state: .closed, models: []),
+    ])
+    #expect(both.stage == .unseen(.lmStudio, .closed))
 }

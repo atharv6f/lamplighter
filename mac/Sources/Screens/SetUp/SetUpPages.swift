@@ -54,6 +54,39 @@ struct SpeechOnStreet<Says: View, Buttons: View>: View {
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
+        SpeechWithButtons(width: width, tail: tail, says: { says }, buttons: { buttons })
+            .onStreet(x: at.x, y: at.y)
+    }
+}
+
+/// The same for a step that may grow taller than the window, with larger text
+/// or a list in it: it scrolls when it does.
+struct TallSpeechOnStreet<Says: View, Buttons: View>: View {
+    /// The corner of the paper, in the step's window.
+    let at: CGPoint
+    /// How wide the paper is.
+    let width: CGFloat
+    @ViewBuilder let says: Says
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        ScrollView {
+            SpeechWithButtons(width: width, tail: 14, says: { says }, buttons: { buttons })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: width, height: StreetWindow.size.height - at.y)
+        .onStreet(x: at.x, y: at.y)
+    }
+}
+
+/// What he says, and the buttons under it.
+private struct SpeechWithButtons<Says: View, Buttons: View>: View {
+    let width: CGFloat?
+    let tail: CGFloat
+    @ViewBuilder let says: Says
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
             Speech(tail: tail) {
                 VStack(alignment: .leading, spacing: Space.inCard) { says }
@@ -64,7 +97,6 @@ struct SpeechOnStreet<Says: View, Buttons: View>: View {
             buttons.padding(.leading, tail + StreetSpace.besideTail)
         }
         .frame(width: width, alignment: .leading)
-        .onStreet(x: at.x, y: at.y)
     }
 }
 

@@ -285,7 +285,7 @@ public struct BuiltWith: Sendable, Equatable {
     /// Opens the first set-up page each time the watcher finds the app not
     /// set up, until the task is cancelled. A set-up page already open stays.
     /// A set-up left part way in an earlier run goes on where it was, once the
-    /// watcher finds that Lamplighter is there.
+    /// service answers.
     public func followSetUp() async {
         var goesOn = setUp.way.isUnderWay
         while !Task.isCancelled {
@@ -300,9 +300,12 @@ public struct BuiltWith: Sendable, Equatable {
             case .notSetUp:
                 goesOn = false
                 if !navigation.isInSetUp { navigation.openTop(.setUp(.welcome)) }
-            default:
+            // The set-up's pages have no "Start Lamplighter", so the owner
+            // stays where it is until the service answers.
+            case let linked where linked.isLinked:
                 if goesOn, !navigation.isInSetUp { setUp.way.goOn() }
                 goesOn = false
+            default: break
             }
             await changed.wait()
         }
@@ -311,7 +314,8 @@ public struct BuiltWith: Sendable, Equatable {
     /// Asks for a model once in a run of the app, when the service first says
     /// that no main model can answer: the home page would take a message that
     /// nothing answers. Any other page the owner opened meanwhile stays. A main
-    /// model that is on its way is not asked about again.
+    /// model that is on its way is not asked about again, nor is an owner who
+    /// skipped it before.
     public func offerModels() async {
         let loader = main.loader
         let held = Task {
@@ -332,13 +336,17 @@ public struct BuiltWith: Sendable, Equatable {
                 Task { @MainActor in changed.fire() }
             }
             if let models = models.answer {
-                if models.mainModel != nil { return }
+                if models.mainModel != nil {
+                    switches.set(.skippedModel, to: false)
+                    return
+                }
+                if switches.value(of: .skippedModel) { return }
                 if downloads.hasFailed || downloads.answer != nil {
                     let isComing = downloads.answer?.downloads.contains {
                         $0.model != nil && $0.model == models.main && $0.state != .failed
                     }
                     if isComing != true, navigation.current == .home {
-                        navigation.openTop(.setUp(.chooseModel))
+                        navigation.openTop(.setUp(.checkMac))
                     }
                     return
                 }

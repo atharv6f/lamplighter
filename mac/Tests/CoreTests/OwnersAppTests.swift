@@ -441,9 +441,9 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 /// What the app shows once the service answered which models it has and which
 /// are on their way, opened at a route. The two are asked in either order.
 @MainActor private func shownAfter(
-    _ models: ModelListReturns, onTheirWay: [ModelDownload] = [], from route: Route
+    _ models: ModelListReturns, onTheirWay: [ModelDownload] = [], from route: Route,
+    with rig: AppRig = AppRig()
 ) async -> Route {
-    let rig = AppRig()
     rig.app.navigation.openTop(route)
     let offering = Task { await rig.app.offerModels() }
     let socket = OwnersApp.mainSocket(files: rig.tree)
@@ -475,11 +475,26 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelIsAskedForWhenNoneCanAnswer() async {
     let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
     let none = ModelsMadeUp.models([absent], main: "local")
-    #expect(await shownAfter(none, from: .home) == .setUp(.chooseModel))
+    #expect(await shownAfter(none, from: .home) == .setUp(.checkMac))
     // A page the owner opened stays.
     #expect(await shownAfter(none, from: .jobs) == .jobs)
     let some = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
     #expect(await shownAfter(some, from: .home) == .home)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anOwnerWhoSkippedIsNotAskedAtTheNextStart() async {
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let none = ModelsMadeUp.models([absent], main: "local")
+    let skipped = AppRig()
+    skipped.app.switches.set(.skippedModel, to: true)
+    #expect(await shownAfter(none, from: .home, with: skipped) == .home)
+    #expect(skipped.settings.value(of: .skippedModel))
+    // Once there was a model, one that is lost is asked about.
+    let some = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let had = AppRig()
+    had.app.switches.set(.skippedModel, to: true)
+    #expect(await shownAfter(some, from: .home, with: had) == .home)
+    #expect(!had.settings.value(of: .skippedModel))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelOnItsWayIsNotAskedForAgain() async {
@@ -493,11 +508,11 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     #expect(
         await shownAfter(
             none, onTheirWay: [ModelsMadeUp.download(.failed, model: "local")], from: .home)
-            == .setUp(.chooseModel))
+            == .setUp(.checkMac))
     #expect(
         await shownAfter(
             none, onTheirWay: [ModelsMadeUp.download(.downloading, model: "other")], from: .home)
-            == .setUp(.chooseModel))
+            == .setUp(.checkMac))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSetUpLeftPartWayGoesOnOnceTheServiceIsThere() async

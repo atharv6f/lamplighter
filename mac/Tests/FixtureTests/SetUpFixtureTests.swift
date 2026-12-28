@@ -23,7 +23,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(frame.navigation.current == .setUp(.checkMac))
     let loader = frame.source.loader
     return macCheckState(
-        asked: frame.local["setUp.asked"] == .bool(true),
+        asked: frame.local["setUp.asked"] == .bool(true), state: frame.state,
         apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
         memory: loader.state(Calls.modelSuggest, ModelSuggestParams()),
         models: loader.state(Calls.modelList, ModelListParams()))
@@ -36,7 +36,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(model.short == RecordText("Qwen4"))
-    #expect(try check("FirstCheck.closed").stage == .closed(.lmStudio))
+    #expect(try check("FirstCheck.closed").stage == .unseen(.lmStudio, .closed))
 }
 
 @MainActor @Test func theModelStepIsDrawnForThreeSizesOfMac() throws {
@@ -51,7 +51,8 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
                 presses: SetModelsPresses(acts: nil, steps: nil, source: .main)),
             state: frame.state)
         #expect(ways.isReady && ways.offersPlan && ways.offersKey)
-        return modelSuggestion(loader.state(Calls.modelSuggest, ModelSuggestParams()))
+        return modelSuggestion(
+            loader.state(Calls.modelSuggest, ModelSuggestParams()), state: frame.state)
     }
     for screen in ["FirstModel", "FirstModel.enteringKey", "FirstModel.signingIn"] {
         guard case .large = try suggestion(screen) else {

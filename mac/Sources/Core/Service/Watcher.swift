@@ -34,6 +34,25 @@ public enum WatcherState: Sendable, Equatable {
     case cannotTalk(CannotTalk)
 }
 
+extension WatcherState {
+    /// Whether the service answers, so a page that asks it has what it needs.
+    public var isLinked: Bool {
+        switch self {
+        case .catchingUp, .reading, .serving, .safeMode, .notKnown: true
+        case .notSetUp, .connecting, .starting, .notRunning, .reconnecting, .cannotTalk: false
+        }
+    }
+
+    /// Whether the service is on its way, so a read that failed is sent again
+    /// by itself soon.
+    var isOnItsWay: Bool {
+        switch self {
+        case .connecting, .starting, .reconnecting, .catchingUp, .reading: true
+        case .notSetUp, .notRunning, .serving, .safeMode, .notKnown, .cannotTalk: false
+        }
+    }
+}
+
 /// Why the state is "Not set up".
 public enum NotSetUp: Sendable, Equatable {
     /// The checkout's command fails its check.

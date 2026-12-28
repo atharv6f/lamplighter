@@ -42,14 +42,26 @@ public enum SetUpWords {
     public static let useAnother: AppWords = "Use another"
     /// No model is here.
     public static let foundNone: AppWords = "You don't have one yet.\nLet's get you one."
-    /// An app is here and closed, so nothing can be seen in it.
-    public static func isClosed(_ app: AppWords) -> AppWords {
-        app + " isn't open.\nOpen it and I'll look again."
+    /// An app is here and does not say what it has.
+    public static func unseen(_ app: AppWords, _ why: WhyUnseen) -> AppWords {
+        switch why {
+        case .closed: app + " isn't open.\nOpen it and I'll look again."
+        case .starting: app + " is still starting.\nI'll look again in a moment."
+        case .needsToken: app + " wants a token,\nso I can't see its models."
+        case .notReadable: "I can't tell which models\n" + app + " has."
+        }
     }
     /// Under an app's sign: it is not on this Mac.
     public static let notInstalled: AppWords = "Not installed"
-    /// Under an app's sign: it is here and closed.
-    public static let notOpen: AppWords = "Not open"
+    /// The same under its sign.
+    static func unseenShort(_ why: WhyUnseen) -> AppWords {
+        switch why {
+        case .closed: "Not open"
+        case .starting: "Starting"
+        case .needsToken: "Needs a token"
+        case .notReadable: "Can't be read"
+        }
+    }
     /// Under an app's sign: it is open and has no model.
     public static let noModels: AppWords = "No models"
     /// At the foot, once this Mac's memory is known.
@@ -102,6 +114,9 @@ public enum SetUpWords {
         "It has " + memoryWords(memory) + " of memory, and a good model needs "
             + memoryNumber(least) + ". Use ChatGPT or an API key instead."
     }
+    /// The account is there, and giving its model did not work.
+    public static let couldNotUseIt: AppWords =
+        "You're signed in, but I can't use it yet.\nWant me to try again?"
     /// Where nothing can be downloaded.
     static let needAModel: AppWords = "I need an AI model to work.\nWhich one should I use?"
     /// Downloads the model.
@@ -112,6 +127,9 @@ public enum SetUpWords {
     public static func use(_ model: RecordText) -> [MemoryPiece] {
         [.words("Use "), .record(model)]
     }
+    /// At the foot: what pressing "Continue with ChatGPT" agrees to.
+    public static let planIsUsed: AppWords =
+        "If you continue with ChatGPT, chats and jobs use your Plus or Pro plan."
     /// Opens the form that takes a key.
     public static let useAKey: AppWords = "Use an API key"
     /// Over that form.

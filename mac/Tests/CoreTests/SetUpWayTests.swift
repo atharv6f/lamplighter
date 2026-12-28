@@ -69,10 +69,31 @@ import Testing
     #expect(!rig.settings.value(of: .setUpPastModel))
 }
 
+@MainActor @Test func outsideTheSetUpTheLookForAModelIsFollowedByTheChoice() {
+    let rig = WayRig()
+    rig.navigation.openTop(.setUp(.checkMac))
+    rig.way.pass(.checkMac)
+    #expect(rig.here == .setUp(.chooseModel))
+    // A model that was found leaves nothing to choose.
+    rig.navigation.openTop(.setUp(.checkMac))
+    rig.way.pass(.checkMac, .chooseModel)
+    #expect(rig.here == .home)
+}
+
+@MainActor @Test func aSkippedModelIsRememberedAndTheSetUpGoesOn() {
+    let rig = WayRig()
+    rig.way.begin()
+    rig.way.pass(.checkMac)
+    #expect(!rig.settings.value(of: .skippedModel))
+    rig.way.skipModel()
+    #expect(rig.here == .setUp(.connectApps))
+    #expect(rig.settings.value(of: .skippedModel))
+}
+
 @MainActor @Test func aPageOpenedFromAStepIsStillInTheSetUp() {
     let rig = WayRig()
     rig.navigation.openTop(.setUp(.connectApps))
-    rig.navigation.open(SetUpApp.slack.opens)
+    rig.navigation.open(.addAccount(service: "slack"))
     #expect(rig.here == .addAccount(service: "slack"))
     #expect(rig.navigation.isInSetUp)
     rig.navigation.openTop(.connections)

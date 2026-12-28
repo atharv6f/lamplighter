@@ -12,6 +12,7 @@ Expected failures, and what each becomes:
 """
 
 import hashlib
+import math
 from collections.abc import Mapping, Sequence
 
 from lamplighter.app import suggested_models
@@ -158,6 +159,12 @@ async def model_download(
         return refusal(reason, model.message)
     if model.needs_account:
         return refusal("bad_request", "That model needs a Hugging Face account.")
+    if not hub.downloads.has_room_for(model):
+        size = math.ceil(model.size_bytes / 1e9)
+        return refusal(
+            "bad_request",
+            f"This Mac's disk is too full. The model needs {size} GB.",
+        )
 
     async def write() -> ModelDownloadReturns | Refusal:
         stopped = hub.downloads.begin(model)
@@ -231,7 +238,7 @@ def _suggested(hub: ModelHub, model: suggested_models.SuggestedModel) -> Suggest
         file=model.file,
         name=str(path),
         size_bytes=model.size_bytes,
-        here=path.is_file(),
+        here=hub.downloads.is_whole(path),
     )
 
 
@@ -247,7 +254,7 @@ def _offer(hub: ModelHub, model: HubModel) -> ModelOffer | None:
         label=model.label,
         size_bytes=model.size_bytes,
         unfit=offer_unfit(model, hub.memory_bytes),
-        here=path.is_file(),
+        here=hub.downloads.is_whole(path),
     )
 
 

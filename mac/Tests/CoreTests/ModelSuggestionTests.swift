@@ -18,7 +18,7 @@ private func suggested(_ memory: Int, size: Int = 36_083_870_240, here: Bool = f
         .loaded(
             ModelSuggestReturns(
                 memoryBytes: memory * gigabyte, leastMemoryBytes: 16 * gigabyte,
-                suggested: memory < 16 ? nil : model, atPos: 2))
+                suggested: memory < 16 ? nil : model, atPos: 2)), state: .serving
     ).page
 }
 
@@ -59,8 +59,9 @@ private func suggested(_ memory: Int, size: Int = 36_083_870_240, here: Bool = f
 @Test func whereNothingCanBeDownloadedTheOtherWaysAreLeft() {
     let none = ModelSuggestReturns(
         memoryBytes: 64 * gigabyte, leastMemoryBytes: 16 * gigabyte, suggested: nil, atPos: 2)
-    #expect(modelSuggestion(.loaded(none)) == .notHere)
-    #expect(modelSuggestion(.loaded(none)).page?.model == nil)
-    #expect(modelSuggestion(.loading) == .looking)
-    #expect(modelSuggestion(.failed(.noAnswer)) == .couldNotRead)
+    #expect(modelSuggestion(.loaded(none), state: .serving) == .notHere)
+    #expect(modelSuggestion(.loaded(none), state: .serving).page?.model == nil)
+    #expect(modelSuggestion(.loading, state: .serving) == .looking)
+    #expect(modelSuggestion(.failed(.noAnswer), state: .serving) == .couldNotRead)
+    #expect(modelSuggestion(.failed(.notLinked), state: .connecting) == .looking)
 }

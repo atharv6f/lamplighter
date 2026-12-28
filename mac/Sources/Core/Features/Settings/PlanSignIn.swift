@@ -29,8 +29,8 @@ public enum PlanSignInStage: Sendable, Equatable {
     /// Whether the row that signs in says what it waits for.
     public var isWaiting: Bool {
         switch self {
-        case .inBrowser, .checking, .notTold, .added: true
-        case .ready, .failed, .notUsable, .welcome: false
+        case .inBrowser, .checking, .notTold: true
+        case .ready, .failed, .notUsable, .welcome, .added: false
         }
     }
 

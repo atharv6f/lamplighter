@@ -17,6 +17,9 @@ public struct ModelWays: Sendable, Equatable {
     public let companies: [SettingsSecret]
     /// Whether "Use an API key" is drawn.
     public let offersKey: Bool
+    /// Whether what they are built from could not be read, so the step offers
+    /// to read it again.
+    public let couldNotRead: Bool
     /// Why nothing can be pressed, when that needs saying.
     public let waiting: AppWords?
 }
@@ -33,6 +36,7 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
         offersPlan: !isReady || listed?.offersPlan == true,
         companies: listed?.canAdd ?? [],
         offersKey: !isReady || listed?.addAccount == true,
+        couldNotRead: models == .couldNotRead && !state.isOnItsWay,
         // Once linked, what is missing is only the first answer.
         waiting: isReady || state == .serving ? nil : state.controlsOffWords)
 }
@@ -45,13 +49,24 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     public let plan: PlanSignInPresses
     /// The form that takes a key, while it is open.
     public private(set) var account: AccountAddPresses?
+    /// The account that is there and gave no model yet, since the last try did
+    /// not work. The step offers to try again.
+    public private(set) var unused: String?
     /// Whether a press is on its way, so no other can be made.
     public var isBusy: Bool {
-        uses.isGiving || download?.state == .sending || download?.state == .proving
+        isWorking || uses.isGiving || download?.state == .sending || download?.state == .proving
     }
     /// The act that starts the download. None on a source that takes no act.
     public let download: ActControl<ModelDownloadParams, ModelDownloadReturns>?
 
+    /// Whether the owner signs in, or the plan is about to give its model.
+    public var isSigningIn: Bool {
+        plan.stage.isWaiting || (plan.stage == .added && isWorking)
+    }
+
+    private var isWorking = false
+    /// Whether the owner left the step, so nothing here may move the window.
+    @ObservationIgnored private var hasLeft = false
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let steps: StepRunner?
@@ -82,11 +97,13 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     /// The model is given to the main use at once: the service holds the use
     /// until the file is here.
     public func take(_ model: SuggestedModel) async {
+        isWorking = true
+        defer { isWorking = false }
         if !model.here {
             await download?.press(ModelDownloadParams(repo: model.repo, file: model.file))
             guard download?.state == .done else { return }
         }
-        await use(.onThisMac(.lamplighter, download?.result?.name ?? model.name))
+        await useOnce(.onThisMac(.lamplighter, download?.result?.name ?? model.name))
     }
 
     /// "Use an API key": the form opens, for these companies.
@@ -111,36 +128,42 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
         if plan.stage == .added { await accountAdded(ChatGptPlan.name) }
     }
 
-    /// The account is there: its newest model becomes the main one. There is
-    /// nothing to ask, since it is the only thing that can answer.
+    /// The account is there: its newest model becomes the main one, also in
+    /// place of another, since the owner chose the account here.
     public func accountAdded(_ name: String) async {
+        isWorking = true
+        defer { isWorking = false }
         account = nil
+        unused = name
         // What the page holds was read before there was an account.
         await loader.tryAgain(Calls.modelList, ModelListParams())
         await loader.tryAgain(Calls.modelProviders, ModelProvidersParams())
         guard let models = loader.state(Calls.modelList, ModelListParams()).answer,
-            models.mainModel == nil,
             let providers = loader.state(Calls.modelProviders, ModelProvidersParams()).answer,
             let newest = newestModel(
                 of: name,
                 ModelSources(
                     models: models, providers: providers.providers, apps: nil, downloads: [],
                     tests: []))
-        else {
-            goOn()
-            return
-        }
+        else { return }
         await give(newest.pick)
     }
 
-    /// Makes a model the main one, and goes on once it is. The models are read
-    /// again first: a download that has just started changed them.
+    /// Makes a model the main one, and goes on once it is.
     public func use(_ pick: ModelPick) async {
+        isWorking = true
+        defer { isWorking = false }
+        await useOnce(pick)
+    }
+
+    /// The models are read again first: a download that has just started
+    /// changed them.
+    private func useOnce(_ pick: ModelPick) async {
         await loader.tryAgain(Calls.modelList, ModelListParams())
         if case .named(let name) = pick,
             loader.state(Calls.modelList, ModelListParams()).answer?.main == name
         {
-            goOn()
+            moveOn()
             return
         }
         await give(pick)
@@ -149,17 +172,24 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     private func give(_ pick: ModelPick) async {
         guard let mark = ModelsMark(loader) else { return }
         await uses.give(.main, pick, mark.rev, mark.stillAsShown)
-        if uses.isGiven { goOn() }
+        if uses.isGiven { given() }
     }
 
-    /// A model given after a card asked: the press itself had ended.
+    /// The main use has its model. The step calls it too, for a model given
+    /// after a card asked, when the press itself had ended.
     public func given() {
-        goOn()
+        unused = nil
+        moveOn()
+    }
+
+    private func moveOn() {
+        if !hasLeft { goOn() }
     }
 
     /// The owner left the page. A sign-in that waits in the browser is given
     /// up; a download goes on.
     public func leave() async {
+        hasLeft = true
         uses.leave()
         await plan.cancel()
     }

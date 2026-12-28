@@ -12,7 +12,10 @@
       "jobs",
       "models",
       "chat_model",
-      "audit"
+      "audit",
+      "memory",
+      "skills",
+      "improvement"
     ],
     "limits": {
       "frame_bytes": 1048576,

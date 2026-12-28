@@ -26,7 +26,8 @@ struct ModelStep: View {
 
     var body: some View {
         let loader = context.source.loader
-        let suggestion = modelSuggestion(loader.state(Calls.modelSuggest, ModelSuggestParams()))
+        let suggestion = modelSuggestion(
+            loader.state(Calls.modelSuggest, ModelSuggestParams()), state: context.state)
         let ways = modelWays(
             setModelsState(
                 SetModelsInputs(
@@ -34,7 +35,12 @@ struct ModelStep: View {
                 presses: choice.uses),
             state: context.state)
         StreetStep(scene: suggestion.scene) {
-            SpeechOnStreet(at: CGPoint(x: 432, y: 62), width: 532) {
+            if ways.offersPlan, choice.account == nil {
+                Phrase(SetUpWords.planIsUsed, .onStreet)
+                    .frame(width: StreetWindow.size.width)
+                    .onStreet(x: 0, y: StreetWindow.size.height - 40)
+            }
+            TallSpeechOnStreet(at: CGPoint(x: 432, y: 62), width: 532) {
                 says(suggestion, ways)
             } buttons: {
                 VStack(alignment: .leading, spacing: StreetSpace.buttons) {
@@ -46,7 +52,6 @@ struct ModelStep: View {
         .holdingRead(Calls.modelList, ModelListParams(), in: loader)
         .holdingRead(Calls.modelProviders, ModelProvidersParams(), in: loader)
         .holdingRead(Calls.secretList, SecretListParams(), in: loader)
-        .holdingRead(Calls.modelOnApps, ModelOnAppsParams(), in: loader)
         .holdingRead(Calls.modelDownloads, ModelDownloadsParams(), in: loader)
         // A model given after a card asked: the press itself had ended.
         .onChange(of: choice.uses.isGiven) { _, given in if given { choice.given() } }
@@ -59,15 +64,17 @@ struct ModelStep: View {
                 choice.plan.gotIt()
                 Task { await choice.planAdded() }
             }
-        } else if choice.plan.stage.isWaiting {
+        } else if choice.isSigningIn {
             planRow
         } else if let account = choice.account {
             Phrase(SetUpWords.whoseKey, .spoken)
             AccountForm(presses: account, context: context) { name in
                 Task { await choice.accountAdded(name) }
             }
+        } else if choice.unused != nil, !choice.isBusy {
+            Phrase(SetUpWords.couldNotUseIt, .spoken)
         } else {
-            suggested(suggestion)
+            suggested(suggestion, ways)
             if let waiting = ways.waiting { Phrase(waiting, .spokenSmall) }
             if choice.plan.stage != .ready { PlanFailure(stage: choice.plan.stage) }
         }
@@ -81,8 +88,12 @@ struct ModelStep: View {
     }
 
     /// What he suggests, by this Mac's memory.
-    @ViewBuilder private func suggested(_ suggestion: ModelSuggestion) -> some View {
-        if let page = suggestion.page {
+    @ViewBuilder private func suggested(_ suggestion: ModelSuggestion, _ ways: ModelWays)
+        -> some View
+    {
+        if ways.couldNotRead {
+            Phrase(SetUpWords.couldNotLook, .spoken)
+        } else if let page = suggestion.page {
             MemoryLineText(page.says, role: .spoken)
             if let detail = page.detail { MemoryLineText(detail, role: .spokenSmall) }
         } else {
@@ -103,36 +114,54 @@ struct ModelStep: View {
     @ViewBuilder private func buttons(_ suggestion: ModelSuggestion, _ ways: ModelWays)
         -> some View
     {
-        if choice.plan.stage == .welcome || choice.plan.stage.isWaiting {
-            // What he says has its own way on, or out.
+        if choice.plan.stage == .welcome {
+            // The note has its own way on.
             EmptyView()
         } else if choice.account != nil {
             StreetPress(SetUpWords.back) { choice.closeKey() }
         } else {
-            Group {
-                if case .suggested(let model) = suggestion.take, let take = suggestion.page?.take {
-                    StreetPress(take, .main) { Task { await choice.take(model) } }
-                } else if suggestion == .couldNotRead {
-                    StreetPress(SetUpWords.tryAgain, .main) { readAgain() }
+            if choice.isSigningIn {
+                // The row that waits has its own way out.
+                EmptyView()
+            } else if let unused = choice.unused {
+                StreetPress(SetUpWords.tryAgain, .main) {
+                    Task { await choice.accountAdded(unused) }
                 }
-                if ways.offersPlan {
-                    StreetPress(PlanWords.signIn, suggestion.isNone ? .main : .other) {
-                        Task { await choice.signInToPlan() }
-                    }
-                }
-                if ways.offersKey {
-                    StreetPress(SetUpWords.useAKey) { choice.openKey(ways.companies) }
-                }
+                .disabled(choice.isBusy)
+            } else if ways.couldNotRead || suggestion == .couldNotRead {
+                StreetPress(SetUpWords.tryAgain, .main) { readAgain() }
+            } else {
+                offers(suggestion, ways).disabled(!ways.isReady || choice.isBusy)
             }
-            .disabled(!ways.isReady || choice.isBusy)
-            StreetPress(SetUpWords.skip) { context.setUpWay.pass(.chooseModel) }
+            // Not while a press is on its way: it would move the window later.
+            StreetPress(SetUpWords.skip) { context.setUpWay.skipModel() }
+                .disabled(choice.isBusy)
         }
     }
 
-    private func readAgain() {
-        Task {
-            await context.source.loader.tryAgain(Calls.modelSuggest, ModelSuggestParams())
+    /// The ways to a model.
+    @ViewBuilder private func offers(_ suggestion: ModelSuggestion, _ ways: ModelWays) -> some View
+    {
+        if case .suggested(let model) = suggestion.take, let take = suggestion.page?.take {
+            StreetPress(take, .main) { Task { await choice.take(model) } }
         }
+        if ways.offersPlan {
+            StreetPress(PlanWords.signIn, suggestion.isNone ? .main : .other) {
+                Task { await choice.signInToPlan() }
+            }
+        }
+        if ways.offersKey {
+            StreetPress(SetUpWords.useAKey) { choice.openKey(ways.companies) }
+        }
+    }
+
+    /// Sends every read the step draws from again.
+    private func readAgain() {
+        let loader = context.source.loader
+        Task { await loader.tryAgain(Calls.modelSuggest, ModelSuggestParams()) }
+        Task { await loader.tryAgain(Calls.modelList, ModelListParams()) }
+        Task { await loader.tryAgain(Calls.modelProviders, ModelProvidersParams()) }
+        Task { await loader.tryAgain(Calls.secretList, SecretListParams()) }
     }
 }
 

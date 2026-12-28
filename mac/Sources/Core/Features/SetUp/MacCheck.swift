@@ -41,11 +41,36 @@ public enum MacCheckStage: Sendable, Equatable {
     case couldNotRead
     /// A model that can be used.
     case found(FoundModel)
-    /// No model, but this app is on the Mac and not open, so what it has is
-    /// not known.
-    case closed(ModelApp)
+    /// No model, but this app is on the Mac and does not say what it has, for
+    /// this reason.
+    case unseen(ModelApp, WhyUnseen)
     /// No model that can be used.
     case nothing
+}
+
+/// Why an app on this Mac does not say which models it has.
+public enum WhyUnseen: Sendable, Equatable {
+    /// It is not open.
+    case closed
+    /// It is still starting.
+    case starting
+    /// It asks for a token of its own.
+    case needsToken
+    /// It answers in a way this version cannot read.
+    case notReadable
+
+    init?(_ state: ModelAppState) {
+        switch state {
+        case .ready: return nil
+        case .closed: self = .closed
+        case .loading: self = .starting
+        case .needsToken: self = .needsToken
+        default: self = .notReadable
+        }
+    }
+
+    /// Whether it may pass by itself, so the app is looked at again.
+    public var mayPass: Bool { self == .closed || self == .starting }
 }
 
 /// The step as one value.
@@ -65,13 +90,17 @@ private let appsLookedIn: [ModelApp] = [.ollama, .lmStudio, .llamaCpp]
 /// it later, among the models of the settings.
 private let leastSuggestedBytes = 5_000_000_000
 
-/// Builds the step. `asked` is whether the owner pressed "Check".
+/// Builds the step. `asked` is whether the owner pressed "Check", and `state`
+/// the service's: right after "Get started" it is still on its way.
 public func macCheckState(
-    asked: Bool, apps: ReadState<ModelOnAppsReturns>, memory: ReadState<ModelSuggestReturns>,
+    asked: Bool, state: WatcherState, apps: ReadState<ModelOnAppsReturns>,
+    memory: ReadState<ModelSuggestReturns>,
     models: ReadState<ModelListReturns>
 ) -> MacCheckState {
     guard asked else { return waiting(.asking) }
-    if apps.hasFailed || memory.hasFailed || models.hasFailed { return waiting(.couldNotRead) }
+    if apps.hasFailed || memory.hasFailed || models.hasFailed {
+        return waiting(state.isOnItsWay ? .looking : .couldNotRead)
+    }
     guard let apps = apps.answer?.apps, let memory = memory.answer?.memoryBytes,
         let models = models.answer
     else { return waiting(.looking) }
@@ -85,8 +114,8 @@ public func macCheckState(
                 FoundModel(
                     short: RecordText(shortModelName(best.model.shownName)),
                     pick: best.model.pick(in: best.app)))
-        } else if let closed = appsLookedIn.first(where: { stateOf($0, in: apps) == .closed }) {
-            .closed(closed)
+        } else if let (app, why) = firstUnseen(in: apps) {
+            .unseen(app, why)
         } else {
             .nothing
         }
@@ -116,8 +145,13 @@ private func found(main: Model, apps: [AppOnThisMac], memory: Int) -> MacCheckSt
         foot: SetUpWords.hasMemory(memory, isEnough: false))
 }
 
-private func stateOf(_ app: ModelApp, in apps: [AppOnThisMac]) -> ModelAppState? {
-    apps.first { $0.app == app }?.state
+/// The first app that does not say what it has. One that may yet say it by
+/// itself comes before one that never will.
+private func firstUnseen(in apps: [AppOnThisMac]) -> (ModelApp, WhyUnseen)? {
+    let unseen = appsLookedIn.compactMap { app in
+        apps.first { $0.app == app }.flatMap { WhyUnseen($0.state) }.map { (app, $0) }
+    }
+    return unseen.first { $0.1.mayPass } ?? unseen.first
 }
 
 private func house(
@@ -132,10 +166,10 @@ private func house(
     let line: MacCheckLine =
         if let any = found.models.first {
             .model(RecordText(any.shownName))
-        } else if found.state == .ready {
-            .words(SetUpWords.noModels)
+        } else if let why = WhyUnseen(found.state) {
+            .words(SetUpWords.unseenShort(why))
         } else {
-            .words(SetUpWords.notOpen)
+            .words(SetUpWords.noModels)
         }
     return MacCheckHouse(app: app, line: line, isLit: false)
 }

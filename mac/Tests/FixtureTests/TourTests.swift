@@ -66,6 +66,18 @@ private let example = URL(fileURLWithPath: #filePath)
     #expect(home.sentNow == nil)
 }
 
+/// The gate would put "needs a newer Lamplighter" in the place of a page.
+@MainActor @Test func theExampleOffersWhatEachPageNeeds() throws {
+    for stop in TourStop.allCases {
+        let frame = try tourFrame(at: stop)
+        let offered = frame.source.store.facts?.hello.capabilities ?? []
+        let answer = gate(
+            stop.shows.name, lines: areaLines, offered: Set(offered),
+            built: Set(RouteName.allCases))
+        #expect(answer != .needsNewer, "\(stop)")
+    }
+}
+
 @Test func theStopsAreCounted() {
     #expect(TourStop.first == .chat)
     #expect(TourStop.allCases.map(\.count.text) == ["1 of 4", "2 of 4", "3 of 4", "4 of 4"])

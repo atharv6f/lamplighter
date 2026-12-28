@@ -22,9 +22,12 @@ public enum ModelSuggestion: Sendable, Equatable {
 /// Under it, an account at a company answers better, and the step says so.
 private let largeMacBytes = 48 * 1024 * 1024 * 1024
 
-/// The suggestion from the read of this Mac's memory.
-public func modelSuggestion(_ read: ReadState<ModelSuggestReturns>) -> ModelSuggestion {
-    if read.hasFailed { return .couldNotRead }
+/// The suggestion from the read of this Mac's memory, by a service in this
+/// state.
+public func modelSuggestion(_ read: ReadState<ModelSuggestReturns>, state: WatcherState)
+    -> ModelSuggestion
+{
+    if read.hasFailed { return state.isOnItsWay ? .looking : .couldNotRead }
     guard let answer = read.answer else { return .looking }
     guard let model = answer.suggested else {
         return answer.memoryBytes < answer.leastMemoryBytes

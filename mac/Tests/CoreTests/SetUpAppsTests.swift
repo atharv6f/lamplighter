@@ -39,3 +39,13 @@ private func approved(_ hour: Int) -> Time {
     // Nor has one the step does not offer.
     #expect(state([madeUpConnector("made-up")]).newest == nil)
 }
+
+@Test func aPressGoesOnWithTheAccountThatWasBegun() {
+    let begun = state([
+        madeUpConnector("gmail-2", .notApproved, of: "gmail", approved: nil),
+        madeUpConnector("slack", .signInNeeded),
+    ])
+    #expect(begun.opens(.gmail) == .connector(server: "gmail-2"))
+    #expect(begun.opens(.slack) == .connector(server: "slack"))
+    #expect(begun.opens(.notion) == .addAccount(service: "notion"))
+}

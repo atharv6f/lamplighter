@@ -43,7 +43,7 @@ private let suggested = SuggestedModel(
         ways()
             == ModelWays(
                 isReady: true, offersPlan: true, companies: SettingsSecret.modelKeys,
-                offersKey: true, waiting: nil))
+                offersKey: true, couldNotRead: false, waiting: nil))
 }
 
 @MainActor @Test func whatIsThereAlreadyIsNotOffered() {
@@ -65,6 +65,9 @@ private let suggested = SuggestedModel(
     #expect(starting.waiting == WatcherState.starting.controlsOffWords)
     // Linked, only the first answer is on its way.
     #expect(modelWays(.loading, state: .serving).waiting == nil)
+    // What could not be read is said, but not while the service comes up.
+    #expect(modelWays(.couldNotRead, state: .serving).couldNotRead)
+    #expect(!modelWays(.couldNotRead, state: .starting).couldNotRead)
 }
 
 @MainActor private final class ChoiceRig {
@@ -164,18 +167,49 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     #expect(rig.goneOn == 1)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anAccountBesideAMainModelChangesNoModel() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountChosenHereTakesThePlaceOfAnotherModel()
+    async
+{
     let rig = ChoiceRig()
     let farEnd = await rig.acts.link.connect()
-    let now = ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid")
+    let now = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
     await rig.shows(Calls.modelList, ModelListParams(), now, on: farEnd)
     await rig.shows(Calls.modelProviders, ModelProvidersParams(), offering([]), on: farEnd)
     async let added: Void = rig.presses.accountAdded("openai")
     await rig.answers(now, on: farEnd)
     await rig.answers(offering(ModelsMadeUp.priced(2)), on: farEnd)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("model.assign_from_provider"))
+    await farEnd.write(
+        resultLine(callNumber(line), ModelAssignFromProviderReturns(model: "new", atPos: 4)))
     await added
-    #expect(rig.presses.uses.last == nil)
     #expect(rig.goneOn == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountWhoseModelWasRefusedCanBeTriedAgain() async
+{
+    let rig = ChoiceRig()
+    let farEnd = await rig.acts.link.connect()
+    await rig.shows(Calls.modelList, ModelListParams(), before, on: farEnd)
+    await rig.shows(Calls.modelProviders, ModelProvidersParams(), offering([]), on: farEnd)
+    async let added: Void = rig.presses.accountAdded("openai")
+    await rig.answers(before, on: farEnd)
+    await rig.answers(offering(ModelsMadeUp.priced(2)), on: farEnd)
+    let line = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("failed_try", kind: .conflict)))
+    await added
+    #expect(rig.goneOn == 0)
+    #expect(!rig.presses.isBusy && !rig.presses.isSigningIn)
+    #expect(rig.presses.unused == "openai")
+    rig.presses.given()
+    #expect(rig.presses.unused == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aStepThatWasLeftMovesTheWindowNoMore() async {
+    let rig = ChoiceRig()
+    await rig.presses.leave()
+    rig.presses.given()
+    #expect(rig.goneOn == 0)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelThatStartsToDownloadIsUsedAtOnce() async {
