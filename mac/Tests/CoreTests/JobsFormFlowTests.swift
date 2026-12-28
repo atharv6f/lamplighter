@@ -325,7 +325,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
         }
         #expect(shown.joined() == said)
         #expect(values.canDraft && values.schedule.timeFields.isEmpty)
-        let form = values.form(draftCheck: nil)
+        let form = values.form(draftCheck: nil, sendOut: false)
         #expect(form.times == nil && form.days == nil)
         #expect(form.everyMinutes == nil && form.once == nil)
     }
