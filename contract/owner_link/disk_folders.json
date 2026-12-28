@@ -1,0 +1,95 @@
+{
+ "enum": {
+  "FolderAccess": {
+   "doc": "What the file tools may do in a folder of the Mac the owner opened.",
+   "values": {
+    "read": "Read what is in it, and change nothing.",
+    "change": "Read and change what is in it."
+   }
+  }
+ },
+ "record": {
+  "DiskFolder": {
+   "doc": "A folder of the Mac, beside the work folder, that the owner opened to the file tools.",
+   "fields": [
+    [
+     "path",
+     "string",
+     "Its whole path."
+    ],
+    [
+     "access",
+     "FolderAccess",
+     "What the file tools may do there."
+    ],
+    [
+     "opened_at",
+     "Time",
+     "When it was opened, or its access last changed."
+    ]
+   ]
+  },
+  "DiskFolderAsked": {
+   "doc": "The folder of the Mac a question would open.",
+   "fields": [
+    [
+     "path",
+     "string",
+     "Its whole path."
+    ],
+    [
+     "access",
+     "FolderAccess",
+     "What was asked for."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "disk_folders": {
+   "doc": "The folders of the Mac the owner opened. One is opened by a yes to a question that asks for it, and by nothing else.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "disk_folder.list": {
+   "kind": "read",
+   "needs": "disk_folders",
+   "doc": "The folders opened, by path.",
+   "result": [
+    [
+     "folders",
+     "[DiskFolder]",
+     "The folders."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `disk_folders` collection."
+    ]
+   ]
+  },
+  "disk_folder.close": {
+   "kind": "act",
+   "needs": "disk_folders",
+   "doc": "Close a folder, with each open folder it lies in and each open one inside it, so nothing in it can be reached. It is closed for the next step of a run that is going, too. Nothing in the folder changes, and what was changed there can be undone again once it is open to change.",
+   "params": [
+    [
+     "path",
+     "string",
+     "Its whole path, as the list gives it."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "disk_folders": {
+   "doc": "The folders of the Mac the owner opened.",
+   "read": "disk_folder.list"
+  }
+ }
+}

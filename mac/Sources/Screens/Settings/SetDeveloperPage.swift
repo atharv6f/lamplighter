@@ -81,8 +81,8 @@ struct SetDeveloperPage: View {
             if context.opens(.audit) {
                 SettingsGroup {
                     SettingsLinkRow(
-                        title: { Phrase(ActivityWords.auditTitle, .itemTitle) },
-                        detail: { Phrase(ActivityWords.auditLink, .itemDetail) },
+                        title: { Phrase(LookingBackWords.auditTitle, .itemTitle) },
+                        detail: { Phrase(LookingBackWords.auditLink, .itemDetail) },
                         action: { context.navigation.open(.audit) })
                 }
             }

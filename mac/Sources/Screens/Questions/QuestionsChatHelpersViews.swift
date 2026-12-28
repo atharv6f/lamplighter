@@ -55,7 +55,8 @@ struct QuestionsChatHelpers: View {
     private func helpers(of session: SessionId) -> [QuestionsHelper] {
         let store = context.source.store
         return questionsHelpers(
-            of: session, sessions: store.sessions, open: store.openQuestions,
+            of: session, sessions: store.sessions,
+            open: questionsAskedNow(store, now: context.now()),
             items: store.timelines[session]?.items ?? [])
     }
 }

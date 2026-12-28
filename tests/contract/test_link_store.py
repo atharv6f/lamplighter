@@ -165,3 +165,17 @@ def test_a_deleted_chat_has_no_links_and_those_to_it_stay(world: World) -> None:
     delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert (world.into(GARDEN), world.into(gone)) == ([], ["sess-b"])
+
+
+def test_the_links_that_lead_away_from_a_thing_are_its_own(world: World) -> None:
+    world.file("sess-a", folder="fold-1")
+    world.file("sess-b", folder="fold-2")
+    # A message's link leads away from that message, not from its whole chat.
+    message = ThingName("chat", "sess-a", part="1")
+    set_links(
+        world.connection,
+        LinksSet(message, "used", (ThingName("chat", "sess-b"),), AT),
+    )
+    link = ThingLink(ThingName("chat", "sess-a"), "in", GARDEN, AT)
+    assert run(world.links.linked_from(ThingName("chat", "sess-a"))) == (link,)
+    assert run(world.links.linked_from(GARDEN)) == ()

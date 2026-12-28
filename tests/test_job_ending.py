@@ -16,10 +16,11 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.job_ending import (
     END_JOB,
-    MOST_HEADLINE_CHARS,
+    MOST_LINE_CHARS,
     NOTED,
     JobEnding,
     WithJobEnd,
+    is_yours_to_do,
     job_ending,
     with_end_job,
 )
@@ -42,6 +43,8 @@ from tests.stub_tools import StubTools
 from tests.test_job_check_step import job_brief
 
 JOB = job_run_spec(SPEC)
+# What a run says of what is left to you when nothing is.
+NEWS: JsonObject = {"user_must": "", "otherwise": ""}
 REPLY = "I couldn't open your mail: no Gmail account is connected."
 
 
@@ -52,7 +55,7 @@ def says(text: str) -> ScriptedReply:
 def ends(
     ending: str = "could_not_finish", headline: str = "No Gmail account"
 ) -> ScriptedReply:
-    arguments: JsonObject = {"ending": ending, "headline": headline}
+    arguments: JsonObject = {"ending": ending, "headline": headline, **NEWS}
     return ScriptedReply((ToolCallPart("c1", END_JOB, arguments),), "tool_calls")
 
 
@@ -85,6 +88,8 @@ def test_what_the_run_said_is_saved_with_its_end() -> None:
     assert said(events) == {
         "ending": "could_not_finish",
         "headline": "No Gmail account",
+        "user_must": "",
+        "otherwise": "",
     }
     assert [each["text"] for each in payloads(events, "tool_result")] == [NOTED]
     assert payloads(events, "reply_sent_back") == []
@@ -95,7 +100,18 @@ def test_the_last_word_counts() -> None:
     assert said(events) == {
         "ending": "could_not_finish",
         "headline": "No Gmail account",
+        "user_must": "",
+        "otherwise": "",
     }
+
+
+def test_a_call_that_leaves_out_what_is_left_to_you_is_asked_for_it() -> None:
+    short: JsonObject = {"ending": "done", "headline": "School wrote"}
+    call = ScriptedReply((ToolCallPart("c1", END_JOB, short),), "tool_calls")
+    events = ran(call, ends("done", "School wrote"), says(REPLY))
+    results = payloads(events, "tool_result")
+    assert [each["is_error"] for each in results] == [True, False]
+    assert "user_must" in str(results[0]["text"])
 
 
 def test_a_call_with_an_ending_there_is_none_of_says_nothing() -> None:
@@ -190,14 +206,33 @@ def test_every_other_call_is_left_to_the_provider() -> None:
 
 
 def test_a_headline_is_kept_to_one_short_line() -> None:
-    arguments = {"ending": "done", "headline": " Two\n lines " + "x" * 200}
+    arguments = {"ending": "done", "headline": " Two\n lines " + "x" * 200, **NEWS}
     call = CallRecord((END_JOB, "json", json.dumps(arguments)), 4, NOTED)
     found = job_ending([call])
     assert isinstance(found, JobEnding)
     assert found.headline.startswith("Two lines x")
-    assert len(found.headline) == MOST_HEADLINE_CHARS
+    assert len(found.headline) == MOST_LINE_CHARS
 
 
 def test_a_call_with_no_answer_yet_said_nothing() -> None:
     arguments = '{"ending":"done","headline":"Mail sorted"}'
     assert job_ending([CallRecord((END_JOB, "json", arguments), 4, None)]) is None
+
+
+# Reading what the run left to you.
+
+
+def said_by(**more: str) -> JobEnding:
+    arguments = {"ending": "done", "headline": "School wrote", **NEWS, **more}
+    found = job_ending([CallRecord((END_JOB, "json", json.dumps(arguments)), 4, NOTED)])
+    assert found is not None
+    return found
+
+
+def test_a_run_leaves_you_something_only_with_what_goes_wrong_without_you() -> None:
+    whole = said_by(user_must=" Sign the\n form ", otherwise="Leo can't go")
+    assert (whole.user_must, whole.otherwise) == ("Sign the form", "Leo can't go")
+    assert is_yours_to_do(whole)
+    assert not is_yours_to_do(said_by(user_must="Read it", otherwise=" "))
+    assert not is_yours_to_do(said_by(user_must="", otherwise="Leo can't go"))
+    assert not is_yours_to_do(said_by())

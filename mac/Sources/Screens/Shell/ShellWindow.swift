@@ -17,13 +17,13 @@ enum ShellLines {
     /// The view of each route this build draws.
     @MainActor static let views: [ViewLine] =
         [HomeView.line] + ChatViews.lines + QuestionsViews.lines + ChatsInOrderViews.lines
-        + ActivityViews.lines + DashboardViews.lines + JobsViews.lines + MemoryViews.lines
+        + LookingBackViews.lines + JobsViews.lines + MemoryViews.lines
         + ConnectionsViews.lines
         + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines
         + MenuBarViews.lines + DeveloperViews.lines + SignedConfirmationViews.lines
     /// The view of each part this build draws.
     @MainActor static let partViews: [PartViewLine] =
-        ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts + ActivityViews.parts
+        ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts
         + JobsViews.parts + MemoryViews.parts + ConnectionsViews.parts + SkillsViews.parts
         + SettingsViews.parts + StatusViews.parts + SetUpViews.parts + MenuBarViews.parts
         + DeveloperViews.parts + SignedConfirmationViews.parts + LinksViews.parts
@@ -45,6 +45,12 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
+    /// The open chat, when it needed nothing as it was opened. It keeps its
+    /// row among the chats if it asks something, so the list does not jump
+    /// under the owner who reads it.
+    @State private var keepsItsRow: SessionId?
+    /// Whether a sheet covers the page, so no card under it waits for a finger.
+    @State private var isUnderASheet = false
 
     /// The shell, drawn from the frame. `showsDeveloper` is the app's own
     /// switch for the developer's place. `startService` runs `service_start`
@@ -101,8 +107,24 @@ public struct ShellWindow: View {
                 shell
             }
         }
+        .windowSheet(search) { $0 }
+        // Asked for where it can't be drawn, it would open by itself later,
+        // over whatever the owner is doing then.
+        .onChange(of: frame.navigation.isSearching && search == nil) { _, hasNoPlace in
+            if hasNoPlace { frame.navigation.closeSearch() }
+        }
         .windowSheet(context.deletionAsked) { context.question($0) }
-        .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
+        .environment(\.isUnderASheet, isUnderASheet)
+        .overlayPreferenceValue(WindowSheetKey.self) { sheet in
+            sheet?.view
+                .onAppear { isUnderASheet = true }
+                .onDisappear { isUnderASheet = false }
+        }
+        .onChange(of: frame.navigation.current, initial: true) { old, new in
+            guard old.session != new.session || keepsItsRow == nil else { return }
+            keepsItsRow = chatThatKeepsItsRow(
+                new, store: frame.main.store, now: frame.now())
+        }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
         }
@@ -113,6 +135,15 @@ public struct ShellWindow: View {
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
         .environment(\.accountPictures, frame.services.icons.map(AccountPictures.init))
         .environment(\.filePreviews, frame.services.copies.map(FilePreviews.init))
+    }
+
+    /// The search, over the page, while it is open and the gate opens it.
+    private var search: AnyView? {
+        guard frame.navigation.isSearching, !drawsPageAlone,
+            let (line, parts) = Router.drawing(
+                .search, lines: lines, views: views, offered: offered, built: built)
+        else { return nil }
+        return line.draw(.search, parts, context)
     }
 
     /// Whether the page fills the window with no side menu or bands: a
@@ -127,9 +158,8 @@ public struct ShellWindow: View {
 
     /// The side menu, then the bands over the routed page.
     private var shell: some View {
-        let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
-        return HStack(alignment: .top, spacing: 0) {
-            sideMenu(offered: offered)
+        HStack(alignment: .top, spacing: 0) {
+            sideMenu
             VStack(spacing: 0) {
                 ShellBands(
                     bands: shellBands(
@@ -145,7 +175,7 @@ public struct ShellWindow: View {
 
     /// The settings' own side menu while a settings page is shown, or a
     /// page opened from one, and the main one otherwise.
-    @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
+    @ViewBuilder private var sideMenu: some View {
         if let page = settingsPage {
             SettingsSideMenu(
                 state: settingsMenuState(page: page, opens: opens),
@@ -157,15 +187,20 @@ public struct ShellWindow: View {
                         main: frame.main.store, chats: frame.source.store,
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
-                    now: frame.now(), zone: frame.zone, lamp: frame.lamp, live: frame.live,
+                    now: frame.now(), lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, showsDeveloper: showsDeveloper,
-                    staying: context.chatsKeptListed, opens: opens),
+                    staying: context.chatsKeptListed, keepsItsRow: keepsItsRow, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in
                     Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
                 })
         }
+    }
+
+    /// What the source shown offers.
+    private var offered: Set<String> {
+        Set(frame.source.store.facts?.hello.capabilities ?? [])
     }
 
     /// The settings page the side menu stands for: the one shown, or the

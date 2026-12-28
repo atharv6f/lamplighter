@@ -29,7 +29,7 @@ public struct LinedCard<Rows: View>: View {
                 }
             }
         }
-        .background(shape.fill(Palette.bg))
+        .background(shape.fill(Palette.sheet))
         .clipShape(shape)
         .overlay(shape.strokeBorder(Palette.line2))
     }

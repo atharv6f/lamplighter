@@ -19,7 +19,7 @@ enum ShellWords {
     static let loadingChats: AppWords = "Loading chats"
     /// What VoiceOver says for a private chat's lock.
     static let privateChat: AppWords = "Private"
-    /// What VoiceOver says for the dot of a chat or a place asking the owner.
+    /// What VoiceOver says for the dot of a chat asking the owner.
     static let isAsking: AppWords = "Is asking you something"
     /// The same, for the grey dot saved when the service stopped.
     static let wasAsking: AppWords = "Was asking you something when Lamplighter stopped"
@@ -31,8 +31,6 @@ enum ShellWords {
     /// A place of the side menu, as its row says it.
     static func place(_ place: SidePlace) -> AppWords {
         switch place {
-        case .activity: "Activity"
-        case .dashboard: "Dashboard"
         case .jobs: "Jobs"
         case .memory: "Memory"
         case .skills: "Skills"

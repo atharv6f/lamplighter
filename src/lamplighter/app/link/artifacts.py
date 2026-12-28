@@ -1,9 +1,10 @@
-"""The read `artifact.get`: one artifact with its look and its parts."""
+"""The reads of artifacts: one with its look and its parts, and those of a folder."""
 
 import json
 from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.folders import FolderParts, folder_row
 from lamplighter.core import Deleted, Things
 from lamplighter.ports import (
     ArtifactAt,
@@ -11,7 +12,11 @@ from lamplighter.ports import (
     ArtifactLibrary,
     ArtifactPart,
     Failure,
+    FolderRow,
+    LinkStore,
     Look,
+    ThingName,
+    may_know,
     thing_name,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -19,7 +24,10 @@ from lamplighter.ports.owner_records import (
     Artifact,
     ArtifactGetParams,
     ArtifactGetReturns,
+    ArtifactListParams,
+    ArtifactListReturns,
     ArtifactLook,
+    FolderArtifact,
 )
 
 # The most characters of the parts in one answer. On the link one character
@@ -34,7 +42,7 @@ _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the parts."
 
 @dataclass(frozen=True)
 class ArtifactParts:
-    """What the read uses: the saved artifacts."""
+    """What the reads use: the saved artifacts."""
 
     library: ArtifactLibrary
 
@@ -151,4 +159,53 @@ def _look_shown(look: Look) -> ArtifactLook:
     )
 
 
-READS = {"artifact.get": artifact_get}
+async def artifact_list(
+    context: LinkContext, params: ArtifactListParams
+) -> ArtifactListReturns | Refusal | Failure:
+    """Give the artifacts made in the folder's chats, the newest change first."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    folder = await folder_row(context, params.folder)
+    if not isinstance(folder, FolderRow):
+        return folder
+    links = context.own.get(FolderParts).links
+    made = await _made_in_folder(links, folder.folder_id)
+    if isinstance(made, Failure):
+        return made
+    library = context.own.get(ArtifactParts).library
+    found: list[FolderArtifact] = []
+    for artifact_id, chat in made:
+        head = await library.head(artifact_id)
+        if isinstance(head, Failure):
+            return head
+        if head is None or head.deleted_at is not None:
+            continue
+        if may_know("you", head.private):
+            found.append(
+                FolderArtifact(
+                    artifact=_shown(head), session=chat, changed_at=head.changed_at
+                )
+            )
+    found.sort(key=lambda each: each.changed_at, reverse=True)
+    return ArtifactListReturns(artifacts=tuple(found), at_pos=at_pos)
+
+
+async def _made_in_folder(
+    links: LinkStore, folder_id: str
+) -> list[tuple[str, str]] | Failure:
+    # Each artifact's id with the chat it was made in. A deleted chat has left
+    # its folder.
+    filed = await links.linked_to(ThingName("folder", folder_id))
+    if isinstance(filed, Failure):
+        return filed
+    made: list[tuple[str, str]] = []
+    for chat in (link.source.id for link in filed if link.how == "in"):
+        to_chat = await links.linked_to(ThingName("chat", chat))
+        if isinstance(to_chat, Failure):
+            return to_chat
+        made.extend((link.source.id, chat) for link in to_chat if link.how == "made_in")
+    return made
+
+
+READS = {"artifact.get": artifact_get, "artifact.list": artifact_list}

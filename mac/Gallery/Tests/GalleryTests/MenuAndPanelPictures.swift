@@ -57,17 +57,8 @@ import Testing
     expectPicture(of: view, named: "Drawer", in: "blocks")
 }
 
-@Test @MainActor func theHomeLines() {
+@Test @MainActor func theHomeLine() {
     let view = VStack(spacing: 6) {
-        NeedsYouLine([
-            .words("Eight things need you: six in "),
-            .place("Activity", open: {}),
-            .words(", and one each in "),
-            .place("Memory", open: {}),
-            .words(" and "),
-            .place("Connections", open: {}),
-            .words("."),
-        ])
         QuietLine(open: {}) {
             Text(verbatim: "One run is worth a second look, and release-watch skipped two times.")
         }

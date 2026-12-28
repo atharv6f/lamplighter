@@ -26,13 +26,15 @@ public struct ChatMoveState: Sendable, Equatable {
     public let canTakeOut: Bool
 }
 
+/// The folders of a store by name, as the side menu orders them.
+@MainActor public func foldersInOrder(_ store: Store) -> [Folder] {
+    store.folders.values.sorted(by: inMenuOrder)
+}
+
 /// The move's list for a chat, from the store's folders.
 @MainActor public func chatMoveState(_ session: Session, store: Store) -> ChatMoveState {
-    let folders = store.folders.values.sorted {
-        ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue)
-    }
-    return ChatMoveState(
-        folders: folders.map {
+    ChatMoveState(
+        folders: foldersInOrder(store).map {
             ChatMoveFolder(
                 id: $0.id, name: RecordText($0.name), holdsTheChat: $0.id == session.folder)
         },

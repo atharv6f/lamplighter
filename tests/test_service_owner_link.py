@@ -65,6 +65,7 @@ from lamplighter.ports import (
     Failure,
     HealthCheck,
     OperationStart,
+    ThingName,
     TraceSink,
     owner_wire,
     session_id_for,
@@ -953,10 +954,10 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
         # A search reads the same database, wired in the service too.
         search = context.own.get(SearchParts)
         found = await search.sessions.names(("word",), 1)
-        missed = await search.missed.missed(("word",), 1)
+        links = await search.links.linked_from(ThingName("chat", "sess-a"))
         await client.close()
         stop_politely()
-        return read, found, missed, await ended(running)
+        return read, found, links, await ended(running)
 
     with patch.object(service, "LinkService", linked):
         assert asyncio.run(scene()) == ((), (), (), 0)

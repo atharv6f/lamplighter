@@ -68,7 +68,9 @@ final class ChallengeCardUITests: XCTestCase {
         // the quieter ink on white, more than seven times the contrast asked.
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
-            return !card.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            // Only what lies whole in the card is the card's: the middle of
+            // the window itself may lie in it too.
+            return !card.contains(element.frame)
         }
 
         confirm.click()
