@@ -39,7 +39,8 @@ struct ArtifactCard: View {
         case .gone:
             VStack(alignment: .leading, spacing: Space.inControl) {
                 if let title = row.madeAs {
-                    RecordTextView(RecordText(title), role: .chatStepAside)
+                    MarkedTextView(
+                        inRow: title, role: .chatStepAside, outsideLabel: ShellWords.fromOutside)
                 }
                 Phrase(ArtifactWords.gone, .chatStepAside)
             }
