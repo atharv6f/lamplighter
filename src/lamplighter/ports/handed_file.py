@@ -51,7 +51,11 @@ def handed_file(argument: Mapping[str, Any]) -> HandedFile | None:
     """Read the file from an argument, or None when it isn't one."""
     name, digest = argument.get("name"), argument.get("sha256")
     size, kind = argument.get("size"), argument.get("media_type")
-    if frozenset(argument) != _KEYS or not isinstance(digest, str) or not is_hash(digest):
+    if (
+        frozenset(argument) != _KEYS
+        or not isinstance(digest, str)
+        or not is_hash(digest)
+    ):
         return None
     if not isinstance(name, str) or not isinstance(kind, str) or type(size) is not int:
         return None

@@ -212,6 +212,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
+    SqliteArtifactSends,
     SqliteArtifactStore,
     SqliteChangesMade,
     SqliteConversations,
@@ -3864,6 +3865,7 @@ def artifact_stores_on(
         store=RedactingArtifactStore(bare.store, redaction),
         library=bare.library,
         comments=RedactingArtifactComments(bare.comments, redaction),
+        sends=bare.sends,
     )
 
 
@@ -3875,6 +3877,7 @@ def bare_artifact_stores(
         store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
         comments=SqliteArtifactComments(connection, clock, max_record_bytes),
+        sends=SqliteArtifactSends(connection),
     )
 
 

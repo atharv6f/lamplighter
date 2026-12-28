@@ -729,7 +729,7 @@ class _Walk:
         size = len(text.encode("utf-8"))
         if tokens_at(self.fixed, size) <= cap_tokens:
             return text
-        inner, wrapper, warned = _unwrapped(text) if wrapped else (text, None, "")
+        inner, wrapper, warned = unwrapped(text) if wrapped else (text, None, "")
         cap_bytes = cap_tokens * self.context.estimate_bytes_per_token
         inner_size = max(1, len(inner.encode("utf-8")))
         cut = fit(inner, max(0, cap_bytes * len(inner) // inner_size - _NOTE_CHARS))
@@ -764,7 +764,8 @@ def _with_your_changes(text: str, event: Event) -> str:
     return text if note is None else f"{text}\n\n{note}"
 
 
-def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
+def unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
+    """Give the text inside a result from outside, what wraps it, and what follows."""
     # A tainted result is one JSON object, perhaps with a warning
     # after it. The text inside is cut, so the object stays whole.
     bare = harness_texts.without_warnings(text)
