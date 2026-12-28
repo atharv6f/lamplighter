@@ -28,6 +28,8 @@ enum ArtifactPieces {
 
     /// What the service says of an artifact that is not there.
     static let goneReason = "no_such"
+    /// What it says of rows whose sheet takes too long, or whose program failed.
+    static let notWorkedOutReason = "not_worked_out"
 
     /// Reads all that is shown at the first piece's version, since the
     /// artifact may be changed meanwhile. A sheet shows its tables with their
