@@ -12,7 +12,7 @@ import Words
     /// The chat.
     public let thing: Deletable
     /// Its name when the owner was asked.
-    public let name: DeletableName
+    public let name: DeletableName?
     /// The deletion's act.
     public let control: ActControl<SessionDeleteParams, SessionDeleteReturns>
     @ObservationIgnored private let session: SessionId
@@ -34,6 +34,9 @@ import Words
     public var notYet: AppWords? {
         newest == nil ? ChatsInOrderWords.deleteOnceSaved : nil
     }
+
+    /// Whether the chat is no longer there, as when it was deleted elsewhere.
+    var isGone: Bool { store.sessions[session] == nil }
 
     /// The owner said yes. The press is all the service asks for. The place
     /// sent is the one the owner was asked at, and the newest only once the
