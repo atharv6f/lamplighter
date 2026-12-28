@@ -81,12 +81,10 @@ def _work(version: ArtifactVersion) -> records.VersionWork:
         return "went_back"
     if version.undid:
         return "undid"
-    # A change of parts has the parts' words in its line.
-    if version.line:
+    # A new title or look beside it is the smaller news.
+    if version.parts:
         return "changed"
-    if version.titled:
-        return "title"
-    return "look" if version.look else "changed"
+    return "title" if version.titled else "look"
 
 
 async def artifact_go_back(

@@ -107,9 +107,9 @@ struct ArtifactPanel: View {
             beside.comments.letGo()
             document = WalledPage(scripts: [commentScript])
         }
-        .onChange(of: beside.partToShow) { _, part in
-            // The owner went to a comment, which stands in the newest version.
-            if part != nil { versions.showNewest() }
+        .onChange(of: beside.comments.shown) { _, comment in
+            // The owner went to a comment, which stands by the newest version.
+            if comment != nil { versions.showNewest() }
         }
         .onDisappear { beside.comments.closed(beside.read.artifact) }
     }

@@ -319,6 +319,18 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     assert versions[0].line == "We meet at one."
 
 
+def test_a_change_of_text_that_turns_the_line_round_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    number = "\u202a+1 555 0100\u202c"
+    chat.run(change(artifact_id, 1, {"do": "add", "after": "last", "text": number}))
+    versions = asyncio.run(chat.world.library.versions(artifact_id))
+    assert not isinstance(versions, Failure)
+    assert (versions[0].version, versions[0].line) == (2, "+1 555 0100")
+    assert number in whole(now(chat, artifact_id))
+
+
 def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     soup = id_of(now(chat, artifact_id), "Soup")

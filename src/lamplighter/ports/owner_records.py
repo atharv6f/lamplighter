@@ -10411,6 +10411,10 @@ class PageRowsParams:
     # start.
     offset: int | None = None
 
+    # The version of the page that is shown, which may name another sheet than the
+    # newest does. Left out, the newest.
+    page_version: int | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PageRowsReturns:

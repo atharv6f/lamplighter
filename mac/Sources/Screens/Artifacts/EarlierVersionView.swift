@@ -54,6 +54,9 @@ struct EarlierVersionView: View {
             }
             if let goingBack = earlier.goingBack {
                 PageActAfter(control: goingBack, zone: context.zone, pressAgain: nil)
+                if goingBack.state == .ended(.notSent) {
+                    Phrase(ActWords.notRunning, .chatDetailText)
+                }
             }
         }
         .padding(.vertical, Space.related)

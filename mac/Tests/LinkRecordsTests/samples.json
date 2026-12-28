@@ -7031,6 +7031,7 @@
  "PageRowsParams": {
   "offset": 7,
   "page": "made-up ArtifactId",
+  "page_version": 7,
   "version": 7
  },
  "PageRowsReturns": {

@@ -24,7 +24,10 @@ import WebKit
     ) {
         self.html = html
         self.version = version
-        let rows = PageRows(artifact, loader: loader, acts: acts)
+        // A page that saves does it into the sheet the newest version names, so
+        // it reads that one. One that only reads has the sheet it was made for.
+        let rows = PageRows(
+            artifact, version: acts == nil ? version : nil, loader: loader, acts: acts)
         self.rows = rows
         let door = PageDoor()
         let watch = PageScript(

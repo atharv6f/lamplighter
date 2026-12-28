@@ -170,6 +170,6 @@ def test_of_many_versions_the_newest_and_the_first_are_listed(
 
 def test_a_version_s_time_is_told_as_your_clock_shows_it() -> None:
     at = "2026-11-26T07:35:12.345Z"
-    version = ArtifactVersion(3, at, YOU, "Soup", False, False, False)
+    version = ArtifactVersion(3, at, YOU, "Soup", False, True, False)
     told = replies.earlier_text([version], ZoneInfo("America/Los_Angeles"))
     assert told.splitlines()[-1] == "- 3, 2026-11-25 23:35, the user changed Soup"

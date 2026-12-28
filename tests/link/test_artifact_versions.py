@@ -135,6 +135,14 @@ def test_the_list_says_who_did_what_and_when(world: World) -> None:
     assert [v.version for v in listed(world) if v.line is None] == [7, 6, 5, 4, 3, 1]
 
 
+def test_what_is_taken_out_is_told_before_a_new_title_or_look(world: World) -> None:
+    world.make(text(1, "Bread"), text(2, "Cheese"), text(3, "Wine"))
+    title = SetTitle("Picnic plan", "Lunch plan")
+    model_saves(world, TakeOutPart(part_id(2), 1), title)
+    model_saves(world, TakeOutPart(part_id(3), 2), SetLook(1, WARM))
+    assert [v.work for v in listed(world)] == ["changed", "changed", "made"]
+
+
 def test_going_back_to_one_the_list_leaves_out_still_tells_its_time(
     world: World,
 ) -> None:

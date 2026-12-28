@@ -52,9 +52,17 @@ _LAYOUT_CHANGED = """(
 )"""
 _LOOK_CHANGED = """EXISTS (SELECT 1 FROM artifact_looks AS k
     WHERE k.artifact_id = s.artifact_id AND k.since = s.version)"""
+_PARTS_CHANGED = """(
+  EXISTS (SELECT 1 FROM artifact_contents AS p INDEXED BY artifact_contents_since
+    WHERE p.artifact_id = s.artifact_id AND p.since = s.version)
+  OR EXISTS (SELECT 1 FROM artifact_layouts AS l INDEXED BY artifact_layouts_since
+    WHERE l.artifact_id = s.artifact_id AND l.since = s.version)
+  OR EXISTS (SELECT 1 FROM artifact_layouts AS l INDEXED BY artifact_layouts_until
+    WHERE l.artifact_id = s.artifact_id AND l.until = s.version)
+)"""
 _VERSIONS = f"""
 SELECT s.version, h.made_at, h.made_by, s.line, {_LAYOUT_CHANGED}, {_LOOK_CHANGED},
-  s.title_changed, h.became
+  {_PARTS_CHANGED},  s.title_changed, h.became
 FROM artifact_saves AS s JOIN changes AS h
   ON h.kind = 'artifact' AND h.thing_id = s.artifact_id AND h.at_version = s.version
 WHERE s.artifact_id = ? AND s.made_version = 1
@@ -287,7 +295,7 @@ def _part_of(row: Sequence[Any]) -> ArtifactPart:
 
 
 def _version_of(row: Sequence[Any]) -> ArtifactVersion:
-    version, at, by, line, layout, look, titled, after = row
+    version, at, by, line, layout, look, parts, titled, after = row
     noted = _object(after or "{}")
     back_to = noted.get("back_to")
     return ArtifactVersion(
@@ -296,7 +304,7 @@ def _version_of(row: Sequence[Any]) -> ArtifactVersion:
         by=by_from_json(read_saved_json(by)),
         line=line,
         layout=bool(layout or look),
-        look=bool(look),
+        parts=bool(parts),
         titled=bool(titled),
         back_to=back_to if isinstance(back_to, int) else None,
         undid=noted.get("undid") is True,

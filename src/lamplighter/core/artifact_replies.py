@@ -18,6 +18,7 @@ from lamplighter.ports import (
     ByYou,
     FoundArtifact,
 )
+from lamplighter.ports.value_rules import is_one_line
 
 NOTHING_MADE = "Nothing was made."
 NOTHING_CHANGED = "Nothing was changed."
@@ -255,6 +256,9 @@ def version_line(at: ArtifactAt, form: ArtifactForm, changed: Sequence[str]) -> 
     if not there:
         return ""
     label = " ".join(form.label(at, there[0]).split())
+    # The store refuses a line with a character that turns text or can't be
+    # seen, and a change must not fail for one in the text it is about.
+    label = "".join(filter(is_one_line, label))
     # The store takes a line of 256, and a list shows far less of it.
     line = label if len(label) <= 80 else label[:79] + "…"
     return line if len(there) == 1 else f"{line} and {len(there) - 1} more"

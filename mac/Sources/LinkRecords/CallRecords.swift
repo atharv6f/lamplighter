@@ -6803,17 +6803,23 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
+    /// The version of the page that is shown, which may name another sheet than the newest does.
+    /// Left out, the newest.
+    public let pageVersion: Int?
+
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
         self.page = page
         self.version = version
         self.offset = offset
+        self.pageVersion = pageVersion
     }
 
     private enum CodingKeys: String, CodingKey {
         case page
         case version
         case offset
+        case pageVersion = "page_version"
     }
 }
 
