@@ -191,11 +191,12 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(2)))
     func theCardInTheChatShowsAPictureAndOpensTheArtifact() async throws {
+        let pictured = try cardPage()
         let window = try windowShown(artifactOpen: false)
         defer { window.close() }
         #expect(
             try await comesTrue(in: window) { greenPlace(in: window) != nil },
-            "the picture was taken: \(PagePictures.shared.has(try cardPage()))")
+            "the picture was taken: \(PagePictures.shared.has(pictured))")
         // The card has a picture. No page runs in the chat.
         #expect(page(in: window.contentView) == nil)
         try click(#require(greenPlace(in: window)), in: window)
