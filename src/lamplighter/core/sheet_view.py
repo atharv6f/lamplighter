@@ -74,4 +74,5 @@ def table_view(
         "numbers": numbers,
         "rows": rows,
         "rows_left": len(table.rows) - len(rows),
+        "why_not": values.why_not,
     }

@@ -33,6 +33,9 @@ struct UseCardView: View {
                     Spacer(minLength: 0)
                     if context.opens(.settings(.usage)) {
                         TextLink(UseWords.openUsage) {
+                            let settings = SettingsWindow.of(
+                                context.navigation, local: context.local)
+                            settings.usage = card.usage
                             context.navigation.open(.settings(.usage))
                         }
                     }

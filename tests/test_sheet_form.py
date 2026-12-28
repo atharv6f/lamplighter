@@ -1,14 +1,17 @@
 """What a model writes a sheet as: reading it, showing it, and changing it."""
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.sheet_form.how_to import HOW_TO
 from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.sheet import SheetTable, read_sheet
@@ -562,7 +565,11 @@ def test_a_calculator_that_can_t_run_is_a_failure() -> None:
     form = SheetForm(IronCalcCalculator(("/no/such/wall",)), lambda: TODAY)
     at = made(RECEIPTS)
     assert isinstance(run(form.faults(at)), Failure)
-    assert isinstance(run(form.shown(at, None)), Failure)
+    # It is read all the same, or no chat could mend a sheet that is too heavy.
+    said = run(form.shown(at, None))
+    assert isinstance(said, str)
+    assert "Its formulas couldn't be worked out now. The formula program" in said
+    assert '"City Taxi", 1022.5, "Not worked out"' in said
     scope = form.scope(at, the(at, "Amount"))
     rule = '{"set": "=1"}'
     assert isinstance(run(form.rewrite(at, scope, rule, ids_from(500))), Failure)
@@ -797,3 +804,34 @@ def test_a_number_that_uses_another_is_told_how_to_do_without() -> None:
     said = problems(FORM.read(json.dumps(text), ids_from(1)))
     assert "The number Tax can't use the number Most." in said
     assert "no column" not in said and "needs a `formula`" not in said
+
+
+def test_the_sum_for_this_week_and_month_that_a_model_is_told_is_right() -> None:
+    sunday = date(2026, 12, 27)
+    told = re.findall(r'"(=SUMIFS.*?[^\\])"', HOW_TO)
+    week, month = (each.replace('\\"', '"') for each in told)
+    days = [date(2026, 11, 20) + timedelta(days=n) for n in range(60)]
+    rows = [{"Date": day.isoformat(), "Amount": 1} for day in days if day <= sunday]
+    columns = [{"name": "Date", "type": "date"}, {"name": "Amount", "type": "number"}]
+    numbers = [{"name": "Week", "formula": week}, {"name": "Month", "formula": month}]
+    at = made(
+        json.dumps(
+            {"name": "Log", "columns": columns, "numbers": numbers, "rows": rows}
+        )
+    )
+    said = run(SheetForm(IronCalcCalculator(()), lambda: sunday).shown(at, None))
+    assert isinstance(said, str)
+    ends = [
+        line.split("comes to ")[1] for line in said.splitlines() if "SUMIFS" in line
+    ]
+    # The week began on Monday the 21st, and the month on the 1st.
+    assert ends == ["7", "27"]
+
+
+def test_quotes_that_end_a_formula_too_early_are_named() -> None:
+    open_quotes = '{"numbers": [{"name": "Food", "formula": "=SUMIF([A],"Food",[B])"}]}'
+    found = FORM.read(open_quotes, ids_from(1))
+    assert not isinstance(found, tuple) and "A quote inside a formula" in str(found)
+    # Another slip in a text whose formulas are fine isn't laid to them.
+    other = FORM.read('{"rows": [{"A": 1},,], "total": "=SUM([A])"}', ids_from(1))
+    assert "not JSON" in str(other) and "A quote inside" not in str(other)

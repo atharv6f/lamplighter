@@ -150,8 +150,8 @@ extension ReadLoader {
     ) async {
         let limit = entry.limit ?? store.facts?.hello.limits.page ?? 1
         entry.limit = limit
-        let number = entry.begin(at: clock.elapsed())
         let told = entry.toldMark(in: store)
+        let number = entry.begin(at: clock.elapsed(), told: told)
         let answer = await client.read(call, params.page(nil, limit: limit)) {
             [weak self, weak entry] page in
             self?.takeFirstPage(page, number, told, entry)

@@ -7963,12 +7963,16 @@ public struct PartOfNumber: Codable, Sendable, Equatable {
     /// How many rows it counts.
     public let count: Int
 
+    /// The names of the columns whose cells a row has, in their order. Empty for a cell.
+    public let columns: [String]
+
     /// Makes the record from its fields.
-    public init(words: String, shown: String, rows: [RowBehind], count: Int) {
+    public init(words: String, shown: String, rows: [RowBehind], count: Int, columns: [String]) {
         self.words = words
         self.shown = shown
         self.rows = rows
         self.count = count
+        self.columns = columns
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7976,6 +7980,7 @@ public struct PartOfNumber: Codable, Sendable, Equatable {
         case shown
         case rows
         case count
+        case columns
     }
 }
 

@@ -48,7 +48,8 @@ public struct UsageBar: Sendable, Equatable {
     public let days: UsageDays
     /// Its name under it.
     public let name: AppWords
-    /// What VoiceOver and the pointer are told: "Jan 5, $0.35, 59 min".
+    /// What VoiceOver and the pointer are told: "Jan 5, $0.35, 59 min". With
+    /// no money on the page, none is said either.
     public let said: AppWords
     /// Its height against the highest, from 0 to 1.
     public let height: Double
@@ -139,7 +140,9 @@ private func read(
         total: showsMoney ? UseWords.cost(total) : UseWords.time(ms: total.workMs),
         totalNote: showsMoney
             ? SetUsageWords.ofWork(UseWords.time(ms: total.workMs)) : SetUsageWords.workHere,
-        bars: drawn(bars.days, bars.answer, picked: inputs.choice.picked, today: today),
+        bars: drawn(
+            bars.days, bars.answer, picked: inputs.choice.picked, showsMoney: showsMoney,
+            today: today),
         showEveryBar: inputs.choice.picked == nil
             ? nil : SetUsageWords.showEveryDay(bars.days.count),
         showsMoney: showsMoney, rows: shown.map(row),
@@ -164,7 +167,7 @@ extension UsageViewReturns {
 }
 
 private func drawn(
-    _ days: UsageDays, _ answer: UsageViewReturns, picked: Date?, today: Date
+    _ days: UsageDays, _ answer: UsageViewReturns, picked: Date?, showsMoney: Bool, today: Date
 ) -> [UsageBar] {
     let inDays = days.count <= UsageBars.mostDays
     let each = inDays ? days.each.map { UsageDays($0, $0) } : days.months
@@ -176,13 +179,13 @@ private func drawn(
     let most = max(sizes.max() ?? 0, 1)
     return each.indices.map { index in
         let some = each[index]
+        let name = inDays ? some.first.shortWords : some.name(today: today)
+        let time = UseWords.time(ms: took[index].workMs)
         return UsageBar(
             days: some, name: barName(some, of: each.count, inDays: inDays, today: today),
             said: AppWords.joined(
-                [
-                    inDays ? some.first.shortWords : some.name(today: today),
-                    UseWords.cost(took[index]), UseWords.time(ms: took[index].workMs),
-                ], separator: ", "),
+                showsMoney ? [name, UseWords.cost(took[index]), time] : [name, time],
+                separator: ", "),
             height: Double(sizes[index]) / Double(most),
             isPale: picked.map { !some.holds($0) } ?? false)
     }

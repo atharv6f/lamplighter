@@ -61,12 +61,17 @@ class Editing:
         if layout.kind == ROW and before is not None and before.parent != layout.parent:
             self.rows_moved.add(part_id)
         self.rows.write_layout(part_id, layout)
+        held = self.rows.contents(part_id)
+        if held is not None and layout.kind != ROW:
+            self.rows.write_contents(part_id, _to_find(layout, held))
 
     def fill(self, part_id: str, layout: Layout, contents: Contents) -> None:
         """Make a part that is there hold `contents`."""
         if layout.kind == ROW:
             columns = columns_beside(self.rows, layout.parent)
             contents = row_contents(cells_of(contents), columns)
+        else:
+            contents = _to_find(layout, contents)
         self.rows.write_contents(part_id, contents)
 
     def end_one(self, part_id: str, went_with: str | None) -> None:
@@ -143,6 +148,12 @@ class Editing:
             after = self.rows.next_place(layout.parent, layout.place)
             place = place_between(layout.place, after, 0)
             self.rows.write_layout(part_id, replace(layout, place=place))
+
+
+def _to_find(layout: Layout, contents: Contents) -> Contents:
+    # A part that holds nothing, such as a column, has only its name to be
+    # found by.
+    return replace(contents, words=layout.name) if contents.body == "{}" else contents
 
 
 def clash(parts: Iterable[str]) -> Failure:
@@ -264,15 +275,15 @@ def _add(editing: Editing, edit: AddPart) -> Failure | None:
     place = _place(rows, edit.parent, edit.after, None, more)
     if isinstance(place, Failure):
         return place
-    contents = Contents(saved_json(edit.body), edit.words)
+    settings = saved_json(edit.settings)
+    layout = Layout(edit.kind, edit.parent, place, edit.name, settings)
+    contents = _to_find(layout, Contents(saved_json(edit.body), edit.words))
     if edit.kind == ROW:
         columns = columns_beside(rows, edit.parent)
         unknown = _no_column(edit.body, columns)
         if unknown is not None:
             return unknown
         contents = row_contents(edit.body, columns)
-    settings = saved_json(edit.settings)
-    layout = Layout(edit.kind, edit.parent, place, edit.name, settings)
     if edit.kind == COLUMN:
         editing.columns_changed.add(edit.parent)
     rows.add(edit.part_id, layout, contents)
