@@ -33,6 +33,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case handed(HandedItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
+    /// The offer to do the same again every week.
+    case keepGoing(KeepGoingRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -48,6 +50,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .asked(let row): "asked:" + row.id.rawValue
         case .handed(let item): "handed:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
+        case .keepGoing(let row): "offer:" + row.id.rawValue
         }
     }
 
@@ -62,7 +65,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .handed(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .comment: false
+        case .runLine, .working, .comment, .keepGoing: false
         }
     }
 
@@ -290,7 +293,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
         rows.append(.message(MessageRow(saved: message, ahead: input.ahead)))
     }
-    return rows + input.sends.map { .message($0) }
+    return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
 
 /// Adds a run's reply under what is drawn of the run: only what the model
