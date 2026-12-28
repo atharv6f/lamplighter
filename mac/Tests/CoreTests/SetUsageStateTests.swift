@@ -44,7 +44,7 @@ private func models(_ choice: RouteChoice) -> ReadState<ModelListReturns> {
             models: [
                 Model(
                     name: "made-up-paid", label: "Made-Up Paid 5", onThisMac: false,
-                    priced: true, keySet: true)
+                    priced: true, keySet: true, thinking: [])
             ], choice: choice, routes: [:], movedUp: 0,
             rev: Rev(rawValue: "made-up-rev"), atPos: 2))
 }

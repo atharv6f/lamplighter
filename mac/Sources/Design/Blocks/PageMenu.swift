@@ -14,9 +14,19 @@ import Words
 public enum PageMenuWidth: Sendable {
     /// A chat's or a folder's own menu.
     case regular
+    /// A menu that holds a row of choices, as the one beside the send button.
+    case medium
     /// A menu whose entries carry a line under their words, such as the
     /// permission modes.
     case wide
+
+    fileprivate var points: CGFloat {
+        switch self {
+        case .regular: 264
+        case .medium: 304
+        case .wide: 400
+        }
+    }
 }
 
 /// A menu drawn in the window: its entries in a raised card.
@@ -57,7 +67,7 @@ public struct PageMenu<Entries: View>: View {
                 }
             }
             .padding(Space.related)
-            .frame(width: width == .regular ? 264 : 400, alignment: .leading)
+            .frame(width: width.points, alignment: .leading)
             .background(shape.fill(Palette.sheet).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
             .liesOverThePage()

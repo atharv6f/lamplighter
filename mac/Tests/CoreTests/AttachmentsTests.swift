@@ -174,7 +174,7 @@ private func answerPiece(
 
 /// A made-up model that sees images, or not.
 private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
-    Model(name: name, onThisMac: here, priced: !here, images: sees)
+    Model(name: name, onThisMac: here, priced: !here, images: sees, thinking: [])
 }
 
 @Test func theModelsAnsweringAreTheOnesOfTheChatsRoute() {

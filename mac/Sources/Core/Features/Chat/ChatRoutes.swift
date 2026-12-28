@@ -35,11 +35,10 @@ public enum ChatRoutes {
     ]
     /// Its part lines. Under the message box, that a ChatGPT plan is in use.
     /// Above it, what came of asking again and the note on a model that is
-    /// still downloading. The model of a new chat. And the chat's own model in
-    /// its menu, with the card that asks before the chat is sent out, and the
-    /// answers of its acts, above the box.
+    /// still downloading. And what came of a press in the menu beside the send
+    /// button, with the card that asks before the chat is sent out.
     public static let parts = [
-        planInUse, askedAgain, modelWait, homeModel, modelMenu, modelCard,
+        planInUse, askedAgain, modelWait, modelCard,
     ]
 
     /// That a chat uses the owner's ChatGPT plan.
@@ -51,14 +50,8 @@ public enum ChatRoutes {
     /// The note while a chat waits for its model to download.
     public static let modelWait = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "models")
-    /// The chat's own model, in its menu.
-    public static let modelMenu = PartLine(
-        into: .chat, kind: .chatMenu, screens: [], needs: "chat_model")
     /// The card that asks before the chat is sent out, and what came of
     /// setting its model.
     public static let modelCard = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_model")
-    /// The model of a chat not yet started.
-    public static let homeModel = PartLine(
-        into: .home, kind: .homeBelowComposer, screens: [], needs: "chat_model")
 }

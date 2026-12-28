@@ -56,7 +56,7 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
 
 @Test func phoenixOpensOnlyOnTheTracePortOfThisMac() throws {
     let settings: SettingsGetReturns = try developerRecord(
-        #"{"settings": {"day_follows_zone": true, "default_mode": "auto","#
+        #"{"settings": {"day_follows_zone": true, "default_mode": "auto", "default_thinking": "normal", "default_answers": "normal","#
             + #" "notices_to_phone": false, "trace_port": 6006, "trace_viewer_up": true},"#
             + #" "rev": "r1", "at_pos": 3}"#)
     let shown = developerPageState(day: noDay, settings: .loaded(settings), trial: nil)
@@ -64,7 +64,7 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
         shown.phoenix?.checked == checkedTraceAddress("http://127.0.0.1:6006/", tracePort: 6006))
     #expect(shown.phoenix?.checked != nil)
     let noPort: SettingsGetReturns = try developerRecord(
-        #"{"settings": {"day_follows_zone": true, "default_mode": "auto","#
+        #"{"settings": {"day_follows_zone": true, "default_mode": "auto", "default_thinking": "normal", "default_answers": "normal","#
             + #" "notices_to_phone": false, "trace_viewer_up": false}, "rev": "r1", "at_pos": 3}"#)
     #expect(developerPageState(day: noDay, settings: .loaded(noPort), trial: nil).phoenix == nil)
     #expect(developerPageState(day: noDay, settings: .loading, trial: nil).phoenix == nil)
