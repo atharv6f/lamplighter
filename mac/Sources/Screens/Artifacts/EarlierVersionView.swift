@@ -102,7 +102,7 @@ struct EarlierVersionView: View {
                 beside: slides.scripts, appears: { slides.page = $0 })
         } else if let html = ArtifactPages.text(of: shown) {
             if shown.artifact.type == .page {
-                EarlierPageView(artifact: shown, loader: loader)
+                EarlierPageView(artifact: shown, loader: loader, zone: context.zone)
             } else {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look))
             }
@@ -115,9 +115,11 @@ struct EarlierVersionView: View {
 /// An earlier version of a page a model wrote. It works, and saves nothing.
 private struct EarlierPageView: View {
     let artifact: ShownArtifact
+    let zone: DrawingZone
     @State private var shown: ShownPage
 
-    init(artifact: ShownArtifact, loader: ReadLoader) {
+    init(artifact: ShownArtifact, loader: ReadLoader, zone: DrawingZone) {
+        self.zone = zone
         self.artifact = artifact
         _shown = State(initialValue: ShownPage(loader: loader, acts: nil))
     }
@@ -126,6 +128,7 @@ private struct EarlierPageView: View {
         Group {
             if let page = shown.page {
                 WalledPageView(html: page.html, page: page.walled)
+                    .overlay { NoRowsSheetView(rows: page.rows, zone: zone) }
             } else {
                 Color.clear
             }
