@@ -67,9 +67,7 @@ simple sums and differences, and get the direction right: more or less, sooner o
 later, faster or slower. No filler, and no praise that the facts don't give.
 
 Something longer than about three pages: make it with its title and headings alone, \
-then write one section at a time with change_artifact.
-
-Now call make_artifact with type, title and text."""
+then write one section at a time with change_artifact."""
 
 # A document up to this long is shown whole. A longer one is a list of its
 # sections, so a change in one costs no reading of the others.
@@ -157,7 +155,9 @@ class MarkdownDocuments:
         beside = next((p for p in at.parts if p.part_id == place.beside), None)
         return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 

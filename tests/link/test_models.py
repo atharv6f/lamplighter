@@ -46,6 +46,12 @@ from tests.run_history import History
 from tests.settings_text import GOOD, LOCAL, labelled, with_local
 
 DOWN_AT = START - timedelta(minutes=3)
+# A second model on this Mac.
+LARGE = (
+    LOCAL.replace('name = "local"', 'name = "local-large"')
+    .replace('model = "local"', 'model = "local-large"')
+    .replace("9931", "9932")
+)
 
 
 def local_only() -> str:
@@ -124,6 +130,7 @@ def service_parts(
         held=SimpleNamespace(keys=keys),
         not_fetched=lambda: frozenset({"local"}),
         servers_now=lambda: places,
+        coming=frozenset,
     )
     running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
     downloads = () if hub is None else (hub,)
@@ -211,6 +218,67 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     (_, local) = listed(link_on(tmp_path, with_local(), parts)).models
     assert local.up is False
     assert local.down_since == "2026-11-26T07:32:12.345Z"
+
+
+def test_the_model_work_starts_on_now_is_the_first_that_can_answer(
+    tmp_path: Path,
+) -> None:
+    # Work tries both models on this Mac. It started here, so it never moves on
+    # to the paid one by itself.
+    checks: dict[str, Answers] = {}
+    coming: set[str] = set()
+    parts = ModelsParts(
+        health=lambda: checks,
+        down=dict,
+        has_key=lambda _: True,
+        coming=lambda: frozenset(coming),
+    )
+    text = with_local(with_local_only_named(LARGE)).replace(
+        'models = ["frontier"]', 'models = ["local-large", "local", "frontier"]'
+    )
+    link = link_on(tmp_path, text, parts)
+
+    def now(large: Failure | None, local: Failure | None) -> tuple[str | None, ...]:
+        checks.update({"local-large": Answers(large), "local": Answers(local)})
+        found = listed(link)
+        assert (found.main, found.private) == ("local-large", "local-large")
+        return found.answers_now, found.private_now
+
+    assert now(None, None) == ("local-large", "local-large")
+    assert now(GONE, None) == ("local", "local")
+    assert now(GONE, GONE) == (None, None)
+    # A model on its way passes its check, and answers nothing yet.
+    coming.add("local")
+    assert now(GONE, None) == (None, None)
+
+
+def test_a_paid_main_model_with_no_key_gives_way_to_its_backup(tmp_path: Path) -> None:
+    keys = {"anthropic"}
+    parts = ModelsParts(
+        health=lambda: {"local": Answers(None)},
+        down=dict,
+        has_key=lambda provider: provider in keys,
+    )
+    text = with_local().replace(
+        'models = ["frontier"]', 'models = ["frontier", "local"]'
+    )
+    link = link_on(tmp_path, text, parts)
+    assert listed(link).answers_now == "frontier"
+    keys.clear()
+    assert listed(link).answers_now == "local"
+
+
+def test_what_is_kept_here_with_no_route_of_its_own_starts_on_this_mac(
+    tmp_path: Path,
+) -> None:
+    at = GOOD.index("[[routes]]")
+    text = GOOD[:at] + LOCAL.lstrip() + "\n" + GOOD[at:]
+    text = text.replace('models = ["frontier"]', 'models = ["frontier", "local"]')
+    parts = ModelsParts(
+        health=lambda: {"local": Answers(None)}, down=dict, has_key=lambda _: True
+    )
+    found = listed(link_on(tmp_path, text, parts))
+    assert (found.answers_now, found.private_now) == ("frontier", "local")
 
 
 def test_a_model_never_downloaded_is_not_here_and_a_paid_one_has_no_answer(
@@ -445,13 +513,8 @@ def test_with_no_model_on_this_mac_no_key_is_asked_about(tmp_path: Path) -> None
 def test_a_choice_writes_every_model_of_its_kind_into_the_ladder(
     tmp_path: Path,
 ) -> None:
-    # A second model on this Mac that no route names yet.
-    other = (
-        LOCAL.replace('name = "local"', 'name = "local-large"')
-        .replace('model = "local"', 'model = "local-large"')
-        .replace("9931", "9932")
-    )
-    link = link_on(tmp_path, with_local(with_local_only_named(other)))
+    # No route names the second model on this Mac yet.
+    link = link_on(tmp_path, with_local(with_local_only_named(LARGE)))
     choose(link, "this_mac_first")
     # In the settings' order: the second model was written first.
     assert file_routes(link)["default"] == ["local-large", "local", "frontier"]

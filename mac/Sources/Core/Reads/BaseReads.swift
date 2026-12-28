@@ -80,36 +80,88 @@ extension ReadLoader {
     }
 }
 
-/// The model on this Mac while it does not answer.
+/// A model on this Mac that does not answer while chats or jobs would use it.
 public struct ModelDown: Sendable, Equatable {
     /// Since when it has not answered.
     public let since: Time
-    /// Whether it is the only model that works, so nothing runs until it is
-    /// back.
-    public let onlyModel: Bool
+    /// What that means for the work.
+    public let work: WorkWithoutIt
     /// What runs it, when that is an app of the owner's. Nil for the model
     /// Lamplighter runs itself, the only one it can start again.
     public let ownersApp: ModelApp?
 
     /// The facts.
-    public init(since: Time, onlyModel: Bool, ownersApp: ModelApp? = nil) {
+    public init(since: Time, work: WorkWithoutIt, ownersApp: ModelApp? = nil) {
         self.since = since
-        self.onlyModel = onlyModel
+        self.work = work
         self.ownersApp = ownersApp
     }
 }
 
+/// What becomes of the work while a model does not answer.
+public enum WorkWithoutIt: Sendable, Equatable {
+    /// No other model may do it, so nothing runs until the model is back.
+    case stops
+    /// Chats and jobs on this Mac wait. The rest runs on the paid model.
+    case waitsOnThisMac
+    /// Another model on this Mac does what the main model would.
+    case goesToAnother
+}
+
 extension ReadLoader {
-    /// The model on this Mac while it does not answer, from the models the
-    /// base read holds. Nil while it answers, when there is none on this Mac,
-    /// and until the read is in.
+    /// The model on this Mac that chats or jobs miss now, from the models the
+    /// base read holds. Nil while the ones they start on answer, and until
+    /// the read is in. A backup that is away holds nothing up, so it is not
+    /// given: the status page lists it. Nor is the model the owner chose for
+    /// one chat or one job, whose own page says what it meets.
     public var modelDown: ModelDown? {
-        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()),
-            let down = answer.models.first(where: { $0.onThisMac && $0.up == false }),
-            let since = down.downSince
-        else { return nil }
-        return ModelDown(
-            since: since, onlyModel: answer.choice == .thisMacOnly,
-            ownersApp: down.app == .lamplighter ? nil : down.app)
+        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()) else {
+            return nil
+        }
+        // While all work is kept on this Mac, it starts where a kept chat does.
+        let keptHere = store.status?.keepHere == true
+        let startsOn = keptHere ? answer.private : answer.main
+        let missed = answer.away(startsOn)
+        let missedHere = answer.away(answer.private)
+        guard let working = answer.listed(keptHere ? answer.privateNow : answer.answersNow) else {
+            // What starts on this Mac never moves to a paid model by itself.
+            // A chat or a job set to one goes on.
+            let paidWorks = !keptHere && answer.models.contains { !$0.onThisMac && $0.keySet == true }
+            return (missed ?? missedHere)?.down(paidWorks ? .waitsOnThisMac : .stops)
+        }
+        if answer.privateNow == nil, let missedHere {
+            return missedHere.down(.waitsOnThisMac)
+        }
+        return working.name == startsOn ? nil : missed?.down(.goesToAnother)
+    }
+}
+
+/// A model on this Mac that has not answered for a while, and since when.
+private struct AwayModel {
+    let model: Model
+    let since: Time
+
+    func down(_ work: WorkWithoutIt) -> ModelDown {
+        ModelDown(
+            since: since, work: work, ownersApp: model.app == .lamplighter ? nil : model.app)
+    }
+}
+
+extension Model {
+    /// Whether it is on this Mac and has not answered for a while.
+    var isAway: Bool { onThisMac && up == false && downSince != nil }
+}
+
+extension ModelListReturns {
+    func listed(_ name: String?) -> Model? {
+        models.first { $0.name == name }
+    }
+
+    /// The model of that name, when it is on this Mac and does not answer.
+    fileprivate func away(_ name: String?) -> AwayModel? {
+        guard let model = listed(name), model.isAway, let since = model.downSince else {
+            return nil
+        }
+        return AwayModel(model: model, since: since)
     }
 }

@@ -194,18 +194,16 @@ private struct FixtureNotAChat: Error {}
     #expect(more == 6)
     #expect(undone == nil)
     #expect(first.map(\.kind) == [.edit, .edit, .edit])
-    #expect(details.figures.map(\.name) == ["Duration", "Cache hit rate"])
-    #expect(details.figures.map(\.value) == ["41 s", "71%"])
-    #expect(details.sources?.more == 9)
-    guard case .shown(let rows) = details.timeline else {
-        Issue.record("no timeline")
+    guard case .shown(let use) = details.use else {
+        Issue.record("what it took is not shown")
         return
     }
+    #expect(use.figures.map(\.name) == ["Time", "Waiting for you"])
+    #expect(use.sources.count == 12)
     #expect(
-        rows.map(\.name) == [
-            .words("Thinking"), .words("Searched files"), .words("Thinking"),
-            .words("Read 12 files"), .words("Thinking"), .words("Made 9 edits"),
-            .words("Response"),
+        use.steps.map(\.name) == [
+            .words("Thinking and writing"), .words("Made 9 edits"), .words("Read 12 files"),
+            .words("Searched files"),
         ])
 }
 
@@ -214,9 +212,14 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no details")
         return
     }
+    guard case .shown(let use) = details.use else {
+        Issue.record("what it took is not shown")
+        return
+    }
     #expect(
-        details.figures.map { $0.value.text + " " + $0.name.text }
-            == ["16 s Duration", "$0.02 Cost", "94% Cache hit rate"])
+        use.figures.map { $0.name.text + " " + $0.value.text }
+            == ["Cost $0.02", "Time 16 seconds", "Waiting for you None"])
+    #expect(details.tokens?.fromCache == "94%")
     guard case .shown(let first, _, _) = details.changes else {
         Issue.record("no changes")
         return
@@ -224,6 +227,17 @@ private struct FixtureNotAChat: Error {}
     #expect(first.map(\.line.lead) == [.words("Added to Calendar:"), .words("Saved a draft:")])
     #expect(first.map(\.kind) == [.calendar, .mail])
     #expect(details.tracePort == 6006)
+}
+
+@MainActor @Test func aWholeChatsDetailsAddUpItsAnswers() throws {
+    guard case .chat(let use) = try panel("ChatDetails.wholeChat") else {
+        Issue.record("no details of the chat")
+        return
+    }
+    #expect(use.figures.map(\.value) == ["$0.18", "4 min", "1 min"])
+    #expect(use.answers.map(\.took) == ["$0.02", "$0.06", "$0.09", "$0.01"])
+    #expect(use.sources.count == 4)
+    #expect(use.created.map(\.title.text) == ["Dinner with Sam: the plan"])
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {

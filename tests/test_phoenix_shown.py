@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from lamplighter.adapters.phoenix.filing import Filing
 from lamplighter.adapters.phoenix.otlp import encoded
 from lamplighter.adapters.phoenix.shown import shown_attributes
 from lamplighter.ports import (
@@ -221,9 +222,15 @@ def test_a_call_with_no_reply_says_nothing_came_out() -> None:
 def test_the_content_is_sent_beside_the_facts() -> None:
     span: Span = dataclasses.replace(made_span(1), content=TextContent("In.", "Out."))
 
-    assert decoded_attributes(encoded([span], "lamplighter")) == [
-        {"lamp.step": 1, "input.value": "In.", "output.value": "Out."}
-    ]
+    filing = Filing(project="Travel", session="Flights (sess-a)", chat="sess-a")
+    [sent] = decoded_attributes(encoded([span], filing))
+    assert sent == {
+        "lamp.step": 1,
+        "input.value": "In.",
+        "output.value": "Out.",
+        "session.id": "Flights (sess-a)",
+        "lamp.chat_id": "sess-a",
+    }
 
 
 def test_a_model_on_this_mac_is_shown_by_the_name_a_person_knows() -> None:

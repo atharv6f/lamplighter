@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import JOBS_CHANNEL, Event, Failure, Inbound
 
@@ -23,3 +24,18 @@ def is_your_run(events: Sequence[Event], rows: Sequence[Inbound]) -> bool | Fail
         return view.trigger == "message"
     first = next((row for row in rows if row.kind == "message"), None)
     return first is not None and first.channel != JOBS_CHANNEL
+
+
+def is_follow_up(events: Sequence[Event], rows: Sequence[Inbound]) -> bool | Failure:
+    """Say whether the run a job's session has open, or starts next, is a follow-up.
+
+    That is the run which puts to you what the job's own run put aside.
+    `events` and `rows` are as for `is_your_run`.
+    """
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    if view.run_id is not None:
+        return view.trigger == FOLLOW_UP
+    first = next((row for row in rows if row.kind == "message"), None)
+    return first is not None and first.follow_up is not None

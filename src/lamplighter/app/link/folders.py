@@ -5,14 +5,16 @@ of their own table, written only by an act, and a session's folder is a
 `session_named` in its side log. Removing a folder takes each of its
 sessions out of it, in the same transaction, so no session is left filed
 in a folder that is gone. The folder is kept for 30 days, with the list of
-those sessions, and `deleted.bring_back` files them in it again.
+those sessions, and `deleted.bring_back` files them in it again. Renaming
+one files each of its sessions in it once more, since a session's trace is
+filed under the folder's name.
 
 The failures each act expects: none from its store. A folder id that
 names no folder is refused with `no_such` before anything is saved, and
 the act lock keeps it there until the save.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
@@ -97,7 +99,11 @@ async def folder_create(
 async def folder_rename(
     context: LinkContext, params: FolderRenameParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan a folder's new name. Its sessions stay in it."""
+    """Plan a folder's new name. Its sessions stay in it.
+
+    Each is filed in it once more: the trace store can't rename what it
+    holds, and that event is what has the session's trace sent again.
+    """
     name = name_given(params.name)
     if name is None:
         return refusal("bad_request", name_refused_because())
@@ -108,9 +114,14 @@ async def folder_rename(
         return Plan(Saved(ActChange(), FolderRenameReturns(at_pos=0)), state="")
     # Saved under the id it has, a folder is renamed and keeps its time.
     row = replace(found, name=name)
+    chats = await _chats_in(context, params.folder)
+    if isinstance(chats, Failure):
+        return chats
     at = utc_text(context.clock.now())
     change = ActChange(
-        folders=(row,), changes=(_change("changed", found, row, at, client),)
+        side_logs=_filed(chats, params.folder, at),
+        folders=(row,),
+        changes=(_change("changed", found, row, at, client),),
     )
     return Plan(Saved(change, FolderRenameReturns(at_pos=0)), state="")
 
@@ -122,24 +133,37 @@ async def folder_remove(
     found = await folder_row(context, params.folder)
     if not isinstance(found, FolderRow):
         return found
-    parts = context.own.get(FolderParts)
-    links = await parts.links.linked_to(ThingName("folder", params.folder))
-    if isinstance(links, Failure):
-        return links
+    chats = await _chats_in(context, params.folder)
+    if isinstance(chats, Failure):
+        return chats
     at = utc_text(context.clock.now())
-    chats = [link.source.id for link in links if link.how == "in"]
-    unfiled = tuple(
-        SideLogEvents(each, (filed_event(each, None, at),)) for each in chats
-    )
     # A folder is never private: you alone file chats in one.
     folder = ThingName("folder", found.folder_id)
     thing = DeletedThing(folder, found.name, False, at, kept={"chats": [*chats]})
     change = ActChange(
-        side_logs=unfiled,
+        side_logs=_filed(chats, None, at),
         set_aside=(thing,),
         changes=(_change("deleted", found, None, at, client),),
     )
     return Plan(Saved(change, FolderRemoveReturns(at_pos=0)), state="")
+
+
+async def _chats_in(context: LinkContext, folder_id: str) -> list[str] | Failure:
+    links = await context.own.get(FolderParts).links.linked_to(
+        ThingName("folder", folder_id)
+    )
+    if isinstance(links, Failure):
+        return links
+    return [link.source.id for link in links if link.how == "in"]
+
+
+def _filed(
+    chats: Sequence[str], folder_id: str | None, at: str
+) -> tuple[SideLogEvents, ...]:
+    """Give the events that file each chat in the folder, or in none."""
+    return tuple(
+        SideLogEvents(each, (filed_event(each, folder_id, at),)) for each in chats
+    )
 
 
 def _change(

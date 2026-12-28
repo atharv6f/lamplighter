@@ -26,6 +26,7 @@ from pathlib import Path
 from lamplighter.adapters.file_blob_store import FileBlobStore
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
+    SqliteFolderStore,
     SqliteInbox,
     SqliteOutbox,
     open_database,
@@ -202,7 +203,9 @@ async def _spans_wrong_at_the_end(store: Path) -> list[str]:
         log = SqliteEventLog(connection, {}, 200_000)
         blobs = FileBlobStore(store / "blobs", SystemClock(), 200_000)
         cursor, sink = span_cursor(store), SpanFileSink(store / SPANS_SENT)
-        wrong = await _sent_to_the_end(TraceProjector(log, blobs, sink, cursor))
+        wrong = await _sent_to_the_end(
+            TraceProjector(log, blobs, SqliteFolderStore(connection), sink, cursor)
+        )
     finally:
         connection.close()
     if wrong:

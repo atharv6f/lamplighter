@@ -18,7 +18,9 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     TOOL_RESULT,
 )
+from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_view import view_of
 from lamplighter.core.shown_time import clock_time
 from lamplighter.ports import (
@@ -28,6 +30,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     WAKE_CHECKED,
     ArrivedMail,
+    CameBefore,
     Event,
     Failure,
     Inbound,
@@ -158,13 +161,16 @@ def job_ask(job: ScheduledJob, workspaces: Sequence[WorkspaceInfo]) -> Workspace
     return WorkspaceAsk(workspace_id, request)
 
 
-def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
+def job_inbound(
+    row: OccurrenceRow, ask: WorkspaceAsk | None, before: CameBefore | None = None
+) -> Inbound:
     """Give the inbox row that starts a claimed occurrence's run.
 
     Its native id is the occurrence's key, so a start that puts it again
     after a kill puts the same row, which the inbox keeps once. `ask` is
-    the copy a coding job works in, which the row carries, or None. A job
-    that works by a skill names it as a message you pick a skill for does.
+    the copy a coding job works in, which the row carries, or None. `before`
+    is what the run is told of the job's past. A job that works by a skill
+    names it as a message you pick a skill for does.
     """
     if row.session_id is None or row.mode is None:
         raise ValueError("only a claimed occurrence starts a run")
@@ -183,10 +189,13 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
         workspace=ask,
         on_this_mac=row.on_this_mac,
         skill=job.skill,
+        before=before,
     )
 
 
-def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
+def repair_inbound(
+    row: OccurrenceRow, repair: Repair, before: CameBefore | None = None
+) -> Inbound:
     """Give the inbox row that starts a repair of a claimed occurrence's run.
 
     Its native id is the occurrence's key and the repair's attempt, so
@@ -194,11 +203,12 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     once. It is seen when the occurrence was claimed, as its first
     attempt's row is, so the reply's stamp says on time or catch-up alike.
     Only a job that waited for a sign-in differs: its first row says when it
-    started, and that it was late.
+    started, and that it was late. `before` is what its first attempt was told
+    of the job's past.
     """
     # A repair is a run in the job's session, which keeps the copy its
     # first run asked for, so its row asks for none.
-    first = job_inbound(row, None)
+    first = job_inbound(row, None, before)
     job = job_of(row)
     due = _local(row.due_at, job)
     # A coding job is judged by its repository's tests, never by a check
@@ -240,15 +250,19 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
     over = ""
     if job.until is not None and job.until.words is not None:
-        # Only the person ends the job, so its run tells them that it is time.
+        # Only the person ends the job, so its run says that it is time.
         over = (
             f" The job is over when this holds: {job.until.words}. If it holds now,"
-            " say so in your reply."
+            f" set over in {END_JOB}, and the person is asked to end it."
         )
+    waits = ""
+    if ask is not None:
+        # Only a coding job's change is asked about while it runs.
+        hours = counted(job.wait_hours, "hour")
+        waits = f" A question for a yes waits up to {hours}."
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
-        f" watching.{coding} A question for a yes waits up to"
-        f" {counted(job.wait_hours, 'hour')}.{over}]"
+        f" watching.{coding}{waits}{over}]"
     )
 
 
@@ -276,10 +290,10 @@ def brief_alone(text: str) -> str:
 
     The line before it is for the model: you are shown the job's name and its
     times already. A repair's text is kept whole, since its line says why the
-    same brief is there again.
+    same brief is there again. So is a follow-up's, which has no brief.
     """
     line, _, brief = text.partition("\n")
-    return brief if line.startswith(_FIRST_WORDS) else text
+    return brief if brief and line.startswith(_FIRST_WORDS) else text
 
 
 def run_is_open(events: Sequence[Event]) -> bool:
@@ -290,14 +304,20 @@ def run_is_open(events: Sequence[Event]) -> bool:
     does not let the next occurrence of the job start beside it. So does
     one whose last attempt's end said a repair follows, so the gap
     before the repair's run lets no next occurrence in. One whose wake test
-    found nothing new will start no run of the job's, so it is not.
+    found nothing new will start no run of the job's, so it is not. A run that
+    waits for your yes to what the job put aside keeps no next occurrence out.
     """
     if _found_nothing_new(events):
         return False
     if not any(event.type == RUN_STARTED for event in events):
         return True
     chain = _chain(events)
-    return open_run_id(events) is not None or (
+    follow_ups = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == FOLLOW_UP
+    }
+    return open_run_id(events) not in (None, *follow_ups) or (
         bool(chain) and _repair_after(chain[-1]) is not None
     )
 
