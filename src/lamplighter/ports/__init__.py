@@ -496,6 +496,13 @@ from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.read_gate import Asker, may_know, run_asker
+from lamplighter.ports.reminder_recipe import (
+    REMINDERS_SERVER,
+    ReminderSet,
+    reminder_of,
+    remove_reminder,
+)
+from lamplighter.ports.reminders import Reminder, Reminders, RepeatEvery
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -994,6 +1001,13 @@ __all__ = [
     "author_parts",
     "PullHeads",
     "HostedRepo",
+    "REMINDERS_SERVER",
+    "Reminder",
+    "ReminderSet",
+    "Reminders",
+    "RepeatEvery",
+    "remove_reminder",
+    "reminder_of",
     "RepoHost",
     "MOST_NEW_MAIL",
     "MOST_SENDERS",

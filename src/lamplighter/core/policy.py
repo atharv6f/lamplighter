@@ -65,6 +65,8 @@ READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
 # A change off this Mac that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
+# A reminder whose day does not fit the words that say when, refused once.
+WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
 # What you said of a tool on its account's page, that a change in an account asks
@@ -90,6 +92,7 @@ RESERVED_IDS = (
     READER_CHANGE,
     OTHERS_SEE,
     WRONG_DAY,
+    WRONG_MOMENT,
     SHADOW_RUN,
     SHADOW_READ,
     NO_RULE,

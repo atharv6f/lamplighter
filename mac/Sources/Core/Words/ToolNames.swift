@@ -85,6 +85,7 @@ public enum ToolNames {
         ("end_job", "Say how the job went"),
         ("propose_change", "Suggest a change to how Lamplighter works"),
         ("propose_job", "Set up a job"),
+        ("set_reminder", "Set a reminder"),
         ("look_at_jobs", "Look at your jobs"),
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),

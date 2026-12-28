@@ -327,6 +327,8 @@ public enum ChatWords {
     static let changedOne: AppWords = "Changed"
     /// Before a command a run ran.
     static let ranOne: AppWords = "Ran"
+    /// Before what a reminder says.
+    static let setAReminder: AppWords = "Set a reminder"
     /// The no, which closes the panel.
     public static let keepEverything: AppWords = "Cancel"
     /// The link to the changes before and after.
