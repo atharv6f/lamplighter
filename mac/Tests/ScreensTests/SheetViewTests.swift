@@ -355,7 +355,8 @@ private func answers() -> [HeldAnswer] {
         let reason = "return document.querySelector('.card')?.innerText ?? 'none'"
         _ = await ask(page, "addEventListener('click', () => { document.title = 'clicked' })")
         try await press("h1", in: page) {
-            #expect(try await comesTrue { await ask(page, reason) == ActWords.notRunning.text })
+            let came = try await comesTrue { await ask(page, reason) == ActWords.notRunning.text }
+            #expect(came)
         }
         #expect(try await comesTrue { await ask(page, "return document.title") == "clicked" })
         #expect(await ask(page, reason) == ActWords.notRunning.text)
