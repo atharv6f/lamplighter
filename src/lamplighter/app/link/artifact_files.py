@@ -28,6 +28,7 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
 }
 
 _NO_FILE = "An artifact of this type can't be made into such a file."
+_NOT_NOW = "The file can't be made just now."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 
 # Makes a file from an artifact on a day. The same artifact on the same day
@@ -57,7 +58,7 @@ async def artifact_file(
         return refusal("no_such", _NO_FILE)
     made = await make(at, owner_day(context))
     if isinstance(made, Failure):
-        return made
+        return _not_made(made)
     offset = params.offset or 0
     if not 0 <= offset <= len(made):
         return refusal("bad_request", _OFFSET_OUTSIDE)
@@ -70,6 +71,17 @@ async def artifact_file(
         next_offset=end if end < len(made) else None,
         at_pos=at_pos,
     )
+
+
+def _not_made(why: Failure) -> Refusal | Failure:
+    """Refuse a file that can't be made now. A fault of the store stays a fault.
+
+    A Failure ends the service. That the app is closed or slow, or that a deck
+    is too full to measure, is no reason for that.
+    """
+    if why.kind in ("unavailable", "timeout", "invalid_input", "too_large"):
+        return refusal("file_not_made", _NOT_NOW)
+    return why
 
 
 def file_name(title: str, ending: str) -> str:

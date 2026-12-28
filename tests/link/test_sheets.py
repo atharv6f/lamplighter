@@ -303,9 +303,11 @@ def test_a_calculator_that_can_t_run_is_a_failure(world: World) -> None:
                 broken, SheetBehindParams(artifact=ARTIFACT, part=the(world, "Large"))
             )
         ),
-        run(artifact_file(broken, ArtifactFileParams(artifact=ARTIFACT, as_="csv"))),
     ):
         assert isinstance(found, Failure)
+    # A file is asked for by hand, and can be asked for again.
+    asked = ArtifactFileParams(artifact=ARTIFACT, as_="csv")
+    assert refused(run(artifact_file(broken, asked))) == "file_not_made"
 
 
 @pytest.mark.parametrize(

@@ -16,6 +16,7 @@ from lamplighter.ports import (
     DiagramLayout,
     DocumentWriter,
     Failure,
+    needs_places,
 )
 from lamplighter.ports.owner_records import ArtifactFile
 
@@ -31,7 +32,7 @@ class WordSource:
         """Make the Word file. Nothing in a document depends on the day."""
         del today
         # Only the app can place a diagram. A document without one needs no app.
-        if all(part.kind != "diagram" for part in at.parts):
+        if not any(map(needs_places, at.parts)):
             return await self.writer.write(at, {})
         diagrams = await self.layout.lay_out(at.head.artifact_id, at.version)
         if isinstance(diagrams, Failure):

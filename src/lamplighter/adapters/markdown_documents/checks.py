@@ -23,7 +23,7 @@ def part_faults(parts: Sequence[ArtifactPart]) -> Iterator[str]:
         elif "broken" in part.body:
             for each in _problems(part.kind, str(part.body["broken"])):
                 yield f"The {part.kind} {part.part_id} can't be drawn. {each}"
-        elif part.kind == CODE and part.body.get("language") == "mermaid":
+        elif part.kind == CODE and str(part.body.get("language")).lower() == "mermaid":
             yield (
                 f"The block {part.part_id} is Mermaid, which stays code here. Write"
                 " it as a ```diagram block. make_artifact with the type alone says how."

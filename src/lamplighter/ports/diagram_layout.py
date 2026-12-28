@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from lamplighter.ports.artifact_library import ArtifactPart
 from lamplighter.ports.failure import Failure
 
 
@@ -43,14 +44,19 @@ class DrawnArrow:
 
 @dataclass(frozen=True, slots=True)
 class LaidOutDiagram:
-    """One diagram, its items from the back to the front, in its own units.
-
-    All of it lies between nothing and `width` and `height`.
-    """
+    """One diagram, its items from the back to the front, in its own units."""
 
     width: float
     height: float
     items: tuple[DrawnBox | DrawnArrow, ...]
+
+
+def needs_places(part: ArtifactPart) -> bool:
+    """Say whether a part is a diagram that can be drawn, so it needs a layout.
+
+    One that can't be drawn is shown as it was written.
+    """
+    return part.kind == "diagram" and "broken" not in part.body
 
 
 class DiagramLayout(Protocol):

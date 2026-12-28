@@ -3,6 +3,7 @@
 
 import Foundation
 import LinkRecords
+import Synchronization
 
 /// A diagram of a document, as a drawing in its page.
 public enum DocumentDiagram {
@@ -11,6 +12,36 @@ public enum DocumentDiagram {
 
     /// The diagram, or the words in its place when it can't be drawn.
     static func text(of part: ArtifactPart, look: ArtifactLook) -> String {
+        let made = drawn.withLock { $0[part.id] }
+        if let made, made.part == part, made.look == look { return made.text }
+        let text = newText(of: part, look: look)
+        drawn.withLock {
+            if $0.count >= mostKept { $0 = [:] }
+            $0[part.id] = Drawn(part: part, look: look, text: text)
+        }
+        return text
+    }
+
+    /// Draws the diagrams away from the screen's own work, which many full
+    /// ones would hold up. The page finds them drawn.
+    @concurrent static func draw(in shown: ShownArtifact) async {
+        for part in shown.parts where part.kind == "diagram" && !Task.isCancelled {
+            _ = text(of: part, look: shown.look)
+        }
+    }
+
+    /// Each diagram as it was last drawn, by its part. A page is written again
+    /// each time something in it changes, and mostly it is another part.
+    private static let drawn = Mutex<[String: Drawn]>([:])
+    private static let mostKept = 300
+
+    private struct Drawn {
+        let part: ArtifactPart
+        let look: ArtifactLook
+        let text: String
+    }
+
+    private static func newText(of part: ArtifactPart, look: ArtifactLook) -> String {
         let opening =
             "<figure class=\"diagram\" contenteditable=\"false\" \(DocumentPage.named(part))>"
         guard let board = Board(diagram: part) else {
@@ -30,12 +61,16 @@ public enum DocumentDiagram {
     }
 
     /// Where everything in each diagram stands, as JSON by the diagram's
-    /// part, for the service to make a Word file with.
-    @concurrent public static func places(in shown: ShownArtifact) async -> String? {
-        let drawings = shown.parts.filter { $0.kind == "diagram" }.compactMap { part in
-            Board(diagram: part).map { (part.id, DrawnDiagram(drawing($0, shown.look))) }
+    /// part, for the service to make a Word file with. Nil when it takes too long.
+    @concurrent public static func places(
+        in shown: ShownArtifact, within limit: Duration = .seconds(5)
+    ) async -> String? {
+        let end = ContinuousClock.now + limit
+        var byPart: [String: DrawnDiagram] = [:]
+        for part in shown.parts where part.kind == "diagram" {
+            guard ContinuousClock.now < end else { return nil }
+            byPart[part.id] = Board(diagram: part).map { DrawnDiagram(drawing($0, shown.look)) }
         }
-        let byPart = Dictionary(drawings, uniquingKeysWith: { first, _ in first })
         return (try? JSONEncoder().encode(byPart)).map { String(decoding: $0, as: UTF8.self) }
     }
 }

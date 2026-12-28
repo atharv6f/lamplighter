@@ -39,6 +39,23 @@ private func shown() -> ShownArtifact {
     #expect(page.components(separatedBy: "data-part=").count == 3)
 }
 
+@Test func aDiagramThatChangedIsDrawnAnew() throws {
+    let new = try JSONDecoder().decode(
+        ArtifactPart.self,
+        from: Data(
+            #"""
+            {"id":"p-000000000001","kind":"diagram","name":"","settings":{},
+            "body":{"title":"","way":"down","boxes":[{"id":"b1","text":"Other"}],"arrows":[]}}
+            """#.utf8))
+    let first = DocumentPage.content(of: parts, look: boardLook)
+    #expect(DocumentPage.content(of: [new], look: boardLook).contains(">Other</text>"))
+    #expect(DocumentPage.content(of: parts, look: boardLook) == first)
+}
+
+@Test func placesThatTakeTooLongAreNone() async {
+    #expect(await DocumentDiagram.places(in: shown(), within: .zero) == nil)
+}
+
 @Test func theServiceGetsThePlaceOfEachPiece() async throws {
     let text = try #require(await DocumentDiagram.places(in: shown()))
     let places = try JSONDecoder().decode([String: Json].self, from: Data(text.utf8))

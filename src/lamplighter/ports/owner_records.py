@@ -14180,7 +14180,7 @@ CALLS = {
         returns=ArtifactFileReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("file_not_made",),
     ),
     "skill.list": CallRow(
         name="skill.list",
@@ -14890,6 +14890,7 @@ REASONS = {
     "run_open": ReasonRow("run_open", "conflict", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
+    "file_not_made": ReasonRow("file_not_made", "unavailable", False),
     "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
     "no_skill_there": ReasonRow("no_skill_there", "invalid_input", False),
 }

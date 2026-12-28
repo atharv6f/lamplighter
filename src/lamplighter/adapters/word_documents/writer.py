@@ -26,6 +26,7 @@ from lamplighter.ports import (
     Failure,
     JsonValue,
     LaidOutDiagram,
+    needs_places,
 )
 
 # The files inside a Word file each carry a time, and this is the first one
@@ -43,9 +44,7 @@ class WordDocuments:
         missing = [
             part.part_id
             for part in at.parts
-            if part.kind == "diagram"
-            and "broken" not in part.body
-            and part.part_id not in diagrams
+            if needs_places(part) and part.part_id not in diagrams
         ]
         if missing:
             return Failure(

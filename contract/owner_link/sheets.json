@@ -83,6 +83,12 @@
    ]
   }
  },
+ "reason": {
+  "file_not_made": {
+   "kind": "unavailable",
+   "doc": "The artifact can't be made into this file just now: the app that lays it out is closed or took too long, or there is too much in it."
+  }
+ },
  "method": {
   "sheet.values": {
    "kind": "read",
@@ -170,6 +176,9 @@
   "artifact.file": {
    "kind": "read",
    "needs": "artifacts",
+   "reasons": [
+    "file_not_made"
+   ],
    "doc": "An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the bytes. `no_such` when an artifact of its type can't be made into such a file.",
    "params": [
     [

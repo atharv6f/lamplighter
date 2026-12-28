@@ -191,6 +191,7 @@ from lamplighter.ports.diagram_layout import (
     DrawnArrow,
     DrawnBox,
     LaidOutDiagram,
+    needs_places,
 )
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
@@ -864,6 +865,7 @@ __all__ = [
     "DrawnArrow",
     "DrawnBox",
     "LaidOutDiagram",
+    "needs_places",
     "page_error_name",
     "PageErrorName",
     "PageFault",

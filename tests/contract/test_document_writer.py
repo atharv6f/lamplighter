@@ -275,6 +275,37 @@ def test_a_large_diagram_fits_on_a_page(
     assert int(extent.get("cy")) <= 8 * 914_400
 
 
+def test_everything_stands_where_the_app_put_it(writer: DocumentWriter) -> None:
+    box = DrawnBox(30, 20, 90, 40, 6, "ffffff", "aa0011", ("In",), "111111", 14, False)
+    # It goes to the left and up.
+    arrow = DrawnArrow(((80, 60), (80, 40), (10, 5)), "6b6e70", False)
+    data = with_diagram(writer, LaidOutDiagram(200, 100, (box, arrow)))
+    first, second = opened(data).element.body.findall(f".//{{{SHAPE}}}wsp")
+    assert pixels(first) == [(30, 20), (90, 40)]
+    assert [each.get("val") for each in first.iter(qn("a:srgbClr"))] == [
+        "ffffff",
+        "aa0011",
+    ]
+    assert pixels(second) == [(10, 5), (70, 55), (70, 55), (70, 35), (0, 0)]
+
+
+def pixels(shape: Any) -> list[tuple[int, int]]:
+    """Give the place, the size and the points of a shape, in the app's pixels."""
+    pairs = [("off", "x", "y"), ("ext", "cx", "cy"), ("pt", "x", "y")]
+    return [
+        (round(int(each.get(across)) / 9525), round(int(each.get(down)) / 9525))
+        for tag, across, down in pairs
+        for each in shape.iter(qn(f"a:{tag}"))
+    ]
+
+
+def test_any_text_can_stand_in_a_diagram(writer: DocumentWriter) -> None:
+    words = "a[b[0]]>1 & <b>"
+    box = DrawnBox(0, 0, 90, 40, 6, None, None, (words,), "111111", 14, True)
+    body = opened(with_diagram(writer, LaidOutDiagram(90, 40, (box,)))).element.body
+    assert words in [each.text for each in body.iter(qn("w:t"))]
+
+
 def test_two_drawings_have_two_numbers(writer: DocumentWriter) -> None:
     body = inside(
         with_diagram(writer, DRAWN, f"{CHART}\n\n{DIAGRAM}"), "word/document.xml"

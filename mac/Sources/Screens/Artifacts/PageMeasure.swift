@@ -23,7 +23,9 @@ import WebKit
 @MainActor func measured(
     _ shown: ShownArtifact, within limit: Duration = .seconds(5)
 ) async -> String? {
-    if shown.artifact.type == .document { return await DocumentDiagram.places(in: shown) }
+    if shown.artifact.type == .document {
+        return await DocumentDiagram.places(in: shown, within: limit)
+    }
     guard shown.artifact.type == .slides, let html = ArtifactPages.text(of: shown) else {
         return nil
     }

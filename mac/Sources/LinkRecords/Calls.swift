@@ -2320,7 +2320,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["file_not_made"]))
 
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =
