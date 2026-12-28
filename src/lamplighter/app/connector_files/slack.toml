@@ -75,3 +75,15 @@ name = "send_message"
 server_tool = "slack_send_message"
 class = "external_message"
 target = ["channel_id"]
+
+# You may let a job post by itself in a channel you agreed to. The channel is
+# looked up by its name first. How the server writes a channel in its answer isn't
+# in Slack's documentation: where these two lines don't fit it, no channel is
+# found and each message goes on asking.
+[tool.sends]
+to = "channel_id"
+text = "message"
+look_up = "search_channels"
+query = "query"
+name_line = "Name:"
+place_line = "ID:"

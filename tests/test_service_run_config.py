@@ -18,6 +18,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.app.service import EXIT_STORE, run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
@@ -482,9 +483,10 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        places: FindPlaces,
     ) -> ToolProvider:
         checks.append(skill_problem)
-        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem)
+        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem, places)
 
     parts = dataclasses.replace(made.parts, job_tools=job_tools)
 
