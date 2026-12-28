@@ -1,8 +1,8 @@
-// The developer settings page: the app's switch that shows Developer in the
-// side menu, the trace viewer with its port, the settings file, and the
-// trial copy. Only the port goes to the service; the address's host is
-// always this Mac. "Open Phoenix" and "Show in Finder" are drawn only where
-// the app can open anything outside it.
+// The developer settings page: the tools that look into a run and at the
+// evidence, the trial copy, whether chats show tokens and traces, the trace
+// viewer's port, and the settings file. A row is drawn only while the page it
+// leads to opens. The traces and the settings file open outside the app, which
+// only the owner's own app can do.
 
 import Core
 import Design
@@ -28,103 +28,176 @@ struct SetDeveloperPage: View {
     }
 
     var body: some View {
-        let settings = context.source.loader.state(Calls.settingsGet, SettingsGetParams())
+        let loader = context.source.loader
+        let day = RecordDayParams(day: developerToday(context.now()))
         let state = setDeveloperState(
-            state: context.state, settings: settings, facts: context.source.store.facts,
-            developerOpens: context.opens(.developer),
-            modelTestOpens: context.opens(.settings(.modelTest)), switches: context.switches,
-            presses: presses)
-        PlacePage(SetDeveloperWords.title) {
-            SettingsGroup {
-                SettingsRow(
-                    title: { Phrase(SetDeveloperWords.showDeveloper, .itemTitle) },
-                    detail: { Phrase(SetDeveloperWords.showDeveloperDetail, .itemDetail) },
-                    control: {
-                        Toggle(
-                            isOn: Binding(
-                                get: { state.showsDeveloper }, set: { presses.showDeveloper($0) })
-                        ) {
-                            Text(verbatim: SetDeveloperWords.showDeveloper.text)
-                        }
-                        .toggleStyle(.canvasSwitch)
-                        .labelsHidden()
-                    })
-            }
-            SetDeveloperTraces(state: state, settings: settings, presses: presses, context: context)
-            SettingsGroup(SetDeveloperWords.files) {
-                SettingsRow(
-                    title: { Phrase(SetDeveloperWords.settingsFile, .itemTitle) },
-                    detail: { Phrase(SetDeveloperWords.settingsFileDetail, .itemDetail) },
-                    control: {
-                        if state.opens {
-                            Button(SetDeveloperWords.showInFinder.text) {
-                                Task { await presses.showSettingsFile() }
-                            }
-                            .buttonStyle(.canvas(.line, height: .small))
-                        }
-                    })
-                if let trialCopy = state.trialCopy {
-                    SettingsLinkRow(
-                        title: { Phrase(SetDeveloperWords.trialCopy, .itemTitle) },
-                        detail: { Phrase(SetDeveloperWords.trialCopyDetail, .itemDetail) },
-                        action: { context.navigation.openTop(trialCopy) })
-                }
-            }
-            if context.opens(.memoryTest) {
-                SettingsGroup {
-                    SettingsLinkRow(
-                        title: { Phrase(MemoryWords.testTitle, .itemTitle) },
-                        detail: { Phrase(MemoryWords.testLink, .itemDetail) },
-                        action: { context.navigation.open(.memoryTest) })
-                }
-            }
-            if context.opens(.audit) {
-                SettingsGroup {
-                    SettingsLinkRow(
-                        title: { Phrase(LookingBackWords.auditTitle, .itemTitle) },
-                        detail: { Phrase(LookingBackWords.auditLink, .itemDetail) },
-                        action: { context.navigation.open(.audit) })
-                }
-            }
-            if let modelTest = state.modelTest {
-                SettingsGroup {
-                    SettingsLinkRow(
-                        title: { Phrase(ModelTestWords.title, .itemTitle) },
-                        action: { context.navigation.open(modelTest) })
-                }
-            }
-            if let notOpened = state.notOpened {
-                Phrase(notOpened, .note)
-            }
+            SetDeveloperInputs(
+                state: context.state,
+                settings: loader.state(Calls.settingsGet, SettingsGetParams()),
+                day: loader.state(Calls.recordDay, day), facts: context.source.store.facts,
+                trial: context.trial?.state),
+            switches: context.switches, presses: presses)
+        PlacePage(SetDeveloperWords.title, width: .settings) {
+            tools(state)
+            if let notOpened = state.notOpened { Phrase(notOpened, .note) }
+            SetDeveloperOwnSettings(state: state, presses: presses, context: context)
+            moreTools(state)
         }
+        .holdingRead(Calls.recordDay, day, in: loader)
         .onDisappear { presses.port?.leave() }
+    }
+
+    private func tools(_ state: SetDeveloperState) -> some View {
+        SettingsGroup {
+            SetDeveloperTracesRow(state: state, presses: presses)
+            link(SetDeveloperWords.compare, to: .recordCompare(first: nil, second: nil))
+            runLink(SetDeveloperWords.rerun, state.newestRun) { .rerun($0, step: 1) }
+            link(SetDeveloperWords.safetyLog, to: .safetyRecord)
+            link(SetDeveloperWords.crashTests, to: .killTests)
+            link(SetDeveloperWords.experiments, to: .experiments)
+            link(SetDeveloperWords.versions, to: .configs)
+            SetDeveloperTrialRow(row: state.trial) { context.trial?.open() }
+        }
+    }
+
+    private func moreTools(_ state: SetDeveloperState) -> some View {
+        SettingsGroup(SetDeveloperWords.moreTools) {
+            runLink(SetDeveloperWords.sent, state.newestRun) { .recordSent($0) }
+            link(SetDeveloperWords.pastQuestions, to: .questionHistory)
+            link(SetDeveloperWords.weeklyCheck, to: .audit)
+            link(SetDeveloperWords.speed, to: .machinery)
+            link(SetDeveloperWords.improvement, to: .improvement)
+            link(SetDeveloperWords.memoryTest, to: .memoryTest)
+            link(SetDeveloperWords.modelTest, to: .settings(.modelTest))
+            link(SetDeveloperWords.parts, to: .parts)
+            link(SetDeveloperWords.words, to: .words)
+        }
+    }
+
+    /// A row that opens a page, drawn only while the page opens.
+    @ViewBuilder private func link(_ name: AppWords, to route: Route) -> some View {
+        if context.opens(route) {
+            SettingsLinkRow(name) { context.navigation.open(route) }
+        }
+    }
+
+    /// A row that opens a page about one run: today's newest. Without one it
+    /// opens nothing, and says why once that is known.
+    @ViewBuilder private func runLink(
+        _ name: AppWords, _ newest: DeveloperNewestRun, to route: (RunId) -> Route
+    ) -> some View {
+        if let run = newest.run {
+            link(name, to: route(run))
+        } else {
+            SettingsRow(name) { if let why = newest.why { Phrase(why, .settingValue) } }
+        }
     }
 }
 
-/// "Traces": the viewer, whether it answers, and its port.
-private struct SetDeveloperTraces: View {
+/// "Traces", which opens the trace viewer in the browser.
+private struct SetDeveloperTracesRow: View {
     let state: SetDeveloperState
-    let settings: ReadState<SettingsGetReturns>
-    @Bindable var presses: SetDeveloperPresses
+    let presses: SetDeveloperPresses
+
+    var body: some View {
+        switch state.viewer {
+        case .answering(let address):
+            row(value: nil) { Task { await presses.openViewer(address) } }
+        case .notAnswering(let address):
+            row(value: SetDeveloperWords.notAnswering) {
+                Task { await presses.openViewer(address) }
+            }
+        case .off: plain(SetDeveloperWords.tracesOff)
+        case .couldNotRead: plain(ReadWords.couldNotRead)
+        case .loading: plain(nil)
+        }
+    }
+
+    @ViewBuilder private func row(
+        value: AppWords?, open: @escaping () -> Void
+    ) -> some View {
+        if state.opens {
+            SettingsLinkRow(SetDeveloperWords.traces, value: value, action: open)
+        } else {
+            plain(value)
+        }
+    }
+
+    private func plain(_ value: AppWords?) -> some View {
+        SettingsRow(SetDeveloperWords.traces) {
+            if let value { Phrase(value, .settingValue) }
+        }
+    }
+}
+
+/// The trial copy's row: a press opens it, unless it is being opened or
+/// cannot be opened from here.
+private struct SetDeveloperTrialRow: View {
+    let row: DeveloperTrialRow
+    let open: @MainActor () -> Void
+
+    var body: some View {
+        switch row {
+        case .opens: SettingsLinkRow(SetDeveloperWords.trialCopy) { open() }
+        case .opening:
+            SettingsRow(SetDeveloperWords.trialCopy) {
+                Phrase(SetDeveloperWords.trialOpening, .settingValue)
+            }
+        case .couldNotOpen(let problem):
+            VStack(alignment: .leading, spacing: Space.related) {
+                SettingsLinkRow(SetDeveloperWords.trialCopy) { open() }
+                SetDeveloperTrialProblem(problem: problem)
+            }
+        case .notFromHere:
+            SettingsRow(SetDeveloperWords.trialCopy) {
+                Phrase(SetDeveloperWords.trialNotFromHere, .settingValue)
+            }
+        }
+    }
+}
+
+/// Why the trial copy could not be opened.
+private struct SetDeveloperTrialProblem: View {
+    let problem: DeveloperTrialProblem
+
+    var body: some View {
+        switch problem {
+        case .didNotStart(let saying):
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                Outcome(.fail, SetDeveloperWords.trialDidNotStart)
+                StepSayingView(saying: saying)
+            }
+        case .unsafeFolder: Outcome(.fail, SetDeveloperWords.trialUnsafeFolder)
+        case .didNotLink: Outcome(.fail, SetDeveloperWords.trialDidNotLink)
+        }
+    }
+}
+
+/// What chats show, the trace viewer's port, and the settings file.
+private struct SetDeveloperOwnSettings: View {
+    let state: SetDeveloperState
+    let presses: SetDeveloperPresses
     let context: ScreenContext
 
     var body: some View {
-        SettingsGroup(SetDeveloperWords.traces) {
-            SettingsRow(
-                title: { Phrase(SetDeveloperWords.phoenix, .itemTitle) },
-                detail: { Phrase(SetDeveloperWords.phoenixDetail, .itemDetail) },
-                control: { viewer })
-            SettingsRow(
-                title: { Phrase(SetDeveloperWords.address, .itemTitle) },
-                detail: {
-                    VStack(alignment: .leading, spacing: Space.inControl) {
-                        Phrase(SetDeveloperWords.addressDetail, .itemDetail)
-                        if let problem = state.port.typedProblem {
-                            Phrase(problem, .note)
-                        }
+        SettingsGroup {
+            SettingsSwitchRow(name: SetDeveloperWords.showInChats, isOn: state.showsInChats) {
+                presses.showInChats($0)
+            }
+            if state.port.field.drawn {
+                SettingsRow(SetDeveloperWords.port, detail: state.port.typedProblem) {
+                    SetDeveloperPortField(
+                        port: state.port, presses: presses, loader: context.source.loader)
+                }
+            }
+            if state.opens {
+                SettingsRow(SetDeveloperWords.settingsFile) {
+                    Button(SetDeveloperWords.open.text) {
+                        Task { await presses.showSettingsFile() }
                     }
-                },
-                control: { port })
+                    .buttonStyle(.settingWord)
+                }
+            }
         }
         if case .disabled(let off) = state.port.field {
             Phrase(off.controlsOffWords, .note)
@@ -134,62 +207,28 @@ private struct SetDeveloperTraces: View {
                 control: control, zone: context.zone, confirm: { await control.pressConfirming() })
         }
     }
+}
 
-    /// Whether the viewer answers, and "Open Phoenix".
-    @ViewBuilder private var viewer: some View {
-        switch state.viewer {
-        case .answering(let address):
-            HStack(spacing: Space.blocks) {
-                Outcome(.pass, SetDeveloperWords.answering)
-                open { await presses.openViewer(address) }
+/// The port's field, which shows the saved port until the owner types another
+/// and sends it with Return.
+private struct SetDeveloperPortField: View {
+    let port: SetDeveloperPort
+    @Bindable var presses: SetDeveloperPresses
+    let loader: ReadLoader
+
+    var body: some View {
+        TextField(port.saved.map { "\($0)" } ?? "", text: $presses.typedPort)
+            .fieldLook()
+            .frame(width: 88)
+            .accessibilityLabel(Text(verbatim: SetDeveloperWords.port.text))
+            .disabled(!port.field.sends || port.act == .sending)
+            .onSubmit {
+                guard let rev = shownRev else { return }
+                Task { await presses.sendPort(shownRev: rev) { shownRev == rev } }
             }
-        case .notAnswering(let address):
-            HStack(spacing: Space.blocks) {
-                Outcome(.fail, SetDeveloperWords.notAnswering)
-                open { await presses.openViewer(address) }
-            }
-        case .off: Phrase(SetDeveloperWords.tracesOff, .said)
-        case .couldNotRead: Phrase(ReadWords.couldNotRead, .said)
-        case .loading: EmptyView()
-        }
     }
 
-    /// "Open Phoenix", where the app can open anything outside it.
-    @ViewBuilder private func open(_ opening: @escaping @MainActor () async -> Void) -> some View {
-        if state.opens {
-            Button(SetDeveloperWords.openPhoenix.text) { Task { await opening() } }
-                .buttonStyle(.canvas(.line, height: .small))
-        }
-    }
-
-    /// "127.0.0.1 :" and the port's field, which shows the saved port until
-    /// the owner types another and sends it with Return.
-    @ViewBuilder private var port: some View {
-        if state.port.field.drawn, case .loaded(let answer) = settings {
-            let loader = context.source.loader
-            let rev = answer.rev
-            HStack(spacing: Space.related) {
-                Phrase(SetDeveloperWords.host, .said)
-                TextField(
-                    state.port.saved.map { "\($0)" } ?? SetDeveloperWords.portField.text,
-                    text: $presses.typedPort
-                )
-                .fieldLook()
-                .frame(width: 72)
-                .accessibilityLabel(Text(verbatim: SetDeveloperWords.portField.text))
-                .disabled(!state.port.field.sends || state.port.act == .sending)
-                .onSubmit {
-                    Task {
-                        await presses.sendPort(shownRev: rev) {
-                            guard
-                                case .loaded(let now) = loader.state(
-                                    Calls.settingsGet, SettingsGetParams())
-                            else { return false }
-                            return now.rev == rev
-                        }
-                    }
-                }
-            }
-        }
+    private var shownRev: Rev? {
+        loader.state(Calls.settingsGet, SettingsGetParams()).answer?.rev
     }
 }

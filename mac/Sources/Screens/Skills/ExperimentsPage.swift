@@ -27,9 +27,12 @@ struct ExperimentsPage: View {
         PlacePage(
             SkillsWords.experiments,
             back: {
+                // Named for the page it came from: the developer settings, or
+                // the page of improvement.
                 SkillsBack(
-                    words: SkillsWords.improvement, route: .improvement,
-                    navigation: context.navigation)
+                    words: context.navigation.settingsOpenedFrom?.entry.words
+                        ?? SkillsWords.improvement,
+                    route: .improvement, navigation: context.navigation)
             },
             lead: { Phrase(SkillsWords.experimentsLead, .lead) }
         ) {

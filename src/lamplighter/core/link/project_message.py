@@ -101,8 +101,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         records.ItemChange(session=session.id, item=message)
     ]
     run = _answering_so(fold.run, event, how)
-    if run is not None and run is not fold.run:
-        changes.append(records.RunChange(run=run))
+    changes += [records.RunChange(run=run)] if run and run is not fold.run else []
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at

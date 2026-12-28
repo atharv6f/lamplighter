@@ -85,8 +85,7 @@ uv run lamplighter chat                    # start a new session and print its i
 uv run lamplighter chat --session SESSION  # carry on a session
 ```
 
-A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used.
-
+A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Work offline" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used. 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
 One process at a time can use a store. At start, any other session with work waiting is listed with the command that carries it on, and so is the count of actions whose outcome is not known.

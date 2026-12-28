@@ -63,6 +63,12 @@ public enum Icon: CaseIterable, Sendable {
     case filter
     case model
     case other
+    case sliders
+    case chip
+    case hand
+    case bell
+    case chart
+    case shield
 }
 
 extension Icon {
@@ -127,6 +133,12 @@ extension Icon {
         case .filter: "line.3.horizontal.decrease"
         case .model: "cpu"
         case .other: "puzzlepiece.extension"
+        case .sliders: "slider.horizontal.3"
+        case .chip: "cpu"
+        case .hand: "hand.raised"
+        case .bell: "bell"
+        case .chart: "chart.bar"
+        case .shield: "shield"
         }
     }
 }

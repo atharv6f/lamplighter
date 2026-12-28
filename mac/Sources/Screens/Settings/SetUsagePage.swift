@@ -39,7 +39,7 @@ struct SetUsagePage: View {
                 choice: choice, bars: bars.or(lastBars), list: list.or(lastList),
                 models: loader.state(Calls.modelList, ModelListParams())))
         PlacePage(
-            SetUsageWords.title,
+            SetUsageWords.title, width: .settings,
             action: {
                 if case .read(let read) = state {
                     UsagePicks(
@@ -408,13 +408,11 @@ private struct UsageLimitsLink: View {
         let limits = usageLimitsState(
             loader.state(Calls.usageLimits, UsageLimitsParams()),
             models: loader.state(Calls.modelList, ModelListParams()), change: .yes)
+        let set: AppWords? = if case .read(let read) = limits { read.set } else { nil }
         SettingsCard {
-            SettingsLinkRow(
-                title: { Phrase(SetUsageWords.limits, .itemTitle) },
-                control: {
-                    if case .read(let read) = limits { Phrase(read.set, .said) }
-                },
-                action: { context.navigation.open(.settings(.usageLimits)) })
+            SettingsLinkRow(SetUsageWords.limits, value: set) {
+                context.navigation.open(.settings(.usageLimits))
+            }
         }
         .holdingRead(Calls.usageLimits, UsageLimitsParams(), in: loader)
     }

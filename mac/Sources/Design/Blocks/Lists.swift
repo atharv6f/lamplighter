@@ -1,6 +1,6 @@
 // The canvas's lists. A page outside the chat is a list of rows with a rule
-// between each two, often under a small label. The settings group their rows
-// in a soft card instead, each row with one control at its right.
+// between each two, often under a small label. The settings' rows are the same
+// flat list, each row taller, with one control at its right.
 
 import SwiftUI
 import Words
@@ -62,7 +62,11 @@ public struct RowGroup<Rows: View>: View {
     }
 }
 
-/// A soft card of settings rows with a fine rule between each two.
+/// The least height of a settings row, so a row with a switch and a row with
+/// only words stand at one rhythm.
+private let settingsRowHeight: CGFloat = 56
+
+/// Settings rows on the page's own ground, with a fine rule between each two.
 public struct SettingsCard<Rows: View>: View {
     let rows: Rows
 
@@ -71,15 +75,16 @@ public struct SettingsCard<Rows: View>: View {
         self.rows = rows()
     }
 
-    /// The card.
+    /// The rows, as wide as the page's column.
     public var body: some View {
         Group(subviews: rows) { rows in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
                     row
-                        .padding(.vertical, Space.inCard)
-                        .padding(.horizontal, Space.inCard)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, Space.related)
+                        .frame(
+                            maxWidth: .infinity, minHeight: settingsRowHeight, alignment: .leading
+                        )
                         .overlay(alignment: .top) {
                             if row.id != rows.first?.id {
                                 Rectangle().fill(Palette.line2).frame(height: 1)
@@ -88,12 +93,11 @@ public struct SettingsCard<Rows: View>: View {
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }
 
-/// A settings card under a small label, with perhaps a note under it. A
-/// card that stands alone on its page has no label.
+/// Settings rows under a quiet label, with perhaps a note under them. A group
+/// whose rows say enough has no label.
 public struct SettingsGroup<Rows: View>: View {
     let label: AppWords?
     let note: AppWords?
@@ -112,8 +116,8 @@ public struct SettingsGroup<Rows: View>: View {
     /// note, so a menu a row opens stands over the note, and a press on the
     /// menu reaches it, not the note.
     public var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            if let label { Phrase(label, .label) }
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            if let label { Phrase(label, .settingsLabel) }
             SettingsCard { rows }.zIndex(1)
             if let note { Phrase(note, .note) }
         }
@@ -144,6 +148,19 @@ public struct SettingsRow<Title: View, Detail: View, Control: View>: View {
             SettingsRowWords(title: title, detail: detail)
             control
         }
+    }
+}
+
+extension SettingsRow where Title == Phrase, Detail == Phrase? {
+    /// A row the app named, with perhaps a line under its name.
+    public init(
+        _ name: AppWords, detail: AppWords? = nil,
+        @ViewBuilder control: () -> Control = { EmptyView() }
+    ) {
+        self.init(
+            title: { Phrase(name, .settingName) },
+            detail: { if let detail { Phrase(detail, .note) } },
+            control: control)
     }
 }
 
@@ -182,15 +199,26 @@ public struct SettingsLinkRow<Title: View, Detail: View, Control: View>: View {
     }
 }
 
+extension SettingsLinkRow where Title == Phrase, Detail == EmptyView, Control == Phrase? {
+    /// A row the app named, with perhaps what the page holds at its right,
+    /// such as how many.
+    public init(_ name: AppWords, value: AppWords? = nil, action: @escaping () -> Void) {
+        self.init(
+            title: { Phrase(name, .settingName) },
+            control: { if let value { Phrase(value, .settingValue) } },
+            action: action)
+    }
+}
+
 /// A settings row's title and the line under it.
 private struct SettingsRowWords<Title: View, Detail: View>: View {
     let title: Title
     let detail: Detail
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.inControl) {
-            title.role(.itemTitle)
-            detail.role(.itemDetail)
+        VStack(alignment: .leading, spacing: 0) {
+            title.role(.settingName)
+            detail.role(.note)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -36,7 +36,7 @@ struct SetSecretsPage: View {
                 zone: context.zone, connectionsOpen: context.opens(.connections)),
             presses: presses)
         PlacePage(
-            SetSecretsWords.title,
+            SetSecretsWords.title, width: .settings,
             back: { SettingsBack(page: .secrets, navigation: context.navigation) },
             lead: { Phrase(SetSecretsWords.lead, .lead) }
         ) {
@@ -74,8 +74,8 @@ struct SetSecretsPage: View {
             if state.signIns {
                 SettingsGroup {
                     SettingsLinkRow(
-                        title: { Phrase(SetSecretsWords.signIns, .itemTitle) },
-                        detail: { Phrase(SetSecretsWords.signInsDetail, .itemDetail) },
+                        title: { Phrase(SetSecretsWords.signIns, .settingName) },
+                        detail: { Phrase(SetSecretsWords.signInsDetail, .note) },
                         action: { context.navigation.openTop(.connections) })
                 }
             }
@@ -119,15 +119,15 @@ private struct SetSecretsRowView: View {
 
     @ViewBuilder private var name: some View {
         switch row.secret {
-        case .known(let secret): Phrase(secret.words, .itemTitle)
-        case .notKnown(let name): RecordTextView(name, role: .itemTitle)
+        case .known(let secret): Phrase(secret.words, .settingName)
+        case .notKnown(let name): RecordTextView(name, role: .settingName)
         }
     }
 
     @ViewBuilder private var detail: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             if case .known(let secret) = row.secret {
-                if let use = secret.use { Phrase(use, .itemDetail) }
+                if let use = secret.use { Phrase(use, .note) }
             }
             if !row.isSet {
                 Phrase(SetSecretsWords.notSet, .note)
@@ -209,7 +209,7 @@ struct SettingsScanView: View {
                     Outcome(.fail, SetSecretsWords.found)
                     ForEach(result.lines.indices, id: \.self) { index in
                         MarkedTextView(
-                            result.lines[index], role: .itemDetail,
+                            result.lines[index], role: .note,
                             outsideLabel: ShellWords.fromOutside)
                     }
                 }
@@ -266,7 +266,7 @@ struct SecretAddPage: View {
                 operations: context.source.store.operations),
             presses: presses)
         PlacePage(
-            SecretAddWords.title,
+            SecretAddWords.title, width: .settings,
             back: {
                 SettingsBack(
                     page: .secretAdd(name: state.picked.rawValue), navigation: context.navigation)
@@ -275,7 +275,7 @@ struct SecretAddPage: View {
         ) {
             SettingsGroup {
                 SettingsRow(
-                    title: { Phrase(SecretAddWords.which, .itemTitle) },
+                    title: { Phrase(SecretAddWords.which, .settingName) },
                     control: {
                         SettingsPicker(
                             shown: .words(state.picked.words),
@@ -284,8 +284,8 @@ struct SecretAddPage: View {
                         ) { presses.picked = $0 }
                     })
                 SettingsRow(
-                    title: { Phrase(SecretAddWords.value, .itemTitle) },
-                    detail: { Phrase(SecretAddWords.valueDetail, .itemDetail) },
+                    title: { Phrase(SecretAddWords.value, .settingName) },
+                    detail: { Phrase(SecretAddWords.valueDetail, .note) },
                     control: {
                         SecretField(SecretAddWords.field, box: box)
                             .emptyWords(SecretAddWords.field, isEmpty: box.isEmpty)
@@ -312,10 +312,10 @@ struct SecretAddPage: View {
             }
             SettingsGroup(SecretAddWords.checkGroup) {
                 SettingsRow(
-                    title: { Phrase(SecretAddWords.savedData, .itemTitle) },
+                    title: { Phrase(SecretAddWords.savedData, .settingName) },
                     detail: {
                         if let detail = state.scanDetail {
-                            Phrase(detail, .itemDetail)
+                            Phrase(detail, .note)
                         }
                         SettingsScanView(scan: state.scan)
                     },
@@ -365,8 +365,8 @@ private struct SecretAddFoundView: View {
     var body: some View {
         SettingsGroup(SecretAddWords.checkGroup) {
             SettingsRow(
-                title: { Phrase(picked.words, .itemTitle) },
-                detail: { Phrase(words, .itemDetail) },
+                title: { Phrase(picked.words, .settingName) },
+                detail: { Phrase(words, .note) },
                 control: {
                     switch found {
                     case .missing: Outcome(.fail, SecretAddWords.missingMark)

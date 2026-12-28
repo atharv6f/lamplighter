@@ -35,7 +35,7 @@ struct ModelTestPage: View {
                 zone: context.zone),
             presses: presses)
         PlacePage(
-            ModelTestWords.title,
+            ModelTestWords.title, width: .settings,
             back: { SettingsBack(page: .modelTest, navigation: context.navigation) },
             lead: { Phrase(ModelTestWords.lead, .lead) }
         ) {
@@ -122,20 +122,20 @@ private struct ModelTestComparisonView: View {
                 ForEach(shown.rows.indices, id: \.self) { index in
                     let row = shown.rows[index]
                     ListRow(
-                        title: { SettingsShown(row.measure, role: .itemTitle) },
+                        title: { SettingsShown(row.measure, role: .settingName) },
                         detail: {
                             HStack(spacing: Space.inControl) {
-                                Phrase(ModelTestWords.inUse, .itemDetail)
-                                figure(row.inUse, role: .itemDetail)
+                                Phrase(ModelTestWords.inUse, .note)
+                                figure(row.inUse, role: .note)
                             }
                         },
                         trailing: { figure(row.tried, role: .said) })
                 }
                 ListRow(
-                    title: { Phrase(ModelTestWords.requirements, .itemTitle) },
+                    title: { Phrase(ModelTestWords.requirements, .settingName) },
                     trailing: { Phrase(shown.requirements, .said) })
                 ListRow(
-                    title: { Phrase(ModelTestWords.verdict, .itemTitle) },
+                    title: { Phrase(ModelTestWords.verdict, .settingName) },
                     trailing: { SettingsShown(shown.verdict, role: .said) })
             }
         }

@@ -1101,6 +1101,18 @@ FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
     "skill",
 )
 
+# A kind of work the owner sets to Allow, Ask or Never in Settings.
+type PermissionKind = Literal[
+    "read_files", "change_files", "read_websites", "save_drafts", "run_commands"
+]
+PERMISSION_KIND_VALUES: tuple[PermissionKind, ...] = (
+    "read_files",
+    "change_files",
+    "read_websites",
+    "save_drafts",
+    "run_commands",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -3794,7 +3806,7 @@ class Status:
     # Messages to the owner that no client has shown yet.
     results_waiting: int
 
-    # Whether "Keep all work on this Mac" is on. New to build.
+    # Whether "Work offline" is on. New to build.
     keep_here: bool
 
     # Since when the owner has all work but the chats paused. Null while it is not.
@@ -4666,6 +4678,10 @@ class OutwardEntry:
     # Where it went: a provider, a host, an account.
     to: str
 
+    # Whether it changes something where it went, as a draft or an email does. False for
+    # what only asks or reads.
+    changes: bool
+
     # The session it belongs to.
     session: SessionId | None = None
 
@@ -4684,6 +4700,23 @@ class OutwardEntry:
 
     # How much was sent, when the record has it.
     bytes: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OutwardSum:
+    """How many times something left this Mac in one way for one place."""
+
+    # How it left.
+    outward_kind: OutwardKind
+
+    # Where it went, as an entry has it.
+    to: str
+
+    # Whether they change something there.
+    changes: bool
+
+    # How many.
+    count: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5710,10 +5743,20 @@ class OwnerSettings:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Permission:
+    """What the owner's rules say of one kind of work."""
+
+    # The kind of work.
+    kind: PermissionKind
+
+    # `allow`, `ask` or `deny`. Null when the rules treat parts of it differently.
+    decision: Decision | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Rule:
     """One line of the owner's rule table. It follows the code's `Rule`. A rule is
-    matched by tool, by kind of action, or by a command's first words; a rule for one
-    web site cannot be written."""
+    matched by tool, by kind of action, or by a command's first words."""
 
     # Its id.
     id: str
@@ -5729,45 +5772,6 @@ class Rule:
 
     # Or: the first words of a command it is for.
     command: tuple[str, ...] | None = None
-
-    # True for a rule Lamplighter ships with.
-    shipped: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class FixedRule:
-    """One of the two rules nobody can switch off. They are in the code. No call
-    changes them."""
-
-    # The rule's id in the code.
-    id: str
-
-    # The rule in plain words.
-    line: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTrial:
-    """What a rule would have done to past questions, had it been in force."""
-
-    # Past questions it was tried against.
-    looked_at: int
-
-    # Questions it would have removed, all of which the owner answered yes.
-    would_remove: int
-
-    # Questions that would still have been asked, because a fixed rule or the stronger
-    # confirmation asks them.
-    still_ask: int
-
-    # Questions the owner answered no that it would have allowed.
-    against_a_no: int
-
-    # A few of each, to read.
-    examples: tuple[QuestionId, ...]
-
-    # Why this rule can never be added, when it cannot.
-    refused: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -11858,7 +11862,7 @@ class PhoneUnpairReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PrivacyLeftParams:
-    """What left this Mac in a period, one by one and summed by kind."""
+    """What left this Mac in a period, one by one and summed by where it went."""
 
     # From this moment.
     from_: Time
@@ -11878,13 +11882,14 @@ class PrivacyLeftParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PrivacyLeftReturns:
-    """What left this Mac in a period, one by one and summed by kind."""
+    """What left this Mac in a period, one by one and summed by where it went."""
 
     # The page, newest first.
     entries: tuple[OutwardEntry, ...]
 
-    # How many of each kind in the whole period, by kind.
-    sums: Mapping[str, int]
+    # How many in the whole period, by how it left, where it went and whether it changes
+    # something there. The most first.
+    sums: tuple[OutwardSum, ...]
 
     # Where the next page starts, when there is one.
     next: Cursor | None = None
@@ -12584,29 +12589,23 @@ class SettingsSetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RuleListParams:
-    """The owner's rules in order, the three fixed rules, and how long a question
-    stays open."""
+    """What the owner's rules say of each kind of work, and the rules that are apart
+    from those, such as a command that is always allowed."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RuleListReturns:
-    """The owner's rules in order, the three fixed rules, and how long a question
-    stays open."""
+    """What the owner's rules say of each kind of work, and the rules that are apart
+    from those, such as a command that is always allowed."""
 
-    # The owner's rules. The first that matches decides. A call no rule matches asks.
+    # One for each kind of work, in the order Settings shows them.
+    permissions: tuple[Permission, ...]
+
+    # The owner's other rules, in order. A rule that Lamplighter ships with is left out
+    # while it is as shipped.
     rules: tuple[Rule, ...]
-
-    # The three fixed rules.
-    fixed: tuple[FixedRule, ...]
-
-    # How long a question stays open. The settings ship with 4320, three days.
-    question_minutes: int
-
-    # Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an
-    # action that cannot be undone, or for anything after outside text. New to build.
-    suggested: tuple[Rule, ...]
 
     # The owner's draft as it stands. A change passes it back.
     draft_hash: Hash
@@ -12616,41 +12615,17 @@ class RuleListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTryParams:
-    """Try a rule against the owner's past questions before it applies. It changes
-    nothing."""
+class PermissionSetParams:
+    """Set what one kind of work may do. It is a change to the config in use: the
+    service changes the owner's draft and puts it in use in one step. If the draft
+    already differed from the config in use, the challenge lists every difference,
+    because all of it goes in use."""
 
-    # The rule to try.
-    rule: Rule
+    # The kind of work.
+    kind: PermissionKind
 
-    # How many past questions to try it against.
-    last: int | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTryReturns:
-    """Try a rule against the owner's past questions before it applies. It changes
-    nothing."""
-
-    # What it would have done.
-    trial: RuleTrial
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RulePutParams:
-    """Add a rule or change one. It is a change to the config in use: the service
-    changes the owner's draft and puts it in use in one step. If the draft already
-    differed from the config in use, the challenge lists every difference, because
-    all of it goes in use."""
-
-    # The rule as it should be.
-    rule: Rule
-
-    # The id of the rule it goes before. Left out: last.
-    before: str | None = None
+    # `allow`, `ask` or `deny`.
+    decision: Decision
 
     # The draft as the owner saw it.
     draft_hash: Hash
@@ -12664,11 +12639,11 @@ class RulePutParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RulePutReturns:
-    """Add a rule or change one. It is a change to the config in use: the service
-    changes the owner's draft and puts it in use in one step. If the draft already
-    differed from the config in use, the challenge lists every difference, because
-    all of it goes in use."""
+class PermissionSetReturns:
+    """Set what one kind of work may do. It is a change to the config in use: the
+    service changes the owner's draft and puts it in use in one step. If the draft
+    already differed from the config in use, the challenge lists every difference,
+    because all of it goes in use."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -15509,22 +15484,12 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
-    "rule.try": CallRow(
-        name="rule.try",
-        kind="read",
-        capability="rules",
-        params=RuleTryParams,
-        returns=RuleTryReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "rule.put": CallRow(
-        name="rule.put",
+    "permission.set": CallRow(
+        name="permission.set",
         kind="act",
         capability="rules",
-        params=RulePutParams,
-        returns=RulePutReturns,
+        params=PermissionSetParams,
+        returns=PermissionSetReturns,
         confirm="service",
         safe_mode="works",
         reasons=(
@@ -16257,8 +16222,7 @@ CAPABILITIES = {
         "rules",
         (
             "rule.list",
-            "rule.try",
-            "rule.put",
+            "permission.set",
             "rule.remove",
             "instructions.get",
             "instructions.save",
