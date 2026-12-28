@@ -49,6 +49,7 @@ from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.heartbeat_file import HEARTBEAT_FILE
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
@@ -385,6 +386,11 @@ async def until(check: Callable[[], bool], what: str) -> None:
         if time.monotonic() > deadline:
             raise AssertionError(f"the service did not {what}")
         await asyncio.sleep(0.002)
+
+
+async def ticking(made: Served) -> None:
+    """Wait until the ticker began its first tick, with the clock standing still."""
+    await until((made.folder / HEARTBEAT_FILE).exists, "tick")
 
 
 async def until_in_time(
