@@ -76,7 +76,7 @@ private enum AskKind {
     func answers(strong: Bool) -> (yes: AppWords, no: AppWords) {
         switch self {
         case .push: ("Push", "Don't push")
-        case .job: ("Keep going with this", "Don't")
+        case .job: ("Keep it going", "Don't")
         case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep it", "Don't")
         case .skillChange: ("Change", "Don't")

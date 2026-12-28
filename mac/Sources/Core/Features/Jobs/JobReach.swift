@@ -1,7 +1,7 @@
 // What a job reads and what it can do with nobody watching, in one sentence:
-// "It reads Gmail and the web, and only writes to you." On the job's page it
-// stands beside "Change", and by a job that a chat proposes it says the same of
-// what the job will do.
+// "It reads Gmail, files on this Mac and the web, and only writes to you." On the
+// job's page it stands beside "Change", and by a job that a chat proposes it says
+// the same of what the job will do.
 
 import LinkRecords
 import Words
@@ -18,7 +18,8 @@ private enum JobReach {
     case codes(in: String)
 }
 
-/// What the job does now: "It reads Gmail and the web, and only writes to you."
+/// What the job does now: "It reads Gmail, files on this Mac and the web, and only
+/// writes to you."
 func jobReaches(_ job: Job, accounts: [Connector]) -> JobsLine {
     let places = jobReads(job, among: accounts)
     switch jobReach(job) {
@@ -32,7 +33,7 @@ func jobReaches(_ job: Job, accounts: [Connector]) -> JobsLine {
     }
 }
 
-/// The same of a job that is not set up yet: "It'll read Gmail and the web, and
+/// The same of a job that is not set up yet: "It'll read files on this Mac and the web, and
 /// only write to you."
 func jobWillReach(_ job: Job, accounts: [Connector]) -> JobsLine {
     let places = jobReads(job, among: accounts)
@@ -64,8 +65,7 @@ private func onlyReads(_ tool: String) -> Bool {
     }
 }
 
-/// The accounts it uses, in the order of its tools, and the web, which every job
-/// can read.
+/// The accounts it uses, in the order of its tools, and what every job can read.
 private func jobReads(_ job: Job, among accounts: [Connector]) -> JobsLine {
     var servers: [String] = []
     for server in job.connectorTools.compactMap(serverOfTool) where !servers.contains(server) {
@@ -74,5 +74,5 @@ private func jobReads(_ job: Job, among accounts: [Connector]) -> JobsLine {
     let names = servers.map {
         JobsLine([.record(RecordText(jobAccountName($0, among: accounts)))])
     }
-    return jobsList(names + [JobsLine("the web")])
+    return jobsList(names + [JobsLine("files on this Mac"), JobsLine("the web")])
 }

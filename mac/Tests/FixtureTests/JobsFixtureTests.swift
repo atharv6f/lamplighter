@@ -72,7 +72,8 @@ private func said(_ card: JobsTile) -> String {
             "Friday: Look for the 4.2.1 fix the makers promised",
             "Later: Compare the new config file with yours",
         ])
-    #expect(line(facts.reaches) == "It reads the web, and only writes to you.")
+    #expect(
+        line(facts.reaches) == "It reads files on this Mac and the web, and only writes to you.")
     #expect(quietSince == "Looked 2 times and found nothing new, so no run started.")
     #expect(
         results.map { "\($0.day.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [

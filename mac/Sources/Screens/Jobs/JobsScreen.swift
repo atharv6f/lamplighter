@@ -149,7 +149,8 @@ private struct JobsCardTile: View {
     let context: ScreenContext
 
     var body: some View {
-        TileButton(isOpen: context.opens(.job(tile.id))) {
+        // Three lines, and no room under them until something a job makes is there.
+        TileButton(isOpen: context.opens(.job(tile.id)), minHeight: 72) {
             context.navigation.open(.job(tile.id))
         } words: {
             HStack(spacing: Space.related) {
