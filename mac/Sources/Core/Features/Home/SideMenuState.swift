@@ -294,7 +294,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact: .memory
     case .skills, .skill, .addSkill, .newSkill, .candidate: .skills
-    case .connections, .connector, .addAccount: .connections
+    case .connections, .connector, .addAccount, .sentAndChanged, .sentOne: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord, .improvement, .configs, .experiments:
         .developer

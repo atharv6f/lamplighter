@@ -228,5 +228,81 @@
     "annotations": {
       "readOnlyHint": false
     }
+  },
+  {
+    "name": "google_api/delete_draft",
+    "description": "Delete a draft that nobody changed since it was made.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "messageId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "google_api/send_email",
+    "description": "Send an email from this account. It is shown to the user first, who can change it and says whether it goes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses, with no names.",
+          "minItems": 1
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "subject": {
+          "type": "string",
+          "description": "One line."
+        },
+        "body": {
+          "type": "string",
+          "description": "Plain text, with no Markdown.",
+          "minLength": 1
+        },
+        "replyToMessageId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the email this one answers."
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

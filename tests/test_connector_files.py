@@ -18,6 +18,7 @@ from lamplighter.app.connector_file import (
     read_mapping,
 )
 from lamplighter.app.connector_offers import FILES
+from lamplighter.app.main import EXTRA_TOOLS
 from lamplighter.ports import (
     ConfirmRule,
     ConnectorServer,
@@ -40,7 +41,7 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "list_events": ("read", False, None),
         "get_event": ("read", False, None),
         "suggest_time": ("read", False, None),
-        "add_event": ("irreversible", False, None),
+        "add_event": ("compensable", False, "google_api/delete_event"),
     },
     "gmail": {
         "search_threads": ("read", False, None),
@@ -49,7 +50,8 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "list_labels": ("read", False, None),
         "list_drafts": ("read", False, None),
         "get_draft": ("read", False, None),
-        "create_draft": ("irreversible", False, None),
+        "create_draft": ("compensable", False, "google_api/delete_draft"),
+        "send_email": ("external_message", True, None),
         "star": ("compensable", False, "unlabel_message"),
     },
     "github": {
@@ -113,7 +115,8 @@ WRITES: dict[
         ),
     },
     "gmail": {
-        "create_draft": ("create_draft", {}, set(), ()),
+        "create_draft": ("create_draft", {}, set(), ("to",)),
+        "send_email": ("google_api/send_email", {}, set(), ("to",)),
         "star": ("label_message", {"labelIds": ["STARRED"]}, set(), ("messageId",)),
     },
     "github": {
@@ -185,6 +188,18 @@ def test_each_file_fits_the_bench_s_made_up_tools(server: str, tmp_path: Path) -
     definitions = {tool["name"]: tool for tool in tools}
     fitted = approved(read_shipped(server, tmp_path), definitions)
     assert isinstance(fitted, ConnectorServer), fitted
+
+
+@pytest.mark.parametrize("server", sorted(ROWS))
+def test_the_made_up_servers_list_the_app_s_own_tools_as_they_are(
+    server: str, tmp_path: Path
+) -> None:
+    tools = json.loads((FAKES / server / "tools.json").read_text())
+    transport = read_shipped(server, tmp_path).transport
+    assert isinstance(transport, HttpServer)
+    own = EXTRA_TOOLS.get(transport.url)
+    added = [tool for tool in tools if tool["name"].startswith("google_api/")]
+    assert added == ([] if own is None else own.listed())
 
 
 def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:

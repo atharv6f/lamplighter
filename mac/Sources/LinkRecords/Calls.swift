@@ -2050,7 +2050,8 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// answer means no. A yes may carry the owner's own changes, and then what runs is the call
+    /// with those in it. With `always`, the rule is in force before the answer is saved. A kill in
     /// between leaves the rule and the open question, and the same answer sent again ends it. The
     /// rule stays when the question closes another way right after, as when a message set it aside.
     /// After the question's time no rule is added.
@@ -2062,7 +2063,19 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting", "changes_do_not_fit"]))
+
+    /// Check what the owner changed in an open question, and give what a yes to their version is a
+    /// yes to. It saves nothing.
+    public static let questionWithChanges =
+        Call<QuestionWithChangesParams, QuestionWithChangesReturns>(
+        row: CallRow(
+            name: "question.with_changes",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_open", "changed_since_shown", "changes_do_not_fit"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2174,6 +2187,30 @@ public enum Calls {
         Call<RecordBlobParams, RecordBlobReturns>(
         row: CallRow(
             name: "record.blob",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What left this Mac, from every chat and job, newest first: what was made, sent or changed in
+    /// an account or on a site. A change that failed, and so changed nothing, is left out. One that
+    /// was put back stays.
+    public static let sentList =
+        Call<SentListParams, SentListReturns>(
+        row: CallRow(
+            name: "sent.list",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One change that left this Mac.
+    public static let sentGet =
+        Call<SentGetParams, SentGetReturns>(
+        row: CallRow(
+            name: "sent.get",
             kind: CallKind.read,
             capability: "run_record",
             confirm: nil,
@@ -2623,6 +2660,7 @@ public enum Calls {
         protectionList.row,
         protectionDrill.row,
         questionAnswer.row,
+        questionWithChanges.row,
         questionHistory.row,
         runGet.row,
         runStep.row,
@@ -2633,6 +2671,8 @@ public enum Calls {
         undoPlan.row,
         undoApply.row,
         recordBlob.row,
+        sentList.row,
+        sentGet.row,
         searchFind.row,
         settingsGet.row,
         settingsSet.row,

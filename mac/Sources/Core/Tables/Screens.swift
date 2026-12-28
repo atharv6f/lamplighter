@@ -72,6 +72,8 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "AddAccount", calls: ["connector.list", "connector.add", "connector.check"], steps: ["connector_sign_in"]),
     ScreenRow(name: "ConnectorReview", calls: ["connector.list", "connector.get", "connector.approve"], steps: []),
     ScreenRow(name: "CopyChanges", calls: ["copy.changes", "copy.list", "copy.discard", "code.carry_on"], steps: []),
+    ScreenRow(name: "SentAndChanged", calls: ["sent.list", "undo.plan", "undo.apply"], steps: []),
+    ScreenRow(name: "SentOne", calls: ["sent.get", "run.step", "connector.list", "undo.plan", "undo.apply"], steps: []),
     ScreenRow(name: "MemoryFact", calls: ["memory.list", "memory.get", "memory.forget", "memory.bring_back", "memory.confirm", "memory.add"], steps: []),
     ScreenRow(name: "MemoryTest", calls: ["memory.test", "memory.test_last", "operation.get"], steps: []),
     ScreenRow(name: "Candidate", calls: ["candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw"], steps: []),

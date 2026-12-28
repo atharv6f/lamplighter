@@ -162,7 +162,7 @@ WRITES: tuple[Write, ...] = (
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
-    "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
+    "EffectLedger": frozenset({"unresolved", "effects_of", "effect", "went_out"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
     "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(
@@ -241,6 +241,7 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "TraceViewer": frozenset({"holds"}),
+    "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {
             "horizons",
@@ -254,6 +255,7 @@ READS: Mapping[str, frozenset[str]] = {
             "of_session",
             "newest_ok",
             "skips",
+            "mail_marks",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict

@@ -93,6 +93,10 @@ struct QuestionAsk: View {
         .onChange(of: question, initial: true) { _, newer in
             if kept.card.question != newer { kept.card.update(newer) }
         }
+        .onAppear {
+            // Only a picture's fixture says so: the fields are open for writing.
+            if context.local["ask.changes_words"] == .bool(true) { kept.card.changeWords() }
+        }
         // The service lists the proofs it takes again whenever the keys
         // enrolled change, so the pick is made again with them.
         .task(id: ProofsTaken(question: question.id, accepts: question.accepts)) {

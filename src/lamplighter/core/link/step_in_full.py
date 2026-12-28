@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     MODEL_RESPONSE,
@@ -80,10 +81,12 @@ def step_in_full(
     call = tool_calls(reply)[place.call_index]
     result = _event_of_call(events, TOOL_RESULT, step.run, call.id)
     intent = _event_of_call(events, TOOL_INTENT, step.run, call.id)
+    ran = call if intent is None else as_it_ran(call, intent.payload)
     words, summary = _model_words(reply, summarized_by)
     return records.RunStepReturns(
         step=step,
-        arguments=_arguments(call),
+        arguments=_as_they_ran(call, ran),
+        asked_arguments=None if ran is call else _arguments(call),
         result=None if result is None else _result_text(result, step),
         result_failed=result is not None and result.payload.get("is_error") is True,
         images=None if result is None else image_records(own_images(result.payload)),
@@ -125,6 +128,17 @@ def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:
             name=name, value=marked_up_to_limit(_as_text(value), "model", None)
         )
         for name, value in found.items()
+    )
+
+
+def _as_they_ran(call: ToolCallPart, ran: ToolCallPart) -> tuple[records.Argument, ...]:
+    # Those you wrote are yours, and the rest the model's.
+    before = {each.name: each.value.text for each in _arguments(call)}
+    return tuple(
+        each
+        if before.get(each.name) == each.value.text
+        else replace(each, value=replace(each.value, source="you"))
+        for each in _arguments(ran)
     )
 
 

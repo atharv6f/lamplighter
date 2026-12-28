@@ -1205,6 +1205,16 @@
   "bytes": 7,
   "id": "made-up text"
  },
+ "CallChanges": {
+  "account": "made-up text",
+  "arguments": [
+   {
+    "name": "made-up text",
+    "text": "made-up text"
+   }
+  ],
+  "step": "made-up ItemId"
+ },
  "Candidate": {
   "can_wait": true,
   "candidate_rev": "made-up Rev",
@@ -1510,6 +1520,32 @@
    }
   ],
   "why": "adds_power"
+ },
+ "ChangeableArgument": {
+  "form": "yes_no",
+  "name": "made-up text"
+ },
+ "ChangeableCall": {
+  "accounts": [
+   {
+    "address": "made-up text",
+    "app": "made-up text",
+    "id": "made-up text",
+    "name": "made-up text",
+    "why": "main"
+   }
+  ],
+  "arguments": [
+   {
+    "form": "yes_no",
+    "name": "made-up text"
+   }
+  ],
+  "step": "made-up ItemId"
+ },
+ "ChangedArgument": {
+  "name": "made-up text",
+  "text": "made-up text"
  },
  "ChangedFile": {
   "added": 7,
@@ -2899,6 +2935,13 @@
    "rehearsal": true
   },
   "skipped": true
+ },
+ "EmailStart": {
+  "account": "made-up text",
+  "kind": "email",
+  "senders": [
+   "made-up text"
+  ]
  },
  "Enrolment": {
   "expires_at": "2026-12-09T22:15:04Z",
@@ -7680,6 +7723,7 @@
     "id": "made-up text"
    }
   },
+  "changed": true,
   "changed_files": [
    {
     "added": 7,
@@ -7705,6 +7749,24 @@
   "kind": "question",
   "label": "made-up text",
   "level": "strong",
+  "may_change": [
+   {
+    "accounts": [
+     {
+      "app": "made-up text",
+      "id": "made-up text",
+      "name": "made-up text"
+     }
+    ],
+    "arguments": [
+     {
+      "form": "yes_no",
+      "name": "made-up text"
+     }
+    ],
+    "step": "made-up ItemId"
+   }
+  ],
   "only_on_mac": true,
   "opens": {
    "access": "change",
@@ -8037,6 +8099,18 @@
  "QuestionAnswerParams": {
   "always": true,
   "answer": "unexpected",
+  "changes": [
+   {
+    "account": "made-up text",
+    "arguments": [
+     {
+      "name": "made-up text",
+      "text": "made-up text"
+     }
+    ],
+    "step": "made-up ItemId"
+   }
+  ],
   "proof": {
    "by": "made-up text",
    "kind": "presence"
@@ -8121,6 +8195,7 @@
      "id": "made-up text"
     }
    },
+   "changed": true,
    "changed_files": [
     {
      "added": 7,
@@ -8146,6 +8221,13 @@
    "kind": "question",
    "label": "made-up text",
    "level": "strong",
+   "may_change": [
+    {
+     "accounts": [],
+     "arguments": [],
+     "step": "made-up ItemId"
+    }
+   ],
    "only_on_mac": true,
    "opens": {
     "access": "change",
@@ -8440,6 +8522,7 @@
       "id": "made-up text"
      }
     },
+    "changed": true,
     "changed_files": [
      {
       "bytes": 7,
@@ -8463,6 +8546,13 @@
     "kind": "question",
     "label": "made-up text",
     "level": "strong",
+    "may_change": [
+     {
+      "accounts": [],
+      "arguments": [],
+      "step": "made-up ItemId"
+     }
+    ],
     "only_on_mac": true,
     "opens": {
      "access": "change",
@@ -8591,6 +8681,27 @@
     "why_strong": "adds_power"
    }
   ]
+ },
+ "QuestionWithChangesParams": {
+  "changes": [
+   {
+    "account": "made-up text",
+    "arguments": [
+     {
+      "name": "made-up text",
+      "text": "made-up text"
+     }
+    ],
+    "step": "made-up ItemId"
+   }
+  ],
+  "question": "made-up QuestionId",
+  "shown": "made-up Hash"
+ },
+ "QuestionWithChangesReturns": {
+  "at_pos": 7,
+  "shown": "made-up Hash",
+  "sign": "made-up text"
  },
  "QueueSignal": {
   "ahead": 7,
@@ -10224,6 +10335,21 @@
     }
    }
   ],
+  "asked_arguments": [
+   {
+    "name": "made-up text",
+    "value": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
   "at_pos": 7,
   "effect": 7,
   "images": [
@@ -10290,6 +10416,7 @@
     }
    },
    "at": "2026-12-09T22:15:04Z",
+   "changed": true,
    "decision": "skipped",
    "ended_at": "2026-12-09T22:15:04Z",
    "flagged": true,
@@ -10771,6 +10898,172 @@
     "tests": 7
    }
   ]
+ },
+ "SentChange": {
+  "about": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "account": "made-up text",
+  "asked_at": "2026-12-09T22:15:04Z",
+  "at": "2026-12-09T22:15:04Z",
+  "can_undo": true,
+  "changed": true,
+  "effect": 7,
+  "job": {
+   "job": "made-up JobId",
+   "private": true,
+   "rehearsal": true
+  },
+  "label": "made-up text",
+  "run": "made-up RunId",
+  "session": "made-up SessionId",
+  "state": "undone",
+  "step": "made-up ItemId",
+  "to": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "tool": "made-up text",
+  "undone_at": "2026-12-09T22:15:04Z",
+  "yes": "touch",
+  "yes_at": "2026-12-09T22:15:04Z"
+ },
+ "SentGetParams": {
+  "effect": 7
+ },
+ "SentGetReturns": {
+  "at_pos": 7,
+  "change": {
+   "about": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "account": "made-up text",
+   "asked_at": "2026-12-09T22:15:04Z",
+   "at": "2026-12-09T22:15:04Z",
+   "can_undo": true,
+   "changed": true,
+   "effect": 7,
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "label": "made-up text",
+   "run": "made-up RunId",
+   "session": "made-up SessionId",
+   "state": "undone",
+   "step": "made-up ItemId",
+   "to": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "tool": "made-up text",
+   "undone_at": "2026-12-09T22:15:04Z",
+   "yes": "touch",
+   "yes_at": "2026-12-09T22:15:04Z"
+  }
+ },
+ "SentListParams": {
+  "cursor": "made-up Cursor",
+  "limit": 7
+ },
+ "SentListReturns": {
+  "at_pos": 7,
+  "changes": [
+   {
+    "about": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "account": "made-up text",
+    "asked_at": "2026-12-09T22:15:04Z",
+    "at": "2026-12-09T22:15:04Z",
+    "can_undo": true,
+    "changed": true,
+    "effect": 7,
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "label": "made-up text",
+    "run": "made-up RunId",
+    "session": "made-up SessionId",
+    "state": "undone",
+    "step": "made-up ItemId",
+    "to": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "tool": "made-up text",
+    "undone_at": "2026-12-09T22:15:04Z",
+    "yes": "touch",
+    "yes_at": "2026-12-09T22:15:04Z"
+   }
+  ],
+  "next": "made-up Cursor"
  },
  "SentPart": {
   "cached": true,
@@ -13483,6 +13776,7 @@
    }
   },
   "at": "2026-12-09T22:15:04Z",
+  "changed": true,
   "decision": "skipped",
   "ended_at": "2026-12-09T22:15:04Z",
   "flagged": true,
@@ -14519,6 +14813,7 @@
       "id": "made-up text"
      }
     },
+    "changed": true,
     "changed_files": [
      {
       "bytes": 7,
@@ -14542,6 +14837,13 @@
     "kind": "question",
     "label": "made-up text",
     "level": "strong",
+    "may_change": [
+     {
+      "accounts": [],
+      "arguments": [],
+      "step": "made-up ItemId"
+     }
+    ],
     "only_on_mac": true,
     "opens": {
      "access": "change",

@@ -17,7 +17,8 @@
       "models",
       "connectors",
       "sites",
-      "coding"
+      "coding",
+      "run_record"
     ],
     "limits": {
       "frame_bytes": 1048576,

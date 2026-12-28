@@ -23,6 +23,7 @@ from lamplighter.core.button_answers import (
     is_code,
     is_typed_yes_or_no,
 )
+from lamplighter.core.changed_call import changed_hash
 from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.harness_texts import (
@@ -1098,16 +1099,22 @@ def _for_mac_press(
     # The inbox takes a proof only with a yes.
     proof = inbound.proof
     needs_proof = request.code_reason is not None and inbound.answer == "yes"
-    if needs_proof and (proof is None or not _proof_holds(proofs, proof, request)):
+    shown = changed_hash(request.shown, inbound.changes)
+    if needs_proof and (
+        proof is None or not _proof_holds(proofs, proof, request, shown)
+    ):
         return UseUp(row, request.approval_id, "no_proof")
     return SaveAnswer(row, first, inbound.answer, proof)
 
 
-def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
+def _proof_holds(
+    proofs: ProofsNow, proof: SavedProof, request: Request, shown: str
+) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows, and its expiry. "Always allow" signs a text of its own, and so does a
-    # yes that opens a folder only to read. Each says yes to this call as well.
-    asked = (request.approval_id, request.shown, request.expires_at)
+    # shows with your changes to it, and its expiry. "Always allow" signs a text of
+    # its own, and so does a yes that opens a folder only to read. Each says yes to
+    # this call as well.
+    asked = (request.approval_id, shown, request.expires_at)
     texts = [question_text(*asked)]
     if request.opens_folder:
         texts.append(read_only_text(*asked))

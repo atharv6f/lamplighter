@@ -60,8 +60,9 @@ public struct WhoGetsIt: Sendable, Equatable {
 
 extension QuestionCard {
     /// Who gets what the yes would send. Nil when nobody else would see it, such
-    /// as a draft with an address in it.
-    public var whoGetsIt: WhoGetsIt? { WhoGetsIt(changes) }
+    /// as a draft with an address in it. An address the owner wrote stands in the
+    /// place of the one it took over from.
+    public var whoGetsIt: WhoGetsIt? { WhoGetsIt(changesAsWritten) }
 }
 
 private let channelIDField = "channel_id"

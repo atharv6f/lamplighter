@@ -21,7 +21,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
     case .connections, .connector: PageBoxWords.accounts
     case .questionHistory, .memoryTest, .improvement, .configs, .experiments, .status, .notices,
         .developer, .developerTrial, .recordSent, .recordCompare, .killTests, .parts, .machinery,
-        .safetyRecord:
+        .safetyRecord, .sentAndChanged, .sentOne:
         PageBoxWords.anything
     }
 }

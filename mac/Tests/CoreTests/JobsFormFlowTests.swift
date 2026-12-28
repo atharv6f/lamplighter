@@ -308,6 +308,29 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     #expect(values.canDraft)
 }
 
+@Test func aStartTheFormCantShowIsSaidAndSentAsNoChange() throws {
+    let email: Json = .object([
+        "kind": .string("email"), "account": .string("gmail"), "senders": .array([]),
+    ])
+    let half: Json = .object(["kind": .string("every"), "minutes": .int(30)])
+    for (starts, said) in [
+        ([email], "When new email arrives"),
+        ([half, email], "Every 30 minutes. When new email arrives"),
+    ] {
+        let job = JobsMadeUp.job("post-room", ["times": .null, "starts": .array(starts)])
+        var values = try #require(JobsFormValues(job))
+        values.job = job.id
+        let shown = jobsFormWhen(values.schedule).pieces.map { piece in
+            if case .words(let words) = piece { words.text } else { "?" }
+        }
+        #expect(shown.joined() == said)
+        #expect(values.canDraft && values.schedule.timeFields.isEmpty)
+        let form = values.form(draftCheck: nil)
+        #expect(form.times == nil && form.days == nil)
+        #expect(form.everyMinutes == nil && form.once == nil)
+    }
+}
+
 @MainActor @Test func aFormWithATimeNoClockShowsDraftsNothing() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())

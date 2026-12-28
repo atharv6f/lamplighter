@@ -215,7 +215,7 @@ uv run lamplighter --config trial.toml service status
 
 ## Jobs
 
-A job is a brief that runs on its own at set times. You set one up in a chat, by asking for it and saying yes, or on the app's Jobs page. Each job is saved in the store with its name, what starts it, what you told it, and its own settings. A change is picked up within 15 seconds.
+A job is a brief that runs on its own, at set times or when new email comes. You set one up in a chat, by asking for it and saying yes, or on the app's Jobs page. Each job is saved in the store with its name, what starts it, what you told it, and its own settings. A change is picked up within 15 seconds.
 
 What a job holds:
 
@@ -224,7 +224,7 @@ What a job holds:
 | Id | | Made from its name, or given by the chat. No other job may have it, or have run under it |
 | Name | Made from the id | What you call it, up to 60 characters |
 | Zone | Your own time zone when it is set up | The time zone of its times and dates |
-| Starts | | One to eight of: times of the day on days of the week, every so many minutes (which divides 1440), or once at a local time. Any of them starts it |
+| Starts | | One to eight of: times of the day on days of the week, every so many minutes (which divides 1440), once at a local time, or new email in one connected Gmail account, from anyone or from up to 20 senders. Any of them starts it |
 | What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
 | Where it replies | Your phone | Your phone or this Mac |
 | Kept on this Mac | | Set by itself when a chat on a model on this Mac makes the job, or a run of it starts on one. It then runs only there until you say otherwise |

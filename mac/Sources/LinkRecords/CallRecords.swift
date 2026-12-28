@@ -7374,11 +7374,11 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no. With `always`, the
-/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it. The rule stays when the question closes
-/// another way right after, as when a message set it aside. After the question's time no rule is
-/// added.
+/// with its run when the service next starts normally, and no answer means no. A yes may carry the
+/// owner's own changes, and then what runs is the call with those in it. With `always`, the rule is
+/// in force before the answer is saved. A kill in between leaves the rule and the open question,
+/// and the same answer sent again ends it. The rule stays when the question closes another way
+/// right after, as when a message set it aside. After the question's time no rule is added.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -7386,8 +7386,12 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Yes, no, or "I did not expect this".
     public let answer: Answer
 
-    /// The `shown` value of the question as the owner saw it.
+    /// The `shown` value of the question as the owner saw it. With `changes`, the one
+    /// `question.with_changes` gave for them.
     public let shown: Hash
+
+    /// For a yes: what the owner changed first.
+    public let changes: [CallChanges]?
 
     /// For a yes to a `strong` question.
     public let proof: Proof?
@@ -7401,10 +7405,11 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     public let readOnly: Bool?
 
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, changes: [CallChanges]? = nil, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
+        self.changes = changes
         self.proof = proof
         self.always = always
         self.readOnly = readOnly
@@ -7414,6 +7419,7 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case question
         case answer
         case shown
+        case changes
         case proof
         case always
         case readOnly = "read_only"
@@ -7428,11 +7434,11 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no. With `always`, the
-/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it. The rule stays when the question closes
-/// another way right after, as when a message set it aside. After the question's time no rule is
-/// added.
+/// with its run when the service next starts normally, and no answer means no. A yes may carry the
+/// owner's own changes, and then what runs is the call with those in it. With `always`, the rule is
+/// in force before the answer is saved. A kill in between leaves the rule and the open question,
+/// and the same answer sent again ends it. The rule stays when the question closes another way
+/// right after, as when a message set it aside. After the question's time no rule is added.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.
@@ -7450,6 +7456,58 @@ public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case question
+        case atPos = "at_pos"
+    }
+}
+
+/// Check what the owner changed in an open question, and give what a yes to their version is a yes
+/// to. It saves nothing.
+public struct QuestionWithChangesParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let question: QuestionId
+
+    /// The question's own `shown` value, as the owner saw it.
+    public let shown: Hash
+
+    /// What the owner changed.
+    public let changes: [CallChanges]
+
+    /// Makes the record from its fields.
+    public init(question: QuestionId, shown: Hash, changes: [CallChanges]) {
+        self.question = question
+        self.shown = shown
+        self.changes = changes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case question
+        case shown
+        case changes
+    }
+}
+
+/// Check what the owner changed in an open question, and give what a yes to their version is a yes
+/// to. It saves nothing.
+public struct QuestionWithChangesReturns: Codable, Sendable, Equatable {
+    /// The hash of the owner's version. `question.answer` takes it with the same changes.
+    public let shown: Hash
+
+    /// The exact text a `signature` proof of the yes signs, when the question takes one.
+    public let sign: String?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(shown: Hash, sign: String? = nil, atPos: Pos) {
+        self.shown = shown
+        self.sign = sign
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case shown
+        case sign
         case atPos = "at_pos"
     }
 }
@@ -7567,6 +7625,9 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
     /// Every argument of the call, each with its marks.
     public let arguments: [Argument]
 
+    /// For a call the owner changed before saying yes: what the model had asked for.
+    public let askedArguments: [Argument]?
+
     /// What the tool gave back. Outside text is marked as such.
     public let result: MarkedText?
 
@@ -7593,9 +7654,10 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(step: StepItem, arguments: [Argument], result: MarkedText? = nil, resultFailed: Bool, images: [MessageImage]? = nil, modelWords: MarkedText? = nil, wordsAreSummary: Bool, question: QuestionId? = nil, effect: EffectId? = nil, atPos: Pos) {
+    public init(step: StepItem, arguments: [Argument], askedArguments: [Argument]? = nil, result: MarkedText? = nil, resultFailed: Bool, images: [MessageImage]? = nil, modelWords: MarkedText? = nil, wordsAreSummary: Bool, question: QuestionId? = nil, effect: EffectId? = nil, atPos: Pos) {
         self.step = step
         self.arguments = arguments
+        self.askedArguments = askedArguments
         self.result = result
         self.resultFailed = resultFailed
         self.images = images
@@ -7609,6 +7671,7 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case step
         case arguments
+        case askedArguments = "asked_arguments"
         case result
         case resultFailed = "result_failed"
         case images
@@ -7942,6 +8005,90 @@ public struct RecordBlobReturns: Codable, Sendable, Equatable {
         case text
         case base64
         case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// What left this Mac, from every chat and job, newest first: what was made, sent or changed in an
+/// account or on a site. A change that failed, and so changed nothing, is left out. One that was
+/// put back stays.
+public struct SentListParams: Codable, Sendable, Equatable {
+    /// Where to go on: the `next` of the page before.
+    public let cursor: Cursor?
+
+    /// How many at most. The service gives no more than its own page.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(cursor: Cursor? = nil, limit: Int? = nil) {
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor
+        case limit
+    }
+}
+
+/// What left this Mac, from every chat and job, newest first: what was made, sent or changed in an
+/// account or on a site. A change that failed, and so changed nothing, is left out. One that was
+/// put back stays.
+public struct SentListReturns: Codable, Sendable, Equatable {
+    /// Newest first.
+    public let changes: [SentChange]
+
+    /// Where the next page starts. Null at the end.
+    public let next: Cursor?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(changes: [SentChange], next: Cursor? = nil, atPos: Pos) {
+        self.changes = changes
+        self.next = next
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case changes
+        case next
+        case atPos = "at_pos"
+    }
+}
+
+/// One change that left this Mac.
+public struct SentGetParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let effect: EffectId
+
+    /// Makes the record from its fields.
+    public init(effect: EffectId) {
+        self.effect = effect
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+    }
+}
+
+/// One change that left this Mac.
+public struct SentGetReturns: Codable, Sendable, Equatable {
+    /// The change.
+    public let change: SentChange
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(change: SentChange, atPos: Pos) {
+        self.change = change
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case change
         case atPos = "at_pos"
     }
 }

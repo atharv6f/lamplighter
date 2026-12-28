@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 
 from lamplighter.core import form_job, new_job_id
-from lamplighter.core.job_form import SEVERAL_STARTS
+from lamplighter.core.job_form import NOT_SHOWN_START
 from lamplighter.ports import AtTimes, Every, ScheduledJob, ToldLine, Until
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_records import JobForm
@@ -185,7 +185,7 @@ def test_a_change_can_take_tools_and_a_first_look_away() -> None:
     ("changes", "words"),
     [
         ({"times": ("25:00",)}, "times must be"),
-        ({"times": None}, "exactly one of"),
+        ({"times": None}, "it needs one of"),
         ({"limits": records.JobLimits(steps=10_001, seconds=60, cost=1)}, "max_steps"),
         ({"brief": ""}, "what it is told must be"),
         ({"name": ""}, "name must be"),
@@ -214,7 +214,7 @@ def test_a_job_with_several_starts_keeps_them_unless_the_form_sets_one() -> None
     )
     left = dataclasses.replace(FORM, times=None)
     assert formed(left, several).starts == several.starts
-    assert form_job(FORM, ("notes", several), "UTC") == SEVERAL_STARTS
+    assert form_job(FORM, ("notes", several), "UTC") == NOT_SHOWN_START
 
 
 def test_the_form_sets_and_takes_away_the_model_and_the_end() -> None:

@@ -74,6 +74,7 @@ from lamplighter.ports import (
     WAKE_CHECKED,
     AttachedFile,
     BlobHandle,
+    ChangedCall,
     ChangedFile,
     CheckRef,
     CheckVerdict,
@@ -144,7 +145,8 @@ class Request:
 
     `at` and `seq` are the time and the seq of the event. `answer` is your
     yes or no once it is saved, and `closed` is True once any event that
-    ends a question names it.
+    ends a question names it. `changed` is what you changed in the call as
+    you said yes, or None.
     """
 
     payload: JsonObject
@@ -152,6 +154,7 @@ class Request:
     seq: int
     answer: Answer | None
     closed: bool
+    changed: ChangedCall | None = None
 
     @property
     def approval_id(self) -> str:
@@ -212,6 +215,11 @@ class Request:
     def whole(self) -> JsonValue:
         """Give what the question showed whole of the change, or None for nothing."""
         return self.payload.get("whole")
+
+    @property
+    def may_change(self) -> JsonValue:
+        """Give what was saved of how the call may be changed, or None if it may not."""
+        return self.payload.get("may_change")
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -1160,11 +1168,24 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
+            changed = _changes_of(event)
             for place in places:
                 by_place[place] = dataclasses.replace(
-                    by_place[place], answer=answer, closed=True
+                    by_place[place],
+                    answer=answer,
+                    closed=True,
+                    changed=changed.get(place[1]),
                 )
     return by_place
+
+
+def _changes_of(event: Event) -> dict[int, ChangedCall]:
+    # What you changed as you said yes, by the call's place in its reply.
+    saved = event.payload.get("changes", [])
+    if not isinstance(saved, list):
+        raise ValueError(f"{event.type} has a list of changes that is no list")
+    changes = [from_stored(ChangedCall, each) for each in saved]
+    return {each.call_index: each for each in changes}
 
 
 def _requests_put(event: Event) -> dict[tuple[int, int], Request]:

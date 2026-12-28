@@ -25,7 +25,7 @@ def test_a_run_by_hand_is_due_at_the_second_you_asked_and_running() -> None:
     assert row.session_id == job_session_id(row.key)
     text = job_json(HOURLY[0])
     assert (row.job_json, row.job_hash) == (text, job_hash(text))
-    assert check_tick_rows([row], {}, "test") is None
+    assert check_tick_rows([row], {}, (), "test") is None
 
 
 def test_a_second_with_a_run_by_hand_already_takes_the_next_free_one() -> None:

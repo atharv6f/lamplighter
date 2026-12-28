@@ -48,6 +48,7 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "no_token", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "not_open", kind: FailureKind.conflict, anyCall: false),
     ReasonRow(name: "proof_needed", kind: FailureKind.needsUser, anyCall: false),
+    ReasonRow(name: "changes_do_not_fit", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "confirmation_needed", kind: FailureKind.needsUser, anyCall: true),
     ReasonRow(name: "proof_refused", kind: FailureKind.denied, anyCall: true),
     ReasonRow(name: "challenge_gone", kind: FailureKind.conflict, anyCall: true),

@@ -28,6 +28,7 @@ from lamplighter.core.job_words import (
     time_words,
 )
 from lamplighter.core.link.due_times import day_span
+from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
 from lamplighter.core.sent_out_things import time_of_yes, version_of_yes
@@ -73,7 +74,7 @@ _OUTPUT_CAP = 14_000
 _INDENT = "   "
 _SPEC = ToolSpec(
     LOOK_AT_JOBS,
-    "Look up the person's jobs, which run on their own at set times. all lists"
+    "Look up the person's jobs, which run on their own. all lists"
     " every job: its id, when it runs, its accounts, how its last run went and"
     " what waits for the person. setup gives one job's whole brief and settings;"
     " look at it before you change the job. results gives what a job's runs"
@@ -174,9 +175,10 @@ class JobLookup:
 
     async def _in_short(self, job: ScheduledJob, listed_in: str) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
-        accounts = accounts_words(job, self._parts.account_tools(job.private))
+        connected = self._parts.account_tools(job.private)
+        accounts = accounts_words(job, connected)
         uses = "" if accounts is None else f" Uses {accounts}."
-        when = f"{schedule_words(job)}. {self._next_words(job)}"
+        when = f"{schedule_words(job, connected)}. {self._next_words(job)}"
         named = job.id if job.outside else f'{job.id} ("{job.name}")'
         lines = [f"- {named}: {when}{uses}"]
         if job.zone != listed_in:
@@ -209,11 +211,12 @@ class JobLookup:
         return [f"{_INDENT}{none}"]
 
     def _setup(self, job: ScheduledJob) -> ToolResult:
-        accounts = accounts_words(job, self._parts.account_tools(job.private))
+        connected = self._parts.account_tools(job.private)
+        accounts = accounts_words(job, connected)
         lines = [
             self._now_line(job.zone),
-            f'Job {job.id}, named "{job.name}", runs {schedule_words(job)}.'
-            f" {self._next_words(job)}",
+            f'Job {job.id}, named "{job.name}", runs'
+            f" {schedule_words(job, connected)}. {self._next_words(job)}",
             *_until_lines(job),
             f"Accounts it may use: {accounts or 'none'}.",
             f"Its replies go to {_PLACES[job.channel]}.",
@@ -305,6 +308,8 @@ class JobLookup:
         if off is not None:
             return off
         at = next_after(job, now)
+        if at is None and starts_by_mail(job):
+            return "It waits for new email."
         if at is None:
             return "It has no time left to run."
         return f"Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."

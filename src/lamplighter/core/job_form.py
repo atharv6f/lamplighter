@@ -18,19 +18,20 @@ from collections.abc import Set
 
 from lamplighter.ports import (
     JsonValue,
+    OnEmail,
     ScheduledJob,
+    Start,
     job_fields,
     job_from_fields,
-    start_asked,
+    starts_asked,
     told_text,
 )
 from lamplighter.ports.owner_records import JobForm
 
 MOST_ID_CHARS = 40
 _NOT_IN_AN_ID = re.compile(r"[^a-z0-9]+")
-SEVERAL_STARTS = (
-    "This job starts in several ways, which this form can't show. Ask for the"
-    " change in a chat."
+NOT_SHOWN_START = (
+    "This job starts in a way that this form can't show. Ask for the change in a chat."
 )
 
 
@@ -99,10 +100,16 @@ def _starts(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue] 
     given = _given(times=form.times, every_minutes=form.every_minutes, once=form.once)
     if before is not None and not given:
         return {}
-    if before is not None and len(before.starts) > 1:
-        return SEVERAL_STARTS
-    start = start_asked({**given, **_given(days=form.days)})
-    return start if isinstance(start, str) else {"starts": [start]}
+    if before is not None and not _is_shown(before.starts):
+        return NOT_SHOWN_START
+    starts = starts_asked({**given, **_given(days=form.days)})
+    return starts if isinstance(starts, str) else {"starts": starts}
+
+
+def _is_shown(starts: tuple[Start, ...]) -> bool:
+    # The form holds one start, and only by the clock. Saving it over any other
+    # would take a start away that you never saw.
+    return len(starts) == 1 and not isinstance(starts[0], OnEmail)
 
 
 def _words(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue]:

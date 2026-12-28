@@ -172,12 +172,18 @@ def _fields(job: records.Job) -> dict[str, JsonValue]:
             until = value if isinstance(value, dict) else {}
             fields["until.date"] = until.get("date")
             fields["until.words"] = until.get("words")
-        elif name == "starts" and isinstance(value, list) and len(value) == 1:
-            # One start is said by the older fields.
+        elif name == "starts" and _one_by_clock(job.starts):
+            # One start by the clock is said by the older fields.
             continue
         elif name not in _NOT_COMPARED:
             fields[name] = value
     return fields
+
+
+def _one_by_clock(starts: Sequence[records.JobStart] | None) -> bool:
+    if starts is None or len(starts) != 1:
+        return False
+    return not isinstance(starts[0], records.EmailStart)
 
 
 def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
@@ -232,6 +238,9 @@ def _start_text(start: JsonValue) -> str:
             return f"every {minutes} minutes"
         case {"kind": "once", "at": at}:
             return f"once, at {at}"
+        case {"kind": "email", "account": account, "senders": [*senders]}:
+            whose = ", ".join(map(str, senders)) or "anyone"
+            return f"when new email from {whose} comes into {account}"
         case _:
             return "in another way"
 

@@ -7,6 +7,7 @@ reply that made the call, and the question's own event.
 from dataclasses import replace
 
 from lamplighter.core.account_picks import SavedPick
+from lamplighter.core.changed_call import MayChange, form_of, read_may_change
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
@@ -78,10 +79,22 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     also = _also(fold, payload)
     if question is None or found is None or also is None:
         return None
-    question = replace(question, account=_account_of(fold, found[2]), also=also or None)
+    changeable = _may_change(fold, payload)
+    question = replace(
+        question,
+        account=_account_of(fold, found[2]),
+        also=also or None,
+        may_change=tuple(
+            _shown_changeable(f"{fold.session_id}/{seq}/{place}", *each)
+            for (seq, place), each in changeable.items()
+        )
+        or None,
+    )
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    fold = replace(fold, session=session, run=run, question=question)
+    fold = replace(
+        fold, session=session, run=run, question=question, may_change=changeable
+    )
     asked, steps = steps_asked(fold, question, _rules(payload))
     changes = (
         records.ItemChange(session=session.id, item=question),
@@ -101,11 +114,14 @@ def approval_answered(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if channel is not None and not isinstance(channel, str):
         return None
-    if not _is_open(fold, payload) or fold.session is None:
+    question = fold.question
+    if question is None or not _is_open(fold, payload) or fold.session is None:
         return Folded(fold, (), True)
     ending: records.QuestionEnding = "unexpected" if unexpected else answer
     on = _answered_on(fold.session, channel, payload.get("answered_by"))
     kind, key = _proof_of(proof) if answer == "yes" else (None, None)
+    if payload.get("changes"):
+        fold = replace(fold, question=replace(question, changed=True))
     return end_question(
         fold, ending, event.at, on=on, answered_with=kind, answered_key=key
     )
@@ -182,6 +198,44 @@ def _also(
             )
         )
     return tuple(also)
+
+
+def _may_change(
+    fold: SessionFold, payload: JsonObject
+) -> dict[tuple[int, int], tuple[ToolCallPart, MayChange]]:
+    # The calls of the question you may change, in their order.
+    also = payload.get("also")
+    each = (payload, *(also if isinstance(also, list) else ()))
+    calls: dict[tuple[int, int], tuple[ToolCallPart, MayChange]] = {}
+    for own in each:
+        if not isinstance(own, dict):
+            continue
+        may = read_may_change(own.get("may_change"))
+        found = _call_of(fold, {**payload, **own})
+        if may is not None and found is not None:
+            seq, place, call = found
+            calls[seq, place] = (call, may)
+    return calls
+
+
+def _shown_changeable(
+    step: str, call: ToolCallPart, may: MayChange
+) -> records.ChangeableCall:
+    arguments: list[records.ChangeableArgument] = []
+    for name, value in (call.arguments or {}).items():
+        form = form_of(value)
+        if form is not None:
+            arguments.append(records.ChangeableArgument(name=name, form=form))
+    return records.ChangeableCall(
+        step=step,
+        arguments=tuple(arguments),
+        accounts=tuple(
+            records.AskedAccount(
+                id=each.id, app=each.app, name=each.name, address=each.address
+            )
+            for each in may.accounts
+        ),
+    )
 
 
 def _rules(payload: JsonObject) -> tuple[tuple[str, str], ...]:

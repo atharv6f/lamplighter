@@ -3,7 +3,8 @@
 // it. The chat asks to read a web page; Apple's accessibility audit finds
 // nothing on the page but contrast, which the Design tests measure from the
 // colours; one press on "Allow once" answers it, the service's changes come
-// on the stream, and the card gives way to the step it allowed, at work.
+// on the stream, and the card gives way to the step it allowed, at work. In an
+// email the owner can write their own words first, and take them back.
 
 import XCTest
 
@@ -59,5 +60,31 @@ final class ChatAskUITests: XCTestCase {
         picture.name = "chat_question_answered"
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    @MainActor func testTheOwnerWritesInAnEmailBeforeTheirYes() throws {
+        let app = XCUIApplication()
+        let fixture = fixtures.appendingPathComponent("screens/ChatAsk.email.json")
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+
+        let change = app.links["Change the words first"]
+        XCTAssertTrue(change.waitForExistence(timeout: drawn))
+        change.click()
+        let subject = app.textFields["Subject"]
+        XCTAssertTrue(subject.waitForExistence(timeout: drawn))
+        let asked = subject.value as? String
+        subject.click()
+        app.typeKey(.end, modifierFlags: [])
+        app.typeText(" and Friday")
+        XCTAssertEqual(subject.value as? String, asked.map { $0 + " and Friday" })
+
+        // The way back puts the model's words in place again.
+        app.buttons["Cancel"].click()
+        XCTAssertTrue(subject.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(change.exists)
+        change.click()
+        XCTAssertTrue(subject.waitForExistence(timeout: drawn))
+        XCTAssertEqual(subject.value as? String, asked)
     }
 }

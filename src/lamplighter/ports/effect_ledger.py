@@ -133,6 +133,10 @@ class EffectLedger(Protocol):
     - `effects_of` gives every effect of one session, in effect id order,
       whatever its state, and nothing for a session it holds none of.
     - `effect` gives the one effect with that id, whatever its state.
+    - `went_out` gives the changes that left this Mac, from every session, newest
+      first and no more than `limit`. With `before`, only those with a lower id.
+      It leaves out what is still running, what failed, what was settled as
+      never having happened, and an undo's own rows.
     """
 
     async def begin(
@@ -163,4 +167,10 @@ class EffectLedger(Protocol):
 
     async def effect(self, effect_id: int) -> Effect | None | Failure:
         """Give the effect with this id, or None when there is none."""
+        ...
+
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        """Give the newest changes that left this Mac."""
         ...
