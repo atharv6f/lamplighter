@@ -33,6 +33,10 @@ _ASKED = re.compile(
     r"\s*(?:(?<=behind\()(?:[^,()\n]|\([^()\n]*\))*,\s*)?"
     r"(?:([\"'`])([^\"'`$\n]*)\2)?"
 )
+# Zeros cut off the end of a number's text. After `toFixed(2)` there is a dot that
+# stops the cut, and it is right.
+_CUTS_ZEROS = re.compile(r"\.replace\(\s*/(?:\\\.\?)?0[+*]\$/")
+_HAS_A_DOT = re.compile(r"\.toFixed\(\s*[1-9]")
 _COMMENT = re.compile(r"\s*(?://|/?\*)")
 _NOT_READ = frozenset({"script", "style", "template", "title"})
 
@@ -42,6 +46,10 @@ _ANSWERS = {
     "prompt": "asks nothing here. Put a field on the page.",
 }
 _REACHES = "reaches nothing here. A page works with what is in it and its rows."
+_TEN_IS_ONE = (
+    "cutting the zeros off makes 1 of 10. Write a number with"
+    ' toLocaleString("en-US", {maximumFractionDigits: 2}).'
+)
 _KEEPS = (
     "keeps nothing here. Make a sheet for the rows, then change this page to use it."
 )
@@ -162,6 +170,8 @@ class _Reader(HTMLParser, _Found):
                 continue
             for wrong in days.wrong_in(text):
                 self._add(number, wrong)
+            if _CUTS_ZEROS.search(text) and not _HAS_A_DOT.search(text):
+                self._add(number, _TEN_IS_ONE)
             for found in _MISSING.finditer(text):
                 self._add(number, _missing(found))
             for found in _ASKED.finditer(text):

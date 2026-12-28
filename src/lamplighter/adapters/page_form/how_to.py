@@ -40,6 +40,9 @@ draw()
   const day = new Date(lamplighter.today); day.setUTCDate(day.getUTCDate() - 6);
   day.toISOString().slice(0, 10)
   day.toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", day: "numeric"})
+- Write a number with value.toLocaleString("en-US", {maximumFractionDigits: 2}), and
+  don't cut zeros off its text: 10 would be 1. Round a time to whole seconds before
+  you part it into minutes and seconds, or 7:59.6 is 7:60.
 - onChange calls draw each time rows have changed, and not when the page opens, so
   call it once yourself. Let draw ask for the rows and show the whole page from them.
 - behind shows the rows of a number when the user presses it. Call it in draw for
