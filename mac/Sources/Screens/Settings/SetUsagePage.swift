@@ -112,7 +112,9 @@ extension TextRole {
     /// A control over the page's list, and a column's name.
     static let usageControl = TextRole(.body, Palette.ink2, oneLine: true)
     fileprivate static let usageColumn = TextRole(.small, Palette.ink3, oneLine: true)
-    /// A row's name and its numbers.
+    /// What is counted, which is cut where its row ends.
+    fileprivate static let usageName = TextRole(.body, Palette.ink)
+    /// A row's numbers.
     static let usageRow = TextRole(.body, Palette.ink, oneLine: true)
     static let usageAmount = TextRole(.body, Palette.ink3, oneLine: true)
 }
@@ -185,7 +187,7 @@ private struct UsageChips: View {
                 } label: {
                     HStack(spacing: Space.related) {
                         IconView(thing.icon, size: .size14).foregroundStyle(Palette.ink3)
-                        UsageName(thing.name, role: .usageRow)
+                        UsageName(thing.name)
                         IconView(.close, size: .size12).foregroundStyle(Palette.ink3)
                     }
                     .padding(.horizontal, Space.blocks)
@@ -349,7 +351,7 @@ private struct UsageListView: View {
     private func line(_ row: UsageListRow, opens: Bool) -> some View {
         HStack(spacing: Space.blocks) {
             IconView(row.thing.icon, size: .size16).foregroundStyle(Palette.ink3)
-            UsageName(row.thing.name, role: .usageRow)
+            UsageName(row.thing.name)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if read.showsMoney { number(row.cost, .usageRow) }
             number(row.time, read.showsMoney ? .usageAmount : .usageRow)
@@ -367,22 +369,26 @@ private struct UsageListView: View {
     }
 }
 
-/// The name of something counted: the app's words, or the service's text.
+/// The name of something counted: the app's words, or the service's text. A
+/// chat's can be longer than its row has room for. It ends in "…" there, so
+/// the numbers after it stay under their columns.
 struct UsageName: View {
     let name: UsageThingName
-    let role: TextRole
 
-    init(_ name: UsageThingName, role: TextRole) {
+    init(_ name: UsageThingName) {
         self.name = name
-        self.role = role
     }
 
     var body: some View {
-        switch name {
-        case .words(let words): Phrase(words, role)
-        case .text(let text):
-            MarkedTextView(inRow: text, role: role, outsideLabel: ShellWords.fromOutside)
+        Group {
+            switch name {
+            case .words(let words): Phrase(words, .usageName)
+            case .text(let text):
+                MarkedTextView(
+                    inRow: text, role: .usageName, outsideLabel: ShellWords.fromOutside)
+            }
         }
+        .lineLimit(1)
     }
 }
 
