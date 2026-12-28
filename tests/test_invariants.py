@@ -1234,6 +1234,7 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         "run_started:job": {"trigger": "job", "attempt": 0},
         "run_started:repair": {"trigger": "repair", "attempt": 1},
         "run_started:second_repair": {"trigger": "repair", "attempt": 2},
+        "run_started:follow_up": {"trigger": "follow_up"},
         "reply_ready:repair": {"repair": True},
         "reply_ready:no_repair": {"repair": False},
     }
@@ -1255,6 +1256,9 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         (("wake_checked", "run_started"), False),
         (("run_started:job", "reply_ready:no_repair", "run_end"), False),
         (("run_started:job", "reply_ready:repair", "run_end"), True),
+        # What the job put aside waits for your yes, and its next time does not.
+        (("run_started:job", "run_end", "run_started:follow_up"), False),
+        (("run_started:job", "run_end", "run_started:follow_up", "run_end"), False),
         (
             (
                 "run_started:job",
@@ -1312,6 +1316,8 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         "nothing_new_then_yours",
         "no_repair_asked",
         "repair_to_come",
+        "asks_you_after_it",
+        "asked_you_after_it",
         "yours_ended_before_the_repair",
         "repair_ended",
         "second_repair_to_come",
