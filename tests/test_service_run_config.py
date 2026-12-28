@@ -228,20 +228,32 @@ def test_you_are_told_a_model_is_down_only_once_it_was_fetched(
         checks = dict.fromkeys(names, health)
         return dataclasses.replace(made.parts.models(config), health=checks)
 
-    absent = frozenset[str]() if fetched else frozenset(names)
-    parts = dataclasses.replace(made.parts, models=models, not_fetched=lambda: absent)
+    looks: list[None] = []
+
+    def absent() -> frozenset[str]:
+        looks.append(None)
+        return frozenset() if fetched else frozenset(names)
+
+    parts = dataclasses.replace(made.parts, models=models, not_fetched=absent)
     held = dataclasses.replace(made, parts=parts)
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(held.config, held.parts))
+        await until(lambda: bool(looks), "watch its models")
         for _ in range(5):
             await held.clock.advance(60.0)
+        if fetched:
+            # A second message waits its turn, and a stop would wait for it.
+            await until_in_time(lambda: len(told()) == len(names), held.clock, "tell")
         stop_politely()
         return await ended(running)
 
+    def told() -> list[str]:
+        sent = sent_starting(held.api, "")
+        return [text for text in sent if "is not answering" in text]
+
     assert asyncio.run(scene()) == 0
-    told = [text for text in sent_starting(held.api, "") if "is not answering" in text]
-    assert bool(told) is fetched
+    assert len(told()) == (len(names) if fetched else 0)
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(
