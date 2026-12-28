@@ -112,7 +112,8 @@ public struct Artifact: Codable, Sendable, Equatable {
 }
 
 /// One change to an artifact. A part's text is written as its type is written in a chat: a row of a
-/// sheet is a JSON object of its cells by their columns' names, with only the cells that change.
+/// sheet is a JSON object of its cells by their columns' names, with only the cells that change. A
+/// row to add is written over the one with its key, unless it has `_new`, which is true.
 public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     /// What it does.
     public let kind: ArtifactChangeKind

@@ -11,6 +11,11 @@ public enum SheetSaid: Sendable, Equatable {
     case pressed(String)
     /// Wrote a cell: its row, its column's name, and what was typed.
     case wrote(row: String, column: String, text: String)
+    /// Typed in the empty row at a table's end: the table, the column's name
+    /// and what was typed.
+    case added(table: String, column: String, text: String)
+    /// Took a row out.
+    case deleted(row: String)
 
     /// Reads what the script said. It gives nil for what no part of these
     /// tables could have said, since the page's words may be a model's.
@@ -20,6 +25,13 @@ public enum SheetSaid: Sendable, Equatable {
         }
         let ids = said.part.split(separator: ".", omittingEmptySubsequences: false)
             .map(String.init)
+        if said.deletes == true {
+            guard tables.contains(where: { $0.rows.contains { $0.id == said.part } }) else {
+                return nil
+            }
+            self = .deleted(row: said.part)
+            return
+        }
         for table in tables {
             let column = table.columns.first { $0.id == ids.last }
             let row = table.rows.contains { $0.id == ids[0] }
@@ -31,10 +43,15 @@ public enum SheetSaid: Sendable, Equatable {
                 self = .pressed(said.part)
                 return
             case (2, let typed?):
-                guard row, let column, !column.worked else { continue }
+                let isNew = ids[0] == table.id
+                guard row || isNew, let column, !column.worked else { continue }
                 // "20" typed under a percent is 20%, as in any sheet.
                 let bare = column.type == "percent" && !typed.isEmpty && !typed.contains("%")
-                self = .wrote(row: ids[0], column: column.name, text: bare ? typed + "%" : typed)
+                let text = bare ? typed + "%" : typed
+                self =
+                    isNew
+                    ? .added(table: table.id, column: column.name, text: text)
+                    : .wrote(row: ids[0], column: column.name, text: text)
                 return
             default: continue
             }
@@ -45,6 +62,7 @@ public enum SheetSaid: Sendable, Equatable {
     private struct Said: Decodable {
         let part: String
         let typed: String?
+        let deletes: Bool?
     }
 }
 
@@ -56,6 +74,13 @@ public enum SheetScript {
     /// The change that writes one cell, as the type's own text for a row.
     public static func rowText(column: String, typed: String) -> String {
         encoded(.object([column: .string(typed)]))
+    }
+
+    /// The text that adds a row with one cell. `_new` has it added also when
+    /// another row has the same key: the owner has typed one cell so far.
+    public static func newRowText(column: String, typed: String) -> String {
+        encoded(
+            .object(["rows": .array([.object([column: .string(typed), "_new": .bool(true)])])]))
     }
 
     /// What `behind` takes: the card under a pressed number.
@@ -98,7 +123,10 @@ public enum SheetScript {
     /// is a label.
     public static let source = #"""
         let card = null, pressed = null, field = null
-        const parted = part => document.querySelector(`[data-part="${CSS.escape(part)}"]`)
+        const parted = part => document.querySelector(
+            `[data-part="${CSS.escape(part)}"], [data-new="${CSS.escape(part)}"]`)
+        // A cell of the empty row is no part yet, so nobody can write about it.
+        const nameOf = cell => cell.dataset.part ?? cell.dataset.new
         const made = (tag, text = '', kind = '') => {
             const element = document.createElement(tag)
             element.textContent = text
@@ -145,7 +173,7 @@ public enum SheetScript {
             if (field.input.value === field.first) return stop()
             field.sent = true
             field.input.disabled = true
-            say(JSON.stringify({ part: field.cell.dataset.part, typed: field.input.value }))
+            say(JSON.stringify({ part: nameOf(field.cell), typed: field.input.value }))
         }
         const edit = (cell, typed) => {
             if (field) return
@@ -184,6 +212,13 @@ public enum SheetScript {
             return other?.cells[at]
         }
 
+        // A row was added: its next cell, or the one just typed when it was the last.
+        const goesOn = cell => {
+            const added = cell?.dataset.new && cell.parentElement.previousElementSibling
+            const typed = added?.cells[cell.cellIndex]
+            return typed && (beside(typed, 'ArrowRight') ?? typed)
+        }
+
         const askBehind = button => {
             pressed = button
             button.setAttribute('aria-expanded', 'true')
@@ -194,6 +229,10 @@ public enum SheetScript {
             const button = event.target.closest?.('button[data-part]')
             const again = button && button === pressed
             close()
+            const row = event.target.closest?.('button[data-row]')?.dataset.row
+            if (row) return say(JSON.stringify({ part: row, deletes: true }))
+            const empty = event.target.closest?.('td[data-new]')
+            if (empty) return edit(empty)
             if (!button || again) return
             if (button.classList.contains('tick')) {
                 const typed = String(button.getAttribute('aria-checked') !== 'true')
@@ -271,9 +310,9 @@ public enum SheetScript {
             },
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
-                const part = field?.sent ? field.cell.dataset.part : null
+                const part = field?.sent ? nameOf(field.cell) : null
                 const typing = field && !field.sent
-                    ? { part: field.cell.dataset.part, typed: field.input.value } : null
+                    ? { part: nameOf(field.cell), typed: field.input.value } : null
                 const behind = pressed?.dataset.part
                 field = null
                 close()
@@ -284,7 +323,7 @@ public enum SheetScript {
                 if (typing && parted(typing.part)) {
                     edit(parted(typing.part))
                     if (field) field.input.value = typing.typed
-                } else if (part) parted(part)?.focus()
+                } else if (part) (goesOn(parted(part)) ?? parted(part))?.focus()
                 reach()
             },
         }
