@@ -130,7 +130,10 @@ class ToolResult:
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
     it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote.
+    instructions of a skill someone else wrote. `refused` is for a read, or a
+    tool that counts as one: it says that the error is about how the call was
+    written and not about what it looked for. A change that gives an error with
+    `effect` "none" is always taken as refused.
     """
 
     text: str
@@ -141,6 +144,7 @@ class ToolResult:
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
     others_skill: bool = False
+    refused: bool = False
 
 
 @dataclass(frozen=True, slots=True)

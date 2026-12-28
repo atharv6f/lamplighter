@@ -17,7 +17,7 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
-from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
@@ -53,6 +53,7 @@ _TROUBLES: dict[str, records.RunTrouble] = {
     "empty_reply": "model_failed",
     "reply_cut": "model_failed",
     REPEATED_CALL: "model_failed",
+    CALLS_REFUSED: "model_failed",
     "compaction_failed": "model_failed",
     "context_too_large": "model_failed",
 }
