@@ -181,8 +181,8 @@ class TraceProjector:
     async def _forget_helpers(self, whole: Sequence[WholeSpan]) -> Failure | None:
         """Send nothing of a chat deleted since, and take out what is left of it.
 
-        Its helpers' sessions stay in the log. Before helpers were filed with
-        their chat, each was one of its own in the trace store.
+        A chat deleted before its helpers went with it left their sessions in
+        the log, and each was one of its own in the trace store then.
         """
         helpers = [str(made.span.attributes[SESSION_ATTRIBUTE]) for made in whole]
         for session_id in dict.fromkeys(helpers):

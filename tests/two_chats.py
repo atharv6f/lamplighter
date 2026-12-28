@@ -70,6 +70,14 @@ class TwoChats:
         self.turn(child, "helper-run")
         return child
 
+    def copy_of_call(self, session: str, run_id: str, child: str) -> None:
+        """Have the chat hold a call that started another chat's helper.
+
+        A run made again from a step has the calls before that step.
+        """
+        intent: JsonObject = {"sub_run": {"child": child}}
+        self.log.add(session, run_id, "tool_intent", intent, step=1)
+
     def name(self, session: str, **keys: str | None) -> None:
         named = {"session": session, **keys}
         self.log.add(side_log_id(session), None, "session_named", named)

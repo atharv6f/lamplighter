@@ -136,6 +136,46 @@ def test_a_chat_brought_back_has_every_row_it_had(world: World) -> None:
     assert (run(world.deleted.get(CHAT)), world.kept()) == (None, ())
 
 
+def test_a_chat_s_helper_goes_and_comes_back_with_it(world: World) -> None:
+    for session_id in ("sess-a", "sess-help", "sess-b"):
+        full_chat(world, session_id)
+    before = world.rows()
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    left = repr(world.rows())
+    assert "sess-b" in left and "sess-help" not in left
+    # The list shows the chat alone, and its helper comes back only with it.
+    assert [each.name for each in world.kept()] == [CHAT]
+    helper = ThingName("chat", "sess-help")
+    assert world.refused(ActChange(restore=(helper,))).kind == "conflict"
+    world.save(ActChange(restore=(CHAT,)))
+    assert world.rows() == before
+
+
+def test_a_chat_s_helper_is_emptied_with_it(world: World) -> None:
+    full_chat(world, "sess-a")
+    full_chat(world, "sess-help")
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    world.save(ActChange(empty=(CHAT,)))
+    assert "sess-help" not in repr(world.rows())
+    assert "blue" not in "".join(world.connection.iterdump())
+
+
+@pytest.mark.parametrize("emptied", [False, True])
+def test_nothing_is_saved_for_a_deleted_chat_s_helper(
+    world: World, emptied: bool
+) -> None:
+    full_chat(world, "sess-a")
+    full_chat(world, "sess-help")
+    again, log = note("three"), SqliteEventLog(world.connection, {}, LIMIT)
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    if emptied:
+        world.save(ActChange(empty=(CHAT,)))
+    late = failure_of(run(log.append("sess-help", (again,), 0)))
+    assert late.detail == {"check": "deleted"}
+    beside = ActChange(side_logs=(SideLogEvents("sess-help", (again,)),))
+    assert world.refused(beside).detail == {"check": "deleted"}
+
+
 def test_a_folder_brought_back_is_as_it_was(world: World) -> None:
     rows = (FolderRow("fold-1", "Garden", AT), FolderRow("fold-2", "Trips", LATER))
     world.save(ActChange(folders=rows))

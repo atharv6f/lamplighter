@@ -18,7 +18,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app.audit_label import AUDIT_FOLDER
 from lamplighter.app.main import main
 from lamplighter.app.single_instance import lock_store
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, TOOL_INTENT
 from lamplighter.ports import (
     Begun,
     BlobHandle,
@@ -137,6 +137,26 @@ def test_delete_keeps_the_session_for_30_days_with_its_blob(
     assert [each.name for each in kept] == [ThingName("chat", "sess-a")]
     assert not isinstance(in_use, Failure)
     assert hashlib.sha256(b"a made-up list").hexdigest() in in_use
+
+
+def test_delete_takes_the_session_s_helpers_with_it(tmp_path: Path) -> None:
+    make_store(tmp_path)
+    connection = opened(tmp_path / "store" / "state.db")
+    log = SqliteEventLog(connection, {}, 10_000)
+    brief: JsonObject = {"call_id": "c-1", "sub_run": {"child": "sess-help"}}
+    intent = NewEvent(TOOL_INTENT, READ_VERSION[TOOL_INTENT], brief, AT)
+    assert asyncio.run(log.append("sess-a", [intent], 3)) == 4
+    payload: JsonObject = {
+        "channel": "sub_run",
+        "conversation": "sess-help",
+        "mode": None,
+        "parent": {"session_id": "sess-a"},
+    }
+    began = NewEvent("session_started", READ_VERSION[SESSION_STARTED], payload, AT)
+    assert asyncio.run(log.append("sess-help", [began], 0)) == 1
+    assert store_command(tmp_path, "delete", "sess-a") == 0
+    assert asyncio.run(log.read("sess-help", 0)) == ()
+    connection.close()
 
 
 def test_a_session_you_deleted_is_not_deleted_again(
