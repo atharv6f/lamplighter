@@ -33,6 +33,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.refusal_rule import notes_hold_after
 from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -501,6 +502,7 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
+        self.notes_hold_after = notes_hold_after(whole)
         # The numbers of the first image and file of each message, by seq.
         # Counted over the whole log, so no reduction gives one a new number.
         self.numbers: Mapping[int, FirstNumbers] = {}
@@ -665,6 +667,8 @@ class _Walk:
             return replace(part, text=text)
         tainted = event.payload.get("tainted") is True
         text = part.text
+        if event.seq < self.notes_hold_after:
+            text = harness_texts.without_refusals_note(text)
         if event.seq not in self.openings:
             text = self._within_share(text, tainted, self.result_cap)
         if event.seq in self.hits:

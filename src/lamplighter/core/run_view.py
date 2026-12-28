@@ -46,7 +46,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
-from lamplighter.core.refusal import is_refusal
+from lamplighter.core.refusal import UNRUN_ANSWERS, is_refusal
 from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -117,7 +117,8 @@ class CallRecord:
     when they did not parse. `result` is the text of its result without the
     harness's warnings, or None while it has none, and `is_error` says that
     result is an error. `refused` says the tool or the harness turned the call
-    down, and `changed` that it changed something.
+    down, `unrun` that it was never given to its tool for a reason that is no
+    refusal, and `changed` that it changed something.
     """
 
     key: tuple[str, str, str]
@@ -125,6 +126,7 @@ class CallRecord:
     result: str | None
     is_error: bool = False
     refused: bool = False
+    unrun: bool = False
     changed: bool = False
 
 
@@ -932,27 +934,42 @@ def _count_result(
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
         started = intents.get(place, ())
-        calls[place] = answered(calls[place], event.payload, started)
+        text = _text(event, "text")
+        calls[place] = answered(calls[place], text, event.payload, started)
 
 
 def answered(
-    call: CallRecord, payload: JsonObject, intents: Sequence[SavedIntent]
+    call: CallRecord,
+    text: str,
+    payload: JsonObject,
+    intents: Sequence[SavedIntent],
 ) -> CallRecord:
-    """Give a call's record with the result `payload` it was saved with.
+    """Give a call's record with the result it was saved with.
 
-    `intents` are the call's own. A call that changed something is one of a
-    tool that changes things, and an artifact's, whose tools count as reads,
-    says so itself.
+    `text` is the text of `payload`, and `intents` are the call's own.
     """
     is_error = payload.get("is_error") is True
-    changes = any(each.action_class not in (None, "read") for each in intents)
     return dataclasses.replace(
         call,
-        result=without_warnings(str(payload["text"])),
+        result=without_warnings(text),
         is_error=is_error,
         refused=is_refusal(payload),
-        changed=not is_error and (changes or "artifact" in payload),
+        unrun=payload.get("harness") in UNRUN_ANSWERS,
+        changed=not is_error and _changed_something(payload, intents),
     )
+
+
+def _changed_something(payload: JsonObject, intents: Sequence[SavedIntent]) -> bool:
+    # A tool that changes things has a class that says so. The tools of
+    # artifacts and of memory count as reads, and their results say it.
+    if any(each.action_class not in (None, "read") for each in intents):
+        return True
+    memory = payload.get("memory")
+    remembered = isinstance(memory, dict) and (
+        memory.get("changed") is True
+        or memory.get("outcome") in ("accepted", "quarantined")
+    )
+    return remembered or "artifact" in payload
 
 
 def _count_child(tally: _Tally, event: Event) -> None:

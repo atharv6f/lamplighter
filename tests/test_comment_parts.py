@@ -168,7 +168,7 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     at = section(world)
     assert called(at, "Rolls.") == ToolResult("Kept.", is_error=False, effect="none")
     refused = called(at, UNREADABLE)
-    assert refused.is_error
+    assert refused.is_error and refused.refused
     assert refused.text == ("That can't be put in.\nA paragraph can't look like a tag.")
     assert world.now().version == 1
 

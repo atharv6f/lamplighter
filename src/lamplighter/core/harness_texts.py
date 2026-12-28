@@ -421,12 +421,17 @@ def with_refusals_note(text: str) -> str:
     return text + _REFUSALS_ENDING
 
 
+def without_refusals_note(text: str) -> str:
+    """Give a result's text without the note on refusals, once it is over."""
+    return text.removesuffix(_REFUSALS_ENDING)
+
+
 def without_warnings(text: str) -> str:
     """Give a result's text as the tool gave it, without what the harness warned of.
 
     A result can carry both: the note on refusals then comes last.
     """
-    return text.removesuffix(_REFUSALS_ENDING).removesuffix(_REPEAT_ENDING)
+    return without_refusals_note(text).removesuffix(_REPEAT_ENDING)
 
 
 # Shown with a message that is not the person's own words, such as one they
@@ -793,12 +798,23 @@ def repeated_call_notice(name: str) -> str:
     )
 
 
+# What the tools that a model most often gets wrong do, in the words a person
+# would use. Any other is named as a step, by its name with spaces.
+_DOING = {
+    "make_artifact": "making the artifact",
+    "change_artifact": "changing the artifact",
+    "write_file": "writing the file",
+    "edit_file": "editing the file",
+}
+
+
 def calls_refused_notice(name: str) -> str:
     """Tell you the run ended because one tool kept refusing the model's calls."""
+    doing = _DOING.get(name) or f'the step "{" ".join(filter(None, name.split("_")))}"'
     return (
-        f"The run ended because {name} refused the model's calls four times in a"
-        " row, and the model kept trying. None of those calls did anything, so"
-        " what they were for is not done. What was done before them is kept."
+        f"The run ended because {doing} was refused four times in a row, and the"
+        " model kept trying. None of those tries did anything, so what they were"
+        " for is not done. What was done before them is kept."
     )
 
 

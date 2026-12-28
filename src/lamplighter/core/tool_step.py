@@ -234,7 +234,8 @@ def _with_result(view: RunView, call: OpenCall, payload: JsonObject) -> RunView:
     # The view as it will be once this result is saved, so the next result of
     # the batch is warned of a repeat as it would be if it came later.
     calls = list(view.calls)
-    calls[call.index] = answered(calls[call.index], payload, call.intents)
+    text = str(payload["text"])
+    calls[call.index] = answered(calls[call.index], text, payload, call.intents)
     return replace(view, calls=tuple(calls))
 
 
