@@ -34,15 +34,16 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The switch the owner turns this kind off with. The last two have none:
-    /// they are told as long as this Mac shows notifications at all.
-    public var setting: AppSetting? {
+    /// Whether the owner's settings have this kind on. The last two have no
+    /// switch: they are told as long as this Mac shows notifications at all.
+    /// A service that has no such switch turns nothing off.
+    public func isOn(in settings: OwnerSettings) -> Bool {
         switch self {
-        case .question: .tellQuestions
-        case .jobTrouble: .tellJobTrouble
-        case .jobNews: .tellJobNews
-        case .longAnswer: .tellLongAnswers
-        case .safeMode, .keyChanged: nil
+        case .question: settings.tellQuestions ?? true
+        case .jobTrouble: settings.tellJobTrouble ?? true
+        case .jobNews: settings.tellJobNews ?? true
+        case .longAnswer: settings.tellLongAnswers ?? true
+        case .safeMode, .keyChanged: true
         }
     }
 
@@ -93,9 +94,10 @@ public enum AlertStep: Sendable, Equatable {
 
     /// What to show and take back now that the store, or the place the
     /// window shows in front, changed. `front` is nil when the window is not
-    /// the front window. `wants` says which kinds the owner has on.
+    /// the front window. `wants` says which kinds the owner has on. It is nil
+    /// until that is read, and what comes meanwhile waits for it.
     public func look(
-        at store: Store, front: Route?, wants: (AlertKind) -> Bool = { _ in true }
+        at store: Store, front: Route?, wants: ((AlertKind) -> Bool)? = { _ in true }
     ) -> [AlertStep] {
         // What is held while the stream catches up is not yet what is so, so
         // nothing is raised or taken back from it.
@@ -107,12 +109,14 @@ public enum AlertStep: Sendable, Equatable {
         opened.formUnion(all.filter { $0.kind.endsWhenOpened && $0.place == front })
         opened.formIntersection(all)
         let now = all.subtracting(opened)
-        defer { wasCaughtUp = true }
         guard caughtUpBefore else {
             caughtUpBefore = true
+            wasCaughtUp = true
             handled = now
             return []
         }
+        guard let wants else { return [] }
+        defer { wasCaughtUp = true }
         let fresh = now.subtracting(handled)
         handled.formUnion(fresh)
         let raised = fresh.filter { $0.place != front && wants($0.kind) }

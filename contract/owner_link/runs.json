@@ -576,6 +576,11 @@
      "paths",
      "int",
      "How many paths it changed in the work folder."
+    ],
+    [
+     "own_change",
+     "OwnChange?",
+     "What is so now on one of Lamplighter's own pages, when it changed one. Null for any other action."
     ]
    ]
   },

@@ -70,6 +70,18 @@ def test_a_change_that_gives_no_more_power_is_done_at_once_and_shown(
     assert f"\n{name}: {to}" in f"\n{after}"
 
 
+def test_what_a_run_changed_names_it_by_what_is_so_now(short_tmp: Path) -> None:
+    async def scene(you: Talk) -> records.RunChangesReturns:
+        chat = await you.start("Raise the daily limit to $5.")
+        run = (await you.steps(chat))[0].run
+        return await you.read("run.changes", records.RunChangesReturns, run=run)
+
+    found = play(short_tmp, [change("set", "day_spend_limit", "$5")], scene)
+    [row] = found.changes
+    assert row.own_change is not None
+    assert row.own_change.line.text == "Work may cost up to $5.00 in a day."
+
+
 @pytest.mark.parametrize(
     ("name", "to", "why"),
     [

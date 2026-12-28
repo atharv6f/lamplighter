@@ -105,6 +105,12 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
     }
 }
 
+extension UndoLine {
+    /// What names the action: what is so after a change to one of Lamplighter's
+    /// own pages, a command as it was run, and what it touched otherwise.
+    var named: MarkedText { ownChange?.line ?? command ?? target }
+}
+
 /// Whether a line says all there is to say of the action: it has a plain way
 /// back, or it changed one of Lamplighter's own pages, which changes it back.
 private func fitsALine(_ line: UndoLine) -> Bool {

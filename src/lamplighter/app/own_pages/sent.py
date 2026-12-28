@@ -21,6 +21,10 @@ from lamplighter.ports.owner_records import (
 
 PAGE = "sent_and_changed"
 NOTHING_LEFT = "Nothing left this Mac in this time."
+MORE_LEFT = (
+    "Only the newest changes are listed. The counts hold them all, and so does the"
+    " page."
+)
 WEEK = 7
 # Enough to name what was sent in a busy week. The counts hold the rest.
 _MOST_SHOWN = 30
@@ -75,6 +79,8 @@ async def look(asking: Asking, days: int) -> Look | Refusal | Failure:
     if not isinstance(found, SentListReturns):
         return found
     changes = [each for each in found.changes if each.at >= since]
+    # Said only of this time: the page may hold older ones too.
+    cut = found.next is not None and len(changes) == len(found.changes)
     told: list[SentChange] = []
     left_out: dict[str, LeftOut] = {}
     outside = False
@@ -92,6 +98,8 @@ async def look(asking: Asking, days: int) -> Look | Refusal | Failure:
             left_out[chat.name.id] = LeftOut("chat", chat.name.id, chat.title)
     lines = [_count_line(asking, each) for each in counts]
     lines += [_change_line(asking, each) for each in told]
+    if cut:
+        lines.append(MORE_LEFT)
     links = tuple(_row(asking, each) for each in counts if each.outward_kind in _ROWS)
     text = "\n".join(lines) if lines else NOTHING_LEFT
     page = PageLink(PAGE, "Sent and changed")

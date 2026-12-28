@@ -118,7 +118,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "SetModelsLocal", calls: ["model.list", "model.providers", "secret.list", "model.on_apps", "model.downloads", "model.tests"], steps: []),
     ScreenRow(name: "ModelTest", calls: ["model.compare", "model.compared", "operation.get", "operation.cancel"], steps: []),
     ScreenRow(name: "SetPermissions", calls: ["rule.list", "permission.set", "rule.remove", "disk_folder.list", "disk_folder.close"], steps: []),
-    ScreenRow(name: "SetNotifications", calls: [], steps: []),
+    ScreenRow(name: "SetNotifications", calls: ["settings.get", "settings.set"], steps: []),
     ScreenRow(name: "SetUsage", calls: ["usage.get", "usage.set_limits"], steps: []),
     ScreenRow(name: "SetUsageLocal", calls: ["usage.get", "usage.set_limits"], steps: []),
     ScreenRow(name: "Limits", calls: ["protection.list"], steps: []),

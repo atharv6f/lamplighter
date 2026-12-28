@@ -17,9 +17,11 @@ from lamplighter.app.service import ServiceStores
 from lamplighter.core import Things
 from lamplighter.core.second_reading import SAY_IF_ASKED
 from lamplighter.ports import (
+    USER_MESSAGE,
     Failure,
     JsonObject,
     ModelRequest,
+    NewEvent,
     TextPart,
     ToolCallPart,
     owner_wire,
@@ -28,6 +30,7 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.owner_link.greeted import HELLO
 from tests.owner_link.own_parts import no_accounts
+from tests.run_history import History
 from tests.service_kit import USAGE, Served, served, wired_to_watch
 from tests.settings_text import GOOD
 from tests.test_link_chat import with_service
@@ -257,6 +260,24 @@ def play_served[T](
             await client.close()
 
     return with_service(made, at)
+
+
+async def save_history(stores: ServiceStores, history: History) -> None:
+    """Save a chat that is there when the service starts."""
+    events = tuple(
+        NewEvent(
+            each.type,
+            each.v,
+            each.payload,
+            each.at,
+            each.run_id,
+            each.step,
+            event_id=each.event_id if each.type == USER_MESSAGE else None,
+        )
+        for each in history.events
+    )
+    saved = await stores.stores.log.append(history.session, events, 0)
+    assert not isinstance(saved, Failure), saved
 
 
 def _with_accounts(made: Served, accounts: ConnectorParts) -> Served:

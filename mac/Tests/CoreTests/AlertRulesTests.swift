@@ -187,6 +187,27 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(titles(rules.look(at: store, front: front)) == ["A question is waiting"])
 }
 
+@MainActor @Test func whatComesBeforeTheSettingsAreReadIsHeldForThem() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.applyChanges(event(11, asked("q1", in: "s1"), jobRun("r1")))
+    #expect(rules.look(at: store, front: nil, wants: nil).isEmpty)
+    #expect(
+        titles(rules.look(at: store, front: nil) { $0 != .question })
+            == ["A job can't do its work"])
+}
+
+@MainActor @Test func whatWaitedWhenTheAppStartedRaisesNothingOnceTheSettingsAreRead() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 9))
+    store.applyChanges(event(10, asked("q-old", in: "s1")))
+    store.applyCaughtUp(WatchCaughtUpParams(pos: 10))
+    #expect(rules.look(at: store, front: nil, wants: nil).isEmpty)
+    store.applyChanges(event(11, asked("q1", in: "s1")))
+    #expect(titles(rules.look(at: store, front: nil)) == ["A question is waiting"])
+}
+
 @MainActor @Test func afterAReconnectOneNotificationCountsWhatArrived() {
     let rules = AlertRules(ids: CountingIds())
     let store = caughtUpStore(rules)

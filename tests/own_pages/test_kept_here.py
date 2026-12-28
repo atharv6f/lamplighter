@@ -3,10 +3,9 @@
 from pathlib import Path
 
 from lamplighter.app.service import ServiceStores
-from lamplighter.ports import USER_MESSAGE, Failure, NewEvent
 from lamplighter.ports import owner_records as records
 from tests.link.test_connectors import made_bench
-from tests.own_pages.kit import Script, Talk, change, look, play
+from tests.own_pages.kit import Script, Talk, change, look, play, save_history
 from tests.run_history import History
 
 SECRET = "marzipan"
@@ -18,20 +17,7 @@ async def save_kept(stores: ServiceStores) -> None:
     history = History(CHAT).start(f"My {SECRET} is in the tin.", private=True)
     history.chose()
     history.answered("Noted.")
-    events = tuple(
-        NewEvent(
-            each.type,
-            each.v,
-            each.payload,
-            each.at,
-            each.run_id,
-            each.step,
-            event_id=each.event_id if each.type == USER_MESSAGE else None,
-        )
-        for each in history.events
-    )
-    saved = await stores.stores.log.append(CHAT, events, 0)
-    assert not isinstance(saved, Failure), saved
+    await save_history(stores, history)
 
 
 async def _left_out(you: Talk, chat: str) -> list[tuple[str, str]]:

@@ -7040,8 +7040,12 @@ public struct ActionRow: Codable, Sendable, Equatable {
     /// How many paths it changed in the work folder.
     public let paths: Int
 
+    /// What is so now on one of Lamplighter's own pages, when it changed one. Null for any other
+    /// action.
+    public let ownChange: OwnChange?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, step: ItemId, tool: String, actionClass: ActionClass, target: MarkedText, command: MarkedText? = nil, state: EffectState, outward: Bool, seenByOthers: Bool, paths: Int) {
+    public init(effect: EffectId, step: ItemId, tool: String, actionClass: ActionClass, target: MarkedText, command: MarkedText? = nil, state: EffectState, outward: Bool, seenByOthers: Bool, paths: Int, ownChange: OwnChange? = nil) {
         self.effect = effect
         self.step = step
         self.tool = tool
@@ -7052,6 +7056,7 @@ public struct ActionRow: Codable, Sendable, Equatable {
         self.outward = outward
         self.seenByOthers = seenByOthers
         self.paths = paths
+        self.ownChange = ownChange
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7065,6 +7070,7 @@ public struct ActionRow: Codable, Sendable, Equatable {
         case outward
         case seenByOthers = "seen_by_others"
         case paths
+        case ownChange = "own_change"
     }
 }
 

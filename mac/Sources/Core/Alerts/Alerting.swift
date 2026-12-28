@@ -12,6 +12,7 @@ import Ports
     private let store: Store
     private let notifier: any Notifier
     private let switches: AppSwitches
+    private let settings: @MainActor () -> ReadState<SettingsGetReturns>
     private let rules: AlertRules
     private let open: @MainActor (Route) -> Void
     /// Fired when something the rules read, but the store does not hold,
@@ -27,15 +28,18 @@ import Ports
         didSet { lookAgain?.fire() }
     }
 
-    /// Makes the alerts of the main source's store. `open` brings the window
-    /// forward at a place.
+    /// Makes the alerts of the main source's store. `settings` is the owner's
+    /// settings as they are read now, which say what they want to be told.
+    /// `open` brings the window forward at a place.
     public init(
-        store: Store, notifier: any Notifier, switches: AppSwitches, ids: any IdSource,
+        store: Store, notifier: any Notifier, switches: AppSwitches,
+        settings: @escaping @MainActor () -> ReadState<SettingsGetReturns>, ids: any IdSource,
         open: @escaping @MainActor (Route) -> Void
     ) {
         self.store = store
         self.notifier = notifier
         self.switches = switches
+        self.settings = settings
         self.rules = AlertRules(ids: ids)
         self.open = open
     }
@@ -92,9 +96,7 @@ import Ports
             let changed = OnceSignal()
             lookAgain = changed
             let steps = withObservationTracking {
-                rules.look(at: store, front: front) { kind in
-                    kind.setting.map(switches.value(of:)) ?? true
-                }
+                rules.look(at: store, front: front, wants: wants)
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }
@@ -102,6 +104,16 @@ import Ports
                 await take(step)
             }
             await changed.wait()
+        }
+    }
+
+    /// Which kinds the owner has on. While the settings can't be read, every
+    /// kind is told: one too many is better than a question nobody sees.
+    private var wants: ((AlertKind) -> Bool)? {
+        switch settings() {
+        case .notAsked, .loading: nil
+        case .loaded(let answer): { $0.isOn(in: answer.settings) }
+        case .failed: { _ in true }
         }
     }
 

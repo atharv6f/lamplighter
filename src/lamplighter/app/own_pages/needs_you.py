@@ -179,7 +179,7 @@ async def _name(asking: Asking, entry: AttentionEntry) -> str | Failure:
     about = await _about(asking, entry)
     if isinstance(about, Failure):
         return about
-    return entry.line.text if about is None or not about.title else about.title
+    return _first_line(entry) if about is None or not about.title else about.title
 
 
 def _kept(thing: Thing) -> LeftOut:
@@ -207,9 +207,13 @@ def _line(asking: Asking, entry: AttentionEntry, about: Thing | None) -> str:
     return " ".join(parts)
 
 
+def _first_line(entry: AttentionEntry) -> str:
+    # It names the entry. The arguments of a call that asks stand under it.
+    return entry.line.text.partition("\n")[0]
+
+
 def _row(entry: AttentionEntry, about: Thing | None) -> PageLink:
-    # The first line names it. The arguments of a call that asks stand under it.
-    line = entry.line.text.partition("\n")[0]
+    line = _first_line(entry)
     if about is None or not about.title:
         return PageLink(PAGE, line)
     return PageLink(about.name.kind, about.title, about.name.id, line)

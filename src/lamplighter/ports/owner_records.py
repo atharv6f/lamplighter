@@ -5176,6 +5176,10 @@ class ActionRow:
     # How many paths it changed in the work folder.
     paths: int
 
+    # What is so now on one of Lamplighter's own pages, when it changed one. Null for
+    # any other action.
+    own_change: OwnChange | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PathState:

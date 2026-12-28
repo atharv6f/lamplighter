@@ -19,6 +19,27 @@
   },
   "effect": 7,
   "outward": true,
+  "own_change": {
+   "id": "made-up text",
+   "line": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "page": "folder",
+   "was": "made-up text"
+  },
   "paths": 7,
   "seen_by_others": true,
   "state": "undone",
@@ -10394,6 +10415,17 @@
     },
     "effect": 7,
     "outward": true,
+    "own_change": {
+     "id": "made-up text",
+     "line": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "page": "folder",
+     "was": "made-up text"
+    },
     "paths": 7,
     "seen_by_others": true,
     "state": "undone",

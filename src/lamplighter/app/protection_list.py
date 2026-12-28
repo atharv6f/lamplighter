@@ -149,8 +149,8 @@ NOT_STOPPED = (
     "A setting changed that you didn't mean. A chat can misread what you ask, and a"
     " change that gives it no more power is made at once. The line under the reply"
     " says what is so now, with Undo beside it. In a chat that has read text from"
-    " outside, a second model reads your words before any change, and you are"
-    " asked.",
+    " outside, your newest message is read again by itself before any change, and"
+    " a setting or an account then waits for your yes.",
     "A bug in the sandbox. Apple does not document the profile language, and"
     " the sandbox's tests run on a Mac to check what it does.",
     "A hard link in the work folder that was made before the run. The sandbox"
