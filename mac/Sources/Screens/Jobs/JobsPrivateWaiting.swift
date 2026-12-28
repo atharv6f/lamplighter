@@ -1,5 +1,5 @@
-// The home page's quiet line while the model on this Mac does not answer and
-// the paid model does the rest: the private job due next will not run unless
+// The home page's quiet line while the model for private work does not answer and
+// another model does the rest: the private job due next will not run unless
 // the model is back by then. The jobs are read only while the model is down.
 
 import Core
@@ -7,8 +7,8 @@ import Design
 import LinkRecords
 import SwiftUI
 
-/// The quiet line, drawn only while the model on this Mac is down and is
-/// not the only one.
+/// The quiet line, drawn only while private work waits for its model and the
+/// rest goes on.
 struct JobsPrivateWaiting: View {
     let context: ScreenContext
 
@@ -17,7 +17,7 @@ struct JobsPrivateWaiting: View {
     }
 
     var body: some View {
-        if let down = context.source.loader.modelDown, !down.onlyModel {
+        if let down = context.source.loader.modelDown, case .privateWaits = down.work {
             JobsPrivateWaitingLine(context: context)
         }
     }
