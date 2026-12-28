@@ -185,6 +185,14 @@ private struct FixtureNotAChat: Error {}
     #expect(!open.asksFirst(.by("local")) && !open.asksFirst(.shorter))
 }
 
+@MainActor @Test func aChangedArtifactHasItsLowCardUnderTheAnswerThatChangedIt() throws {
+    let cards = try chat("Chat.madeAndChanged").rows.compactMap { row in
+        if case .artifact(let card) = row { card } else { nil }
+    }
+    #expect(cards.map(\.id.rawValue) == ["a-00000000000a", "a-00000000000a"])
+    #expect(cards.map(\.changedIn?.rawValue) == [nil, "run_made_up_2"])
+}
+
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
     #expect(state.note == nil)
