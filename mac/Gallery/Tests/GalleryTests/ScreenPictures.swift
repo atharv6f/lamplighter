@@ -51,6 +51,28 @@ private func fixtures(in folder: String) -> [String] {
     expectPicture(of: window, width: 740, named: "SetUsage-calendar, narrow", in: "states")
 }
 
+/// The usage page with a name longer than its row in one of its lists: the
+/// numbers of every row stay under their columns.
+@MainActor
+@Test(arguments: [
+    ("SetUsage", "Fix the date test", 1440, "long chat, wide"),
+    ("SetUsage", "Fix the date test", 740, "long chat"),
+    ("SetUsage.byFolder", "House", 740, "long folder"),
+    ("SetUsage.sixMonths", "Claude Opus 5.6", 740, "long model"),
+])
+func aPictureOfALongNameOnTheUsagePage(file: String, name: String, width: Int, picture: String)
+    throws
+{
+    let long = "Compare the garden shed prices from three made-up shops, with delivery and taxes"
+    let text = try String(
+        contentsOf: fixturesFolder.appendingPathComponent("screens/\(file).json"), encoding: .utf8)
+    let named = text.replacingOccurrences(of: "\"\(name)\"", with: "\"\(long)\"")
+    let fixture = try JSONDecoder().decode(Fixture.self, from: Data(named.utf8))
+    let window = ShellWindow.picture(of: fixture.pictureFrame()).frame(height: 900)
+    expectPicture(
+        of: window, width: CGFloat(width), named: "SetUsage, \(picture)", in: "states")
+}
+
 /// The states that show only with a read or a press in flight, which a store
 /// alone cannot hold, so the gallery cannot picture them. The UI test drives
 /// the trial app to those it can reach and keeps their pictures.

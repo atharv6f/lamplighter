@@ -66,7 +66,7 @@ struct UsageFilterMenu: View {
         HStack(spacing: Space.blocks) {
             TickBox(isTicked: row.isOn)
             IconView(row.thing.icon, size: .size15).foregroundStyle(Palette.ink3)
-            UsageName(row.thing.name, role: .usageRow)
+            UsageName(row.thing.name)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Phrase(row.amount, .usageAmount).monospacedDigit().fixedSize()
         }
