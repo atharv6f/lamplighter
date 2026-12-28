@@ -68,6 +68,19 @@ class RunSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class LookRules:
+    """What a check's look may give and read.
+
+    `topics` are the things worth telling, in the check's words, which the look
+    names by number. `web` says it looks at pages. One that doesn't reads its
+    account alone.
+    """
+
+    topics: tuple[str, ...]
+    web: bool
+
+
+@dataclass(frozen=True, slots=True)
 class RunSpec:
     """Everything that shapes how a run behaves, built once at start.
 
@@ -139,6 +152,10 @@ class RunSpec:
     chat's, with `leaves_job_briefs` True, so its turn starts no run of the
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
+
+    `look` is set for a job's run that is a check's look: it only reads, asks for
+    nothing, says what it found with a tool of its own, and its reply is sent
+    nowhere. It is None for every other run.
 
     `artifact_types` are the types of artifact the run can make, read and
     change, each written in its form, and none for a run without those tools.
@@ -238,6 +255,7 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    look: LookRules | None = None
     artifact_types: tuple[ArtifactType, ...] = ()
     asks_you: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()

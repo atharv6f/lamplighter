@@ -13,7 +13,7 @@ belongs with what needs you.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
@@ -219,17 +219,19 @@ def job_run_spec(spec: RunSpec) -> RunSpec:
     return replace(spec, config_id=config_id, for_job=True)
 
 
-def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
+def with_end_job(
+    entries: Sequence[ToolEntry], ending: ToolEntry | None = None
+) -> tuple[ToolEntry, ...]:
     """Give the entries with the tool that says how the job went, by name.
 
-    Raises ValueError when another tool has its name, since a call could
-    then reach either one.
+    `ending` is another such tool than `end_job`. Raises ValueError when another
+    tool has its name, since a call could then reach either one.
     """
-    if any(entry.spec.name == END_JOB for entry in entries):
-        raise ValueError(
-            f"a tool is named {END_JOB}, which a job's run uses: rename it"
-        )
-    return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
+    added = ending or _ENTRY
+    name = added.spec.name
+    if any(entry.spec.name == name for entry in entries):
+        raise ValueError(f"a tool is named {name}, which a job's run uses: rename it")
+    return tuple(sorted((*entries, added), key=lambda entry: entry.spec.name))
 
 
 def job_ending(
@@ -282,31 +284,44 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-class WithJobEnd:
-    """A provider's tools, with `end_job` answered here. A ToolProvider.
+def _noted(arguments: JsonObject) -> ToolResult:
+    del arguments
+    return ToolResult(text=NOTED, is_error=False, effect="none")
 
-    The answer only sends the model on to its reply: what the call said is
-    read from the saved call when the run ends.
+
+class WithJobEnd:
+    """A provider's tools, with the one that ends a job's run answered here.
+
+    A ToolProvider. The answer only sends the model on to its reply: what the
+    call said is read from the saved call when the run ends.
     """
 
-    def __init__(self, tools: ToolProvider) -> None:
-        """Answer `end_job`, and leave every other call to `tools`."""
+    def __init__(
+        self,
+        tools: ToolProvider,
+        ending: ToolEntry = _ENTRY,
+        answer: Callable[[JsonObject], ToolResult] = _noted,
+    ) -> None:
+        """Answer `ending` with `answer`, and leave every other call to `tools`."""
         self._tools = tools
+        self._ending = ending
+        self._answer = answer
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give the provider's entries and `end_job`'s, by name."""
-        return with_end_job(self._tools.list_tools())
+        """Give the provider's entries and the ending tool's, by name."""
+        return with_end_job(self._tools.list_tools(), self._ending)
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give the job as what `end_job` touches, or the provider's target."""
-        return _TARGET if name == END_JOB else self._tools.target(name, arguments)
+        """Give the job as what the ending touches, or the provider's target."""
+        ends = name == self._ending.spec.name
+        return _TARGET if ends else self._tools.target(name, arguments)
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
         """Send the model on to its reply, or run the provider's read."""
-        if name == END_JOB:
-            return ToolResult(text=NOTED, is_error=False, effect="none")
+        if name == self._ending.spec.name:
+            return self._answer(arguments)
         return await self._tools.call(name, arguments, confirmed)
 
     async def plan(

@@ -17,8 +17,8 @@ from lamplighter.core.asking_checks import Heard, wrong_days
 from lamplighter.core.claimed_change import reply_differs
 from lamplighter.core.connector_grant import app_opened_by
 from lamplighter.core.day_words import day_names, days_dated, days_named, wrong_weekdays
-from lamplighter.core.job_ending import job_ending
 from lamplighter.core.limits import near_a_limit
+from lamplighter.core.look_ending import how_it_went
 from lamplighter.core.run_changes import changed_by_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -57,7 +57,10 @@ def why_sent_back(
     if days is not None:
         reasons.append(harness_texts.wrong_day_said(days))
     if _never_said_how_it_went(view, spec):
-        reasons.append(harness_texts.JOB_END_UNSAID)
+        look = spec.look is not None
+        reasons.append(
+            harness_texts.LOOK_END_UNSAID if look else harness_texts.JOB_END_UNSAID
+        )
     return harness_texts.sent_back(reasons) if reasons else None
 
 
@@ -86,7 +89,9 @@ def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
     # Saying it takes a call and then the reply again. A run with too little
     # left for both would lose the reply it has, which matters more.
     return (
-        spec.for_job and job_ending(view.calls) is None and not near_a_limit(view, spec)
+        spec.for_job
+        and how_it_went(view.calls, spec) is None
+        and not near_a_limit(view, spec)
     )
 
 

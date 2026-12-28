@@ -48,6 +48,8 @@ SHADOW_READ = "shadow_read"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
+# A call of a check's look that would ask you, which has nobody to ask.
+LOOK_NEVER_ASKS = "look_never_asks"
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
@@ -97,6 +99,7 @@ RESERVED_IDS = (
     WRONG_MOMENT,
     SHADOW_RUN,
     SHADOW_READ,
+    LOOK_NEVER_ASKS,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,

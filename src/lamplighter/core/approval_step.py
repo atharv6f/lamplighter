@@ -42,6 +42,7 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
+    LOOK_NEVER_ASKS,
     MODE_READ_ONLY,
     POLICY_ERROR,
     PRIVATE_DETAIL,
@@ -126,6 +127,7 @@ _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
+    LOOK_NEVER_ASKS: harness_texts.look_never_asks,
     WRONG_DAY: harness_texts.wrong_day,
     WRONG_MOMENT: harness_texts.wrong_moment,
 }
@@ -479,6 +481,17 @@ def _asked_all_the_same(view: RunView, decision: Decision) -> Decision:
     return Decision("ask", PUT_ASIDE, "it was put aside for your yes")
 
 
+def _never_asked(
+    action: Action, view: RunView, spec: RunSpec, decision: Decision
+) -> Decision:
+    # A look has no one to ask, and its session is shown nowhere, so a question
+    # there would wait where nobody sees it.
+    asks = decision.decision == "ask" or action.action_hash in view.server_questions
+    if spec.look is None or not asks:
+        return decision
+    return Decision("deny", LOOK_NEVER_ASKS, "a look asks for no yes")
+
+
 async def _put_aside(
     session_id: str,
     view: RunView,
@@ -624,7 +637,8 @@ def _decided(
         repeat=view.repeats.of(action.target, action.reply_seq),
     )
     try:
-        return _asked_all_the_same(view, decide(action, context, spec.rules))
+        decision = _asked_all_the_same(view, decide(action, context, spec.rules))
+        return _never_asked(action, view, spec, decision)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.

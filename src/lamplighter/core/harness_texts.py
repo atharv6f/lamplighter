@@ -270,6 +270,15 @@ def denied(name: str, reason: str) -> str:
     )
 
 
+def look_never_asks(name: str, reason: str) -> str:
+    """Tell a check's look that a call needs a yes, which it never asks for."""
+    del reason
+    return (
+        f"{name} was not run: it needs the person's yes, and a look never asks for"
+        " one. Go on without it, and don't try to do the same thing another way."
+    )
+
+
 def wrong_day(name: str, reason: str) -> str:
     """Tell the model a call that leaves this Mac names a day that looks wrong."""
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
@@ -634,6 +643,11 @@ JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
     " could_not_finish, a headline of at most eight words, and in user_must and"
     " otherwise what only the user can do now, or empty."
+)
+LOOK_END_UNSAID = (
+    "You haven't said what this look found. Call end_look now, with done and the"
+    " findings, nothing_new, or could_not_finish, and a headline of at most eight"
+    " words."
 )
 
 

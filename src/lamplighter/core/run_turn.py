@@ -39,6 +39,12 @@ from lamplighter.core.heard import heard_in, wrong_day_refusal, wrong_moment_ref
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.live_path import live_path
+from lamplighter.core.look_ending import (
+    END_LOOK,
+    END_LOOK_ENTRY,
+    answer_look,
+    look_tools,
+)
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -221,6 +227,10 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     # A rehearsal lists no sub-run's tool: a child is a run of its own,
     # which writes your store and whose changes no rehearsal skips.
     shadow = spec.kind == "shadow"
+    if spec.look is not None:
+        # A look has its own few reads and nothing beside them.
+        listed = look_tools(deps.tools.list_tools(), spec, spec.look)
+        return described(listed, dict(spec.tool_descriptions))
     provided = run_tools(
         deps.tools.list_tools(),
         spec.memory,
@@ -673,6 +683,10 @@ async def _tool_move(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == END_LOOK and spec.look is not None:
+        answer = answer_look(len(spec.look.topics))
+        tools = WithJobEnd(deps.tools, END_LOOK_ENTRY, answer)
+        deps = replace(deps, tools=tools)
     if name in ASKING_TOOLS:
         read = await _asking_read(view, move.call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))
