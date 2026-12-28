@@ -12,7 +12,7 @@ import pytest
 from lamplighter.core import comment_texts as words
 from lamplighter.core.artifact_tools import artifact_run_spec
 from lamplighter.core.asking import asking_run_spec
-from lamplighter.core.comment_answer import plain_answer
+from lamplighter.core.comment_answer import PlainAnswer, could_be_all_of, plain_answer
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_landing import Landing, land
@@ -301,6 +301,16 @@ def test_what_an_end_comes_to(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class AsBoard(PlainForm):
+    """A form that writes its parts as JSON, as a board's does."""
+
+    type: ArtifactType = "whiteboard"
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return json.dumps({"boxes": super().written(at, scope)})
+
+
 BOARD = '{"boxes": [{"id": "b1", "text": "Item returned"}]}'
 
 
@@ -324,7 +334,7 @@ def test_the_text_of_a_board_never_reaches_you(
     tmp_path: Path, new_text: str | None, answer: str, state: str, said: str
 ) -> None:
     end = dataclasses.replace(GOOD, words=answer, new_text=new_text)
-    _, line = landed(tmp_path, end, form=PlainForm("whiteboard"))
+    _, line = landed(tmp_path, end, form=AsBoard())
     assert (line.state, line.text) == (state, said)
     assert (line.landed_in is not None) == (state == "done" and new_text != "Bread.")
 
@@ -355,30 +365,60 @@ FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
 def test_what_is_left_of_an_answer(
     kind: ArtifactType, answer: str, left: str | None
 ) -> None:
-    assert plain_answer(answer, kind).words == (answer if left is None else left)
+    assert plain_answer(answer, kind, "<p>Rolls</p>").words == (
+        answer if left is None else left
+    )
 
 
 @dataclasses.dataclass(frozen=True)
-class LongPart(PlainForm):
+class LongPart(AsBoard):
     """A form whose parts are much longer than the board above."""
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
-        return super().written(at, scope) + "." * 200
+        return super().written(at, scope) + " " * 200
 
 
 def test_a_piece_quoted_from_a_long_part_is_not_taken_for_all_of_it(
     tmp_path: Path,
 ) -> None:
     end = dataclasses.replace(GOOD, words=f"It says {BOARD} there.", new_text=None)
-    _, line = landed(tmp_path, end, form=LongPart("whiteboard"))
+    _, line = landed(tmp_path, end, form=LongPart())
     assert (line.text, line.landed_in) == (words.NOTHING_WAS_CHANGED, None)
 
 
+PAGE = f"<!DOCTYPE html>\n<main><h1>Walks</h1><form>{'<p>One</p>' * 60}</form></main>"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The page uses `<h1>`, `<form>`, `<section>` and `<p>`.",
+        f"It has `<div>` and `<p>`. {'It says a lot. ' * 40} See `</div>`.",
+        "The title is <h1>Walks</h1>, and it is big.",
+        "These:\n```html\n<h1>Walks</h1>\n<p>One</p>\n```\nThat is all.",
+        # The part just as it is.
+        f"It reads:\n{PAGE}",
+    ],
+)
+def test_html_that_an_answer_quotes_stays(answer: str) -> None:
+    assert plain_answer(answer, "page", PAGE) == PlainAnswer(answer, ())
+
+
+def test_a_page_written_anew_is_not_a_quote() -> None:
+    anew = PAGE.replace("Walks", "Long walks")
+    found = plain_answer(f"I used `<h1>` for it.\n{anew}\nDone.", "page", PAGE)
+    assert found == PlainAnswer("I used `<h1>` for it.\nDone.", (anew,))
+    assert could_be_all_of(anew, PAGE)
+    # A long list of what is on a page must never take the page's place.
+    assert not could_be_all_of("<h1>Walks</h1>" * 60, PAGE)
+    assert not could_be_all_of(PAGE[:100], PAGE)
+
+
 def test_the_text_taken_out_is_given_without_its_fence() -> None:
-    assert plain_answer(FENCED, "sheet").texts == ('{"way": "down"}',)
+    assert plain_answer(FENCED, "sheet", "{}").texts == ('{"way": "down"}',)
     page = "Blue.\n```html\n<p>Hi</p>\n```"
-    assert plain_answer(page, "page").texts == ("<p>Hi</p>",)
-    assert plain_answer("Red. <p>Hi</p>", "page").texts == ("<p>Hi</p>",)
+    assert plain_answer(page, "page", "<p>").texts == ("<p>Hi</p>",)
+    assert plain_answer("Red. <p>Hi</p>", "page", "<p>").texts == ("<p>Hi</p>",)
 
 
 @pytest.mark.parametrize("kind", ["whiteboard", "page"])
@@ -402,7 +442,7 @@ def test_the_text_taken_out_is_given_without_its_fence() -> None:
 )
 def test_a_long_run_of_anything_is_read_quickly(kind: ArtifactType, piece: str) -> None:
     began = time.process_time()
-    plain_answer(f"Done.{piece * 12_000}x", kind)
+    plain_answer(f"Done.{piece * 12_000}x", kind, "<p>Rolls</p>" * 99)
     assert time.process_time() - began < 1
 
 

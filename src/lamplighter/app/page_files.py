@@ -143,6 +143,11 @@ _SCRIPT = """\
     throw new Error('This is a saved copy, so it keeps and asks nothing.')
   }
   const lamplighter = Object.freeze({
+    get today() {
+      const now = new Date()
+      const two = number => String(number).padStart(2, '0')
+      return [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())].join('-')
+    },
     rows: async table => {
       if (!Object.hasOwn(rows, table)) throw new Error('There is no such table.')
       return structuredClone(rows[table])

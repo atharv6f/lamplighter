@@ -138,6 +138,11 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
         ("<script>const s = new WebSocket(a)</script>", "WebSocket reaches nothing"),
         ("<script>localStorage.setItem('a', 1)</script>", "localStorage keeps nothing"),
         ('<button onclick="if (confirm(1)) go()">Go</button>', "confirm() asks"),
+        ("<script>a = new Date().toISOString()</script>", "Use lamplighter.today"),
+        (
+            "<script>const now = new Date(); go(now.toISOString())</script>",
+            "Use lamplighter.today",
+        ),
     ],
 )
 def test_what_can_t_work_is_told_with_its_line(
@@ -161,6 +166,9 @@ def test_what_works_is_not_taken_for_a_fault(world: World) -> None:
 function confirm(what) { ask(what) }
 const list = { fetch() {} }
 list.fetch(); prefetch(1)
+const day = new Date(lamplighter.today)
+go(day.toISOString(), new Date(row.Day).toISOString())
+let one = new Date(); one = new Date(row.Day); go(one.toISOString())
 </script>
 <p>See https://shop.example, and don't call fetch() here.</p>"""
     make_page(world.store, world.library, fine)

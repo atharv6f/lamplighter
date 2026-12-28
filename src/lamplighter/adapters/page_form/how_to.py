@@ -27,12 +27,18 @@ await lamplighter.save("Training", rows[0].id, {"Weight": 62.5})
 const id = await lamplighter.add("Training", {"Day": "2026-01-12", "Weight": 62.5})
 await lamplighter.remove("Training", id)
 lamplighter.behind(best, "Training", [rows[0]])
+const today = lamplighter.today // "2026-01-12"
 lamplighter.onChange(draw)
 draw()
 
 - A row has its own id, and a value for each column under the column's name, written
   just as in the sheet. A number is a number, a day is "2026-01-31", a tick is true
   or false, and an empty cell is null.
+- Take today from lamplighter.today, which is the user's own day, also without a sheet.
+  new Date().toISOString() is a day ahead or behind for part of each day. Count other
+  days from it in UTC:
+  const day = new Date(lamplighter.today); day.setUTCDate(day.getUTCDate() - 6);
+  day.toISOString().slice(0, 10)
 - onChange calls draw each time rows have changed, and not when the page opens, so
   call it once yourself. Let draw ask for the rows and show the whole page from them.
 - behind shows the rows of a number when the user presses it. Call it in draw for

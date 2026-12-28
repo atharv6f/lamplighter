@@ -87,7 +87,7 @@ private let fixture = URL(fileURLWithPath: #filePath)
             + #" "words": "85 kg best squat", "left": 60, "bottom": 40}"#)
     let view = NumberCardView(
         numbers: numbers, session: SessionId(rawValue: "ses_made_up_1"),
-        context: ScreenContext(frame: frame)
+        context: ShellWindow.picture(of: frame).context
     )
     .frame(height: 280)
     expectPicture(of: whitePage { view }, width: 480, named: "Number card", in: "blocks")
