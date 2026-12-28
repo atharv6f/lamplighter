@@ -186,6 +186,8 @@ class Jobs:
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
+        # The answer for a job with a model of its own, where it is another.
+        self.local_of: dict[str | None, Mapping[str, HealthCheck]] = {}
         # The own model of each job whose models were asked for.
         self.asked_for: list[str | None] = []
         # The skills of the config in use, as a test sets them.
@@ -254,7 +256,7 @@ class Jobs:
         self, own_model: str | None
     ) -> Mapping[str, HealthCheck] | None | Failure:
         self.asked_for.append(own_model)
-        return self.local
+        return self.local_of.get(own_model, self.local)
 
     async def skills_in_use(self) -> frozenset[str] | None | Failure:
         return self.skills
@@ -1384,6 +1386,22 @@ def test_jobs_kept_here_that_start_in_one_tick_share_one_look_at_the_model(
     jobs.at(10)
     jobs.tick()
     assert model.asked == 2
+
+
+def test_a_model_that_is_away_refuses_no_job_that_is_set_to_another(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = {"other": Health(False)}
+    jobs.local_of = {"local": {"local": Health(True)}}
+    own = PRIVATE.replace("diary", "letters") + 'model = "local"\n'
+    jobs.write(HEAD + PRIVATE + own)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # Both start in one tick, and one's answer is not the other's.
+    states = {row.key.split("@")[0]: row.reason for row in jobs.rows()}
+    assert states == {"diary": "local_model_down", "letters": None}
 
 
 def test_a_job_kept_here_asks_the_local_models_of_its_config_at_its_start(
