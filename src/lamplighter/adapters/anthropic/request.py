@@ -36,10 +36,6 @@ def render_request(model: str, request: ModelRequest, images: LoadedImages) -> b
     body = _prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
-    if request.effort is not None:
-        # Another effort than the last call's makes the provider read the
-        # messages again at the full price, once.
-        body["output_config"] = {"effort": request.effort}
     return _to_bytes(body)
 
 

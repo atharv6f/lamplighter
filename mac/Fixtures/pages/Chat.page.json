@@ -71,8 +71,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -87,8 +85,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -104,8 +100,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -120,8 +114,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -136,8 +128,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -152,8 +142,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -167,8 +155,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -183,8 +169,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -198,8 +182,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -214,8 +196,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -229,8 +209,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -365,7 +343,6 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
-        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 9,
         "can_undo": true,
@@ -1098,25 +1075,14 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep",
-                "max"
-              ]
+              "key_set": true
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep"
-              ]
+              "up": true
             }
           ],
           "choice": "paid_only",
@@ -1437,7 +1403,8 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 2,
-              "title": "Evening notes"
+              "title": "Evening notes",
+              "private": false
             },
             {
               "thing_kind": "fact",
@@ -1445,14 +1412,17 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 0,
-              "title": "Invoices go to the shared folder"
+              "title": "Invoices go to the shared folder",
+              "private": false
             },
             {
               "thing_kind": "chat",
               "id": "ses_made_up_5",
-              "state": "hidden",
+              "state": "there",
               "at": "2026-12-09T14:01:00Z",
-              "newer_turns": 0
+              "newer_turns": 0,
+              "title": "Tax papers",
+              "private": true
             }
           ],
           "used_in": [
@@ -1462,7 +1432,8 @@
               "state": "there",
               "at": "2026-12-09T13:27:00Z",
               "newer_turns": 0,
-              "title": "Landlord mail"
+              "title": "Landlord mail",
+              "private": false
             }
           ],
           "at_pos": 1

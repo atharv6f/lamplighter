@@ -200,6 +200,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Give an artifact another title, as its next version. What links it, such as a page that
+    /// keeps its rows in it, goes by its id and stays linked.
+    public static let artifactRename =
+        Call<ArtifactRenameParams, ArtifactRenameReturns>(
+        row: CallRow(
+            name: "artifact.rename",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
     /// `deleted.bring_back` puts it back.
     public static let artifactDelete =
@@ -442,18 +454,6 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["run_open", "no_key", "goes_out"]))
-
-    /// Set how much the model of a chat thinks, or how long its answers are, from its next message
-    /// on. It may be set while a run is open, which goes on as it began.
-    public static let sessionSetAnswering =
-        Call<SessionSetAnsweringParams, SessionSetAnsweringReturns>(
-        row: CallRow(
-            name: "session.set_answering",
-            kind: CallKind.act,
-            capability: "chat_model",
-            confirm: "press",
-            safeMode: "works",
-            reasons: []))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -2465,7 +2465,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: ["not_worked_out"]))
+            reasons: []))
 
     /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
     /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
@@ -2671,6 +2671,7 @@ public enum Calls {
         artifactList.row,
         artifactVersions.row,
         artifactGoBack.row,
+        artifactRename.row,
         artifactDelete.row,
         deliveryShown.row,
         attentionList.row,
@@ -2691,7 +2692,6 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetModel.row,
-        sessionSetAnswering.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,

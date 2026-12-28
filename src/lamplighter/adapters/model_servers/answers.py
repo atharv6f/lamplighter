@@ -12,10 +12,7 @@ from lamplighter.adapters.wire_json import (
     text_in,
     whole_or_none,
 )
-from lamplighter.ports import Effort, EffortRange, FoundModel, as_effort, in_order
-
-# What a model that can only think or not think is told, for either.
-_ON_OR_OFF: tuple[Effort, Effort] = ("none", "high")
+from lamplighter.ports import FoundModel
 
 
 def ollama_models(answer: dict[str, Any]) -> tuple[FoundModel, ...]:
@@ -68,20 +65,9 @@ def lm_studio_models(
                 # A model its command did not name is not shown to be here.
                 on_this_mac=known.get(key) is False,
                 images=_flag(can, "vision"),
-                thinking=_range(
-                    object_or_empty(can.get("reasoning")), "allowed_options"
-                ),
             )
         )
     return tuple(models)
-
-
-def ollama_thinking(shown: dict[str, Any]) -> EffortRange:
-    """Read how hard a model can be told to think from `POST /api/show`.
-
-    An Ollama too old to say, and a model that cannot think, both give none.
-    """
-    return _range(object_or_empty(shown.get("thinking")), "values")
 
 
 def llama_cpp_models(
@@ -100,8 +86,6 @@ def llama_cpp_models(
     caps = object_or_empty(props.get("chat_template_caps"))
     tools = _flag(caps, "supports_tool_calls")
     images = _flag(object_or_empty(props.get("modalities")), "vision")
-    # It never says which of them its template uses when told nothing.
-    thinking = _range(caps, "reasoning_effort_levels")
     file = props.get("model_path") if of_one else None
     models: list[FoundModel] = []
     for entry in map(as_object, list_or_empty(listed.get("data"))):
@@ -116,7 +100,6 @@ def llama_cpp_models(
                 # Its work can be sent to other computers as it runs.
                 on_this_mac=not calls_out,
                 images=images if of_one else None,
-                thinking=thinking if of_one else EffortRange(),
             )
         )
     return tuple(models)
@@ -125,27 +108,6 @@ def llama_cpp_models(
 def _shown(called: str) -> str:
     # A name that is no file's may hold a dot of its own, as in `Qwen2.5-7B`.
     return named(PurePath(called))[0] if called.endswith(SUFFIX) else tagged(called)
-
-
-def _range(said: dict[str, Any], levels: str) -> EffortRange:
-    """Read a model's levels under `levels`, and its usual one under `default`.
-
-    A level is a word, or a yes or no for a model that can only think or not. A
-    word this repo does not know is passed over.
-    """
-    given = map(_level, list_or_empty(said.get(levels)))
-    efforts = in_order([effort for effort in given if effort is not None])
-    usual = _level(said.get("default"))
-    if efforts == _ON_OR_OFF and usual != "high":
-        # It can be told to think, and nothing says how hard "on" is.
-        return EffortRange()
-    return EffortRange(efforts, usual if usual in efforts else None)
-
-
-def _level(value: object) -> Effort | None:
-    if value is False or value == "off":
-        return "none"
-    return "high" if value is True or value == "on" else as_effort(value)
 
 
 def _flag(said: dict[str, Any], name: str) -> bool | None:

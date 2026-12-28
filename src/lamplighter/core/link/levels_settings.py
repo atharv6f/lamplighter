@@ -36,8 +36,6 @@ def press(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 SETTINGS_LEVELS: Mapping[str, LevelRow] = {
     "settings.set": {
         "default_mode": default_mode_level,
-        "default_thinking": press,
-        "default_answers": press,
         "zone": press,
         "notices_to_phone": press,
         "trace_port": press,

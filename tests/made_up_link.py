@@ -229,8 +229,6 @@ def _session(session_id: str, parents: dict[str, str | None]) -> Session:
         private=False,
         read_outside=False,
         mode="ask",
-        thinking="normal",
-        answers="normal",
         parent=parents[session_id],
         started_at=AT,
         last_at=AT,

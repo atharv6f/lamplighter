@@ -83,7 +83,6 @@ def audit_calls(service: "FakeService") -> Mapping[str, "Handler"]:
             differs=False,
             private=False,
             mode="auto",
-            answers="normal",
             config="a" * 64,
             code_revision="made-up",
             changes=0,

@@ -55,9 +55,7 @@ func modelCalls(of steps: [StepItem]) -> [ModelCall] {
     return groups
 }
 
-/// The line under a run at work, or nil while it waits on a question, and while
-/// a step is at work: that step's own line then says what goes on, and one
-/// line at a time does.
+/// The line under a run at work, or nil while it waits on a question.
 ///
 /// The live text is this run's only while no step item of its call, or of a
 /// later one, is saved, and no reply: those take its place.
@@ -65,9 +63,6 @@ func workingNow(
     _ run: Run, session: Session, steps: [StepItem], replied: Bool, writing: WritingCall?
 ) -> WorkingNow? {
     guard run.state == .working else { return nil }
-    let signIns = (session.signInWait?.accounts ?? []).map(SignInAwaited.init)
-    let isHeld = session.held != nil || !signIns.isEmpty
-    guard isHeld || !steps.contains(where: { $0.state == .running }) else { return nil }
     let showsText =
         writing.map { call in
             call.run == run.id && !replied && !steps.contains { $0.step >= call.step }
@@ -76,13 +71,15 @@ func workingNow(
         run: run.id, session: session.id, since: run.workSince,
         spent: run.totals.map(\.costAtLeast).flatMap { $0 > 0 ? $0 : nil },
         theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
-        held: session.held.map(heldLine), signIns: signIns)
+        held: session.held.map(heldLine),
+        signIns: (session.signInWait?.accounts ?? []).map(SignInAwaited.init))
 }
 
-/// The kind of work: that of the newest step, when the app knows its label, or
-/// else that of the session.
+/// The kind of work: that of the step at work or the newest step, when the
+/// app knows its label, or else that of the session.
 func workingTheme(_ steps: [StepItem], kind: SessionKind) -> WorkingTheme {
-    if let label = steps.last?.label, let theme = WorkingTheme(label: label) {
+    let newest = steps.last { $0.state == .running } ?? steps.last
+    if let label = newest?.label, let theme = WorkingTheme(label: label) {
         return theme
     }
     switch kind {

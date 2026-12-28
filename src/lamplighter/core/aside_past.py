@@ -7,6 +7,7 @@ from typing import Literal
 from lamplighter.core.answered_calls import AnsweredCall, answered_calls
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.harness_texts import UNSETTLED_REASONS
+from lamplighter.core.held_texts import ChangeKey, change_key, held_back
 from lamplighter.core.put_aside import (
     ASKED_AGAIN,
     FOLLOW_UP,
@@ -18,6 +19,7 @@ from lamplighter.ports import RUN_END, RUN_STARTED, Event
 
 WAITS = "it has no answer from them yet"
 ASKED_LATER = "a later run asked them instead"
+HELD_BACK = "it was held back when it was read first, and not sent"
 _CAME_OF_IT = {
     "declined": "the person said no",
     "expired": "nobody answered in time, so it was not done",
@@ -55,13 +57,21 @@ def came_of_it(events: Sequence[Event], run_id: str) -> tuple[CameOfIt, ...]:
         if event.type == RUN_STARTED and event.payload.get("trigger") == FOLLOW_UP
     }
     # The newest answer of each call is the one that counts.
-    answers: dict[tuple[str, str, str], AnsweredCall] = {}
-    for call in answered_calls([e for e in events if e.run_id in follow_ups]):
-        answers[PutAside(call.name, call.arguments, "").key] = call
+    answers: dict[ChangeKey, AnsweredCall] = {}
+    after = [event for event in events if event.run_id in follow_ups]
+    for call in answered_calls(after):
+        answers[change_key(call)] = call
     newest = _newest_end(events, run_id)
+    aside = put_aside_at(events, seqs).values()
+    held = held_back(after, {one.key for one in aside})
     return tuple(
-        CameOfIt(one, _words(answers.get(one.key), newest))
-        for one in put_aside_at(events, seqs).values()
+        CameOfIt(
+            one,
+            _held_words(held[one.key], newest)
+            if one.key in held
+            else _words(answers.get(one.key), newest),
+        )
+        for one in aside
     )
 
 
@@ -81,6 +91,22 @@ def _newest_end(events: Sequence[Event], run_id: str) -> _End:
             done = event.payload.get("reason") == "done"
             end = "done" if done else "cut" if again else "over"
     return end
+
+
+def _held_words(instead: Sequence[AnsweredCall], end: _End) -> str:
+    # What came of the texts written in the place of one that was held is what came
+    # of the change. One that went out, or may have, counts before all others, or
+    # the job's next run would send the same again.
+    if not instead:
+        return WAITS if end in ("open", "cut") else HELD_BACK
+    out = [each for each in instead if _may_be_out(each)]
+    return _words((out or instead)[-1], end)
+
+
+def _may_be_out(answer: AnsweredCall) -> bool:
+    if answer.harness is None:
+        return not answer.is_error
+    return answer.harness in UNSETTLED_REASONS
 
 
 def _words(answer: AnsweredCall | None, end: _End) -> str:

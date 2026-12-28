@@ -29,11 +29,6 @@ cache_hints = 0
 count_error_permille = 0
 concurrent_requests = 2
 images = true
-# How hard it can be told to think, and what it does when told nothing, from
-# OpenRouter's list of models, read on 28 December 2026:
-# https://openrouter.ai/api/v1/models
-efforts = ["none", "low", "high", "xhigh"]
-usual_effort = "high"
 weights_sha256 = "7d583a1162ddb3c4e4b4d4678d2783508150e595f57c2d00cea82c8d341491a5"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"

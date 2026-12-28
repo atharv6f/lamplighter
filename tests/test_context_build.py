@@ -36,8 +36,6 @@ from lamplighter.ports import (
     CacheHint,
     Event,
     Failure,
-    HowToAnswer,
-    JsonValue,
     Message,
     Part,
     ReasoningPart,
@@ -47,7 +45,6 @@ from lamplighter.ports import (
     ToolSpec,
     Usage,
     output_id,
-    to_plain,
 )
 from tests.run_history import CONTEXT, PRICES, SPEC, History, call
 from tests.summary_log import log_lines
@@ -374,23 +371,6 @@ def test_a_summary_in_force_stands_in_for_the_history_below_its_cut() -> None:
     )
     assert built.messages[1] == Message("assistant", (TextPart("Looked."),))
     assert "Seen." not in results_of(built)
-
-
-def test_after_a_summary_the_model_is_told_again_how_long_answers_are() -> None:
-    history = History().start("Look around.")
-    said = history.events[-1]
-    how: JsonValue = to_plain(HowToAnswer(answers="short"))
-    history.events[-1] = dataclasses.replace(said, payload={**said.payload, "how": how})
-    history.request()
-    cut = history.reply(TextPart("Looked.")).seq
-    history.summarized(cut, TextPart("Looked around once."))
-    first = built_of(history).messages[0].parts[0]
-    assert isinstance(first, TextPart)
-    # The pinned message is your own words alone.
-    assert first.text.endswith(
-        "<user_message>Look around.</user_message>\n\n"
-        + harness_texts.answer_style_note("short")
-    )
 
 
 def test_with_nothing_pinned_the_summary_message_has_no_pinned_line() -> None:

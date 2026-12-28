@@ -7,7 +7,7 @@ then.
 """
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lamplighter.adapters.sqlite.artifact_words import hide_words, show_words
 from lamplighter.ports import (
@@ -28,10 +28,15 @@ class Layout:
 
 @dataclass(frozen=True, slots=True)
 class Contents:
-    """What a part holds. `body` is saved JSON and `words` the text to search."""
+    """What a part holds. `body` is saved JSON and `words` the text to search.
+
+    Two with one body are equal. Words can change under a version that is
+    long past, such as when a column gets a new name, and it is no change
+    of what the part held.
+    """
 
     body: str
-    words: str
+    words: str = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)

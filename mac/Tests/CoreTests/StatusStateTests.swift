@@ -141,7 +141,7 @@ private let withAPaidModel = StatusReads(
 
 @Test func theModelOnThisMacIsTheOneTheServiceWatches() {
     let idle = Model(
-        name: "idle", label: "Made-Up Idle 4B", onThisMac: true, priced: false, thinking: [])
+        name: "idle", label: "Made-Up Idle 4B", onThisMac: true, priced: false)
     let reads = StatusReads(
         listsNotices: true, modelsOnThisMac: [idle, ModelsMadeUp.local], onlyThisMac: true)
     let page = statusState(status(), notices: [], reads: reads, now: now, zone: london)
@@ -153,7 +153,7 @@ private let withAPaidModel = StatusReads(
 @Test func aModelTheOwnerRenamedIsShownByItsNewName() {
     let renamed = Model(
         name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true,
-        priced: false, up: true, thinking: [])
+        priced: false, up: true)
     let reads = StatusReads(listsNotices: true, modelsOnThisMac: [renamed], onlyThisMac: true)
     let page = statusState(status(), notices: [], reads: reads, now: now, zone: london)
     #expect(page.programs.first?.detail == .model(RecordText("Work"), allWorkRunsOnIt: true))

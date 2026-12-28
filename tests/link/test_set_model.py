@@ -68,11 +68,8 @@ TALKER = (
 SETTINGS = with_local().replace("[[models]]", TALKER.lstrip() + "[[models]]", 1)
 
 
-def bench_with(folder: Path, *keys: str, copy: JsonObject | None = None) -> ChatBench:
-    """Give a chat at rest, beside settings with three models and these keys.
-
-    With `copy`, its first run worked in that copy of a repository.
-    """
+def bench_with(folder: Path, *keys: str) -> ChatBench:
+    """Give a chat at rest, beside settings with three models and these keys."""
     folder.mkdir(exist_ok=True)
     bench = chat_bench(folder)
     stores = version_stores(folder, SETTINGS)
@@ -81,8 +78,7 @@ def bench_with(folder: Path, *keys: str, copy: JsonObject | None = None) -> Chat
     own = OwnParts([bench.context.own.get(ChatParts), stores, models])
     bench.context = dataclasses.replace(bench.context, own=own)
     bench.started(CHAT)
-    began: JsonObject = {**RUN_START, "private": False, "workspace": copy}
-    bench.save(CHAT, RUN_STARTED, began, run_id="run-1")
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-1")
     bench.save(CHAT, RUN_END, RUN_DONE, run_id="run-1")
     return bench
 

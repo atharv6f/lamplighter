@@ -71,8 +71,7 @@ private func names(_ models: JobModels?) -> [String] {
     #expect(gone?.chosen.model == RecordText("gone"))
     #expect(names(gone) == ["main none"])
     // One with no key can't answer, so it is no choice.
-    let keyless = Model(
-        name: "k", label: "K", onThisMac: false, priced: true, keySet: false, thinking: [])
+    let keyless = Model(name: "k", label: "K", onThisMac: false, priced: true, keySet: false)
     #expect(models(form(isKept: false), main: "local", of: [local, keyless]) == nil)
 }
 

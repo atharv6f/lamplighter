@@ -214,7 +214,7 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
 private let coming = ModelsMadeUp.models(
     [
         ModelsMadeUp.paid,
-        Model(name: "coming", onThisMac: true, priced: false, here: false, thinking: []),
+        Model(name: "coming", onThisMac: true, priced: false, here: false),
     ], main: "coming", backup: nil)
 
 private func wait(

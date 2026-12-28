@@ -9,7 +9,6 @@ import pytest
 from lamplighter.app.config import load_config
 from lamplighter.app.model_catalog import hosted_entry, model_catalog, models_as_listed
 from lamplighter.app.model_settings import LABEL, PROVIDERS, read_models
-from lamplighter.app.thinking_levels import hosted_levels
 from scripts import model_catalog as script
 
 
@@ -61,22 +60,6 @@ def test_the_list_agrees_with_the_settings_this_product_ships_with() -> None:
     assert (model.window, model.max_output) == (
         shipped.profile.window,
         shipped.profile.max_output,
-    )
-    levels = hosted_levels("anthropic", shipped.profile.model)
-    assert (levels.efforts, levels.usual) == (
-        shipped.profile.efforts,
-        shipped.profile.usual_effort,
-    )
-
-
-def test_a_model_on_the_list_comes_with_how_hard_it_can_think() -> None:
-    [anthropic] = [p for p in model_catalog() if p.name == "anthropic"]
-    model = anthropic.model("claude-opus-5-5")
-    assert model is not None
-    entry = hosted_entry("anthropic", model, "made-up")
-    assert (entry["efforts"], entry["usual_effort"]) == (
-        ["low", "medium", "high", "xhigh", "max"],
-        "medium",
     )
 
 

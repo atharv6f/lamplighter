@@ -119,8 +119,10 @@ class Program:
 
     def __init__(self) -> None:
         self.up = True
+        self.asked = 0
 
     async def health(self) -> Failure | None:
+        self.asked += 1
         if self.up:
             return None
         return Failure(kind="unavailable", effect="none", message="no", source="t")
@@ -308,6 +310,8 @@ def test_a_program_going_down_and_back_sends_the_status_in_that_tick(
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: bool(made.signals), "open its stores")
         hub = made.signals[-1]
+        # The link says all of the status is new as it starts, before this.
+        await until(lambda: phoenix.asked == 1, "look at its programs")
         hub.status_changed = lambda: asked_at.append(made.clock.monotonic())
         for _ in range(DOWN_AFTER_TICKS):
             await made.clock.advance(TICK_S)
@@ -406,6 +410,7 @@ def test_a_program_down_is_saved_as_a_notice_and_copied_to_a_paired_phone(
 ) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: phoenix.asked == 1, "look at its programs")
         for _ in range(DOWN_AFTER_TICKS + 1):
             await made.clock.advance(TICK_S)
         if paired:

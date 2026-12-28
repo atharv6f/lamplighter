@@ -76,9 +76,7 @@
         "last_at": "2026-12-09T13:59:00Z",
         "state": "idle",
         "run": "run_made_up_1",
-        "model": "local",
-        "thinking": "deep",
-        "answers": "short"
+        "model": "local"
       },
       {
         "id": "ses_made_up_2",
@@ -87,8 +85,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -104,8 +100,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -120,8 +114,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -136,8 +128,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -152,8 +142,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -167,8 +155,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -183,8 +169,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -198,8 +182,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -214,8 +196,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -229,8 +209,6 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
-        "thinking": "normal",
-        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -366,7 +344,6 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
-        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 9,
         "can_undo": true,
@@ -1113,8 +1090,6 @@
                   "began_on": "mac",
                   "reply_place": "mac",
                   "private": false,
-                  "thinking": "normal",
-                  "answers": "normal",
                   "read_outside": false,
                   "mode": "auto",
                   "started_at": "2026-12-08T09:00:00Z",
@@ -1136,7 +1111,6 @@
                   "private": false,
                   "mode": "auto",
                   "config": "cfg_made_up",
-                  "answers": "normal",
                   "code_revision": "8873a0c4e91b",
                   "changes": 0,
                   "can_undo": false,
@@ -1205,7 +1179,6 @@
                   "private": false,
                   "mode": "auto",
                   "config": "cfg_made_up",
-                  "answers": "normal",
                   "code_revision": "8873a0c4e91b",
                   "changes": 0,
                   "can_undo": false,
@@ -1224,8 +1197,6 @@
                   "began_on": "mac",
                   "reply_place": "mac",
                   "private": false,
-                  "thinking": "normal",
-                  "answers": "normal",
                   "read_outside": false,
                   "mode": "auto",
                   "started_at": "2026-12-08T09:00:00Z",
@@ -1251,51 +1222,14 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep",
-                "max"
-              ]
-            },
-            {
-              "name": "claude-haiku-5-5",
-              "label": "Claude Haiku 5.5",
-              "on_this_mac": false,
-              "priced": true,
-              "key_set": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep",
-                "max"
-              ]
-            },
-            {
-              "name": "gpt-6.3-astra-plan",
-              "label": "GPT-6.3 Astra",
-              "on_this_mac": false,
-              "priced": false,
-              "key_set": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep",
-                "max"
-              ]
+              "key_set": true
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true,
-              "thinking": [
-                "quick",
-                "normal",
-                "deep"
-              ]
+              "up": true
             }
           ],
           "choice": "paid_only",
@@ -1500,25 +1434,6 @@
             }
           ],
           "rev": "made-up-models-rev",
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "settings.get",
-      "answer": {
-        "result": {
-          "settings": {
-            "zone": "Europe/London",
-            "default_mode": "auto",
-            "default_thinking": "normal",
-            "default_answers": "normal",
-            "notices_to_phone": false,
-            "trace_port": null,
-            "trace_viewer_up": false,
-            "day_follows_zone": false
-          },
-          "rev": "made-up-settings-1",
           "at_pos": 120
         }
       }

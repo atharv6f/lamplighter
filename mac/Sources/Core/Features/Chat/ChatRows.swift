@@ -51,8 +51,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .artifact(let row):
-            "artifact:" + row.id.rawValue + (row.changedIn.map { ":" + $0.rawValue } ?? "")
+        case .artifact(let row): "artifact:" + row.id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
@@ -128,9 +127,6 @@ public struct ArtifactRow: Sendable, Equatable {
     /// The title it was made with, when this chat made it. It names one that
     /// is gone.
     public let madeAs: MarkedText?
-    /// The run the card stands under, when that run changed it and did not
-    /// make it. Nil on the card of the run that made it, which has a picture.
-    public let changedIn: RunId?
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -254,10 +250,9 @@ struct ChatRowsInput: Sendable {
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
-/// between them are one row, which holds what the model wrote before each,
-/// unless those words stand in the talk above it. What follows a run (the line
-/// under it, the line that says it is at work) is placed after the run's last
-/// item.
+/// between them are one row, and what the model wrote before a step stands
+/// above it. What follows a run (the line under it, the line that says it is
+/// at work) is placed after the run's last item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
@@ -267,7 +262,6 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let stepOf = stepsById(input.items)
     let endings = endingsOnSteps(input.items, steps: stepOf)
     let thought = thoughtBefore(input.items, runs: input.runs)
-    let inTheTalk = wordsInTheTalk(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
     let needed = appsNeeded(input.items)
     var rows: [ChatRow] = []
@@ -275,22 +269,21 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
+    /// The artifacts whose card stands already.
+    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
         if let row = workRow(
-            steps, endings: endings, thought: thought, chats: input.chats,
-            inTheTalk: inTheTalk, atWork: atWork)
+            steps, endings: endings, thought: thought, chats: input.chats, atWork: atWork)
         {
             rows.append(.work(row))
         }
         steps = []
     }
-    /// Adds what the model wrote before the step, when it stands in the talk
-    /// and is not there already.
+    /// Adds what the model wrote before the step, unless it stands already.
     func say(before step: StepItem) {
-        guard let words = step.said, inTheTalk.contains(step.id), said.insert(step.id).inserted
-        else { return }
+        guard let words = step.said, said.insert(step.id).inserted else { return }
         endSteps()
         rows.append(.reply(ReplyRow(words, before: step)))
     }
@@ -316,7 +309,16 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
-            rows += artifactRows(of: ofRuns.steps[id] ?? [], in: id)
+            // An artifact has one card in a chat, under the first run that
+            // saved it. The card shows it as it is now, so a second one under
+            // each later change would show the same.
+            for step in ofRuns.steps[id] ?? [] {
+                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
+                    continue
+                }
+                rows.append(
+                    .artifact(ArtifactRow(id: artifact, madeAs: step.askedFor)))
+            }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
         }
@@ -329,28 +331,8 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
 
-extension StepItem {
-    /// Whether the step made its artifact, rather than changed one.
-    fileprivate var madeAnArtifact: Bool { label.hasPrefix("made_") }
-}
-
-/// The cards of what a run made or changed, one for each artifact. One that
-/// the run only changed has a low card without a picture: a card shows its
-/// artifact as it is now, so a second picture would show the same as the first.
-private func artifactRows(of steps: [StepItem], in run: RunId) -> [ChatRow] {
-    var carded: Set<ArtifactId> = []
-    return steps.compactMap { step in
-        guard let artifact = step.artifact, carded.insert(artifact).inserted else { return nil }
-        // What a run makes and then changes was first made.
-        return .artifact(
-            step.madeAnArtifact
-                ? ArtifactRow(id: artifact, madeAs: step.askedFor, changedIn: nil)
-                : ArtifactRow(id: artifact, madeAs: nil, changedIn: run))
-    }
-}
-
 /// Adds a run's reply under what is drawn of the run: only what the model
-/// wrote after its steps, since the words before a step are drawn with it. A run
+/// wrote after its steps, since the words before a step stand above it. A run
 /// that wrote nothing after its steps, as one stopped while a tool ran, has
 /// its last words for its reply. The run's rows all stand from `first` on,
 /// so only those are looked through.

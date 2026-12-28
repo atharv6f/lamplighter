@@ -3,7 +3,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from lamplighter.core.answer_style import StyleNotes, style_notes, with_style
 from lamplighter.core.changed_call import changed_note
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -73,9 +72,8 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     texts: list[Part] = []
     try:
         numbers = first_numbers(events)
-        styles = style_notes(events, 0)
     except ValueError:
-        return _does_not_fit("What is saved with a message")
+        return _does_not_fit("An image or a file of a message")
     for event in events:
         if READ_VERSION.get(event.type) != event.v:
             return Failure(
@@ -86,7 +84,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
                 source=_SOURCE,
             )
         try:
-            read = _read(event, numbers, styles)
+            read = _read(event, numbers)
         except ValueError:
             return _does_not_fit(f"The {event.type} event at seq {event.seq}")
         for added in read:
@@ -104,11 +102,9 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
 type _Added = TextPart | ImagePart | ToolResultPart | Message
 
 
-def _read(
-    event: Event, numbers: Mapping[int, FirstNumbers], styles: StyleNotes
-) -> tuple[_Added, ...]:
+def _read(event: Event, numbers: Mapping[int, FirstNumbers]) -> tuple[_Added, ...]:
     if event.type == USER_MESSAGE:
-        text = with_style(styles.by_seq.get(event.seq), shown_text(event.payload))
+        text = shown_text(event.payload)
         return shown_message(event.payload, text, numbers[event.seq])
     if event.type == TOOL_RESULT:
         part = from_stored(ToolResultPart, event.payload)

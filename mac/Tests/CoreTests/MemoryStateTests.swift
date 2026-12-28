@@ -80,8 +80,7 @@ private func outline(_ list: MemoryList) -> [String] {
     let chat = SessionId(rawValue: "ses-mooring")
     store.sessions[chat] = Session(
         id: chat, sessionKind: .chat, name: "Mooring form", beganOn: .mac, replyPlace: .mac,
-        private: false, thinking: .normal, answers: .normal, readOutside: false, mode: .auto,
-        folder: folder,
+        private: false, readOutside: false, mode: .auto, folder: folder,
         startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
     let page = memoryState(
         memoryListRead([

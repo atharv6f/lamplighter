@@ -33,7 +33,7 @@ struct MessageImages: View {
     private func image(_ image: MessageImage, at index: Int, fills: Bool, size: CGSize)
         -> some View
     {
-        ChatImage(image: image, fills: fills, size: size, radius: Radius.large, files: files) {
+        ChatImage(image: image, fills: fills, size: size, radius: Radius.card, files: files) {
             openedImages?.wrappedValue = OpenedImages(images: images, index: index)
         }
     }

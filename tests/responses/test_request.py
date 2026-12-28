@@ -34,12 +34,6 @@ def items_after(*parts: Part, provider: Provider = OPENAI) -> list[Any]:
     return body(asked, provider)["input"][1:]
 
 
-def test_an_effort_is_sent_with_the_reasoning_settings() -> None:
-    assert "reasoning" not in body(ask())
-    asked = dataclasses.replace(ask(), effort="xhigh")
-    assert body(asked) == {**body(ask()), "reasoning": {"effort": "xhigh"}}
-
-
 def test_a_small_request_becomes_exactly_this_body() -> None:
     assert body(ask()) == {
         "model": MODEL,

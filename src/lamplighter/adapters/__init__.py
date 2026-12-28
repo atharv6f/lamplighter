@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
+from lamplighter.adapters.app_diagram_layout import AppDiagramLayout
 from lamplighter.adapters.apple_names import AppleNameFinder
 from lamplighter.adapters.apple_reminders import HELPER, AppleReminders
 from lamplighter.adapters.chat_search import ChatSearch
@@ -75,6 +76,7 @@ from lamplighter.adapters.word_documents import WordDocuments
 from lamplighter.adapters.xlsx_workbooks import XlsxWorkbooks
 
 __all__ = [
+    "AppDiagramLayout",
     "AppleNameFinder",
     "AppleReminders",
     "HELPER",

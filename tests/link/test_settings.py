@@ -222,11 +222,9 @@ def test_the_mark_moves_with_every_setting() -> None:
             Owner(zone="Europe/Lisbon", default_mode="ask", trace_port=7007),
             Owner(zone="Europe/Lisbon", default_mode="ask", day_follows_zone=True),
             Owner(zone="Europe/Lisbon", default_mode="ask", stay_awake=True),
-            Owner(zone="Europe/Lisbon", default_mode="ask", default_thinking="deep"),
-            Owner(zone="Europe/Lisbon", default_mode="ask", default_answers="short"),
         )
     }
-    assert len(marks) == 9
+    assert len(marks) == 7
 
 
 @pytest.mark.parametrize(
@@ -299,8 +297,6 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
     made = bench()
     found = made.set(
         default_mode="auto",
-        default_thinking="deep",
-        default_answers="explain",
         notices_to_phone=False,
         day_follows_zone=True,
         stay_awake=True,
@@ -309,26 +305,11 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
     _, lines = _asked(found, "strong")
     assert lines == [
         "New chats start in Auto rather than Ask.",
-        "Thinking in new chats changes to Deep.",
-        "Answers in new chats change to Explain.",
         "Notices that need you are no longer copied to your phone.",
         "The trace viewer moves from port 6006 to port 7007.",
         "The spending day turns at your midnight.",
         "This Mac does not sleep while it is on power, so jobs run on time.",
     ]
-
-
-def test_how_new_chats_answer_is_set_at_a_press(bench: Make) -> None:
-    made = bench()
-    settings = _answer(made.set(default_thinking="quick", default_answers="short"))
-    assert (settings["default_thinking"], settings["default_answers"]) == (
-        "quick",
-        "short",
-    )
-    assert (made.held().default_thinking, made.held().default_answers) == (
-        "quick",
-        "short",
-    )
 
 
 def test_a_looser_default_mode_asks_for_presence(bench: Make) -> None:

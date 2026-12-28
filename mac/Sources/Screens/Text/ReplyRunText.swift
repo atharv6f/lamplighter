@@ -66,7 +66,7 @@ extension ShownText {
     /// A run of running text, a block to a paragraph, in the reply's roles.
     init(run blocks: [TextBlock], roles: ReplyRoles, ground: Ground) {
         let drawn = NSMutableAttributedString()
-        let markers = ReplyRunLook.markerWidths(of: blocks, role: roles.body)
+        let marker = ReplyRunLook.markerWidth(of: blocks, role: roles.body)
         for (index, block) in blocks.enumerated() {
             let start = drawn.length
             drawn.append(ReplyRunLook.words(of: block, roles: roles, ground: ground))
@@ -82,7 +82,7 @@ extension ShownText {
             }
             let range = NSRange(location: start, length: drawn.length - start)
             let lines = ReplyRunLook.paragraphStyle(
-                of: block, after: index > 0, before: next, marker: markers[index], roles: roles)
+                of: block, after: index > 0, before: next, marker: marker, roles: roles)
             drawn.addAttribute(.paragraphStyle, value: lines, range: range)
         }
         self.drawn = drawn
@@ -175,23 +175,9 @@ private enum ReplyRunLook {
     /// Where a quote's words start: past its bar and the space after it.
     static let quoteIndent = barWidth + Space.blocks
 
-    /// The room the marker of each block's list takes. Each list has its own,
-    /// so one that starts further down moves none above it.
-    static func markerWidths(of blocks: [TextBlock], role: TextRole) -> [CGFloat] {
-        var widths: [CGFloat] = []
-        while widths.count < blocks.count {
-            let list = blocks[widths.count...].prefix {
-                if case .listItem = $0 { true } else { false }
-            }
-            let width = list.isEmpty ? 0 : markerWidth(of: Array(list), role: role)
-            widths += Array(repeating: width, count: max(list.count, 1))
-        }
-        return widths
-    }
-
     /// The room a list's marker takes before the words: room for the widest
     /// of its markers and a gap after it, and never less than a bullet's.
-    private static func markerWidth(of blocks: [TextBlock], role: TextRole) -> CGFloat {
+    static func markerWidth(of blocks: [TextBlock], role: TextRole) -> CGFloat {
         let widest =
             blocks.compactMap { block -> CGFloat? in
                 guard case .listItem(_, let marker, _) = block else { return nil }

@@ -632,6 +632,49 @@ public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The title the owner was shown. Another one there now refuses it.
+    public let before: String
+
+    /// The new title.
+    public let title: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, before: String, title: String) {
+        self.artifact = artifact
+        self.before = before
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case before
+        case title
+    }
+}
+
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
 /// `deleted.bring_back` puts it back.
 public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
@@ -1035,12 +1078,6 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
-    /// How much its model thinks. Left out: the owner's default.
-    public let thinking: Thinking?
-
-    /// How long its answers are. Left out: the owner's default.
-    public let answers: AnswerStyle?
-
     /// What was open where the owner typed the message. The model is told it. One that is not there
     /// any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out`
     /// when the chat's model isn't on it.
@@ -1051,7 +1088,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
+    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
         self.text = text
         self.mode = mode
         self.folder = folder
@@ -1060,8 +1097,6 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
-        self.thinking = thinking
-        self.answers = answers
         self.about = about
         self.sendOut = sendOut
     }
@@ -1075,8 +1110,6 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
-        case thinking
-        case answers
         case about
         case sendOut = "send_out"
     }
@@ -1148,12 +1181,6 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// this Mac has no model there that answers.
     public let replaces: ItemId?
 
-    /// How this message is answered, in place of what the chat is set to, which stays as it is.
-    /// Only with `replaces`, to have a message answered again in another way. A model that isn't on
-    /// this Mac, for a chat kept on it, needs `send_out`, and the chat isn't kept on this Mac from
-    /// then on.
-    public let once: AnswerOnce?
-
     /// The choice, or the offer, this message answers by a press. `text` is then one of the
     /// choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is attached.
     /// Refused with nothing saved when it is closed, or when a press for it already waits.
@@ -1164,7 +1191,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, once: AnswerOnce? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -1172,7 +1199,6 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.replaces = replaces
-        self.once = once
         self.answers = answers
         self.sendOut = sendOut
     }
@@ -1185,7 +1211,6 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case files
         case links
         case replaces
-        case once
         case answers
         case sendOut = "send_out"
     }
@@ -1630,54 +1655,6 @@ public struct SessionSetModelReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
-/// It may be set while a run is open, which goes on as it began.
-public struct SessionSetAnsweringParams: Codable, Sendable, Equatable {
-    /// Which. One the owner sends messages to.
-    public let session: SessionId
-
-    /// How much its model thinks. Left out: as it is.
-    public let thinking: Thinking?
-
-    /// How long its answers are. Left out: as they are.
-    public let answers: AnswerStyle?
-
-    /// Makes the record from its fields.
-    public init(session: SessionId, thinking: Thinking? = nil, answers: AnswerStyle? = nil) {
-        self.session = session
-        self.thinking = thinking
-        self.answers = answers
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-        case thinking
-        case answers
-    }
-}
-
-/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
-/// It may be set while a run is open, which goes on as it began.
-public struct SessionSetAnsweringReturns: Codable, Sendable, Equatable {
-    /// The session as it now is.
-    public let session: Session
-
-    /// The newest place in the event log once the act was saved. A client that has applied this
-    /// place on the watch has seen the act's own changes.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(session: Session, atPos: Pos) {
-        self.session = session
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-        case atPos = "at_pos"
-    }
-}
-
 /// Give a session a name, or take its name away.
 public struct SessionRenameParams: Codable, Sendable, Equatable {
     /// Which.
@@ -1923,18 +1900,12 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
-    /// How much its model thinks. Left out: the owner's default.
-    public let thinking: Thinking?
-
-    /// How long its answers are. Left out: the owner's default.
-    public let answers: AnswerStyle?
-
     /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
     /// one that needs it is refused as `goes_out`.
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, sendOut: Bool? = nil) {
+    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, sendOut: Bool? = nil) {
         self.repos = repos
         self.base = base
         self.text = text
@@ -1944,8 +1915,6 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
-        self.thinking = thinking
-        self.answers = answers
         self.sendOut = sendOut
     }
 
@@ -1959,8 +1928,6 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
-        case thinking
-        case answers
         case sendOut = "send_out"
     }
 }
@@ -8710,12 +8677,6 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// The mode a new chat starts in.
     public let defaultMode: PermissionMode?
 
-    /// How much the model of a new chat thinks.
-    public let defaultThinking: Thinking?
-
-    /// How long the answers in a new chat are.
-    public let defaultAnswers: AnswerStyle?
-
     /// Copy notices that need the owner to the phone.
     public let noticesToPhone: Bool?
 
@@ -8732,11 +8693,9 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, defaultThinking: Thinking? = nil, defaultAnswers: AnswerStyle? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
-        self.defaultThinking = defaultThinking
-        self.defaultAnswers = defaultAnswers
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
@@ -8747,8 +8706,6 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case zone
         case defaultMode = "default_mode"
-        case defaultThinking = "default_thinking"
-        case defaultAnswers = "default_answers"
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
@@ -9050,11 +9007,13 @@ public struct SheetValuesReturns: Codable, Sendable, Equatable {
     public let version: Int
 
     /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
-    /// `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it. A column has
-    /// `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether
-    /// a formula fills it) and `total` (null, or a value). A number has `id`, `name` and `value`,
-    /// which is a value too. A row has `id` and `cells`, a value for each column. A value has
-    /// `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31.
+    /// `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it, and `why_not`: null,
+    /// or why its formulas couldn't be worked out, in words for the owner. What was typed is there
+    /// then, and every other value is `wrong`. A column has `id`, `name`, `type`, `choices`,
+    /// `right` (whether it stands on the right), `worked` (whether a formula fills it) and `total`
+    /// (null, or a value). A number has `id`, `name` and `value`, which is a value too. A row has
+    /// `id` and `cells`, a value for each column. A value has `text`, `wrong` when its formula has
+    /// no answer, and `day` when it is one, as 2026-01-31.
     public let tables: String
 
     /// Where the next piece starts. Null at the end.

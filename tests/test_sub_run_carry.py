@@ -90,8 +90,8 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
         "max_steps": 30,
         "max_seconds": 1200,
         # What its parent's own first call left of its limits.
-        "max_tokens": 999_622,
-        "max_micro_dollars": 997_704,
+        "max_tokens": 999_620,
+        "max_micro_dollars": 997_696,
         "depth": 1,
         "settings": {"site": None},
     }

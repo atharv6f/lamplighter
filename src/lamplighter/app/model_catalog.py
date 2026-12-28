@@ -17,9 +17,7 @@ from lamplighter.app.model_settings import (
     PROVIDERS,
     most_cache_hints,
     sees_unless_said,
-    thinking_fields,
 )
-from lamplighter.app.thinking_levels import hosted_levels
 from lamplighter.core import Prices
 from lamplighter.ports import JsonObject, JsonValue, from_plain, to_plain
 
@@ -93,7 +91,6 @@ def hosted_entry(provider: str, model: CatalogModel, name: str) -> dict[str, Jso
         entry[API] = CHAT_COMPLETIONS
     if model.images != sees_unless_said(provider):
         entry["images"] = model.images
-    entry.update(thinking_fields(hosted_levels(provider, model.id)))
     if model.prices is not None:
         # The settings leave a price out where there is none.
         prices = cast(JsonObject, to_plain(model.prices))

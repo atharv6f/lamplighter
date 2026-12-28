@@ -120,10 +120,10 @@ def test_a_prompt_cannot_be_counted_and_a_wrong_request_is_said_first() -> None:
     assert isinstance(too_much, Failure) and too_much.kind == "invalid_input"
 
 
-def test_an_effort_is_sent_as_its_word_and_nothing_when_there_is_none() -> None:
+def test_google_is_asked_for_little_thinking_where_none_is_wanted() -> None:
     assert "reasoning_effort" not in sent(GOOGLE, ask())
-    deep = dataclasses.replace(ask(), effort="high")
-    assert sent(GOOGLE, deep)["reasoning_effort"] == "high"
+    quiet = dataclasses.replace(ask(), reasoning_allowed=False)
+    assert sent(GOOGLE, quiet)["reasoning_effort"] == "low"
 
 
 def test_googles_signature_goes_back_on_the_call_it_came_with() -> None:

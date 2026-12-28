@@ -1,7 +1,6 @@
 """Looks at the usual ports of this Mac for model servers. Satisfies ModelServers."""
 
 import asyncio
-import dataclasses
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -13,7 +12,6 @@ from lamplighter.adapters.model_servers.answers import (
     llama_cpp_models,
     lm_studio_models,
     ollama_models,
-    ollama_thinking,
 )
 from lamplighter.adapters.model_servers.listener import Listener
 from lamplighter.adapters.model_servers.programs import (
@@ -22,13 +20,7 @@ from lamplighter.adapters.model_servers.programs import (
     is_kind,
 )
 from lamplighter.adapters.wire_json import Unreadable, parse_object
-from lamplighter.ports import (
-    EffortRange,
-    FoundModel,
-    FoundServer,
-    ServerKind,
-    ServerState,
-)
+from lamplighter.ports import FoundModel, FoundServer, ServerKind, ServerState
 
 # Where each app is on a Mac. llama.cpp is a program and not an app you open.
 INSTALLED: Mapping[ServerKind, Path] = {
@@ -45,8 +37,6 @@ _PORTS: tuple[tuple[ServerKind, int], ...] = (
 )
 _LOOKUP_S = 3.0
 _ANSWER_S = 3.0
-# Less than that, so the models are listed when some say nothing in time.
-_THINKING_S = 1.5
 _OK, _LOADING = 200, 503
 _REFUSED = (401, 403)
 
@@ -113,8 +103,7 @@ class LocalServers:
         try:
             async with asyncio.timeout(_ANSWER_S):
                 if kind == "ollama":
-                    listed = await self._get(f"{base}/api/tags")
-                    return await self._with_thinking(base, ollama_models(listed))
+                    return ollama_models(await self._get(f"{base}/api/tags"))
                 if kind == "llama_cpp":
                     listed = await self._get(f"{base}/v1/models")
                     props = await self._get(f"{base}/props")
@@ -132,35 +121,8 @@ class LocalServers:
         except (TimeoutError, httpx.HTTPError, Unreadable):
             return "unreadable"
 
-    async def _with_thinking(
-        self, base: str, models: tuple[FoundModel, ...]
-    ) -> tuple[FoundModel, ...]:
-        # Ollama's list leaves out how hard a model can think, so each one here
-        # is asked about by itself. That reads its file and loads nothing.
-        ranges = await asyncio.gather(*[self._ollama_range(base, m) for m in models])
-        return tuple(
-            dataclasses.replace(model, thinking=thinking)
-            for model, thinking in zip(models, ranges, strict=True)
-        )
-
-    async def _ollama_range(self, base: str, model: FoundModel) -> EffortRange:
-        if not model.on_this_mac:
-            return EffortRange()
-        try:
-            asked = self._http.build_request(
-                "POST", f"{base}/api/show", json={"model": model.name}, timeout=None
-            )
-            async with asyncio.timeout(_THINKING_S):
-                return ollama_thinking(await self._answer(asked))
-        except (_OtherAnswer, Unreadable, TimeoutError, httpx.HTTPError):
-            # The model still works without the choice.
-            return EffortRange()
-
     async def _get(self, url: str) -> dict[str, Any]:
-        return await self._answer(self._http.build_request("GET", url, timeout=None))
-
-    async def _answer(self, asked: httpx.Request) -> dict[str, Any]:
-        answer = await self._http.send(asked)
+        answer = await self._http.get(url, timeout=None)
         if answer.status_code in _REFUSED:
             raise _OtherAnswer("needs_token")
         if answer.status_code == _LOADING:

@@ -20,7 +20,7 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Fixtures/screens/Chat.json")
 
 /// The answer of the read of an artifact with one part.
-private func answer() -> Json {
+private func answer(title: String = "Rent or buy") -> Json {
     let parts = #"""
         [{"id": "p-000000000001", "kind": "page", "parent": null, "name": "", "settings": {},
           "body": {"html": "<body bgcolor=#00aa55><h1 id=t>Rent or buy</h1><input id=price>"}}]
@@ -28,7 +28,7 @@ private func answer() -> Json {
     return .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("page"),
-            "title": .string("Rent or buy"), "private": .bool(false), "outside": .bool(false),
+            "title": .string(title), "private": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),
@@ -44,6 +44,15 @@ private func answer() -> Json {
     ])
 }
 
+/// The page the card of that artifact has its picture of.
+private func cardPage() throws -> String {
+    guard case .object(let fields) = answer(), case .string(let parts)? = fields["parts"],
+        case .string(let html)? = try JSONDecoder().decode(
+            [ArtifactPart].self, from: Data(parts.utf8))[0].body["html"]
+    else { throw CocoaError(.coderReadCorrupt) }
+    return html
+}
+
 /// The records of the made-up chat, with the artifact saved by its first step.
 private func withTheArtifactMade(_ records: Json?) throws -> Json {
     guard case .object(var fields)? = records,
@@ -51,7 +60,6 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
         case .array(var items)? = chats["ses_made_up_1"],
         case .object(var step) = items[1]
     else { throw CocoaError(.fileReadCorruptFile) }
-    step["label"] = .string("made_page")
     step["artifact"] = .string("a-00000000000a")
     items[1] = .object(step)
     chats["ses_made_up_1"] = .array(items)
@@ -59,9 +67,16 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
     return .object(fields)
 }
 
-/// The app's window at the made-up chat of the pictures, whose run made an
-/// artifact, with the artifact open beside it or not.
+/// The app's window at the made-up chat.
 @MainActor private func windowShown(artifactOpen: Bool = true) throws -> NSWindow {
+    window(of: try frameShown(artifactOpen: artifactOpen))
+}
+
+/// What the app shows at the made-up chat of the pictures, whose run made an
+/// artifact, with the artifact open beside it or not.
+@MainActor private func frameShown(
+    artifactOpen: Bool, title: String = "Rent or buy"
+) throws -> ShellFrame {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
@@ -79,9 +94,9 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
         Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
     let frame = fixture.pictureFrame()
     frame.source.loader.holdAnswers([
-        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer()))
+        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer(title: title)))
     ])
-    return window(of: frame)
+    return frame
 }
 
 /// A window off every screen that shows the frame.
@@ -157,7 +172,27 @@ private func isGreen(_ color: NSColor?) -> Bool {
     return false
 }
 
+/// The least width the window can have at the made-up chat, once its artifact
+/// is drawn.
+@MainActor private func leastWidth(artifactOpen: Bool, title: String) async throws -> CGFloat {
+    let frame = try frameShown(artifactOpen: artifactOpen, title: title)
+    let window = window(of: frame)
+    defer { window.close() }
+    #expect(try await comesTrue(in: window) { greenPlace(in: window) != nil })
+    return NSHostingController(rootView: ShellWindow.picture(of: frame))
+        .sizeThatFits(in: CGSize(width: 0, height: 900)).width
+}
+
 @Suite(.serialized) @MainActor struct ArtifactPanelTests {
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+    func aLongTitleMakesTheWindowNoWider(artifactOpen: Bool) async throws {
+        let short = try await leastWidth(artifactOpen: artifactOpen, title: "Rent")
+        let long = try await leastWidth(
+            artifactOpen: artifactOpen,
+            title: String(repeating: "Lunch by the pond on the second Sunday. ", count: 5))
+        #expect(long == short)
+    }
+
     @Test(.timeLimit(.minutes(2)))
     func aPageOpensBesideItsChatAndKeepsWhatWasTyped() async throws {
         let window = try windowShown()
@@ -183,9 +218,12 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(2)))
     func theCardInTheChatShowsAPictureAndOpensTheArtifact() async throws {
+        let pictured = try cardPage()
         let window = try windowShown(artifactOpen: false)
         defer { window.close() }
-        #expect(try await comesTrue(in: window) { greenPlace(in: window) != nil })
+        #expect(
+            try await comesTrue(in: window) { greenPlace(in: window) != nil },
+            "the picture was taken: \(PagePictures.shared.has(pictured))")
         // The card has a picture. No page runs in the chat.
         #expect(page(in: window.contentView) == nil)
         try click(#require(greenPlace(in: window)), in: window)
@@ -230,7 +268,26 @@ private func isGreen(_ color: NSColor?) -> Bool {
     }
 
     @Test(.timeLimit(.minutes(1))) func aPageThatTakesTooLongHasNoPicture() async {
-        #expect(await PagePictures(timeLimit: .zero).picture(of: "<p>Rent or buy") == nil)
+        let pictures = PagePictures(timeLimits: [.zero, .zero])
+        #expect(await pictures.picture(of: "<p>Rent or buy") == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageThatRanOutOfTimeIsTriedOnceMore() async {
+        let pictures = PagePictures(timeLimits: [.zero, .seconds(30)])
+        #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
+    }
+
+    /// A bar the page gives a look of its own is there on every Mac, also on
+    /// one that shows its own bars only while something scrolls.
+    @Test(.timeLimit(.minutes(1))) func aPictureShowsNoScrollBar() async throws {
+        let picture = try #require(
+            await PagePictures().picture(
+                of: "<style>::-webkit-scrollbar{width:60px;background:#fff}</style>"
+                    + "<body style='margin:0'><p style='margin:0;height:900px;background:#00aa55'>"
+            ))
+        let data = try #require(picture.tiffRepresentation)
+        let drawn = try #require(NSBitmapImageRep(data: data))
+        #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: 4)))
     }
 
     @Test(.timeLimit(.minutes(1))) func aCardThatIsGoneHasNoPictureTaken() async {

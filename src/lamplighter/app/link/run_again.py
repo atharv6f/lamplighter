@@ -15,7 +15,7 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.kept_here import reach_of_new
-from lamplighter.app.link.mac_rows import as_set, mac_message, unfit, why_it_ends
+from lamplighter.app.link.mac_rows import mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core import job_of
 from lamplighter.core.link import SessionFold
@@ -203,7 +203,6 @@ def _row(
         text if isinstance(text, str) else "",
         skill if isinstance(skill, str) else None,
         now,
-        as_set(session),
     )
     return dataclasses.replace(
         row,

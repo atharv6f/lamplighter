@@ -137,6 +137,7 @@ from lamplighter.ports.connector_server import (
     HttpServer,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     ServerTransport,
     SignedInAs,
     SignIn,
@@ -186,6 +187,13 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.diagram_layout import (
+    DiagramLayout,
+    DrawnArrow,
+    DrawnBox,
+    LaidOutDiagram,
+    needs_places,
+)
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
     DiskFolderStore,
@@ -211,7 +219,6 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
-from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -301,7 +308,6 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
-    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -326,6 +332,7 @@ from lamplighter.ports.job_fields import (
     job_json,
     micro_dollars,
     name_from_id,
+    send_places_schema,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -596,6 +603,7 @@ from lamplighter.ports.scheduled_job import (
     DeliverTo,
     NextStep,
     ScheduledJob,
+    SendLine,
     Standing,
     ToldLine,
     Until,
@@ -874,9 +882,11 @@ __all__ = [
     "CLOSED_PATHS",
     "UNDO_TOOL",
     "left_this_mac",
-    "EFFORTS",
-    "as_effort",
-    "in_order",
+    "DiagramLayout",
+    "DrawnArrow",
+    "DrawnBox",
+    "LaidOutDiagram",
+    "needs_places",
     "UseBy",
     "UseCard",
     "UseCount",
@@ -1232,12 +1242,15 @@ __all__ = [
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
+    "SendLine",
+    "SendRule",
     "Weekday",
     "job_from_json",
     "check_job_put",
     "MOST_NAME_CHARS",
     "job_fields",
     "job_from_fields",
+    "send_places_schema",
     "micro_dollars",
     "name_from_id",
     "START_FIELDS",
@@ -1444,8 +1457,6 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
-    "Effort",
-    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1454,7 +1465,6 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
-    "HowToAnswer",
     "CameBefore",
     "FollowUp",
     "Inbound",

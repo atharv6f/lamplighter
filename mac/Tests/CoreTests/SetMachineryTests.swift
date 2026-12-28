@@ -45,7 +45,7 @@ private let local =
         #"{"model": "local", "calls": 4, "seconds": 8, "tokens_in": 900,"#
         + #" "tokens_cached": 0, "tokens_out": 120, "cost": 0}"#
     let listed = ModelListReturns(
-        models: [Model(name: "local", onThisMac: true, priced: false, up: true, thinking: [])],
+        models: [Model(name: "local", onThisMac: true, priced: false, up: true)],
         routes: [:], movedUp: 0, rev: Rev(rawValue: "a"), atPos: 3)
     let state = setMachineryState(try machinery(models: freeLocal), listed: .loaded(listed))
     #expect(state.models.map(\.onThisMac) == [true])

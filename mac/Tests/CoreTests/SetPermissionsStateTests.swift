@@ -22,8 +22,7 @@ private func line(_ text: String) -> MarkedText {
 private let settings = ReadState<SettingsGetReturns>.loaded(
     SettingsGetReturns(
         settings: OwnerSettings(
-            zone: nil, defaultMode: .auto, defaultThinking: .normal, defaultAnswers: .normal,
-            noticesToPhone: true, traceViewerUp: false,
+            zone: nil, defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
             dayFollowsZone: false),
         rev: Rev(rawValue: "made-up-rev"), atPos: 3))
 

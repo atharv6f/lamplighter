@@ -3,8 +3,6 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from lamplighter.ports.effort import EffortRange
-
 # `lamplighter` stands for the model files already on this Mac, each of which
 # this product runs itself. No server of that kind is ever looked for.
 type ServerKind = Literal["ollama", "lm_studio", "llama_cpp", "lamplighter"]
@@ -27,7 +25,6 @@ class FoundModel:
     and False when it runs elsewhere or nothing shows where.
     `table_bytes` is the part of its size that stays on the disk while it
     runs, and takes no memory. It is 0 when the server does not say.
-    `thinking` is how hard it can be told to think, as far as the server says.
     """
 
     name: str
@@ -38,7 +35,6 @@ class FoundModel:
     on_this_mac: bool
     images: bool | None = None
     table_bytes: int = 0
-    thinking: EffortRange = EffortRange()
 
 
 @dataclass(frozen=True)

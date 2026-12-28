@@ -18,13 +18,13 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import LinkContext, LinkWiring, OwnParts, WireSources
 from lamplighter.app.link.mac_rows import mac_message
 from lamplighter.app.link.wire_connectors import ConnectorParts
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
 from lamplighter.core.connect_app import connected_text
 from lamplighter.ports import (
     BlobStore,
     Failure,
-    HowToAnswer,
     Inbound,
     JobStore,
     ToolProvider,
@@ -75,9 +75,10 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        places: FindPlaces,
     ) -> ToolProvider:
         given.append(accounts)
-        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem)
+        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem, places)
 
     parts = dataclasses.replace(
         made.parts, wiring=wiring, swap_connectors=swap, job_tools=job_tools
@@ -204,9 +205,7 @@ def test_a_start_carries_on_a_chat_whose_app_was_connected_before_a_kill(
 ) -> None:
     made = served(short_tmp)
     session, text = "c" * 64, connected_text("Slack")
-    row = mac_message(
-        "connected-1", session, False, text, None, utc_text(START), HowToAnswer()
-    )
+    row = mac_message("connected-1", session, False, text, None, utc_text(START))
     connectors = made_bench(tmp_path).parts
     looked: list[object] = []
 

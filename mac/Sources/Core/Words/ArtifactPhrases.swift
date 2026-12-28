@@ -16,35 +16,29 @@ let artifactPhrases: [String: StepPhrase] = {
         // The model asks how one is written before it writes one.
         "asked_how_to_make": StepPhrase(
             doneOne: "Got ready to make it", pastVerb: "Got ready to make", manyVerb: "Got ready",
-            manyCalls: ("time", "times"), atWork: "Getting ready", didNot: "Didn't get ready",
-            kind: .read),
+            manyCalls: ("time", "times"), atWork: "Getting ready", kind: .read),
         // Until it is saved, a change doesn't say what it is of.
         "changed_artifact": StepPhrase(
             doneOne: "Made a change", pastVerb: "Changed", manyVerb: "Made",
-            manyCalls: ("change", "changes"), atWork: "Making a change",
-            didNot: "Didn't make a change", kind: .edit),
+            manyCalls: ("change", "changes"), atWork: "Making a change", kind: .edit),
         "read_artifact": StepPhrase(
             doneOne: "Read what was made earlier", pastVerb: "Read", manyVerb: "Read",
             manyCalls: ("thing made earlier", "things made earlier"),
-            atWork: "Reading what was made earlier", didNot: "Didn't read what was made earlier",
-            kind: .read),
+            atWork: "Reading what was made earlier", kind: .read),
         "searched_artifacts": StepPhrase(
             doneOne: "Looked for what was made earlier", pastVerb: "Looked for",
             manyVerb: "Ran", manyCalls: ("search", "searches"),
             atWork: "Looking for what was made earlier", atWorkOnAsked: "Looking for",
-            didNot: "Didn't look for what was made earlier", didNotOnAsked: "Didn't look for",
             kind: .search),
     ]
     for type in types {
         phrases["made_\(type.name)"] = StepPhrase(
             doneOne: "Made " + type.one, pastVerb: "Made", manyVerb: "Made",
             manyCalls: type.counted, atWork: "Making " + type.one, atWorkOnAsked: "Making",
-            didNot: "Didn't make " + type.one, didNotOnAsked: "Didn't make",
             kind: .edit)
         phrases["changed_\(type.name)"] = StepPhrase(
             doneOne: "Changed " + type.one, pastVerb: "Changed", manyVerb: "Changed",
-            manyCalls: type.counted, atWork: "Changing " + type.one,
-            didNot: "Didn't change " + type.one, kind: .edit)
+            manyCalls: type.counted, atWork: "Changing " + type.one, kind: .edit)
     }
     return phrases
 }()

@@ -18,8 +18,6 @@ struct HomeView: View {
     /// The parts other areas plug into the home page that the gate let in.
     let parts: [PartLine]
     @State private var start: HomeStart
-    /// The presses of the menu beside the send button.
-    @State private var answering: NewChatAnswering
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own, since its act runner is
@@ -49,11 +47,6 @@ struct HomeView: View {
             }
         }
         _start = State(initialValue: start)
-        let answering = NewChatAnswering(
-            start: start, acts: context.acts, loader: context.source.loader)
-        // A picture's fixture may hold the menu open.
-        answering.isMenuOpen = context.local["home.picking_model"] == .bool(true)
-        _answering = State(initialValue: answering)
     }
 
     var body: some View {
@@ -81,10 +74,7 @@ struct HomeView: View {
         .environment(\.homeStartState, start)
         .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
-        .onDisappear {
-            start.leave()
-            answering.leave()
-        }
+        .onDisappear { start.leave() }
     }
 
     /// The page's own centre: the heading and its lines, the composer that
@@ -108,18 +98,13 @@ struct HomeView: View {
         }
         if home.composer != .leftOut {
             VStack(spacing: Space.blocks) {
-                HomeComposer(start: start, answering: answering, home: home, context: context) {
+                HomeComposer(start: start, home: home, context: context) {
                     PartsHost(kind: .homeComposer, plugged: parts, context: context)
                 }
                 .overlay(alignment: .topLeading) {
                     PartsHost(kind: .homeComposerList, plugged: parts, context: context)
                 }
-                ModelUseAfter(presses: answering.own.adding, zone: context.zone)
-                NewChatsAfter(presses: answering.forNewChats, zone: context.zone)
-            }
-            .onChange(of: answering.own.adding.isGiven) { Task { await answering.own.added() } }
-            .onChange(of: answering.own.adding.isGiving) { _, isGiving in
-                start.waitsForModel = isGiving
+                PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
             // A list opened from the composer hangs over what comes next.
             .zIndex(1)
@@ -163,7 +148,6 @@ extension EnvironmentValues {
 /// cannot take a first message.
 private struct HomeComposer<Plugged: View>: View {
     @Bindable var start: HomeStart
-    let answering: NewChatAnswering
     let home: HomeState
     let context: ScreenContext
     @ViewBuilder let plugged: Plugged
@@ -186,7 +170,6 @@ private struct HomeComposer<Plugged: View>: View {
                 plugged
             },
             send: {
-                if let menu { NewChatAnswerMenu(menu: menu, answering: answering) }
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(
                         !start.hasMessage || note?.holdsMessage == true || start.isSending)
@@ -197,15 +180,9 @@ private struct HomeComposer<Plugged: View>: View {
         .overlay { DropHere() }
     }
 
-    private var menu: AnswerMenu? {
-        context.source.answerMenu(own: start.model, picked: start.how, typed: answering.typed)
-    }
-
-    /// What "Change model" does: the menu beside the send button, or the
-    /// settings where there is none.
-    private var changeModel: (() -> Void)? {
-        menu == nil ? context.openModels : { answering.isMenuOpen = true }
-    }
+    /// What "Change model" does. A model picked for this chat is changed in
+    /// the line under the box, and not in the settings.
+    private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
 
     private var note: AttachmentsNote? {
         context.attachmentsNote(start.attachments, model: start.model, isKept: false)

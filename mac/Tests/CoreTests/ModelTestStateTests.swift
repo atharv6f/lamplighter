@@ -16,11 +16,11 @@ private let models: ReadState<ModelListReturns> = .loaded(
     ModelsMadeUp.models([
         Model(
             name: "made-up-local", label: "Made-Up Local 9B", onThisMac: true, priced: false,
-            up: true, thinking: []),
+            up: true),
         Model(
             name: "made-up-second", onThisMac: true, priced: false, up: false,
-            downSince: downSince, thinking: []),
-        Model(name: "made-up-paid", onThisMac: false, priced: true, keySet: true, thinking: []),
+            downSince: downSince),
+        Model(name: "made-up-paid", onThisMac: false, priced: true, keySet: true),
     ]))
 
 private func compared(_ comparisons: [ModelComparison]) -> ReadState<ModelComparedReturns> {

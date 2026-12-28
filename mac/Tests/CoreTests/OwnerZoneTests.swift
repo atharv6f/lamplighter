@@ -10,7 +10,7 @@ import Testing
 private func settings(zone: String) -> SettingsGetReturns? {
     let text = """
         {"at_pos": 1, "rev": "made-up-rev", "settings": {"day_follows_zone": true,
-         "default_mode": "auto", "default_thinking": "normal", "default_answers": "normal", "notices_to_phone": false, "trace_viewer_up": false,
+         "default_mode": "auto", "notices_to_phone": false, "trace_viewer_up": false,
          "zone": "\(zone)"}}
         """
     return try? JSONDecoder().decode(SettingsGetReturns.self, from: Data(text.utf8))

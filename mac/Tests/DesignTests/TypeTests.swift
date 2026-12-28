@@ -1,6 +1,6 @@
 // The app's type: Newsreader loads, and loading twice is no failure; words are
-// set in SF Pro and code in SF Mono; the nine styles and the app's name hold
-// eight sizes and two weights; Newsreader's optical size follows its size. A
+// set in SF Pro and code in SF Mono; the eight styles and the app's name hold
+// seven sizes and two weights; Newsreader's optical size follows its size. A
 // page's title from a record is set in the same style as one in the app's
 // words.
 
@@ -24,7 +24,9 @@ private let opsz: UInt32 = 0x6F70_737A
     #expect(Typefaces.load() == [])
 }
 
-@Test func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
+// On the main thread, as the app asks for its fonts: off it, macOS now and then
+// gave another font.
+@Test @MainActor func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
     let system = NSFont.systemFont(ofSize: 13).familyName
     // By the font's own name: once in some thirty runs macOS gave no family
     // name for this font.
@@ -47,8 +49,8 @@ private let opsz: UInt32 = 0x6F70_737A
     #expect(TextStyle.reading.carriedFont() == nil)
 }
 
-@Test func theStylesHoldEightSizesAndTwoWeights() {
-    #expect(Set(TextStyle.all.map(\.size)) == [38, 31, 20, 19, 16, 15, 13, 12])
+@Test func theStylesHoldSevenSizesAndTwoWeights() {
+    #expect(Set(TextStyle.all.map(\.size)) == [38, 31, 20, 19, 15, 13, 12])
     #expect(Set(TextStyle.all.map(\.weight)) == [.regular, .semibold])
     // A semibold style keeps its size and its line.
     #expect(TextStyle.body.semibold.size == TextStyle.body.size)

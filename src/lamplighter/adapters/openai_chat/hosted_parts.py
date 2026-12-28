@@ -19,8 +19,8 @@ def render_hosted(
     for message in cast(list[dict[str, JsonValue]], body["messages"]):
         if "tool_calls" in message:
             _sign(message, provider)
-    if request.effort is not None:
-        body["reasoning_effort"] = request.effort
+    if not request.reasoning_allowed:
+        body.update(provider.quiet)
     return to_bytes(body)
 
 

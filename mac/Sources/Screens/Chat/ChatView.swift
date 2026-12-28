@@ -95,20 +95,11 @@ struct ChatView: View {
         if case .string(let model) = context.local["chat.sending_out"] {
             chat.model.ask(.named(model), standard: nil)
         }
-        // Or the menu of "Try again" open: at its ways, at its models, or at
-        // the question before this model answers.
-        if case .string(let place) = context.local["chat.trying_again"],
-            case .shown(let state) = chat.page
-        {
-            for case .runLine(let line) in state.rows { chat.openAgain(line) }
-            chat.again?.picksModel = place == "models"
-            if place != "ways", place != "models" { _ = chat.asksFirst(.by(place)) }
-        }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
-        if context.local["chat.picking_model"] == .bool(true) { chat.model.isMenuOpen = true }
+        if context.local["chat.picking_model"] == .bool(true) { chat.model.openList() }
         _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
@@ -224,8 +215,8 @@ struct ChatView: View {
                 IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                     .overlay(alignment: .topTrailing) {
                         if menuOpen {
-                            PageMenu(close: { menuOpen = false }) {
-                                PartsHost(kind: .chatMenu, plugged: parts, context: context)
+                            ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                                menuOpen = false
                             }
                             .offset(y: 34)
                             .fixedSize()
@@ -316,6 +307,10 @@ struct ChatView: View {
             chat: chat, composer: state.composer,
             isBesideArtifact: artifact != nil, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
+            pickModel: {
+                chat.model.openList()
+                menuOpen = true
+            },
             plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
         )
         .overlay(alignment: .topLeading) {
@@ -339,7 +334,7 @@ extension ChatView {
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.8 : 1)
+                .opacity(fading.contains(row.id) ? 0.4 : 1)
         }
     }
 
@@ -550,6 +545,8 @@ private struct ChatComposerView<Plugged: View>: View {
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
+    /// Opens the list in the chat's menu that its model is picked from.
+    let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
     private var note: AttachmentsNote? {
@@ -558,21 +555,13 @@ private struct ChatComposerView<Plugged: View>: View {
             chat.attachments, model: session?.model, isKept: session?.private == true)
     }
 
-    private var menu: AnswerMenu? {
-        context.source.answerMenu(
-            of: chat.session, picked: chat.answering.picked, typed: chat.model.typed)
-    }
-
-    /// What "Change model" does: the menu beside the send button, where one can
-    /// be picked now, or else the settings. A chat with a model of its own does
-    /// not go by the settings, so there is nothing to open for it while a run
-    /// works.
+    /// What "Change model" does: the chat's own list, where one can be picked
+    /// now, or else the settings. A chat with a model of its own does not go
+    /// by the settings, so there is nothing to open for it while a run works.
     private var changeModel: (() -> Void)? {
-        if let menu, menu.list != nil, menu.canPick, chat.model.set != nil {
-            return { chat.model.isMenuOpen = true }
-        }
-        let own = context.source.store.sessions[chat.session]?.model
-        return own == nil ? context.openModels : nil
+        let menu = context.source.chatModelMenu(of: chat.session)
+        if menu?.canChange == true, chat.model.set != nil { return pickModel }
+        return menu?.own == nil ? context.openModels : nil
     }
 
     private var prompt: AppWords {
@@ -600,7 +589,6 @@ private struct ChatComposerView<Plugged: View>: View {
                 plugged
             },
             send: {
-                if let menu { ChatAnswerMenu(menu: menu, chat: chat, context: context) }
                 if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }

@@ -56,18 +56,13 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
     assert render_request("made-up-local", SMALL, {}) == expected.encode("utf-8")
 
 
-def test_an_effort_of_none_turns_thinking_off_in_the_template() -> None:
+def test_a_request_that_allows_no_reasoning_turns_thinking_off_in_the_template() -> (
+    None
+):
     assert "chat_template_kwargs" not in body(REQUEST)
-    off = body(dataclasses.replace(REQUEST, effort="none"))
+    off = body(dataclasses.replace(REQUEST, reasoning_allowed=False))
     assert off["chat_template_kwargs"] == {"enable_thinking": False}
-    assert "reasoning_effort" not in off
     assert off["messages"] == body(REQUEST)["messages"]
-
-
-def test_an_effort_is_sent_to_the_server_and_to_its_template() -> None:
-    low = body(dataclasses.replace(REQUEST, effort="low"))
-    assert low["reasoning_effort"] == "low"
-    assert low["chat_template_kwargs"] == {"reasoning_effort": "low"}
 
 
 def test_no_sampling_choice_or_format_field_is_sent() -> None:

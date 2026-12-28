@@ -104,17 +104,15 @@ extension Composer where Added == EmptyView, Note == EmptyView {
     }
 }
 
-/// The box a message is changed in, where it stands in the talk and on the
-/// ground of the message itself: what goes with it, the field, what the owner
-/// must know, and a last line with their choice at the left and the buttons at
-/// the right. Return in the field does what the last button does.
-public struct MessageBox<Added: View, Note: View, Choice: View, Buttons: View>: View {
+/// The box a message is changed in, where it stands in the talk: what goes
+/// with it, the field, what the owner must know, and the buttons at the
+/// right. Return in the field does what the last button does.
+public struct MessageBox<Added: View, Note: View, Buttons: View>: View {
     let name: AppWords
     @Binding var text: String
     let onReturn: () -> Void
     let added: Added
     let note: Note
-    let choice: Choice
     let buttons: Buttons
     @Environment(\.ground) private var ground
 
@@ -123,14 +121,13 @@ public struct MessageBox<Added: View, Note: View, Choice: View, Buttons: View>: 
     public init(
         _ name: AppWords, text: Binding<String>, onReturn: @escaping () -> Void,
         @ViewBuilder added: () -> Added, @ViewBuilder note: () -> Note,
-        @ViewBuilder choice: () -> Choice, @ViewBuilder buttons: () -> Buttons
+        @ViewBuilder buttons: () -> Buttons
     ) {
         self.name = name
         self._text = text
         self.onReturn = onReturn
         self.added = added()
         self.note = note()
-        self.choice = choice()
         self.buttons = buttons()
     }
 
@@ -143,7 +140,6 @@ public struct MessageBox<Added: View, Note: View, Choice: View, Buttons: View>: 
                 onReturn: onReturn)
             note
             HStack(spacing: Space.related) {
-                choice
                 Spacer(minLength: 0)
                 buttons
             }
@@ -151,7 +147,12 @@ public struct MessageBox<Added: View, Note: View, Choice: View, Buttons: View>: 
         .padding(Space.inCard)
         .background(
             RoundedRectangle(cornerRadius: Radius.large)
-                .fill(ground == .night ? Palette.night2 : Palette.bubble)
+                .fill(ground == .night ? Palette.night2 : Palette.sheet)
+                .dropShadow(.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.large)
+                .strokeBorder(ground == .night ? Palette.nline : Palette.ink3)
         )
     }
 }

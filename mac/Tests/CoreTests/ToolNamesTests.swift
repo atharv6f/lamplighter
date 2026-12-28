@@ -37,23 +37,19 @@ import Testing
 }
 
 @Test func aModelIsNamedByItsLabelOrElseItsNameReadAsWords() {
-    let labelled = Model(
-        name: "local", label: "Made-up Model 7B", onThisMac: true, priced: false, thinking: [])
+    let labelled = Model(name: "local", label: "Made-up Model 7B", onThisMac: true, priced: false)
     #expect(modelName(labelled) == RecordText("Made-up Model 7B"))
     #expect(
-        modelName(Model(name: "local", onThisMac: true, priced: false, thinking: []))
-            == RecordText("Local"))
+        modelName(Model(name: "local", onThisMac: true, priced: false)) == RecordText("Local"))
     #expect(
-        modelName(Model(name: "qwen4", label: "", onThisMac: true, priced: false, thinking: []))
+        modelName(Model(name: "qwen4", label: "", onThisMac: true, priced: false))
             == RecordText("Qwen4"))
 }
 
 @Test func aModelNamedByARecordTakesTheLabelOfTheListedModelOfThatName() {
     let models = [
-        Model(
-            name: "frontier", label: "Made-up Cloud Model", onThisMac: false, priced: true,
-            thinking: []),
-        Model(name: "local", onThisMac: true, priced: false, thinking: []),
+        Model(name: "frontier", label: "Made-up Cloud Model", onThisMac: false, priced: true),
+        Model(name: "local", onThisMac: true, priced: false),
     ]
     #expect(modelName("frontier", among: models) == RecordText("Made-up Cloud Model"))
     #expect(modelName("local", among: models) == RecordText("Local"))

@@ -36,11 +36,6 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         let colours = CanvasButtonStyle(kind).kindColours
         #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
     }
-    // One with words alone has the ground it stands on: a card, or a message
-    // that is being changed.
-    let soft = CanvasButtonStyle(.soft).kindColours.words
-    #expect(try contrast(soft, on: ground) >= 4.5, "words alone on a card")
-    #expect(try contrast(soft, on: Palette.bubble) >= 4.5, "words alone on a message")
 }
 
 @Test @MainActor func aStampsLetterCanBeRead() throws {

@@ -1,5 +1,5 @@
-// Where the card of an artifact stands in a chat: under each run that made or
-// changed it, also while that run goes on or waits for the owner.
+// Where the card of an artifact stands in a chat: once, under the first run
+// that saved it, also while that run goes on or waits for the owner.
 
 import Core
 import LinkRecords
@@ -11,7 +11,7 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
     stepJSON(id, step: 1, label: "made_page", run: run, artifact: artifact)
 }
 
-@MainActor @Test func eachRunHasOneCardForWhatItMadeOrChanged() throws {
+@MainActor @Test func anArtifactHasOneCardUnderTheAnswerOfTheRunThatMadeIt() throws {
     let store = try chatStore(
         session: sessionJSON(run: "r2"),
         items: [
@@ -29,32 +29,10 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
     #expect(
         rows.map(\.id) == [
             "message:m1", "work:t1", "reply:y1", "artifact:" + made, "run:r1",
-            "message:m2", "work:t4", "reply:y2", "artifact:" + made + ":r2",
-            "artifact:a-00000000000b", "run:r2",
+            "message:m2", "work:t4", "reply:y2", "artifact:a-00000000000b", "run:r2",
         ])
     #expect(rows[3].tie(to: rows[2]) == .sameAnswer)
     #expect(rows[4].tie(to: rows[3]) == .sameAnswer)
-}
-
-@MainActor @Test func onlyTheRunThatMadeAnArtifactShowsItsPicture() throws {
-    let store = try chatStore(
-        session: sessionJSON(run: "r2"),
-        items: [
-            madeStep("t1", artifact: made),
-            stepJSON("t2", step: 2, label: "changed_page", artifact: made),
-            stepJSON("t3", step: 1, label: "changed_page", run: "r2", artifact: made),
-        ],
-        runs: [runJSON(fields: endedDone), runJSON("r2", fields: endedDone)])
-    let changedIn = shownRows(store).flatMap { row -> [String?] in
-        if case .artifact(let found) = row { [found.changedIn?.rawValue] } else { [] }
-    }
-    #expect(changedIn == [nil, "r2"])
-}
-
-@Test func aChangedArtifactsCardSaysWhatChanged() {
-    #expect(ArtifactWords.changed(.sheet) == "Changed a sheet")
-    #expect(ArtifactWords.changed(.slides) == "Changed slides")
-    #expect(ArtifactWords.changed(ArtifactType(rawValue: "made_up")) == "Changed")
 }
 
 @MainActor @Test func aCardKnowsTheTitleItsArtifactWasMadeWith() throws {

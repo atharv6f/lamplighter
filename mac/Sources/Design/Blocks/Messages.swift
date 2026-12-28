@@ -1,7 +1,7 @@
 // The parts of a chat's talk: the owner's message on the right in a soft
 // bubble, Lamplighter's reply as plain paragraphs, and the quiet line under a
-// reply that says what the owner should know of it. Each holds views the screen
-// hands in, since every word of them comes from the service.
+// reply that says how it was checked. Each holds views the screen hands in,
+// since every word of them comes from the service.
 
 import SwiftUI
 import Words
@@ -71,14 +71,14 @@ public struct Reply<Content: View>: View {
     /// The paragraphs.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) { content }
-            .textStyle(.answer)
+            .textStyle(.reading)
             .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// The quiet line under a reply: how it came out, in a dot and a word when
-/// there is something to say, then the rest.
+/// there is something to say, then what can be opened.
 public struct ProofLine<Rest: View>: View {
     let result: (kind: DotKind, words: AppWords)?
     let rest: Rest

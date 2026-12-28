@@ -81,19 +81,9 @@ import Testing
         Text(verbatim: "The March invoices come to 121.00 across four files.")
         Text(verbatim: "I wrote the totals to totals.md.")
     }
-    ProofLine((kind: .fail, words: "Failed its check")) {
-        Text(verbatim: "Used the skill add-up")
-    }
-    AnswerCard {
-        TileRow {
-            Tile(.edit, .own)
-        } title: {
-            Phrase("totals.md", TextRole(.body, Palette.ink))
-        } detail: {
-            Phrase("Changed", .itemDetail)
-        } trailing: {
-            Button("Undo") {}.buttonStyle(.canvas(.soft))
-        }
+    ProofLine((kind: .light, words: "Checked lightly")) {
+        Text(verbatim: "4 steps")
+        Text(verbatim: "1 change")
     }
 }
 

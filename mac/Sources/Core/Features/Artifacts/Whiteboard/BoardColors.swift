@@ -30,6 +30,21 @@ struct BoardStyle: Sendable {
         corners = Double(min(max(look.corners, 0), 24))
     }
 
+    // The colors of the pieces, which a file made of the drawing has too.
+
+    /// The ground of a group.
+    var panel: BoardColor { page.mixed(with: text, 0.05) }
+    /// The line round a box.
+    var line: BoardColor { page.mixed(with: text, 0.24) }
+    /// White boxes on a light page, and boxes a little lighter than a dark one.
+    var box: BoardColor {
+        page.red + page.green + page.blue > 382
+            ? BoardColor(red: 255, green: 255, blue: 255) : page.mixed(with: text, 0.09)
+    }
+    var question: BoardColor { page.mixed(with: accent, 0.14) }
+    var questionLine: BoardColor { page.mixed(with: accent, 0.5) }
+    var note: BoardColor { page.mixed(with: accent, 0.1) }
+
     private static func plain(_ font: String) -> String {
         font.filter { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == " " }
     }
@@ -61,6 +76,14 @@ struct BoardColor: Equatable, Sendable {
         }
         return BoardColor(
             red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue))
+    }
+
+    /// Six hex digits, as a file of the service names a color.
+    var hex: String {
+        [red, green, blue].map { part in
+            let digits = String(part, radix: 16)
+            return digits.count < 2 ? "0" + digits : digits
+        }.joined()
     }
 
     var css: String { "rgb(\(red),\(green),\(blue))" }

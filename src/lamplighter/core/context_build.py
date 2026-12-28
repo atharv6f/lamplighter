@@ -18,7 +18,6 @@ from typing import cast
 from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.account_picks import picks_by_reply
-from lamplighter.core.answer_style import StyleNotes, style_notes, with_style
 from lamplighter.core.cache_hints import hints_for, worth_keeping
 from lamplighter.core.changed_call import changed_note
 from lamplighter.core.connector_grant import opening_results
@@ -508,7 +507,6 @@ class _Walk:
         # The numbers of the first image and file of each message, by seq.
         # Counted over the whole log, so no reduction gives one a new number.
         self.numbers: Mapping[int, FirstNumbers] = {}
-        self.styles = StyleNotes("", {})
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -524,9 +522,8 @@ class _Walk:
                 )
         try:
             self.numbers = first_numbers(self.whole)
-            self.styles = style_notes(self.whole, self.rules.start)
         except ValueError:
-            return _does_not_fit("What is saved with a message")
+            return _does_not_fit("An image or a file of a message")
         if self.rules.reductions.summary is not None:
             try:
                 self.texts.extend(self._summary_message())
@@ -579,10 +576,7 @@ class _Walk:
             # compaction, so the model never loses what it must fix.
             pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
-        text = f"{text}\n{pinned}" if pinned else text
-        if self.styles.after_summary:
-            text = f"{text}\n\n{self.styles.after_summary}"
-        return (*images, TextPart(text))
+        return (*images, TextPart(f"{text}\n{pinned}" if pinned else text))
 
     def _add(self, event: Event) -> None:
         # A place for a cut is a whole reply, or the first message of a run,
@@ -714,8 +708,7 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        yours = with_style(self.styles.by_seq.get(event.seq), self._yours(event))
-        payload = event.payload
+        yours, payload = self._yours(event), event.payload
         if self.rules.cut_yours:
             payload = with_links_left_out(with_files_left_out(payload))
         parts: list[Part] = [*shown_message(payload, yours, self.numbers[event.seq])]

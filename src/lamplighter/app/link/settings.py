@@ -41,8 +41,6 @@ def settings_mark(owner: Owner, versions: JsonValue) -> str:
     kept = [
         owner.zone,
         owner.default_mode,
-        owner.default_thinking,
-        owner.default_answers,
         owner.notices_to_phone,
         owner.trace_port,
         owner.day_follows_zone,
@@ -148,8 +146,6 @@ def _changed(trace_setting: str, owner: Owner, params: SettingsSetParams) -> Own
     given = {
         "zone": params.zone,
         "default_mode": params.default_mode,
-        "default_thinking": params.default_thinking,
-        "default_answers": params.default_answers,
         "notices_to_phone": params.notices_to_phone,
         "trace_port": port,
         "day_follows_zone": params.day_follows_zone,
@@ -166,8 +162,6 @@ def _differences(trace_setting: str, was: Owner, now: Owner) -> tuple[Difference
     pairs = (
         ("zone", was.zone, now.zone),
         ("default_mode", was.default_mode, now.default_mode),
-        ("default_thinking", was.default_thinking, now.default_thinking),
-        ("default_answers", was.default_answers, now.default_answers),
         ("notices_to_phone", was.notices_to_phone, now.notices_to_phone),
         (
             "trace_port",
@@ -198,10 +192,6 @@ def _line(difference: Difference) -> str:
         case "default_mode":
             assert isinstance(before, str) and isinstance(after, str)
             return harness_texts.default_mode_change_asked(before, after)
-        case "default_thinking":
-            return harness_texts.default_thinking_asked(str(after))
-        case "default_answers":
-            return harness_texts.default_answers_asked(str(after))
         case "notices_to_phone":
             return harness_texts.phone_copies_asked(after is True)
         case "trace_port":
@@ -227,8 +217,6 @@ def _record(parts: SettingsParts, owner: Owner, viewer_up: bool) -> OwnerSetting
     return OwnerSettings(
         zone=owner.zone,
         default_mode=owner.default_mode,
-        default_thinking=owner.default_thinking,
-        default_answers=owner.default_answers,
         notices_to_phone=owner.notices_to_phone,
         trace_port=viewer_port(parts.trace_setting, owner.trace_port),
         trace_viewer_up=viewer_up,

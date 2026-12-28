@@ -8,40 +8,53 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// Under a message of the owner's: the arrows between its versions, once it
-/// has some, then "Edit" and "Copy".
+/// Under a message of the owner's: copy and the pencil, then the arrows
+/// between its versions, once it has some, which stay at the edge.
 struct MessageTools: View {
     let message: MessageRow
     let chat: OpenChat
+    /// Whether the pointer is on the message.
+    let pointed: Bool
+    @FocusState private var focused: Tool?
     @Environment(\.ground) private var ground
 
+    /// The controls that show only while they are needed.
+    private enum Tool {
+        case copy, change
+    }
+
+    /// The room between a message and the next row, which the controls fill.
+    static let height = Space.cards
+
     var body: some View {
-        HStack(spacing: Space.inCard) {
+        HStack(spacing: Space.inControl) {
+            Group {
+                if message.hasWords, case .saved(let text) = message.text {
+                    CopyButton(text: { MarkedTextView.copy(of: text) }) { icon, words in
+                        IconView(icon, size: .size15)
+                            .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+                            .padding(Space.inControl)
+                            .contentShape(Rectangle())
+                            .help(Text(verbatim: words.text))
+                    }
+                    .buttonStyle(.press(.mark(radius: Radius.small)))
+                    .focused($focused, equals: .copy)
+                }
+                if message.canChange, chat.sends != nil {
+                    IconButton(.edit, ChatWords.change, size: .small) {
+                        chat.change(ItemId(rawValue: message.id))
+                    }
+                    .focused($focused, equals: .change)
+                }
+            }
+            .opacity(pointed || focused != nil ? 1 : 0)
             if let versions = message.versions {
-                HStack(spacing: Space.inControl) {
-                    arrow(.back, ChatWords.earlierVersion, to: versions.earlier)
-                    Phrase(ChatWords.version(versions), TextRole.chatPress.on(ground))
-                        .monospacedDigit()
-                    arrow(.chev, ChatWords.laterVersion, to: versions.later)
-                }
-            }
-            if message.canChange, chat.sends != nil {
-                Button {
-                    chat.change(ItemId(rawValue: message.id))
-                } label: {
-                    PressWords(ChatWords.change, icon: .edit)
-                }
-                .buttonStyle(.press(.link))
-            }
-            if message.hasWords, case .saved(let text) = message.text {
-                CopyButton(text: { MarkedTextView.copy(of: text) }) { icon, words in
-                    PressWords(words, icon: icon)
-                }
-                .buttonStyle(.press(.link))
+                arrow(.back, ChatWords.earlierVersion, to: versions.earlier)
+                Phrase(ChatWords.version(versions), TextRole.chatLine.on(ground))
+                arrow(.chev, ChatWords.laterVersion, to: versions.later)
             }
         }
-        // In from the bubble's corner, which is round.
-        .padding(.trailing, Space.blocks)
+        .frame(height: Self.height)
     }
 
     private func arrow(_ icon: Icon, _ words: AppWords, to version: ItemId?) -> some View {
@@ -52,44 +65,13 @@ struct MessageTools: View {
     }
 }
 
-/// The words of a quiet press in the talk, such as "Copy" under an answer, with
-/// room around them to hit.
-struct PressWords: View {
-    let words: AppWords
-    let icon: Icon?
-    @Environment(\.ground) private var ground
-
-    init(_ words: AppWords, icon: Icon? = nil) {
-        self.words = words
-        self.icon = icon
-    }
-
-    var body: some View {
-        Phrase(words, TextRole.chatPress.on(ground), icon: icon)
-            .frame(minHeight: StepLayout.lineHeight)
-            .contentShape(Rectangle())
-    }
-}
-
 /// The box a message is changed in: its links, images and files, its words, and under them
 /// why the service did not take it, when it did not.
 struct MessageEditBox: View {
     @Bindable var edit: MessageEdit
     let chat: OpenChat
     let context: ScreenContext
-    /// Whether the owner opened the list of what was changed since, or put it
-    /// away. Nil until they do.
-    @State private var opened: Bool?
     @Environment(\.ground) private var ground
-
-    /// The box. A picture's fixture may hold the list of the changes open.
-    init(edit: MessageEdit, chat: OpenChat, context: ScreenContext) {
-        self.edit = edit
-        self.chat = chat
-        self.context = context
-        _opened = State(
-            initialValue: context.local["chat.changes_open"] == .bool(true) ? true : nil)
-    }
 
     var body: some View {
         MessageBox(ChatWords.yourMessage, text: $edit.text, onReturn: send) {
@@ -105,7 +87,9 @@ struct MessageEditBox: View {
             }
         } note: {
             SentOutLine(line: chat.changeSendsOut)
-            if let since = edit.since { ChangesSinceList(since: since, isOpen: opened) }
+            if let since = edit.since {
+                ChangesSinceView(since: since, isSending: edit.isSending, context: context)
+            }
             if let refusal = edit.refusal {
                 HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                     IconView(.warning, size: .size14).foregroundStyle(Palette.amberInk)
@@ -114,19 +98,14 @@ struct MessageEditBox: View {
                         outsideLabel: ShellWords.fromOutside)
                 }
             }
-        } choice: {
-            if let since = edit.since {
-                ChangesSinceTick(since: since, isSending: edit.isSending, opened: $opened)
-            }
         } buttons: {
             Button(ChallengeWords.cancel.text) { chat.cancelChange() }
-                .buttonStyle(.canvas(.soft))
+                .buttonStyle(.canvas(.line, height: .small))
                 .keyboardShortcut(.cancelAction)
             Button(ChatWords.send.text, action: send)
-                .buttonStyle(.canvas(.ink))
+                .buttonStyle(.canvas(.ink, height: .small))
                 .disabled(!edit.canSend)
         }
-        .environment(\.composerAddedWords, edit.added)
         .holdingChanges(since: edit.since, of: chat.session, in: context.source)
         .composerTakesTheKeyboard()
         // A file pasted on the page goes with the composer's message, and

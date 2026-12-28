@@ -1,28 +1,22 @@
 """Tests of what is found on the usual ports, and of what is passed over."""
 
 import asyncio
-import copy
 from pathlib import Path
-from typing import cast
 
 import httpx
 import pytest
 
 from lamplighter.adapters.model_servers import Listener, LocalServers
-from lamplighter.ports import Effort, EffortRange, FoundModel, FoundServer
+from lamplighter.ports import FoundModel, FoundServer
 from tests.made_up_servers import (
     LLAMA_CPP,
-    LLAMA_PROPS,
     LM_STUDIO,
     OLD_LLAMA_CPP,
     OLLAMA,
     PROGRAMS,
-    STUDIO,
     TAGS,
     MadeUpMac,
 )
-
-ON_OFF: tuple[Effort, ...] = ("none", "high")
 
 
 def look(mac: MadeUpMac) -> dict[str, FoundServer]:
@@ -57,71 +51,6 @@ def test_either_sign_of_a_cloud_model_is_enough(field: str) -> None:
     mac.pages[f"{OLLAMA}/api/tags"] = {"models": [{"name": "far", field: "made-up"}]}
     (model,) = look(mac)[OLLAMA].models
     assert not model.on_this_mac
-
-
-@pytest.mark.parametrize(
-    ("said", "found"),
-    [
-        (
-            {"values": ["high", "low", "medium"], "default": "medium"},
-            EffortRange(("low", "medium", "high"), "medium"),
-        ),
-        ({"values": [False, True], "default": True}, EffortRange(ON_OFF, "high")),
-        # It thinks only when told to, and nothing says how hard that is.
-        ({"values": [False, True], "default": False}, EffortRange()),
-        ({"values": "high"}, EffortRange()),
-        (None, EffortRange()),
-    ],
-)
-def test_ollama_is_asked_how_hard_each_model_here_can_think(
-    said: object, found: EffortRange
-) -> None:
-    mac = MadeUpMac()
-    mac.pages[f"{OLLAMA}/api/show"] = {"thinking": said}
-    models = look(mac)[OLLAMA].models
-    here = [model for model in models if model.on_this_mac]
-    assert [model.thinking for model in here] == [found, found]
-    # The one that runs elsewhere is not asked about.
-    assert mac.asked.count(f"POST {OLLAMA}/api/show") == len(here)
-
-
-@pytest.mark.parametrize(
-    "page",
-    [
-        404,
-        500,
-        b"not json",
-        "http://made-up.example/",
-        httpx.ReadError("made-up: the line was cut"),
-        # Longer than the whole look at an app may take.
-        60.0,
-    ],
-)
-def test_an_ollama_that_cannot_say_still_has_its_models(page: object) -> None:
-    mac = MadeUpMac()
-    mac.pages[f"{OLLAMA}/api/show"] = page
-    found = look(mac)[OLLAMA]
-    assert (found.state, len(found.models)) == ("ready", 3)
-    assert all(model.thinking == EffortRange() for model in found.models)
-
-
-def test_lm_studio_says_how_hard_a_model_can_think() -> None:
-    mac = MadeUpMac()
-    studio = copy.deepcopy(STUDIO)
-    can = cast(dict[str, object], studio["models"][0]["capabilities"])
-    can["reasoning"] = {"allowed_options": ["off", "low", "high"], "default": "low"}
-    mac.pages[f"{LM_STUDIO}/api/v1/models"] = studio
-    here, there = look(mac)[LM_STUDIO].models
-    assert here.thinking == EffortRange(("none", "low", "high"), "low")
-    assert there.thinking == EffortRange()
-
-
-def test_llama_cpp_says_the_levels_and_not_the_usual_one() -> None:
-    mac = MadeUpMac()
-    caps = {"supports_tools": True, "reasoning_effort_levels": ["low", "high"]}
-    mac.pages[f"{LLAMA_CPP}/props"] = {**LLAMA_PROPS, "chat_template_caps": caps}
-    (model,) = look(mac)[LLAMA_CPP].models
-    assert model.thinking == EffortRange(("low", "high"), None)
 
 
 def test_an_old_ollama_says_nothing_of_what_a_model_can_do() -> None:
@@ -231,9 +160,7 @@ def test_any_other_program_on_a_port_is_passed_over_and_not_asked(program: str) 
 def test_looking_only_reads() -> None:
     mac = MadeUpMac()
     look(mac)
-    # Ollama takes the name of a model it is asked about as a POST.
-    asked = [each for each in mac.asked if each != f"POST {OLLAMA}/api/show"]
-    assert asked and all(each.startswith("GET http://127.") for each in asked)
+    assert mac.asked and all(asked.startswith("GET http://127.") for asked in mac.asked)
 
 
 @pytest.mark.parametrize(

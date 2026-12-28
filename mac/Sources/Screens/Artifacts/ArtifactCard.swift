@@ -1,6 +1,5 @@
-// The card of an artifact in a chat, which opens it beside the chat. Under the
-// answer that made it: a picture of it, its title and what it is. Under an
-// answer that only changed it: a low card like that of any other change.
+// The card of an artifact in a chat: a picture of it, its title and what it
+// is. A press opens it beside the chat.
 
 import AppKit
 import Core
@@ -26,10 +25,7 @@ struct ArtifactCard: View {
 
     var body: some View {
         content
-            .frame(
-                maxWidth: row.changedIn == nil ? PagePictures.size.width : .infinity,
-                alignment: .leading
-            )
+            .frame(maxWidth: PagePictures.size.width, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .holdingRead(Calls.artifactGet, open.read, in: context.source.loader)
             .task(id: open.moment) { await open.follow() }
@@ -38,12 +34,8 @@ struct ArtifactCard: View {
     @ViewBuilder private var content: some View {
         switch open.state {
         case .reading:
-            // As high as the low card or the last line of the other, so the
-            // chat moves little.
-            Color.clear.frame(height: row.changedIn == nil ? 44 : 72)
-        case .gone where row.changedIn != nil:
-            // The card of the answer that made it says so, once and by name.
-            EmptyView()
+            // As high as the card's last line, so the chat moves little.
+            Color.clear.frame(height: 44)
         case .gone:
             VStack(alignment: .leading, spacing: Space.inControl) {
                 if let title = row.madeAs {
@@ -57,44 +49,26 @@ struct ArtifactCard: View {
                 Phrase(ArtifactWords.couldNotRead, .chatStepAside)
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
-        case .shown(let shown):
-            if row.changedIn == nil { card(shown) } else { lowCard(shown.artifact) }
-        }
-    }
-
-    private func lowCard(_ artifact: Artifact) -> some View {
-        AnswerCard {
-            TileRow {
-                Tile(artifact.type == .sheet ? .table : .page, .own)
-            } title: {
-                RecordTextView(RecordText(artifact.title), role: .chatCardTitle)
-            } detail: {
-                Phrase(ArtifactWords.changed(artifact.type), .itemDetail)
-            } trailing: {
-                let route = Route.artifact(session, artifact.id)
-                Button(ArtifactWords.open.text) { context.navigation.openChatPanel(route) }
-                    .buttonStyle(.canvas(.soft))
-                    .disabled(!context.opens(route))
-            }
+        case .shown(let shown): card(shown)
         }
     }
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page = ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
+        let page = ArtifactPages.pictured(shown).map { PageFonts.added(to: $0, look: shown.look) }
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
-            AnswerCard {
-                VStack(spacing: 0) {
-                    if page != nil { top }
-                    caption(shown.artifact)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Radius.large))
+            VStack(spacing: 0) {
+                if page != nil { top }
+                caption(shown.artifact)
             }
+            .background(Palette.bg)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.press(.card(radius: Radius.large)))
+        .buttonStyle(.press(.card(radius: Radius.card)))
         .disabled(!context.opens(route))
         .task(id: page) {
             guard let page else { return picture = nil }
@@ -124,7 +98,7 @@ struct ArtifactCard: View {
 
     private func caption(_ artifact: Artifact) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            RecordTextView(RecordText(artifact.title), role: .artifactTitle)
+            RecordTextView(RecordText(artifact.title), role: .artifactTitle).lineLimit(1)
             Spacer(minLength: 0)
             if let type = ArtifactWords.type(artifact.type) {
                 Phrase(type, .artifactType).fixedSize()

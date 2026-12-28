@@ -80,8 +80,6 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
-            "default_thinking": "normal",
-            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": 6006,
             "trace_viewer_up": true,

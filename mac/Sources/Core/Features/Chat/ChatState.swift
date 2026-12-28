@@ -69,26 +69,19 @@ public enum ChatFoundPlace: Hashable, Sendable {
 extension ChatState {
     /// The row of a stretch that shows what the search found: the found
     /// item's own, or, when that is a reply whose words before a step hold
-    /// the word, the row of those, which may be the row of the steps. The
-    /// search finds a reply by all of its words, and the reply's row holds only
-    /// the last of them.
+    /// the word, the row of those. The search finds a reply by all of its
+    /// words, and the reply's row holds only the last of them.
     public func foundRow(word: String?) -> String? {
         guard let found = stretch?.found else { return nil }
-        func holds(_ words: MarkedText, _ word: String) -> Bool {
-            !placesOfWord(word, in: words.text).isEmpty
+        func holds(_ row: ReplyRow, _ word: String) -> Bool {
+            !placesOfWord(word, in: row.text.text).isEmpty
         }
         guard let word, case .reply(let reply)? = rows.first(where: { $0.id == found }),
-            !holds(reply.text, word)
+            !holds(reply, word)
         else { return found }
         let words = rows.first { row in
-            switch row {
-            case .reply(let words):
-                return words.beforeStep && words.run == reply.run && holds(words.text, word)
-            case .work(let work):
-                return work.run == reply.run
-                    && work.groups.contains { $0.said.map { holds($0, word) } ?? false }
-            default: return false
-            }
+            guard case .reply(let words) = row else { return false }
+            return words.beforeStep && words.run == reply.run && holds(words, word)
         }
         return words?.id ?? found
     }
@@ -184,19 +177,11 @@ public struct ChatInputs: Sendable, Equatable {
             writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel,
             chats: chatsRead(in: shown.items, of: session, store: store)))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
-    for index in rows.indices {
-        switch rows[index] {
-        case .message(var message):
-            let id = ItemId(rawValue: message.id)
-            message.versions = versions.versions(of: id)
-            message.canChange = changeable.contains(id)
-            rows[index] = .message(message)
-        case .runLine(var line) where line.run == session.run:
-            line.tryAgain = messageToTryAgain(
-                line, in: session, items: shown.items, changeable: changeable)
-            rows[index] = .runLine(line)
-        default: continue
-        }
+    for case (let index, .message(var message)) in rows.enumerated() {
+        let id = ItemId(rawValue: message.id)
+        message.versions = versions.versions(of: id)
+        message.canChange = changeable.contains(id)
+        rows[index] = .message(message)
     }
     let stuck = takeStuck(from: &rows)
     if isNewest {

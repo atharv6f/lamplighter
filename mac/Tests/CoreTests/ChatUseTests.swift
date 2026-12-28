@@ -19,9 +19,9 @@ private func held(_ method: String, _ result: String) throws -> HeldAnswer {
 
 private let models = #"""
     {"models": [{"name": "local", "label": "Made-up 35B", "shown_as": "Work",
-                 "on_this_mac": true, "priced": false, "thinking": [], "up": true},
-                {"name": "made-up-paid", "on_this_mac": false, "priced": true, "thinking": []},
-                {"name": "made-up-unpriced", "on_this_mac": false, "priced": false, "thinking": []}],
+                 "on_this_mac": true, "priced": false, "up": true},
+                {"name": "made-up-paid", "on_this_mac": false, "priced": true},
+                {"name": "made-up-unpriced", "on_this_mac": false, "priced": false}],
      "choice": "this_mac_only", "routes": {}, "moved_up": 0, "rev": "v", "at_pos": 1}
     """#
 
@@ -35,15 +35,14 @@ private func totals(_ used: [String], cost: Int = 0, unpriced: Int = 0, waited: 
 
 /// The panel at its place, with the chat's one run held and these answers.
 @MainActor private func panel(
-    _ place: ChatPanelPlace, _ answers: [HeldAnswer], thinking: String = "null",
+    _ place: ChatPanelPlace, _ answers: [HeldAnswer],
     capabilities: [String] = ["link", "sessions", "usage"]
 ) async throws -> ChatPanel {
     let rig = LoaderRig(capabilities: capabilities)
     _ = await rig.connect()
     rig.store.applyRead(SessionGetReturns(session: try chatRecord(sessionJSON()), atPos: 100))
     _ = rig.store.openTimeline(of: chat)
-    let ended = runJSON(
-        fields: endedDone + #", "ended_at": "2026-12-09T22:15:45Z", "thinking": "# + thinking)
+    let ended = runJSON(fields: endedDone + #", "ended_at": "2026-12-09T22:15:45Z""#)
     rig.store.applyNewestPage(
         SessionTimelineReturns(
             items: [], runs: [try chatRecord(ended)], earlier: nil, atPos: 100), of: chat)
@@ -62,12 +61,12 @@ private func answerJSON(
 }
 
 /// What the answer's panel says of what it took.
-@MainActor private func answerUse(
-    _ json: String, models list: String? = models, thinking: String = "null"
-) async throws -> ChatUse? {
+@MainActor private func answerUse(_ json: String, models list: String? = models) async throws
+    -> ChatUse?
+{
     var answers = [try held("usage.answer", json)]
     if let list { answers.append(try held("model.list", list)) }
-    guard case .details(let details) = try await panel(.details(run), answers, thinking: thinking),
+    guard case .details(let details) = try await panel(.details(run), answers),
         case .shown(let use)? = details.use
     else { return nil }
     return use
@@ -89,14 +88,6 @@ private func lines(_ use: ChatUse?) -> [String] {
         answerJSON(totals: totals(["local", "made-up-paid"], cost: 1_200_000, waited: 65_000)))
     #expect(lines(paid) == ["Cost $1.20", "Time 3 min", "Waiting for you 1 min"])
     #expect(paid?.models.map(\.onThisMac) == [true, false])
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func anAnswerSaysHowMuchItsModelThought() async throws {
-    let answer = answerJSON(totals: totals(["made-up-paid"]))
-    #expect(try await answerUse(answer, thinking: #""deep""#)?.thinking == "Deep")
-    // A model with no such choice, and a level this app does not know.
-    #expect(try await answerUse(answer)?.thinking == nil)
-    #expect(try await answerUse(answer, thinking: #""later""#)?.thinking == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSumThatLeavesACallOutSaysSo() async throws {

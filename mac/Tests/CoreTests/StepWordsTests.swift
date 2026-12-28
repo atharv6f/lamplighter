@@ -22,6 +22,7 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(
         StepWords.done(label: "read_web_page", tool: "fetch", calls: 2)
             == .words("Read 2 web pages"))
+    #expect(StepWords.toolCalls(3) == "Made 3 tool calls")
 }
 
 @Test func manyCallsAreCountedAsWhatIsKnownOfThem() {

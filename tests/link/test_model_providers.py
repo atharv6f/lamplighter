@@ -162,8 +162,6 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
         "cache_hints": 0,
         "count_error_permille": 50,
         "concurrent_requests": 4,
-        "efforts": ["low", "medium", "high", "xhigh", "max"],
-        "usual_effort": "medium",
         # OpenAI has no price for an hour, and the settings leave it out.
         "prices": {
             kind: price

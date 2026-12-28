@@ -64,7 +64,7 @@ enum MadeUpWork {
             {\#(fields) "id": "\#(id)", "session": "\#(session)", "trigger": "job", "attempt": 1,
              "state": "ended", "started_at": "2026-12-09T08:59:00Z",
              "ended_at": "2026-12-09T09:00:00Z", "verdict": \#(verdict), "differs": false,
-             "private": false, "mode": "auto", "config": "made-up", "answers": "normal", "code_revision": "made-up",
+             "private": false, "mode": "auto", "config": "made-up", "code_revision": "made-up",
              "changes": 0, "can_undo": false, "second_look": [], "seen": false}
             """#
     }
@@ -120,7 +120,7 @@ enum MadeUpWork {
         let filed = folder.map { #""\#($0)""# } ?? "null"
         return decoded(
             #"""
-            {"id": "\#(id)", "session_kind": "\#(kind)", "name": \#(named), "began_on": "mac", "thinking": "normal", "answers": "normal",
+            {"id": "\#(id)", "session_kind": "\#(kind)", "name": \#(named), "began_on": "mac",
              "reply_place": "mac", "private": false, "read_outside": false, "mode": "auto",
              "folder": \#(filed),
              "started_at": "2026-12-09T09:00:00Z", "last_at": "2026-12-09T09:00:00Z",

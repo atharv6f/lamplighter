@@ -99,8 +99,7 @@ func madeUpCopy(
 func madeUpChat(_ id: String, _ name: String, last: Time = memoryDaysAgo(1)) -> Session {
     Session(
         id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
-        replyPlace: .mac, private: false, thinking: .normal, answers: .normal, readOutside: false,
-        mode: .auto,
+        replyPlace: .mac, private: false, readOutside: false, mode: .auto,
         startedAt: memoryDaysAgo(3), lastAt: last, state: .idle)
 }
 

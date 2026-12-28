@@ -668,20 +668,12 @@ def test_after_a_compaction_the_task_is_pinned_and_the_approved_call_is_recent()
 def test_only_the_summary_call_has_no_tools_and_asks_for_no_reasoning() -> None:
     async def scenario() -> None:
         model = ModelByRequest(Reader(24))
-        here = dataclasses.replace(
-            SMALL.models[0],
-            profile=dataclasses.replace(
-                SMALL.models[0].profile,
-                efforts=("none", "low", "high"),
-                usual_effort="high",
-            ),
-        )
-        await asked(reading(model), dataclasses.replace(SMALL, models=(here,)))
+        await asked(reading(model))
         summaries = [r for r in model.requests if is_summary(r)]
         steps = [r for r in model.requests if not is_summary(r)]
         assert summaries and steps
-        assert all(not r.tools and r.effort == "none" for r in summaries)
-        assert all(r.tools and r.effort is None for r in steps)
+        assert all(not r.tools and not r.reasoning_allowed for r in summaries)
+        assert all(r.tools and r.reasoning_allowed for r in steps)
 
     asyncio.run(scenario())
 

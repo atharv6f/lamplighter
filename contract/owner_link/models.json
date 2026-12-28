@@ -157,11 +157,6 @@
      "Whether it sees images."
     ],
     [
-     "thinking",
-     "[Thinking]",
-     "How much it can be told to think, from the least. Empty for a model with no such choice, or when nothing says which it has."
-    ],
-    [
      "app",
      "ModelApp?",
      "What runs it, for a model on this Mac that the owner put there. Null for any other."

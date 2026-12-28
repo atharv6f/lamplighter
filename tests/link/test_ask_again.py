@@ -477,20 +477,17 @@ def test_a_request_marked_for_the_cache_is_sent_again_with_its_marks(
     assert _sent_again(b).cache_hints == sent.cache_hints
 
 
-def test_a_summary_step_is_asked_again_with_as_little_thinking(
+def test_a_summary_step_is_asked_again_as_a_summary_with_no_reasoning(
     tmp_path: Path,
 ) -> None:
     # A run that reads many pages sums up on the way: its summary request
-    # has no tools, and asks for as little thinking as there is.
-    thinks = dataclasses.replace(
-        PROFILE, efforts=("low", "medium", "high"), usual_effort="medium"
-    )
-    b = bench(tmp_path, HERE, profile=thinks, pages=24)
+    # has no tools, and asked no reasoning.
+    b = bench(tmp_path, HERE, pages=24)
     step = next(
         n for n, request in enumerate(b.sent.requests, start=1) if not request.tools
     )
     sent = b.sent.requests[step - 1]
-    assert sent.effort == "low"
+    assert not sent.reasoning_allowed
     asked_again(worked(b.plan(step)))
     request = _sent_again(b)
     assert dataclasses.replace(request, retries=sent.retries) == sent

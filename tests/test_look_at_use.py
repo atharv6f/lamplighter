@@ -132,7 +132,8 @@ def test_it_only_reads(tmp_path: Path) -> None:
         False,
         False,
     )
-    assert look.target(LOOK_AT_USE, {"count": "money", "by": "chat"}) == "money by chat"
+    # A target is shown in the chat, where `money by chat` would be a raw name.
+    assert look.target(LOOK_AT_USE, {"count": "money", "by": "chat"}) == "."
     for refused in (
         asyncio.run(look.plan(LOOK_AT_USE, {})),
         asyncio.run(look.apply(LOOK_AT_USE, {}, Plan("x", None, None))),

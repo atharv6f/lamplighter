@@ -28,9 +28,6 @@ public struct ChatUse: Sendable, Equatable {
     public let figures: [ChatUseFigure]
     /// The models that worked, in order of first use.
     public let models: [RunModel]
-    /// How much an answer's model thought. Nil for a whole chat, and for a
-    /// model with no such choice.
-    public let thinking: AppWords?
     /// Where an answer's time went, the longest first.
     public let steps: [ChatUseStep]
     /// What each answer of a chat took, newest first.
@@ -95,7 +92,7 @@ func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
     return ChatUse(
         said: nil, created: answer.created.map(created), sources: answer.sources.map(source),
         figures: figures(answer.totals, models: models),
-        models: usedModels(answer.totals.models, listed: models), thinking: nil, steps: [],
+        models: usedModels(answer.totals.models, listed: models), steps: [],
         answers: answer.answers.map { each in
             ChatUseAnswer(
                 run: each.run, said: written(each.said),
@@ -105,14 +102,13 @@ func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
         answersCost: !paid.isEmpty, olderAnswers: answer.more)
 }
 
-/// What one answer took, with how much its run was told to think.
-func chatUse(_ answer: UsageAnswerReturns, thinking: Thinking?, models: [Model]?) -> ChatUse {
+/// What one answer took.
+func chatUse(_ answer: UsageAnswerReturns, models: [Model]?) -> ChatUse {
     ChatUse(
         said: written(answer.said), created: answer.created.map(created),
         sources: answer.sources.map(source),
         figures: figures(answer.totals, models: models),
         models: usedModels(answer.totals.models, listed: models),
-        thinking: thinking.flatMap(AnswerMenuWords.thinkingLevel.known),
         steps: answer.steps.map { step in
             ChatUseStep(name: stepName(step), time: UseWords.time(ms: step.ms))
         },

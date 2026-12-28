@@ -8,23 +8,14 @@ import pytest
 
 from lamplighter.adapters.sqlite import SqliteJobLedger
 from lamplighter.app.link.app_asks import chats_carried_on
-from lamplighter.app.link.chat_answering import answering_set
 from lamplighter.core.asking import SKIPPED
 from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.connect_app import connected_text
 from lamplighter.core.link import Timeline, run_entries
-from lamplighter.ports import (
-    ArrivedMail,
-    Failure,
-    HowToAnswer,
-    Inbound,
-    side_log_id,
-    utc_text,
-)
+from lamplighter.ports import ArrivedMail, Failure, Inbound, utc_text
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.link.act_kit import refused, run
-from tests.link.chat_kit import CLIENT
 from tests.link.connect_kit import (
     DIGEST,
     JOB_SESSION,
@@ -138,19 +129,6 @@ def test_approving_the_app_sends_the_chat_on_once(bench: ConnectBench) -> None:
     assert "lanes" in bench.chats.service.woken
     # Another approval, or the look at the start, finds the answer there.
     assert run(chats_carried_on(bench.context)) == ()
-
-
-def test_the_chat_goes_on_with_the_answers_it_was_set_to(bench: ConnectBench) -> None:
-    a_chat_asks(bench)
-    how = HowToAnswer(thinking="deep", answers="short")
-    now = utc_text(bench.chats.clock.now())
-    event = answering_set(SESSION, how, CLIENT, now)
-    bench.chats.save(side_log_id(SESSION), event.type, event.payload)
-    bench.later()
-    bench.usable()
-    assert isinstance(bench.approve(), dict)
-    (row,) = bench.waiting()
-    assert row.how == how
 
 
 def test_an_approval_before_the_ask_does_not_answer_it(bench: ConnectBench) -> None:

@@ -29,7 +29,6 @@ from lamplighter.ports import (
     AboutThing,
     Event,
     Failure,
-    HowToAnswer,
     Inbound,
     OccurrenceRow,
     ScheduledJob,
@@ -155,13 +154,6 @@ def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
     (row,) = _waiting(made)
     # Its words are the model's, so they never count as typed.
     assert row.answers == "s/1/0/asked"
-
-
-def test_it_is_answered_as_the_chat_is_set_now(bench: ChatBench) -> None:
-    set_now = Log().answering("deep", "short")
-    bench.save(set_now.session_id, set_now.type, set_now.payload)
-    _again(bench)
-    assert [row.how for row in _waiting(bench)] == [HowToAnswer("deep", "short")]
 
 
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:

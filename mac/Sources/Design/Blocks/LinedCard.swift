@@ -35,23 +35,6 @@ public struct LinedCard<Rows: View>: View {
     }
 }
 
-/// A white card that stands under an answer in a chat, for one thing it made
-/// or changed: a tile row, or a picture of the thing over its name.
-public struct AnswerCard<Row: View>: View {
-    let row: Row
-
-    /// The card of the row handed in.
-    public init(@ViewBuilder row: () -> Row) {
-        self.row = row()
-    }
-
-    /// The row on its card.
-    public var body: some View {
-        row.background(
-            RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet).dropShadow(.card))
-    }
-}
-
 /// One row of a lined card. The title and the line are views, so either can
 /// be a record's text.
 public struct TileRow<Mark: View, Title: View, Detail: View, Trailing: View>: View {

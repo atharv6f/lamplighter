@@ -1,10 +1,11 @@
-// The model of one chat. The owner may set one in the menu beside the send
-// button, also before the first message, and it answers there in place of the
-// main model. All that a chat's page says of models is worked out from the
+// The model of one chat. The owner may set one for a chat in its menu, or on
+// the home page before its first message, and it answers there in place of
+// the main model. All that a chat's page says of models is worked out from the
 // models as that chat uses them.
 
 import LinkRecords
 import Observation
+import Words
 
 extension ModelSources {
     /// The models as one chat uses them: its own takes the main one's place. A
@@ -47,6 +48,102 @@ extension Source {
     func modelSources(of session: SessionId) -> ModelSources? {
         guard let chat = store.sessions[session] else { return nil }
         return loader.modelSources?.used(by: chat)
+    }
+
+    /// The models in a chat's menu, as they stand now.
+    public func chatModelMenu(of session: SessionId) -> ChatModelMenu? {
+        guard let chat = store.sessions[session], let sources = loader.modelSources else {
+            return nil
+        }
+        return Core.chatModelMenu(chat, sources)
+    }
+
+    /// The list a chat's model is picked from.
+    public func chatModels(of session: SessionId, typed: String) -> ModelPickList? {
+        modelSources(of: session).map { modelPickList(for: .main, from: $0, typed: typed) }
+    }
+}
+
+/// The models in a chat's menu.
+public struct ChatModelMenu: Sendable, Equatable {
+    /// The model that answers a chat with none of its own: the main model.
+    public let standard: RecordText
+    /// Its name in the settings.
+    public let standardName: String
+    /// The model that answers in its place: the chat's own, or the one on this
+    /// Mac that a chat kept here goes on with.
+    public let own: RecordText?
+    /// Whether the model can be changed now: not while a run works.
+    public let canChange: Bool
+}
+
+/// The models in a chat's menu. None where there is nothing to choose: with
+/// one model, and in a session that is no plain chat.
+func chatModelMenu(_ session: Session, _ sources: ModelSources) -> ChatModelMenu? {
+    guard session.sessionKind == .chat,
+        let choice = modelChoice(answers: sources.used(by: session).models.main, sources)
+    else { return nil }
+    return ChatModelMenu(
+        standard: modelShown(choice.standard), standardName: choice.standard.name,
+        own: choice.own.map(modelShown), canChange: session.state == .idle)
+}
+
+/// The main model, and the one that answers in its place.
+private struct ModelChoice {
+    let standard: Model
+    let own: Model?
+}
+
+/// The choice a chat has that `answers` answers. None with one model, where
+/// there is nothing to choose.
+private func modelChoice(answers name: String?, _ sources: ModelSources) -> ModelChoice? {
+    let models = sources.models.models
+    guard let standard = models.first(where: { $0.name == sources.models.main }) else {
+        return nil
+    }
+    let own = name == standard.name ? nil : models.first { $0.name == name }
+    let offered = modelPickList(for: .main, from: sources, typed: "").groups.flatMap(\.rows)
+    guard own != nil || offered.contains(where: { !$0.isChosen }) else { return nil }
+    return ModelChoice(standard: standard, own: own)
+}
+
+/// The model that a chat not yet started will use, under its message box.
+public struct StartModel: Sendable, Equatable {
+    /// The model that would answer now.
+    public let model: RecordText
+    /// Whether it is on this Mac.
+    public let onThisMac: Bool
+    /// The name in the settings of the one a chat with none of its own uses.
+    public let standardName: String
+    /// The list another is picked from.
+    public let list: ModelPickList
+}
+
+/// The model of a chat to be started, with `own` picked for it. None where
+/// there is nothing to choose. `keptHere` says that all work is kept on this
+/// Mac.
+func startModel(own: String?, keptHere: Bool, typed: String, _ sources: ModelSources)
+    -> StartModel?
+{
+    let used = sources.used(own: own)
+    guard let choice = modelChoice(answers: used.models.main, sources) else { return nil }
+    let now = keptHere ? sources.models.privateNow : sources.models.answersNow
+    // While the standard one is away, the line names the one that answers in
+    // its place.
+    let standIn = choice.standard.isAway ? sources.models.listed(now) : nil
+    let model = choice.own ?? standIn ?? choice.standard
+    return StartModel(
+        model: modelShown(model), onThisMac: model.onThisMac, standardName: choice.standard.name,
+        list: modelPickList(for: .main, from: used, typed: typed))
+}
+
+extension ReadLoader {
+    /// The model of a chat to be started, as the models stand now.
+    public func startModel(own: String?, typed: String) -> StartModel? {
+        modelSources.flatMap {
+            Core.startModel(
+                own: own, keptHere: store.status?.keepHere == true, typed: typed, $0)
+        }
     }
 }
 
@@ -112,11 +209,9 @@ public struct PickToConfirm: Sendable, Equatable {
     /// The act that sets the chat's model. None on a source that takes no
     /// act.
     public let set: ActControl<SessionSetModelParams, SessionSetModelReturns>?
-    /// Whether the menu beside the send button is open.
-    public var isMenuOpen = false {
-        didSet { if !isMenuOpen { typed = "" } }
-    }
-    /// What is typed in its search box.
+    /// Whether the list of models is open, in place of the menu's entries.
+    public private(set) var isListOpen = false
+    /// What is typed in the list's search box.
     public var typed = ""
     /// The pick that waits for the owner's yes. None when nothing is asked.
     public private(set) var asked: PickToConfirm?
@@ -146,17 +241,24 @@ public struct PickToConfirm: Sendable, Equatable {
         }
     }
 
-    /// The owner picked a model from the menu, which stays open. For a chat on
-    /// this Mac, a card asks first about a paid one, and the menu makes room
-    /// for it.
-    public func pick(_ pick: ModelPick, standard: String?) async {
+    /// The owner pressed "Choose another model".
+    public func openList() {
+        isListOpen = true
+    }
+
+    /// The menu closed, or the owner went back to its entries.
+    public func closeList() {
+        isListOpen = false
         typed = ""
+    }
+
+    /// The owner picked a model from the menu or its list, which closes. For a
+    /// chat on this Mac, a card asks first about a paid one.
+    public func pick(_ pick: ModelPick, standard: String?) async {
+        closeList()
         yes.said = false
         ask(pick, standard: standard)
-        guard asked == nil else {
-            isMenuOpen = false
-            return
-        }
+        guard asked == nil else { return }
         await own.pick(pick, standard: standard)
     }
 
@@ -200,4 +302,19 @@ public struct PickToConfirm: Sendable, Equatable {
     @MainActor private final class SaidYes {
         var said = false
     }
+}
+
+/// The words of a chat's own model.
+public enum ChatModelWords {
+    /// Over the models in the chat's menu.
+    public static let title: AppWords = "Model in this chat"
+    /// After the main model's name.
+    public static let main: AppWords = " (main model)"
+    /// Opens the list.
+    public static let another: AppWords = "Choose another model"
+    /// Before the name of the model that answers, under the message box of a
+    /// new chat.
+    public static let using: AppWords = "Using "
+    /// After it, for one on this Mac.
+    public static let onThisMac: AppWords = " on this Mac"
 }
