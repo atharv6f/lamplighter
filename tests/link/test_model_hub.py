@@ -14,7 +14,12 @@ from lamplighter.app.hub_files import SPARE_DISK_BYTES
 from lamplighter.app.link import LinkService, OwnParts, WireSources
 from lamplighter.app.link.app_models import model_on_apps
 from lamplighter.app.link.chat_parts import ChatParts, DayUse
-from lamplighter.app.link.model_hub import MARKS, model_downloads, model_search
+from lamplighter.app.link.model_hub import (
+    MARKS,
+    model_downloads,
+    model_search,
+    model_suggest,
+)
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.model_downloads import (
@@ -23,6 +28,7 @@ from lamplighter.app.model_downloads import (
     ModelDownloads,
     ModelHub,
 )
+from lamplighter.app.suggested_models import QWEN4, suggested_for
 from lamplighter.ports import FoundModel
 from lamplighter.ports.owner_records import (
     ModelDownload,
@@ -33,6 +39,8 @@ from lamplighter.ports.owner_records import (
     ModelOnAppsReturns,
     ModelSearchParams,
     ModelSearchReturns,
+    ModelSuggestParams,
+    ModelSuggestReturns,
     Status,
 )
 from tests.hub_kit import MadeUpHub, Repo, weights
@@ -57,16 +65,20 @@ def site(**more: Repo) -> MadeUpHub:
 
 
 def link_on(
-    tmp_path: Path, hub: MadeUpHub, here: bool = True, chat: ChatParts | None = None
+    tmp_path: Path,
+    hub: MadeUpHub,
+    here: bool = True,
+    chat: ChatParts | None = None,
+    memory: int = MEMORY,
 ) -> VersionLink:
     folder = tmp_path / "downloads"
     free = SPARE_DISK_BYTES * 2
     parts = DownloadParts(hub.client, PacedClock(), folder, lambda _: free)
-    own = ModelHub(hub.client, ModelDownloads(parts), MEMORY)
+    own = ModelHub(hub.client, ModelDownloads(parts), memory)
     model = FoundModel(str(path(tmp_path)), "Made Up", 500, 262_144, True, True)
     files = (model,) if here else ()
     apps = AppModelsParts(
-        FakeModelServers(()), lambda: files, (), MEMORY, own.downloads.coming
+        FakeModelServers(()), lambda: files, (), memory, own.downloads.coming
     )
     stores = version_stores(tmp_path)
     link = version_link(
@@ -367,3 +379,54 @@ def test_only_the_service_is_given_what_downloads(tmp_path: Path) -> None:
     assert wire_model_hub(reader) is None
     assert wire_model_hub(service) is built.get(ModelHub)
     assert wire_model_hub in WIRES
+
+
+GIB = 1024**3
+
+
+def suggested_on(tmp_path: Path, memory: int) -> ModelSuggestReturns:
+    """Give what a Mac with this much memory is told, with no way to the network."""
+    link = link_on(tmp_path, MadeUpHub({}), memory=memory)
+    found = asyncio.run(model_suggest(link.context, ModelSuggestParams()))
+    assert isinstance(found, ModelSuggestReturns)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("memory", "short"),
+    [
+        (64 * GIB, "Qwen4"),
+        (48 * GIB, "Qwen4"),
+        (48 * GIB - 1, "Muse Glimmer"),
+        (32 * GIB, "Muse Glimmer"),
+        (24 * GIB, "Qwen3.5"),
+        (16 * GIB, "Qwen3.5"),
+        (8 * GIB, None),
+    ],
+)
+def test_the_model_to_suggest_goes_by_the_macs_memory(
+    tmp_path: Path, memory: int, short: str | None
+) -> None:
+    found = suggested_on(tmp_path, memory)
+    assert (found.suggested.short if found.suggested else None) == short
+    assert (found.memory_bytes, found.least_memory_bytes) == (memory, 16 * GIB)
+
+
+def test_a_suggested_model_that_was_downloaded_before_is_here(tmp_path: Path) -> None:
+    model = suggested_on(tmp_path, 16 * GIB).suggested
+    assert model is not None and not model.here
+    file = Path(model.name)
+    assert file == tmp_path / "downloads" / model.repo / model.file
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"m")
+    again = suggested_on(tmp_path, 16 * GIB).suggested
+    assert again is not None and again.here
+
+
+def test_each_suggested_model_leaves_the_mac_room_beside_it() -> None:
+    for memory in (48 * GIB, 32 * GIB, 16 * GIB):
+        model = suggested_for(memory)
+        assert model is not None
+        # Qwen4's table of 11.5 GB stays on the disk while it runs.
+        held = model.size_bytes - (11_520_258_240 if model is QWEN4 else 0)
+        assert held * 100 <= memory * 60

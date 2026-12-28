@@ -4139,6 +4139,32 @@ class ModelOffer:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SuggestedModel:
+    """The model to suggest for this Mac."""
+
+    # Its name without its size, such as Qwen4.
+    short: str
+
+    # The name to show.
+    label: str
+
+    # Its repository on Hugging Face, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # What it takes on the disk.
+    size_bytes: int
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelDownload:
     """One model on its way to this Mac."""
 
@@ -10238,6 +10264,31 @@ class ModelAssignFromProviderReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestParams:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestReturns:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # This Mac's memory.
+    memory_bytes: int
+
+    # The least memory that any model to suggest runs well in.
+    least_memory_bytes: int
+
+    # The model. Null when this Mac has less memory than that, and from a service that
+    # downloads no models.
+    suggested: SuggestedModel | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelSearchParams:
     """Look for models to download on Hugging Face. The words are sent there. Nothing
     is downloaded."""
@@ -13705,6 +13756,16 @@ CALLS = {
             "failed_try",
         ),
     ),
+    "model.suggest": CallRow(
+        name="model.suggest",
+        kind="read",
+        capability="models",
+        params=ModelSuggestParams,
+        returns=ModelSuggestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "model.search": CallRow(
         name="model.search",
         kind="read",
@@ -14749,6 +14810,7 @@ CAPABILITIES = {
             "model.providers",
             "model.other_providers",
             "model.assign_from_provider",
+            "model.suggest",
             "model.search",
             "model.downloads",
             "model.download",
