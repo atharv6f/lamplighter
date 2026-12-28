@@ -2,7 +2,6 @@
 // where they stand, and its page is laid out on paper.
 
 import AppKit
-import Core
 import Foundation
 import LinkRecords
 import PDFKit
@@ -10,6 +9,7 @@ import TestKit
 import Testing
 import WebKit
 
+@testable import Core
 @testable import Screens
 
 private let parts = #"""
