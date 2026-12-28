@@ -49,6 +49,9 @@ public enum PageAnswer: Sendable, Equatable {
     /// Whether the page tried to save before the owner ever touched it.
     public private(set) var savedByItself = false
 
+    /// The sheet the rows are in.
+    public let sheet: RowsSheet
+
     private let page: ArtifactId
     /// The version of the page, when it isn't the newest.
     private let version: Int?
@@ -67,12 +70,14 @@ public enum PageAnswer: Sendable, Equatable {
     /// The save before, which the next one waits for.
     private var saving: Task<PageAnswer, Never>?
 
-    /// The rows of a page, at a version or as it is now. A page with no `acts`
-    /// only reads.
+    /// The rows of a page, at a version or as it is now, which names `sheet`
+    /// for them. A page with no `acts` only reads.
     public init(
-        _ page: ArtifactId, version: Int? = nil, loader: ReadLoader, acts: ActRunner?,
+        _ page: ArtifactId, version: Int? = nil, in sheet: ArtifactId? = nil,
+        loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
+        self.sheet = RowsSheet(sheet, loader: loader, acts: acts)
         self.page = page
         self.version = version
         self.loader = loader
@@ -101,10 +106,14 @@ public enum PageAnswer: Sendable, Equatable {
         _ = await saving?.value
         // The page's first rows may be on their way, from before the change.
         _ = await reading?.value
-        guard let shown = known else { return }
+        // A page that got no rows waits for them.
+        guard let shown = known ?? (sheet.trouble == nil ? nil : 0) else { return }
         let newest = await loader.readOnce(
             Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
-        guard case .answered(let piece) = newest, piece.version > max(shown, known ?? 0) else {
+        if case .refused(let error) = newest { return sheet.wasRefused(error) }
+        guard case .answered(let piece) = newest else { return }
+        sheet.wasRead()
+        guard piece.version > max(shown, known ?? 0) else {
             return
         }
         reading = nil
@@ -198,11 +207,16 @@ public enum PageAnswer: Sendable, Equatable {
                 text += piece.tables
                 version = piece.version
                 offset = piece.nextOffset
-            case .refused(let error): return .failure(Unanswered(why: error.message.text))
-            default: return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
+            case .refused(let error):
+                sheet.wasRefused(error)
+                return .failure(Unanswered(why: error.message.text))
+            default:
+                sheet.wasRefused(nil)
+                return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
             }
             guard offset != nil else {
                 known = max(known ?? 0, version ?? 0)
+                sheet.wasRead()
                 return .success(text)
             }
         }

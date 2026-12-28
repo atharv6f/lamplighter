@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import json
 from collections.abc import Coroutine
 from typing import Any
 
@@ -213,6 +214,16 @@ def test_a_payload_changed_by_its_caller_after_append_stays_as_saved(
     payload["text"] = "coffee"
     saved = events_of(run(log.read("sess-a", 0)))[0]
     assert saved.payload == {"text": "tea", "items": ["milk"]}
+
+
+def test_the_fields_of_a_payload_read_back_in_the_order_they_were_given(
+    log: EventLog,
+) -> None:
+    # A model is sent its own earlier calls from here, as it wrote them.
+    payload: JsonObject = {"text": "tea", "call": {"part": 1, "old": 2, "new": 3}}
+    run(log.append("sess-a", [NewEvent(type="note", v=1, payload=payload, at=AT)], 0))
+    (saved,) = events_of(run(log.read("sess-a", 0)))
+    assert json.dumps(saved.payload) == json.dumps(payload)
 
 
 def test_of_two_appends_with_one_expected_seq_exactly_one_wins(log: EventLog) -> None:

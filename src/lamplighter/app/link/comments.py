@@ -9,6 +9,7 @@ from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
+from lamplighter.core.artifact_history import built_on
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
@@ -471,6 +472,9 @@ async def _shown_all(
 ) -> tuple[records.Comment, ...] | Failure:
     artifacts = context.own.get(CommentsLink).artifacts
     now: dict[str, ArtifactAt | None] = {}
+    still_in = await _built_on(artifacts, comments)
+    if isinstance(still_in, Failure):
+        return still_in
     shown: list[records.Comment] = []
     for comment in comments:
         if comment.artifact_id not in now:
@@ -481,15 +485,38 @@ async def _shown_all(
         label = await comment_label(artifacts, comment, now[comment.artifact_id])
         if isinstance(label, Failure):
             return label
-        shown.append(_shown(comment, label, now[comment.artifact_id]))
+        left = left_to_take_back(comment)
+        if comment.artifact_id in still_in:
+            left = tuple(v for v in left if v in still_in[comment.artifact_id])
+        shown.append(_shown(comment, label, now[comment.artifact_id], left))
     return tuple(shown)
 
 
+async def _built_on(
+    artifacts: ArtifactParts, comments: Sequence[ArtifactComment]
+) -> dict[str, frozenset[int]] | Failure:
+    # Going back to an earlier version takes out what a comment changed after
+    # it. The versions are read only for comments with an Undo to press, since
+    # the comments are read again at each change and the closed ones add up.
+    found: dict[str, frozenset[int]] = {}
+    for comment in comments:
+        is_closed = comment.lines[-1].state in ("kept", "undone")
+        if is_closed or comment.artifact_id in found or not left_to_take_back(comment):
+            continue
+        versions = await artifacts.library.versions(comment.artifact_id)
+        if isinstance(versions, Failure):
+            return versions
+        found[comment.artifact_id] = built_on(versions)
+    return found
+
+
 def _shown(
-    comment: ArtifactComment, label: str | None, now: ArtifactAt | None
+    comment: ArtifactComment,
+    label: str | None,
+    now: ArtifactAt | None,
+    versions: tuple[int, ...],
 ) -> records.Comment:
     marked = comment.marked
-    versions = left_to_take_back(comment)
     parts = () if now is None else now.parts
     return records.Comment(
         id=comment.comment_id,

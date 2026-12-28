@@ -199,7 +199,7 @@ import Words
         case (.job(let gone), .job(let shown, result: _)) where shown == gone: openTop(.jobs)
         case (.skill(let gone), .skill(let shown)) where shown == gone: openTop(.skills)
         case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
-        case (.artifact(let gone), .artifact(let session, let shown)) where shown == gone:
+        case (.artifact(let gone, _), .artifact(let session, let shown)) where shown == gone:
             closeChatPanel(of: session)
         default: break
         }
@@ -210,7 +210,8 @@ extension Route {
     /// The session a route shows, if it shows one.
     public var session: SessionId? {
         switch self {
-        case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
+        case .chat(let session), .chatAround(let session, _, _), .chatDetails(let session),
+            .runStep(let session, _, _),
             .runChanges(let session, _),
             .runDetails(let session, _), .undoPlan(let session, _),
             .artifact(let session, _):

@@ -21,6 +21,8 @@ struct ChatBeside {
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
     static let chatWidth: CGFloat = 420
+    /// Narrower than this, too little of a page shows, and none of its title.
+    private static let leastWidth: CGFloat = 400
 
     let close: () -> Void
     @State private var open: OpenArtifact
@@ -96,6 +98,7 @@ struct ArtifactPanel: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .needs(width: Self.leastWidth)
         .background(Palette.bg)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
@@ -176,36 +179,45 @@ struct ArtifactPanel: View {
     }
 
     private var head: some View {
-        HStack(spacing: Space.inCard) {
-            if case .shown(let shown) = open.state {
-                RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
-                if context.takesLinks {
-                    ArtifactLinksButton(
-                        artifact: shown.artifact.id, session: beside.comments.session,
-                        context: context)
-                }
-            }
-            Spacer(minLength: 0)
-            if case .shown(let shown) = open.state {
-                if versions.shown == nil {
-                    // They are about the newest version.
-                    if let html = slidesText { SlidesHead(html: html, shown: slides) }
-                    if let acts, LookMenu.isFor(shown.artifact.type) {
-                        LookMenu(
-                            shown: shown, acts: acts,
-                            changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
+        FoldingBar {
+            HStack(spacing: Space.inCard) {
+                if case .shown(let shown) = open.state {
+                    RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+                    if context.takesLinks {
+                        ArtifactLinksButton(
+                            artifact: shown.artifact.id, session: beside.comments.session,
+                            context: context
+                        )
+                        .fixedSize()
                     }
-                    SaveAsMenu(files: files(of: shown))
                 }
-                EarlierVersionsMenu(versions: versions, context: context)
-                ArtifactMoreMenu(artifact: shown.artifact, context: context)
             }
+            HStack(spacing: Space.inCard) {
+                if case .shown(let shown) = open.state { buttons(for: shown) }
+            }
+            .fixedSize()
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
-        .frame(height: 56)
+        .padding(.vertical, Space.related)
+        .frame(minHeight: 56)
         .padding(.leading, Space.parts)
         .padding(.trailing, Space.cards)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    @ViewBuilder private func buttons(for shown: ShownArtifact) -> some View {
+        if versions.shown == nil {
+            // They are about the newest version.
+            if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            if let acts, LookMenu.isFor(shown.artifact.type) {
+                LookMenu(
+                    shown: shown, acts: acts,
+                    changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
+            }
+            SaveAsMenu(files: files(of: shown))
+        }
+        EarlierVersionsMenu(versions: versions, context: context)
+        ArtifactMoreMenu(artifact: shown.artifact, context: context)
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {

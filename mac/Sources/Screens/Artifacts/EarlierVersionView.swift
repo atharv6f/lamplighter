@@ -33,24 +33,14 @@ struct EarlierVersionView: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            HStack(spacing: Space.inCard) {
+            FoldingBar {
                 Phrase(
                     VersionWords.from(
                         earlier.version.at.date, now: context.now(), in: context.zone),
-                    .chatDetailText)
-                Spacer(minLength: 0)
-                if let html = slidesText { SlidesHead(html: html, shown: slides) }
-                Button(VersionWords.backToLatest.text, action: versions.showNewest)
-                    .buttonStyle(.canvas(.line, height: .small))
-                if let goingBack = earlier.goingBack {
-                    ActButton(
-                        VersionWords.use, kind: .ink, height: .small,
-                        state: goingBack.state == .sending ? .sending : .ready
-                    ) {
-                        Task { await versions.useShown() }
-                    }
-                    .disabled(!goingBack.state.isAtAnEnd)
-                }
+                    .chatDetailText
+                )
+                .lineLimit(1)
+                buttons
             }
             if let goingBack = earlier.goingBack {
                 PageActAfter(control: goingBack, zone: context.zone, pressAgain: nil)
@@ -63,6 +53,24 @@ struct EarlierVersionView: View {
         .padding(.leading, Space.parts)
         .padding(.trailing, Space.cards)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.inCard) {
+            if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            Button(VersionWords.backToLatest.text, action: versions.showNewest)
+                .buttonStyle(.canvas(.line, height: .small))
+            if let goingBack = earlier.goingBack {
+                ActButton(
+                    VersionWords.use, kind: .ink, height: .small,
+                    state: goingBack.state == .sending ? .sending : .ready
+                ) {
+                    Task { await versions.useShown() }
+                }
+                .disabled(!goingBack.state.isAtAnEnd)
+            }
+        }
+        .fixedSize()
     }
 
     /// The text of the page, when the artifact is slides.
@@ -105,7 +113,7 @@ struct EarlierVersionView: View {
                 beside: slides.scripts, appears: { slides.page = $0 })
         } else if let html = ArtifactPages.text(of: shown) {
             if shown.artifact.type == .page {
-                EarlierPageView(artifact: shown, loader: loader)
+                EarlierPageView(artifact: shown, loader: loader, zone: context.zone)
             } else {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look))
             }
@@ -118,9 +126,11 @@ struct EarlierVersionView: View {
 /// An earlier version of a page a model wrote. It works, and saves nothing.
 private struct EarlierPageView: View {
     let artifact: ShownArtifact
+    let zone: DrawingZone
     @State private var shown: ShownPage
 
-    init(artifact: ShownArtifact, loader: ReadLoader) {
+    init(artifact: ShownArtifact, loader: ReadLoader, zone: DrawingZone) {
+        self.zone = zone
         self.artifact = artifact
         _shown = State(initialValue: ShownPage(loader: loader, acts: nil))
     }
@@ -129,6 +139,7 @@ private struct EarlierPageView: View {
         Group {
             if let page = shown.page {
                 WalledPageView(html: page.html, page: page.walled)
+                    .overlay { NoRowsView(rows: page.rows, zone: zone) }
             } else {
                 Color.clear
             }

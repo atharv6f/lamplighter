@@ -1,6 +1,7 @@
 // A model of its own for one chat: what the chat's menu shows, what the rest
 // of its page then says of models, and the acts each press sends.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -78,10 +79,12 @@ private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isPrivate:
 }
 
 @Test func aNewChatNamesTheModelItWillUse() throws {
-    let main = try #require(startModel(own: nil, isPrivate: false, typed: "", sources))
+    let main = try #require(
+        startModel(own: nil, isPrivate: false, keptHere: false, typed: "", sources))
     #expect(main.model == RecordText("Made-Up Paid 2") && !main.onThisMac)
     #expect(main.standardName == "paid")
-    let picked = try #require(startModel(own: "other", isPrivate: false, typed: "", sources))
+    let picked = try #require(
+        startModel(own: "other", isPrivate: false, keptHere: false, typed: "", sources))
     #expect(picked.model == RecordText("Made-Up Other 4B") && picked.onThisMac)
     #expect(picked.standardName == "paid")
     #expect(ticked(picked) == [.named("other")])
@@ -89,10 +92,35 @@ private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isPrivate:
 
 @Test func aNewPrivateChatNamesAModelOnThisMac() throws {
     // A paid model that was picked before Private went on does not answer.
-    let start = try #require(startModel(own: "paid", isPrivate: true, typed: "", sources))
+    let start = try #require(
+        startModel(own: "paid", isPrivate: true, keptHere: false, typed: "", sources))
     #expect(start.model == RecordText("Made-Up Local 9B") && start.onThisMac)
     #expect(start.standardName == "local" && ticked(start) == [.named("local")])
     #expect(!start.list.groups.flatMap(\.rows).map(\.pick).contains(.named("paid")))
+}
+
+@Test func aNewChatNamesTheModelThatStandsInForOneAway() throws {
+    let away = Model(
+        name: "away", onThisMac: true, priced: false, up: false,
+        downSince: Time(Date(timeIntervalSince1970: 1_796_824_320)))
+    func start(own: String? = nil, isPrivate: Bool = false, keptHere: Bool = false) -> StartModel? {
+        let models = ModelListReturns(
+            models: [paid, away, other], routes: [:], main: "away", backup: "paid",
+            private: "away", answersNow: "paid", privateNow: "other", movedUp: 0,
+            rev: Rev(rawValue: "a"), atPos: 3)
+        return startModel(
+            own: own, isPrivate: isPrivate, keptHere: keptHere, typed: "",
+            ModelsMadeUp.sources(models))
+    }
+    let plain = try #require(start())
+    #expect(plain.model == RecordText("Made-Up Paid 2") && !plain.onThisMac)
+    // The settings are as they were: the main model answers once it is back.
+    #expect(plain.standardName == "away" && ticked(plain) == [.named("away")])
+    // Work that stays on this Mac never names the paid one.
+    for start in [start(isPrivate: true), start(keptHere: true)] {
+        #expect(start?.model == RecordText("Made-Up Other 4B") && start?.onThisMac == true)
+    }
+    #expect(start(own: "other")?.model == RecordText("Made-Up Other 4B"))
 }
 
 private func ticked(_ start: StartModel) -> [ModelPick] {
@@ -101,7 +129,7 @@ private func ticked(_ start: StartModel) -> [ModelPick] {
 
 @Test func aNewChatWithOneModelNamesNone() {
     let one = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
-    #expect(startModel(own: nil, isPrivate: false, typed: "", one) == nil)
+    #expect(startModel(own: nil, isPrivate: false, keptHere: false, typed: "", one) == nil)
 }
 
 @Test func aChatOnItsOwnPlanModelHasThePageOfItsUsage() {

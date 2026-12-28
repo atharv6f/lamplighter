@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from lamplighter.core.artifact_history import history
+from lamplighter.core.artifact_history import built_on, history
 from lamplighter.ports import ArtifactVersion, ByRun, ByYou, ChangedBy, utc_text
 
 NOON = datetime(2026, 11, 26, 12, tzinfo=UTC)
@@ -54,3 +54,13 @@ def test_a_very_long_list_keeps_the_newest_and_the_first() -> None:
 
 def test_an_artifact_that_is_gone_has_none() -> None:
     assert history(()) == ()
+
+
+def test_going_back_leaves_out_what_was_saved_in_between() -> None:
+    versions = [version(n, n) for n in range(1, 5)]
+    assert built_on(versions[::-1]) == {1, 2, 3, 4}
+    versions += [version(5, 5, back_to=2), version(6, 6)]
+    assert built_on(versions[::-1]) == {1, 2, 5, 6}
+    # Going back once more, to before the first time, brings them in again.
+    versions += [version(7, 7, back_to=4)]
+    assert built_on(versions[::-1]) == {1, 2, 3, 4, 7}

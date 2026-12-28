@@ -35,7 +35,9 @@ private let log = """
     </script>
     """
 
-private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
+private func shown(
+    _ html: String, version: Int = 1, settings: [String: Json] = [:]
+) -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: page, type: .page, title: "Log", private: false, outside: false, version: version),
@@ -46,7 +48,7 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
             headingSize: 22, textSize: 12, spacing: .normal, corners: 6),
         parts: [
             ArtifactPart(
-                id: "p-000000000001", kind: "page", parent: nil, name: "", settings: [:],
+                id: "p-000000000001", kind: "page", parent: nil, name: "", settings: settings,
                 body: ["html": .string(html)])
         ])
 }
@@ -344,6 +346,34 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
             let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
             #expect(await ask(now.walled.view, marked) == "Version \(version)")
         }
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aPageWhoseSheetIsGoneIsNotSaidToBeBroken() async throws {
+        let rig = try await Rig()
+        let gone = HeldAnswer(
+            method: "page.rows", params: [:],
+            answer: .refused(
+                ErrorData(
+                    kind: .invalidInput, effect: .none, reason: "no_such",
+                    message: MarkedText(
+                        text: "It isn't there.", source: .harness, unseen: [], cut: false))))
+        rig.loader.holdAnswers([gone])
+        let kept = ShownPage(loader: rig.loader, acts: rig.acts)
+        let sheet: [String: Json] = ["rows_in": .string("a-00000000000b")]
+        await kept.show(shown("<p>One</p>", settings: sheet))
+        let first = try #require(kept.page)
+        await first.walled.open(first.html)
+        #expect(await first.walled.opened())
+
+        // A later version isn't held back for want of its rows.
+        await kept.show(shown(log, version: 2, settings: sheet))
+        let second = try #require(kept.page)
+        #expect(second.version == 2 && kept.failing == nil && second.rows.sheet.trouble == .gone)
+
+        // With the sheet back it is begun anew, and what went wrong is forgotten.
+        kept.openAgain(of: page)
+        #expect(kept.page !== second && kept.page?.version == 2)
+        #expect(kept.page?.sheet?.rawValue == "a-00000000000b" && !kept.broke)
     }
 
     @Test(.timeLimit(.minutes(1))) func fixItTellsTheServiceAndAsksTheChatOnce() async throws {

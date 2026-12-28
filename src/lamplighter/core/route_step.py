@@ -1,6 +1,7 @@
 """Chooses the run's model when it has none or a signal stands, and saves the choice."""
 
 import asyncio
+import logging
 from collections.abc import Mapping, Sequence
 
 from lamplighter.core.event_types import ROUTE_DECIDED
@@ -21,17 +22,33 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RouteFact, RunView
-from lamplighter.ports import Failure, HealthCheck, JsonObject, ModelProfile, utc_text
-
-# The loop's own bound on all the health checks of one step. Each check
-# promises an answer within two seconds; this is the backstop behind that.
-_HEALTH_SECONDS = 2.0
-_LATE = Failure(
-    kind="unavailable",
-    effect="none",
-    message="The health check did not answer within two seconds.",
-    source="route_step",
+from lamplighter.ports import (
+    MODEL_HEALTH_SECONDS,
+    Failure,
+    HealthCheck,
+    JsonObject,
+    ModelProfile,
+    utc_text,
 )
+
+# The checks end by themselves within their promise, and say what they waited
+# for. This much later is the backstop behind that.
+_BACKSTOP_SECONDS = MODEL_HEALTH_SECONDS + 1.0
+# What the log says of a check: words and numbers this repo wrote. The rest of
+# a failure's detail can hold what a stranger on the port sent.
+_LOGGED = (
+    "health",
+    "waited_for",
+    "path",
+    "status",
+    "transport",
+    "port_owner",
+    "models",
+)
+# How long a look at the models waits when nothing is lost by a wrong "down",
+# such as a list you look at.
+QUICK_HEALTH_SECONDS = 2.0
+_log = logging.getLogger(__name__)
 
 
 def is_private(view: RunView, spec: RunSpec) -> bool:
@@ -92,7 +109,7 @@ async def route_step(
     deps: Deps,
     given: Signal | None,
     free_only: bool = False,
-) -> Choice | Keep | NoModel | Failure:
+) -> Choice | Keep | NoModel | Failure | None:
     """Give the model the run calls next, and save a new choice as `route_decided`.
 
     `given` is the signal of the move, from how the last reply would end
@@ -109,6 +126,9 @@ async def route_step(
     one is. A choice made before you switched it on or off that no longer
     fits, on another route or on a model whose calls leave this Mac, is
     made again from the start of the new route at the next model call.
+
+    None is a stop of yours while the models were asked. Nothing is saved,
+    and the next pass finds the stop.
 
     `free_only` says the day's money is used up, so no paid model is chosen.
     """
@@ -127,9 +147,12 @@ async def route_step(
         return Keep()
     names = [name for _, name in allowed(route, known, stays)]
     asked = [name for name in names if name in deps.health]
+    told = await _asked_until_stopped(session_id, deps, asked)
+    if told is None:
+        return None
+    _log_down(told)
     answers = {
-        name: "up" if answer is None else answer.kind
-        for name, answer in (await ask_health(deps.health, asked)).items()
+        name: "up" if answer is None else answer.kind for name, answer in told.items()
     }
     # A model this process built no client for, such as one on the API
     # when no key was read at its start, cannot answer this run.
@@ -167,21 +190,64 @@ async def route_step(
     return saved if isinstance(saved, Failure) else answer
 
 
+async def _asked_until_stopped(
+    session_id: str, deps: Deps, names: Sequence[str]
+) -> dict[str, Failure | None] | None:
+    # None is a stop. The checks can wait for seconds on a busy Mac, and a
+    # stop doesn't wait with them. They end by themselves in time, so this
+    # needs no time limit of its own.
+    stop = deps.running.signal_for(session_id)
+    if stop.known():
+        return None
+    if not names:
+        return {}
+    asked = asyncio.ensure_future(ask_health(deps.health, names, _BACKSTOP_SECONDS))
+    stopped = asyncio.ensure_future(stop.wait())
+    try:
+        await asyncio.wait({asked, stopped}, return_when=asyncio.FIRST_COMPLETED)
+        return asked.result() if asked.done() else None
+    finally:
+        asked.cancel()
+        stopped.cancel()
+        await asyncio.gather(asked, stopped, return_exceptions=True)
+
+
+def _log_down(told: Mapping[str, Failure | None]) -> None:
+    # The run saves only the kind. Which part of the check failed is said
+    # here, to tell a Mac that was busy from a model that is gone.
+    for name, answer in told.items():
+        if answer is not None:
+            known = {key: answer.detail[key] for key in _LOGGED if key in answer.detail}
+            _log.warning("The model %s counts as down: %s %s", name, answer.kind, known)
+
+
 async def ask_health(
-    checks: Mapping[str, HealthCheck], names: Sequence[str]
+    checks: Mapping[str, HealthCheck], names: Sequence[str], seconds: float
 ) -> dict[str, Failure | None]:
     """Ask each named check at once, and give each one's answer.
 
-    A check that has not answered within two seconds is stopped, and its
+    A check that has not answered within `seconds` is stopped, and its
     answer is `unavailable`. No check is left running after this returns.
     """
     tasks = {name: asyncio.create_task(checks[name].health()) for name in names}
-    if tasks:
-        await asyncio.wait(tasks.values(), timeout=_HEALTH_SECONDS)
-    late = [task for task in tasks.values() if not task.done()]
-    for task in late:
-        task.cancel()
-    await asyncio.gather(*late, return_exceptions=True)
+    late: list[asyncio.Task[Failure | None]] = []
+    try:
+        if tasks:
+            await asyncio.wait(tasks.values(), timeout=seconds)
+    finally:
+        # Also when a stop cancels the wait.
+        late = [task for task in tasks.values() if not task.done()]
+        for task in late:
+            task.cancel()
+        await asyncio.gather(*late, return_exceptions=True)
+    too_late = Failure(
+        kind="unavailable",
+        effect="none",
+        message=f"The health check did not answer within {seconds:g} seconds.",
+        source="route_step",
+        detail={"health": "no answer in time"},
+    )
     return {
-        name: _LATE if task in late else task.result() for name, task in tasks.items()
+        name: too_late if task in late else task.result()
+        for name, task in tasks.items()
     }

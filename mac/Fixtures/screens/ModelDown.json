@@ -352,6 +352,7 @@
               "label": "Qwen4 35B"
             }
           ],
+          "answers_now": "frontier",
           "choice": "this_mac_first",
           "routes": {
             "default": [
