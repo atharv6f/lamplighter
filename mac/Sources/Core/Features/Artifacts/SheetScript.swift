@@ -178,35 +178,54 @@ public enum SheetScript {
         const save = () => {
             if (!field || field.sent) return
             // Half a day has no value, and must not empty the cell.
-            const { input, first } = field
+            const { input, first, asDay } = field
             if (input.value === first || input.validity.badInput) return stop()
             field.sent = true
             field.input.disabled = true
-            say(JSON.stringify({ part: nameOf(field.cell), typed: field.input.value }))
+            const typed = asDay ? dayOf(input.value) : input.value
+            say(JSON.stringify({ part: nameOf(field.cell), typed }))
+        }
+        // A day typed as text, in the order this Mac writes days, as the sheet
+        // keeps it. What is no day stays as it is, for the service to say so.
+        const dayOf = text => {
+            const numbers = text.trim().match(/^(\d{1,4})\D+(\d{1,2})\D+(\d{1,4})$/)?.slice(1)
+            if (!numbers) return text
+            const here = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' })
+                .formatToParts(new Date()).map(part => part.type)
+                .filter(type => ['year', 'month', 'day'].includes(type))
+            const order = numbers[0].length > 2 ? ['year', 'month', 'day'] : here
+            const [year, month, day] = ['year', 'month', 'day'].map(type => numbers[order.indexOf(type)])
+            const full = year.length < 3 ? 2000 + Number(year) : year
+            return `${full}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
         }
         const edit = (cell, typed) => {
             if (field) return
             close()
             lamplighter.comments?.letGo()
             const kind = cell.dataset.edit
+            // The Mac's own field for a day takes no key that was typed before
+            // it was there, so a day begun with a key is typed as text.
+            const asDay = kind === 'date' && typed !== undefined
             const input = made(kind === 'choice' ? 'select' : 'input')
             if (kind === 'choice') {
                 const head = cell.closest('table').tHead.rows[0].cells[cell.cellIndex]
                 input.append(head.querySelector('template').content.cloneNode(true))
             } else {
-                input.type = kind === 'date' ? 'date' : 'text'
+                input.type = kind === 'date' && !asDay ? 'date' : 'text'
             }
             input.setAttribute('aria-label', cell.closest('table').tHead.rows[0]
                 .cells[cell.cellIndex].firstChild?.textContent ?? '')
             const first = kind === 'date' ? cell.dataset.day ?? '' : cell.textContent
             input.value = first
             const over = cell.parentElement.previousElementSibling?.dataset.part
-            field = { cell, input, first, over, before: [...cell.childNodes], sent: false }
+            field = {
+                cell, input, first, over, asDay, before: [...cell.childNodes], sent: false,
+            }
             // The text stays under the field, so no column changes its width.
             const under = made('span', cell.textContent, 'under')
             cell.replaceChildren(under, input)
             input.focus()
-            if (typed !== undefined && kind !== 'date' && kind !== 'choice') input.value = typed
+            if (typed !== undefined && kind !== 'choice') input.value = typed
             else input.select?.()
             input.addEventListener('blur', () => save())
         }
@@ -255,17 +274,24 @@ public enum SheetScript {
             else if (field.input.type === 'text') {
                 const { selectionStart, selectionEnd } = field.input
                 field.input.setRangeText(key, selectionStart, selectionEnd, 'end')
+            } else if (field.input.type === 'date') {
+                const { cell } = field
+                stop()
+                edit(cell, key)
             }
         }
-        // Where the owner goes on once a cell is saved. What was typed in the
-        // empty row is in the row over it by then, unless another change came first.
-        const goOn = (part, { over, back }) => {
+        // Where the owner goes on once a cell is saved: at the cell they pressed
+        // meanwhile, or the one a key leads to. What was typed in the empty row
+        // is in the row over it by then, unless another change came first.
+        const goOn = (part, { over, back }, pressedCell) => {
             const cell = parted(part), keys = ahead
             ahead = []
             if (!cell) return
             const row = cell.dataset.new ? cell.parentElement.previousElementSibling : null
             if (cell.dataset.new && (!row || row.dataset.part === over)) return cell.focus()
             const typed = row ? row.cells[cell.cellIndex] : cell
+            const other = pressedCell && parted(pressedCell)
+            if (other) return (row && other.dataset.new ? row.cells[other.cellIndex] : other).focus()
             const next = back === undefined ? null : onward(typed, back)
             if (next) edit(next)
             else (row ? beside(typed, 'ArrowRight') ?? typed : typed).focus()
@@ -384,8 +410,11 @@ public enum SheetScript {
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
                 const sent = field?.sent ? field : null
+                const at = document.activeElement?.closest('td[data-edit]')
+                const pressedCell = sent && at && at !== sent.cell ? nameOf(at) : null
                 const typing = field && !field.sent
-                    ? { part: nameOf(field.cell), typed: field.input.value } : null
+                    ? { part: nameOf(field.cell), typed: field.input.value, asDay: field.asDay }
+                    : null
                 const behind = pressed?.dataset.part
                 field = null
                 close()
@@ -394,9 +423,9 @@ public enum SheetScript {
                 // its sheet once it has opened, and again after each change.
                 if (behind && parted(behind)) askBehind(parted(behind))
                 if (typing && parted(typing.part)) {
-                    edit(parted(typing.part))
+                    edit(parted(typing.part), typing.asDay ? typing.typed : undefined)
                     if (field) field.input.value = typing.typed
-                } else if (sent) goOn(nameOf(sent.cell), sent)
+                } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
                 reach()
             },
         }
