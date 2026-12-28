@@ -32,12 +32,17 @@ private func version(
     private(set) var versions: EarlierVersions!
     /// How often the artifact was asked to be read again.
     private(set) var readAgain = 0
+    /// Whether it said so, while it was read.
+    private(set) var saidSo = false
 
     init(_ first: [ArtifactVersion], acts: Bool = true) async {
         farEnd = await rig.link.connect()
         versions = EarlierVersions(
             of: id, loader: rig.link.loader, acts: acts ? rig.runner : nil
-        ) { [weak self] in self?.readAgain += 1 }
+        ) { [weak self] in
+            self?.readAgain += 1
+            self?.saidSo = self?.versions.isComingBack == true
+        }
         async let read: Void = rig.link.loader.open(Calls.artifactVersions, versions.read)
         _ = await answer("artifact.versions") { resultLine($0, answered(first)) }
         await read
@@ -114,6 +119,7 @@ private func version(
     await versions.came(to: .done)
     #expect(versions.shown == nil)
     #expect(listed.readAgain == 1)
+    #expect(listed.saidSo && !versions.isComingBack)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func whatChangedMeanwhileIsSeenBeforeASecondPress() async

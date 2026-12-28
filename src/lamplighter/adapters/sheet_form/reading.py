@@ -5,6 +5,7 @@ name, and a row by its key columns. All else gets a new id.
 """
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -59,6 +60,15 @@ class Unfit(Exception):
     """Ends the reading of a text that is no sheet. It never leaves this package."""
 
 
+# A formula whose own quotes end the JSON's text: after them something other
+# than the next field, item or end follows.
+_OPEN_FORMULA = re.compile(r'"=[^"\\\n]*"(?!\s*[,}\]])')
+_QUOTES = (
+    " A quote inside a formula ends the text there."
+    ' Write it as \\", such as "=SUMIF([Kind],\\"Meals\\",[Amount])".'
+)
+
+
 @dataclass
 class Problems:
     """What is wrong in a text, in sentences for the model that wrote it."""
@@ -85,7 +95,8 @@ def read_json(text: str) -> JsonValue:
         return cast(JsonValue, json.loads(bare, parse_constant=_no_constant))
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
-        raise Unfit(f"The text is not JSON.{where}") from wrong
+        quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
+        raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
 
 
 def _no_constant(name: str) -> float:

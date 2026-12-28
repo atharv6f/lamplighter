@@ -1,7 +1,7 @@
 """Gathers what the service's status says, from the store and from its own state."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -74,10 +74,12 @@ class AskedKept:
     ) -> tuple[int, Asking | None] | Failure:
         held = self._kept.get(question)
         if held is not None:
-            newer = await log.read(question.session_id, held[0])
-            if isinstance(newer, Failure):
-                return newer
-            if not newer:
+            # From the last event it had, so that a session deleted since, which
+            # gives nothing at all, isn't taken for one with nothing new.
+            tail = await log.read(question.session_id, max(held[0] - 1, 0))
+            if isinstance(tail, Failure):
+                return tail
+            if [event.seq for event in tail] == [held[0]]:
                 return held
         events = await log.read(question.session_id, 0)
         if isinstance(events, Failure):
@@ -119,7 +121,7 @@ class StatusParts:
     jobs: JobStore
     unused_copies: int | None
     paused_since: str | None
-    asked: AskedKept = field(default_factory=AskedKept)
+    asked: AskedKept
 
 
 async def status_of(parts: StatusParts, safe_mode: bool) -> str:

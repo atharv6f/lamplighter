@@ -77,6 +77,10 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
         #expect(page.contains(">In stock?</text>"))
         #expect(page.contains(">yes</text>"))
         #expect(page.contains("<h1>An order</h1>"))
+        // And its words in one piece, for the field they are typed in.
+        #expect(page.contains("data-words=\"Shop\""))
+        #expect(page.contains("data-words=\"In stock?\""))
+        #expect(page.contains("data-words=\"yes\""))
     }
 
     @Test func noTextOfABoardIsReadAsCode() {
@@ -121,6 +125,15 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
         ("{}", .calledOff), (#"{"moved":"p-1","x":1}"#, .calledOff),
         (#"{"moved":"p-1","x":1e30,"y":0}"#, .calledOff), (#"{"moved":7,"x":1,"y":0}"#, nil),
         ("x", nil),
+        (
+            #"{"typed":"p-1","was":"One","text":"Two"}"#,
+            .typed(TypedWords(part: "p-1", was: "One", text: "Two"))
+        ),
+        (
+            #"{"draft":"p-1","was":"One","text":""}"#,
+            .draft(TypedWords(part: "p-1", was: "One", text: ""))
+        ),
+        (#"{"typed":"p-1","text":"Two"}"#, .calledOff), (#"{"typed":7,"was":"","text":""}"#, nil),
     ])
     func whatThePageSaysIsReadWithCare(_ text: String, _ said: BoardSaid?) {
         #expect(BoardSaid(text) == said)

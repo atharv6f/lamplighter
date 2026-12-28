@@ -12,6 +12,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
 )
 from lamplighter.app.service_status import (
+    AskedKept,
     StatusParts,
     facts_of,
     link_status,
@@ -28,6 +29,7 @@ from lamplighter.core import (
     Sender,
     StatusFacts,
 )
+from lamplighter.core.conversation_routing import OpenQuestion
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
 from lamplighter.ports import (
@@ -50,6 +52,8 @@ from tests.test_day_tally import FailingTail
 from tests.test_request_moves import UNTIL, closed, waiting
 from tests.test_taken_back_lanes import TakingBack
 from tests.undo_kit import seed
+
+ASK = ApprovalAsk("ap-1", "wait 1", None, UNTIL)
 
 # Where the status says the log is.
 MADE_UP_LOG = "~/Library/Logs/Lamplighter/made-up/service.log"
@@ -91,6 +95,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         # Handed on to the text as it was counted at the start.
         unused_copies=2,
         paused_since=None,
+        asked=AskedKept(),
     )
     text = asyncio.run(status_of(parts, safe_mode=False))
     assert (
@@ -134,6 +139,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         jobs=NoJobs(),
         unused_copies=0,
         paused_since=None,
+        asked=AskedKept(),
     )
 
 
@@ -274,14 +280,56 @@ def test_a_question_that_waits_is_read_whole_once_until_something_is_saved() -> 
     asyncio.run(scene())
 
 
+class DeletedLog(InMemoryEventLog):
+    """A log whose sessions can be taken away, as a delete does."""
+
+    def __init__(self) -> None:
+        """Start with all sessions there."""
+        super().__init__({}, 200_000)
+        self.gone = False
+
+    async def read(
+        self, session_id: str, after_seq: int
+    ) -> tuple[Event, ...] | Failure:
+        """Give no events once the sessions are deleted."""
+        return () if self.gone else await super().read(session_id, after_seq)
+
+
+def test_a_question_whose_session_was_deleted_is_not_shown_again() -> None:
+    # The workers let go of a question a moment after its run ended, and the session
+    # can be deleted in between.
+    log, kept = DeletedLog(), AskedKept()
+    question = OpenQuestion("mac", SESSION, ASK, SESSION)
+
+    async def scene() -> None:
+        assert not isinstance(await log.append(SESSION, saved(waiting()), 0), Failure)
+        asked = await kept.now(log, [question])
+        assert asked == (Asking("wait", SESSION, UNTIL, "ap-1"),)
+        log.gone = True
+        assert await kept.now(log, [question]) == ()
+
+    asyncio.run(scene())
+
+
+def test_a_helpers_question_is_named_by_the_session_you_talk_to() -> None:
+    log = WholeReads()
+    question = OpenQuestion("mac", SESSION, ASK, "sess-you")
+
+    async def scene() -> None:
+        assert not isinstance(await log.append(SESSION, saved(waiting()), 0), Failure)
+        asked = await AskedKept().now(log, [question])
+        assert asked == (Asking("wait", "sess-you", UNTIL, "ap-1"),)
+
+    asyncio.run(scene())
+
+
 def question_of(session_id: str) -> Outbound:
-    ask = ApprovalAsk("ap-1", "wait 1", None, UNTIL)
     return Outbound(
         out_id=out_id_for(session_id, 1),
         session_id=session_id,
         kind="approval_request",
         text="May it wait?",
-        approval=ask,
+        approval=ASK,
     )
 
 

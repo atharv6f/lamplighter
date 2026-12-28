@@ -77,7 +77,7 @@ import Testing
         SideItem("Back", icon: .back, isHere: false) {}
     } pages: {
         SideItem("General", icon: .sliders, isHere: true) {}
-        SideItem("Models", icon: .chip, isHere: false) {}
+        SideItem("Models", icon: .model, isHere: false) {}
         SideItem("Permissions", icon: .hand, isHere: false) {}
     }
     .frame(width: 260, height: 360)

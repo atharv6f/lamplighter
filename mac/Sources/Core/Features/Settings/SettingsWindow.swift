@@ -1,6 +1,6 @@
 // What the settings keep for one window across their pages: what is picked on
 // Usage stays while a chat or the limits are opened from it, until the owner
-// leaves the settings.
+// leaves the settings or opens Usage from a card in a chat.
 
 import LinkRecords
 import Observation

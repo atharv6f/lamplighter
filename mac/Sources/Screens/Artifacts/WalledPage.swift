@@ -125,6 +125,7 @@ import WebKit
         view.uiDelegate = self
         // A firm press on a link would load it for a preview.
         view.allowsLinkPreview = false
+        view.keyboardLeft = { [weak self] in self?.scripts.keyboardLeft() }
         self.view = view
         firstLoadToCome = true
         firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: WalledText.url)
@@ -198,6 +199,14 @@ final class WalledWebView: WKWebView {
     ]
 
     let copyWatch = CopyWatch()
+    /// Told each time the keyboard goes to another part of the app.
+    var keyboardLeft: @MainActor () -> Void = {}
+
+    override func resignFirstResponder() -> Bool {
+        let left = super.resignFirstResponder()
+        if left { keyboardLeft() }
+        return left
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

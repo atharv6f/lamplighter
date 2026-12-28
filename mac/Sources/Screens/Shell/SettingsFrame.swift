@@ -35,7 +35,7 @@ extension SettingsEntry {
     fileprivate var icon: Icon {
         switch self {
         case .general: .sliders
-        case .models: .chip
+        case .models: .model
         case .permissions: .hand
         case .notifications: .bell
         case .usage: .chart

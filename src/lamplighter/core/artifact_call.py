@@ -305,6 +305,9 @@ def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
     result = did.result
     if isinstance(result, Failure) or form.how_to in result.text:
         return did
+    # It can't stay as it is, and the faults say how to put it right.
+    if replies.names_faults(result.text):
+        return did
     more = replies.WRITTEN_UNTOLD
     if result.is_error:
         more = f"{replies.READ_HOW_FIRST}\n\n{form.how_to}"

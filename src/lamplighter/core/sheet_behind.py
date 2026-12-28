@@ -73,13 +73,15 @@ class RowBehind:
 class PartOfNumber:
     """One thing a number is worked out from: a cell beside it, or rows.
 
-    `count` is how many rows there are, and `rows` the first of them.
+    `count` is how many rows there are, and `rows` the first of them. `columns`
+    are the names of the columns whose cells a row has.
     """
 
     words: str
     value: str
     rows: tuple[RowBehind, ...] = ()
     count: int = 0
+    columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,7 +280,11 @@ class _Search:
             for at in counted[:MOST_ROWS_SHOWN]
         )
         return PartOfNumber(
-            call_words(call, self.table.names()), value, rows, len(counted)
+            call_words(call, self.table.names()),
+            value,
+            rows,
+            len(counted),
+            tuple(self.table.columns[place].name for place in places),
         )
 
     def _cell_shown(self, value: WorkedOut, place: int) -> str:
