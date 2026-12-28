@@ -24,6 +24,8 @@ public enum Route: Sendable, Hashable {
     case undoPlan(SessionId, RunId)
     /// An artifact, beside the chat it was opened from.
     case artifact(SessionId, ArtifactId)
+    /// An artifact whose chat is deleted, on a page of its own.
+    case artifactAlone(ArtifactId)
     case folder(FolderId)
     case leaveSafeMode
     // What is past.
@@ -116,7 +118,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact,
+        artifactAlone
     case folder, leaveSafeMode
     case questionHistory, audit
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
@@ -173,6 +176,7 @@ extension Route {
         case .runDetails: .runDetails
         case .undoPlan: .undoPlan
         case .artifact: .artifact
+        case .artifactAlone: .artifactAlone
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .questionHistory: .questionHistory
