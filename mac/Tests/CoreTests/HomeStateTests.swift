@@ -57,7 +57,7 @@ private let afternoon = Date(timeIntervalSince1970: 1_796_825_760)
     let since = Time(afternoon)
     let only = homeState(
         state: .serving, store: store(),
-        modelDown: ModelDown(since: since, onlyModel: true))
+        modelDown: ModelDown(since: since, work: .stops))
     #expect(
         only.sentNow
             == "A message you send now is saved. Its run ends at once and says why, and nothing is sent anywhere else."
@@ -67,7 +67,7 @@ private let afternoon = Date(timeIntervalSince1970: 1_796_825_760)
     // areas say what waits.
     let other = homeState(
         state: .serving, store: store(),
-        modelDown: ModelDown(since: since, onlyModel: false))
+        modelDown: ModelDown(since: since, work: .privateWaits(restOn: .paid)))
     #expect(other.sentNow == nil)
     #expect(
         homeState(state: .serving, store: store()).sentNow == nil)

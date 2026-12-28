@@ -80,36 +80,71 @@ extension ReadLoader {
     }
 }
 
-/// The model on this Mac while it does not answer.
+/// A model on this Mac that does not answer while chats or jobs would use it.
 public struct ModelDown: Sendable, Equatable {
     /// Since when it has not answered.
     public let since: Time
-    /// Whether it is the only model that works, so nothing runs until it is
-    /// back.
-    public let onlyModel: Bool
+    /// What that means for the work.
+    public let work: WorkWithoutIt
     /// What runs it, when that is an app of the owner's. Nil for the model
     /// Lamplighter runs itself, the only one it can start again.
     public let ownersApp: ModelApp?
 
     /// The facts.
-    public init(since: Time, onlyModel: Bool, ownersApp: ModelApp? = nil) {
+    public init(since: Time, work: WorkWithoutIt, ownersApp: ModelApp? = nil) {
         self.since = since
-        self.onlyModel = onlyModel
+        self.work = work
         self.ownersApp = ownersApp
     }
 }
 
+/// What becomes of the work while a model does not answer.
+public enum WorkWithoutIt: Sendable, Equatable {
+    /// No other model may do it, so nothing runs until the model is back.
+    case stops
+    /// Private chats and private jobs wait. The rest runs on another model.
+    case privateWaits(restOn: OtherModel)
+    /// Another model does what the main model would.
+    case goesTo(OtherModel)
+}
+
+/// The model that works while another does not answer.
+public enum OtherModel: Sendable, Equatable {
+    /// The paid one.
+    case paid
+    /// A second one on this Mac.
+    case onThisMac
+}
+
 extension ReadLoader {
-    /// The model on this Mac while it does not answer, from the models the
-    /// base read holds. Nil while it answers, when there is none on this Mac,
-    /// and until the read is in.
+    /// The model on this Mac that chats or jobs miss now, from the models the
+    /// base read holds. Nil while the ones they start on answer, and until
+    /// the read is in. A backup that is away holds nothing up, so it is not
+    /// given: the status page lists it.
     public var modelDown: ModelDown? {
-        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()),
-            let down = answer.models.first(where: { $0.onThisMac && $0.up == false }),
-            let since = down.downSince
-        else { return nil }
-        return ModelDown(
-            since: since, onlyModel: answer.choice == .thisMacOnly,
-            ownersApp: down.app == .lamplighter ? nil : down.app)
+        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()) else {
+            return nil
+        }
+        func listed(_ name: String?) -> Model? { answer.models.first { $0.name == name } }
+        let main = listed(answer.main)
+        let working = [main, listed(answer.backup)].compactMap(\.self).first { !$0.isAway }
+        guard let working else { return main.flatMap { down($0, .stops) } }
+        let other: OtherModel = working.onThisMac ? .onThisMac : .paid
+        if let answersPrivate = listed(answer.private), answersPrivate.isAway {
+            return down(answersPrivate, .privateWaits(restOn: other))
+        }
+        return main.flatMap { $0.isAway ? down($0, .goesTo(other)) : nil }
     }
+
+    private func down(_ model: Model, _ work: WorkWithoutIt) -> ModelDown? {
+        model.downSince.map {
+            ModelDown(
+                since: $0, work: work, ownersApp: model.app == .lamplighter ? nil : model.app)
+        }
+    }
+}
+
+extension Model {
+    /// Whether it is on this Mac and its server does not answer.
+    fileprivate var isAway: Bool { onThisMac && up == false }
 }

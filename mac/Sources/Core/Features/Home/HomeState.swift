@@ -46,7 +46,7 @@ private func sentNow(_ state: WatcherState, modelDown: ModelDown?) -> AppWords? 
     case .safeMode:
         "A message you send now is kept for later. No run starts, no job runs and no"
             + " waiting reply is sent until you leave safe mode."
-    case .serving where modelDown?.onlyModel == true:
+    case .serving where modelDown?.work == .stops:
         "A message you send now is saved. Its run ends at once and says why, and nothing"
             + " is sent anywhere else."
     default: nil
