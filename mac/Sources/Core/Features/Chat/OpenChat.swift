@@ -209,6 +209,18 @@ import Words
         unsent.text = start + typed
     }
 
+    /// The owner pressed a button of a page beside the chat. Its words go in
+    /// the message box, after what the owner wrote there, and are not sent.
+    /// They are for the chat, so they are no comment on a part of the page.
+    /// The page is linked with them. That tells the model which page it was,
+    /// and whether the words may come from outside, which the box can't.
+    public func write(_ words: String, fromAPage page: Artifact) {
+        links.add(DraftLink(page))
+        guard !links.tooMany else { return }
+        comments.letGo()
+        draft = hasWords ? draft + "\n\n" + words : words
+    }
+
     /// The owner pressed "Change" beside the line that says the mode blocked
     /// a change.
     public func askForModes() {

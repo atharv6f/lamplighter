@@ -284,6 +284,18 @@ public enum Calls {
             safeMode: "kept",
             reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
 
+    /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
+    /// offered again.
+    public static let sessionDeclineOffer =
+        Call<SessionDeclineOfferParams, SessionDeclineOfferReturns>(
+        row: CallRow(
+            name: "session.decline_offer",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["not_open"]))
+
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
     /// once a message names it. An image not sent within an hour may have to be added again.
@@ -1494,6 +1506,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
+    /// left out, and so is a private one when the artifact is not private. Neither is counted.
+    /// `no_such` when no artifact has the id.
+    public static let artifactLinks =
+        Call<ArtifactLinksParams, ArtifactLinksReturns>(
+        row: CallRow(
+            name: "artifact.links",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The facts, held ones first.
     public static let memoryList =
         Call<MemoryListParams, MemoryListReturns>(
@@ -1886,6 +1911,19 @@ public enum Calls {
             capability: "artifacts",
             confirm: "none",
             safeMode: "works",
+            reasons: []))
+
+    /// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+    /// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+    /// table.
+    public static let pageBehind =
+        Call<PageBehindParams, PageBehindReturns>(
+        row: CallRow(
+            name: "page.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
             reasons: []))
 
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
@@ -2435,6 +2473,7 @@ public enum Calls {
         sessionTimeline.row,
         sessionStart.row,
         sessionSend.row,
+        sessionDeclineOffer.row,
         imageAdd.row,
         fileAdd.row,
         sessionStop.row,
@@ -2538,6 +2577,7 @@ public enum Calls {
         operationCancel.row,
         linkFind.row,
         linkList.row,
+        artifactLinks.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,
@@ -2571,6 +2611,7 @@ public enum Calls {
         pageRows.row,
         pageSave.row,
         pageBroke.row,
+        pageBehind.row,
         workPause.row,
         workResume.row,
         phoneGet.row,
