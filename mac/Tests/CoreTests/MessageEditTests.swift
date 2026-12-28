@@ -18,7 +18,7 @@ private let paper = MessageFile(
     pages: 2, pictures: 0)
 
 /// An open chat of two exchanges on a source whose service the test plays.
-@MainActor private final class EditRig {
+@MainActor final class EditRig {
     let transport = PipeTransport(listeningOn: [loaderSocket])
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     let source: Source
@@ -234,7 +234,7 @@ private func sendOut(_ call: [String: Json]) -> Json? {
 }
 
 /// The next call of this name. Reads the page makes of its own are passed over.
-private func sentCall(_ farEnd: PipeFarEnd, _ method: String) async -> [String: Json] {
+func sentCall(_ farEnd: PipeFarEnd, _ method: String) async -> [String: Json] {
     while true {
         let call = await sentCall(farEnd)
         if call["method"] == .string(method) || Task.isCancelled { return call }

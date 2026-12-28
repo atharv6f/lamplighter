@@ -30,6 +30,8 @@ public struct RunLine: Sendable, Equatable {
     /// The run's last reply, which "Copy" copies, or nil when the run gave
     /// none.
     public let reply: ReplyRow?
+    /// The message to send again for another answer, or nil when it can't be.
+    public internal(set) var tryAgain: ItemId?
 
     /// Why the result reads as it does, said only when something failed or
     /// needs a look.

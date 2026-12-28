@@ -184,11 +184,19 @@ public struct ChatInputs: Sendable, Equatable {
             writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel,
             chats: chatsRead(in: shown.items, of: session, store: store)))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
-    for case (let index, .message(var message)) in rows.enumerated() {
-        let id = ItemId(rawValue: message.id)
-        message.versions = versions.versions(of: id)
-        message.canChange = changeable.contains(id)
-        rows[index] = .message(message)
+    for index in rows.indices {
+        switch rows[index] {
+        case .message(var message):
+            let id = ItemId(rawValue: message.id)
+            message.versions = versions.versions(of: id)
+            message.canChange = changeable.contains(id)
+            rows[index] = .message(message)
+        case .runLine(var line) where line.run == session.run:
+            line.tryAgain = messageToTryAgain(
+                line, in: session, items: shown.items, changeable: changeable)
+            rows[index] = .runLine(line)
+        default: continue
+        }
     }
     let stuck = takeStuck(from: &rows)
     if isNewest {
