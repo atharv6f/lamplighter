@@ -375,6 +375,32 @@
               ]
             },
             {
+              "name": "claude-haiku-5-5",
+              "label": "Claude Haiku 5.5",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
+            },
+            {
+              "name": "gpt-6.3-astra-plan",
+              "label": "GPT-6.3 Astra",
+              "on_this_mac": false,
+              "priced": false,
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
+            },
+            {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
@@ -589,6 +615,25 @@
             }
           ],
           "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
+            "notices_to_phone": false,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-1",
           "at_pos": 120
         }
       }
