@@ -33,9 +33,9 @@ from lamplighter.app.chosen_routes import (
     assigned_routes,
     chosen_ladder,
     chosen_routes,
+    kept_models_of,
     models_in_use,
     on_this_mac,
-    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, why_refused
@@ -106,6 +106,7 @@ async def model_list(
     entries = entries_of(now.active)
     routes = routes_of(now.active)
     in_use = models_in_use(routes)
+    kept = kept_models_of(routes, entries)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
@@ -129,7 +130,7 @@ async def model_list(
         },
         main=in_use.get("main"),
         backup=in_use.get("backup"),
-        private=private_model(routes, names_here(entries)),
+        private=kept[0] if kept else None,
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
