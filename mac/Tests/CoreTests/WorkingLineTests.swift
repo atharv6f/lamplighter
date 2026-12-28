@@ -96,7 +96,13 @@ private func working(costAtLeast cost: Int) -> String {
         items: [message, first, stepJSON("t2", step: 2, label: "edited_file", state: "running")],
         runs: [working])
     second.applySignal(written("Made up", step: 2))
-    line = try #require(workingLine(second))
+    // While that step is at work, its own line says so and no other does.
+    #expect(workingLine(second) == nil)
+    let done = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [message, first, stepJSON("t2", step: 2, label: "edited_file")], runs: [working])
+    done.applySignal(written("Made up", step: 2))
+    line = try #require(workingLine(done))
     #expect(!line.showsText)
     #expect(line.theme == .editing)
 }
