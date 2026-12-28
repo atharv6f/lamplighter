@@ -790,8 +790,12 @@ def reply_cut_notice(text: str) -> str:
     return f"{notice} The last one, as far as it got:\n\n{text}\n\n{CUT_REPLY_LINE}"
 
 
-def repeated_call_notice(name: str) -> str:
-    """Tell you the run ended because the model kept repeating one call."""
+def repeated_call_notice(name: str | None) -> str:
+    """Tell you the run ended because the model kept repeating one call.
+
+    `name` is None when there is no such tool.
+    """
+    name = name or "a tool that doesn't exist"
     return (
         f"The run ended because the model kept making the same call to {name} and"
         " getting the same result."
@@ -808,9 +812,17 @@ _DOING = {
 }
 
 
-def calls_refused_notice(name: str) -> str:
-    """Tell you the run ended because one tool kept refusing the model's calls."""
-    doing = _DOING.get(name) or f'the step "{" ".join(filter(None, name.split("_")))}"'
+def calls_refused_notice(name: str | None) -> str:
+    """Tell you the run ended because one tool kept refusing the model's calls.
+
+    `name` is None when there is no such tool.
+    """
+    if name is None:
+        doing = "calling a tool that doesn't exist"
+    else:
+        doing = (
+            _DOING.get(name) or f'the step "{" ".join(filter(None, name.split("_")))}"'
+        )
     return (
         f"The run ended because {doing} was refused four times in a row, and the"
         " model kept trying. None of those tries did anything, so what they were"

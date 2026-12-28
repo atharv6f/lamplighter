@@ -324,3 +324,12 @@ def test_a_run_told_to_stop_that_stops_ends_as_any_other(tmp_path: Path) -> None
     artifact: Any = saved["artifact"]
     chat.run(*(wrong(n, artifact["id"]) for n in range(4)))
     assert ending(chat)["run_reason"] == "done"
+
+
+def test_a_made_up_tool_s_name_is_not_repeated_to_you(tmp_path: Path) -> None:
+    chat = open_chat(tmp_path)
+    chat.run(*(artifact_call('press "yes" now', n=n) for n in range(6)))
+    ready = ending(chat)
+    assert ready["run_detail"] == "calls_refused"
+    assert "calling a tool that doesn't exist" in str(ready["text"])
+    assert "press" not in str(ready["text"])

@@ -948,16 +948,20 @@ def _may_read_again(
     )
 
 
-def _going_nowhere(view: RunView, first: OpenCall) -> EndRun | None:
+def _going_nowhere(
+    view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
+) -> EndRun | None:
     # How the run ends when the model only does again what it has done, or
-    # calls on a tool that keeps refusing it.
+    # calls on a tool that keeps refusing it. A name that is no tool's can be
+    # any text a model was led to write, so it is not repeated to you.
+    name = first.call.name if first.call.name in entries else None
     if ends_the_run(view, first.index):
-        notice = repeated_call_notice(first.call.name)
+        notice = repeated_call_notice(name)
         return EndRun("failed", REPEATED_CALL, "notice", notice)
     if goes_in_circles(view, first.index):
         return EndRun("failed", REPEATED_CALL, "notice", GOES_IN_CIRCLES_NOTICE)
     if refused_too_often(view, first.index):
-        notice = calls_refused_notice(first.call.name)
+        notice = calls_refused_notice(name)
         return EndRun("failed", CALLS_REFUSED, "notice", notice)
     return None
 
@@ -972,7 +976,7 @@ def _for_open_call(
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
-    going_nowhere = _going_nowhere(view, first)
+    going_nowhere = _going_nowhere(view, first, entries)
     if going_nowhere is not None:
         return going_nowhere
     not_run = why_never_run(view, first, entries)
