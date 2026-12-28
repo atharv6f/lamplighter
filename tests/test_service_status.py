@@ -279,7 +279,7 @@ def question_of(session_id: str) -> Outbound:
     return Outbound(
         out_id=out_id_for(session_id, 1),
         session_id=session_id,
-        kind="question",
+        kind="approval_request",
         text="May it wait?",
         approval=ask,
     )
