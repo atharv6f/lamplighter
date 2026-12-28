@@ -45,7 +45,7 @@ extension OpenChat {
     /// Whether the owner can let this chat use a thing that was left out: it has
     /// a way in, and the next message doesn't hold it yet.
     public func canUse(_ left: LeftOutThing) -> Bool {
-        if left.kind == .file { return !draft.contains(left.title.text) }
+        if left.kind == .file { return !draft.contains(Self.naming(left)) }
         guard let link = DraftLink(left) else { return false }
         return !links.all.contains { $0.id == link.id }
     }
@@ -54,15 +54,18 @@ extension OpenChat {
     /// its name in the owner's own words, so its name goes where they type.
     public func use(_ left: LeftOutThing) {
         if left.kind == .file {
-            let name = left.title.text
-            // One with no dot in it reads as any word, so the service asks for
-            // the word "file" beside it.
-            let isPlain = !name.contains(where: { "./".contains($0) })
             let gap = draft.isEmpty || draft.last?.isWhitespace == true ? "" : " "
-            draft += gap + (isPlain ? "the file " : "") + name + " "
+            draft += gap + Self.naming(left) + " "
         } else if let link = DraftLink(left) {
             links.add(link)
         }
+    }
+
+    private static func naming(_ file: LeftOutThing) -> String {
+        let name = file.title.text
+        // One with no dot in it reads as any word, so the service asks for the
+        // word "file" beside it.
+        return name.contains(where: { "./".contains($0) }) ? name : "the file " + name
     }
 }
 
@@ -75,6 +78,9 @@ public enum LeftOutWords {
     /// Beside a name: puts it in the next message.
     public static let useHere: AppWords = "Use in this chat"
 
+    /// The service names at most this many files at one step.
+    private static let mostFiles = 100
+
     static func count(_ things: [LeftOutThing]) -> AppWords {
         let kinds: [(LeftOutKind, one: AppWords, more: AppWords)] = [
             (.chat, " chat", " chats"), (.job, " job", " jobs"),
@@ -83,7 +89,8 @@ public enum LeftOutWords {
         ]
         var counted = kinds.compactMap { kind, one, more -> AppWords? in
             let count = things.count { $0.kind == kind }
-            return count == 0 ? nil : countWords(count) + (count == 1 ? one : more)
+            let orMore: AppWords = kind == .file && count >= mostFiles ? " or more" : ""
+            return count == 0 ? nil : countWords(count) + orMore + (count == 1 ? one : more)
         }
         let others = things.count { thing in !kinds.contains { $0.0 == thing.kind } }
         if others > 0 { counted.append(countWords(others) + " more") }

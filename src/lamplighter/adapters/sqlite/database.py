@@ -486,16 +486,15 @@ DISK_FOLDERS_LAYOUT = (
 # wrote, and a note of each of its commands that has not ended.
 FILES_KEPT_HERE_LAYOUT = (
     """CREATE TABLE files_kept_here (
-  path        TEXT    PRIMARY KEY,
-  inode       INTEGER,
-  session_id  TEXT,
-  kept_at     TEXT    NOT NULL
+  path    TEXT    PRIMARY KEY,
+  inode   INTEGER,
+  writer  TEXT,
+  other   INTEGER
 ) STRICT""",
     """CREATE TABLE commands_kept_here (
-  number      INTEGER PRIMARY KEY,
-  session_id  TEXT    NOT NULL,
-  since_ns    INTEGER NOT NULL,
-  pid         INTEGER NOT NULL
+  number    INTEGER PRIMARY KEY,
+  writer    TEXT    NOT NULL,
+  since_ns  INTEGER NOT NULL
 ) STRICT""",
 )
 

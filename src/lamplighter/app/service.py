@@ -1521,7 +1521,11 @@ class _Service:
             self._open_runs_noted = True
         if marked is not None:
             return _store_failed(marked)
-        return built
+        # What a command cut off by a kill had changed is known from now on. Left
+        # for later, the files you change until then would be taken for its own.
+        files = self._opened.stores.files_here
+        looked = () if files is None else await files.at(".")
+        return _store_failed(looked) if isinstance(looked, Failure) else built
 
     async def _chats_carried_on(self, context: LinkContext) -> Failure | None:
         # A kill between an approval and its save leaves a chat waiting for an app

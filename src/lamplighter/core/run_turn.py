@@ -1,6 +1,6 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
@@ -682,7 +682,8 @@ async def _tool_move(
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
     if deps.files_here is not None and spec.workspace is None:
-        reader = FilesReader(session_id, spec.private, _typed(view, spec))
+        writer = _writer(session_id, view, spec)
+        reader = FilesReader(writer, spec.private, _typed(view, events, spec))
         tools = WithFilesHere(deps.tools, deps.files_here, reader)
         deps = replace(deps, tools=tools)
     # Read at the decision, so a mode you changed while the run worked is
@@ -721,11 +722,22 @@ async def _tool_move(
     )
 
 
-def _typed(view: RunView, spec: RunSpec) -> tuple[str, ...]:
-    # Where you may have named a file. What a helper is asked, a model wrote.
+def _writer(session_id: str, view: RunView, spec: RunSpec) -> str:
+    # Each run of a job has a session of its own and goes on with what the runs
+    # before it wrote. On another model that takes your yes to send the job out.
+    job = None if view.stamp is None else view.stamp.job_id
+    if job is None or not (spec.private or spec.own_job_sent_out):
+        return session_id
+    return f"job {job}"
+
+
+def _typed(view: RunView, events: Sequence[Event], spec: RunSpec) -> tuple[str, ...]:
+    # Where you may have named a file. What a helper is asked, a model wrote, and
+    # it may have written what a job is told to do.
     if spec.depth > 0:
         return ()
-    texts = (text for _, text in view.your_words)
+    told = {event.seq for event in events if event.payload.get("job_id") is not None}
+    texts = (text for seq, text in view.your_words if seq not in told)
     return (*texts, *(file.name for file in view.files))
 
 

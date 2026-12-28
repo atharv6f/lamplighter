@@ -6,13 +6,16 @@ let a chat use one by naming it in a message of yours, or by attaching it.
 """
 
 import asyncio
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
 
-from lamplighter.core.closed_files import MOST_CLOSED, ClosedPath, in_few, is_named
+from lamplighter.core.closed_files import MOST_CLOSED, ClosedPath, NamedFiles, in_few
 from lamplighter.ports import (
     CLOSED_PATHS,
     Failure,
+    FileKeptHere,
     FilesKeptHere,
     JsonObject,
     LeftOut,
@@ -27,12 +30,17 @@ _WRITERS = ("write_file", "edit_file")
 _COMMANDS = ("shell", "read_only_shell")
 _SEARCH = "search_files"
 _READ = "read_file"
-# The most names you are shown at one step.
-_MOST_SHOWN = 20
+# The most names you are shown at one step. The app says "or more" from there on.
+_MOST_SHOWN = 100
 # The commands' target: every folder they may write in.
 _EVERYWHERE = "."
-# As the file tools say it of a path where nothing is.
+# What a program says of a path the wall closes.
 _DENIED = "Operation not permitted"
+# What stands around a path in a command or its output.
+_AROUND_A_NAME = re.compile(r"[\s/\"'`:;,()<>|&=\0]+")
+# How often a read starts again, as another run kept a file while it ran.
+_MOST_STARTS = 3
+# As the file tools say it of a path where nothing is.
 NO_FILE = "There is no file at {path}."
 NAME_TAKEN = "That name is taken. Pick another."
 CANT_RUN = "That can't run in this chat now. The person is shown why."
@@ -40,15 +48,24 @@ CANT_RUN = "That can't run in this chat now. The person is shown why."
 
 @dataclass(frozen=True, slots=True)
 class FilesReader:
-    """The run that asks: its session, whether it is kept here, and your words to it.
+    """The run that asks: who writes, whether it is kept here, and your words to it.
 
-    `typed` are the texts of your messages and the names of the files you
-    attached.
+    `writer` is its chat, or its job: what one run of a job wrote is the next
+    one's too. `typed` are the texts of your messages and the names of the files
+    you attached.
     """
 
-    session_id: str
+    writer: str
     kept: bool
     typed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Closed:
+    # The paths one read or command is closed to, and those of them you are
+    # told of whatever it finds. A command tells only of what it met.
+    paths: tuple[ClosedPath, ...] = ()
+    told: tuple[ClosedPath, ...] = ()
 
 
 class WithFilesHere:
@@ -61,6 +78,7 @@ class WithFilesHere:
         self._tools = tools
         self._files = files
         self._reader = reader
+        self._named = NamedFiles(reader.typed)
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the provider's entries."""
@@ -77,21 +95,19 @@ class WithFilesHere:
         arguments = _own(name, arguments)
         if self._reader.kept or name not in (_READ, _SEARCH, *_COMMANDS):
             return await self._tools.call(name, arguments, confirmed)
-        if name in _COMMANDS:
-            return await self._command(name, arguments, confirmed, None)
-        target = self._tools.target(name, arguments)
-        closed = await self._closed(target)
-        if isinstance(closed, Failure):
-            return closed
-        if not closed:
-            return await self._tools.call(name, arguments, confirmed)
-        # A file is read by its own path, and a search may start at one.
-        if name == _READ or target in [each.name for each in closed]:
-            return _refused(NO_FILE.format(path=arguments.get("path")), closed)
-        if len(closed) > MOST_CLOSED:
-            return _refused(CANT_RUN, closed)
-        found = await self._tools.call(name, _with_closed(arguments, closed))
-        return _showing(found, closed)
+        closed = await self._closed_for(name, arguments)
+        for _ in range(_MOST_STARTS):
+            if not isinstance(closed, _Closed):
+                return closed
+            given = _with_closed(arguments, closed.paths)
+            read = await self._tools.call(name, given, confirmed)
+            # Only changes take turns, so a run kept here may have written a file
+            # meanwhile, which this read then opened.
+            after = await self._closed_for(name, arguments)
+            if isinstance(after, _Closed) and _covers(closed.paths, after.paths):
+                return _showing(read, name, arguments, closed)
+            closed = after
+        return _refused(CANT_RUN, closed.paths if isinstance(closed, _Closed) else ())
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -120,7 +136,7 @@ class WithFilesHere:
         if isinstance(gone, Failure):
             return gone
         if name in _COMMANDS:
-            done = await self._command(name, arguments, confirmed, plan)
+            done = await self._command(name, arguments, plan, confirmed)
         else:
             done = await self._tools.apply(name, arguments, plan, confirmed)
         await asyncio.shield(self._files.let_go(gone))
@@ -138,21 +154,22 @@ class WithFilesHere:
         if isinstance(before, Failure):
             return before
         # Before the write, so a kill in between leaves no file unmarked.
-        failed = await self._files.keep(target, self._reader.session_id)
+        failed = await self._files.keep(target, self._reader.writer)
         if failed is not None:
             return failed
         done = await self._tools.apply(name, arguments, plan, confirmed)
         if isinstance(done, ToolResult) and done.effect == "none" and not before:
             await self._files.drop(target)
         else:
-            # The file has its number on the disk only now.
-            await self._files.keep(target, self._reader.session_id)
+            # The file has its number on the disk only now, by which it is known
+            # once it is moved. Should this fail, the next look gives it one.
+            await self._files.keep(target, self._reader.writer)
         return done
 
     async def _command_noted(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None
     ) -> ToolResult | ServerQuestion | Failure:
-        number = await self._files.begin(self._reader.session_id)
+        number = await self._files.begin(self._reader.writer)
         if isinstance(number, Failure):
             return number
         try:
@@ -163,48 +180,70 @@ class WithFilesHere:
             await asyncio.shield(self._files.settle(number))
 
     async def _command(
-        self, name: str, arguments: JsonObject, confirmed: str | None, plan: Plan | None
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None
     ) -> ToolResult | ServerQuestion | Failure:
-        closed = await self._closed(_EVERYWHERE)
-        if isinstance(closed, Failure):
+        # It has the folder's turn, so no run kept here writes a file meanwhile.
+        closed = await self._closed_for(name, arguments)
+        if not isinstance(closed, _Closed):
             return closed
-        if len(closed) > MOST_CLOSED:
-            return _refused(CANT_RUN, closed)
-        given = _with_closed(arguments, closed)
-        if plan is None:
-            ran = await self._tools.call(name, given, confirmed)
-        else:
-            ran = await self._tools.apply(name, given, plan, confirmed)
-        if not isinstance(ran, ToolResult):
-            return ran
-        return _showing(ran, _met(closed, str(arguments.get("command")), ran.text))
+        given = _with_closed(arguments, closed.paths)
+        done = await self._tools.apply(name, given, plan, confirmed)
+        return _showing(done, name, arguments, closed)
 
     async def _write_refused(
         self, name: str, arguments: JsonObject
     ) -> ToolResult | Failure | None:
         if self._reader.kept or name not in _WRITERS:
             return None
-        closed = await self._closed(self._tools.target(name, arguments))
-        if isinstance(closed, Failure):
-            return closed
-        if not closed:
+        files = await self._files_closed(self._tools.target(name, arguments))
+        if isinstance(files, Failure):
+            return files
+        itself = in_few([file for file in files if file.is_target])
+        if not itself:
             return None
         missing = NO_FILE.format(path=arguments.get("path"))
-        return _refused(NAME_TAKEN if name == "write_file" else missing, closed)
+        return _refused(NAME_TAKEN if name == "write_file" else missing, itself)
 
-    async def _closed(self, target: str) -> tuple[ClosedPath, ...] | Failure:
+    async def _closed_for(
+        self, name: str, arguments: JsonObject
+    ) -> _Closed | ToolResult | Failure:
+        """Give what a read or a command is closed to, or its answer without a run."""
+        is_command = name in _COMMANDS
+        target = _EVERYWHERE if is_command else self._tools.target(name, arguments)
+        under = await self._files_closed(target)
+        if isinstance(under, Failure):
+            return under
+        itself = in_few([file for file in under if file.is_target])
+        if itself and not is_command:
+            return _refused(NO_FILE.format(path=arguments.get("path")), itself)
+        if name == _READ:
+            return _Closed()
+        # All of them, wherever it starts: a link may lead it out of there.
+        everywhere = target == _EVERYWHERE
+        every = under if everywhere else await self._files_closed(_EVERYWHERE)
+        if isinstance(every, Failure):
+            return every
+        paths = in_few(tuple({file.path: file for file in (*every, *under)}.values()))
+        if len(paths) > MOST_CLOSED:
+            return _refused(CANT_RUN, paths)
+        # A search of the work folder never comes to the scratch folder.
+        told = [file for file in under if not everywhere or file.path != file.name]
+        return _Closed(paths, () if is_command else in_few(told))
+
+    async def _files_closed(self, target: str) -> list[FileKeptHere] | Failure:
         found = await self._files.at(target)
         if isinstance(found, Failure):
             return found
-        reader = self._reader
+        # Looking for thousands of names takes a while, and others wait here.
+        return await asyncio.to_thread(self._not_its_own, found)
+
+    def _not_its_own(self, files: Sequence[FileKeptHere]) -> list[FileKeptHere]:
         # What a chat wrote before you sent it out goes on with it.
-        closed = [
+        return [
             file
-            for file in found
-            if file.session_id != reader.session_id
-            and not is_named(file.path, reader.typed)
+            for file in files
+            if file.writer != self._reader.writer and file not in self._named
         ]
-        return in_few(closed)
 
 
 def _own(name: str, arguments: JsonObject) -> JsonObject:
@@ -220,17 +259,35 @@ def _with_closed(arguments: JsonObject, closed: Sequence[ClosedPath]) -> JsonObj
     return {**arguments, CLOSED_PATHS: [each.path for each in closed]}
 
 
+def _covers(before: Iterable[ClosedPath], after: Iterable[ClosedPath]) -> bool:
+    """Say whether all that is closed now was closed before."""
+    paths = {each.path for each in before}
+    return all(
+        any(
+            str(path) in paths
+            for path in (each.path, *PurePosixPath(each.path).parents)
+        )
+        for each in after
+    )
+
+
 def _met(closed: Sequence[ClosedPath], line: str, said: str) -> list[ClosedPath]:
     """Give the closed paths a command met, as far as its words tell.
 
     Every command is closed to all of them, and most have nothing to do with one.
     """
-    words = f"{line}\n{said}"
-    met = [each for each in closed if _last_name(each) in words]
+    text = f"{line}\n{said}"
+    words = set(_AROUND_A_NAME.split(text))
+    met = [each for each in closed if _is_in(text, words, _last_name(each))]
     if not met and _DENIED in said:
         return list(closed)
     git = "git" in line.split()
     return [each for each in closed if each in met or (git and _is_git(each))]
+
+
+def _is_in(text: str, words: set[str], name: str) -> bool:
+    # A name with a space in it is no single word.
+    return name in (text if _AROUND_A_NAME.search(name) else words)
 
 
 def _last_name(each: ClosedPath) -> str:
@@ -245,10 +302,13 @@ def _refused(text: str, closed: Sequence[ClosedPath]) -> ToolResult:
     return ToolResult(text, True, "none", left_out=_left_out(closed))
 
 
-def _showing[T](result: T, closed: Sequence[ClosedPath]) -> T:
+def _showing[T](result: T, name: str, arguments: JsonObject, closed: _Closed) -> T:
     if not isinstance(result, ToolResult):
         return result
-    return replace(result, left_out=_left_out(closed))
+    told: Sequence[ClosedPath] = closed.told
+    if name in _COMMANDS:
+        told = _met(closed.paths, str(arguments.get("command")), result.text)
+    return replace(result, left_out=_left_out(told))
 
 
 def _left_out(closed: Sequence[ClosedPath]) -> tuple[LeftOut, ...]:

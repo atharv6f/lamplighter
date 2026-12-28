@@ -29,6 +29,7 @@ from lamplighter.adapters.remove_tree import remove_tree
 from lamplighter.adapters.script_check import ScriptCheck, write_script
 from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
+from lamplighter.adapters.sqlite import SqliteFilesKeptHere
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.core.closed_files import MOST_CLOSED
@@ -47,6 +48,7 @@ from lamplighter.ports import (
 )
 from tests.builtin_kit import made, work_folder
 from tests.script_check_kit import ref_of, result_of
+from tests.sqlite.helpers import opened
 from tests.test_example_checks import (
     EXAMPLES,
     NOT_PLAIN,
@@ -1292,6 +1294,38 @@ def test_a_search_is_told_as_if_the_closed_file_was_not_there(
             got = asyncio.run(tools.call("search_files", asked))
             assert isinstance(got, ToolResult)
             assert got.text in ("No matches.", "No files match."), got
+
+
+@pytest.mark.parametrize("asked", ["SHOP/Notes.MD", "shop/notes.md"])
+def test_a_file_kept_under_another_spelling_is_closed_as_the_disk_has_it(
+    place: Place, shop: Path, asked: str
+) -> None:
+    connection = opened(place.beside / "kept.db")
+    files = SqliteFilesKeptHere(connection, str(place.work), str(place.scratch))
+    assert asyncio.run(files.keep(asked, "sess-kept")) is None
+    for spelled in ("shop/notes.md", "Shop/NOTES.md", "."):
+        found = asyncio.run(files.at(spelled))
+        assert not isinstance(found, Failure)
+        assert [each.name for each in found] == ["shop/notes.md"]
+        closed = tuple(Path(each.path) for each in found)
+        ran = place.run("/bin/cat", "shop/notes.md", closed=closed)
+        assert DECOY.encode() not in ran.output
+    connection.close()
+
+
+def test_a_search_through_a_link_to_a_closed_file_finds_nothing(
+    place: Place, shop: Path
+) -> None:
+    (place.work / "note").symlink_to("shop/notes.md")
+    (place.work / "way").symlink_to("shop")
+    for path in ("note", "way", "."):
+        asked: JsonObject = {
+            "pattern": DECOY,
+            "path": path,
+            CLOSED_PATHS: [str(shop / "notes.md")],
+        }
+        got = asyncio.run(place.tools().call("search_files", asked))
+        assert isinstance(got, ToolResult) and DECOY not in got.text
 
 
 def test_a_command_starts_with_as_many_closed_paths_as_there_may_be(

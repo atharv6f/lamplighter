@@ -3768,11 +3768,7 @@ def stores_on(
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
         files_here=SqliteFilesKeptHere(
-            connection,
-            clock,
-            os.getpid(),
-            config.tools.work_dir,
-            config.tools.scratch_dir,
+            connection, config.tools.work_dir, config.tools.scratch_dir
         ),
     )
 

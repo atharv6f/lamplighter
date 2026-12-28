@@ -1,16 +1,28 @@
 """Which files a message names, and how many paths a run is closed to."""
 
+import time
+
 import pytest
 
 from lamplighter.core import closed_files
-from lamplighter.core.closed_files import in_few, is_named
+from lamplighter.core.closed_files import NamedFiles, in_few
 from lamplighter.ports import FileKeptHere
 
 WORK = "/Users/nina/Lamp"
+SCRATCH = "/Users/nina/Library/Lamp"
 
 
 def file(name: str) -> FileKeptHere:
-    return FileKeptHere(f"{WORK}/{name}", name, "sess-kept")
+    return FileKeptHere(f"{WORK}/{name}", name, "sess-kept", WORK)
+
+
+def scratch(name: str) -> FileKeptHere:
+    path = f"{SCRATCH}/{name}"
+    return FileKeptHere(path, path, "sess-kept", SCRATCH)
+
+
+def is_named(name: str, *texts: str) -> bool:
+    return file(name) in NamedFiles(texts)
 
 
 @pytest.mark.parametrize(
@@ -28,10 +40,13 @@ def file(name: str) -> FileKeptHere:
         "use shop/ for this",
         "look in the shop folder",
         "the folder “shop” has it",
+        "@notes.md",
+        "**notes.md**",
+        "../Lamp/shop/notes.md",
     ],
 )
 def test_a_message_names_a_file(text: str) -> None:
-    assert is_named(f"{WORK}/shop/notes.md", (text,))
+    assert is_named("shop/notes.md", text)
 
 
 @pytest.mark.parametrize(
@@ -46,23 +61,27 @@ def test_a_message_names_a_file(text: str) -> None:
         "shop/plan.md",
         "the workshop folder",
         "a shop, a folder",
+        # The folders above the work folder hold much more than this file.
+        "Save it in the Lamp folder",
+        "put it in ~/Lamp/ please",
+        "look in my nina folder",
     ],
 )
 def test_a_message_that_only_comes_close_names_no_file(text: str) -> None:
-    assert not is_named(f"{WORK}/shop/notes.md", (text,))
+    assert not is_named("shop/notes.md", text)
 
 
 def test_a_name_that_may_be_any_word_needs_the_word_file_beside_it() -> None:
-    draft = f"{WORK}/draft"
-    assert not is_named(draft, ("Draft a letter to Jo",))
-    assert is_named(draft, ("Read the file draft",))
-    assert is_named(draft, ("Read the 'draft' file",))
+    draft = "draft"
+    assert not is_named(draft, "Draft a letter to Jo")
+    assert is_named(draft, "Read the file draft")
+    assert is_named(draft, "Read the 'draft' file")
 
 
 def test_a_name_with_spaces_and_signs_is_taken_as_it_is() -> None:
-    path = f"{WORK}/Tax (2026) a+b.md"
-    assert is_named(path, ("read Tax (2026) a+b.md now",))
-    assert not is_named(path, ("read Tax (2026) aab.md now",))
+    path = "Tax (2026) a+b.md"
+    assert is_named(path, "read Tax (2026) a+b.md now")
+    assert not is_named(path, "read Tax (2026) aab.md now")
 
 
 def test_a_few_files_are_closed_one_by_one_and_a_git_folder_whole() -> None:
@@ -90,3 +109,44 @@ def test_files_right_in_the_work_folder_close_no_folder(
 ) -> None:
     monkeypatch.setattr(closed_files, "MOST_CLOSED", 2)
     assert len(in_few([file(f"{number}.md") for number in range(5)])) == 5
+
+
+def test_a_folder_with_a_space_in_its_name_may_stand_in_front() -> None:
+    assert is_named("My Stuff/draft", "read My Stuff/draft")
+    assert is_named("My Stuff/draft", "look in My Stuff/ first")
+    assert not is_named("My Stuff/draft", "read Stuff/draft")
+
+
+def test_a_name_is_the_same_however_its_accents_are_written() -> None:
+    assert is_named("caf\u00e9.md", "read cafe\u0301.md")
+    assert is_named("cafe\u0301.md", "read CAF\u00c9.md")
+
+
+def test_a_name_that_starts_with_a_dot_is_no_word() -> None:
+    assert is_named(".env", "what is in .env")
+    assert not is_named(".env", "what is in my.env")
+
+
+def test_a_file_in_the_scratch_folder_is_named_by_itself_only() -> None:
+    kept = scratch("home/out/report.md")
+    assert kept in NamedFiles(("read report.md",))
+    assert kept in NamedFiles((f"read {kept.path}",))
+    for text in ("how big is my home folder?", "look in out/", "clear home/"):
+        assert kept not in NamedFiles((text,))
+
+
+def test_many_files_in_the_scratch_folder_close_their_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(closed_files, "MOST_CLOSED", 2)
+    closed = in_few([scratch(f"home/.cache/{number}") for number in range(5)])
+    assert [each.path for each in closed] == [f"{SCRATCH}/home/.cache"]
+    assert [each.name for each in closed] == [f"{SCRATCH}/home/.cache/"]
+
+
+def test_looking_for_thousands_of_names_is_quick() -> None:
+    files = [file(f"node_modules/p{n}/lib/src/{n}/index.js") for n in range(5_000)]
+    named = NamedFiles(("Build the page, then tell me what is in lib. " * 200,))
+    began = time.perf_counter()
+    assert not any(each in named for each in files)
+    assert time.perf_counter() - began < 5

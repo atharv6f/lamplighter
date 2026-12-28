@@ -36,6 +36,8 @@ SEARCH_SECONDS = 30
 CAPTURE_BYTES = 8_388_608
 MOST_MATCH_CHARS = 500
 MOST_AROUND = 10
+# What a message of theirs starts with.
+_SAID_BY = (b"grep: ", b"find: ")
 _NUMBERED = re.compile(rb"(\d+)([:-])")
 # What a Mac hides: every name that starts with a dot, but `.` and `..`. The slash
 # is there because grep also holds a pattern against `./a`, where a search starts.
@@ -131,22 +133,28 @@ async def search_files(
 
 def _without(ran: ExecResult, closed: Sequence[str], nothing_found: int) -> ExecResult:
     # The names of closed files are in their folder's list, and the search says
-    # of each that it could not read it. The model is told neither. Once
-    # nothing else is left, it is a search that found nothing.
-    about = tuple(
-        f"{start}./{path}{end}".encode()
-        for path in closed
-        for start in ("", "find: ", "grep: ")
-        for end in ("/", ":", "\n")
-    )
+    # of each that it could not read it. The model is told neither, nor that
+    # anything went wrong once nothing else did.
+    paths = {path.encode() for path in closed}
     lines = ran.output.splitlines(keepends=True)
-    kept = [line for line in lines if not (line + b"\n").startswith(about)]
+    kept = [line for line in lines if not _is_about(line, paths)]
     if len(kept) == len(lines):
         return ran
     output = b"".join(kept)
-    return replace(
-        ran, output=output, exit_code=ran.exit_code if output else nothing_found
-    )
+    code = ran.exit_code
+    if not any(line.startswith(_SAID_BY) for line in kept):
+        code = 0 if output else nothing_found
+    return replace(ran, output=output, exit_code=code)
+
+
+def _is_about(line: bytes, paths: set[bytes]) -> bool:
+    said = next((start for start in _SAID_BY if line.startswith(start)), None)
+    if said is None:
+        path = line.rstrip(b"\n").partition(b"\0")[0]
+    else:
+        path = line.removeprefix(said).rpartition(b": ")[0]
+    parts = path.removeprefix(b"./").split(b"/")
+    return any(b"/".join(parts[:end]) in paths for end in range(1, len(parts) + 1))
 
 
 def _skipped_here(settings: ToolSettings, arguments: JsonObject) -> list[str]:
