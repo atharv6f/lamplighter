@@ -169,7 +169,7 @@
     [
      "private",
      "bool",
-     "Whether it was made in a private chat or job, or from something private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "outside",

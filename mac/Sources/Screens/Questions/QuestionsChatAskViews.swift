@@ -61,16 +61,22 @@ struct NeedCard: View {
                             .environment(\.chatItem, .question(question))
                     }
                 case .choice(let choice):
-                    ChoiceCard(
-                        choice: choice, sends: sends,
-                        later: LaterPress(
-                            entry: context.source.store.attention.first {
-                                $0.kind == .choice && $0.session == session
-                            }, context: context))
+                    let later = LaterPress(
+                        entry: context.source.store.attention.first { asksInAChat($0, session) },
+                        context: context)
+                    if let app = choice.app {
+                        ChatConnectCard(
+                            choice: choice, app: app, sends: sends, context: context, later: later
+                        )
+                        .id(choice.id)
+                    } else {
+                        ChoiceCard(choice: choice, sends: sends, later: later)
+                    }
                 }
             }
             // As over a helper's card: never narrower than its words can take,
             // and never squeezed into the short space over the composer.
+            .coordinateSpace(.askedCard)
             .environment(\.mostBoxHeight, Self.mostBoxHeight)
             .frame(minWidth: QuestionsChatHelpers.leastWidth, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)

@@ -49,7 +49,7 @@ private func plain(_ line: JobsLine) -> String {
         shown(jobsCardLines(draft, zone: london)) == [
             "Does: Made-up words of a job.",
             "When: Sundays at 6:00 PM, up to 12 hours late",
-            "Replies to: This Mac. Private",
+            "Replies to: This Mac",
             "Mode: Auto",
             "Check: It caught 2 of 3 planted wrong answers and passed 1 of 1 right ones.",
         ])

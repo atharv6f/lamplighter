@@ -32,7 +32,11 @@ from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.config import Config, Place
-from lamplighter.app.config_record import DraftReader
+from lamplighter.app.config_record import (
+    DraftReader,
+    config_record,
+    config_record_id,
+)
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.copies_at_start import (
     end_left_processes,
@@ -82,13 +86,20 @@ from lamplighter.app.link import (
     listed_capabilities,
     wired,
 )
+from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.app.link.wire_deleted import kept_things
-from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.local_models import (
+    HereOrComing,
+    kept_models,
+    local_in_use,
+    told_names,
+)
 from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
@@ -212,6 +223,7 @@ from lamplighter.core.link import (
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
+    ActChange,
     ActStore,
     Asker,
     BlobStore,
@@ -727,10 +739,11 @@ def store_tools(
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
-    with every job in sight: an ordinary session's are kept to the jobs that
-    are not private. `skill_changes` is the tool that changes a skill, or
-    nothing in a service that has no settings file. `told_zone` gives the
-    zone of the days your use is counted in, which are the days the app shows.
+    with every job in sight: a session that may use any model gets only the
+    jobs that are not kept on this Mac. `skill_changes` is the tool that
+    changes a skill, or nothing in a service that has no settings file.
+    `told_zone` gives the zone of the days your use is counted in, which are
+    the days the app shows.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -765,6 +778,8 @@ def store_tools(
             *private_chats,
             use_for("private_run"),
             *reminding,
+            parts.skill_tools,
+            *skill_changes,
         ),
         opened.stores.disk_folders,
     )
@@ -910,12 +925,16 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
-        self._settings_of = BuiltConfigs[Config](
+        self._config_of = BuiltConfigs[Config](
             lambda each: each,
             parts.configs,
             parts.place,
             parts.servers_now,
         )
+        # Safe mode makes no workers and still marks what you send, so it
+        # must know the config it started on without asking the store.
+        started_on = config.stored_as or config_record_id(config_record(config))
+        self._config_of.keep(started_on, config)
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -1080,7 +1099,7 @@ class _Service:
             log=stores.log,
             clock=self._parts.clock,
             repos=code_repos(self._config),
-            local_models=self._active_local_models,
+            local_models=self._kept_models,
             skills=lambda: self._of_active(self._skills_of),
             profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
@@ -1088,6 +1107,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
+            starts_here=self._starts_here,
             mail=lambda could_start: self._mail.ready(could_start),
         )
 
@@ -1515,6 +1535,9 @@ class _Service:
             started = await self._started()
             if isinstance(started, int):
                 return started
+            carried = await self._chats_carried_on(owner_link.context)
+            if carried is not None:
+                return _store_failed(carried)
             if link_failed.done():
                 # Ends as the lanes' own wait would have: 74, or the crash.
                 return await self._until_stopped({"owner link": link_failed})
@@ -1534,7 +1557,25 @@ class _Service:
             self._open_runs_noted = True
         if marked is not None:
             return _store_failed(marked)
-        return built
+        # What a command cut off by a kill had changed is known from now on. Left
+        # for later, the files you change until then would be taken for its own.
+        files = self._opened.stores.files_here
+        looked = () if files is None else await files.at(".")
+        return _store_failed(looked) if isinstance(looked, Failure) else built
+
+    async def _chats_carried_on(self, context: LinkContext) -> Failure | None:
+        # A kill between an approval and its save leaves a chat waiting for an app
+        # that is connected. Known only now, once the connectors are built.
+        if context.own.find(ConnectorParts) is None:
+            return None
+        async with self._act_lock:
+            rows = await chats_carried_on(context)
+            if isinstance(rows, Failure):
+                return rows
+            if not rows:
+                return None
+            saved = await self._opened.acts.save(None, ActChange(accept=rows))
+        return saved if isinstance(saved, Failure) else None
 
     async def _run_lanes(
         self,
@@ -1588,7 +1629,6 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
-        self._settings_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1737,7 +1777,7 @@ class _Service:
         # Whether a run of the job starts on a model of this Mac.
         if job.private or self._keep_here():
             return True
-        config = await self._of_active(self._settings_of)
+        config = await self._of_active(self._config_of)
         if config is None or isinstance(config, Failure):
             return config or False
         first = job.model or config.routes[-1].models[0]
@@ -1746,8 +1786,19 @@ class _Service:
     async def _active_local_models(
         self,
     ) -> Mapping[str, HereOrComing] | None | Failure:
-        # The ticker's watch asks of the same models as a private job's start.
+        # What the watch of the programs beside the service asks.
         return await self._of_active(self._local_of)
+
+    async def _kept_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        # For the start of a job kept on this Mac. None when no config is in use.
+        config = await self._of_active(self._config_of)
+        if config is None or isinstance(config, Failure):
+            return config
+        profiles = {entry.name: entry.profile for entry in config.models}
+        health, coming = self._models_of(config).health, self._parts.coming
+        return kept_models(config.routes, profiles, health, coming, own_model)
 
     async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
         # A job's first run takes the active config, so what that config
@@ -1758,6 +1809,13 @@ class _Service:
             return rows
         active = rollout_state(rows).active
         return None if active is None else await of(active)
+
+    async def _starts_here(self, own_model: str | None) -> bool | Failure:
+        # With no config in use, no run can start anywhere yet.
+        config = await self._of_active(self._config_of)
+        if isinstance(config, Failure):
+            return config
+        return config is not None and config.starts_here(own_model)
 
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
@@ -1893,6 +1951,7 @@ class _Service:
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
+            place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
@@ -1902,6 +1961,7 @@ class _Service:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
+            files_here=stores.files_here,
             folder_turns=self._folder_turns,
             artifacts=self._opened.artifacts,
         )
@@ -1966,7 +2026,7 @@ class _Service:
         )
 
     async def _model_on_this_mac(self) -> AskModel | Failure:
-        config = await self._of_active(self._settings_of)
+        config = await self._of_active(self._config_of)
         if isinstance(config, Failure):
             return config
         # The offers' look runs in this very process, so a model file that
@@ -2000,6 +2060,7 @@ class _Service:
             roots=SessionRoots(stores.log),
             default_branches=_default_branches(self._parts.coding),
             pairing=self._phone.code_sent,
+            starts_here=self._starts_here,
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
@@ -2174,6 +2235,7 @@ class _Service:
                 ),
                 skill_problem=self._skill_problem,
                 asker="private_run",
+                starts_here=self._starts_here,
             ),
             self._skill_changes(),
             self._told_zone,
@@ -2269,8 +2331,7 @@ class _Service:
             self._comments.take_up(comment_id)
 
     async def _status(self, safe: bool) -> str:
-        # Only the phone asks for the status as text, and it is off this Mac.
-        return await status_of(self._status_parts(), safe, leaves_mac=True)
+        return await status_of(self._status_parts(), safe)
 
     def _status_parts(self) -> StatusParts:
         return StatusParts(

@@ -91,7 +91,7 @@ private func fixture(_ name: String) throws -> Fixture {
     await until { shell.source.store.caughtUp }
     let start = HomeStart(acts: shell.acts, navigation: shell.navigation)
     start.draft = "Plan the made-up trip to the coast"
-    await start.send()
+    await start.send(sendOut: false)
     guard let control = start.control else { return }
     let after = actAfter(control.state, canTryAgain: control.canTryAgain, proofNotPossible: false)
     #expect(after?.message?.text == "A fixed rule stops new chats on this made-up copy.")
@@ -109,7 +109,7 @@ private func fixture(_ name: String) throws -> Fixture {
     let start = HomeStart(acts: shell.acts, navigation: shell.navigation)
     start.draft = "Plan the made-up trip to the coast"
     guard let control = start.control else { return }
-    let sending = Task { await start.send() }
+    let sending = Task { await start.send(sendOut: false) }
     // At once, the words say the message is on its way.
     await until { control.state == .sending }
     #expect(

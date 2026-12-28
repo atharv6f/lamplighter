@@ -76,15 +76,13 @@ private func jobsCardWhen(
     }
 }
 
-/// Where its reply goes, and whether it is private.
+/// Where its reply goes.
 private func jobsCardReply(_ job: Job) -> JobsLine {
-    let place: JobsLine =
-        switch job.replyPlace {
-        case .mac: JobsLine("This Mac")
-        case .phone: JobsLine("Your phone")
-        default: JobsLine([.record(RecordText(job.replyPlace.rawValue, look: .mono))])
-        }
-    return job.private ? place + ". Private" : place
+    switch job.replyPlace {
+    case .mac: JobsLine("This Mac")
+    case .phone: JobsLine("Your phone")
+    default: JobsLine([.record(RecordText(job.replyPlace.rawValue, look: .mono))])
+    }
 }
 
 /// The mode, as a chat's chip says it.

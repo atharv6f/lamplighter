@@ -39,6 +39,12 @@ class NoSessions:
         """Find no text."""
         return ()
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Find no text."""
+        return ()
+
     async def chats(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:

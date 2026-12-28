@@ -23,7 +23,7 @@ public struct JobsRow: Sendable, Equatable {
     public let job: JobId
     /// Its name.
     public let name: RecordText
-    /// When it runs, whether it is private, and that it is paused.
+    /// When it runs, and that it is paused.
     public let detail: JobsLine
 }
 
@@ -93,11 +93,10 @@ private func jobsRow(_ job: Job, _ facts: JobsTimelineFacts) -> JobsRow {
         detail: jobsDetail(job, now: facts.now, zone: facts.zone))
 }
 
-/// "Every day at 2:00 AM. Private. Next: tomorrow 2:00 AM", or "Paused" in place
-/// of what is next.
+/// "Every day at 2:00 AM. Next: tomorrow 2:00 AM", or "Paused" in place of what
+/// is next.
 func jobsDetail(_ job: Job, now: Date, zone: DrawingZone) -> JobsLine {
-    let line = jobsSchedule(job, ownerZone: zone)
-    return (job.private ? line + ". Private" : line) + jobsNext(job, now: now, zone: zone)
+    jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone)
 }
 
 /// What a line about a job ends with: ". Next: tomorrow 2:15 PM", ". Paused",

@@ -42,7 +42,7 @@ private func prompt(_ state: WatcherState) -> AppWords {
 /// no model can answer it. While another model does the rest, the
 /// other areas' quiet line says what waits.
 private func sentNow(_ state: WatcherState, modelDown: ModelDown?) -> AppWords? {
-    let endsAtOnce = modelDown?.work == .stops || modelDown?.work == .onlyPrivateRuns
+    let endsAtOnce = modelDown?.work == .stops
     return switch state {
     case .safeMode:
         "A message you send now is kept for later. No run starts, no job runs and no"

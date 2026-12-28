@@ -35,7 +35,7 @@ import Testing
         on: nil, in: FolderId(rawValue: "house"), acts: rig.runner, navigation: Navigation())
     start.draft = "What did the plumber cost?"
     let farEnd = await rig.link.connect()
-    let sending = Task { await start.send() }
+    let sending = Task { await start.send(sendOut: false) }
     let line = await sentCall(farEnd)
     guard case .object(let params) = line["params"] else {
         Issue.record("The start has no params")

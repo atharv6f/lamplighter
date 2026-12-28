@@ -1,5 +1,6 @@
 """What the tools that look up, change and run your jobs from a chat are built from."""
 
+import dataclasses
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,7 @@ from lamplighter.ports import (
     Failure,
     JobLedger,
     JobStore,
+    LeftOut,
     ScheduledJob,
     ToolResult,
     job_with_id,
@@ -18,9 +20,6 @@ from lamplighter.ports import (
 )
 
 NO_SUCH_SKILL = "No skill named {name} is in use. The ones in use: {others}."
-SOME_PRIVATE = (
-    "Private jobs are left out here. The person can ask about those in a private chat."
-)
 
 
 @dataclass(frozen=True)
@@ -29,11 +28,12 @@ class JobToolsParts:
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
     jobs. `account_tools(private)` gives the names of the tools of each account
-    that a private job may use, or any other, by what the account is called
-    there. `skill_problem`
+    that a job kept on this Mac may use, or any other, by what the account is
+    called there. `skill_problem`
     says why no job can work by a skill, or None when one can. `asker` is
-    the kind of run the chat has, which says whether it may know of a private
-    job.
+    the kind of run the chat has, which says whether it may know of a job
+    kept on this Mac. `starts_here(model)` says whether a job with this model of
+    its own, or None for your main one, starts on a model on this Mac now.
     """
 
     folder: Path
@@ -44,10 +44,16 @@ class JobToolsParts:
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
     asker: Asker
+    starts_here: Callable[[str | None], Awaitable[bool | Failure]]
 
     def may_see(self, job: ScheduledJob) -> bool:
         """Say whether this chat may know of the job."""
         return may_know(self.asker, job.private)
+
+    def left_out(self, jobs: Sequence[ScheduledJob]) -> tuple[LeftOut, ...]:
+        """Give those of `jobs` this chat may not know of, to show you."""
+        hidden = (job for job in jobs if not self.may_see(job))
+        return tuple(LeftOut("job", job.id, job.name) for job in hidden)
 
 
 def job_named(
@@ -63,12 +69,15 @@ def no_such_job(
 ) -> ToolResult:
     """Refuse an id no job this chat may see has, and name those it may.
 
-    A private job is told of as one with no such id, so an ordinary chat can't
-    find out which private jobs there are by asking for each.
+    A job kept on this Mac is told of as one with no such id, so the model can't
+    find out which there are by asking for each. You are shown that it was
+    left out.
     """
     seen = [job.id for job in jobs if parts.may_see(job)]
     text = f"No job has the id {job_id}. The ids: {', '.join(seen) or 'none'}."
-    return refused(text + left_out_words(parts, jobs))
+    named = job_with_id(jobs, job_id)
+    left_out = () if named is None else parts.left_out([named])
+    return dataclasses.replace(refused(text), left_out=left_out)
 
 
 def skill_not_in_use(name: str, in_use: Collection[str]) -> str | None:
@@ -76,11 +85,6 @@ def skill_not_in_use(name: str, in_use: Collection[str]) -> str | None:
     if name in in_use:
         return None
     return NO_SUCH_SKILL.format(name=name, others=", ".join(sorted(in_use)) or "none")
-
-
-def left_out_words(parts: JobToolsParts, jobs: Sequence[ScheduledJob]) -> str:
-    """Give the sentence that says private jobs are left out, or nothing."""
-    return "" if all(map(parts.may_see, jobs)) else f" {SOME_PRIVATE}"
 
 
 def refused(text: str) -> ToolResult:

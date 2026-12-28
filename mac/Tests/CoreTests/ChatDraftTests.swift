@@ -89,7 +89,7 @@ import Testing
     let chat = TwoChats().open("s1")
     for number in 0..<Limits.messageLinks {
         let thing = MessageLink(thingKind: .chat, id: "s\(number + 2)", title: "A chat")
-        chat.links.add(DraftLink(sent: thing))
+        chat.links.add(DraftLink(sent: thing, now: nil))
     }
     chat.write("Plan my week.", fromAPage: log)
     #expect(chat.draft.isEmpty && chat.links.tooMany)

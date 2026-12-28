@@ -48,6 +48,7 @@ from lamplighter.ports import (
     NameFinder,
     Outbound,
     Outbox,
+    PlaceNames,
     ToolProvider,
     ToolResult,
     ToolSpec,
@@ -92,6 +93,7 @@ class Loop:
     name_finder: NameFinder | None = None
     artifacts: ArtifactParts | None = None
     changes_made: ChangesMade | None = None
+    place_names: PlaceNames | None = None
 
     @property
     def deps(self) -> Deps:
@@ -119,6 +121,7 @@ class Loop:
             name_finder=self.name_finder,
             artifacts=self.artifacts,
             changes_made=self.changes_made,
+            place_names=self.place_names,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:

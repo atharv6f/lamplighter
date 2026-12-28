@@ -19,6 +19,7 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import changed_job, only_pauses, turned_on
+from lamplighter.core.job_kept import sends_out, sent_out
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.mail_starts import starts_by_mail
@@ -55,10 +56,6 @@ MOVED = "The job was changed by someone else just now. Look at it again."
 LAST_DAY_PASSED = (
     "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
     " person does it on the Jobs page, which says so."
-)
-WORDS_STAY_PRIVATE = (
-    "This chat is private and that job is not, so its {field} can't be written from"
-    " here: another model than this Mac's would read it."
 )
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
@@ -210,6 +207,7 @@ class JobChanges:
                 "check": None,
                 "first_look": None,
                 "replaces": before,
+                "sends_out": sends_out(change.before, change.after),
             },
             press_is_enough=only_pauses(change.before, change.after, now),
             said=_starts_words(change, self._parts.account_tools(change.after.private)),
@@ -282,17 +280,25 @@ class JobChanges:
         after = changed_job(before, {**given, **came_from}, tools, now)
         if isinstance(after, str):
             return refused(after)
-        after = _with_words(before, after, arguments)
-        if isinstance(after, str):
-            return refused(after)
-        if after == before:
-            return refused(NOTHING_NEW)
-        if before.until is not None and after.until != before.until:
-            # The question would show only that the job is turned on.
-            return refused(LAST_DAY_PASSED.format(day=before.until.date))
-        if any(key in given for key in START_FIELDS) and _never_runs(after, now):
-            return refused(TIME_PASSED)
-        return _Change(before, after)
+        after = await self._kept_or_sent(
+            before, _with_words(before, after, arguments), now
+        )
+        if isinstance(after, Failure):
+            return after
+        problem = _why_not(before, after, given, now)
+        return _Change(before, after) if problem is None else refused(problem)
+
+    async def _kept_or_sent(
+        self, before: ScheduledJob, after: ScheduledJob, now: datetime
+    ) -> ScheduledJob | Failure:
+        # What a chat kept on this Mac says stays here. When the job's runs
+        # don't, the question says so, and your yes to it sends the words out.
+        if before.private or not after.private:
+            return after
+        here = await self._parts.starts_here(after.model)
+        if here is True or isinstance(here, Failure):
+            return after if here is True else here
+        return sent_out(after, now)
 
     def _given_in(
         self, arguments: JsonObject, before: ScheduledJob
@@ -310,8 +316,8 @@ class JobChanges:
         self, arguments: JsonObject, job: ScheduledJob
     ) -> Sequence[str] | None | str:
         # The tools of every account named, None when none was given, or why
-        # an account can't be used. The job's own privacy decides, not this
-        # chat's: an account only for private chats would stop any other job.
+        # an account can't be used. What the job is decides, not what this chat
+        # is: an account only for runs on this Mac would stop any other job.
         if _ACCOUNTS not in arguments:
             return None
         connected = self._parts.account_tools(job.private)
@@ -358,23 +364,38 @@ def _senders(job: ScheduledJob) -> set[str]:
 
 def _with_words(
     before: ScheduledJob, after: ScheduledJob, arguments: JsonObject
-) -> ScheduledJob | str:
-    # The changed job with the marks its new words give it, or why this chat
-    # may not write them. Nothing to do when none of its words are new.
+) -> ScheduledJob:
+    # The changed job with the marks its new words give it. Nothing to do when
+    # none of its words are new.
     named, told = after.name != before.name, after.told != before.told
     senders = not _senders(after) <= _senders(before)
     if not named and not told and not senders:
         return after
-    if arguments.get("private") is True and not before.private:
-        field = "brief" if told else "name" if named else "senders"
-        return WORDS_STAY_PRIVATE.format(field=field)
+    private = before.private or arguments.get("private") is True
     # Words written after the chat read outside text may hold it, so the
     # job's runs start as ones that read it too.
     outside = before.outside or arguments.get("outside") is True
     # A check judges whether a run did what the brief asks. The old
     # brief's would fail good runs of the new one, or pass bad ones.
     check = CLAIMS if told else before.check
-    return dataclasses.replace(after, outside=outside, check=check)
+    return dataclasses.replace(after, private=private, outside=outside, check=check)
+
+
+def _why_not(
+    before: ScheduledJob,
+    after: ScheduledJob,
+    given: Mapping[str, JsonValue],
+    now: datetime,
+) -> str | None:
+    # Why the change can't be asked about, or None.
+    if after == before:
+        return NOTHING_NEW
+    if before.until is not None and after.until != before.until:
+        # The question would show only that the job is turned on.
+        return LAST_DAY_PASSED.format(day=before.until.date)
+    if any(key in given for key in START_FIELDS) and _never_runs(after, now):
+        return TIME_PASSED
+    return None
 
 
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:

@@ -121,7 +121,7 @@ private let accountTable = [gmail, calendar, notion, slack, github]
 private let gmail = AccountEntry(
     service: "gmail", name: "Gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
-    limit: "Can't send or delete email",
+    limit: "Can't delete email",
     kept: nil, typedClient: .idAndSecret,
     groups: [
         ToolGroup(
@@ -133,7 +133,14 @@ private let gmail = AccountEntry(
             ]),
         ToolGroup(
             title: "Write drafts", detail: nil,
-            icon: .write, tools: [KnownTool(name: "create_draft", actionClass: .irreversible)]),
+            icon: .write,
+            tools: [KnownTool(name: "create_draft", actionClass: .compensable, canUndo: true)]),
+        ToolGroup(
+            title: "Send email", detail: "Sent as you, and can't be undone",
+            icon: .send,
+            tools: [
+                KnownTool(name: "send_email", actionClass: .externalMessage, seenByOthers: true)
+            ]),
         ToolGroup(
             title: "Star messages", detail: nil,
             icon: .star, tools: [KnownTool(name: "star", actionClass: .compensable, canUndo: true)]),
@@ -153,8 +160,9 @@ private let calendar = AccountEntry(
                 .read("suggest_time"),
             ]),
         ToolGroup(
-            title: "Add private events", detail: "Can only be deleted in Google Calendar",
-            icon: .add, tools: [KnownTool(name: "add_event", actionClass: .irreversible)]),
+            title: "Add private events", detail: nil,
+            icon: .add,
+            tools: [KnownTool(name: "add_event", actionClass: .compensable, canUndo: true)]),
     ])
 
 private let notion = AccountEntry(

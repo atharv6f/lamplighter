@@ -32,7 +32,8 @@ class ChatReader:
         """Give the chat, titled by its name or by the start of its first message.
 
         It is private when it is now, or when a run of it ever was: what was
-        said then stays private after you turn Private off.
+        said then stays on this Mac, and a yes to send the chat to another
+        model is for that chat alone.
         """
         events = await self.log.read(name.id, 0)
         if isinstance(events, Failure):
@@ -53,6 +54,13 @@ class ChatReader:
             outside=any(map(holds_outside_text, events)),
             version=str(last),
         )
+
+    async def title(self, session_id: str) -> str | Failure:
+        """Give what you call the session, or its id for one that is no chat."""
+        found = await self(ThingName("chat", session_id))
+        if isinstance(found, Failure):
+            return found
+        return found.title if isinstance(found, Thing) else session_id
 
 
 def _session(session_id: str, events: Sequence[Event]) -> Session | None:

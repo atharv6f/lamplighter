@@ -109,7 +109,8 @@ private struct PanelAsk: View {
 
     private func send() {
         guard start.hasMessage else { return }
-        Task { await start.send() }
+        // The panel's box links nothing, so nothing kept on this Mac goes with it.
+        Task { await start.send(sendOut: false) }
     }
 }
 

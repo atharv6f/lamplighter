@@ -23,9 +23,6 @@ public struct ChatState: Sendable, Equatable {
     public let title: SideChatName
     /// The quiet words beside the title.
     public let note: AppWords?
-    /// Whether it is a private chat, which a lock beside its name says, and
-    /// whose links open nothing.
-    public let isPrivate: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
     /// The notice that a model gave the newest run no answer. It is said over
@@ -196,7 +193,7 @@ public struct ChatInputs: Sendable, Equatable {
         ChatState(
             session: session.id, title: chatTitle(session),
             note: headNote(session),
-            isPrivate: session.private, rows: rows, stuck: stuck,
+            rows: rows, stuck: stuck,
             earlier: timeline.earlier != nil, isEarlierVersion: shown.isEarlier,
             missesReplaced: shown.missesReplaced,
             composer: composer(session, waitsForModel: inputs.waitsForModel)))
@@ -253,7 +250,7 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),
-        isPrivate: session.private, rows: rows, earlier: false,
+        rows: rows, earlier: false,
         isEarlierVersion: shown.isEarlier,
         composer: composer(session, waitsForModel: inputs.waitsForModel))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
@@ -282,14 +279,12 @@ private func chatTitle(_ session: Session) -> SideChatName {
 }
 
 /// What the chat's waiting message waits behind: nil when nothing is ahead
-/// of it, the job at work when one is and is not private, other work
-/// otherwise.
+/// of it, the job at work when one is, other work otherwise.
 @MainActor private func workAhead(of session: Session, store: Store) -> WorkAhead? {
     let place = store.placesInLine[session.id] ?? 0
     guard session.state == .waiting || place > 0 else { return nil }
     let job = store.status?.working.first { $0.session != session.id && $0.job != nil }?.job
-    // A private job's name stays inside its own chat.
-    guard let job, !job.private else { return .otherWork }
+    guard let job else { return .otherWork }
     return .job(RecordText(job.job.rawValue))
 }
 

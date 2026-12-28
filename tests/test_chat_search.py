@@ -15,6 +15,7 @@ from lamplighter.ports import (
     FoundName,
     FoundSource,
     FoundText,
+    LeftOut,
     ToolResult,
 )
 
@@ -46,6 +47,12 @@ class Saved:
         ]
         return tuple(held[:limit])
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        shown = [each for each in self.messages if not each.once_private]
+        return await Saved(shown, self.failure).texts(words, limit)
+
     async def chats(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
@@ -55,6 +62,11 @@ class Saved:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundInRun, ...] | Failure:
         raise AssertionError("the tool looks for no job")
+
+
+async def title_of(session_id: str) -> str | Failure:
+    """Give the made-up title of a chat."""
+    return f"About {session_id}"
 
 
 def message(
@@ -88,7 +100,7 @@ def result(
     asker: Asker = "run",
 ) -> ToolResult:
     asked = {"words": words} if isinstance(words, (str, int)) else {}
-    got = asyncio.run(ChatSearch(saved, asker).call("search_chats", asked))
+    got = asyncio.run(ChatSearch(saved, asker, title_of).call("search_chats", asked))
     assert isinstance(got, ToolResult), got
     assert got.effect == "none"
     return got
@@ -164,7 +176,7 @@ def test_an_old_message_cannot_fake_a_passage_or_its_writer() -> None:
     assert len(lines) == 6
 
 
-def test_a_private_chat_is_shown_only_to_a_search_that_may_give_it() -> None:
+def test_a_chat_kept_here_is_shown_only_to_a_search_that_may_give_it() -> None:
     saved = Saved([message("tower one", 1), message("tower two", 2, private=True)])
     text = search(saved, "tower")
     assert "tower one" in text and "tower two" not in text
@@ -214,10 +226,42 @@ def test_one_that_holds_all_the_words_does_not_hide_those_that_hold_most() -> No
     assert "Rain" not in text and text.count("I found no") == 1
 
 
-def test_what_was_said_in_private_stays_so_once_private_is_off() -> None:
+def test_what_was_once_kept_here_stays_so_after_your_yes_for_that_chat() -> None:
     saved = Saved([message("tower", once_private=True)])
     assert search(saved, "tower") == "No past chat holds: tower"
     assert "tower" in search(saved, "tower", "private_run").partition("\n")[2]
+
+
+def test_you_are_told_of_each_chat_left_out_and_the_model_is_not() -> None:
+    saved = Saved(
+        [
+            message("tower one", 1),
+            message("tower two", 2, chat="here", private=True),
+            message("tower three", 3, chat="here", once_private=True),
+            message("the tower", 4, chat="old", private=True, replaced=True),
+            message("a lamp", 5, chat="other", private=True),
+        ]
+    )
+    found = result(saved, "tower")
+    assert found.left_out == (LeftOut("chat", "here", "About here"),)
+    assert "here" not in found.text and "kept" not in found.text
+    assert result(saved, "tower", "private_run").left_out == ()
+    # One with some of the words only is no answer to them.
+    assert result(saved, "lamp tower").left_out == ()
+
+
+def test_many_kept_here_take_no_place_of_one_that_may_be_given() -> None:
+    kept = [message(f"tower {n}", n, once_private=True) for n in range(100, 200)]
+    text = search(Saved([message("the open tower", 1), *kept]), "tower")
+    assert "the open tower" in text
+
+
+def test_a_title_that_cannot_be_read_is_the_failure() -> None:
+    async def broken(session_id: str) -> str | Failure:
+        return BROKEN
+
+    tool = ChatSearch(Saved([message("tower", private=True)]), "run", broken)
+    assert asyncio.run(tool.call("search_chats", {"words": "tower"})) == BROKEN
 
 
 def test_words_you_have_replaced_since_are_never_given() -> None:
@@ -229,7 +273,7 @@ def test_words_you_have_replaced_since_are_never_given() -> None:
         assert "red" not in text and "The tower." in text
 
 
-def test_a_private_chat_that_holds_most_words_stays_out_too() -> None:
+def test_a_chat_kept_here_that_holds_most_words_stays_out_too() -> None:
     saved = Saved(
         [
             message("The gate paint is Plum Dusk.", 1, private=True),
@@ -257,12 +301,12 @@ def test_words_it_cannot_look_for_are_refused(words: object) -> None:
 
 
 def test_a_store_that_fails_gives_its_failure() -> None:
-    tool = ChatSearch(Saved([], BROKEN), "run")
+    tool = ChatSearch(Saved([], BROKEN), "run", title_of)
     assert asyncio.run(tool.call("search_chats", {"words": "tower"})) == BROKEN
 
 
 def test_its_entry_stays_on_this_mac_and_counts_as_outside_text() -> None:
-    (entry,) = ChatSearch(Saved([]), "run").list_tools()
+    (entry,) = ChatSearch(Saved([]), "run", title_of).list_tools()
     assert entry.action_class == "read"
     assert not entry.outward and not entry.seen_by_others
     assert entry.outside and entry.taints
@@ -272,6 +316,6 @@ def test_its_entry_stays_on_this_mac_and_counts_as_outside_text() -> None:
 
 
 def test_words_it_cannot_look_for_count_as_a_refusal() -> None:
-    tool = ChatSearch(Saved([]), "run")
+    tool = ChatSearch(Saved([]), "run", title_of)
     said = asyncio.run(tool.call("search_chats", {"words": ""}))
     assert isinstance(said, ToolResult) and said.refused

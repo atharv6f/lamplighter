@@ -14,6 +14,7 @@ same.
 """
 
 import hashlib
+import os
 from collections.abc import Sequence
 
 from lamplighter.ports import Profile, canonical_json
@@ -258,6 +259,39 @@ def profile_text(profile: Profile, protected: int) -> str:
     rule comes last, so no folder opened above opens one again.
     """
     return _closed(PROFILES[profile], protected)
+
+
+def closed_rules(closed: Sequence[str], roots: Sequence[str]) -> str:
+    """Give the rules that close these paths of `roots` to one command.
+
+    They go last. A folder above a closed path keeps its place, since a file
+    whose folder was moved would no longer be where the rule closes it.
+    """
+    if not closed:
+        return ""
+    paths = "\n  ".join(f"(subpath {quoted(path)})" for path in closed)
+    lines = [f"(deny file-read* file-write*\n  {paths})"]
+    lines.extend(
+        f"(deny file-write-unlink (literal {quoted(folder)}))"
+        for folder in _folders_above(closed, roots)
+    )
+    return "\n".join(lines)
+
+
+def _folders_above(paths: Sequence[str], roots: Sequence[str]) -> list[str]:
+    found: set[str] = set()
+    for path in paths:
+        folder = os.path.dirname(path)
+        while any(folder.startswith(f"{root}/") for root in roots):
+            found.add(folder)
+            folder = os.path.dirname(folder)
+    return sorted(found)
+
+
+def quoted(text: str) -> str:
+    """Give a text as the profile language writes a string, which is as Scheme does."""
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def connector_server_text(protected: int) -> str:

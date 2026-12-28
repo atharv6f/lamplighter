@@ -90,8 +90,7 @@ extension LinkPicking {
 
 extension ReadLoader {
     /// What a link leads to now, or nil when nothing is there. It is asked
-    /// for no chat, so a private thing is given too, and the owner can be told
-    /// that this is why it can't go in an ordinary chat.
+    /// for no chat, so it may be the one the message goes to.
     public func linkChoice(for link: String) async -> LinkChoice? {
         let answer = await client.read(
             Calls.linkFind, LinkFindParams(words: link), apply: { _ in })

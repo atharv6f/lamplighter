@@ -19,7 +19,7 @@ from lamplighter.core.link.use_names import UseNames
 from lamplighter.core.link.use_question import Only, UseQuestion
 from lamplighter.core.link.use_rows import Row, has_row, rows_of_facts
 from lamplighter.core.link.use_tally import PlaceKind, UseTally
-from lamplighter.ports import UseCard, UseRow
+from lamplighter.ports import LeftOut, UseCard, UseRow
 
 # What each count is, as the tool's description and each answer say it.
 MEANS = {
@@ -55,12 +55,14 @@ _NAMES_IN = ("chat", "job", "run", "step")
 class UseAnswer:
     """The text, whether it repeats somebody else's words, and the app's rows.
 
-    `card` is None when there is nothing to draw, such as one total.
+    `card` is None when there is nothing to draw, such as one total. `left_out`
+    are the chats and jobs whose names the one who asks may not know.
     """
 
     text: str
     outside: bool
     card: UseCard | None
+    left_out: tuple[LeftOut, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +115,28 @@ def answer(
         text="\n".join(lines),
         outside=(has_names or nothing) and _holds_outside(tally, names),
         card=_card(counted),
+        left_out=_left_out(question, tally, names, zone) if has_names else (),
     )
+
+
+def _left_out(
+    question: UseQuestion, tally: UseTally, names: UseNames, zone: ZoneInfo
+) -> tuple[LeftOut, ...]:
+    # What you would be told by name, and the one who asks is not.
+    yours = facts_of(tally, replace(names, asker="you"), question, zone)
+    hidden = {
+        fact.told.name: fact.told.label
+        for fact in yours
+        if fact.told.name is not None
+        and counts(fact, question)
+        and names.told(fact.place, tally).name is None
+    }
+    found = [
+        LeftOut(name.kind, name.id, label)
+        for name, label in hidden.items()
+        if name.kind == "chat" or name.kind == "job"
+    ]
+    return tuple(found[: question.rows])
 
 
 def _head(question: UseQuestion, today: date) -> str:

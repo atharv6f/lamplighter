@@ -75,8 +75,8 @@ public enum SafetyRecordWhat: Sendable, Equatable {
 public enum SafetyRecordPlace: Sendable, Equatable {
     /// In a job's run.
     case job(RecordText)
-    /// In a chat, private or not, named as the side menu names it.
-    case chat(SideChatName, isPrivate: Bool)
+    /// In a chat, named as the side menu names it.
+    case chat(SideChatName)
 }
 
 /// The safety record, from its list's pages and the chats the store holds.
@@ -126,7 +126,7 @@ private func place(of session: Session?) -> SafetyRecordPlace? {
     if let job = session.job {
         return .job(RecordText(job.job.rawValue))
     }
-    return .chat(chatName(session), isPrivate: session.private)
+    return .chat(chatName(session))
 }
 
 /// The decision in the code's own terms. A rule that decided names itself

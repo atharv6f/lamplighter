@@ -5,7 +5,11 @@ from collections.abc import Mapping
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import session_events
-from lamplighter.app.link.question_answer import after_answer, question_answer
+from lamplighter.app.link.question_answer import (
+    after_answer,
+    question_answer,
+    question_with_changes,
+)
 from lamplighter.app.link.question_history import question_history
 from lamplighter.app.link.run_again import run_again
 from lamplighter.app.link.run_get import run_get
@@ -163,6 +167,7 @@ READS: Mapping[str, ReadHandler] = {
     "session.waiting": session_waiting,
     "run.get": run_get,
     "question.history": question_history,
+    "question.with_changes": question_with_changes,
 }
 
 ACTS: Mapping[str, ActRow] = {

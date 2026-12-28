@@ -117,6 +117,26 @@ class TestsOnTree:
     missed_files: int
 
 
+# What the harness puts in a command's or a search's call: the files and folders
+# kept on this Mac that it may not reach, whole. No schema offers it to a model.
+CLOSED_PATHS = "closed_paths"
+
+type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
+
+
+@dataclass(frozen=True, slots=True)
+class LeftOut:
+    """A thing a call would have given, but for being kept on this Mac.
+
+    `title` is what you call it: the name of a chat, a job or an artifact, a
+    fact's words, or a file's path. A file has its whole path as its id.
+    """
+
+    kind: LeftOutKind
+    id: str
+    title: str
+
+
 @dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
@@ -131,7 +151,9 @@ class ToolResult:
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
     it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote. `refused` says of an error with
+    instructions of a skill someone else wrote. `left_out` are the things kept
+    on this Mac that the call passed over. You are shown them, and the model
+    is never told of them. `refused` says of an error with
     `effect` "none" whether the call was turned down as it was written, so
     writing it again the same way is no use. None leaves that to the kind of
     tool: a change that gave such an error was turned down, and a read was
@@ -149,6 +171,7 @@ class ToolResult:
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
     others_skill: bool = False
+    left_out: tuple[LeftOut, ...] = ()
     refused: bool | None = None
     use: UseCard | None = None
 

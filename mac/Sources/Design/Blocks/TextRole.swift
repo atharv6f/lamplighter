@@ -50,7 +50,7 @@ public struct TextRole: Sendable {
     public static let note = TextRole(.body, Palette.ink3)
     /// The small label over a group of rows.
     public static let label = TextRole(.small.semibold, Palette.ink3, heading: true)
-    /// The words beside a switch in the composer, such as "Private".
+    /// The words beside a control in the composer, such as the repos picked.
     public static let switchLabel = TextRole(.body, Palette.ink3)
     /// A value that cannot be changed here, said quietly at the right of a row.
     public static let said = TextRole(.body, Palette.ink3, oneLine: true)

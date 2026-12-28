@@ -533,7 +533,6 @@ def test_in_safe_mode_a_store_that_fails_under_the_link_rests_the_link_alone(
 
 _KEPT_START: JsonObject = {
     "text": "Hello.",
-    "private": False,
     "mode": None,
     "request_id": "req-kept",
 }

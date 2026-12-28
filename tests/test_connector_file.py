@@ -552,6 +552,16 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             "tool add_note.fixed.folder: must be a value JSON can hold",
         ),
         (
+            'target = ["title"]',
+            'target = ["title"]\nnamed_by = 7',
+            "tool add_note.named_by: must be a tool's name",
+        ),
+        (
+            'target = ["title"]',
+            'named_by = "board_name"',
+            "tool add_note.named_by: needs a target of one argument",
+        ),
+        (
             'class = "compensable"',
             'class = "irreversible"',
             "tool add_note.undo: is for class compensable only",

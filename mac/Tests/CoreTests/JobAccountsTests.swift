@@ -51,7 +51,7 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
     let listed = list(
         [madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil)],
         offered: [madeUpOffer("gmail"), madeUpOffer("notion")])
-    let accounts = jobAccounts(listed, chosen: [], isPrivate: false, zone: london)
+    let accounts = jobAccounts(listed, chosen: [], staysHere: false, zone: london)
     #expect(problems(accounts) == ["gmail: works"])
     #expect(accounts.map(\.title.plain) == ["Made-up gmail"])
     #expect(accounts.map(\.isOn) == [false])
@@ -62,7 +62,7 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
         madeUpConnector("notion", .heldBack), madeUpConnector("slack", .signInNeeded),
         madeUpConnector("github", .down), madeUpConnector("gmail"),
     ])
-    let accounts = jobAccounts(listed, chosen: ["notion__search"], isPrivate: false, zone: london)
+    let accounts = jobAccounts(listed, chosen: ["notion__search"], staysHere: false, zone: london)
     #expect(
         problems(accounts) == [
             "gmail: works", "notion: Its tools have changed", "slack: Signed out",
@@ -76,7 +76,7 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
         madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil),
     ])
     let accounts = jobAccounts(
-        listed, chosen: ["slack__search", "gone__look"], isPrivate: false, zone: london)
+        listed, chosen: ["slack__search", "gone__look"], staysHere: false, zone: london)
     #expect(
         problems(accounts) == [
             "gmail: works", "slack: Setup isn't finished", "gone: Not connected",
@@ -91,15 +91,15 @@ private let twoOfOneApp = [
 
 @Test func twoAccountsOfOneAppEachGoByTheirName() {
     let accounts = jobAccounts(
-        list(twoOfOneApp), chosen: ["gmail2__star"], isPrivate: true, zone: london)
+        list(twoOfOneApp), chosen: ["gmail2__star"], staysHere: true, zone: london)
     #expect(accounts.map(\.title.plain) == ["Made-up gmail: Personal", "Made-up gmail: Work"])
     #expect(problems(accounts) == ["gmail: works", "gmail2: works"])
     #expect(accounts.map(\.isOn) == [false, true])
 }
 
-@Test func anAccountForPrivateChatsWorksOnlyInAPrivateJob() {
-    let accounts = jobAccounts(list(twoOfOneApp), chosen: [], isPrivate: false, zone: london)
-    #expect(problems(accounts) == ["gmail: works", "gmail2: Only in private chats"])
+@Test func anAccountForModelsOnThisMacWorksOnlyInAJobThatStaysHere() {
+    let accounts = jobAccounts(list(twoOfOneApp), chosen: [], staysHere: false, zone: london)
+    #expect(problems(accounts) == ["gmail: works", "gmail2: Only with a model on this Mac"])
 }
 
 @Test func aJobGetsTheToolsTheOwnerDidNotSayNeverTo() {
@@ -115,14 +115,14 @@ private let twoOfOneApp = [
     values.setAccount("slack", tools: ["slack__search"])
     values.setAccount("gmail", tools: ["gmail__get_thread", "gmail__get_draft"])
     #expect(
-        values.form(draftCheck: nil).connectorTools == [
+        values.form(draftCheck: nil, sendOut: false).connectorTools == [
             "gmail__get_draft", "gmail__get_thread", "slack__search",
         ])
     values.setAccount("gmail", tools: [])
-    #expect(values.form(draftCheck: nil).connectorTools == ["slack__search"])
+    #expect(values.form(draftCheck: nil, sendOut: false).connectorTools == ["slack__search"])
     // The last account off is sent as none, so that a change takes it away.
     values.setAccount("slack", tools: [])
-    #expect(values.form(draftCheck: nil).connectorTools == [])
+    #expect(values.form(draftCheck: nil, sendOut: false).connectorTools == [])
 }
 
 @Test func aCardSaysWhatEachAccountDoesOnALineOfItsOwn() {

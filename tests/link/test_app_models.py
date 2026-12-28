@@ -184,19 +184,11 @@ def test_a_backup_from_an_app_keeps_the_main_model(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("use", ["main", "backup"])
-def test_private_chats_then_use_it_too(tmp_path: Path, use: str) -> None:
+def test_what_is_kept_here_then_uses_it_too(tmp_path: Path, use: str) -> None:
     link, _ = link_on(tmp_path, with_local())
     done(assign(link, use))
     assert file_routes(link)["private"] == ["made-up-31b"]
     assert in_use_routes(link)["private"] == ("made-up-31b",)
-
-
-def test_a_model_from_an_app_can_answer_private_chats_alone(tmp_path: Path) -> None:
-    link, _ = link_on(tmp_path, with_local())
-    done(assign(link, "private"))
-    found = listed(link)
-    assert (found.main, found.backup) == ("frontier", None)
-    assert found.private == "made-up-31b"
 
 
 def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> None:
@@ -214,14 +206,6 @@ def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> Non
     assert (file_routes(link), in_use_routes(link)) == before
     assert name in [model.name for model in listed(link).models]
     assert done(assign(link, None)) == name
-
-
-def test_an_app_s_model_is_not_added_with_no_route_for_private_chats(
-    tmp_path: Path,
-) -> None:
-    link, _ = link_on(tmp_path)
-    refused(assign(link, "private"), "bad_request")
-    assert len(file_models(link)) == 1
 
 
 def test_the_same_again_changes_nothing(tmp_path: Path) -> None:

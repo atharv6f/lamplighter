@@ -70,6 +70,7 @@ def proposed_job(
         planted=(),
         strength=None,
         from_chat=session,
+        sends_out=whole.get("sends_out") is True or None,
         level=level,
         made_at=at,
     )

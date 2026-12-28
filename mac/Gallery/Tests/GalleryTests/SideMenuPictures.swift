@@ -116,7 +116,7 @@ import Testing
         }
         SideItem("Trips", icon: .folder, level: .chat, isHere: false) {}
         SideItem("Train times", level: .chatInFolder, isHere: true) {}
-        SideItem("Tax papers", level: .chat, isHere: false, privateMark: "Private") {}
+        SideItem("Tax papers", level: .chat, isHere: false) {}
         SideItem("Invoices for 2026", level: .chat, isHere: false, mark: asking) {}
     } foot: {
         SideItem("Settings", icon: .settings, isHere: false) {}

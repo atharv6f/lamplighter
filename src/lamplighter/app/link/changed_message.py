@@ -7,7 +7,8 @@ from lamplighter.app.link.act_runner import Plan, Saved
 from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.linked import newer_turns, not_linkable
+from lamplighter.app.link.kept_here import reach_of_new
+from lamplighter.app.link.linked import links_itself, newer_turns
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core.live_path import Replaceable, live_path, replaceable
@@ -71,8 +72,8 @@ async def send_changed(
     if isinstance(service, Failure):
         return service
     if not service.safe:
-        private = session.private or row.on_this_mac
-        why = await why_it_ends(context, private, session.model, _starts)
+        kept = row.private or row.on_this_mac
+        why = await why_it_ends(context, kept, session.model, _starts)
         if isinstance(why, Failure):
             return why
         if why is not None:
@@ -108,20 +109,27 @@ async def _row(
     path: Sequence[Event],
 ) -> Inbound | Refusal | Failure:
     payload = earlier.message.payload
-    added = await attached(context, params.images, params.files, params.links, payload)
+    reach = await reach_of_new(
+        context, session.model, params.send_out, session.private or earlier.on_this_mac
+    )
+    if isinstance(reach, Failure):
+        return reach
+    added = await attached(
+        context, params.images, params.files, params.links, reach, payload
+    )
     if isinstance(added, Refusal | Failure):
         return added
-    unlinkable = not_linkable(added.links, added.private, session)
+    unlinkable = links_itself(added.links, session)
     if unlinkable is not None:
         return unlinkable
     before = [event for event in path if event.seq < earlier.message.seq]
-    newer = await newer_turns(context, before, session.private, added.links)
+    newer = await newer_turns(context, before, reach.kept, added.links)
     if isinstance(newer, Failure):
         return newer
     row = mac_message(
         params.request_id,
         session.id,
-        session.private,
+        reach.kept,
         params.text,
         params.skill,
         utc_text(context.clock.now()),

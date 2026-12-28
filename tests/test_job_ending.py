@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.core import RunSpec, job_run_spec, run_turn
+from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import (
     CLAIMED_AND_NOT_DONE,
     JOB_END_UNSAID,
@@ -169,13 +170,13 @@ def test_a_claim_that_is_not_so_goes_back_in_the_same_note() -> None:
 # The tool is a job's alone.
 
 
-def test_only_a_job_s_run_is_given_the_tool() -> None:
+def test_only_a_job_s_run_is_given_its_two_tools() -> None:
     def names(spec: RunSpec) -> list[str]:
         model = ModelByRequest(in_order(says("Hello."), says("Hello.")))
         asyncio.run(run_of(in_memory(model), spec, job_brief()))
         return [tool.name for tool in model.requests[0].tools]
 
-    assert set(names(JOB)) - set(names(SPEC)) == {END_JOB}
+    assert set(names(JOB)) - set(names(SPEC)) == {END_JOB, CONNECT_APP}
     assert names(JOB) == sorted(names(JOB))
 
 

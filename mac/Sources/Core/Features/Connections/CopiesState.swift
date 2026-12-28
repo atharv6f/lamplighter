@@ -29,9 +29,9 @@ public enum CopyUse: Sendable, Equatable {
     case loading
     /// It could not be read.
     case failed(ReadFailure)
-    /// A new chat may carry on in it, only a private one when a private chat
-    /// has written in it, and it may be deleted.
-    case free(onlyPrivate: Bool)
+    /// A new chat may carry on in it, and it may be deleted. A copy kept on
+    /// this Mac goes to a paid model only with the owner's yes.
+    case free(isKept: Bool)
     /// A review's copy, which may only be deleted.
     case review
     /// Neither, and why.
@@ -48,7 +48,7 @@ public func copyUse(_ id: WorkspaceId, _ read: ReadState<CopyListReturns>) -> Co
         else { return .held(ConnectionsWords.copyGone) }
         guard answer.holdersKnown else { return .held(ConnectionsWords.holdersNotKnown) }
         guard copy.heldBy == nil else { return .held(ConnectionsWords.copyInUse) }
-        return copy.forReview ? .review : .free(onlyPrivate: copy.private)
+        return copy.forReview ? .review : .free(isKept: copy.private)
     }
 }
 
@@ -125,8 +125,6 @@ private func fileRow(_ file: ChangedFile) -> ChangedFileRow {
     public private(set) var isOpen = false
     /// The first message, as typed.
     public var text = ""
-    /// Whether the new chat is private.
-    public var isPrivate = false
     /// The act that starts the chat.
     public let carryOn: ActControl<CodeCarryOnParams, CodeCarryOnReturns>?
 
@@ -137,19 +135,19 @@ private func fileRow(_ file: ChangedFile) -> ChangedFileRow {
         carryOn = acts?.control(for: Calls.codeCarryOn)
     }
 
-    /// The owner pressed "Continue in a new chat". A copy a private chat
-    /// has written in can be carried on only in a private chat.
-    public func open(onlyPrivate: Bool) {
+    /// The owner pressed "Continue in a new chat".
+    public func open() {
         isOpen = true
         text = ""
-        isPrivate = onlyPrivate
     }
 
-    /// The owner sent the first message. The new chat's session, once
-    /// saved, is in the act's result.
-    public func send() async {
+    /// The owner sent the first message. `sendOut` says that the page told them
+    /// that what is in the copy goes to a paid model. The new chat's session,
+    /// once saved, is in the act's result.
+    public func send(sendOut: Bool) async {
         guard let carryOn, text.contains(where: { !$0.isWhitespace }) else { return }
-        await carryOn.press(CodeCarryOnParams(workspace: copy, private: isPrivate, text: text))
+        await carryOn.press(
+            CodeCarryOnParams(workspace: copy, text: text, sendOut: sendOut ? true : nil))
     }
 
     /// The owner closed the message box.

@@ -26,6 +26,12 @@ scopes = [
   "mpim:history",
   "im:history",
   "chat:write",
+  # To show you the name of the channel or the person a message goes to.
+  "channels:read",
+  "groups:read",
+  "im:read",
+  "mpim:read",
+  "users:read",
 ]
 client = "typed"
 # Slack takes a `localhost` address with no HTTPS only from an app with
@@ -75,3 +81,5 @@ name = "send_message"
 server_tool = "slack_send_message"
 class = "external_message"
 target = ["channel_id"]
+# Your question names the channel, since an id tells you nothing.
+named_by = "slack_api/channel_name"

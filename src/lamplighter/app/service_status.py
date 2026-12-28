@@ -122,13 +122,9 @@ class StatusParts:
     asked: AskedKept = field(default_factory=AskedKept)
 
 
-async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
-    """Give the status text as it is now, or say why it could not be read.
-
-    `leaves_mac` says it goes to a channel off this Mac, so it names no
-    private job.
-    """
-    facts = await facts_of(parts, safe_mode, leaves_mac)
+async def status_of(parts: StatusParts, safe_mode: bool) -> str:
+    """Give the status text as it is now, or say why it could not be read."""
+    facts = await facts_of(parts, safe_mode)
     if isinstance(facts, Failure):
         return NOT_READ.format(message=facts.message)
     return status_text(facts)
@@ -143,7 +139,7 @@ async def link_status(
     `keep_here` that all work is kept on this Mac, and `log` where the
     service writes its log.
     """
-    facts = await facts_of(parts, safe_mode, leaves_mac=False)
+    facts = await facts_of(parts, safe_mode)
     if isinstance(facts, Failure):
         return facts
     waiting = await results_waiting(parts.outbox, parts.places)
@@ -153,9 +149,7 @@ async def link_status(
     return replace(record, log=log)
 
 
-async def facts_of(
-    parts: StatusParts, safe_mode: bool, leaves_mac: bool
-) -> StatusFacts | Failure:
+async def facts_of(parts: StatusParts, safe_mode: bool) -> StatusFacts | Failure:
     """Gather what the status says now, or give the store's failure."""
     used = await parts.caps.used()
     if isinstance(used, Failure):
@@ -198,7 +192,6 @@ async def facts_of(
         last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
         health=() if parts.health is None else parts.health.states(),
         next_jobs=next_jobs(jobs, parts.clock.now()),
-        leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
         paused_since=parts.paused_since,
         # A message you took back is no longer kept: the lanes use it up. What

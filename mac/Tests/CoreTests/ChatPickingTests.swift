@@ -37,7 +37,7 @@ private func chat(_ id: SessionId, in folder: String? = nil, newest: Pos? = 42) 
 }
 
 private func rowOf(_ id: SessionId) -> SideChat {
-    SideChat(id: id, name: .unnamed, asking: false, isPrivate: false)
+    SideChat(id: id, name: .unnamed, asking: false)
 }
 
 private let deleted = SessionDeleteReturns(events: 1, atPos: 43)

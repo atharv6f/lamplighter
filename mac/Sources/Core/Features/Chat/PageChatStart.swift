@@ -9,9 +9,9 @@ import Observation
 
 /// The thing whose page is open.
 public enum PageThing: Sendable, Equatable {
-    /// A job. The chat is about it, and private when the job is.
+    /// A job. The chat is about it.
     case job(JobId)
-    /// A saved fact. The chat is about it, and private when the fact is.
+    /// A saved fact. The chat is about it.
     case fact(MemoryId)
     /// A skill, which is loaded for the first message.
     case skill(SkillName)
@@ -34,17 +34,19 @@ public enum PageThing: Sendable, Equatable {
         }
     }
 
-    /// The first message of a chat on the thing.
-    func start(_ text: String) -> SessionStartParams {
-        switch self {
+    /// The first message of a chat on the thing. `sendOut` is the owner's yes to
+    /// send a thing kept on this Mac to a paid model.
+    func start(_ text: String, sendOut: Bool) -> SessionStartParams {
+        let yes: Bool? = sendOut ? true : nil
+        return switch self {
         case .job(let id):
             SessionStartParams(
-                text: text, private: false, about: OpenThing(aboutKind: .job, id: id.rawValue))
+                text: text, about: OpenThing(aboutKind: .job, id: id.rawValue), sendOut: yes)
         case .fact(let id):
             SessionStartParams(
-                text: text, private: false, about: OpenThing(aboutKind: .fact, id: id.rawValue))
+                text: text, about: OpenThing(aboutKind: .fact, id: id.rawValue), sendOut: yes)
         case .skill(let name):
-            SessionStartParams(text: text, private: false, skill: name)
+            SessionStartParams(text: text, skill: name)
         }
     }
 }
@@ -86,11 +88,13 @@ public enum PageThing: Sendable, Equatable {
     }
 
     /// Sends the draft as the first message of a new chat, on the thing if the
-    /// page has one, and opens the chat once the service saved it.
-    public func send() async {
+    /// page has one, and opens the chat once the service saved it. `sendOut`
+    /// says that the page told the owner that the thing goes to a paid model.
+    public func send(sendOut: Bool) async {
         guard let control, hasMessage else { return }
         await control.press(
-            thing?.start(draft) ?? SessionStartParams(text: draft, private: false, folder: folder))
+            thing?.start(draft, sendOut: sendOut)
+                ?? SessionStartParams(text: draft, folder: folder))
         openIfStarted()
     }
 

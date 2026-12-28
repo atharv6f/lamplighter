@@ -27,13 +27,13 @@ public struct JobAccount: Sendable, Equatable, Identifiable {
 /// The accounts a job's form shows: each one that works now, then each one of
 /// the owner's that can't be used, with why, so that none goes from the form
 /// without a word. One the job names that is no longer connected comes last,
-/// to be taken off.
+/// to be taken off. `staysHere` says that a model on this Mac does the job.
 public func jobAccounts(
-    _ listed: ConnectorListReturns, chosen: [String], isPrivate: Bool, zone: DrawingZone
+    _ listed: ConnectorListReturns, chosen: [String], staysHere: Bool, zone: DrawingZone
 ) -> [JobAccount] {
     let named = Set(chosen.compactMap(serverOfTool))
-    let onlyInPrivate = Set(
-        listed.connectors.filter { $0.use == .private && !isPrivate }.map(\.server))
+    let onlyOnThisMac = Set(
+        listed.connectors.filter { $0.use == .private && !staysHere }.map(\.server))
     // One whose set-up was never finished has never worked, so it is left out.
     let shown = listedAccounts(listed, zone: zone)
         .filter { $0.wasInUse || named.contains($0.id) }
@@ -42,7 +42,7 @@ public func jobAccounts(
                 server: account.id, title: jobAccountTitle(account.head, among: listed),
                 isOn: named.contains(account.id),
                 problem: account.trouble
-                    ?? (onlyInPrivate.contains(account.id) ? JobAccountWords.onlyInPrivate : nil))
+                    ?? (onlyOnThisMac.contains(account.id) ? JobAccountWords.onlyOnThisMac : nil))
         }
     let gone = named.subtracting(shown.map(\.id)).sorted().map { server in
         JobAccount(
@@ -61,7 +61,7 @@ private func jobAccountTitle(_ head: AccountHead, among listed: ConnectorListRet
 /// The words only a job's form says of an account.
 private enum JobAccountWords {
     static let notConnected: AppWords = "Not connected"
-    static let onlyInPrivate: AppWords = "Only in private chats"
+    static let onlyOnThisMac: AppWords = "Only with a model on this Mac"
 }
 
 /// The tools a job gets with an account: each one the owner didn't

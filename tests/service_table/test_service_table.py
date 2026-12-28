@@ -914,7 +914,7 @@ NOT_YET: dict[str, str] = {
     "reminders.remove": "no scenario's service has Reminders",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",
-    "log.append:workspace_marked": "no coding run reads outside text or is private",
+    "log.append:workspace_marked": "no coding run reads outside text or is kept here",
     "remote.commit_for_push": "no coding run pushes",
     "remote.fetch_branches": "no coding run pushes",
     "remote.fetch_for_copy": "no coding run is of a repository on GitHub",
@@ -925,7 +925,9 @@ NOT_YET: dict[str, str] = {
     "workspace.discard": "no scenario discards a copy",
     "log.append:screen_result": "no scenario's service has the screen on",
     "workspace.export": "the made-up tests runner exports nothing",
-    "workspace.mark_private": "no coding run is private",
+    "workspace.mark_private": "no coding run is on a model of this Mac",
+    "workspace.send_out": "no scenario works on a model of this Mac",
+    "saved_jobs.keep_here": "no scenario works on a model of this Mac",
     "workspace.mark_tainted": "no coding run reads outside text",
 }
 

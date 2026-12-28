@@ -171,6 +171,12 @@ def accounts_in(sets: Sequence[GrantedSet]) -> tuple[Account, ...]:
     return tuple(sorted(found.values(), key=_shown_order))
 
 
+def has_tool(sets: Sequence[GrantedSet], account: Account, tool: str) -> bool:
+    """Say whether the sets give this tool of the account."""
+    name = full_name(account.id, tool)
+    return any(name in each.tools for each in sets)
+
+
 def _shown_order(account: Account) -> tuple[str, bool, int, str]:
     # By length first, so `gmail10` comes after `gmail9`.
     return account.service, not account.main, len(account.id), account.id

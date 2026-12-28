@@ -19,6 +19,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.account_picks import picks_by_reply
 from lamplighter.core.cache_hints import hints_for, worth_keeping
+from lamplighter.core.changed_call import changed_note
 from lamplighter.core.connector_grant import opening_results
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
@@ -664,7 +665,7 @@ class _Walk:
         if trimmed and self._stubbed(event, name, part.text):
             named = self._name(part.text)
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
-            return replace(part, text=text)
+            return replace(part, text=_with_your_changes(text, event))
         tainted = event.payload.get("tainted") is True
         text = part.text
         if event.seq < self.notes_hold_after:
@@ -675,7 +676,7 @@ class _Walk:
             # After the wrapper, a warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
-        return replace(part, text=text)
+        return replace(part, text=_with_your_changes(text, event))
 
     def _images(self, event: Event, trimmed: bool) -> tuple[TextPart | ImagePart, ...]:
         # An image that is not shown keeps its label, so its number stays
@@ -754,6 +755,13 @@ class _Walk:
             self.messages.append(Message("user", (*self.results, *self.texts)))
             self.results.clear()
             self.texts.clear()
+
+
+def _with_your_changes(text: str, event: Event) -> str:
+    # Said for as long as the call is shown, a stub's too, since the call is
+    # shown as the model wrote it.
+    note = changed_note(event.payload)
+    return text if note is None else f"{text}\n\n{note}"
 
 
 def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:

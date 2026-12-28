@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from lamplighter.ports import CLOSED_PATHS, JsonObject
+
 
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
@@ -21,6 +23,12 @@ class ToolSettings:
     output_cap_chars: int
     fetch_max_bytes: int
     fetch_seconds: int
+
+
+def closed_paths(arguments: JsonObject) -> tuple[str, ...]:
+    """Give the paths a call's command may not reach, which the harness put in."""
+    paths = arguments.get(CLOSED_PATHS)
+    return tuple(map(str, paths)) if isinstance(paths, list) else ()
 
 
 def command_env(settings: ToolSettings) -> dict[str, str]:
