@@ -217,6 +217,49 @@ private func answers() -> [HeldAnswer] {
         #expect(heard.said.count == 2)
     }
 
+    /// A change of another's may come just before or after the answer that a
+    /// cell isn't saved. Either way the owner still has what they typed.
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+    func aRefusedCellKeepsItsWordsWhenTheSheetIsFilled(refusedFirst: Bool) async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let sheet = SheetPage.content(
+            of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+            canWrite: true)
+        await page.show("<main>\(sheet)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        let cell = "p-000000000021.p-00000000000b"
+        _ = await ask(view, "document.querySelector('[data-part=\"\(cell)\"]').focus()")
+        try key(21, "4", in: window)
+        try key(28, "8", in: window)
+        try key(36, "\r", in: window)
+        let said = "{\"part\":\"\(cell)\",\"typed\":\"48\"}"
+        #expect(try await comesTrue { heard.said == [said] })
+        let why = SheetScript.why(cell, "No amount.")
+        let steps = [("refused", why), ("fill", sheet)]
+        for (name, text) in refusedFirst ? steps : steps.reversed() {
+            _ = try await page.call(name, of: SheetScript.name, with: text)
+        }
+        #expect(await ask(view, "return document.querySelector('td input')?.value") == "48")
+        #expect(
+            await ask(view, "return document.querySelector('.card')?.innerText") == "No amount.")
+        // Saved at the second try, it is a cell again.
+        try key(28, "8", in: window)
+        try key(36, "\r", in: window)
+        #expect(try await comesTrue { heard.said.count == 2 })
+        _ = try await page.call("fill", of: SheetScript.name, with: sheet)
+        let left = "return String(document.querySelectorAll('td input, .card').length)"
+        #expect(await ask(view, left) == "0")
+    }
+
     @Test(.timeLimit(.minutes(2))) func aPressedNumberShowsWhatIsBehindIt() async throws {
         let window = try windowShown()
         defer { window.close() }

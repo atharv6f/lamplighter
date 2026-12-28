@@ -127,6 +127,11 @@ public enum SheetScript {
         let card = null, pressed = null, field = null
         // The keys typed while a cell is being saved. They are for the next cell.
         let ahead = []
+        // Why something didn't work, while its card is there.
+        let refusal = null
+        // The cell that was being saved when the sheet was last drawn anew. That may
+        // be another's change, and this cell may still be refused.
+        let lately = null
         // Until when keys are let go. Whoever types without looking types on
         // after a cell was refused, and those keys were for the next one.
         let deafUntil = 0
@@ -148,7 +153,7 @@ public enum SheetScript {
         const close = () => {
             card?.remove()
             pressed?.setAttribute('aria-expanded', 'false')
-            card = pressed = null
+            card = pressed = refusal = null
         }
         // Under what it is about, and never past the page's right side.
         const place = (inside, about) => {
@@ -324,6 +329,24 @@ public enum SheetScript {
             for (const [key, back] of keys) typeKey(key, back)
         }
 
+        // What a field holds, to open it with again once the page is drawn anew.
+        const heldBy = ({ cell, input, asDay, back }) =>
+            ({ part: nameOf(cell), typed: input.value, asDay, back })
+        const reopen = ({ part, typed, asDay, back }) => {
+            const cell = parted(part)
+            if (!cell) return
+            edit(cell, asDay ? typed : undefined)
+            if (!field) return
+            field.input.value = typed
+            field.back = back
+        }
+        const sayWhy = given => {
+            const about = parted(given.part)
+            if (!about) return
+            place([made('p', given.why)], about)
+            refusal = given
+        }
+
         const askBehind = button => {
             pressed = button
             button.setAttribute('aria-expanded', 'true')
@@ -429,6 +452,13 @@ public enum SheetScript {
                 const about = parted(given.part)
                 ahead = []
                 if (!about) return
+                if (lately?.part === given.part && field?.cell !== about) {
+                    // The sheet was drawn anew meanwhile, and the field went with it.
+                    stop()
+                    reopen(lately)
+                    lately = null
+                    if (field) field.sent = true
+                }
                 if (field?.cell === about) {
                     field.sent = false
                     field.input.disabled = false
@@ -438,16 +468,16 @@ public enum SheetScript {
                     const on = about.getAttribute('aria-checked') === 'true'
                     about.setAttribute('aria-checked', String(!on))
                 }
-                place([made('p', given.why)], about)
+                sayWhy(given)
             },
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
                 const sent = field?.sent ? field : null
                 const at = document.activeElement?.closest('td[data-edit]')
                 const pressedCell = sent && at && at !== sent.cell ? nameOf(at) : null
-                const typing = field && !field.sent
-                    ? { part: nameOf(field.cell), typed: field.input.value, asDay: field.asDay }
-                    : null
+                const typing = field && !field.sent ? heldBy(field) : null
+                if (sent) lately = heldBy(sent)
+                const why = refusal
                 const behind = pressed?.dataset.part
                 const tick = document.activeElement?.closest('.tick')?.dataset.part
                 field = null
@@ -457,11 +487,11 @@ public enum SheetScript {
                 // its sheet once it has opened, and again after each change.
                 if (behind && parted(behind)) askBehind(parted(behind))
                 if (typing && parted(typing.part)) {
-                    edit(parted(typing.part), typing.asDay ? typing.typed : undefined)
-                    if (field) field.input.value = typing.typed
+                    reopen(typing)
                 } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
                 else if (tick) parted(tick)?.focus()
                 reach()
+                if (why) sayWhy(why)
             },
         }
         """#

@@ -98,7 +98,7 @@ struct ArtifactPanel: View {
                         .id(earlier.version.version)
                 } else {
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay { SumsBeingWorkedOut(open: open) }
+                        .overlay { SumsBeingWorkedOut(isOn: open.isWorkingOut) }
                 }
             }
             .overlay(alignment: .leading) { edge }
