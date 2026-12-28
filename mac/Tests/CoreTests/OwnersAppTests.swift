@@ -514,7 +514,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anOwnerWhoSkippedIsNotAskedAtTheNextStart() async {
-    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false, thinking: [])
     let none = ModelsMadeUp.models([absent], main: "local")
     let skipped = AppRig()
     skipped.app.switches.set(.skippedModel, to: true)
@@ -529,7 +529,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelOnItsWayIsNotAskedForAgain() async {
-    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false, thinking: [])
     let none = ModelsMadeUp.models([absent], main: "local")
     #expect(
         await shownAfter(
