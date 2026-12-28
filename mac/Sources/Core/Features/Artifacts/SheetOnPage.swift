@@ -65,9 +65,25 @@ import Words
         case .pressed(let part): await behind(part)
         case .wrote(let row, let column, let typed):
             await write(
-                part: spot(row, column), row, SheetScript.rowText(column: column, typed: typed))
+                part: spot(row, column),
+                ArtifactChangeAsked(
+                    kind: .write, part: row,
+                    text: SheetScript.rowText(column: column, typed: typed)))
+        case .added(let table, let column, let typed):
+            await write(
+                part: "\(table).\(columnId(column, in: table))",
+                ArtifactChangeAsked(
+                    kind: .add, text: SheetScript.newRowText(column: column, typed: typed),
+                    after: table))
+        case .deleted(let row):
+            await write(part: row, ArtifactChangeAsked(kind: .remove, part: row))
         case nil: nil
         }
+    }
+
+    private func columnId(_ name: String, in table: String) -> String {
+        let columns = shown.tables.first { $0.id == table }?.columns
+        return columns?.first { $0.name == name }?.id ?? ""
     }
 
     /// A cell's name on the page.
@@ -76,24 +92,24 @@ import Words
         return "\(row).\(columns?.first { $0.name == column }?.id ?? "")"
     }
 
-    /// Saves one cell after the ones typed before it.
-    private func write(part: String, _ row: String, _ text: String) async -> ToldPage? {
+    /// Saves a cell, or a row added or deleted, after what was typed before it.
+    private func write(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
         let before = saving
         let now = Task {
             _ = await before?.value
-            return await save(part: part, row, text)
+            return await save(part: part, change)
         }
         saving = now
         return await now.value
     }
 
-    private func save(part: String, _ row: String, _ text: String) async -> ToldPage? {
+    private func save(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
         guard let acts else { return nil }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
             ArtifactChangeParams(
                 artifact: shown.artifact.id, version: known,
-                changes: [ArtifactChangeAsked(kind: .write, part: row, text: text)]))
+                changes: [change]))
         guard case .done = control.state, let version = control.result?.version else {
             if control.state.screenReadsAgain { await readAgain() }
             return ToldPage(

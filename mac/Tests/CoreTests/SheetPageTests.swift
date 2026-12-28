@@ -236,6 +236,69 @@ func shownSheet(version: Int) -> ShownArtifact {
             == .init(function: "refused", text: SheetScript.why(spot, ActWords.notRunning.text)))
 }
 
+/// The trip with every row of it shown, so that a new one has a place.
+private let wholeTrip = try! JSONDecoder().decode(
+    [ShownTable].self,
+    from: Data(
+        tripJSON.replacingOccurrences(of: #""rows_left":1200"#, with: #""rows_left":0"#).utf8))
+
+@Test func aTableEndsInAnEmptyRowToTypeIn() {
+    let page = SheetPage.content(of: wholeTrip, canWrite: true)
+    #expect(
+        page.contains(
+            #"data-edit="text" data-words="Add a row" data-new="p-000000000001.p-00000000000a">"#))
+    // What is worked out has nothing to type, and a tick has nothing to press yet.
+    #expect(!page.contains(#"data-new="p-000000000001.p-00000000000f""#))
+    #expect(!page.contains(#"data-new="p-000000000001.p-00000000000d""#))
+    #expect(!SheetPage.content(of: wholeTrip, canWrite: false).contains("data-new"))
+    // It would go to the end, which isn't on the page.
+    #expect(!SheetPage.content(of: shownTrip, canWrite: true).contains("data-new"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whatIsTypedInTheEmptyRowAddsARow() async {
+    let typing = await Typing()
+    let spot = "p-000000000001.p-00000000000a"
+    async let told = typing.sheet.hear(#"{"part":"\#(spot)","typed":"Tram"}"#)
+    let sent = await typing.save(as: 7)
+    #expect(
+        sent["changes"]
+            == .array([
+                .object([
+                    "kind": .string("add"), "after": .string("p-000000000001"),
+                    "text": .string(#"{"rows":[{"What":"Tram","_new":true}]}"#),
+                ])
+            ]))
+    #expect(await told == nil)
+    #expect(typing.reads == 1)
+
+    async let refused = typing.sheet.hear(#"{"part":"\#(spot)","typed":"Bus"}"#)
+    let call = await sentCall(typing.farEnd)
+    await typing.farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("bad_change", kind: .invalidInput)))
+    #expect(
+        await refused == .init(function: "refused", text: SheetScript.why(spot, "made-up words")))
+    // A worked-out column takes nothing, in the empty row either.
+    #expect(
+        await typing.sheet.hear(#"{"part":"p-000000000001.p-00000000000f","typed":"1"}"#) == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRowIsTakenOutByTheSignAtItsEnd() async {
+    let row = "p-000000000021"
+    #expect(SheetPage.content(of: shownTrip, canWrite: true).contains(#"data-row="\#(row)""#))
+    #expect(!SheetPage.content(of: shownTrip, canWrite: false).contains("data-row"))
+    let typing = await Typing()
+    async let told = typing.sheet.hear(#"{"part":"\#(row)","deletes":true}"#)
+    let sent = await typing.save(as: 7)
+    #expect(
+        sent["changes"]
+            == .array([.object(["kind": .string("remove"), "part": .string(row)])]))
+    #expect(await told == nil)
+    #expect(typing.reads == 1)
+    // A column is no row, and the page can't take one out.
+    #expect(
+        await typing.sheet.hear(#"{"part":"p-00000000000a","deletes":true}"#) == nil)
+}
+
 @Test func aSheetThatIsOnlyReadHasNoCellToTypeIn() {
     let page = SheetPage.content(of: shownTrip, canWrite: false)
     #expect(!page.contains("data-edit"))

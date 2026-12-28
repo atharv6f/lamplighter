@@ -241,4 +241,25 @@ private func answers() -> [HeldAnswer] {
             })
         #expect(await ask(page, field) == "48")
     }
+
+    @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        try await press("td[data-words]", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
+                    == "true"
+            })
+        _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
+        // The made-up service takes no act, and what was typed stays.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card')?.innerText")
+                    == ActWords.notRunning.text
+            })
+        #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
+    }
 }
