@@ -434,9 +434,29 @@ def with_repeat_warning(text: str) -> str:
     return text + _REPEAT_ENDING
 
 
-def without_repeat_warning(text: str) -> str:
-    """Give a result's text as the tool gave it, without the repeat warning."""
-    return text.removesuffix(_REPEAT_ENDING)
+# Added to the fourth refusal in a row of one tool. It names no number of its
+# own to count down: the next call ends the run.
+REFUSALS_NOTE = (
+    "Note from the harness: this tool has now refused your calls four times in a"
+    " row, and none of them did anything. Stop trying: your next call of it ends"
+    " the run. If other parts of what was asked are left, do those. Then tell the"
+    " user plainly what you could not do, and that it stands as it was."
+)
+
+_REFUSALS_ENDING = "\n\n" + REFUSALS_NOTE
+
+
+def with_refusals_note(text: str) -> str:
+    """Add the note on refusals to the end of a result, after a blank line."""
+    return text + _REFUSALS_ENDING
+
+
+def without_warnings(text: str) -> str:
+    """Give a result's text as the tool gave it, without what the harness warned of.
+
+    A result can carry both: the note on refusals then comes last.
+    """
+    return text.removesuffix(_REFUSALS_ENDING).removesuffix(_REPEAT_ENDING)
 
 
 # Shown with a message that is not the person's own words, such as one they
@@ -810,6 +830,15 @@ def repeated_call_notice(name: str) -> str:
     return (
         f"The run ended because the model kept making the same call to {name} and"
         " getting the same result."
+    )
+
+
+def calls_refused_notice(name: str) -> str:
+    """Tell you the run ended because one tool kept refusing the model's calls."""
+    return (
+        f"The run ended because {name} refused the model's calls four times in a"
+        " row, and the model kept trying. None of those calls did anything, so"
+        " what they were for is not done. What was done before them is kept."
     )
 
 

@@ -19,8 +19,8 @@ from lamplighter.core.connector_grant import app_it_opens, open_name, opens_acco
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import (
     HarnessKind,
+    with_refusals_note,
     with_repeat_warning,
-    without_repeat_warning,
 )
 from lamplighter.core.interruptible import (
     CutShort,
@@ -31,12 +31,14 @@ from lamplighter.core.interruptible import (
 )
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY, time_left_ms
 from lamplighter.core.observers import ToolCallEnded, ToolCallStarted, notify
+from lamplighter.core.refusal import was_refused
+from lamplighter.core.refusal_rule import deserves_note
 from lamplighter.core.repeat_rule import deserves_warning
 from lamplighter.core.result_fit import fit
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.run_view import OpenCall, RunView, answered
 from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     Failure,
@@ -232,8 +234,7 @@ def _with_result(view: RunView, call: OpenCall, payload: JsonObject) -> RunView:
     # The view as it will be once this result is saved, so the next result of
     # the batch is warned of a repeat as it would be if it came later.
     calls = list(view.calls)
-    text = without_repeat_warning(str(payload["text"]))
-    calls[call.index] = replace(calls[call.index], result=text)
+    calls[call.index] = answered(calls[call.index], payload, call.intents)
     return replace(view, calls=tuple(calls))
 
 
@@ -257,7 +258,7 @@ async def answer_call(
         view,
         utc_text(deps.clock.now()),
         TOOL_RESULT,
-        harness_result(call, harness, text),
+        noted_if_refused(view, call, harness_result(call, harness, text)),
         cause=call.intent_id or call.reply_id,
     )
     saved = await deps.log.append(session_id, (result,), view.last_seq)
@@ -292,7 +293,8 @@ async def tool_payload(
     `failure_kind`, and this is the one place that writes the field. A
     `Failure` with a detail saves it too, as `failure_detail`, and one that
     only your new sign-in helps names its server, as `sign_in_to`. What a tool
-    found of the tests is saved as `tests`, for the footer. A server's
+    found of the tests is saved as `tests`, for the footer. A call the tool
+    refused is marked `refused`, for the rule that counts them. A server's
     question is saved whole, for the question put to you, and the model is
     told only that the server asks.
     """
@@ -305,8 +307,8 @@ async def tool_payload(
     else:
         text, is_error = outcome.text, outcome.is_error
     payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
-    if isinstance(outcome, Failure):
-        payload.update(_failure_fields(name, outcome))
+    if was_refused(entry.action_class, outcome):
+        payload["refused"] = True
     clean = isinstance(outcome, ToolResult) and outcome.clean
     shown, note = text, None
     cut = fit(text, entry.output_cap)
@@ -325,14 +327,15 @@ async def tool_payload(
         shown = f"{shown}\n\n{note}"
     if entry.taints and not clean:
         payload["tainted"] = True
-    if isinstance(outcome, ToolResult):
-        payload.update(_kept_beside(outcome))
+    payload.update(_kept_beside(name, outcome))
     payload["text"] = warned_if_repeated(view, call, shown)
-    return payload
+    return noted_if_refused(view, call, payload)
 
 
-def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
+def _kept_beside(name: str, result: ToolResult | Failure) -> dict[str, JsonValue]:
     # What a result holds beside its text.
+    if isinstance(result, Failure):
+        return _failure_fields(name, result)
     fields: dict[str, JsonValue] = {}
     if result.tests is not None:
         fields["tests"] = to_plain(result.tests)
@@ -519,3 +522,10 @@ def warned_if_repeated(view: RunView, call: OpenCall, text: str) -> str:
     if deserves_warning(view, call.index, text):
         return with_repeat_warning(text)
     return text
+
+
+def noted_if_refused(view: RunView, call: OpenCall, payload: JsonObject) -> JsonObject:
+    """Add the note on refusals to a whole result when the call deserves it."""
+    if deserves_note(view, call.index, payload):
+        return {**payload, "text": with_refusals_note(str(payload["text"]))}
+    return payload

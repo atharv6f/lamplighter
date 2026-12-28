@@ -29,6 +29,7 @@ type BoundWord = Literal["too_large", "too_many_entries", "too_deep", "unreadabl
 _AGENTS_FAILURES = frozenset(
     {
         "repeated_call",
+        "calls_refused",
         "refused",
         "empty_reply",
         "reply_cut",

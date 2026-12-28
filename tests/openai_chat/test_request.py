@@ -45,11 +45,11 @@ def with_parts(*parts: Any) -> ModelRequest:
 
 def test_a_small_request_becomes_exactly_these_bytes() -> None:
     expected = (
-        '{"max_tokens":64,'
-        '"messages":[{"content":"Be brief.\\n\\nToday is a made-up day.",'
-        '"role":"system"},'
-        '{"content":"Is the café open?","role":"user"}],'
-        '"model":"made-up-local",'
+        '{"model":"made-up-local",'
+        '"messages":[{"role":"system",'
+        '"content":"Be brief.\\n\\nToday is a made-up day."},'
+        '{"role":"user","content":"Is the café open?"}],'
+        '"max_tokens":64,'
         '"stream":true,'
         '"stream_options":{"include_usage":true}}'
     )
@@ -113,7 +113,7 @@ def test_an_assistant_turn_joins_its_text_and_lists_its_calls() -> None:
                 "type": "function",
                 "function": {
                     "name": "read_file",
-                    "arguments": '{"lines": 3, "path": "notes.txt"}',
+                    "arguments": '{"path": "notes.txt", "lines": 3}',
                 },
             }
         ],
