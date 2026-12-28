@@ -35,6 +35,7 @@ from lamplighter.adapters import ScriptedReply, SystemClock
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import RunSpec, Turned, TurnEnd, run_turn
 from lamplighter.core.approval_step import Waiting
+from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import Failure, OccurrenceRow, Secret, SendLine, ToldLine
 from tests.live import live_chat
 from tests.live.live_chat import LiveChat
@@ -89,6 +90,8 @@ class LiveClub(Club):
             models=clients,
             health=models.health,
             clock=SystemClock(),
+            # A stop belongs to the loop it was made in, and each turn has its own.
+            running=RunningSessions(),
         )
         try:
             turned = await run_turn(row.session_id or "", spec, deps)
