@@ -86,8 +86,8 @@ def test_a_moment_holds_that_day_of_the_chat_and_earlier_days_of_every_chat() ->
         said=("Is it on sale?", "And in blue?"),
         reply="Done.",
         past=(
-            Typed(date(2026, 12, 11), "Is the tent on sale?", (PAGE,)),
-            Typed(date(2026, 12, 17), "Yesterday's question"),
+            Typed(date(2026, 12, 11), "Is the tent on sale?", (PAGE,), "other"),
+            Typed(date(2026, 12, 17), "Yesterday's question", (), "tent"),
         ),
         pages=(PAGE,),
     )

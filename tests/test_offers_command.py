@@ -17,7 +17,12 @@ from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.connector_servers import ReadyServers
 from lamplighter.app.main import main
 from lamplighter.app.model_settings import YourServer
-from lamplighter.app.offer_marks import LookedAt, offer_book
+from lamplighter.app.offer_marks import (
+    LookedAt,
+    offer_book,
+    shown_yet,
+    silent_try_worked,
+)
 from lamplighter.app.offers import (
     OfferParts,
     known_jobs,
@@ -52,6 +57,10 @@ from tests.test_trace_commands import saved, settings
 BRIEF = "Add up the rows. " * 100
 JOBS = f'zone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\nbrief = "{BRIEF}"\n'
 MAIL = "Did the plumber mail?"
+NOT_SHOWN_YET = (
+    "Your chats offer nothing by themselves until you've marked 4 repeats and wanted"
+    " three in four of them. So far: 0 marked, 0 wanted."
+)
 
 
 class ReadOnly:
@@ -130,6 +139,7 @@ def test_an_offer_is_shown_with_its_line_and_your_mark_is_kept(tmp_path: Path) -
         f"Because you typed on Friday 18 December: {MAIL}\n"
         f"{question}{question}"
         "connect: 1 offered, 1 wanted, 0 not wanted\n"
+        f"{NOT_SHOWN_YET}\n"
     )
     (row,) = offers.rows()
     assert (row.session_id, row.run_id, row.day) == ("mail", "r-2", "2026-12-18")
@@ -152,7 +162,9 @@ def test_a_reply_is_looked_at_once(tmp_path: Path) -> None:
     assert offers.run() == 0
     assert offers.run() == 0
     assert len(offers.looks) == 1
-    assert offers.out.getvalue().endswith("Nothing would have been offered so far.\n")
+    assert offers.out.getvalue().endswith(
+        f"Nothing would have been offered so far.\n{NOT_SHOWN_YET}\n"
+    )
     assert [(row.kind, row.wanted) for row in offers.rows()] == [(None, None)]
 
 
@@ -162,7 +174,7 @@ def test_an_offer_you_did_not_come_to_is_found_again(tmp_path: Path) -> None:
     assert not offers.rows()
     assert offers.run("s") == 0
     assert offers.out.getvalue().endswith(
-        "connect: 1 offered, 0 wanted, 0 not wanted\n"
+        f"connect: 1 offered, 0 wanted, 0 not wanted\n{NOT_SHOWN_YET}\n"
     )
     offers.run()
     assert len(offers.looks) == 2
@@ -257,6 +269,65 @@ def test_no_text_of_a_chat_can_move_the_cursor(tmp_path: Path) -> None:
     offers.run("n")
     assert "\x1b" not in offers.out.getvalue()
     assert "\\x1b[2J" in offers.out.getvalue()
+
+
+def test_a_repeat_is_asked_for_first_and_shown_with_its_end(tmp_path: Path) -> None:
+    log = OfferLog()
+    for days in (14, 7, 0):
+        log.chat(f"mail-{days}", MAIL, before(days))
+    offers = Offers(tmp_path, log)
+    asked: list[ModelRequest] = []
+
+    def next_week(request: ModelRequest) -> ScriptedReply:
+        asked.append(request)
+        # The earlier days have one offer, of the account that isn't connected.
+        if request.tools:
+            return choosing("nothing")
+        end = '{"next": "a", "needs": "", "over_when": "the plumber has mailed"}'
+        return ScriptedReply((TextPart(end),), "end", USAGE)
+
+    offers.model = next_week
+    offers.run("y")
+    said = offers.out.getvalue()
+    assert "offered: Do this every Friday until the plumber has mailed\n" in said
+    assert "Because you typed on Friday 11 December" in said
+    assert [row.kind for row in offers.rows()] == [None, None, "repeat"]
+    assert len([request for request in asked if not request.tools]) == 1
+
+
+def test_a_repeat_that_needs_you_gives_way_to_another_offer(tmp_path: Path) -> None:
+    log = OfferLog()
+    for days in (14, 7, 0):
+        log.chat(f"mail-{days}", MAIL, before(days))
+    offers = Offers(tmp_path, log)
+
+    def needs(request: ModelRequest) -> ScriptedReply:
+        if request.tools:
+            return choosing("a")
+        need = '{"next": "a", "needs": "a name", "over_when": ""}'
+        return ScriptedReply((TextPart(need),), "end", USAGE)
+
+    offers.model = needs
+    offers.run("y", "y", "y")
+    assert [row.kind for row in offers.rows()] == ["connect"] * 3
+
+
+@pytest.mark.parametrize(
+    ("marks", "shown"),
+    [
+        ((True, True, True), False),
+        ((True, True, True, False), True),
+        ((True, True, False, False), False),
+        ((True, True, True, None), False),
+    ],
+)
+def test_a_chat_shows_an_offer_only_once_you_wanted_most(
+    marks: tuple[bool | None, ...], shown: bool
+) -> None:
+    rows = [LookedAt("", "s", "r", "2026-12-18", "repeat", mark) for mark in marks]
+    other = [LookedAt("", "s", "r", "2026-12-18", "connect", True)] * 9
+    assert silent_try_worked([*rows, *other]) is shown
+    assert shown_yet(rows).startswith("Your chats now offer") is shown
 
 
 @pytest.mark.parametrize(
