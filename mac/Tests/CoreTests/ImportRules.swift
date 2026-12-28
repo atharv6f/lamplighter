@@ -13,6 +13,8 @@ private let allowedImports: [String: Set<String>] = [
     "LinkRecords": ["Foundation"],
     "Ports": ["Foundation"],
     "Words": [],
+    // The small app for Reminders and what it does, apart from the rest.
+    "ReminderDesk": ["Foundation"],
     "Core": ["LinkRecords", "Ports", "Words", "Foundation", "Observation"],
     "TestKit": ["Core", "Ports", "LinkRecords", "Words", "Foundation"],
     "PortChecks": ["Ports", "Foundation", "Testing"],
