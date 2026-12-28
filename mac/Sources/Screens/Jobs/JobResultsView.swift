@@ -13,8 +13,8 @@ struct JobResultView: View {
     let results: JobResultsList
     /// The result picked, by its time's key, or nil for the newest.
     let picked: OccurrenceKey?
-    /// The page's title.
-    let title: JobsLine
+    /// The page's title, once it is known.
+    let title: JobsLine?
     let job: JobId
     let context: ScreenContext
     let tryAgain: () -> Void
@@ -42,7 +42,7 @@ private struct JobResultBody: View {
     let job: JobId
     let result: JobResult
     /// The page's title, which the newest result's own words often are.
-    let title: JobsLine
+    let title: JobsLine?
 
     /// Whether the service gives the chats that replies are read from.
     private var givesChats: Bool {

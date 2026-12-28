@@ -173,7 +173,7 @@ private func jobsInOrder(_ tiles: [JobsTile], _ facts: JobsTileFacts) -> [JobsTi
 
 private func jobsTile(_ job: Job, _ facts: JobsTileFacts) -> JobsTile {
     let newest = facts.newest[job.id]
-    let stands = jobStands(job, last: newest)
+    let stands = jobStands(job, last: newest) ?? .notRunYet
     let mark: JobsTileMark? =
         facts.stopped[job.id] != nil
         ? .needsYou : newest?.isNews == true ? .new : nil

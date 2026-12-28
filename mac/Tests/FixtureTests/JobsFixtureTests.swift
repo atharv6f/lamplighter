@@ -62,7 +62,7 @@ private func said(_ card: JobsTile) -> String {
         return
     }
     #expect(facts.name == RecordText("Release watch"))
-    #expect(line(facts.headline) == "Larkspur 4.2 is out")
+    #expect(facts.headline.map { line($0) } == "Larkspur 4.2 is out")
     #expect(
         facts.lead.map { line($0) }
             == "It fixes the sign-in loop, and reads only the new config file.")
@@ -304,6 +304,6 @@ private func line(_ line: JobsLine) -> String {
         Issue.record("The page is \(state)")
         return
     }
-    #expect(line(facts.headline) == "Paused until Monday")
+    #expect(facts.headline.map { line($0) } == "Paused until Monday")
     #expect(facts.goesOnBy == "Resume")
 }

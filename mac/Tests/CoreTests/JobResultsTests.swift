@@ -70,7 +70,7 @@ private func results(_ occurrences: [Occurrence], runs: [Run] = []) -> [JobResul
     #expect(!jobResultIsNews(time("2026-12-09T09:00:00Z", "ok", run: "r9"), run: nil))
 }
 
-@Test func onlyTheNewestResultIsMarkedAsSeenByOpeningThePage() {
+@Test func theResultThatIsShownIsTheOneMarkedAsSeen() {
     let two = results(
         [
             time("2026-12-09T09:00:00Z", "ok", run: "r9"),
@@ -80,10 +80,10 @@ private func results(_ occurrences: [Occurrence], runs: [Run] = []) -> [JobResul
             JobsMadeUp.ended("r9", "done", "Seen", seen: true),
             JobsMadeUp.ended("r8", "done", "Not opened"),
         ])
-    #expect(JobResultsList.loaded(two, quietSince: nil, more: .end).news == nil)
-    #expect(
-        JobResultsList.loaded([two[1]], quietSince: nil, more: .end).news == RunId(rawValue: "r8"))
-    #expect(JobResultsList.loading.news == nil)
+    let list = JobResultsList.loaded(two, quietSince: nil, more: .end)
+    #expect(list.news(nil) == nil)
+    #expect(list.news(two[1].key) == RunId(rawValue: "r8"))
+    #expect(JobResultsList.loading.news(nil) == nil)
 }
 
 @Test func aResultShowsItsRunsReplyUnderTheHeadline() {

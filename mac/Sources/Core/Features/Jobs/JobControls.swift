@@ -3,7 +3,7 @@
 // the stronger confirmation; and run it once now. Turning it on carries the
 // mark of the job as the page drew it, so a job that changed since is not
 // turned on unseen. The page also tells the service that the owner has seen the
-// newest result, which takes "New" from the job's card.
+// result it shows. For the newest that takes "New" from the job's card.
 
 import LinkRecords
 import Observation

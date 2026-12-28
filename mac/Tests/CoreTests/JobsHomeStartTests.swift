@@ -14,6 +14,20 @@ import Testing
     #expect(JobsRoutes.parts.allSatisfy { $0.needs == "jobs" })
 }
 
+@MainActor @Test func aJobHalfDescribedIsThereAgainWhenTheOwnerComesBack() {
+    let navigation = Navigation(top: .jobs)
+    let unsent = NewChatDraft(attachments: nil)
+    unsent.repos = ["made-up/garden"]
+    navigation.openHome(choosing: JobsRoutes.setUpStart)
+    let first = HomeStart(acts: nil, navigation: navigation, unsent: unsent)
+    #expect(first.repos.isEmpty)
+    first.draft = "Watch the made-up port"
+    first.leave()
+    navigation.openHome(choosing: JobsRoutes.setUpStart)
+    let second = HomeStart(acts: nil, navigation: navigation, unsent: unsent)
+    #expect(second.draft == "Watch the made-up port")
+}
+
 @MainActor @Test func theHomePageOpensWithTheJobsStartChosen() {
     let navigation = Navigation(top: .jobs)
     navigation.openHome(choosing: JobsRoutes.setUpStart)

@@ -122,7 +122,9 @@ struct JobScreen: View {
             title: {
                 VStack(alignment: .leading, spacing: Space.inControl) {
                     RecordTextView(facts.name, role: .jobsName)
-                    JobsLineView(facts.headline, role: .pageTitle)
+                    if let headline = facts.headline {
+                        JobsLineView(headline, role: .pageTitle)
+                    }
                 }
             },
             width: .wide,
@@ -146,7 +148,7 @@ struct JobScreen: View {
         .onChange(of: isAtWork) { _, atWork in
             if atWork { controls.runIsAtWork() }
         }
-        .onChange(of: results.news, initial: true) { _, news in
+        .onChange(of: results.news(picked), initial: true) { _, news in
             if let news { Task { await controls.saw(news) } }
         }
     }

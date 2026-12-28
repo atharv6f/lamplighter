@@ -2133,10 +2133,10 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second
-    /// look. An unchecked run leaves what needs the owner and still counts as not checked
-    /// everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line.
-    /// It approves no action.
+    /// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look,
+    /// and a job's result that was opened. An unchecked run leaves what needs the owner and still
+    /// counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and
+    /// leaves the home line. It approves no action.
     public static let runMarkSeen =
         Call<RunMarkSeenParams, RunMarkSeenReturns>(
         row: CallRow(

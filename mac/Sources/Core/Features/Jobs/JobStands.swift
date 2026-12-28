@@ -13,6 +13,9 @@ struct JobStands: Equatable {
     let headline: JobsLine
     /// The line under them, when there is more to say.
     let line: JobsLine?
+
+    /// A job with no time behind it.
+    static let notRunYet = JobStands(headline: JobsLine("Hasn't run yet"), line: nil)
 }
 
 /// The last time of a job that is over, with its run if it had one.
@@ -25,8 +28,9 @@ struct JobLastResult {
     var isNews: Bool { jobResultIsNews(occurrence, run: run) }
 }
 
-/// Where the job stands, from what its runs kept and how the last one went.
-func jobStands(_ job: Job, last: JobLastResult?) -> JobStands {
+/// Where the job stands, from what its runs kept and how the last one went. Nil
+/// when it kept nothing and no last one is given.
+func jobStands(_ job: Job, last: JobLastResult?) -> JobStands? {
     let kept = job.standing.map { standing in
         JobStands(
             headline: recorded(standing.headline), line: standing.line.map(recorded))
@@ -35,9 +39,7 @@ func jobStands(_ job: Job, last: JobLastResult?) -> JobStands {
     let later = last.flatMap { last in
         job.standing.map { last.occurrence.dueAt.date > $0.dueAt.date } ?? true ? last : nil
     }
-    guard let later else {
-        return kept ?? JobStands(headline: JobsLine("Hasn't run yet"), line: nil)
-    }
+    guard let later else { return kept }
     if let wrong = wentWrong(later) {
         return kept.map { JobStands(headline: $0.headline, line: wrong.headline) } ?? wrong
     }

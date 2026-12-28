@@ -20,8 +20,9 @@ public enum JobState: Sendable, Equatable {
 public struct JobFacts: Sendable, Equatable {
     /// The job's name.
     public let name: RecordText
-    /// Where it stands, or that it is paused: the page's title.
-    public let headline: JobsLine
+    /// Where it stands, or that it is paused: the page's title. Nil while its
+    /// times are not read, or none of those read tells.
+    public let headline: JobsLine?
     /// The line under that.
     public let lead: JobsLine?
     /// Whether it goes on, waits to be resumed, or is over.
@@ -69,12 +70,9 @@ public enum JobResultsList: Sendable, Equatable {
         return results.first { $0.key == picked } ?? results.first
     }
 
-    /// The run of the newest result, while the owner has not seen it and all
-    /// it asks of them is to be read. Opening the page is that.
-    public var news: RunId? {
-        guard case .loaded(let results, _, _) = self else { return nil }
-        return results.first?.news
-    }
+    /// The run of the result the page shows, while the owner has not seen it and
+    /// all it asks of them is to be read. Showing it is that.
+    public func news(_ picked: OccurrenceKey?) -> RunId? { shown(picked)?.news }
 }
 
 /// The page of one job, from its read, its runs' list and the owner's accounts.
@@ -86,27 +84,25 @@ public func jobState(
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
-        let last = jobLastResult(runs)
         return .loaded(
             jobFacts(
-                answer.job, last: last, accounts: accounts, sessions: sessions, now: now,
-                zone: zone),
+                answer.job, stands: jobStandsNow(answer.job, runs), accounts: accounts,
+                sessions: sessions, now: now, zone: zone),
             results: jobResultsList(runs, now: now, zone: zone))
     }
 }
 
 func jobFacts(
-    _ job: Job, last: JobLastResult?, accounts: [Connector], sessions: [SessionId: Session],
+    _ job: Job, stands: JobStands?, accounts: [Connector], sessions: [SessionId: Session],
     now: Date, zone: DrawingZone
 ) -> JobFacts {
     let going: JobGoing =
         jobIsOver(job, now: now, zone: zone) ? .over : job.enabled ? .on : .paused
-    let stands = jobStands(job, last: last)
     return JobFacts(
         name: jobsName(job),
         headline: going == .paused
-            ? JobsLine(jobPaused(job, now: now, zone: zone)) : stands.headline,
-        lead: going == .paused ? JobsLine(jobPausedLead(job)) : stands.line,
+            ? JobsLine(jobPaused(job, now: now, zone: zone)) : stands?.headline,
+        lead: going == .paused ? JobsLine(jobPausedLead(job)) : stands?.line,
         going: going, goesOnBy: jobGoesOnBy(job, going),
         coming: going == .on ? jobComing(job, now: now, zone: zone) : [],
         reaches: jobReaches(job, accounts: accounts),
@@ -152,6 +148,16 @@ private func jobComing(_ job: Job, now: Date, zone: DrawingZone) -> [JobComing] 
         jobsStartsOnEmail(job)
         ? [JobComing(day: "Any time", line: JobsLine("When new email arrives"))] : []
     return coming + onEmail + undated
+}
+
+/// Where the job stands, or nil while that is not known. Only a list read to its
+/// end says that the job never ran.
+private func jobStandsNow(
+    _ job: Job, _ runs: ReadState<PagedList<JobRunsReturns>>
+) -> JobStands? {
+    if let stands = jobStands(job, last: jobLastResult(runs)) { return stands }
+    guard case .loaded(let list) = runs, list.more == .end else { return nil }
+    return .notRunYet
 }
 
 /// The job's newest time that is over, as the page of jobs reads it too.

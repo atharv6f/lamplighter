@@ -40,7 +40,7 @@ private func plain(_ line: JobsLine) -> String {
 
 private func facts(_ job: Job, sessions: [Session] = []) -> JobFacts {
     jobFacts(
-        job, last: nil, accounts: [],
+        job, stands: nil, accounts: [],
         sessions: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) }), now: now,
         zone: london)
 }

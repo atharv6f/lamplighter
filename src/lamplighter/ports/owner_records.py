@@ -11178,10 +11178,11 @@ class RunChangeReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunMarkSeenParams:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
+    """Mark runs as seen by the owner: runs that could not be checked, passes worth a
+    second look, and a job's result that was opened. An unchecked run leaves what
+    needs the owner and still counts as not checked everywhere runs are counted. A
+    second-look pass keeps its reasons and leaves the home line. It approves no
+    action."""
 
     # The runs.
     runs: tuple[RunId, ...]
@@ -11196,10 +11197,11 @@ class RunMarkSeenParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunMarkSeenReturns:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
+    """Mark runs as seen by the owner: runs that could not be checked, passes worth a
+    second look, and a job's result that was opened. An unchecked run leaves what
+    needs the owner and still counts as not checked everywhere runs are counted. A
+    second-look pass keeps its reasons and leaves the home line. It approves no
+    action."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.

@@ -37,7 +37,8 @@ private func step(_ text: String, on date: String? = nil) -> Json {
 
 private func title(_ facts: JobFacts?) -> String {
     guard let facts else { return "not read" }
-    return "\(jobsLineText(facts.headline)) | \(facts.lead.map { jobsLineText($0) } ?? "-")"
+    let headline = facts.headline.map { jobsLineText($0) } ?? "not known"
+    return "\(headline) | \(facts.lead.map { jobsLineText($0) } ?? "-")"
 }
 
 @Test func thePageOpensWithWhereTheJobStands() {
@@ -49,6 +50,24 @@ private func title(_ facts: JobFacts?) -> String {
         facts(JobsMadeUp.job("tax", ["name": .string("Tax papers")]))?.name
             == RecordText("Tax papers"))
     #expect(facts(JobsMadeUp.job("tax-papers"))?.name == RecordText("Tax papers"))
+}
+
+@Test func aJobIsNotSaidToHaveNeverRunBeforeItsTimesAreRead() {
+    let job = JobGetReturns(job: JobsMadeUp.job("tax"), upcoming: [], ifResumed: nil, atPos: 1)
+    func headline(_ runs: ReadState<PagedList<JobRunsReturns>>) -> JobsLine? {
+        let page = jobState(
+            job: .loaded(job), runs: runs, accounts: [], sessions: [:], now: now, zone: london)
+        guard case .loaded(let facts, _) = page else { return nil }
+        return facts.headline
+    }
+    #expect(headline(.loading) == nil)
+    #expect(headline(.failed(.noAnswer)) == nil)
+    // The first page holds only times at which it looked and found nothing.
+    let looked = JobsMadeUp.occurrence("tax", due: "2026-12-09T13:00:00Z", state: "skipped")
+    let page = JobsMadeUp.page([looked], runs: [])
+    #expect(headline(.loaded(PagedList(pages: [page], more: .ready))) == nil)
+    #expect(
+        headline(.loaded(PagedList(pages: [page], more: .end))) == JobsLine("Hasn't run yet"))
 }
 
 @Test func aRunThatWentWrongAfterTheWordsWereKeptIsSaidUnderThem() {
