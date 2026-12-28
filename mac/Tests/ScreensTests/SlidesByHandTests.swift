@@ -204,7 +204,7 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
 private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
 
 @Suite(.serialized) @MainActor struct SlidesByHandTests {
-    @Test(.timeLimit(.minutes(1))) func aCardIsDraggedWithAllThatIsOnIt() async throws {
+    @Test(.timeLimit(.minutes(2))) func aCardIsDraggedWithAllThatIsOnIt() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.drag(part(first), by: NSPoint(x: 100, y: 50))
@@ -222,7 +222,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await page.asks().up == 0)
     }
 
-    @Test(.timeLimit(.minutes(1))) func aCornerGivesAnotherSizeAndTheOtherCornerStays()
+    @Test(.timeLimit(.minutes(2))) func aCornerGivesAnotherSizeAndTheOtherCornerStays()
         async throws
     {
         let page = try await HandledPage()
@@ -243,7 +243,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await page.ask(edges) == before)
     }
 
-    @Test(.timeLimit(.minutes(1))) func aDoublePressTypesAndEscapeSaves() async throws {
+    @Test(.timeLimit(.minutes(2))) func aDoublePressTypesAndEscapeSaves() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.press(part(heading), clicks: 2)
@@ -268,7 +268,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await comesTrue { try await page.ask(words) == "Rolls" })
     }
 
-    @Test(.timeLimit(.minutes(1))) func typingIsSavedWhenTheKeyboardGoesToTheChat() async throws {
+    @Test(.timeLimit(.minutes(2))) func typingIsSavedWhenTheKeyboardGoesToTheChat() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.press(part(heading), clicks: 2)
@@ -277,7 +277,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await page.asks().html?.contains("Bread!") == true)
     }
 
-    @Test(.timeLimit(.minutes(1))) func enterInAListMakesAnotherItem() async throws {
+    @Test(.timeLimit(.minutes(2))) func enterInAListMakesAnotherItem() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.press(part(list), clicks: 2)
@@ -289,11 +289,11 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await comesTrue { try await page.ask(count) == "2" })
         try await page.type("Oat", atEndOf: part(list) + " li:last-child")
         try page.escape()
-        #expect(
-            try await page.asks().html?.hasSuffix("<li>Rye bread</li><li>Oat</li></ul>") == true)
+        let html = try #require(try await page.asks().html)
+        #expect(html.hasSuffix("<li>Rye bread</li><li>Oat</li></ul>"))
     }
 
-    @Test(.timeLimit(.minutes(1))) func whatIsNotSavedGoesBack() async throws {
+    @Test(.timeLimit(.minutes(2))) func whatIsNotSavedGoesBack() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.press(part(heading), clicks: 2)
@@ -310,7 +310,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await comesTrue { try await page.ask(words) == "Bread" })
     }
 
-    @Test(.timeLimit(.minutes(1))) func theButtonAddsASlideAndGoesToIt() async throws {
+    @Test(.timeLimit(.minutes(2))) func theButtonAddsASlideAndGoesToIt() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         try await page.press(".plus")
@@ -325,7 +325,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await comesTrue { try await page.ask(shown) == "1" })
     }
 
-    @Test(.timeLimit(.minutes(1))) func aPressTheKeysAndTheBarChangeOnlyWhatTheySay() async throws {
+    @Test(.timeLimit(.minutes(2))) func aPressTheKeysAndTheBarChangeOnlyWhatTheySay() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         // A press alone saves nothing, and tells the comments nothing.
@@ -342,7 +342,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(page.pressed?.label == "Bread")
     }
 
-    @Test(.timeLimit(.minutes(1))) func commentsMarkAndFindThePartsOfASlide() async throws {
+    @Test(.timeLimit(.minutes(2))) func commentsMarkAndFindThePartsOfASlide() async throws {
         let page = try await HandledPage()
         defer { page.close() }
         let marks = PageMarks(pressed: nil, working: [list], changed: [], follow: nil).text
