@@ -1,8 +1,9 @@
-// Apple's accessibility audit on a list and on a form: the jobs page's two
-// views and a new job's form, each started in the trial app on its screen's
-// fixture; a pick on the form, which opens its list and takes a choice; a name
-// typed on it, which is still there after a look at the jobs; and a job's page
-// while a run works, which offers Stop and Edit and not a second run. Each
+// Apple's accessibility audit on the page of jobs, on a job's page and on a
+// job's form, each started in the trial app on its screen's fixture; a pick on
+// the form, which opens its list and takes a choice; what New job opens; a job
+// opened from its card, whose menu holds what can be done with it; an earlier
+// result picked on that page; and the menu while a run works, which offers no
+// second run. Each
 // audit judges the page only; the side menu beside it is the shell's, and its
 // audit is the shell's. Contrast is left to the Design tests' contrast check,
 // which reads the colours the blocks draw.
@@ -24,18 +25,62 @@ final class JobsUITests: XCTestCase {
 
     @MainActor func testTheJobsListPassesTheAudit() throws {
         let app = launched(on: "Jobs")
-        // A row of the timeline is read from its time, so its name comes second.
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bills reminder'"))
             .firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: drawn))
         try auditThePage(holding: row, in: app)
     }
 
-    @MainActor func testTheJobsWeekPassesTheAudit() throws {
-        let app = launched(on: "Jobs.week")
-        let row = app.showing("Bills reminder")
-        XCTAssertTrue(row.waitForExistence(timeout: drawn))
-        try auditThePage(holding: row, in: app)
+    @MainActor func testAJobsPagePassesTheAudit() throws {
+        let app = launched(on: "Job")
+        let lately = app.showing("Done lately")
+        XCTAssertTrue(lately.waitForExistence(timeout: drawn))
+        try auditThePage(holding: lately, in: app)
+    }
+
+    @MainActor func testNewJobAsksWhatToLookAfter() throws {
+        let app = launched(on: "Jobs")
+        let newJob = app.buttons["New job"].firstMatch
+        XCTAssertTrue(newJob.waitForExistence(timeout: drawn))
+        newJob.click()
+        // Only the page of jobs has the button, so the home page is there once
+        // it is gone. Both pages ask the same.
+        XCTAssertTrue(newJob.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("What should it look after?").waitForExistence(timeout: drawn))
+    }
+
+    @MainActor func testTheFinishedJobsOpenUnderTheirLine() throws {
+        let app = launched(on: "Jobs")
+        let finished = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Finished'"))
+            .firstMatch
+        XCTAssertTrue(finished.waitForExistence(timeout: drawn))
+        let ended = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Concert tickets'"))
+            .firstMatch
+        XCTAssertFalse(ended.exists)
+        app.bringAboveTheMessageBox(finished)
+        finished.click()
+        XCTAssertTrue(ended.waitForExistence(timeout: drawn))
+    }
+
+    @MainActor func testAJobsMenuHoldsWhatCanBeDoneWithIt() throws {
+        let app = launched(on: "Job")
+        let more = app.buttons["More for this job"]
+        XCTAssertTrue(more.waitForExistence(timeout: drawn))
+        more.click()
+        for entry in ["Run now", "Pause", "Open the first chat", "Delete"] {
+            XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn), entry)
+        }
+    }
+
+    @MainActor func testAnEarlierResultShowsOncePicked() throws {
+        let app = launched(on: "Job")
+        let earlier = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'The changelog page did not answer'")
+        ).firstMatch
+        XCTAssertTrue(earlier.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("What changed").exists)
+        earlier.click()
+        XCTAssertTrue(app.showing("What changed").waitForNonExistence(timeout: drawn))
     }
 
     @MainActor func testANewJobsFormPassesTheAudit() throws {
@@ -74,32 +119,12 @@ final class JobsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Weekends"].exists)
     }
 
-    @MainActor func testANewJobsFormKeepsWhatWasTypedUntilItIsCancelled() {
-        let app = launched(on: "JobForm")
-        let name = app.textFields["Name"]
-        XCTAssertTrue(name.waitForExistence(timeout: drawn))
-        name.click()
-        app.typeText("Garden water")
-        // The form's way back and the side menu's row both open the jobs.
-        app.buttons["Jobs"].firstMatch.click()
-        let newJob = app.buttons["New job"].firstMatch
-        XCTAssertTrue(newJob.waitForExistence(timeout: drawn))
-        newJob.click()
-        XCTAssertTrue(name.waitForExistence(timeout: drawn))
-        XCTAssertEqual(name.value as? String, "Garden water")
-
-        app.buttons["Cancel"].firstMatch.click()
-        XCTAssertTrue(newJob.waitForExistence(timeout: drawn))
-        newJob.click()
-        XCTAssertTrue(name.waitForExistence(timeout: drawn))
-        XCTAssertEqual(name.value as? String ?? "", "")
-    }
-
-    @MainActor func testARunningJobsPageOffersStopAndEditButNotRunNow() throws {
+    @MainActor func testARunningJobsPageOffersStopAndNoSecondRun() throws {
         let app = launched(on: "JobLive")
         let stop = app.buttons["Stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Edit"].exists)
+        app.buttons["More for this job"].click()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Run now"].exists)
     }
 
@@ -130,8 +155,14 @@ final class JobsUITests: XCTestCase {
             guard let element = issue.element else { return false }
             let acrossThePageOnly =
                 frame.minX <= element.frame.minX && element.frame.maxX <= frame.maxX
-            return !acrossThePageOnly
+            let elsewhere =
+                !acrossThePageOnly
                 || !frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            // The audit's own failure doesn't say which element it is about.
+            if !elsewhere {
+                XCTFail("\(issue.compactDescription): \(element.debugDescription.prefix(600))")
+            }
+            return true
         }
     }
 }

@@ -58,14 +58,10 @@ class ShapeSpot:
 
 @dataclass(frozen=True, slots=True)
 class TextSpot:
-    """A heading or a text. `line` is the height of one line.
-
-    `ink` is how wide its letters are, which `spot` can be far wider than.
-    """
+    """A heading or a text. `line` is the height of one line."""
 
     part_id: str
     spot: Spot
-    ink: float
     heading: bool
     align: Align
     line: float

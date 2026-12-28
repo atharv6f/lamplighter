@@ -52,7 +52,6 @@ TOLD_RULE = (
 BRIEF_RULE = (
     "what it is told must be 1 to 4,000 characters, spaces at both ends not counted"
 )
-KEPT_ON_RULE = "kept_on must be words of 1 to 200 characters on a line"
 UNTIL_RULE = (
     "until must be a date YYYY-MM-DD, words of 1 to 200 characters on a line, or both"
 )
@@ -60,6 +59,7 @@ TOOLS_RULE = (
     "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
+WITHOUT_RULE = "without must be a list of 0 to 32 different apps"
 PAGES_RULE = (
     "wake_on_change must be a list of 1 to 5 different https:// addresses of at"
     " most 2,000 characters"
@@ -209,6 +209,9 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("wake_on_change", [f"https://e.com/{n}" for n in range(6)], PAGES_RULE),
         ("wake_on_change", ["https://e.com/" + "x" * 1_987], PAGES_RULE),
         ("wake_on_change", [7], PAGES_RULE),
+        ("without", "slack", WITHOUT_RULE),
+        ("without", ["slack", "slack"], WITHOUT_RULE),
+        ("without", [f"app{n}" for n in range(33)], WITHOUT_RULE),
         ("connector_tools", "x", TOOLS_RULE),
         ("connector_tools", ["notes"], TOOLS_RULE),
         ("connector_tools", ["Notes__find"], TOOLS_RULE),
@@ -250,8 +253,6 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
             "paused_at must be a time as 2026-12-17T07:30:00.000Z",
         ),
         ("paused_until", "24-12-2026", "paused_until must be a date YYYY-MM-DD"),
-        ("kept_on", "Two\nlines", KEPT_ON_RULE),
-        ("kept_on", "x" * 201, KEPT_ON_RULE),
         ("ended_at", "now", "ended_at must be a time as 2026-12-17T07:30:00.000Z"),
         ("enabled", True, "enabled is not a field of a job"),
         ("brief", "x", "brief is not a field of a job"),
@@ -267,10 +268,6 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
 @pytest.mark.parametrize(
     ("given", "rule"),
     [
-        (
-            {"private": True},
-            "a private job replies only on this Mac, so its channel is terminal",
-        ),
         (
             {"wake_test": "is-new", "wake_on_change": ["https://example.com/"]},
             "wake_test and wake_on_change cannot both be set",
@@ -332,7 +329,7 @@ FULL = ScheduledJob(
     until=Until("2027-01-04", "The made-up shop closes."),
     paused_at=NOON,
     paused_until="2026-12-20",
-    kept_on="The made-up shop closes.",
+    without=("github", "slack"),
 )
 
 
@@ -356,12 +353,12 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
     # A field left out of the writer would be lost at the next save.
     written = json.loads(job_json(FULL))
     unset = {field.name for field in dataclasses.fields(FULL)} - set(written)
-    assert unset == {"ended_at"}
+    assert unset == {"ended_at", "sent_out_at"}
 
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools", "kept_on"}
+    later |= {"telling", "permission_mode", "connector_tools", "without"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

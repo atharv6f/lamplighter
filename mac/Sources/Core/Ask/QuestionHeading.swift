@@ -8,7 +8,7 @@
 // asked; its target would name only the page, which the box shows. A job to
 // run and a new skill are named by the argument that holds the name, since
 // their target says "job:" or "skill:" before it. A job is
-// named inside its question, "Set up the job evening-notes?" or "Change the
+// named inside its question, "Keep Evening notes going?" or "Change the
 // job evening-notes?". A label this app has no question for keeps the title
 // the harness wrote.
 
@@ -43,9 +43,8 @@ extension Question {
     private var ownHeading: QuestionHeading? {
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
-            // As the form's review asks it, since both set up a job.
-            let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
-            return .setsUp(JobsLine("Set up the job ") + name + "?")
+            let name = JobsLine([.record(jobsName(draft.job))])
+            return .setsUp(JobsLine("Keep ") + name + " going?")
         }
         return calledFor(label: label, target: target, arguments: arguments)
     }
@@ -55,7 +54,7 @@ extension Question {
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
             account: account, isSeenByOthers: seenByOthers == true && actionClass != .read,
-            label: label, arguments: arguments)
+            goesTo: goesTo, label: label, arguments: arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -65,7 +64,7 @@ extension Question {
                     heading: heading ?? namedBy(more.target, tool: more.tool),
                     account: more.account,
                     isSeenByOthers: more.seenByOthers == true && more.actionClass != .read,
-                    label: more.label, arguments: more.arguments)
+                    goesTo: more.goesTo, label: more.label, arguments: more.arguments)
             }
     }
 }
@@ -90,7 +89,8 @@ private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
 /// does not say it as a person would.
 private let questionsNamingArgument = [
     questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
-    changedSkillLabel: "skill",
+    changedSkillLabel: "skill", "sent_email": "subject", "saved_email_draft": "subject",
+    "added_event": "summary",
 ]
 
 /// The label of a change to a line of a skill.
@@ -126,6 +126,9 @@ extension QuestionWords {
         case "proposed_skill": "Keep this new skill?"
         case changedSkillLabel: "Change this skill from now on?"
         case questionsPressLabel: "Press this on the page?"
+        case "sent_email": "Send this email?"
+        case "saved_email_draft": "Save this draft?"
+        case "added_event": "Add this event?"
         case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil
         }

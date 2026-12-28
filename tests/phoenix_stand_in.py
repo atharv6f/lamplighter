@@ -1,24 +1,20 @@
 """A small HTTP server that answers as Phoenix does, on a loopback port, for tests.
 
 It decodes each send with the same message classes the sink uses and keeps
-the first copy of each span id, across projects, as Phoenix does. A trace
-stays in the project and the session it first came in, and a session's name
-is one over all projects, as there. A test
+the first copy of each span id, across projects, as Phoenix does. A test
 scripts the answers: a status, how many questions pass before stored spans
 show up, spans that never show up, a redirect, a body that is not JSON, or
 no answer at all.
 """
 
-import ast
-import base64
 import json
 import re
 import threading
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
@@ -27,10 +23,8 @@ from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
 
 from lamplighter.ports import SESSION_ATTRIBUTE
 
-SESSION_NAME = "session.id"
 QUESTIONS = "/graphql"
-PROJECTS = "/v1/projects/"
-_ASKED_TRACE = re.compile(r'getTraceByOtelId\(traceId: "([0-9a-f]{32})"\)')
+SESSIONS = "/v1/sessions/"
 _ASKED_ID = re.compile(r'getSpanByOtelId\(spanId: "([0-9a-f]{16})"\)')
 
 
@@ -81,12 +75,7 @@ class StandIn:
         self.asked: list[Asked] = []
         self.bodies: list[bytes] = []
         self.requests: list[ExportTraceServiceRequest] = []
-        self.spans: dict[str, WireSpan] = {}
-        # The session of each trace, and the project of each, by their names.
-        self.sessions: dict[str, str] = {}
-        self.projects: dict[str, str] = {}
-        # Each project that lost a session, which stays with no trace in it.
-        self.emptied: set[str] = set()
+        self.spans: dict[str, tuple[str, WireSpan]] = {}
         self.answered = 0
         self.release = threading.Event()
         self.lock = threading.Lock()
@@ -97,14 +86,9 @@ class StandIn:
         with self.lock:
             return {
                 key: span.name
-                for key, span in self.spans.items()
-                if project is None or self.projects[span.trace_id.hex()] == project
+                for key, (where, span) in self.spans.items()
+                if project is None or where == project
             }
-
-    def filed(self) -> dict[str, tuple[str, str]]:
-        """Give the project and the session of each trace held, by its hex id."""
-        with self.lock:
-            return {k: (self.projects[k], self.sessions[k]) for k in self.sessions}
 
     def posts(self) -> list[Asked]:
         return [asked for asked in self.asked if asked.path == "/v1/traces"]
@@ -120,29 +104,11 @@ def _project_of(request: ExportTraceServiceRequest) -> str:
     return "default"
 
 
-def _text_of(span: WireSpan, name: str) -> str | None:
+def _session_of(span: WireSpan) -> str | None:
     for kept in span.attributes:
-        if kept.key == name:
+        if kept.key == SESSION_ATTRIBUTE:
             return kept.value.string_value
     return None
-
-
-def _session_of(span: WireSpan) -> str:
-    # The conversation's name only fills in for a session's own.
-    return _text_of(span, SESSION_NAME) or _text_of(span, SESSION_ATTRIBUTE) or ""
-
-
-def own_id(name: str) -> str:
-    """Give the made-up id this stand-in gives a project or session of this name."""
-    return base64.urlsafe_b64encode(f"made-up:{name}".encode()).decode()
-
-
-def _edges(nodes: Iterable[object]) -> dict[str, object]:
-    return {"edges": [{"node": node} for node in nodes]}
-
-
-def _session_shown(name: str) -> dict[str, object]:
-    return {"id": own_id(name), "sessionId": name}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -171,24 +137,15 @@ class _Handler(BaseHTTPRequestHandler):
             if state.script.delete_statuses:
                 self._answer(state.script.delete_statuses.pop(0), b"")
                 return
-            name = unquote(self.path.rsplit("/", 1)[1])
-            of = state.projects if self.path.startswith(PROJECTS) else state.sessions
-            held = {key for key, each in of.items() if name in (each, own_id(each))}
-            known = bool(held) or name in map(own_id, state.emptied)
-            state.emptied = {each for each in state.emptied if own_id(each) != name}
-            self._drop(held)
-        self._answer(204 if known else 404, b"")
-
-    def _drop(self, traces: set[str]) -> None:
-        state = self.stand_in
-        for trace_id in traces:
-            state.emptied.add(state.projects.pop(trace_id))
-            del state.sessions[trace_id]
-        state.spans = {
-            key: span
-            for key, span in state.spans.items()
-            if span.trace_id.hex() not in traces
-        }
+            session_id = self.path.removeprefix(SESSIONS)
+            held = [
+                span_id
+                for span_id, (_, span) in state.spans.items()
+                if _session_of(span) == session_id
+            ]
+            for span_id in held:
+                del state.spans[span_id]
+        self._answer(204 if held else 404, b"")
 
     def _send(self, body: bytes) -> None:
         state = self.stand_in
@@ -233,12 +190,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer_list()
         elif "createModel" in sent["query"]:
             self._answer_added(sent["variables"]["input"]["name"])
-        elif "getTraceByOtelId" in sent["query"]:
-            self._answer_traces(_ASKED_TRACE.findall(sent["query"]))
-        elif "sessionFilterCondition" in sent["query"]:
-            self._answer_chat(sent["variables"])
-        elif "traceCount" in sent["query"]:
-            self._answer_counts()
         else:
             self._answer_ids(asked.ids)
 
@@ -263,7 +214,10 @@ class _Handler(BaseHTTPRequestHandler):
         with state.lock:
             shown = state.answered > state.script.hidden_for
             held = {
-                f"s{place}": self._span_shown(span_id)
+                f"s{place}": {
+                    "spanId": span_id,
+                    "project": {"name": state.spans[span_id][0]},
+                }
                 if shown
                 and span_id in state.spans
                 and span_id not in state.script.never_shown
@@ -271,79 +225,6 @@ class _Handler(BaseHTTPRequestHandler):
                 for place, span_id in enumerate(ids)
             }
         self._answer(200, json.dumps({"data": held}).encode())
-
-    def _span_shown(self, span_id: str) -> dict[str, object]:
-        state = self.stand_in
-        trace_id = state.spans[span_id].trace_id.hex()
-        return {
-            "spanId": span_id,
-            "project": {"id": own_id(state.projects[trace_id])},
-            "trace": {"session": {"id": own_id(state.sessions[trace_id])}},
-        }
-
-    def _answer_traces(self, trace_ids: list[str]) -> None:
-        state = self.stand_in
-        with state.lock:
-            held = {
-                f"t{place}": {
-                    "project": {"name": state.projects[trace_id]},
-                    "session": _session_shown(state.sessions[trace_id]),
-                }
-                if trace_id in state.sessions
-                else None
-                for place, trace_id in enumerate(trace_ids)
-            }
-        self._answer(200, json.dumps({"data": held}).encode())
-
-    def _answer_chat(self, asked: dict[str, str]) -> None:
-        """Answer which sessions of each project have a name and a chat's spans."""
-        state = self.stand_in
-        end = ast.literal_eval(asked["named"].removesuffix(" in session_id"))
-        chat_id = ast.literal_eval(asked["filed"].split(" == ")[1])
-        with state.lock:
-            projects = [
-                {
-                    "id": own_id(project),
-                    "name": project,
-                    "sessions": _edges(
-                        _session_shown(name)
-                        | {"traces": _edges(self._traces_shown(name, chat_id))}
-                        for name in self._sessions_in(project)
-                        if end in name
-                    ),
-                }
-                for project in sorted(set(state.projects.values()))
-            ]
-        told = {"data": {"projects": _edges(projects)}}
-        self._answer(200, json.dumps(told).encode())
-
-    def _sessions_in(self, project: str) -> list[str]:
-        state = self.stand_in
-        here = [key for key, name in state.projects.items() if name == project]
-        return sorted({state.sessions[key] for key in here})
-
-    def _traces_shown(self, session: str, chat_id: str) -> list[object]:
-        """Give the session's first trace, with a span of it filed for the chat."""
-        state = self.stand_in
-        first = next(key for key, name in state.sessions.items() if name == session)
-        spans = [
-            {"spanId": key}
-            for key, span in state.spans.items()
-            if span.trace_id.hex() == first
-            and _text_of(span, "lamp.chat_id") == chat_id
-        ]
-        return [{"spans": _edges(spans[:1])}]
-
-    def _answer_counts(self) -> None:
-        state = self.stand_in
-        with state.lock:
-            traces = list(state.projects.values())
-            counted = [
-                {"id": own_id(name), "name": name, "traceCount": traces.count(name)}
-                for name in sorted({*traces, *state.emptied})
-            ]
-        told = {"data": {"projects": _edges(counted)}}
-        self._answer(200, json.dumps(told).encode())
 
     def _noted(self, body: bytes) -> Asked:
         asked = Asked(
@@ -375,10 +256,7 @@ class _Handler(BaseHTTPRequestHandler):
             state.requests.append(request)
             for scope in request.resource_spans[0].scope_spans:
                 for span in scope.spans:
-                    trace_id = span.trace_id.hex()
-                    state.sessions.setdefault(trace_id, _session_of(span))
-                    state.projects.setdefault(trace_id, project)
-                    state.spans.setdefault(span.span_id.hex(), span)
+                    state.spans.setdefault(span.span_id.hex(), (project, span))
 
     def _answer(self, status: int, body: bytes) -> None:
         self.send_response(status)

@@ -7,7 +7,7 @@ service refuses it. The trace viewer is down in the fake, so the app can
 show why a trace is not there.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from lamplighter.core.link import marked
@@ -30,8 +30,6 @@ from lamplighter.ports.owner_records import (
     RecordTraceReturns,
     SavedEvent,
     SentPart,
-    SessionTraceParams,
-    SessionTraceReturns,
     StoreSize,
 )
 
@@ -50,18 +48,7 @@ _EVENTS = (
     ("run_end", {"reason": "done", "detail": ""}),
 )
 _NO_RUN = "No run has that id."
-_NO_SESSION = "No session has that id."
 _DOWN = "Phoenix isn't running"
-
-
-def _chat_trace(at_pos: Callable[[], int]) -> "Handler":
-    async def trace(params: SessionTraceParams) -> SessionTraceReturns | Refusal:
-        if params.session != SESSION:
-            return refusal("no_such", _NO_SESSION)
-        why = marked(_DOWN, "harness")
-        return SessionTraceReturns(address=None, why_not=why, at_pos=at_pos())
-
-    return trace
 
 
 def developer_calls(service: "FakeService") -> Mapping[str, "Handler"]:
@@ -139,7 +126,6 @@ def developer_calls(service: "FakeService") -> Mapping[str, "Handler"]:
         "record.sent": sent,
         "record.decisions": decisions,
         "record.trace": trace,
-        "session.trace": _chat_trace(at_pos),
         "record.day": day,
         "machinery.get": machinery,
     }

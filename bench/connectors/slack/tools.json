@@ -160,5 +160,22 @@
     "annotations": {
       "readOnlyHint": false
     }
+  },
+  {
+    "name": "slack_api/channel_name",
+    "description": "Give the name of a channel, or of the person a chat is with.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "channel_id"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

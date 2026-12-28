@@ -60,30 +60,16 @@ Sun, 95
 ```
 
 `type` is line for something over time and bar for things side by side. Plain \
-numbers, with no unit and no comma inside.
-- A diagram is a block like this one, for steps or links that are hard to follow in \
-words. Code places the boxes:
-
-```diagram
-title: A parcel that comes in
-{"way": "right", "boxes": [{"id": "b1", "text": "Parcel comes in"}, {"id": "b2", \
-"text": "Is it damaged?", "shape": "question"}, {"id": "b3", "text": "Send it \
-back"}, {"id": "b4", "text": "Put it on the shelf"}], "arrows": [{"from": "b1", \
-"to": "b2"}, {"from": "b2", "to": "b3", "text": "yes"}, {"from": "b2", "to": "b4", \
-"text": "no"}]}
-```
-
-`way` is right for steps in time and down for who belongs under what. A box holds a \
-few words, at most about ten. The shape question is for a yes or no question, and \
-each arrow out of it says its answer. The shape note is a remark. A box may have a \
-`group`, the name of the stage or team it stands in. No pictures and no HTML.
+numbers, with no unit and no comma inside. No pictures and no HTML.
 
 Say only what the user, your tools and what you read say. Work out nothing but \
 simple sums and differences, and get the direction right: more or less, sooner or \
 later, faster or slower. No filler, and no praise that the facts don't give.
 
 Something longer than about three pages: make it with its title and headings alone, \
-then write one section at a time with change_artifact."""
+then write one section at a time with change_artifact.
+
+Now call make_artifact with type, title and text."""
 
 # A document up to this long is shown whole. A longer one is a list of its
 # sections, so a change in one costs no reading of the others.
@@ -171,9 +157,7 @@ class MarkdownDocuments:
         beside = next((p for p in at.parts if p.part_id == place.beside), None)
         return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
-    def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
-    ) -> tuple[ArtifactEdit, ...] | None:
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 
@@ -182,7 +166,7 @@ class MarkdownDocuments:
         return _WORDS.get(part.kind, part.kind)
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
-        """Give a part's first words, or what a table, a chart or a diagram is about."""
+        """Give a part's first words, or what a table or a chart is about."""
         (part,) = _of(at, (part_id,))
         words = " ".join(_words(part).split()) or self.word(part)
         if len(words) <= _LONGEST_LABEL:
@@ -190,7 +174,7 @@ class MarkdownDocuments:
         return words[: _LONGEST_LABEL - 1].rstrip() + "…"
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
-        """Give what is wrong in its tables, charts and diagrams."""
+        """Give what is wrong in its tables and charts."""
         return tuple(part_faults(at.parts))
 
     async def results(self, at: ArtifactAt) -> tuple[str, ...]:
@@ -285,7 +269,7 @@ def _words(part: ArtifactPart) -> str:
             columns = part.body["columns"]
             names = columns if isinstance(columns, list | tuple) else ()
             return ", ".join(plain(saved_runs(each)) for each in names)
-        case "chart" | "diagram":
+        case "chart":
             return str(part.body.get("title", ""))
         case "code":
             return str(part.body["text"])

@@ -1,8 +1,8 @@
 // Where a chat's replies go: "Replies go to" in the chat's menu picks this
 // Mac or the phone, and the bar above the composer of a chat whose replies
 // go to the phone carries it on here. Both send `session.move`, which takes
-// a press of the service's card. The service refuses the phone for a
-// private chat or with no phone paired, and the control says its reason.
+// a press of the service's card. The service refuses the phone while none
+// is paired, and the control says its reason.
 
 import Foundation
 import LinkRecords

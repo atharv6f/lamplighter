@@ -39,7 +39,6 @@ import httpx
 from lamplighter.adapters import (
     HELPER,
     AdminKeyFolder,
-    AppDiagramLayout,
     AppleNameFinder,
     AppleReminders,
     ChatSearch,
@@ -108,13 +107,16 @@ from lamplighter.adapters.chatgpt import (
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
-from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
-from lamplighter.adapters.docx_reader import DocxReader
+from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_tools import (
+    CalendarTools,
+    GmailTools,
+)
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -124,6 +126,7 @@ from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
     WallPrefix,
@@ -200,6 +203,7 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slack_tools import SlackTools
 from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
@@ -212,6 +216,7 @@ from lamplighter.adapters.sqlite import (
     SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFilesKeptHere,
     SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
@@ -281,12 +286,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
-from lamplighter.app.chat_delete import (
-    A_HELPER,
-    ChatToDelete,
-    delete_change,
-    helps_a_chat,
-)
+from lamplighter.app.chat_delete import ChatToDelete, delete_change
 from lamplighter.app.chatgpt_command import (
     PlanCommandParts,
     plan_sign_in,
@@ -344,6 +344,7 @@ from lamplighter.app.connector_review import LinkFor, ReviewParts, review_comman
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_server import (
@@ -559,13 +560,11 @@ from lamplighter.core import (
     ReviewStartParts,
     ScreenSettings,
     Thing,
-    TraceProjector,
     Wake,
     asking_run_spec,
     described,
     front_texts,
     granted_sets,
-    helpers_of,
     review_tools,
     run_tools,
     secret_shape,
@@ -601,6 +600,7 @@ from lamplighter.ports import (
     ModelProfile,
     OAuthSignIn,
     OperationStore,
+    PlaceNames,
     Reminders,
     Screen,
     Secret,
@@ -617,7 +617,6 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
-    WordReader,
     WorkbookReader,
     WorkspaceHandle,
     canonical_json,
@@ -663,9 +662,6 @@ _KEYED = (
     "browser",
     "chatgpt",
 )
-# What the cursor's name says for a store with a project for each folder. It
-# is the one project there was before, so an update sends nothing again.
-_PROJECT_IN_CURSOR = "lamplighter"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
@@ -673,7 +669,7 @@ _UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
-    "lamplighter code --workspace takes only --private: the workspace names"
+    "lamplighter code --workspace takes nothing else: the workspace names"
     " its repository and its base."
 )
 _NOTHING_NAMED = (
@@ -1006,8 +1002,7 @@ def trace_cursor(config: Config) -> FileTraceCursor:
     spans it holds are not sent again.
     """
     address = local_address(config.traces.phoenix_url) or ""
-    project = config.traces.project or _PROJECT_IN_CURSOR
-    target = canonical_json([address, project, SPAN_LAYOUT])
+    target = canonical_json([address, config.traces.project, SPAN_LAYOUT])
     return FileTraceCursor(Path(config.store.dir), target)
 
 
@@ -1091,11 +1086,6 @@ def _parser() -> argparse.ArgumentParser:
         "--session",
         help="carry on this session; with the service down, a new id starts it",
     )
-    talk.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac, from now on",
-    )
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
     )
@@ -1119,11 +1109,6 @@ def _parser() -> argparse.ArgumentParser:
         dest="on_copy",
         metavar="ID",
         help="work on in this existing workspace, in place of a repository",
-    )
-    coding.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac",
     )
     reviewing = commands.add_parser(
         "review", help="review a pull request of a repository of yours"
@@ -1513,7 +1498,8 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                opened = HttpTransport(transport.url)
+                extra = EXTRA_TOOLS.get(transport.url)
+                opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
             launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
@@ -1576,7 +1562,6 @@ def _chat(
     config: Config,
     place: Place,
     session_id: str | None,
-    private: bool,
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
@@ -1609,7 +1594,7 @@ def _chat(
         config_readers(browsers),
         redaction,
     )
-    return chat(config, session_id, parts, private)
+    return chat(config, session_id, parts)
 
 
 def _without_draft(
@@ -1651,7 +1636,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
         if args.repo is not None or args.base is not None:
             print(_ON_COPY_ALONE, file=sys.stderr)
             return 2
-        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+        return asyncio.run(code_on_copy(args.on_copy, parts))
     if args.repo is None:
         print(_NOTHING_NAMED, file=sys.stderr)
         return 2
@@ -1661,7 +1646,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
                 f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
             )
             return 2
-        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+        return asyncio.run(start_coding(args.repo, args.base, parts))
     refused = _refused_words(args)
     if refused is not None:
         print(refused, file=sys.stderr)
@@ -1679,8 +1664,8 @@ def _code(args: argparse.Namespace, config: Config) -> int:
 
 def _refused_words(args: argparse.Namespace) -> str | None:
     # Why the words given do not fit `code list`, `diff` or `discard`, or None.
-    if args.base is not None or args.private:
-        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.base is not None:
+        return f"lamplighter code {args.repo} takes no --base."
     if args.repo == "list" and args.workspace is not None:
         return "lamplighter code list takes no workspace id."
     if args.repo != "list" and args.workspace is None:
@@ -1985,31 +1970,10 @@ def workbook_reader(config: Config) -> OpenpyxlReader:
     return OpenpyxlReader(wall)
 
 
-def word_reader(config: Config) -> DocxReader:
-    """Give what opens every Word file you add, each in a walled program."""
-    return DocxReader(opener_wall(str(WORD_CHILD), config.store.dir, config.protected))
-
-
-def file_readers(config: Config) -> FileReaders:
-    """Give what opens the files you add to a message."""
-    return FileReaders(
-        pdf_reader(config),
-        workbook_reader(config),
-        word_reader(config),
-        MarkdownDocuments(),
-    )
-
-
 def sheet_source(config: Config) -> SheetSource:
     """Give what works out a sheet, in a walled program, and what writes Excel files."""
     wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
     return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
-
-
-def _word_source(pages: PageLayouts | None) -> WordSource:
-    # Waits nobody connects say that the app isn't open.
-    waits = PageLayouts(SystemIds()) if pages is None else pages
-    return WordSource(WordDocuments(), AppDiagramLayout(waits.measured))
 
 
 def _slides_parts(pages: PageLayouts | None) -> tuple[object, ...]:
@@ -2062,9 +2026,9 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
-            FileSource(file_readers(config)),
+            FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
             sheet_source(config),
-            _word_source(parts.page_layouts),
+            WordSource(WordDocuments()),
             _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -2318,7 +2282,7 @@ def service_parts(
 
     Each config's models ask with the key in `keys`, or with the one you add later.
     The clients are not closed: the process ends as the service does, as a
-    chat's does. Its chats that are not private get
+    chat's does. Its chats that are not kept on this Mac get
     your reviewed connectors too, whose sign-ins the broker reads from
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
@@ -2342,6 +2306,7 @@ def service_parts(
         # for the waiting set and the attention list.
         signals = SignalHub()
         inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
+        title_of = ChatReader(stores.log, stores.deleted).title
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -2353,8 +2318,8 @@ def service_parts(
             feed_flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 SheetForm(
@@ -2363,7 +2328,6 @@ def service_parts(
                 ),
                 pages,
                 workbook_reader(config),
-                word_reader(config),
             ),
         )
 
@@ -2509,7 +2473,7 @@ def _keyed(
         return _browser(args, config, store)
     if args.command == "chat":
         place = read_place(args.config)
-        return _chat(config, place, args.session, args.private, store, key_in_shell)
+        return _chat(config, place, args.session, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
@@ -3152,6 +3116,14 @@ GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
+# Google's and Slack's own addresses, and no other: the tools beside each use
+# its sign-in on that company's web API, so no other server's token may ever
+# get there.
+EXTRA_TOOLS: Mapping[str, ExtraTools] = {
+    GMAIL_SERVER: GmailTools(),
+    "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
+    "https://mcp.slack.com/mcp": SlackTools(),
+}
 
 
 class ProcessConnectors:
@@ -3192,6 +3164,7 @@ class ProcessConnectors:
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
+        self._place_names = CurrentPlaceNames(self._place_names_now)
 
     def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks.
@@ -3274,8 +3247,15 @@ class ProcessConnectors:
             self._reminders, None if now.compensator is None else self._compensator
         )
         return dataclasses.replace(
-            now, close=close, kill=self._kill_all, compensator=compensator
+            now,
+            close=close,
+            kill=self._kill_all,
+            compensator=compensator,
+            place_names=self._place_names,
         )
+
+    def _place_names_now(self) -> PlaceNames | None:
+        return None if self._now is None else self._now.connectors.place_names
 
     def _compensator_now(self) -> Compensator | None:
         return None if self._now is None else self._now.connectors.compensator
@@ -3421,6 +3401,7 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
         mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
@@ -3797,11 +3778,13 @@ def stores_on(
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
         deleted=SqliteDeletedStore(connection),
-        folders=SqliteFolderStore(connection),
         disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
+        files_here=SqliteFilesKeptHere(
+            connection, config.tools.work_dir, config.tools.scratch_dir
+        ),
     )
 
 
@@ -3849,7 +3832,6 @@ def artifact_parts(
     sheets: SheetForm,
     pages: PageLayouts,
     workbooks: WorkbookReader,
-    words: WordReader,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -3870,7 +3852,6 @@ def artifact_parts(
         stores.comments,
         {each.type: each for each in forms},
         workbooks,
-        words,
         breaks,
     )
 
@@ -4526,7 +4507,7 @@ def measure_parts(
 
 
 def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
-    """Give the config ids a chat with no connector sets saves, private and not.
+    """Give the config ids a chat with no connector sets saves, kept on this Mac or not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
@@ -4828,8 +4809,7 @@ async def _read_until_closed(
             book,
             # A sheet can be read while the service is down too.
             sheet_source(config),
-            # Its diagrams wait for the service, since only the app places them.
-            _word_source(None),
+            WordSource(WordDocuments()),
         ]
     )
     sources = WireSources(
@@ -5022,12 +5002,9 @@ async def _store_command(
         # An event saved before a secret was known still holds it.
         redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
         sink, cursor = trace_sink(config, clock, redaction), trace_cursor(config)
-        folders = SqliteFolderStore(connection)
-        # Read through the same scrub: a chat's title is cut from its first
-        # message, and half a secret is no longer known for one.
-        scrubbed = RedactingEventLog(log, redaction)
-        projector = TraceProjector(scrubbed, blobs, folders, sink, cursor)
-        return await export_spans(projector, clock, sys.stdout, sys.stderr)
+        return await export_spans(
+            log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
+        )
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
         states = await _connector_states(config, secrets)
@@ -5117,24 +5094,15 @@ async def _delete(
         return _failed(found)
     if not isinstance(found, Thing) or found.version is None:
         return _failed(_no_session(session_id))
-    helps = await helps_a_chat(log, session_id)
-    if isinstance(helps, Failure):
-        return _failed(helps)
-    if helps:
-        return _failed(_not_deleted(A_HELPER))
     filed = await SqliteFolderStore(connection).filed()
     if isinstance(filed, Failure):
         return _failed(filed)
-    helpers = await helpers_of(log, session_id)
-    if isinstance(helpers, Failure):
-        return _failed(helpers)
     chat = ChatToDelete(
         name=name,
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
         events=int(found.version),
-        helpers=helpers,
     )
     clock = SystemClock()
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
@@ -5147,14 +5115,10 @@ async def _delete(
 
 
 def _no_session(session_id: str) -> Failure:
-    return _not_deleted(f"There is no session {session_id}.")
-
-
-def _not_deleted(why: str) -> Failure:
     return Failure(
         kind="invalid_input",
         effect="none",
-        message=why,
+        message=f"There is no session {session_id}.",
         source="store delete",
     )
 

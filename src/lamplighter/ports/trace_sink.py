@@ -97,30 +97,13 @@ class Span:
     went_well: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class TracePlace:
-    """Where a chat's spans are filed: under which title, in which folder.
-
-    `chat_id` is the session you talk to. The sessions of its helpers are
-    filed with it, so a chat is one whole in the trace store. `title` and
-    `folder` are words for a person, and both change when you rename or move
-    the chat.
-    """
-
-    chat_id: str
-    title: str
-    folder: str
-
-
 class TraceSink(Protocol):
     """Where finished spans go to be kept and shown.
 
     Callers can rely on this:
 
     1. `export` returns None only when the trace store holds every span of
-       the batch, in a form that outlives a kill of the store's process. The
-       batch is of one chat, and a trace the store has nothing of yet is
-       filed at `place`. A trace it holds some of stays where it is.
+       the batch, in a form that outlives a kill of the store's process.
     2. A span whose `span_id` the store already holds changes nothing, so a
        batch may be sent again, in whole or in part, any number of times.
     3. Spans may be sent in any order. A child may arrive before its
@@ -138,20 +121,14 @@ class TraceSink(Protocol):
        is false only when everything the sink sends goes to a loopback
        address, one that reaches only this Mac. A sink for which it is true
        sends nothing: spans hold the text of your chats.
-    9. `clear_other_places` returns None only when none of the traces it is
-       given is held at any other place than `place`. It takes out the whole
-       chat that such a trace is held in, never a part of it. So the caller
-       sends all of the chat again after it. A chat held at `place` already
-       is left as it is, so the call may be made again any number of times.
-    10. `forget` returns None only when the store holds no span filed for
-       that chat, at any place. A store that held none also gives None, so
-       it may be asked again any number of times. Spans of the chat exported
-       later are kept as any other. Spans of an export that failed or was
-       cancelled may still arrive, as 7 says.
-    11. A failure of 9 or 10 means what a failure of `export` means, and a
-       sink that leaves this Mac asks nobody.
-    12. A folder that 9 or 10 took the last trace out of may be taken out
-       too. It is made again by the next export to it.
+    9. `forget` returns None only when the store holds no span of that
+       session, in any of its projects. A span's session is its
+       `SESSION_ATTRIBUTE`. A store that held none also gives None, so it
+       may be asked again any number of times. Its failures mean what a
+       failure of `export` means, and a sink that leaves this Mac asks
+       nobody. Spans of that session exported later are kept as any other.
+       Spans of an export that failed or was cancelled may still arrive, as
+       7 says.
 
     A sink calls nothing else in this repo: it never reads the log and
     never moves the cursor.
@@ -162,16 +139,10 @@ class TraceSink(Protocol):
         """Whether anything this sink sends can reach another machine."""
         ...
 
-    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
-        """Hand the store spans of one chat, and say whether it holds them all."""
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
+        """Hand the store a batch of spans, and say whether it holds them all."""
         ...
 
-    async def clear_other_places(
-        self, trace_ids: Sequence[str], place: TracePlace
-    ) -> Failure | None:
-        """Have the store delete a chat's spans held at any place but this one."""
-        ...
-
-    async def forget(self, chat_id: str) -> Failure | None:
-        """Have the store delete every span filed for a chat, with all it holds."""
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have the store delete every span of a session, with all it holds."""
         ...

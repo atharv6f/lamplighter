@@ -30,7 +30,6 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     JobEndParams,
-    JobKeepOnParams,
     JobPauseParams,
     JobResumeParams,
     JobRunNowParams,
@@ -43,8 +42,10 @@ from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.link.version_kit import put_in_use, version_stores
 from tests.saved_jobs_kit import job_saved
 from tests.schedule_kit import NO_REPOS
+from tests.settings_text import GOOD
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -53,7 +54,6 @@ _PARAMS: dict[str, Any] = {
     "job.skip": JobSkipParams,
     "job.pause": JobPauseParams,
     "job.end": JobEndParams,
-    "job.keep_on": JobKeepOnParams,
     "job.resume": JobResumeParams,
 }
 
@@ -103,10 +103,12 @@ def job_act_bench(
     folder: Path,
     jobs: Sequence[ScheduledJob],
     rollout: RolloutLedger | None = None,
+    settings: str | None = None,
 ) -> JobActBench:
     """Give a bench whose store in `folder` holds `jobs`; close its connection.
 
     `rollout` says which config is in use, none when it is not given.
+    `settings` are the settings in use, none when they are not given.
     """
     connection = opened(folder / "state.db")
     asyncio.run(set_jobs(connection, jobs))
@@ -116,6 +118,9 @@ def job_act_bench(
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
     parts = JobsParts(ledger, SqliteJobStore(connection), folder, NO_REPOS, in_use)
+    version = version_stores(folder / "version", settings or GOOD)
+    if settings is not None:
+        put_in_use(version)
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -126,7 +131,7 @@ def job_act_bench(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([parts]),
+        own=OwnParts([parts, version]),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     runner_parts = RunnerParts(

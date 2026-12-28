@@ -172,7 +172,7 @@ private struct CommentCardView: View {
 
 extension View {
     /// The look of a card beside a page.
-    func commentCard(isShown: Bool = false) -> some View {
+    fileprivate func commentCard(isShown: Bool = false) -> some View {
         padding(Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

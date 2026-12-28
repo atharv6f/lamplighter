@@ -23,7 +23,7 @@ from lamplighter.core.sheet_formula import (
     read_saved_formula,
     shown_formula,
 )
-from lamplighter.core.sheet_shown import cell_shown, shown, worked_shown
+from lamplighter.core.sheet_shown import shown
 from lamplighter.core.sheet_values import TableGrid, row_cells, shown_value
 from lamplighter.ports import Failure, Formula, SheetCalculator, WorkedOut
 
@@ -195,7 +195,7 @@ class _Search:
         for call, total, rows_of in zip(calls, totals, counted, strict=True):
             value = self._value_of(call, below[total])
             parts.append(self._part(call, value, rows_of, filled))
-        value = worked_shown(
+        value = shown(
             shown_value(below[own], self.pressed.form),
             self.pressed.form,
             self.today.year,
@@ -248,7 +248,7 @@ class _Search:
             if column.part_id in named:
                 value = shown_value(row[at], column.form)
                 yield PartOfNumber(
-                    column.name, cell_shown(value, column, self.today.year)
+                    column.name, shown(value, column.form, self.today.year)
                 )
 
     def _value_of(self, call: Call, value: WorkedOut) -> str:
@@ -256,7 +256,7 @@ class _Search:
         form = CellForm("number")
         if about is not None and not call.name.startswith("COUNT"):
             form = self._column(about.column).form
-        return worked_shown(shown_value(value, form), form, self.today.year)
+        return shown(shown_value(value, form), form, self.today.year)
 
     def _column(self, part_id: str) -> SheetColumn:
         gone = SheetColumn(part_id, "?")
@@ -282,9 +282,8 @@ class _Search:
         )
 
     def _cell_shown(self, value: WorkedOut, place: int) -> str:
-        column = self.table.columns[place]
-        value = shown_value(value, column.form)
-        return cell_shown(value, column, self.today.year, sign=False)
+        form = self.table.columns[place].form
+        return shown(shown_value(value, form), form, self.today.year, sign=False)
 
     def _places_shown(self, call: Call) -> list[int]:
         """Choose the few columns to show of a row, with the one counted last.

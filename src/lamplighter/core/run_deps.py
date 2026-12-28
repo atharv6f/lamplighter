@@ -28,15 +28,16 @@ from lamplighter.ports import (
     EffectLedger,
     EventLog,
     Failure,
+    FilesKeptHere,
     HealthCheck,
     IdSource,
     Inbox,
     JobLedger,
-    JobStore,
     MemoryStore,
     ModelClient,
     NameFinder,
     Outbox,
+    PlaceNames,
     Screen,
     TestRunner,
     ToolProvider,
@@ -77,9 +78,7 @@ class Deps:
     that runs no coding job leaves it out. `check` runs a job's own check. A
     caller that never carries on a job's run, such as a trial, leaves it
     out. `jobs` is the job ledger, which a test of a job's pages reads its
-    last good run from, and `saved_jobs` keeps how each job is set up and
-    where it stands, which a job's run writes as it ends. Only the service,
-    which runs jobs, gives them.
+    last good run from. Only the service, which runs jobs, gives it.
     `screen` scores tainting results for text aimed at an agent. A caller
     whose settings keep the screen off leaves it out, and with the screen
     on and none given, each result is saved as not screened.
@@ -112,7 +111,12 @@ class Deps:
     models of this Mac or gives way to a chat there. A caller that runs one
     session at a time leaves it out. `artifacts` keeps the artifacts and holds
     the forms they are written in. A caller whose runs make none, such as a
-    trial of the bench, leaves it out.
+    trial of the bench, leaves it out. `files_here` knows which files a run
+    kept on this Mac wrote. A caller that leaves it out lets each run read every
+    file, such as a trial of the bench, or a run in a copy of its own, which is
+    kept or not as a whole. `place_names` tells what a channel a
+    call sends to is called, for its question. A caller with no connectors
+    leaves it out.
     """
 
     log: EventLog
@@ -139,7 +143,6 @@ class Deps:
     changes_made: ChangesMade | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
-    saved_jobs: JobStore | None = None
     screen: Screen | None = None
     default_mode: Callable[[], PermissionMode] = auto_mode
     keep_here: Callable[[], bool] = never_kept_here
@@ -149,5 +152,7 @@ class Deps:
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
     folder_turns: FolderTurns | None = None
+    files_here: FilesKeptHere | None = None
     way: Way = None
     artifacts: ArtifactParts | None = None
+    place_names: PlaceNames | None = None

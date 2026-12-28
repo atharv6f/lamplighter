@@ -81,7 +81,7 @@ const layersOf = (element, place) => {
   for (const each of parents(element)) {
     const style = getComputedStyle(each), index = Number(style.zIndex) || 0;
     const inGrid = each.parentElement && /flex|grid/.test(getComputedStyle(each.parentElement).display);
-    if (style.position !== "static" || Number(style.opacity) < 1 || style.transform !== "none" || style.translate !== "none" || (inGrid && style.zIndex !== "auto"))
+    if (style.position !== "static" || Number(style.opacity) < 1 || style.transform !== "none" || (inGrid && style.zIndex !== "auto"))
       layers.unshift([index, 1, order.get(each)]);
   }
   return layers;
@@ -202,7 +202,7 @@ const measureSlide = (slide) => {
     const across = ownBox ? { left: content.left, width: content.width } : { left: ink.left, width: ink.width };
     put(element, {
       is: "text", part_id: partOf(element), heading: /^H[123]$/.test(element.tagName), align: ownBox ? alignOf(style) : "left",
-      spot: spotOf(new DOMRect(across.left, ink.top, across.width, ink.height)), ink: round(ink.width), line: lineOf(element), runs,
+      spot: spotOf(new DOMRect(across.left, ink.top, across.width, ink.height)), line: lineOf(element), runs,
     });
   };
   const addList = (list) => {
@@ -337,8 +337,6 @@ const measureSlide = (slide) => {
 };
 
 return {
-  // How many slides there are.
-  count: () => String(document.querySelector("[data-slides]").shadowRoot.querySelectorAll("section").length),
   slides: async () => {
     // The app gives the page its size a moment after it opens it, and stops
     // waiting itself when that never happens.

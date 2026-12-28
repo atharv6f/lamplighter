@@ -54,7 +54,7 @@ MOST_DAYS = 90
 # Far more than any one saved record, so a read is never refused.
 MOST_RECORD_BYTES = 1 << 30
 # The runs that no message of yours started.
-UNATTENDED = ("job", "repair", "follow_up")
+UNATTENDED = ("job", "repair")
 COSTED = ("model_response", "compaction")
 UNKNOWN_MODEL = "a model no request named"
 _SAVED_FORM = "%Y-%m-%dT%H:%M:%S.%fZ"

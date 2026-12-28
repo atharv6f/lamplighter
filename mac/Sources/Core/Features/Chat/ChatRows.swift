@@ -17,8 +17,6 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case notice(NoticeRow)
     /// The quiet line under a run that ended.
     case runLine(RunLine)
-    /// The card of an artifact a run made or changed, which opens it.
-    case artifact(ArtifactRow)
     /// The steps a run made one after another.
     case work(WorkRow)
     /// The line that says a run is at work, with the reply as it is written.
@@ -28,6 +26,9 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case divider(ItemId, MarkedText)
     /// An undo that was done.
     case undone(ItemId, AppWords)
+    /// The line that says an app the chat asked for is connected. The service
+    /// sends the chat on with a message of its own, which reads as this.
+    case connected(ItemId, [MemoryPiece])
     /// One line for a question that ended and whose step the chat does not
     /// hold. Any other says how it ended on its step's line.
     case asked(AskedRow)
@@ -37,6 +38,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case handedOn(Item)
     /// The offer to do the same again every week.
     case keepGoing(KeepGoingRow)
+    /// A job set up in the chat, which goes on by itself now.
+    case keptJob(KeptJobRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -46,14 +49,14 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .artifact(let row): "artifact:" + row.id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
-        case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
+        case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
         case .asked(let row): "asked:" + row.id.rawValue
         case .handed(let item): "handed:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
+        case .keptJob(let row): "kept:" + row.id.rawValue
         }
     }
 
@@ -63,12 +66,12 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .message(let row): row.id == item.rawValue
         case .reply(let row): row.id == item
         case .notice(let row): row.id == item.rawValue
-        case .divider(let id, _), .undone(let id, _): id == item
+        case .divider(let id, _), .undone(let id, _), .connected(let id, _): id == item
         case .asked(let row): row.id == item
         case .handed(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing: false
+        case .runLine, .working, .comment, .keepGoing, .keptJob: false
         }
     }
 
@@ -103,31 +106,10 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine),
-            (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
-            (.artifact, .artifact), (.artifact, .notice), (.artifact, .runLine),
-            (.artifact, .working):
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
             .sameAnswer
         default: .apart
         }
-    }
-}
-
-/// The card of an artifact.
-public struct ArtifactRow: Sendable, Equatable {
-    /// The artifact.
-    public let id: ArtifactId
-    /// Whether the chat the card stands in is private.
-    public let chatIsPrivate: Bool
-    /// The title it was made with, when this chat made it. It names one that
-    /// is gone.
-    public let madeAs: MarkedText?
-
-    /// Whether the card may show what the artifact is about. A private chat
-    /// may have changed one that this chat made, and its words don't belong
-    /// on the screen here before you ask for them.
-    public func mayShow(_ artifact: Artifact) -> Bool {
-        chatIsPrivate || !artifact.private
     }
 }
 
@@ -265,13 +247,13 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let endings = endingsOnSteps(input.items, steps: stepOf)
     let thought = thoughtBefore(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
+    let kept = keptJobs(in: input.items)
+    let needed = appsNeeded(input.items)
     var rows: [ChatRow] = []
     /// Where each run's rows begin: none of them stands above its first item.
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
-    /// The artifacts whose card stands already.
-    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -305,32 +287,20 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             } else if index == 0, opensReview {
                 rows.append(.handedOn(item))
             } else {
-                rows += itemRows(item, ahead: input.ahead)
+                rows += itemRows(item, ahead: input.ahead, needed: needed)
             }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
-            // An artifact has one card in a chat, under the first run that
-            // saved it. The card shows it as it is now, so a second one under
-            // each later change would show the same.
-            for step in ofRuns.steps[id] ?? [] {
-                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
-                    continue
-                }
-                rows.append(
-                    .artifact(
-                        ArtifactRow(
-                            id: artifact, chatIsPrivate: input.session.private,
-                            madeAs: step.askedFor)))
-            }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
+            if run.state == .ended { rows += kept[id] ?? [] }
         }
     }
     endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
-        rows.append(.message(MessageRow(saved: message, ahead: input.ahead)))
+        rows.append(messageRow(message, ahead: input.ahead, needed: needed))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
@@ -410,10 +380,10 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
 
 /// The rows an item gives by itself. A reply here is the service's notice: the
 /// model's is added by `add`, which looks at the rows above it.
-private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
+private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded]) -> [ChatRow] {
     switch item {
     case .message(let message):
-        return [.message(MessageRow(saved: message, ahead: ahead))]
+        return [messageRow(message, ahead: ahead, needed: needed)]
     case .reply(let reply):
         return [
             .notice(
@@ -442,6 +412,28 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
     case .step, .unknown:
         return []
     }
+}
+
+/// The apps the chat asked for, by the item that asked.
+private func appsNeeded(_ items: [Item]) -> [ItemId: AppNeeded] {
+    var needed: [ItemId: AppNeeded] = [:]
+    for case .choice(let choice) in items { needed[choice.id] = choice.app }
+    return needed
+}
+
+/// The row of a message. The one the service sends once an app is connected is
+/// in its own words, so it is a line and never the owner's.
+private func messageRow(
+    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded]
+) -> ChatRow {
+    guard message.text.source == .harness else {
+        return .message(MessageRow(saved: message, ahead: ahead))
+    }
+    guard let app = message.answers.flatMap({ needed[$0] }) else {
+        // The ask is further back than what was read.
+        return .divider(message.id, message.text)
+    }
+    return .connected(message.id, ConnectHereWords.connected(app))
 }
 
 private func endingWords(_ ending: QuestionEnding) -> AppWords {

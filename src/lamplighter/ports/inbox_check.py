@@ -81,12 +81,6 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         or inbound.repair.verdict_seq < 1
     ):
         return "Only a job's brief repairs, and its attempt and seq are 1 or more."
-    if inbound.follow_up is not None and (
-        inbound.channel != JOBS_CHANNEL
-        or not inbound.follow_up.asks
-        or min(inbound.follow_up.asks) < 1
-    ):
-        return "Only the jobs channel names changes put aside, by a seq of 1 or more."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None
@@ -111,6 +105,8 @@ def _kind_problem(inbound: Inbound) -> str | None:
 
 
 def _answer_problem(inbound: Inbound) -> str | None:
+    if inbound.changes and inbound.answer != "yes":
+        return "Only a yes to a question changes its calls."
     if inbound.unexpected and inbound.answer != "no":
         return "Only a no to a question says it was unexpected."
     if inbound.proof is not None and inbound.answer != "yes":

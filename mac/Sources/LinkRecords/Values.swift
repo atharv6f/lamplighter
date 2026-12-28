@@ -56,29 +56,6 @@ public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
 }
 
-/// A look that every artifact is offered.
-public struct OfferedLook: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// The one an artifact starts with.
-    public static let plain = OfferedLook(rawValue: "plain")
-
-    /// Warm, in one typeface with serifs, with a lot of room.
-    public static let letter = OfferedLook(rawValue: "letter")
-
-    /// Blue and close together, in one typeface without serifs.
-    public static let report = OfferedLook(rawValue: "report")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [OfferedLook] = [OfferedLook.plain, OfferedLook.letter, OfferedLook.report]
-}
-
 /// What a change does to an artifact.
 public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -160,58 +137,6 @@ public struct CommentWriter: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [CommentWriter] = [CommentWriter.you, CommentWriter.lamplighter]
 }
 
-/// Who made a version of an artifact.
-public struct VersionMaker: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// The owner, in the app.
-    public static let you = VersionMaker(rawValue: "you")
-
-    /// Lamplighter, in a chat, a job or an answer to a comment.
-    public static let lamplighter = VersionMaker(rawValue: "lamplighter")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [VersionMaker] = [VersionMaker.you, VersionMaker.lamplighter]
-}
-
-/// What a version of an artifact did.
-public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// Made the artifact.
-    public static let made = VersionWork(rawValue: "made")
-
-    /// Changed what it says or how it is laid out.
-    public static let changed = VersionWork(rawValue: "changed")
-
-    /// Changed only its colors, fonts and spacing.
-    public static let look = VersionWork(rawValue: "look")
-
-    /// Gave it another title.
-    public static let title = VersionWork(rawValue: "title")
-
-    /// Put an earlier version back.
-    public static let wentBack = VersionWork(rawValue: "went_back")
-
-    /// Took back what an earlier version changed.
-    public static let undid = VersionWork(rawValue: "undid")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
-}
-
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -226,9 +151,11 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let question = AttentionKind(rawValue: "question")
 
     /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
-    /// A job's also goes when the owner ends or removes the job, or when a later run of it asks
-    /// something else.
     public static let choice = AttentionKind(rawValue: "choice")
+
+    /// A chat or a job needs an app that it can't use yet. A chat's stays until the owner connects
+    /// it or says not now, a job's until the job has it or goes on without it.
+    public static let connect = AttentionKind(rawValue: "connect")
 
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
@@ -236,10 +163,6 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or
     /// the job runs again.
     public static let unfinishedRun = AttentionKind(rawValue: "unfinished_run")
-
-    /// A job's newest run said that the words which end the job hold now. It stays until the owner
-    /// ends the job or keeps it going, or a later run no longer says so.
-    public static let jobOver = AttentionKind(rawValue: "job_over")
 
     /// A job's run ended with something only the owner can do. It stays until the owner marks it as
     /// seen or carries on in its session, for 30 days at most.
@@ -265,7 +188,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.jobOver, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.connect, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -448,9 +371,6 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The permission mode changed.
     public static let modeChanged = MarkerKind(rawValue: "mode_changed")
 
-    /// Private was turned on or off.
-    public static let privacyChanged = MarkerKind(rawValue: "privacy_changed")
-
     /// Older parts of the conversation were summarised or dropped to fit the model.
     public static let contextShortened = MarkerKind(rawValue: "context_shortened")
 
@@ -460,7 +380,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The service carried this run on after a restart.
     public static let carriedOn = MarkerKind(rawValue: "carried_on")
 
-    /// The working copy was marked private.
+    /// The working copy was marked as kept on this Mac.
     public static let markedPrivate = MarkerKind(rawValue: "marked_private")
 
     /// The session read outside text for the first time.
@@ -471,7 +391,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let answerNotTaken = MarkerKind(rawValue: "answer_not_taken")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.privacyChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
+    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
 }
 
 /// What a file of a message is.
@@ -490,14 +410,11 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A text file of any kind, such as notes, a table or code.
     public static let text = AttachedFileKind(rawValue: "text")
 
-    /// A Word file.
-    public static let word = AttachedFileKind(rawValue: "word")
-
     /// An Excel file.
     public static let workbook = AttachedFileKind(rawValue: "workbook")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.word, AttachedFileKind.workbook]
+    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.workbook]
 }
 
 /// How a choice ended.
@@ -525,8 +442,11 @@ public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
     /// The owner changed an earlier message, and it fell away with the rest.
     public static let replaced = ChoiceEnding(rawValue: "replaced")
 
+    /// The owner connected the app it asked for.
+    public static let connected = ChoiceEnding(rawValue: "connected")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
+    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced, ChoiceEnding.connected]
 }
 
 /// Where a working copy stands.
@@ -650,7 +570,7 @@ public struct AccountUse: RawRepresentable, Codable, Sendable, Hashable {
     /// Only when the owner names it.
     public static let named = AccountUse(rawValue: "named")
 
-    /// Only in private chats. In any other chat it isn't there.
+    /// Only in chats on a model on this Mac. In any other chat it isn't there.
     public static let `private` = AccountUse(rawValue: "private")
 
     /// Every value this app knows, in the contract's order.
@@ -1208,34 +1128,8 @@ public struct LinkedState: RawRepresentable, Codable, Sendable, Hashable {
     /// The owner deleted it, or a newer fact replaced it.
     public static let deleted = LinkedState(rawValue: "deleted")
 
-    /// It is private and the session is not, so it is not named here.
-    public static let hidden = LinkedState(rawValue: "hidden")
-
     /// Every value this app knows, in the contract's order.
-    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted, LinkedState.hidden]
-}
-
-/// How an artifact is linked with another thing.
-public struct ArtifactLinkKind: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// The chat it was made in.
-    public static let madeIn = ArtifactLinkKind(rawValue: "made_in")
-
-    /// The sheet that a page keeps its rows in.
-    public static let rowsIn = ArtifactLinkKind(rawValue: "rows_in")
-
-    /// What uses it: a chat whose message links it, or a page that keeps its rows in it.
-    public static let usedIn = ArtifactLinkKind(rawValue: "used_in")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactLinkKind] = [ArtifactLinkKind.madeIn, ArtifactLinkKind.rowsIn, ArtifactLinkKind.usedIn]
+    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted]
 }
 
 /// What a fact is about.
@@ -1296,8 +1190,7 @@ public struct MemoryStatus: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [MemoryStatus] = [MemoryStatus.active, MemoryStatus.quarantined, MemoryStatus.forgotten, MemoryStatus.rejected, MemoryStatus.replaced, MemoryStatus.emptied]
 }
 
-/// Which model does the work that is not private. Private work always uses only the model on this
-/// Mac.
+/// Which model does the work. Work kept on this Mac always uses only the model there.
 public struct RouteChoice: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1333,15 +1226,12 @@ public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
     /// Chats and jobs. Each run starts on it.
     public static let main = ModelUse(rawValue: "main")
 
-    /// Takes over a run that the main model cannot finish.
+    /// Takes over a run that the main model cannot finish. When the main model is on this Mac and
+    /// this one isn't, the owner is asked first.
     public static let backup = ModelUse(rawValue: "backup")
 
-    /// Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use
-    /// too when it is set.
-    public static let `private` = ModelUse(rawValue: "private")
-
     /// Every value this app knows, in the contract's order.
-    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup, ModelUse.`private`]
+    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
 }
 
 /// What runs a model on this Mac. The owner starts and stops their own apps.
@@ -1773,6 +1663,32 @@ public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
 }
 
+/// How the owner writes a new value for an argument.
+public struct ArgumentForm: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// As a text.
+    public static let text = ArgumentForm(rawValue: "text")
+
+    /// One text on each line. An empty line is left out.
+    public static let lines = ArgumentForm(rawValue: "lines")
+
+    /// As a number.
+    public static let number = ArgumentForm(rawValue: "number")
+
+    /// As `true` or `false`.
+    public static let yesNo = ArgumentForm(rawValue: "yes_no")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArgumentForm] = [ArgumentForm.text, ArgumentForm.lines, ArgumentForm.number, ArgumentForm.yesNo]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1792,10 +1708,6 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The service carrying on a run that a kill cut off.
     public static let repair = RunTrigger(rawValue: "repair")
 
-    /// The service asking about what a job's run put aside for the owner's yes, once its reply is
-    /// out.
-    public static let followUp = RunTrigger(rawValue: "follow_up")
-
     /// A helper run started by another run.
     public static let subRun = RunTrigger(rawValue: "sub_run")
 
@@ -1806,7 +1718,7 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     public static let comment = RunTrigger(rawValue: "comment")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
 }
 
 /// Where a run stands.
@@ -1885,6 +1797,35 @@ public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
+}
+
+/// What a call can pass over, since it is kept on this Mac.
+public struct LeftOutKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, or the session of a job's run.
+    public static let chat = LeftOutKind(rawValue: "chat")
+
+    /// A saved fact.
+    public static let fact = LeftOutKind(rawValue: "fact")
+
+    /// A job.
+    public static let job = LeftOutKind(rawValue: "job")
+
+    /// An artifact, such as a document.
+    public static let artifact = LeftOutKind(rawValue: "artifact")
+
+    /// A file in a folder, by its path, or a whole folder.
+    public static let file = LeftOutKind(rawValue: "file")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact, LeftOutKind.file]
 }
 
 /// A check's answer.
@@ -2061,9 +2002,8 @@ public struct StepState: RawRepresentable, Codable, Sendable, Hashable {
     /// A rule, a mode or a no refused it. It did not run.
     public static let refused = StepState(rawValue: "refused")
 
-    /// It was not run. An earlier call in the same step was refused or failed, or a job's run put
-    /// it aside until its reply is out, or the owner's yes came hours after its question, and the
-    /// model looks again before it makes the call anew.
+    /// It was not run. An earlier call in the same step was refused or failed, or the owner's yes
+    /// came hours after its question, and the model looks again before it makes the call anew.
     public static let skipped = StepState(rawValue: "skipped")
 
     /// It ran and was put back.
@@ -2094,6 +2034,29 @@ public struct UndoHeading: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [UndoHeading] = [UndoHeading.willUndo, UndoHeading.changedSince, UndoHeading.cannotUndo]
+}
+
+/// Who said yes to a change.
+public struct YesGiven: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Nobody was asked: the rules let it run.
+    public static let notAsked = YesGiven(rawValue: "not_asked")
+
+    /// The owner, with a press or in words.
+    public static let press = YesGiven(rawValue: "press")
+
+    /// The owner, with their finger.
+    public static let touch = YesGiven(rawValue: "touch")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [YesGiven] = [YesGiven.notAsked, YesGiven.press, YesGiven.touch]
 }
 
 /// How often a reminder comes again.
@@ -2397,8 +2360,7 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     /// An Excel file of a sheet, with its formulas and what they come to.
     public static let excel = ArtifactFile(rawValue: "excel")
 
-    /// A sheet's rows as plain text, with what its formulas come to. A sheet of several tables
-    /// gives a zip with such a file for each.
+    /// A sheet's rows as plain text, with what its formulas come to.
     public static let csv = ArtifactFile(rawValue: "csv")
 
     /// A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The

@@ -40,8 +40,6 @@ from lamplighter.core.call_spans import (
     model_call_span,
     tool_call_span,
 )
-from lamplighter.core.chat_helpers import SavedSession, helpers_of
-from lamplighter.core.chat_runs import runs_of_chat
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -87,8 +85,8 @@ from lamplighter.core.day_tally import (
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
-    sessions_brought_back,
-    sessions_deleted,
+    session_brought_back,
+    session_deleted,
     sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
@@ -129,7 +127,6 @@ from lamplighter.core.intake import (
 )
 from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_form import form_job, new_job_id
-from lamplighter.core.job_past import JobStores, came_before, told_before
 from lamplighter.core.job_run_tools import JobRunTools, job_run_tools
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
@@ -185,6 +182,7 @@ from lamplighter.core.memory_moves import (
     confirmed,
     emptied,
     expired,
+    for_every_chat,
     forgotten,
     held_since,
     refused,
@@ -547,10 +545,8 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "sessions_brought_back",
-    "sessions_deleted",
-    "SavedSession",
-    "helpers_of",
+    "session_brought_back",
+    "session_deleted",
     "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
@@ -722,6 +718,7 @@ __all__ = [
     "twin_in_use",
     "confirmed",
     "expired",
+    "for_every_chat",
     "forgotten",
     "brought_back",
     "held_since",
@@ -775,9 +772,6 @@ __all__ = [
     "job_run_tools",
     "job_ask",
     "job_inbound",
-    "JobStores",
-    "came_before",
-    "told_before",
     "run_is_open",
     "MAX_REPAIRS",
     "NO_CONFIG_REASON",
@@ -872,7 +866,6 @@ __all__ = [
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",
-    "runs_of_chat",
     "TurnEnd",
     "Waiting",
     "Wake",

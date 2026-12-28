@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.core import ArtifactParts, TurnEnd, run_turn
 from lamplighter.core.answered_comment import AnsweredComment, answered_in
 from lamplighter.core.comments_to_tell import MOST_TOLD
@@ -55,7 +55,6 @@ class Chat:
             self.world.comments,
             {"document": PlainForm()},
             FakeWorkbookReader(),
-            FakeWordReader(),
         )
 
     async def comment(

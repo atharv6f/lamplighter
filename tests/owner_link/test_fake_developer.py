@@ -30,12 +30,10 @@ from lamplighter.ports.owner_records import (
     SelftestPartReturns,
     SelftestPointsParams,
     SelftestPointsReturns,
-    SessionTraceParams,
-    SessionTraceReturns,
 )
 from lamplighter.ports.owner_wire import read_result
 from tests.owner_link.fake import FakeService
-from tests.owner_link.fake_developer import RUN, SESSION
+from tests.owner_link.fake_developer import RUN
 from tests.owner_link.fake_reruns import JOB, PASSED_UNDER
 from tests.owner_link.test_fake_repos import answer
 
@@ -67,12 +65,6 @@ def test_a_step_and_a_trace_are_found_for_the_run_alone() -> None:
     trace = answer(service.handlers["record.trace"], RecordTraceParams(run=RUN))
     assert isinstance(trace, RecordTraceReturns) and trace.address is None
     assert trace.why_not is not None and trace.why_not.source == "harness"
-    whole = answer(
-        service.handlers["session.trace"], SessionTraceParams(session=SESSION)
-    )
-    assert isinstance(whole, SessionTraceReturns) and whole.address is None
-    none = answer(service.handlers["session.trace"], SessionTraceParams(session="x"))
-    assert isinstance(none, Refusal) and none.reason == "no_such"
 
 
 def test_the_machinery_names_a_program_that_runs_and_one_that_does_not() -> None:

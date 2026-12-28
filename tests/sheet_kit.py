@@ -15,7 +15,6 @@ from lamplighter.core.sheet import (
 )
 from lamplighter.core.sheet_formula import BadFormula, read_formula, saved_formula
 from lamplighter.core.sheet_values import TableValues, work_out
-from lamplighter.ports import Failure, Grid
 from tests.artifact_kit import part_id
 
 TODAY = date(2026, 1, 12)
@@ -36,14 +35,6 @@ _RECEIPTS = (
     ("2026-01-05", "Rail", "Travel", 64),
     ("2026-01-04", "Café Nord", "Meals", 23.8),
 )
-
-
-class FailingCalculator:
-    """Works nothing out, as when a sheet is too heavy for this Mac."""
-
-    async def work_out(self, grid: Grid) -> Failure:
-        """Give the failure, whatever the grid is."""
-        return Failure("too_large", "none", "This sheet takes too long.", "made_up")
 
 
 def saved(formula: str, in_row: bool = False) -> str:

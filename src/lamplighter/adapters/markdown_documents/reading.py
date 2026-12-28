@@ -14,14 +14,9 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
 from lamplighter.adapters.markdown_documents.charts import BrokenChart, read_chart
-from lamplighter.adapters.markdown_documents.diagrams import (
-    diagram_words,
-    read_diagram,
-)
 from lamplighter.adapters.markdown_documents.runs import (
     Run,
     joined,
-    joined_pieces,
     plain,
     runs_of,
     tidy,
@@ -35,7 +30,6 @@ PARAGRAPH: Final = "paragraph"
 ITEM: Final = "item"
 TABLE: Final = "table"
 CHART: Final = "chart"
-DIAGRAM: Final = "diagram"
 NOTE: Final = "note"
 QUOTE: Final = "quote"
 CODE: Final = "code"
@@ -294,7 +288,7 @@ def _without_second_head(
 
 
 def _in_one_line(run: Run) -> str:
-    return joined_pieces(str(run["text"]).split("\n"), " ", " ")
+    return re.sub(r" *\n *", " ", str(run["text"]))
 
 
 def _unmarked_start(runs: Sequence[Run]) -> str:
@@ -348,20 +342,13 @@ def table_part(
 def _fenced(token: Token) -> PartDraft:
     text = token.content.removesuffix("\n")
     language = token.info.replace("`", "").strip()
+    if language.lower() != "chart":
+        return PartDraft(CODE, {"text": text, "language": language}, text)
+    chart = read_chart(text)
     # One that can't be drawn is kept as it was written, so the rest of the
     # document is saved, and the check says what is wrong with it.
-    broken: JsonObject = {"broken": text}
-    match language.lower():
-        case "chart":
-            chart = read_chart(text)
-            body = broken if isinstance(chart, BrokenChart) else chart
-            return PartDraft(CHART, body, chart_words(body))
-        case "diagram":
-            diagram = read_diagram(text)
-            body = broken if isinstance(diagram, Unreadable) else diagram
-            return PartDraft(DIAGRAM, body, diagram_words(body))
-        case _:
-            return PartDraft(CODE, {"text": text, "language": language}, text)
+    body = {"broken": text} if isinstance(chart, BrokenChart) else chart
+    return PartDraft(CHART, body, chart_words(body))
 
 
 def chart_words(body: JsonObject) -> str:

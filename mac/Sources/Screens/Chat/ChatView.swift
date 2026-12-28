@@ -82,9 +82,6 @@ struct ChatView: View {
             if case .string(let text) = context.local["chat.typed"] { text } else { "" }
         let chat = OpenChat(
             session: session, source: context.source, acts: context.acts, typed: typed)
-        if context.local["chat.turning_private_off"] == .bool(true) {
-            chat.privacy.askToTurnOff()
-        }
         // It may also hold a message open to be changed, or an earlier
         // version of the chat open to be read.
         if case .string(let message) = context.local["chat.changing"] {
@@ -92,6 +89,10 @@ struct ChatView: View {
         }
         if case .string(let message) = context.local["chat.version"] {
             chat.show(version: ItemId(rawValue: message))
+        }
+        // Or a paid model picked for a chat on this Mac.
+        if case .string(let model) = context.local["chat.sending_out"] {
+            chat.model.ask(.named(model), standard: nil)
         }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
@@ -201,18 +202,7 @@ struct ChatView: View {
             toEndWords: ChatWords.goToNewest,
             columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
         ) {
-            HStack(spacing: Space.related) {
-                if state.isPrivate {
-                    IconView(.lock, size: .size13)
-                        .foregroundStyle(Palette.ink3)
-                        .accessibilityElement()
-                        .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
-                        // A mark with words is read as a picture: an element
-                        // made here has no role of its own.
-                        .accessibilityAddTraits(.isImage)
-                }
-                ChatTitle(name: state.title, session: state.session, context: context)
-            }
+            ChatTitle(name: state.title, session: state.session, context: context)
         } note: {
             if let note = state.note {
                 Text(verbatim: note.text)
@@ -287,16 +277,7 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    chat: ChatBeside(
-                        ask: { await chat.ask($0) },
-                        begin: {
-                            showMessageBox(state)
-                            chat.begin($0)
-                        },
-                        write: {
-                            showMessageBox(state)
-                            chat.write($0, fromAPage: $1)
-                        })
+                    ask: { await chat.ask($0) }
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
@@ -313,7 +294,7 @@ struct ChatView: View {
 
     @ViewBuilder private func composer(_ state: ChatState) -> some View {
         ChatComposerView(
-            chat: chat, composer: state.composer, isPrivate: state.isPrivate,
+            chat: chat, composer: state.composer,
             isBesideArtifact: artifact != nil, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
             pickModel: {
@@ -360,13 +341,6 @@ extension ChatView {
     fileprivate func showLatest() {
         chat.showNewestVersion()
         toldToEnd += 1
-    }
-
-    /// An earlier version of the chat has no message box, so words put there
-    /// by a panel would not be seen.
-    fileprivate func showMessageBox(_ state: ChatState) {
-        guard state.isEarlierVersion else { return }
-        state.stretch == nil ? showLatest() : goToNewest()
     }
 
     /// Leaves the stretch for the chat's newest items. "Back" comes back to
@@ -548,7 +522,6 @@ private struct ChatAbove: View {
 private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
-    let isPrivate: Bool
     /// Whether an artifact is open beside the chat, which a message can
     /// change.
     let isBesideArtifact: Bool
@@ -560,9 +533,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @ViewBuilder let plugged: Plugged
 
     private var note: AttachmentsNote? {
-        context.attachmentsNote(
-            chat.attachments, model: context.source.store.sessions[chat.session]?.model,
-            isPrivate: isPrivate)
+        let session = context.source.store.sessions[chat.session]
+        return context.attachmentsNote(
+            chat.attachments, model: session?.model, isKept: session?.private == true)
     }
 
     /// What "Change model" does: the chat's own list, where one can be picked
@@ -586,12 +559,12 @@ private struct ChatComposerView<Plugged: View>: View {
         Composer(
             ChatWords.message, prompt: prompt, text: $chat.draft, onReturn: send,
             added: {
-                DraftLinksRow(links: chat.links)
+                DraftLinksRow(links: chat.links, loader: context.source.loader)
                 DraftAttachments(added: chat.attachments, context: context)
             },
             note: {
                 if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
-                LinksPrivateLine(chat: chat)
+                SentOutLine(line: chat.sendsOut)
                 LinksTooManyLine(links: chat.links)
             },
             controls: {

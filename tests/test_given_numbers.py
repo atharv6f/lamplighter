@@ -59,7 +59,3 @@ def test_the_others_are_named_once_and_in_order() -> None:
 def test_many_numbers_explain_only_themselves() -> None:
     many = " ".join(str(number) for number in range(1_000, 1_200))
     assert not_given("1100 and 2300", [many]) == ("2300",)
-
-
-def test_the_name_of_a_box_is_no_number() -> None:
-    assert not_given('{"id": "b14", "text": "Rope for 38 euros"}', ["Rope"]) == ("38",)

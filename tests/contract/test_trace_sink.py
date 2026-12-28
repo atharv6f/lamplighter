@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import tempfile
-from collections.abc import Callable, Coroutine, Generator
+from collections.abc import Callable, Coroutine, Generator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -14,79 +14,69 @@ from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.redacting import RedactingTraceSink
 from lamplighter.adapters.system_clock import SystemClock
-from lamplighter.ports import (
-    SESSION_ATTRIBUTE,
-    Failure,
-    Span,
-    SpanKind,
-    TracePlace,
-    TraceSink,
-)
-from tests.one_phoenix_client import OnePhoenixClient
+from lamplighter.ports import SESSION_ATTRIBUTE, Failure, Span, SpanKind, TraceSink
 from tests.phoenix_process import running_phoenix
 from tests.phoenix_stand_in import stand_in
 from tests.redaction_kit import NO_SECRETS
-from tests.trace_place_kit import OTHER_PLACE, PLACE
 
 # What the store holds: the name of each span, by its id.
 type Held = Callable[[], dict[str, str]]
-# Where each trace is: the folder and the title it is filed under, by its id.
-type Filed = Callable[[], dict[str, tuple[str, str]]]
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(call)
 
 
-def in_memory() -> Generator[tuple[TraceSink, Held, Filed]]:
+def in_memory() -> Generator[tuple[TraceSink, Held]]:
     sink = InMemoryTraceSink()
-    yield (
-        sink,
-        lambda: {span.span_id: span.name for span in sink.held},
-        lambda: _filed_in(sink),
-    )
+    yield sink, lambda: {span.span_id: span.name for span in sink.held}
 
 
-def redacting() -> Generator[tuple[TraceSink, Held, Filed]]:
+def redacting() -> Generator[tuple[TraceSink, Held]]:
     sink = InMemoryTraceSink()
     yield (
         RedactingTraceSink(sink, NO_SECRETS),
         lambda: {span.span_id: span.name for span in sink.held},
-        lambda: _filed_in(sink),
     )
 
 
-def _filed_in(sink: InMemoryTraceSink) -> dict[str, tuple[str, str]]:
-    return {key: (at.folder, at.title) for key, at in sink.places.items()}
+class _OnePhoenixClient:
+    """A Phoenix sink with a new HTTP client for each call.
+
+    Each test step runs in an event loop of its own, and a client belongs
+    to the loop it was made in.
+    """
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.leaves_this_mac = PhoenixSink(
+            url, "lamplighter", httpx.AsyncClient(), SystemClock()
+        ).leaves_this_mac
+
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            # A real Phoenix stores in real time, so the confirm window must be
+            # real seconds too.
+            sink = PhoenixSink(self.url, "lamplighter", http, SystemClock())
+            return await sink.export(spans)
+
+    async def forget(self, session_id: str) -> Failure | None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            sink = PhoenixSink(self.url, "lamplighter", http, SystemClock())
+            return await sink.forget(session_id)
 
 
-def _without_mark(filed: dict[str, tuple[str, str]]) -> dict[str, tuple[str, str]]:
-    """Take the start of the chat's id off each session's name, to leave its title."""
-    return {
-        key: (project, name.rsplit(" (", 1)[0])
-        for key, (project, name) in filed.items()
-    }
-
-
-def phoenix() -> Generator[tuple[TraceSink, Held, Filed]]:
+def phoenix() -> Generator[tuple[TraceSink, Held]]:
     with stand_in() as server:
-        yield (
-            OnePhoenixClient(server.url),
-            server.names,
-            lambda: _without_mark(server.filed()),
-        )
+        yield _OnePhoenixClient(server.url), server.names
 
 
-def real_phoenix() -> Generator[tuple[TraceSink, Held, Filed]]:
+def real_phoenix() -> Generator[tuple[TraceSink, Held]]:
     with (
         tempfile.TemporaryDirectory() as folder,
         running_phoenix(Path(folder) / "phoenix") as made,
     ):
-        yield (
-            OnePhoenixClient(made.url),
-            made.names,
-            lambda: _without_mark(made.filed()),
-        )
+        yield _OnePhoenixClient(made.url), made.names
 
 
 SINKS: list[Any] = [
@@ -99,13 +89,12 @@ SINKS: list[Any] = [
 
 
 @pytest.fixture(params=SINKS)
-def made(request: pytest.FixtureRequest) -> Generator[tuple[TraceSink, Held, Filed]]:
+def made(request: pytest.FixtureRequest) -> Generator[tuple[TraceSink, Held]]:
     yield from request.param()
 
 
 TRACE = "0e9989490d36bd20896dd8df2ee81290"
 OTHER_TRACE = "1e9989490d36bd20896dd8df2ee81290"
-THIRD_TRACE = "2e9989490d36bd20896dd8df2ee81290"
 
 
 def span(
@@ -140,74 +129,71 @@ MODEL = span("c" * 16, parent=STEP.span_id, kind="model", name="model made-up-1"
 
 
 def test_an_empty_batch_returns_none_and_reaches_nobody(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
+    sink, held = made
 
-    assert run(sink.export([], PLACE)) is None
+    assert run(sink.export([])) is None
     assert held() == {}
 
 
 def test_after_none_the_store_holds_every_span_of_the_batch(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
+    sink, held = made
 
-    assert run(sink.export([ROOT, STEP, MODEL], PLACE)) is None
+    assert run(sink.export([ROOT, STEP, MODEL])) is None
     assert held() == {s.span_id: s.name for s in (ROOT, STEP, MODEL)}
 
 
-def test_the_same_batch_again_changes_nothing(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, held, _ = made
-    assert run(sink.export([ROOT, STEP], PLACE)) is None
+def test_the_same_batch_again_changes_nothing(made: tuple[TraceSink, Held]) -> None:
+    sink, held = made
+    assert run(sink.export([ROOT, STEP])) is None
 
-    assert run(sink.export([ROOT, STEP], PLACE)) is None
-    assert run(sink.export([STEP], PLACE)) is None
+    assert run(sink.export([ROOT, STEP])) is None
+    assert run(sink.export([STEP])) is None
     assert held() == {s.span_id: s.name for s in (ROOT, STEP)}
 
 
 def test_a_known_id_with_other_content_keeps_the_first_copy(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
-    assert run(sink.export([STEP], PLACE)) is None
+    sink, held = made
+    assert run(sink.export([STEP])) is None
     other = dataclasses.replace(STEP, name="step 2", duration_ms=999)
 
-    assert run(sink.export([other], PLACE)) is None
+    assert run(sink.export([other])) is None
     assert held() == {STEP.span_id: STEP.name}
 
 
 def test_a_child_may_come_first_and_a_parent_may_never_come(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
+    sink, held = made
 
-    assert run(sink.export([MODEL], PLACE)) is None
-    assert run(sink.export([STEP], PLACE)) is None
+    assert run(sink.export([MODEL])) is None
+    assert run(sink.export([STEP])) is None
     assert held() == {s.span_id: s.name for s in (MODEL, STEP)}
 
 
-def test_after_forget_the_store_holds_no_span_of_that_chat(
-    made: tuple[TraceSink, Held, Filed],
+def test_after_forget_the_store_holds_no_span_of_that_session(
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
+    sink, held = made
     # The trace with no run span is of a run that never ended.
     unended = span("d" * 16, parent="e" * 16, trace=OTHER_TRACE)
-    others = span("f" * 16, session="sess-b", trace=THIRD_TRACE)
-    assert run(sink.export([ROOT, STEP, unended], PLACE)) is None
-    assert run(sink.export([others], OTHER_PLACE)) is None
+    others = span("f" * 16, session="sess-b", trace="2" + TRACE[1:])
+    assert run(sink.export([ROOT, STEP, unended, others])) is None
 
     assert run(sink.forget("sess-a")) is None
     assert held() == {others.span_id: others.name}
 
 
 def test_a_session_the_store_holds_nothing_of_is_forgotten_already(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
-    assert run(sink.export([ROOT], PLACE)) is None
+    sink, held = made
+    assert run(sink.export([ROOT])) is None
 
     assert run(sink.forget("sess-b")) is None
     assert run(sink.forget("sess-a")) is None
@@ -216,96 +202,20 @@ def test_a_session_the_store_holds_nothing_of_is_forgotten_already(
 
 
 def test_spans_of_a_forgotten_session_sent_later_are_kept(
-    made: tuple[TraceSink, Held, Filed],
+    made: tuple[TraceSink, Held],
 ) -> None:
-    sink, held, _ = made
-    assert run(sink.export([ROOT], PLACE)) is None
+    sink, held = made
+    assert run(sink.export([ROOT])) is None
     assert run(sink.forget("sess-a")) is None
 
-    assert run(sink.export([ROOT, STEP], PLACE)) is None
+    assert run(sink.export([ROOT, STEP])) is None
     assert held() == {s.span_id: s.name for s in (ROOT, STEP)}
 
 
-MOVED = dataclasses.replace(PLACE, folder="Another folder")
-RENAMED = dataclasses.replace(PLACE, title="A new name")
-
-
-def test_a_new_trace_is_filed_at_the_place_given(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, _, filed = made
-    helpers = span("d" * 16, session="helper-of-a", trace=OTHER_TRACE)
-    others = span("f" * 16, session="sess-b", trace=THIRD_TRACE)
-    assert run(sink.export([ROOT, helpers], PLACE)) is None
-    assert run(sink.export([others], OTHER_PLACE)) is None
-
-    assert filed() == {
-        TRACE: ("Made-up folder", "A made-up chat"),
-        OTHER_TRACE: ("Made-up folder", "A made-up chat"),
-        THIRD_TRACE: ("Chats", "Another chat"),
-    }
-
-
-@pytest.mark.parametrize("new", [MOVED, RENAMED], ids=["moved", "renamed"])
-def test_a_trace_held_elsewhere_stays_there_until_its_chat_is_cleared(
-    made: tuple[TraceSink, Held, Filed], new: TracePlace
-) -> None:
-    sink, held, filed = made
-    assert run(sink.export([STEP], PLACE)) is None
-
-    assert run(sink.export([ROOT], new)) is None
-    assert held() == {s.span_id: s.name for s in (ROOT, STEP)}
-    assert filed() == {TRACE: ("Made-up folder", "A made-up chat")}
-
-    assert run(sink.clear_other_places([TRACE], new)) is None
-    assert held() == {}
-    assert run(sink.export([ROOT, STEP], new)) is None
-    assert held() == {s.span_id: s.name for s in (ROOT, STEP)}
-    assert filed() == {TRACE: (new.folder, new.title)}
-
-
-def test_clearing_takes_out_the_whole_chat_and_no_other(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, _, filed = made
-    turn = span("d" * 16, trace=OTHER_TRACE)
-    others = span("f" * 16, session="sess-b", trace=THIRD_TRACE)
-    assert run(sink.export([ROOT, turn], PLACE)) is None
-    assert run(sink.export([others], OTHER_PLACE)) is None
-
-    assert run(sink.clear_other_places([TRACE], MOVED)) is None
-    assert filed() == {THIRD_TRACE: ("Chats", "Another chat")}
-
-
-def test_clearing_leaves_a_chat_that_is_at_the_place_already(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, held, _ = made
-    assert run(sink.export([ROOT], PLACE)) is None
-
-    assert run(sink.clear_other_places([TRACE, OTHER_TRACE], PLACE)) is None
-    assert run(sink.clear_other_places([], PLACE)) is None
-    assert held() == {ROOT.span_id: ROOT.name}
-
-
-def test_a_moved_chat_is_forgotten_where_it_is_now(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, held, _ = made
-    assert run(sink.export([ROOT], PLACE)) is None
-    assert run(sink.clear_other_places([TRACE], MOVED)) is None
-    assert run(sink.export([ROOT], MOVED)) is None
-
-    assert run(sink.forget("sess-a")) is None
-    assert held() == {}
-
-
-def test_whether_it_leaves_this_mac_never_changes(
-    made: tuple[TraceSink, Held, Filed],
-) -> None:
-    sink, _, _ = made
+def test_whether_it_leaves_this_mac_never_changes(made: tuple[TraceSink, Held]) -> None:
+    sink, _ = made
     first = sink.leaves_this_mac
-    assert run(sink.export([ROOT], PLACE)) is None
+    assert run(sink.export([ROOT])) is None
 
     assert sink.leaves_this_mac == first
     assert not first
@@ -314,7 +224,7 @@ def test_whether_it_leaves_this_mac_never_changes(
 def leaving() -> list[TraceSink]:
     """Give each sink, set to send off this Mac."""
     address = "http://192.0.2.1:6006"
-    phoenix = PhoenixSink(address, None, httpx.AsyncClient(), SystemClock())
+    phoenix = PhoenixSink(address, "lamplighter", httpx.AsyncClient(), SystemClock())
     in_memory = InMemoryTraceSink(leaves_this_mac=True)
     return [phoenix, in_memory, RedactingTraceSink(in_memory, NO_SECRETS)]
 
@@ -322,11 +232,6 @@ def leaving() -> list[TraceSink]:
 def test_a_sink_that_leaves_this_mac_sends_nothing() -> None:
     for sink in leaving():
         assert sink.leaves_this_mac
-        calls = (
-            sink.export([ROOT], PLACE),
-            sink.clear_other_places([TRACE], PLACE),
-            sink.forget("sess-a"),
-        )
-        for failed in map(run, calls):
+        for failed in (run(sink.export([ROOT])), run(sink.forget("sess-a"))):
             assert isinstance(failed, Failure)
             assert (failed.kind, failed.effect) == ("denied", "none")

@@ -15,7 +15,6 @@ from lamplighter.adapters.job_proposal import (
     NO_PHONE,
     NO_SUCH_ACCOUNT,
     NO_ZONE,
-    PRIVATE_STAYS,
     PROPOSE_JOB,
     SAME_NAME,
 )
@@ -128,7 +127,7 @@ def ran_once(store: Path) -> None:
     assert asyncio.run(ledger.record_tick((job_row(),), {}, ())) is None
 
 
-def saved(job_id: str, where: str = "their phone") -> ToolResult:
+def saved(job_id: str, where: str = "this Mac") -> ToolResult:
     return ToolResult(SAVED.format(job_id, where), is_error=False, effect="done")
 
 
@@ -339,14 +338,14 @@ def test_a_job_with_times_says_its_days_or_is_sent_back(tmp_path: Path) -> None:
     assert propose(tool(tmp_path), hourly) == saved("evening-walk")
 
 
-def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
+def test_a_job_replies_on_this_mac_unless_it_asks_for_a_phone_that_is_paired(
     tmp_path: Path,
 ) -> None:
     given: JsonObject = {"channel": "telegram"}
     for place, phone_paired, fields, channel in (
-        ("paired", True, {}, "telegram"),
+        ("paired", True, {}, "terminal"),
         ("alone", False, {}, "terminal"),
-        ("private", True, {"private": True}, "terminal"),
+        ("kept", True, {"private": True}, "terminal"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place
@@ -458,14 +457,19 @@ def test_an_account_disconnected_while_the_question_was_open_is_refused(
 def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
     tmp_path: Path,
 ) -> None:
-    for phone_paired, private, said in (
-        (False, False, NO_PHONE),
-        (True, True, PRIVATE_STAYS),
-    ):
-        made = tool(tmp_path, phone_paired=phone_paired)
-        asked = proposed(channel="telegram", private=private)
-        assert refused(propose(made, asked)) == said
+    made = tool(tmp_path, phone_paired=False)
+    assert refused(propose(made, proposed(channel="telegram"))) == NO_PHONE
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_from_a_chat_kept_here_is_kept_here(tmp_path: Path) -> None:
+    for kept in (True, False):
+        made = tool(tmp_path)
+        assert not isinstance(
+            propose(made, proposed(id=f"walk-{kept}".lower(), private=kept)), Failure
+        )
+    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.private}
+    assert kept_ones == {"walk-true"}
 
 
 def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(

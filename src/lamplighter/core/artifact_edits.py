@@ -55,12 +55,6 @@ def with_edits(at: ArtifactAt, edits: Sequence[ArtifactEdit]) -> ArtifactAt:
     return replace(at, parts=tree.in_order())
 
 
-def edited_parts(edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
-    """Give the ids of the parts the edits name."""
-    ids = (getattr(edit, "part_id", None) for edit in edits)
-    return tuple(each for each in ids if isinstance(each, str))
-
-
 class _Tree:
     """The parts by their ids, and the ids under each part in their order."""
 

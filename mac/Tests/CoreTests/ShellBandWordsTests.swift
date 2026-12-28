@@ -64,7 +64,7 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
     #expect(
         ShellBand.modelDown(ModelDown(since: since, onlyModel: false)).words(in: london).text
-            == "The model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses the paid model."
+            == "The model on this Mac is not answering, since 1:52 PM. Chats and jobs on this Mac wait. Other work uses the paid model."
     )
     #expect(
         ShellBand.modelDown(ModelDown(since: since, onlyModel: true)).words(in: london).text

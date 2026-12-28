@@ -18,7 +18,7 @@ def open_helpers(events: Sequence[Event]) -> tuple[str, ...]:
     for event in events:
         call = (event.run_id, event.payload.get("call_id"))
         if event.type == TOOL_INTENT:
-            child = helper_started(event)
+            child = _child(event)
             if child is not None:
                 helpers[call] = child
         elif event.type == TOOL_RESULT:
@@ -26,8 +26,7 @@ def open_helpers(events: Sequence[Event]) -> tuple[str, ...]:
     return tuple(helpers.values())
 
 
-def helper_started(intent: Event) -> str | None:
-    """Give the session of the helper a saved intent starts, or None for no helper."""
+def _child(intent: Event) -> str | None:
     brief = intent.payload.get("sub_run")
     if not isinstance(brief, dict):
         return None

@@ -67,12 +67,6 @@ import Words
         ask(deletion(ofComment: comment, saying: text, acts: acts), acts)
     }
 
-    /// Asks whether to delete an artifact.
-    func askToDelete(artifact: Artifact) {
-        guard let acts else { return }
-        ask(deletion(ofArtifact: artifact, acts: acts), acts)
-    }
-
     /// Asks whether to empty the list of what was deleted.
     func askToEmpty(deleted: DeletedListReturns) {
         guard let acts else { return }
@@ -173,8 +167,7 @@ private struct DeleteQuestion<Asked: Deletion>: View {
     }
 
     /// What happens with it, or why it can't go yet. For a skill also the
-    /// jobs that won't run without it, for a chat the chats that used it, and
-    /// for a sheet the pages that won't work without it.
+    /// jobs that won't run without it, and for a chat the chats that used it.
     @ViewBuilder private var consequence: some View {
         if let notYet = deletion.notYet {
             Phrase(notYet, .askWhy)
@@ -185,9 +178,6 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             }
             if case .chat(let chat) = deletion.thing, context.takesLinks {
                 ChatUsedInLine(session: chat, context: context)
-            }
-            if case .artifact(let sheet, .sheet) = deletion.thing, context.takesLinks {
-                PagesStopWithoutLine(sheet: sheet, context: context)
             }
         }
     }

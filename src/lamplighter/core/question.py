@@ -14,11 +14,11 @@ from lamplighter.core.pick_account import PickRule
 from lamplighter.core.policy import (
     ACCOUNT_ANSWER,
     ALWAYS_ASKS,
+    CARRIED_OVER,
     COMPANY_ACCOUNT,
     NO_RULE,
     OTHERS_SKILL,
     PRIVATE_DETAIL,
-    PUT_ASIDE,
     READER_CHANGE,
     REPEATED_CHANGE,
     SERVER_ASKS,
@@ -73,7 +73,6 @@ _FIXED_WHYS = {
         "A job, skill or open folder outlasts this session, so it always asks."
     ),
     READER_CHANGE: "A reader asks before each step that can act as you.",
-    PUT_ASIDE: "It needed your yes when the job's run came to it.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",
     ALWAYS_ASKS: "Others see this change, or nothing can put it back.",
@@ -218,7 +217,7 @@ def _why(decision: Decision) -> str:
     said = _FIXED_WHYS.get(decision.rule_id)
     if said is not None:
         return said
-    if decision.rule_id == PRIVATE_DETAIL:
+    if decision.rule_id in (PRIVATE_DETAIL, CARRIED_OVER):
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason

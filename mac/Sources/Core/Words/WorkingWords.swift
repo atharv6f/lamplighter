@@ -30,16 +30,12 @@ public enum WorkingTheme: String, Sendable, CaseIterable {
     public init?(label: String) {
         switch label {
         case "searched_files", "looked_into", "searched_mail", "searched_notion",
-            "searched_slack", "searched_web", "searched_chats", "searched_artifacts":
+            "searched_slack", "searched_web", "searched_chats":
             self = .searching
         case "read_file", "read_output", "loaded_skill", "read_email", "read_notion_page",
-            "read_slack", "zoomed_image", "looked_at_page", "read_chat", "read_artifact",
-            "asked_how_to_make":
+            "read_slack", "zoomed_image", "looked_at_page", "read_chat":
             self = .reading
-        case "edited_file", "wrote_file", "changed_artifact", "made_document", "changed_document",
-            "made_slides", "changed_slides", "made_sheet", "changed_sheet", "made_page",
-            "changed_page", "made_whiteboard", "changed_whiteboard":
-            self = .editing
+        case "edited_file", "wrote_file": self = .editing
         case "ran_command", "ran_tests", "pushed_branch": self = .running
         case "read_web_page", "read_web_pages", "researched_web", "pressed_on_page":
             self = .browsing

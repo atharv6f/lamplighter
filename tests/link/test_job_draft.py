@@ -36,6 +36,7 @@ from lamplighter.app.link.job_draft import (
     ASKING_AGAIN,
     ASKING_AGAIN_GOT_WRONG,
     CAP_REACHED,
+    GOES_OUT,
     MOST_DRAFTS,
     NO_CONFIG,
     NO_FAIR_CHECK,
@@ -45,7 +46,6 @@ from lamplighter.app.link.job_draft import (
     NO_ZONE,
     NOT_ANSWERED,
     NOT_TRIED,
-    PHONE_PRIVATE,
     WAITING,
 )
 from lamplighter.app.link.job_drafting import JobDrafting
@@ -57,6 +57,7 @@ from lamplighter.core import CapsReached, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
 from lamplighter.core.job_settings import CodeRepos
+from lamplighter.core.link.job_drafts import SENDS_OUT
 from lamplighter.core.route_table import Route
 from lamplighter.ports import (
     CLAIMS,
@@ -88,6 +89,7 @@ from tests.check_draft_kit import (
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, asked, linked, present, refused
+from tests.link.version_kit import put_in_use, version_stores
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
@@ -110,7 +112,6 @@ TIDY = JobForm(
     brief="Tidy the made-up desk.",
     every_minutes=30,
     reply_place="mac",
-    private=False,
     mode="auto",
     draft_check=True,
 )
@@ -273,7 +274,9 @@ def drafting(
         InMemoryRolloutLedger(),
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
-    link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
+    in_use = version_stores(tmp_path / "version", with_local())
+    put_in_use(in_use)
+    link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts, in_use)
     return Drafting(
         store,
         connection,
@@ -411,7 +414,6 @@ def test_a_change_of_a_job_keeps_its_id_and_names_what_it_replaces(
         brief="Read my made-up notes twice.",
         times=("07:30",),
         reply_place="phone",
-        private=False,
         mode="auto",
         draft_check=True,
     )
@@ -436,7 +438,6 @@ def test_a_change_that_leaves_the_words_alone_is_drafted_at_once_and_saved(
         brief="Read my made-up notes.",
         connector_tools=("mail__search",),
         reply_place="phone",
-        private=False,
         mode="auto",
     )
 
@@ -482,7 +483,6 @@ def test_a_new_job_never_takes_the_id_of_another(tmp_path: Path) -> None:
             brief="Other made-up notes.",
             every_minutes=60,
             reply_place="mac",
-            private=False,
             mode="auto",
         )
         result = await made.drafted(form)
@@ -497,7 +497,6 @@ def test_a_new_job_never_takes_the_id_of_another(tmp_path: Path) -> None:
         ({"name": "!!"}, "bad_job", NO_NAME),
         ({"id": "gone"}, "no_such", NO_SUCH_JOB),
         ({"skill": "trips"}, "bad_job", NO_SKILL.format("trips")),
-        ({"reply_place": "phone", "private": True}, "private_stays", PHONE_PRIVATE),
     ],
 )
 def test_a_form_that_makes_no_job_to_draft_is_refused(
@@ -540,7 +539,6 @@ def test_a_job_whose_skill_has_gone_can_still_be_changed(
             brief=before.brief.text,
             every_minutes=60,
             reply_place=before.reply_place,
-            private=before.private,
             mode=before.mode,
             # Left out, or sent back as the app's form does.
             skill=sent,
@@ -558,7 +556,6 @@ def test_a_form_that_makes_no_job_says_why(tmp_path: Path) -> None:
         brief="b",
         times=("25:00",),
         reply_place="mac",
-        private=False,
         mode="auto",
     )
 
@@ -708,16 +705,20 @@ def test_with_no_config_in_use_no_check_is_drafted(tmp_path: Path) -> None:
     scene(test)
 
 
-def test_a_private_job_s_check_is_drafted_only_on_this_mac(tmp_path: Path) -> None:
+DIARY = JobForm(
+    name="Diary", brief="Read my made-up diary.", every_minutes=60,
+    reply_place="mac", mode="auto", draft_check=True, model="local",
+)  # fmt: skip
+
+
+def test_the_check_of_a_job_that_runs_here_is_drafted_only_here(
+    tmp_path: Path,
+) -> None:
     made = drafting(tmp_path)
     made.local_up.up = False
-    form = JobForm(
-        name="Diary", brief="Read my made-up diary.", every_minutes=60,
-        reply_place="mac", private=True, mode="auto", draft_check=True,
-    )  # fmt: skip
 
     async def test() -> None:
-        row = await made.ended(await made.started(form))
+        row = await made.ended(await made.started(DIARY))
         assert row.failure is not None
         assert (row.failure.detail, row.failure.message) == (
             {"reason": "local_model_down"},
@@ -725,9 +726,67 @@ def test_a_private_job_s_check_is_drafted_only_on_this_mac(tmp_path: Path) -> No
         )
         assert made.model.requests == []
         made.local_up.up = True
-        result = await made.drafted(form, "r-2")
-        assert result["job"]["private"] is True
+        result = await made.drafted(DIARY, "r-2")
+        assert result["job"]["private"] is True and result["sends_out"] is None
         assert len(made.model.requests) == 1
+
+    scene(test)
+
+
+def test_a_job_kept_here_gets_a_model_elsewhere_only_by_your_yes(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        await made.set(dataclasses.replace(NOTES, private=True))
+        form = JobForm(
+            id="notes",
+            brief="Read my made-up notes.",
+            reply_place="phone",
+            mode="auto",
+            model="frontier",
+        )
+        found = refused(await made.start(form), "goes_out")
+        assert found.message.text == GOES_OUT
+        assert await made.listed() == ()
+        yes = dataclasses.replace(form, send_out=True)
+        result = await made.drafted(yes, "r-2")
+        assert (result["job"]["private"], result["sends_out"]) == (False, True)
+        # The question you answer says it too.
+        params = JobSaveParams(
+            draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-3"
+        )
+        first = await made.link.runner.run("job.save", params, "Made-up Mac app")
+        confirm, lines = asked(first, "strong")
+        assert (SENDS_OUT, "harness") in lines
+        params = dataclasses.replace(params, confirm=present(confirm))
+        assert isinstance(
+            await made.link.runner.run("job.save", params, "Made-up Mac app"), dict
+        )
+        (saved,) = [each.job for each in await saved_in(made.connection)]
+        assert not saved.private and saved.sent_out_at is not None
+
+    scene(test)
+
+
+def test_a_job_kept_here_stays_so_when_your_main_model_is_elsewhere(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        await made.set(dataclasses.replace(NOTES, private=True))
+        form = JobForm(
+            id="notes",
+            brief="Read my made-up notes.",
+            times=("09:00",),
+            reply_place="phone",
+            mode="auto",
+        )
+        # It has no model of its own, so it goes on here and nothing is asked.
+        result = await made.drafted(form)
+        assert (result["job"]["private"], result["sends_out"]) == (True, None)
 
     scene(test)
 
@@ -754,7 +813,6 @@ NOTES_WITH_A_NEW_CHECK = JobForm(
     id="notes",
     brief="Read my made-up notes.",
     reply_place="phone",
-    private=False,
     mode="auto",
     draft_check=True,
 )
@@ -1095,7 +1153,7 @@ def test_a_coding_job_s_draft_has_no_check_and_asks_no_model(tmp_path: Path) -> 
     made = drafting(tmp_path, repos=CODING_REPOS)
     form = JobForm(
         name="Fix tests", brief="Fix the made-up tests.", every_minutes=60,
-        reply_place="mac", private=False, mode="auto",
+        reply_place="mac", mode="auto",
         repo="made-up/repo", draft_check=True,
     )  # fmt: skip
 

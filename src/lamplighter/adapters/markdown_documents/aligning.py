@@ -173,9 +173,6 @@ def _alike(
 def _likeness(part: ArtifactPart, draft: PartDraft) -> float:
     if part.kind != draft.kind:
         return 0.0
-    if "broken" in part.body and "broken" not in draft.body:
-        # A block put right is that part, and looks like nothing it was.
-        return _LEAST_ALIKE
     first, then = _text(part.body), _text(draft.body)
     matcher = SequenceMatcher(None, first, then, autojunk=False)
     # Of two long texts only the words are compared, and not their order.

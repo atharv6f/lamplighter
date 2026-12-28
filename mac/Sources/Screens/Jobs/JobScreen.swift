@@ -1,15 +1,17 @@
-// One job: what it needs the owner for, its name with the switch that turns it
-// on or off, Edit and Delete, what it does, when and in which mode, its skill
-// and the chat it was set up in, "Run now" while no run works, its run with
-// Stop while one does, its results, one at a time, and the box that asks about
-// the one shown or about the job. Turning it back on takes the service's
-// stronger confirmation, whose card is drawn under the head; a job that changes
-// while that card is up takes the prompt back.
+// One job: where it stands as the page's title, then two columns. What it needs
+// the owner for is first, else what it last came to; beside that is what it did
+// lately, what comes next, and what it reads and asks. Every way to change it is
+// in the menu at the top: Change, Run now, Pause or Resume, and Delete. Turning
+// a job back on takes the service's stronger confirmation, whose card is drawn
+// under the head; a job that changes while that card is up takes the prompt back.
+//
+// What a job makes, such as a table it keeps, will stand where the result does.
 
 import Core
 import Design
 import LinkRecords
 import SwiftUI
+import Words
 
 /// The page of one job.
 struct JobScreen: View {
@@ -22,6 +24,7 @@ struct JobScreen: View {
     @State private var needsYou: NeedsYouPresses
     /// The result picked, by its time's key, or nil for the newest.
     @State private var picked: OccurrenceKey?
+    @State private var menuOpen = false
 
     /// The route's view line. Another job, or another result of the same one,
     /// gets a page of its own, or its page would keep the controls, the box
@@ -53,8 +56,8 @@ struct JobScreen: View {
         let loader = context.source.loader
         let state = jobState(
             job: loader.state(Calls.jobGet, JobGetParams(job: job)),
-            runs: loader.list(Calls.jobRuns, runs), sessions: context.source.store.sessions,
-            now: context.now(), zone: context.zone)
+            runs: loader.list(Calls.jobRuns, runs), accounts: loader.ownersAccounts,
+            sessions: context.source.store.sessions, now: context.now(), zone: context.zone)
         Group {
             switch state {
             case .loading:
@@ -75,11 +78,10 @@ struct JobScreen: View {
         .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
         .holdingList(Calls.jobRuns, runs, in: loader)
         .holdingRead(Calls.jobList, JobListParams(), in: loader)
+        .holdingAccounts(in: loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
-            controls.resuming?.leave()
-            controls.pausing?.leave()
-            controls.runningNow?.leave()
+            controls.leave()
             chat.leave()
             needsYou.leave()
         }
@@ -89,8 +91,15 @@ struct JobScreen: View {
         jobWorking(job, in: context.source.store.status) != nil
     }
 
+    /// Whether something about the job waits for the owner now.
+    private var waitsForYou: Bool {
+        let here = needsYouHere(.job(job), store: context.source.store, now: context.now())
+        if case .waits = here { return true }
+        return false
+    }
+
     /// Whether a change to the job was drafted and not saved. It is saved
-    /// from Edit, so nothing is said where Edit can't be opened.
+    /// from Change, so nothing is said where Change can't be opened.
     private var changeWaits: Bool {
         let jobs = context.source.loader.state(Calls.jobList, JobListParams())
         return context.opens(.jobEdit(job)) && jobsChangeWaiting(on: job, in: jobs) != nil
@@ -110,134 +119,156 @@ struct JobScreen: View {
 
     private func page(_ facts: JobFacts, results: JobResultsList) -> some View {
         PlacePage(
-            title: { RecordTextView(facts.name, role: .pageTitle) },
-            back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
-            action: { head(facts) },
+            title: {
+                VStack(alignment: .leading, spacing: Space.inControl) {
+                    RecordTextView(facts.name, role: .jobsName)
+                    if let headline = facts.headline {
+                        JobsLineView(headline, role: .pageTitle)
+                    }
+                }
+            },
+            width: .wide,
+            back: {
+                HStack(spacing: 0) {
+                    BackLink(JobsWords.jobs) { context.navigation.back() }
+                    Spacer(minLength: Space.inCard)
+                    menuDots(facts)
+                }
+            },
+            lead: { underTheTitle(facts) },
             foot: {
                 JobPageChatBox(
                     chat: chat, result: results.shown(picked)?.chat, context: context)
             }
         ) {
-            JobNeedsYou(job: job, plugged: plugged, context: context)
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                WrittenText(
-                    facts.brief, roles: .written(body: .jobsBrief),
-                    outsideLabel: JobsWords.fromOutside)
-                FlowRow(spacing: Space.inCard) {
-                    JobsLineView(facts.when, role: .itemDetail)
-                    JobsLineView(facts.mode, role: .itemDetail)
-                    // While a run works its Stop is in the box under this
-                    // line, as on the board, and a second run is not offered.
-                    if controls.runningNow != nil, !isAtWork {
-                        if controls.isStarting(context.source.loader.list(Calls.jobRuns, runs)) {
-                            Phrase(JobsWords.starting, .itemDetail)
-                        } else {
-                            TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
-                        }
-                    }
-                }
-            }
-            JobTiesView(facts: facts, context: context)
-            if changeWaits {
-                Notice(JobsWords.changeWaiting) {
-                    TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
-                }
-            }
-            JobAfterView(controls: controls, zone: context.zone)
-            if let live = liveRun() {
-                JobLiveView(context: context, job: live.job, working: live.working)
-                    .id(live.working.session)
-            }
-            JobResultsView(
-                results: results, context: context, job: job, picked: $picked,
-                readMore: {
-                    Task { await context.source.loader.readMore(Calls.jobRuns, self.runs) }
-                },
-                tryAgain: {
-                    Task { await context.source.loader.tryAgain(Calls.jobRuns, self.runs) }
-                })
+            now
+            columns(facts, results: results)
         }
         .onChange(of: facts.jobHash) { controls.resuming?.recordChanged() }
         .onChange(of: isAtWork) { _, atWork in
             if atWork { controls.runIsAtWork() }
         }
+        .onChange(of: results.news(picked), initial: true) { _, news in
+            if let news { Task { await controls.saw(news) } }
+        }
     }
 
-    /// The head's right side: whether it is on, its switch, and Edit and
-    /// Delete when the service offers them.
-    private func head(_ facts: JobFacts) -> some View {
-        HStack(spacing: Space.blocks) {
-            Phrase(facts.onWords, .note)
-                .accessibilityHidden(true)
-            Toggle(isOn: switchBinding(facts)) {
-                Text(JobsLineView.drawn(JobsLine([.record(facts.name)]) + JobsWords.runsOnSchedule))
+    /// The line under the title and, for a job that does not go on, the button
+    /// that lets it.
+    @ViewBuilder private func underTheTitle(_ facts: JobFacts) -> some View {
+        if let lead = facts.lead { JobsLineView(lead, role: .lead) }
+        if let words = facts.goesOnBy, controls.resuming != nil {
+            Button(words.text) { turn(on: true, facts) }
+                .buttonStyle(.canvas(.ink))
+                .disabled(controls.resuming?.state.isAtAnEnd != true)
+        }
+        if isStarting { Phrase(JobsWords.starting, .note) }
+    }
+
+    /// What is so at this moment: a change that waits, how the last press
+    /// went, and the run at work.
+    @ViewBuilder private var now: some View {
+        if changeWaits {
+            Notice(JobsWords.changeWaiting) {
+                TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
             }
-            .toggleStyle(.canvasSwitch)
-            .disabled(controls.pausing == nil)
-            if context.opens(.jobEdit(job)) {
-                Button {
-                    context.navigation.open(.jobEdit(job))
-                } label: {
-                    IconWords(icon: .edit, words: JobsWords.edit)
-                }
-                .buttonStyle(.canvas(.line))
+        }
+        JobAfterView(controls: controls, zone: context.zone)
+        if let live = liveRun() {
+            JobLiveView(context: context, job: live.job, working: live.working)
+                .id(live.working.session)
+        }
+    }
+
+    /// What needs the owner takes the first place, and the result then stands
+    /// beside it.
+    private func columns(_ facts: JobFacts, results: JobResultsList) -> some View {
+        JobColumns {
+            JobNeedsYou(job: job, plugged: plugged, context: context)
+            if waitsForYou {
+                lately(results)
+                JobReachView(facts: facts, job: job, context: context)
+            } else {
+                shown(results, under: facts)
             }
-            if context.canDelete(by: Calls.jobRemove) {
-                Button {
-                    context.askToDelete(job: job)
-                } label: {
-                    IconWords(icon: .delete, words: DeletingWords.delete)
-                }
-                .buttonStyle(.canvas(.line))
+        } side: {
+            if waitsForYou {
+                shown(results, under: facts)
+                JobComingView(coming: facts.coming)
+            } else {
+                lately(results)
+                JobComingView(coming: facts.coming)
+                JobReachView(facts: facts, job: job, context: context)
             }
         }
     }
 
-    /// The switch shows the job as the service has it; flipping it sends the
-    /// act, and the read that follows moves it.
-    private func switchBinding(_ facts: JobFacts) -> Binding<Bool> {
-        Binding(
-            get: { facts.on },
-            set: { on in
-                Task {
-                    await controls.turn(on: on, shown: facts.jobHash) { [context, job] in
-                        if case .loaded(let answer) = context.source.loader.state(
-                            Calls.jobGet, JobGetParams(job: job))
-                        {
-                            return answer.job.jobHash
-                        }
-                        return nil
-                    }
-                }
-            })
+    private func shown(_ results: JobResultsList, under facts: JobFacts) -> some View {
+        JobResultView(
+            results: results, picked: picked, title: facts.headline, job: job, context: context
+        ) {
+            Task { await context.source.loader.tryAgain(Calls.jobRuns, runs) }
+        }
     }
-}
 
-/// What the job is tied to, for one that is: the skill it works by, and the
-/// chat it was set up in. Each name opens its page.
-private struct JobTiesView: View {
-    let facts: JobFacts
-    let context: ScreenContext
+    private func lately(_ results: JobResultsList) -> some View {
+        JobLatelyView(results: results, picked: $picked) {
+            Task { await context.source.loader.readMore(Calls.jobRuns, runs) }
+        }
+    }
 
-    var body: some View {
-        if facts.skill != nil || facts.setUpIn != nil {
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                if let skill = facts.skill {
-                    NameValue(JobsWords.skill) {
-                        JobsRecordLink(name: skill.name, opens: skill.opens, context: context)
-                    }
+    private var isStarting: Bool {
+        !isAtWork && controls.isStarting(context.source.loader.list(Calls.jobRuns, runs))
+    }
+
+    /// The menu of what can be done with the job.
+    private func menuDots(_ facts: JobFacts) -> some View {
+        IconButton(.more, JobsWords.moreAboutJob) { menuOpen.toggle() }
+            .menuOverPage(isOpen: menuOpen) {
+                PageMenu(close: { menuOpen = false }) { entries(facts) }
+            }
+    }
+
+    @ViewBuilder private func entries(_ facts: JobFacts) -> some View {
+        if context.opens(.jobEdit(job)) {
+            entry(JobsWords.change) { context.navigation.open(.jobEdit(job)) }
+        }
+        // While a run works its Stop is on the page, and a second run is not
+        // offered.
+        if controls.runningNow != nil, !isAtWork, !isStarting {
+            entry(JobsWords.runNow) { Task { await controls.runNow() } }
+        }
+        if facts.going == .on, controls.pausing != nil {
+            entry(JobsWords.pause) { turn(on: false, facts) }
+        } else if let words = facts.goesOnBy, controls.resuming != nil {
+            entry(words) { turn(on: true, facts) }
+        }
+        if let chat = facts.setUpIn, context.opens(chat) {
+            entry(JobsWords.openFirstChat) { context.navigation.open(chat) }
+        }
+        if context.canDelete(by: Calls.jobRemove) {
+            MenuRule()
+            entry(DeletingWords.delete) { context.askToDelete(job: job) }
+        }
+    }
+
+    private func entry(_ words: AppWords, action: @escaping () -> Void) -> some View {
+        MenuEntry(words) {
+            menuOpen = false
+            action()
+        }
+    }
+
+    /// Sends the act; the read that follows changes the page.
+    private func turn(on: Bool, _ facts: JobFacts) {
+        Task {
+            await controls.turn(on: on, shown: facts.jobHash) { [context, job] in
+                if case .loaded(let answer) = context.source.loader.state(
+                    Calls.jobGet, JobGetParams(job: job))
+                {
+                    return answer.job.jobHash
                 }
-                if let chat = facts.setUpIn {
-                    NameValue(JobsWords.setUpIn) {
-                        Button {
-                            context.navigation.open(chat.opens)
-                        } label: {
-                            ChatsInOrderChatName(name: chat.name, role: .rowLink)
-                        }
-                        .buttonStyle(.press(.link))
-                        .disabled(!context.opens(chat.opens))
-                    }
-                }
+                return nil
             }
         }
     }
@@ -261,14 +292,21 @@ private struct JobPageChatBox: View {
     var body: some View {
         @Bindable var start = chat.start
         PageChatBox(
-            prompt: result == nil ? JobsWords.askAboutTheJob : JobsWords.askAboutTheResult,
-            draft: $start.draft, maySend: chat.maySend, send: send
+            prompt: JobsWords.askOrTell, draft: $start.draft, maySend: chat.maySend, send: send,
+            sendsOut: sendsOut
         ) {
             after
         } controls: {
             EmptyView()
         }
         .off(context.acts == nil ? ActWords.notRunning : nil)
+        .holdingModels(in: context.source.loader)
+    }
+
+    /// Only a new chat about the job sends it: the result's own chat goes on
+    /// with the model it has.
+    private var sendsOut: AccountLine? {
+        result == nil ? context.source.loader.sendsOut(chat.start.thing) : nil
     }
 
     /// How the last message went, when it did not open its chat.
@@ -287,7 +325,8 @@ private struct JobPageChatBox: View {
     }
 
     private func send() {
-        Task { await chat.send(to: result.map { .result($0) } ?? .new) }
+        let sendOut = sendsOut != nil
+        Task { await chat.send(to: result.map { .result($0) } ?? .new, sendOut: sendOut) }
     }
 }
 
@@ -329,23 +368,6 @@ private struct JobAfterView: View {
             state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
         {
             ActAfterLines(after, drawing: [.tryAgain]) { _ in tryAgain() }
-        }
-    }
-}
-
-/// "Earlier runs" while a list has more, or why its next page failed.
-struct JobsMoreView: View {
-    let more: MorePages
-    let readMore: () -> Void
-
-    var body: some View {
-        switch more {
-        case .end, .loading:
-            EmptyView()
-        case .ready:
-            TextLink(JobsWords.earlierRuns, action: readMore)
-        case .failed(let failure):
-            JobsReadFailedView(failure, tryAgain: readMore)
         }
     }
 }

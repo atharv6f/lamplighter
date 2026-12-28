@@ -6,7 +6,7 @@ it left alone keeps its id, its comments and the place you dragged it to.
 
 from collections.abc import Iterator
 
-from lamplighter.adapters.board_text import Board
+from lamplighter.adapters.whiteboards.board import Board
 from lamplighter.adapters.whiteboards.board_parts import (
     KeptBoard,
     arrow_draft,

@@ -8,7 +8,7 @@ import Words
 
 /// What a page's script asks of the app.
 struct PageAsk: Decodable {
-    /// What to do: `rows`, `add`, `write`, `remove` or `ask`.
+    /// What to do: `rows`, `add`, `write` or `remove`.
     let what: String
     /// The table's name.
     let table: String?
@@ -16,8 +16,6 @@ struct PageAsk: Decodable {
     let row: String?
     /// The cells, as the JSON text of an object.
     let cells: String?
-    /// The words for the chat.
-    let text: String?
 }
 
 /// What the page's script gets back.
@@ -37,11 +35,8 @@ public enum PageAnswer: Sendable, Equatable {
     /// The most asks that wait at once. A page can ask in a loop.
     static let mostWaiting = 50
 
-    /// Runs after a row was saved, or couldn't be since it changed, and when
-    /// the rows were changed elsewhere.
+    /// Runs after a row was saved, or couldn't be since it changed.
     public var changed: @MainActor () -> Void = {}
-    /// Puts words in the message box of the chat beside the page.
-    public var writes: (@MainActor (String) -> Void)?
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
     /// Whether the page ever asked for its rows.
@@ -49,19 +44,11 @@ public enum PageAnswer: Sendable, Equatable {
     /// Whether the page tried to save before the owner ever touched it.
     public private(set) var savedByItself = false
 
-    /// The sheet the rows are in.
-    public let sheet: RowsSheet
-
     private let page: ArtifactId
-    /// The version of the page, when it isn't the newest.
-    private let version: Int?
     private let loader: ReadLoader
     private let acts: ActRunner?
     private let now: @MainActor () -> ContinuousClock.Instant
     private var pressedAt: ContinuousClock.Instant?
-    /// Whether the last press of a button hasn't put words in the message box
-    /// yet. One press puts them there once.
-    private var mayWrite = false
     /// The sheet's version the next save is made on: the one the page read,
     /// or a later one that differs from it only by what was saved here.
     private var known: Int?
@@ -70,16 +57,12 @@ public enum PageAnswer: Sendable, Equatable {
     /// The save before, which the next one waits for.
     private var saving: Task<PageAnswer, Never>?
 
-    /// The rows of a page, at a version or as it is now, which names `sheet`
-    /// for them. A page with no `acts` only reads.
+    /// The rows of a page. A page with no `acts` only reads.
     public init(
-        _ page: ArtifactId, version: Int? = nil, in sheet: ArtifactId? = nil,
-        loader: ReadLoader, acts: ActRunner?,
+        _ page: ArtifactId, loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
-        self.sheet = RowsSheet(sheet, loader: loader, acts: acts)
         self.page = page
-        self.version = version
         self.loader = loader
         self.acts = acts
         self.now = now
@@ -89,35 +72,6 @@ public enum PageAnswer: Sendable, Equatable {
     /// script says so.
     public func pressed() {
         pressedAt = now()
-    }
-
-    /// The owner began to press something, as one presses a button. Typing and
-    /// the end of a press don't count, or a page could ask at every letter.
-    public func pressBegan() {
-        pressed()
-        mayWrite = true
-    }
-
-    /// Some artifact was changed, by a chat, a job or the owner. The page
-    /// draws its rows again if it was the sheet they are in. What it asks for
-    /// here never counts as read by the page, so a save meanwhile is still
-    /// compared with the rows the page shows.
-    public func artifactsChanged() async {
-        _ = await saving?.value
-        // The page's first rows may be on their way, from before the change.
-        _ = await reading?.value
-        // A page that got no rows waits for them.
-        guard let shown = known ?? (sheet.trouble == nil ? nil : 0) else { return }
-        let newest = await loader.readOnce(
-            Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
-        if case .refused(let error) = newest { return sheet.wasRefused(error) }
-        guard case .answered(let piece) = newest else { return }
-        sheet.wasRead()
-        guard piece.version > max(shown, known ?? 0) else {
-            return
-        }
-        reading = nil
-        changed()
     }
 
     /// Does what the page's script asks.
@@ -131,11 +85,10 @@ public enum PageAnswer: Sendable, Equatable {
             wereAsked = true
             return await rows()
         }
-        if ask.what == "ask" { return write(ask.text ?? "") }
         guard let kind = Self.kinds[ask.what], let table = ask.table else {
             return .refused(MadePageWords.cannotAsk.text)
         }
-        guard acts != nil, wasJustPressed else {
+        guard acts != nil, let pressedAt, now() - pressedAt <= Self.savesFor else {
             if pressedAt == nil { savedByItself = true }
             return .refused(MadePageWords.savesAfterAPress.text)
         }
@@ -146,26 +99,6 @@ public enum PageAnswer: Sendable, Equatable {
         }
         saving = task
         return await task.value
-    }
-
-    private var wasJustPressed: Bool {
-        pressedAt.map { now() - $0 <= Self.savesFor } ?? false
-    }
-
-    /// Puts the page's words in the message box, for the owner to read and
-    /// send. A page is a model's text, and may hold words from outside, so it
-    /// never sends anything as the owner.
-    private func write(_ text: String) -> PageAnswer {
-        let words = SeenWords.shown(text)
-        guard let writes, !words.isEmpty else {
-            return .refused(MadePageWords.cannotAsk.text)
-        }
-        guard wasJustPressed, mayWrite else {
-            return .refused(MadePageWords.asksAfterAPress.text)
-        }
-        mayWrite = false
-        writes(words)
-        return .done("null")
     }
 
     private static let kinds: [String: PageSaveKind] = [
@@ -200,23 +133,17 @@ public enum PageAnswer: Sendable, Equatable {
         var version: Int?
         var offset: Int?
         for _ in 0..<ArtifactPieces.most {
-            let params = PageRowsParams(
-                page: page, version: version, offset: offset, pageVersion: self.version)
+            let params = PageRowsParams(page: page, version: version, offset: offset)
             switch await loader.readOnce(Calls.pageRows, params) {
             case .answered(let piece):
                 text += piece.tables
                 version = piece.version
                 offset = piece.nextOffset
-            case .refused(let error):
-                sheet.wasRefused(error)
-                return .failure(Unanswered(why: error.message.text))
-            default:
-                sheet.wasRefused(nil)
-                return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
+            case .refused(let error): return .failure(Unanswered(why: error.message.text))
+            default: return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
             }
             guard offset != nil else {
                 known = max(known ?? 0, version ?? 0)
-                sheet.wasRead()
                 return .success(text)
             }
         }

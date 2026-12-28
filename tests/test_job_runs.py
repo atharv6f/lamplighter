@@ -86,9 +86,9 @@ def test_a_job_that_is_over_when_something_holds_has_its_runs_look_for_it() -> N
     text = job_inbound(dataclasses.replace(row, job_json=job_json(found)), None).text
     assert text.splitlines() == [
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
-        " 22:50 as a catch-up. Nobody is watching. The job is over when this holds:"
-        " the parcel is here. If it holds now, set over in end_job, and the person is"
-        " asked to end it.]",
+        " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
+        " 72 hours. The job is over when this holds: the parcel is here. If it holds"
+        " now, say so in your reply.]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.
@@ -108,12 +108,15 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     assert arrived.outside and not arrived.private
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
-        " 22:50 as a catch-up. Nobody is watching.]\nRead my made-up notes."
+        " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
+        " 3 hours.]\nRead my made-up notes."
     )
     on_time = job_inbound(dataclasses.replace(row, mode="on_time"), None)
     assert "run at 22:50 on time." in on_time.text
     by_hand = job_inbound(dataclasses.replace(row, mode="by_hand"), None)
     assert "run at 22:50 because you started it." in by_hand.text
+    one_hour = job_inbound(row_of("wait_hours = 1"), None)
+    assert one_hour.text.endswith(" waits up to 1 hour.]\nRead my made-up notes.")
 
 
 def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> None:
@@ -126,7 +129,8 @@ def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> Non
         " m1, m2. Read each by its id with that account's tools. New messages in"
         " gmail2, oldest first, by id: n1. Read each by its id with that account's"
         " tools. About 12 more came before these: find them with a search if the"
-        " brief is about every new one. Nobody is watching.]",
+        " brief is about every new one. Nobody is watching. A question for a yes"
+        " waits up to 72 hours.]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.
@@ -433,9 +437,6 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
         f" {ask.workspace_id}. A question for a yes waits up to 72 hours.]\n"
         "Read my made-up notes."
     )
-    one_hour = row_of(CODES, "wait_hours = 1")
-    text = job_inbound(one_hour, job_ask(job_of(one_hour), ())).text
-    assert " waits up to 1 hour.]\n" in text
 
 
 def test_each_occurrence_of_a_coding_job_asks_for_the_same_copy() -> None:

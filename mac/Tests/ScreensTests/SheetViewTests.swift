@@ -126,42 +126,7 @@ private func answers() -> [HeldAnswer] {
     return found
 }
 
-/// What the page's script said, and the page, which nobody else keeps.
-@MainActor private final class Heard {
-    var said: [String] = []
-    var page: WalledPage?
-}
-
 @Suite(.serialized) @MainActor struct SheetViewTests {
-    @Test(.timeLimit(.minutes(2))) func aPressedNumberIsAskedAboutAnewWhenTheSheetIsFilled()
-        async throws
-    {
-        let heard = Heard()
-        let page = WalledPage(scripts: [
-            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
-                heard?.said.append($0)
-            }
-        ])
-        heard.page = page
-        let number = "<button data-part=\"p-00000000000c\">$46.50</button>"
-        await page.show("<main>\(number)</main>")
-        let view = try #require(page.view)
-        let window = window(showing: view)
-        defer { window.close() }
-        #expect(try await comesTrue { page.state == .open })
-        try await press("button", in: view)
-        let asked = "{\"part\":\"p-00000000000c\"}"
-        #expect(try await comesTrue { heard.said == [asked] })
-        // The answer to the first asking may come before this or after it.
-        _ = try await page.call("fill", of: SheetScript.name, with: number)
-        #expect(try await comesTrue { heard.said == [asked, asked] })
-        // One that is gone is not.
-        _ = try await page.call("fill", of: SheetScript.name, with: "<p>Nothing yet</p>")
-        _ = try await page.call("fill", of: SheetScript.name, with: number)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(heard.said == [asked, asked])
-    }
-
     @Test(.timeLimit(.minutes(2))) func aPressedNumberShowsWhatIsBehindIt() async throws {
         let window = try windowShown()
         defer { window.close() }
@@ -178,49 +143,6 @@ private func answers() -> [HeldAnswer] {
         // A press beside it closes it.
         try await press("h1", in: page)
         #expect(try await comesTrue { await ask(page, card) == "" })
-    }
-
-    @Test(.timeLimit(.minutes(2))) func aPressChoosesARowOrANumberToWriteAbout() async throws {
-        let window = try windowShown()
-        defer { window.close() }
-        let page = try await drawn(in: window)
-        let marked = """
-            return [...document.querySelectorAll('[data-lamplighter~=pressed]')]
-                .map(each => each.dataset.part).join()
-            """
-        func shows(_ parts: String) async throws -> Bool {
-            try await comesTrue {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return await ask(page, marked) == parts
-            }
-        }
-        // A cell belongs to its row.
-        try await press("td[data-part=\"p-000000000021.p-00000000000b\"]", in: page)
-        #expect(try await shows("p-000000000021"))
-        // A number shows what is behind it, and is chosen too.
-        try await press(".number", in: page)
-        #expect(try await shows("p-00000000000c"))
-        #expect(
-            try await comesTrue {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return await ask(page, "return document.querySelector('.card h2')?.textContent")
-                    == "Meals, $46.50"
-            })
-        // The card stands over the cells below it until a press beside it closes it.
-        try await press("h1", in: page)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return String(document.querySelector('.card') === null)") == "true"
-            })
-        // Who types in a cell writes about nothing.
-        try await press("td[data-part=\"p-000000000022.p-00000000000a\"]", in: page, clicks: 2)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return document.querySelector('td input')?.value") == "City Taxi"
-            })
-        #expect(try await shows(""))
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(await ask(page, marked) == "")
     }
 
     @Test(.timeLimit(.minutes(2))) func aCellIsTypedInAndSaysWhenItIsNotSaved() async throws {
@@ -240,26 +162,5 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await ask(page, field) == "48")
-    }
-
-    @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
-        let window = try windowShown()
-        defer { window.close() }
-        let page = try await drawn(in: window)
-        try await press("td[data-words]", in: page)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
-                    == "true"
-            })
-        _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
-        // The made-up service takes no act, and what was typed stays.
-        try await press("h1", in: page)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return document.querySelector('.card')?.innerText")
-                    == ActWords.notRunning.text
-            })
-        #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
     }
 }

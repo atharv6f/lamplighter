@@ -35,9 +35,7 @@ private let log = """
     </script>
     """
 
-private func shown(
-    _ html: String, version: Int = 1, settings: [String: Json] = [:]
-) -> ShownArtifact {
+private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: page, type: .page, title: "Log", private: false, outside: false, version: version),
@@ -48,7 +46,7 @@ private func shown(
             headingSize: 22, textSize: 12, spacing: .normal, corners: 6),
         parts: [
             ArtifactPart(
-                id: "p-000000000001", kind: "page", parent: nil, name: "", settings: settings,
+                id: "p-000000000001", kind: "page", parent: nil, name: "", settings: [:],
                 body: ["html": .string(html)])
         ])
 }
@@ -160,71 +158,6 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(loaded.breaks.found.isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1))) func aPressOnANumberOpensItsRowsAndAMadeUpOneDoesNot()
-        async throws
-    {
-        let rig = try await Rig()
-        let html = """
-            <b id="best" style="position:fixed;inset:0">87%</b>
-            <script>lamplighter.behind(best, 'Log', [{id: 'p-1'}, 'p-2'])</script>
-            """
-        let loaded = rig.load(html)
-        await loaded.walled.open(html)
-        let view = try #require(loaded.walled.view)
-        let window = window(showing: view)
-        defer { window.close() }
-        #expect(await loaded.walled.opened())
-        _ = await ask(view, "best.click()")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(loaded.numbers.card == nil)
-
-        try press(view)
-        let found = PageBehindReturns(
-            sheet: ArtifactId(rawValue: "a-00000000000b"), title: "Training", columns: ["Day"],
-            rows: [RowBehind(part: "p-1", cells: ["January 10"])], count: 1, atPos: 1)
-        let sent = try await rig.answer("page.behind", found)
-        #expect(sent["rows"] == .array([.string("p-1"), .string("p-2")]))
-        #expect(try await comesTrue { loaded.numbers.card?.rows == .read(found) })
-        #expect(loaded.numbers.card?.title == RecordText("87%"))
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aButtonPutsItsWordsInTheMessageBox() async throws {
-        let rig = try await Rig()
-        var written: [String] = []
-        let html = """
-            <button id="plan" style="position:fixed;inset:0">Plan</button>
-            <script>
-            plan.onclick = () => lamplighter.ask('Plan my week')
-                .catch(error => { document.title = error.message })
-            </script>
-            """
-        let loaded = LoadedPage(
-            html, of: page, version: 1, loader: rig.loader, acts: rig.acts,
-            writes: { written.append($0) })
-        await loaded.walled.open(html)
-        let view = try #require(loaded.walled.view)
-        let window = window(showing: view)
-        defer { window.close() }
-        #expect(await loaded.walled.opened())
-        _ = await ask(view, "plan.click()")
-        #expect(
-            try await comesTrue {
-                await ask(view, "return document.title")?.hasPrefix("Lamplighter can be") == true
-            })
-        #expect(written.isEmpty)
-        try press(view)
-        #expect(try await comesTrue { written == ["Plan my week"] })
-    }
-
-    @Test(.timeLimit(.minutes(1))) func todayIsTheDayOnThisMac() async throws {
-        let loaded = try await Rig().load("<p>One</p>")
-        #expect(await loaded.opensOutOfSight(size: CGSize(width: 600, height: 400)))
-        let said = await ask(loaded.walled.view, "return lamplighter.today")
-        let parts = Calendar(identifier: .gregorian).dateComponents(
-            [.year, .month, .day], from: .now)
-        #expect(said == String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!))
-    }
-
     @Test(.timeLimit(.minutes(1))) func aFrameInThePageHasNoWayToTheRows() async throws {
         let rig = try await Rig()
         let html =
@@ -276,35 +209,14 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
                 == [PageBreak(kind: "wide")])
     }
 
-    // GitHub's Mac opens a page in ten seconds and more while other tests run
-    // beside this one, so this test and those that open several pages have
-    // longer than the others.
-    @Test(.timeLimit(.minutes(3))) func aPageThatNeverEndsIsFoundToBeStuck() async throws {
+    @Test(.timeLimit(.minutes(1))) func aPageThatNeverEndsIsFoundToBeStuck() async throws {
         let rig = try await Rig()
         #expect(
             try await rig.tried("<p>One</p><script>for (;;) {}</script>")
                 == [PageBreak(kind: "stuck")])
     }
 
-    @Test(.timeLimit(.minutes(3))) func aPageThatNeverEndsIsAtWorkNoLongerOnceItIsClosed()
-        async throws
-    {
-        let loaded = try await Rig().load("<p>One</p><script>for (;;) {}</script>")
-        #expect(
-            await !loaded.opensOutOfSight(
-                size: CGSize(width: 600, height: 400), within: .seconds(2)))
-        let program = try #require(
-            loaded.walled.view?.value(forKey: "_webProcessIdentifier") as? pid_t)
-        #expect(program > 0 && kill(program, 0) == 0)
-        loaded.walled.close()
-        let closed = ContinuousClock.now
-        while kill(program, 0) == 0, ContinuousClock.now - closed < .seconds(40) {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        #expect(ContinuousClock.now - closed < .seconds(5))
-    }
-
-    @Test(.timeLimit(.minutes(3))) func aNewVersionThatFailsLeavesTheOneBeforeOnTheScreen()
+    @Test(.timeLimit(.minutes(1))) func aNewVersionThatFailsLeavesTheOneBeforeOnTheScreen()
         async throws
     {
         let rig = try await Rig()
@@ -315,9 +227,6 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(await first.walled.opened())
         await kept.show(shown("<p>Two</p><script>nope()</script>", version: 2))
         #expect(kept.page === first && kept.failing?.version == 2 && !kept.broke)
-        // The end of the second one's program is not the end of the first's.
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(await ask(first.walled.view, "return document.body.innerText") == "One")
         #expect(await ask(first.walled.view, "return document.body.innerText") == "One")
 
         await kept.show(shown("<p>Three</p>", version: 3))
@@ -330,7 +239,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(kept.page?.version == 4 && kept.failing == nil)
     }
 
-    @Test(.timeLimit(.minutes(3))) func everyVersionOfAPageCanBeMarked() async throws {
+    @Test(.timeLimit(.minutes(1))) func everyVersionOfAPageCanBeMarked() async throws {
         let rig = try await Rig()
         let script = PageScript(name: CommentScript.name, source: CommentScript.source)
         let kept = ShownPage(loader: rig.loader, acts: rig.acts, beside: script)
@@ -346,34 +255,6 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
             let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
             #expect(await ask(now.walled.view, marked) == "Version \(version)")
         }
-    }
-
-    @Test(.timeLimit(.minutes(2))) func aPageWhoseSheetIsGoneIsNotSaidToBeBroken() async throws {
-        let rig = try await Rig()
-        let gone = HeldAnswer(
-            method: "page.rows", params: [:],
-            answer: .refused(
-                ErrorData(
-                    kind: .invalidInput, effect: .none, reason: "no_such",
-                    message: MarkedText(
-                        text: "It isn't there.", source: .harness, unseen: [], cut: false))))
-        rig.loader.holdAnswers([gone])
-        let kept = ShownPage(loader: rig.loader, acts: rig.acts)
-        let sheet: [String: Json] = ["rows_in": .string("a-00000000000b")]
-        await kept.show(shown("<p>One</p>", settings: sheet))
-        let first = try #require(kept.page)
-        await first.walled.open(first.html)
-        #expect(await first.walled.opened())
-
-        // A later version isn't held back for want of its rows.
-        await kept.show(shown(log, version: 2, settings: sheet))
-        let second = try #require(kept.page)
-        #expect(second.version == 2 && kept.failing == nil && second.rows.sheet.trouble == .gone)
-
-        // With the sheet back it is begun anew, and what went wrong is forgotten.
-        kept.openAgain(of: page)
-        #expect(kept.page !== second && kept.page?.version == 2)
-        #expect(kept.page?.sheet?.rawValue == "a-00000000000b" && !kept.broke)
     }
 
     @Test(.timeLimit(.minutes(1))) func fixItTellsTheServiceAndAsksTheChatOnce() async throws {

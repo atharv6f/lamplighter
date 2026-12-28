@@ -158,10 +158,8 @@ enum DocumentScript {
             return found
         }
         const isEmpty = block => block.runs !== undefined && !block.runs.length
-        // A chart and a diagram say what is drawn in them.
-        const said = block => block.kind === 'FIGURE' ? block.element.innerHTML
-            : block.runs === undefined
-                ? JSON.stringify([...block.cells ?? []]) : JSON.stringify([block.runs, block.done])
+        const said = block => block.runs === undefined
+            ? JSON.stringify([...block.cells ?? []]) : JSON.stringify([block.runs, block.done])
 
         // The version typed in, and what the page said in it: its parts by id.
         let base = { version: 0, parts: new Map() }

@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from lamplighter.core.sheet import MOST_AMOUNT, CellForm, SheetColumn
+from lamplighter.core.sheet import MOST_AMOUNT, CellForm
 from lamplighter.ports import CellError, WorkedOut
 
 # Written here and not taken from strftime, whose names follow the machine's
@@ -64,37 +64,6 @@ def shown(value: WorkedOut, form: CellForm, this_year: int, sign: bool = True) -
             return _amount(value, form, sign)
         case str():
             return _day(value, this_year) if form.type == "date" else value
-
-
-def worked_shown(
-    value: WorkedOut, form: CellForm, this_year: int, sign: bool = True
-) -> str:
-    """Write what a formula came to.
-
-    It has two decimals at most when nobody said how many, since a division has
-    fifteen that mean nothing: 7.43 and not 7.42857142857143. A value that was
-    typed is never cut, because what you see is what you go on typing in.
-    """
-    if type(value) is float and decimals_of(form) is None and abs(value) < MOST_AMOUNT:
-        value = _short(value, 100 if form.type == "percent" else 1)
-    return shown(value, form, this_year, sign)
-
-
-def cell_shown(
-    value: WorkedOut, column: SheetColumn, this_year: int, sign: bool = True
-) -> str:
-    """Write a cell of a column, whether it was typed or worked out."""
-    write = shown if column.formula is None else worked_shown
-    return write(value, column.form, this_year, sign)
-
-
-def _short(value: float, times: int) -> float:
-    """Round to two decimals of `times` the value, or to two digits of a small one."""
-    exact = Decimal(repr(value)) * times
-    # Where the first digit stands: 0 for 7.4, and -4 for 0.00097.
-    first = exact.adjusted() if exact else 0
-    places = max(2, 1 - first)
-    return float(exact.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP) / times)
 
 
 def _amount(value: int | float, form: CellForm, sign: bool) -> str:

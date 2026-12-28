@@ -16,12 +16,8 @@ _TURNED = re.compile(
     r"|(?<![\w-])(rotate|scale|zoom|writing-mode)\s*:",
     re.I,
 )
-# It lets a page be typed in where the app doesn't expect it.
-_TYPED_IN = re.compile(r"user-modify", re.I)
 _FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
-# The fonts a style names, which `font` can do too, after the size.
-_FONT = re.compile(r"(?<![\w-])font(?:-family)?\s*:([^;}]*)", re.I)
-_FONT_OF_THE_LOOK = re.compile(r"var\(\s*--(heading|text)-font\b|^\s*inherit\b", re.I)
+_FONT = re.compile(r"var\(\s*--(heading|text)-font\b", re.I)
 
 
 def clean_css(css: str) -> str:
@@ -40,8 +36,6 @@ def wrong_in_css(css: str) -> tuple[str, ...]:
         found.append("Leave out every @ rule, such as @import and @media.")
     if _ADDRESS.search(css):
         found.append("The style can't use a picture or an address, such as url().")
-    if _TYPED_IN.search(css):
-        found.append("Leave out user-modify.")
     if css.count("{") != css.count("}"):
         found.append("A { or a } is missing in the style.")
     return tuple(found)
@@ -58,10 +52,11 @@ def css_faults(css: str) -> tuple[str, ...]:
     found += turned(css)
     if _FIXED.search(css):
         found.append("Use position: absolute or relative, not fixed or sticky.")
-    if any(not _FONT_OF_THE_LOOK.search(each) for each in _FONT.findall(css)):
+    if {each.lower() for each in _FONT.findall(css)} != {"heading", "text"}:
         found.append(
-            "Leave out font-family, or write font-family: var(--heading-font) or "
-            "font-family: var(--text-font). Another font stays when the look changes."
+            "Set font-family from var(--heading-font) for headings and from "
+            "var(--text-font) for the rest. Without that a new look can't "
+            "change the letters."
         )
     return tuple(found)
 

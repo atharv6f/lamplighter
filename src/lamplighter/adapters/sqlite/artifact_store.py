@@ -442,8 +442,6 @@ def _note_save(
         before, after = {**before, "private": False}, {**after, "private": True}
     if marks.outside:
         before, after = {**before, "outside": False}, {**after, "outside": True}
-    if version > save.kept.version:
-        after = {**after, **_went_back(change.edits)}
     if version > save.kept.version or after:
         _note(
             c,
@@ -455,16 +453,6 @@ def _note_save(
             before or None,
             after or None,
         )
-
-
-def _went_back(edits: Sequence[ArtifactEdit]) -> JsonObject:
-    # What Earlier versions says of a version that wrote nothing new.
-    for edit in edits:
-        if isinstance(edit, GoBack | GoBackLayout):
-            return {"back_to": edit.to}
-        if isinstance(edit, TakeBack):
-            return {"undid": True}
-    return {}
 
 
 def _note(

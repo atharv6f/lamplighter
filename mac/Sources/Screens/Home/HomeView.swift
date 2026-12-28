@@ -1,5 +1,5 @@
 // The home page: the lamp and its heading, and the composer that starts a chat,
-// private or not, with the card of a challenge and the lines after its act
+// with the card of a challenge and the lines after its act
 // under it. Other areas plug in lines under the heading, controls in the
 // composer, and starts of their own kind and the folders under it. "Main",
 // "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown" and
@@ -54,7 +54,7 @@ struct HomeView: View {
             state: context.state, store: context.source.store,
             modelDown: context.source.loader.modelDown)
         HomeCentre {
-            if start.chosen != nil,
+            if !start.startsHere,
                 !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
             {
                 // The chosen start's area draws the centre: its title, its
@@ -66,9 +66,9 @@ struct HomeView: View {
                 ownCentre(home)
             }
         }
-        // A start of another kind has a composer of its own, with
-        // no place for a file.
-        .takesFiles(start.chosen == nil ? start.attachments : nil)
+        // Most starts of another kind have a composer of their own, with no
+        // place for a file.
+        .takesFiles(start.startsHere ? start.attachments : nil)
         .opensImages(from: context.source.imageFiles)
         .composerTakesTheKeyboard()
         .environment(\.homeStartState, start)
@@ -80,7 +80,10 @@ struct HomeView: View {
     /// The page's own centre: the heading and its lines, the composer that
     /// starts a plain chat, the starts of other kinds, and the folders.
     @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
-        Greeting(HomeWords.heading, lamp: context.lamp.light.dot) {
+        Greeting(
+            start.setsUpAJob ? JobsWords.whatToLookAfter : HomeWords.heading,
+            lamp: context.lamp.light.dot
+        ) {
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
             // The shell came home because the chat it showed was deleted.
             if context.navigation.leftADeletedChat {
@@ -91,7 +94,7 @@ struct HomeView: View {
             // the owner needs before sending.
             if let sentNow = home.sentNow {
                 Phrase(sentNow, .note)
-            } else {
+            } else if !start.setsUpAJob {
                 PartsHost(kind: .homeQuiet, plugged: parts, context: context)
             }
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
@@ -111,19 +114,24 @@ struct HomeView: View {
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
-            if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
+            // Once a new job is chosen there is no other to pick.
+            if !start.setsUpAJob,
+                !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty
+            {
                 HStack(spacing: Space.related) {
                     PartsHost(kind: .homeStart, plugged: parts, context: context)
                 }
             }
-            PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            if !start.setsUpAJob {
+                PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            }
         }
         if start.pressedForCode {
             if let control = start.codeControl {
-                StartAfter(start: start, control: control, zone: context.zone)
+                StartAfter(start: start, control: control, context: context)
             }
         } else if let control = start.control {
-            StartAfter(start: start, control: control, zone: context.zone)
+            StartAfter(start: start, control: control, context: context)
         }
     }
 
@@ -157,12 +165,12 @@ private struct HomeComposer<Plugged: View>: View {
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             added: {
-                DraftLinksRow(links: start.links)
+                DraftLinksRow(links: start.links, loader: context.source.loader)
                 DraftAttachments(added: start.attachments, context: context)
             },
             note: {
                 if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
-                LinksStartPrivateLine(links: start.links)
+                SentOutLine(line: sendsOut)
                 LinksTooManyLine(links: start.links)
             },
             controls: {
@@ -185,12 +193,23 @@ private struct HomeComposer<Plugged: View>: View {
     private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
 
     private var note: AttachmentsNote? {
-        context.attachmentsNote(start.attachments, model: start.model, isPrivate: start.isPrivate)
+        context.attachmentsNote(start.attachments, model: start.model, isKept: false)
     }
 
     private func send() {
         guard note?.holdsMessage != true else { return }
-        Task { await start.send() }
+        let sendOut = sendsOut != nil
+        Task { await start.send(sendOut: sendOut) }
+    }
+
+    private var sendsOut: JobsLine? { context.source.loader.sendsOut(start) }
+}
+
+extension ReadLoader {
+    /// Which linked things kept on this Mac go to a paid model with the first
+    /// message.
+    func sendsOut(_ start: HomeStart) -> JobsLine? {
+        willBeSent(start.links.all, to: paidModel(own: start.model))
     }
 }
 
@@ -201,12 +220,18 @@ private struct HomeComposer<Plugged: View>: View {
 struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let start: HomeStart
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
+    let context: ScreenContext
 
     var body: some View {
+        parts.onChange(of: control.state) { _, state in
+            Task { await context.source.loader.askAgain(of: start.links.all, after: state) }
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state, zone: context.zone,
                 confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
         }
         if let after = startAfter(
@@ -215,7 +240,9 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
         {
             ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
-                case .pressAgain: Task { await start.send() }
+                case .pressAgain:
+                    let sendOut = context.source.loader.sendsOut(start) != nil
+                    Task { await start.send(sendOut: sendOut) }
                 case .tryAgain: Task { await start.tryAgain() }
                 case .seeWhatWasSaved: control.seeWhatWasSaved()
                 case .openWorkingChat: break

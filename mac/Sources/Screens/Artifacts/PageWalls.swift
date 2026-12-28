@@ -25,16 +25,14 @@ import WebKit
     /// down, before the app is asked, and a name such as
     /// `your-secret.example.com` can carry data.
     static let neededSwitches = ["PeerConnectionEnabled", "LinkPreconnect"]
-    /// More switches, turned off where WebKit has them. Most are of the same
-    /// two sorts: the other walls hold what those stop, and newer WebKit has
+    /// More switches of the same two sorts, turned off where WebKit has
+    /// them. The other walls hold what they stop, and newer WebKit has
     /// dropped one of them already.
     static let extraSwitches = [
         "WebRTCEncodedTransformEnabled", "WebTransportEnabled", "LinkPreconnectEarlyHintsEnabled",
         "LinkDNSPrefetchEnabled", "LinkPrefetchEnabled", "SpeculationRulesPrefetchEnabled",
         // Hands the title a page gives its sound to the Mac's Now Playing.
         "MediaSessionEnabled",
-        // Reads a text of the page's aloud, with no press before it.
-        "SpeechSynthesisAPIEnabled",
     ]
 
     private let needed: [String]

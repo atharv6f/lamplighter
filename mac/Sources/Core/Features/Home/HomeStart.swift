@@ -1,5 +1,4 @@
-// Starting a chat from the home page: the owner's first message, private or
-// not, goes as `session.start`, or as `code.start` with the repositories the
+// Starting a chat from the home page: the owner's first message goes as `session.start`, or as `code.start` with the repositories the
 // owner picked, and the new chat opens once it is saved, also when the
 // service asked for a confirmation first or no answer came at once. A start
 // of another kind may first do its own work with the new chat, such as
@@ -9,19 +8,12 @@ import LinkRecords
 import Observation
 import Words
 
-/// The home page's composer: its draft, its private switch, and the act that
-/// starts the chat.
+/// The home page's composer: its draft, and the act that starts the chat.
 @MainActor @Observable public final class HomeStart {
     /// What the owner typed.
     public var draft: String {
         get { unsent.text }
         set { unsent.text = newValue }
-    }
-    /// Whether the chat starts private. One that links something private
-    /// does, whatever the switch was set to.
-    public var isPrivate: Bool {
-        get { unsent.isPrivate || links.holdsPrivate }
-        set { unsent.isPrivate = newValue }
     }
     /// The model the chat starts on, by its name in the settings, as the
     /// line under the composer set it. Nil: the main model.
@@ -59,6 +51,11 @@ import Words
     /// chosen, the home page draws that area's parts in place of its own
     /// centre, and the area's own act starts the chat. Nil: a plain chat.
     public private(set) var chosen: String?
+    /// Whether the page's own composer starts the chat: a plain one, and one
+    /// that sets up a job, which differs only in what the page asks.
+    public var startsHere: Bool { chosen == nil || setsUpAJob }
+    /// Whether the chat is to set up a job.
+    public var setsUpAJob: Bool { chosen == JobsRoutes.setUpStart }
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     /// The act of a chat in the repositories picked. None on the reader.
@@ -78,8 +75,9 @@ import Words
     @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
 
     /// The composer of the source whose act runner this is, with the words
-    /// and the start of another kind the home page was opened with. Opened
-    /// with neither, it goes on with `unsent`, what the owner had written.
+    /// and the start of another kind the home page was opened with. Without
+    /// words, a chat that starts here goes on with `unsent`, what the owner had
+    /// written: a job half described is there again when they come back.
     public init(acts: ActRunner?, navigation: Navigation, unsent: NewChatDraft? = nil) {
         control = acts?.control(for: Calls.sessionStart)
         codeControl = acts?.control(for: Calls.codeStart)
@@ -90,8 +88,9 @@ import Words
         given = words
         kept = start == nil && !words.isEmpty ? unsent : nil
         let linked = navigation.takeHomeLink()
-        if let unsent, start == nil, words.isEmpty {
+        if let unsent, words.isEmpty, start == nil || start == JobsRoutes.setUpStart {
             self.unsent = unsent
+            if start != nil { unsent.repos = [] }
         } else {
             self.unsent = NewChatDraft(attachments: acts?.attachments())
             self.unsent.text = words
@@ -140,8 +139,10 @@ import Words
     }
 
     /// Sends the draft as the chat's first message, and opens the chat once
-    /// the service saved it. Returns once the act has its answer, or none.
-    public func send() async {
+    /// the service saved it. `sendOut` says that the page told the owner which
+    /// linked things go to a paid model. Returns once the act has its answer,
+    /// or none.
+    public func send(sendOut: Bool) async {
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
         let added = attachments?.all ?? []
@@ -151,13 +152,14 @@ import Words
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
-                    repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
-                    images: images, files: files, links: linked, model: model))
+                    repos: repos, text: draft, mode: mode, skill: pickedSkill,
+                    images: images, files: files, links: linked, model: model,
+                    sendOut: sendOut ? true : nil))
         } else {
             await control?.press(
                 SessionStartParams(
-                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: images,
-                    files: files, links: linked, model: model))
+                    text: draft, mode: mode, skill: pickedSkill, images: images,
+                    files: files, links: linked, model: model, sendOut: sendOut ? true : nil))
         }
         unsent.isGoing = false
         await openIfStarted()

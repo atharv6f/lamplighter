@@ -35,7 +35,6 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.core.next_move import REPEATED_CALL
-from lamplighter.core.put_aside import is_from_code
 from lamplighter.core.reductions import summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.run_spans import model_name
@@ -466,9 +465,6 @@ class DayReport:
         self._unanswered.discard(cause)
         requested = self._requested.pop(cause, None)
         self._connectors.replied(reply)
-        if is_from_code(reply):
-            # A follow-up's first reply: no model wrote it.
-            return
         if run is not None:
             run.replies.add(reply)
         model = requested or _reported_model(reply) or _UNKNOWN_MODEL
@@ -496,9 +492,6 @@ class DayReport:
         if word == "shadow_skipped":
             # A rehearsal's action not done, as it is meant to be: no error.
             self._questions.skipped[rule_id] += 1
-        elif word == "put_aside":
-            # A job's change that waits for your yes: its follow-up asks.
-            pass
         elif (word == "declined" and rehearsed) or word == "late_yes":
             # A rehearsal's question its run answered no, or a call that
             # waits for one more look: neither went wrong.

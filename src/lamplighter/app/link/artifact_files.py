@@ -7,7 +7,7 @@ from datetime import date
 
 from lamplighter.app.link.artifacts import artifact_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.sheets import not_worked_out, owner_day
+from lamplighter.app.link.sheets import owner_day
 from lamplighter.ports import ArtifactAt, ArtifactType, Failure
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -30,26 +30,9 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 
-
-@dataclass(frozen=True, slots=True)
-class Zipped:
-    """Several files of the kind asked for, in one zip, for a kind that holds one."""
-
-    data: bytes
-
-
-@dataclass(frozen=True, slots=True)
-class StoreFailed:
-    """A maker that reads a store met a failure of it, and not of its own work."""
-
-    failure: Failure
-
-
 # Makes a file from an artifact on a day. The same artifact on the same day
 # gives the same bytes, so its pieces fit together.
-type MakeFile = Callable[
-    [ArtifactAt, date], Awaitable[bytes | Zipped | StoreFailed | Failure]
-]
+type MakeFile = Callable[[ArtifactAt, date], Awaitable[bytes | Failure]]
 
 
 @dataclass(frozen=True)
@@ -73,20 +56,15 @@ async def artifact_file(
     if make is None:
         return refusal("no_such", _NO_FILE)
     made = await make(at, owner_day(context))
-    if isinstance(made, StoreFailed):
-        return made.failure
     if isinstance(made, Failure):
-        return not_worked_out(made)
-    ending = _ENDINGS[params.as_]
-    if isinstance(made, Zipped):
-        made, ending = made.data, ".zip"
+        return made
     offset = params.offset or 0
     if not 0 <= offset <= len(made):
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_BYTES
     return ArtifactFileReturns(
         version=at.version,
-        name=file_name(at.head.title, ending),
+        name=file_name(at.head.title, _ENDINGS[params.as_]),
         size=len(made),
         base64=base64.b64encode(made[offset:end]).decode("ascii"),
         next_offset=end if end < len(made) else None,

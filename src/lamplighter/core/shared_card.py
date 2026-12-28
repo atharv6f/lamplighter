@@ -9,34 +9,40 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.action import card_hash
+from lamplighter.core.changed_call import may_change
 from lamplighter.core.kind_of_yes import strictest
 from lamplighter.core.policy import (
+    CARRIED_OVER,
     PRIVATE_DETAIL,
     REPEATED_CHANGE,
     STANDING_RULES,
     Decision,
 )
 from lamplighter.core.question import MOST_SUMMARY_CHARS, several_text, summary_of
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall
+from lamplighter.core.shared_words import Leaving
 from lamplighter.ports import Action, CodeReason, JsonObject, JsonValue, ToolEntry
 
 # More than this is not read before a yes.
 MOST_CHANGES = 10
 # What these rules ask about has a reason of its own to be read, so it is
 # asked alone.
-_ASKED_ALONE = (*STANDING_RULES, PRIVATE_DETAIL, REPEATED_CHANGE)
+_ASKED_ALONE = (*STANDING_RULES, PRIVATE_DETAIL, CARRIED_OVER, REPEATED_CHANGE)
 
 
 @dataclass(frozen=True, slots=True)
 class NextCall:
     """A call after the one being decided, in the same reply.
 
-    `wrong_day` is the refusal of a call that names a day that looks wrong.
+    `slip` is the refusal of a call that names a day that looks wrong, or an
+    address nobody gave. `leaving` is what it would send or carry over.
     """
 
     call: OpenCall
     entry: ToolEntry
-    wrong_day: Decision | None
+    slip: Decision | None
+    leaving: Leaving
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +51,7 @@ class Change:
 
     call: OpenCall
     action: Action
+    entry: ToolEntry
     decision: Decision
     code_reason: CodeReason | None
 
@@ -85,18 +92,28 @@ def card_summary(changes: Sequence[Change]) -> str:
     return several_text([change.summary for change in changes])
 
 
-def shared_fields(changes: Sequence[Change]) -> JsonObject:
-    """Give what the question of several changes saves beside the first one's fields."""
-    also: list[JsonValue] = [_also(change) for change in changes[1:]]
+def shared_fields(
+    changes: Sequence[Change], places: Sequence[JsonObject], spec: RunSpec
+) -> JsonObject:
+    """Give what the question of several changes saves beside the first one's fields.
+
+    `places` says of each change where it goes, or is empty for it.
+    """
+    also: list[JsonValue] = [
+        {**_also(change, spec), **place}
+        for change, place in zip(changes[1:], places[1:], strict=True)
+    ]
     return {
+        **places[0],
         "summary": card_summary(changes),
         "code_reason": strictest([change.code_reason for change in changes]),
         "card_hash": card_hash([change.action.action_hash for change in changes]),
+        "may_change": may_change(changes[0].call.pick, changes[0].entry, spec),
         "also": also,
     }
 
 
-def _also(change: Change) -> JsonObject:
+def _also(change: Change, spec: RunSpec) -> JsonObject:
     action = change.action
     return {
         "call_index": change.call.place,
@@ -108,4 +125,6 @@ def _also(change: Change) -> JsonObject:
         "target": action.target,
         "rule_id": change.decision.rule_id,
         "reason": change.decision.reason,
+        # Also when it is None, since the first one's stands beside it.
+        "may_change": may_change(change.call.pick, change.entry, spec),
     }

@@ -41,6 +41,8 @@ public struct ChoosePage: Sendable, Equatable {
     /// Whether the account's server does not answer, so that nothing can be
     /// allowed yet.
     public let notAnswering: Bool
+    /// What still works once it is disconnected, when something does.
+    public let kept: AppWords?
 }
 
 /// A connected account.
@@ -64,6 +66,8 @@ public struct ConnectedPage: Sendable, Equatable {
     public let limit: AppWords?
     /// Its sign-in.
     public let signIn: ConnectorSignInRow
+    /// How to sign in again, which says how that is waited for.
+    public let signInPage: SignInPage
     /// How to sign in again where something must be typed for it, such as a
     /// new token. Nil where the browser is all it takes.
     public let renew: SignInPage?
@@ -180,7 +184,8 @@ private func choosePage(_ answer: ConnectorGetReturns, head: AccountHead) -> Cho
     ChoosePage(
         head: head, name: answer.connector.name, tools: accountTools(answer.tools, of: head),
         limit: accountEntry(head.app.service)?.limit, shown: answer.connector.toolsHash,
-        notAnswering: answer.connector.state == .down)
+        notAnswering: answer.connector.state == .down,
+        kept: accountEntry(head.app.service)?.kept)
 }
 
 private func connectedPage(
@@ -195,7 +200,8 @@ private func connectedPage(
         example: connector.state == .ready ? entry?.example : nil,
         tools: accountTools(answer.tools, of: head), limit: entry?.limit,
         signIn: signInRow(connector, zone: zone),
-        renew: signIn.typed == .nothing ? nil : signIn.renewing, kept: entry?.kept)
+        signInPage: signIn, renew: signIn.typed == .nothing ? nil : signIn.renewing,
+        kept: entry?.kept)
 }
 
 private func mainAccount(_ connector: Connector, of app: AppHead) -> MainAccount {

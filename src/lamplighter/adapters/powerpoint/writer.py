@@ -127,22 +127,13 @@ def _fill_text(made: Any, text: TextSpot) -> None:
 def _with_room(text: TextSpot) -> Spot:
     # Another program's letters can be wider. A line that just fits here
     # would break there, onto what stands below it. So one line gets a third
-    # more room than its letters take and a longer text a little, on the side
-    # it doesn't start from. Telling a box never to break isn't enough:
-    # LibreOffice then centers it. A box that has that room stays as it is,
-    # and none grows past the slide's edge.
+    # more room and a longer text a little, on the side it doesn't start from.
+    # Telling a box never to break isn't enough: LibreOffice then centers it.
     spot = text.spot
     one_line = spot.height < text.line * 1.6
-    wanted = text.ink * 1.35 if one_line else spot.width * 1.02
-    extra = max(wanted + 4 - spot.width, 0)
-    left, right = max(spot.x, 0), max(_WIDTH - spot.x - spot.width, 0)
-    if text.align == "center":
-        extra = min(extra, 2 * left, 2 * right)
-        return Spot(spot.x - extra / 2, spot.y, spot.width + extra, spot.height)
-    if text.align == "right":
-        extra = min(extra, left)
-        return Spot(spot.x - extra, spot.y, spot.width + extra, spot.height)
-    return Spot(spot.x, spot.y, spot.width + min(extra, right), spot.height)
+    extra = spot.width * (0.35 if one_line else 0.02) + 4
+    before = {"left": 0.0, "center": 0.5, "right": 1.0}[text.align]
+    return Spot(spot.x - extra * before, spot.y, spot.width + extra, spot.height)
 
 
 def _add_list(shapes: Any, entries: ListSpot) -> None:

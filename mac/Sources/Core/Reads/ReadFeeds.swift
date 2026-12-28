@@ -64,6 +64,15 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("artifact.list", ["sessions", "folders"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     .marks("job.get", ["jobs", "job_runs"]),
+    ReadFeedRow(read: "job.newest") { arrival, _, _ in
+        // Besides the jobs and their times, whether the owner has seen a job's
+        // run, which is a change of the run.
+        switch arrival {
+        case .marksMoved(let moved): return !moved.isDisjoint(with: ["jobs", "job_runs"])
+        case .run(let run): return run.job != nil
+        case .statusSignal, .item, .notice: return false
+        }
+    },
     .marks("job.day", ["jobs", "job_runs"]),
     .marks("job.use", ["jobs", "job_runs"]),
     .marks("check.get", ["job_runs"]),
@@ -79,7 +88,6 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
-    .marks("artifact.versions", ["artifacts"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),
@@ -102,7 +110,7 @@ public let readFeedRows: [ReadFeedRow] = [
     },
     ReadFeedRow(read: "link.list") { arrival, params, _ in
         // A message with a link is an item of the chat it was sent in. What
-        // is linked can be named anew, turn private or go, which its own list
+        // is linked can be named anew or go, which its own list
         // tells, and a chat gains turns.
         switch arrival {
         case .marksMoved(let moved): return !moved.isDisjoint(with: ["sessions", "memory"])
@@ -110,8 +118,6 @@ public let readFeedRows: [ReadFeedRow] = [
         case .run, .statusSignal, .notice: return false
         }
     },
-    // Any chat can link it in a message, or let go of it.
-    .marks("artifact.links", ["sessions", "artifacts"]),
     .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in

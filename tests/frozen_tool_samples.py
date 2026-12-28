@@ -177,6 +177,9 @@ class _Breaking:
     async def effect(self, effect_id: int) -> Any:
         return await self.inner.effect(effect_id)
 
+    async def went_out(self, before: int | None, limit: int) -> Any:
+        return await self.inner.went_out(before, limit)
+
     def _once(self, name: str, value: object) -> object:
         if self.fail == name:
             self.fail = None

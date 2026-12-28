@@ -35,21 +35,4 @@ public enum SlidesWords {
     public static func place(_ turned: SlidesTurned) -> AppWords {
         "Slide \(turned.slide) of \(turned.count)"
     }
-
-    /// The buttons on the page, by the names its script has for them.
-    static let onPage = [
-        "type": "Text", "color": "Color", "forward": "Bring forward",
-        "say": "Say what to change", "text": "Main", "quiet": "Quiet", "accent": "Accent",
-        "page": "Background", "add": "Add a slide",
-    ]
-    /// The slide that the button adds, for you to type in.
-    static let newSlide = """
-        <section style="display:flex;flex-direction:column;gap:40px;padding:130px">\
-        <h2>New slide</h2><p>Type here</p></section>
-        """
-    /// Both you and somebody else gave a box other words.
-    static let bothChanged: AppWords =
-        "This changed while you were typing. What you typed is what stands here now."
-    /// The box that was typed in was taken out meanwhile.
-    static let gone: AppWords = "This was taken out while you were typing."
 }

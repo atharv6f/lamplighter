@@ -10,7 +10,6 @@ from lamplighter.ports import (
     SessionInfo,
     SessionState,
     Span,
-    TracePlace,
 )
 
 DOWN = Failure(
@@ -27,8 +26,7 @@ class ListedLog:
     """Serves a list of saved events as a log that is only read.
 
     `shown` is how many of the events a reader sees, so a test can let the
-    log grow one event at a time. It counts every read of a session
-    that held an event. A made-up chat with no name has an empty side log.
+    log grow one event at a time. It counts every read of a session.
     """
 
     def __init__(self, events: Sequence[Event], calls: list[str] | None = None) -> None:
@@ -52,13 +50,12 @@ class ListedLog:
         failed, self._fail_read = self._fail_read, None
         if failed is not None:
             return failed
-        found = tuple(
+        self.reads += 1
+        return tuple(
             event
             for event in self.events[: self.shown]
             if event.session_id == session_id and event.seq > after_seq
         )
-        self.reads += bool(found)
-        return found
 
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         self.calls.append(f"log.tail {after_pos} {limit}")
@@ -109,7 +106,7 @@ class TroubledSink:
     def leaves_this_mac(self) -> bool:
         return False
 
-    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
         self.calls.append(f"sink.export {len(spans)}")
         if not spans:
             return None
@@ -120,21 +117,13 @@ class TroubledSink:
         if self.down or number in self.fail_on:
             return DOWN
         self.sent += spans
-        stored = await self.store.export(spans, place)
+        stored = await self.store.export(spans)
         if self.after is not None:
             await self.after(number)
         return stored
 
-    async def clear_other_places(
-        self, trace_ids: Sequence[str], place: TracePlace
-    ) -> Failure | None:
-        self.calls.append(f"sink.clear_other_places {len(trace_ids)}")
+    async def forget(self, session_id: str) -> Failure | None:
+        self.calls.append(f"sink.forget {session_id}")
         if self.down:
             return DOWN
-        return await self.store.clear_other_places(trace_ids, place)
-
-    async def forget(self, chat_id: str) -> Failure | None:
-        self.calls.append(f"sink.forget {chat_id}")
-        if self.down:
-            return DOWN
-        return await self.store.forget(chat_id)
+        return await self.store.forget(session_id)

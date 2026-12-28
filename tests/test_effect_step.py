@@ -453,6 +453,9 @@ class KillAfterBegin:
     async def effect(self, effect_id: int) -> Any:
         return await self.inner.effect(effect_id)
 
+    async def went_out(self, before: int | None, limit: int) -> Any:
+        return await self.inner.went_out(before, limit)
+
 
 def test_the_end_of_a_run_closes_a_row_left_open_with_the_not_run_payload() -> None:
     scene = scene_of(asks(put("tea", "mint")))
@@ -525,6 +528,9 @@ class FinishFailsOnce:
 
     async def effect(self, effect_id: int) -> Any:
         return await self.inner.effect(effect_id)
+
+    async def went_out(self, before: int | None, limit: int) -> Any:
+        return await self.inner.went_out(before, limit)
 
 
 def test_a_lost_finish_is_settled_by_the_check_on_the_next_call() -> None:

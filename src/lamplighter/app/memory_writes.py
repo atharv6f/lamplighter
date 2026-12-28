@@ -16,24 +16,25 @@ _ONE_FACT = 1
 
 
 def your_fact(
-    text: str, kind: str, private: bool, at: str, replaces: str | None = None
+    text: str, kind: str, at: str, changed: MemoryItem | None = None
 ) -> Candidate:
     """Give a fact you typed as the gate's candidate: your words, seen by you alone.
 
-    `replaces` is the fact these are the new words of, when you change one.
+    `changed` is the fact these are the new words of, when you change one. One
+    that is kept on this Mac stays so in its new words.
     """
     return Candidate(
         text=text,
         type=kind,
         quote=None,
-        replaces=replaces,
+        replaces=None if changed is None else changed.id,
         proposed_by="you",
         session_id=None,
         reply_seq=None,
         call_index=None,
         tainted=False,
-        private=private,
-        # You see every item, so a twin in a private chat counts too.
+        private=changed is not None and changed.private,
+        # You see every item, so a twin that is kept on this Mac counts too.
         sees_private=True,
         your_words=(),
         run_count=0,

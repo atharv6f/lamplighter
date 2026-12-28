@@ -24,16 +24,13 @@ NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 # Set up, but no ping got through, as with a wrong key: Healthchecks.io
 # never alerts for a check that was never pinged, so this says it.
 NO_PING_YET_LINE = "Heartbeat: no ping has got through yet."
-# A private job's id may say what the job is about, so it never goes off
-# this Mac.
-PRIVATE_JOB = "a private job"
 # How many of the next occurrences the status names.
 NEXT_SHOWN = 3
 
 
 @dataclass(frozen=True, slots=True)
 class JobName:
-    """The job a session runs, whether it is private, and whether it rehearses it.
+    """The job a session runs, whether it is kept here, and whether it rehearses it.
 
     A rehearsal runs a job's brief on a candidate config, beside the job's
     own run, and sends nothing.
@@ -96,8 +93,7 @@ class StatusFacts:
     `from_others` counts the messages from anyone but you since the start.
     `last_ping` is the last heartbeat ping that got through, and
     `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
-    the next occurrences, soonest first. `leaves_mac` says the status goes to
-    a channel off this Mac, which names no private job. `working` has the
+    the next occurrences, soonest first. `working` has the
     run each lane is carrying on, the chat lane's first. `unused_copies`
     counts the ready copies no open run held when the service started,
     or is None until they are counted. `counted_day` is the day the
@@ -131,7 +127,6 @@ class StatusFacts:
     last_ping: datetime | None
     health: tuple[Health, ...]
     next_jobs: tuple[NextJob, ...] = ()
-    leaves_mac: bool = False
     unused_copies: int | None = 0
     kept_messages: int = 0
     paused_since: str | None = None
@@ -149,7 +144,7 @@ def status_text(facts: StatusFacts) -> str:
         lines.append(IDLE_LINE)
     for working in facts.working:
         since = datetime.fromisoformat(working.since)
-        name = _named(working.session_id, working.job, facts.leaves_mac)
+        name = _named(working.session_id, working.job)
         lines.append(
             f"Working: {name}, step {working.step}, for {_duration(since, facts.now)}."
         )
@@ -159,7 +154,7 @@ def status_text(facts: StatusFacts) -> str:
         closes = time_seen_on(
             today, datetime.fromisoformat(asked.closes_at), facts.zone
         )
-        name = _named(asked.session_id, asked.job, facts.leaves_mac)
+        name = _named(asked.session_id, asked.job)
         lines.append(
             f"Waiting for your answer: {asked.tool} in {name}, closes {closes}."
         )
@@ -229,7 +224,7 @@ def _jobs(facts: StatusFacts) -> list[str]:
     lines: list[str] = []
     if facts.next_jobs:
         shown = [
-            f"{_job_named(next_.job, facts.leaves_mac)} at"
+            f"{_job_named(next_.job)} at"
             f" {clock_time(next_.at, facts.zone)}"
             f" {next_.at.astimezone(facts.zone):%a}"
             for next_ in facts.next_jobs
@@ -252,14 +247,11 @@ def next_jobs(jobs: Sequence[ScheduledJob], now: datetime) -> tuple[NextJob, ...
     return tuple(found[:NEXT_SHOWN])
 
 
-def _named(session_id: str, job: JobName | None, leaves_mac: bool) -> str:
-    return session_id[:8] if job is None else _job_named(job, leaves_mac)
+def _named(session_id: str, job: JobName | None) -> str:
+    return session_id[:8] if job is None else _job_named(job)
 
 
-def _job_named(job: JobName, leaves_mac: bool) -> str:
-    if job.private and leaves_mac:
-        return PRIVATE_JOB
-    # No private job is rehearsed, so a rehearsal is always named.
+def _job_named(job: JobName) -> str:
     return f"a rehearsal of job {job.job_id}" if job.rehearsal else f"job {job.job_id}"
 
 

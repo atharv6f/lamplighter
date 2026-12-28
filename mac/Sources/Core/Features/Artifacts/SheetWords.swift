@@ -5,11 +5,6 @@ import Words
 
 /// The app's own words on a sheet's page.
 public enum SheetWords {
-    /// In the empty row at the end of a table, which adds one when typed in.
-    static let addARow: AppWords = "Add a row"
-    /// On the sign at a row's end.
-    static let deleteThisRow: AppWords = "Delete this row"
-
     /// A long sheet shows its first rows only.
     static func shownOf(rows: Int, of all: Int) -> AppWords {
         "The first \(countWords(rows)) of \(countWords(all)) rows"

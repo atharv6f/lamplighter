@@ -12,8 +12,7 @@ request. A repeat finds that export whole and gives it again.
 A delete puts the session's rows aside in one transaction that also saves
 `session_deleted`. They are kept for 30 days, and `deleted.bring_back`
 puts them back. The transaction writes nothing when the session moved on
-since you saw it. The sessions of its helpers go with it, and come back
-with it.
+since you saw it.
 
 A reply no client on the Mac has shown yet goes with its session: you
 need not open a chat to delete it. A message on its way to the phone
@@ -26,10 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.chat_delete import (
-    A_HELPER,
     ChatToDelete,
     delete_change,
-    helps_a_chat,
     title_of,
     was_private,
 )
@@ -38,7 +35,6 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core import helpers_of
 from lamplighter.core.link.names import name_given, name_refused_because
 from lamplighter.core.link.session_named import filed_event, renamed_event
 from lamplighter.ports import (
@@ -218,19 +214,11 @@ async def session_delete(
     session = await _session(context, params.session)
     if not isinstance(session, records.Session):
         return session
-    alone = await _alone(context, params.session)
-    if alone is not None:
-        return alone
     parts = context.own.get(ManageSessionsParts)
     unshown = await _unshown_on_mac(context, params.session)
     if isinstance(unshown, Failure):
         return unshown
-    helpers = await helpers_of(context.log, params.session)
-    if isinstance(helpers, Failure):
-        return helpers
-    sessions = (params.session, *(each.session_id for each in helpers))
-    refused = (parts.delete_refused(each, unshown) for each in sessions)
-    kept = _kept_by(next(filter(None, refused), None), session)
+    kept = _kept_by(parts.delete_refused(params.session, unshown), session)
     if kept is not None:
         return kept
     if session.newest_pos != params.expect:
@@ -242,19 +230,10 @@ async def session_delete(
         private=was_private(session, events),
         folder=session.folder,
         events=len(events),
-        helpers=helpers,
     )
     result = SessionDeleteReturns(events=len(events), at_pos=0)
     clash = refusal("changed_since_shown", _CHANGED)
     return Plan(Saved(delete_change(chat, unshown, at), result, clash=clash), state="")
-
-
-async def _alone(context: LinkContext, session_id: str) -> Refusal | Failure | None:
-    # A helper goes with its chat only.
-    helps = await helps_a_chat(context.log, session_id)
-    if isinstance(helps, Failure):
-        return helps
-    return refusal("bad_request", A_HELPER) if helps else None
 
 
 def _kept_by(

@@ -1,7 +1,7 @@
 """Gives a sheet as the app shows it: every value as you read it."""
 
 from lamplighter.core.sheet import AMOUNTS, CellForm, SheetTable
-from lamplighter.core.sheet_shown import cell_shown, worked_shown
+from lamplighter.core.sheet_shown import shown
 from lamplighter.core.sheet_values import TableValues
 from lamplighter.ports import CellError, JsonValue, WorkedOut
 
@@ -18,17 +18,14 @@ def table_view(
     The app draws it as it is, so nothing is worked out or written there.
     """
 
-    def value(text: str, worked: WorkedOut, form: CellForm) -> dict[str, JsonValue]:
-        said: dict[str, JsonValue] = {"text": text}
+    def value(worked: WorkedOut, form: CellForm, sign: bool) -> dict[str, JsonValue]:
+        said: dict[str, JsonValue] = {"text": shown(worked, form, this_year, sign)}
         if isinstance(worked, CellError):
             said["wrong"] = True
         elif form.type == "date" and isinstance(worked, str):
             # A field for a day takes it in this form only.
             said["day"] = worked
         return said
-
-    def alone(worked: WorkedOut, form: CellForm) -> dict[str, JsonValue]:
-        return value(worked_shown(worked, form, this_year), worked, form)
 
     columns: list[JsonValue] = [
         {
@@ -40,7 +37,7 @@ def table_view(
             "worked": column.formula is not None,
             "total": None
             if column.total is None
-            else alone(values.totals[column.part_id], column.form),
+            else value(values.totals[column.part_id], column.form, True),
         }
         for column in table.columns
     ]
@@ -48,16 +45,17 @@ def table_view(
         {
             "id": number.part_id,
             "name": number.name,
-            "value": alone(values.numbers[number.part_id], number.form),
+            "value": value(values.numbers[number.part_id], number.form, True),
         }
         for number in table.numbers
     ]
+    forms = [column.form for column in table.columns]
     rows: list[JsonValue] = [
         {
             "id": row.part_id,
             "cells": [
-                value(cell_shown(cell, column, this_year, False), cell, column.form)
-                for cell, column in zip(cells, table.columns, strict=True)
+                value(cell, form, False)
+                for cell, form in zip(cells, forms, strict=True)
             ],
         }
         for row, cells in zip(

@@ -8,13 +8,11 @@ from pathlib import PurePosixPath
 
 from lamplighter.core.kept_image import ORIGINAL
 from lamplighter.core.tool_step import SAVED_TEXT
-from lamplighter.core.word_text import word_text
 from lamplighter.core.workbook_text import workbook_text
 from lamplighter.ports import (
     MOST_FILE_BYTES,
     MOST_FILE_CHARS,
     MOST_FILE_NAME,
-    ArtifactForm,
     AttachedFile,
     BlobStore,
     DrawnPage,
@@ -24,7 +22,6 @@ from lamplighter.ports import (
     PagePicture,
     PageStart,
     PdfReader,
-    WordReader,
     WorkbookReader,
 )
 
@@ -34,13 +31,11 @@ _SOURCE = "kept_file"
 _PDF_MARK_WITHIN = 1_024
 # The most places given for the pages of a long PDF.
 _MOST_STARTS = 20
-# How an Excel or Word file starts: as a zip, or, before 2007 and with a
-# password, as a kind of its own. The reader says what it is once it is open.
-_OFFICE = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+# How an Excel file starts: as a zip, or, before 2007 and with a password, as a
+# kind of its own. The reader says what it is once it is open.
+_WORKBOOKS = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
 _WORKBOOK_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _WORKBOOK_NAMES = (".xlsx", ".xlsm", ".xltx", ".xls")
-_WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-_WORD_NAMES = (".docx", ".docm", ".dotx", ".doc")
 # The letters of text from an old Windows program, which is not UTF-8.
 _OLD_TEXT = "cp1252"
 # What no text holds. A program's file or an archive does, all over it.
@@ -52,26 +47,19 @@ _UNSEEN = re.compile(
 )
 
 NOT_TAKEN = (
-    "This kind of file can't be opened."
-    " PDFs, Word and Excel files, images and text files can."
+    "This kind of file can't be opened. PDFs, Excel files, images and text files can."
 )
 EMPTY = "This file is empty."
-NO_WORDS = "This Word file has no text, only pictures or the like."
 TOO_LARGE = f"This file is over {MOST_FILE_BYTES // 1_000_000} MB."
 TOO_MUCH_TEXT = "This file holds too much text to open."
 
 
 @dataclass(frozen=True, slots=True)
 class FileReaders:
-    """What opens the files that are no plain text.
-
-    A Word file's text is written the way `documents` writes a document.
-    """
+    """What opens the files that are no plain text."""
 
     pdfs: PdfReader
     workbooks: WorkbookReader
-    words: WordReader
-    documents: ArtifactForm
 
 
 async def keep_file(
@@ -79,7 +67,7 @@ async def keep_file(
 ) -> AttachedFile | Failure:
     """Give what the file holds, once it and its text are in the blob store.
 
-    What it is goes by its bytes, and for an Excel or Word file by its name too.
+    What it is goes by its bytes, and for an Excel file by its name too.
     `invalid_input`, `denied` and `too_large` say the file itself is why, so
     the same bytes never do better. After any other failure they may.
     """
@@ -92,8 +80,9 @@ async def keep_file(
     near = b"%PDF-" in data[:_PDF_MARK_WITHIN] and text is None
     if near or data.startswith(b"%PDF-"):
         return await _keep_pdf(readers.pdfs, blobs, name, data)
-    if data.startswith(_OFFICE):
-        return await _keep_office(readers, blobs, name, data)
+    # Word files and archives are zips too, so here the name decides.
+    if data.startswith(_WORKBOOKS) and name.lower().endswith(_WORKBOOK_NAMES):
+        return await _keep_workbook(readers.workbooks, blobs, name, data)
     if text is None:
         return _refused("invalid_input", NOT_TAKEN)
     if len(text) > MOST_FILE_CHARS:
@@ -157,17 +146,6 @@ async def _keep_pdf(
     )
 
 
-async def _keep_office(
-    readers: FileReaders, blobs: BlobStore, name: str, data: bytes
-) -> AttachedFile | Failure:
-    # Archives start the same way, so here the name decides.
-    if name.lower().endswith(_WORKBOOK_NAMES):
-        return await _keep_workbook(readers.workbooks, blobs, name, data)
-    if name.lower().endswith(_WORD_NAMES):
-        return await _keep_word(readers, blobs, name, data)
-    return _refused("invalid_input", NOT_TAKEN)
-
-
 async def _keep_workbook(
     reader: WorkbookReader, blobs: BlobStore, name: str, data: bytes
 ) -> AttachedFile | Failure:
@@ -187,28 +165,6 @@ async def _keep_workbook(
     if isinstance(saved, Failure):
         return saved
     return AttachedFile(plain_name(name), "workbook", original, saved, len(text))
-
-
-async def _keep_word(
-    readers: FileReaders, blobs: BlobStore, name: str, data: bytes
-) -> AttachedFile | Failure:
-    found = await word_text(readers.words, readers.documents, data)
-    if isinstance(found, Failure):
-        return found
-    if not found.text:
-        return _refused("invalid_input", NO_WORDS if found.left_out else EMPTY)
-    text = found.text
-    if found.left_out:
-        text = f"{text}\n\n[Not shown here: {', '.join(found.left_out)}]"
-    if len(text) > MOST_FILE_CHARS:
-        return _refused("too_large", TOO_MUCH_TEXT)
-    original = await blobs.put(data, _WORD_TYPE)
-    saved = await blobs.put(text.encode(), SAVED_TEXT)
-    if isinstance(original, Failure):
-        return original
-    if isinstance(saved, Failure):
-        return saved
-    return AttachedFile(plain_name(name), "word", original, saved, len(text))
 
 
 async def _kept_picture(blobs: BlobStore, drawn: DrawnPage) -> ImagePart | Failure:

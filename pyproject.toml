@@ -16,7 +16,6 @@ dependencies = [
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
     "pypdfium2>=5.16.0,<6",
-    "lxml>=6.0.0,<7",
     "python-docx>=1.2.0,<2",
     "python-pptx>=1.0.2,<2",
     "xlsxwriter>=3.3.7,<4",
@@ -109,7 +108,6 @@ modules = [
     "lamplighter.adapters.chatgpt",
     "lamplighter.adapters.coding_tools",
     "lamplighter.adapters.container",
-    "lamplighter.adapters.docx_reader",
     "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
@@ -211,24 +209,11 @@ ignore_imports = [
     "lamplighter.adapters.openpyxl_workbooks.child -> openpyxl",
 ]
 
-# Word files from outside are read with lxml. The service itself only writes them,
-# and never opens one that came in.
-[[tool.importlinter.contracts]]
-name = "only the Word program and what writes Word files read XML with lxml"
-type = "forbidden"
-source_modules = ["lamplighter"]
-forbidden_modules = ["docx", "lxml"]
-ignore_imports = [
-    "lamplighter.adapters.docx_reader.child -> lxml",
-    "lamplighter.adapters.word_documents.* -> docx",
-]
-
 [[tool.importlinter.contracts]]
 name = "nothing in the harness imports the walled programs"
 type = "forbidden"
 source_modules = ["lamplighter"]
 forbidden_modules = [
-    "lamplighter.adapters.docx_reader.child",
     "lamplighter.adapters.ironcalc_calculator.child",
     "lamplighter.adapters.openpyxl_workbooks.child",
     "lamplighter.adapters.pdfium_reader.child",

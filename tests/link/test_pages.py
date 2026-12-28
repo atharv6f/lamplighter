@@ -4,15 +4,14 @@ import base64
 import dataclasses
 import json
 from collections.abc import Iterator
-from html import unescape
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteEventLog
+from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts
@@ -20,24 +19,16 @@ from lamplighter.app.link.artifact_files import FileMakers, artifact_file
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.handlers import ACTS, READS
-from lamplighter.app.link.pages import page_behind, page_broke, page_rows, page_save
+from lamplighter.app.link.pages import page_broke, page_rows, page_save
 from lamplighter.app.link.sheets import SheetParts
 from lamplighter.app.page_files import PageFiles
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.core import artifact_parts
-from lamplighter.ports import (
-    ByYou,
-    Failure,
-    PageFault,
-    ShapePart,
-    SheetCalculator,
-)
+from lamplighter.ports import ByYou, Failure, PageFault
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ArtifactFileParams,
     ArtifactFileReturns,
-    PageBehindParams,
-    PageBehindReturns,
     PageBrokeParams,
     PageRowsParams,
     PageRowsReturns,
@@ -46,16 +37,8 @@ from lamplighter.ports.owner_records import (
 )
 from tests.artifact_kit import ARTIFACT, World, open_world, part_id
 from tests.link.test_notices import context_of
-from tests.page_kit import (
-    LOG,
-    PAGE_PART,
-    SHEET_ID,
-    SHEETS,
-    TRAINING,
-    make_page,
-    make_sheet,
-)
-from tests.sheet_kit import TODAY, FailingCalculator
+from tests.page_kit import LOG, SHEET_ID, SHEETS, TRAINING, make_page, make_sheet
+from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -79,14 +62,13 @@ def empty(tmp_path: Path) -> Iterator[World]:
     opened.connection.close()
 
 
-def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkContext:
+def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
         world.comments,
         {"sheet": SHEETS},
         FakeWorkbookReader(),
-        FakeWordReader(),
     )
     own = OwnParts(
         [
@@ -200,16 +182,6 @@ def test_only_a_page_with_a_sheet_that_is_there_has_rows(world: World) -> None:
     assert save(world, "add", cells={"Weight": 1}) == gone
 
 
-def test_an_earlier_version_of_a_page_has_the_rows_it_was_made_for(
-    world: World,
-) -> None:
-    before = asked(world)
-    world.saved(ShapePart(PAGE_PART, 1, "", {}))
-    assert reason(asked(world)) == "no_such"
-    assert asked(world, page_version=1) == before
-    assert reason(asked(world, page_version=9)) == "no_such"
-
-
 def test_a_page_that_names_no_sheet_has_no_rows(empty: World) -> None:
     make_sheet(empty.store)
     make_page(empty.store, empty.library, "<p>Hello</p>")
@@ -225,40 +197,9 @@ def test_an_open_page_gets_and_changes_no_private_rows(empty: World) -> None:
     assert empty.now(SHEET_ID).version == 1
 
 
-def test_a_page_whose_sheet_can_t_be_worked_out_is_told_why(world: World) -> None:
-    # A Failure of a read ends the service, and the page would ask again.
-    heavy = context(world, FailingCalculator())
-    behind = PageBehindParams(page=ARTIFACT, table="Training", rows=(squat(world),))
-    for found in (
-        run(page_rows(heavy, PageRowsParams(page=ARTIFACT))),
-        run(page_behind(heavy, behind)),
-        run(
-            artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="web_page"))
-        ),
-    ):
-        assert reason(found) == "not_worked_out"
-        assert isinstance(found, Refusal)
-        assert found.message.text == "This sheet takes too long."
-
-
-def test_a_store_that_fails_while_a_page_s_file_is_made_is_a_failure(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    failed = Failure("unavailable", "none", "The store failed.", "made_up")
-    library = SqliteArtifactLibrary(world.connection)
-
-    async def get(artifact_id: str, version: int | None = None) -> Failure:
-        return failed
-
-    monkeypatch.setattr(library, "get", get)
-    base = context(world)
-    things = things_with({"artifact": ArtifactReader(world.library)})
-    web_page = PageFiles(library, CALCULATOR).web_page
-    makers = FileMakers({("page", "web_page"): web_page})
-    own = OwnParts([things, ArtifactParts(world.library), makers])
-    params = ArtifactFileParams(artifact=ARTIFACT, as_="web_page")
-    parts = dataclasses.replace(base, own=own)
-    assert run(artifact_file(parts, params)) == failed
+def test_a_calculator_that_can_t_run_is_a_failure(world: World) -> None:
+    broken = context(world, IronCalcCalculator(("/no/such/wall",)))
+    assert isinstance(run(page_rows(broken, PageRowsParams(page=ARTIFACT))), Failure)
 
 
 # --- saves
@@ -399,51 +340,6 @@ def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> N
     assert kept.of(ARTIFACT, 7) == ()
 
 
-# --- what is behind a number
-
-
-def behind(world: World, table: str, *named: str) -> object:
-    params = PageBehindParams(page=ARTIFACT, table=table, rows=named)
-    return run(page_behind(context(world), params))
-
-
-def test_the_rows_of_a_number_are_as_the_sheet_shows_them(world: World) -> None:
-    first, second = (row["id"] for row in rows(world))
-    found = behind(world, "Training", second, first, "p-00000000ffff", second)
-    assert isinstance(found, PageBehindReturns), found
-    assert (found.sheet, found.title, found.count) == (SHEET_ID, "Training", 2)
-    assert found.columns == ("Day", "Exercise", "Weight", "Done", "Pounds")
-    # In the table's order, and worked out, whatever the page said of them.
-    assert [row.part for row in found.rows] == [first, second]
-    assert found.rows[0].cells == ("January 10", "Squat", "60", "Yes", "120")
-    only = behind(world, "Training", second)
-    assert isinstance(only, PageBehindReturns), only
-    assert ([row.part for row in only.rows], only.count) == ([second], 1)
-
-
-def test_a_number_of_many_rows_gives_the_first_and_says_how_many(empty: World) -> None:
-    days = ", ".join(
-        f'{{"Day": "2026-01-10", "Exercise": "Lift {n}"}}' for n in range(60)
-    )
-    head, _ = TRAINING.split('"rows": [')
-    make_sheet(empty.store, text=f'{head}"rows": [{days}]}}')
-    make_page(empty.store, empty.library)
-    named = [row["id"] for row in rows(empty)]
-    found = behind(empty, "Training", *named)
-    assert isinstance(found, PageBehindReturns), found
-    assert (len(found.rows), found.count) == (50, 60)
-
-
-def test_nothing_is_behind_a_number_of_another_sheet(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
-    make_page(empty.store, empty.library)
-    assert reason(behind(empty, "Training")) == "no_such"
-
-
-def test_a_table_that_is_not_there_has_nothing_behind_it(world: World) -> None:
-    assert reason(behind(world, "Running")) == "no_such"
-
-
 # --- the web page
 
 
@@ -461,39 +357,9 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     file = web_page(world)
     assert file.count("<iframe") == 1 and 'sandbox="allow-scripts"' in file
     assert "&quot;Exercise&quot;: &quot;Squat&quot;" in file
-    # A page finds here all it finds in the app.
-    for name in ("rows", "save", "add", "remove", "behind", "ask", "onChange"):
-        assert f"{name}: " in file
-    assert "get today()" in file
     # The policy stands in front of everything the page wrote.
     assert file.count("default-src 'none'") == 1
     assert file.index("default-src &#x27;none&#x27;") < file.index("What I lifted")
-
-
-def test_a_web_page_loses_direct_connections_before_the_page_runs(
-    world: World,
-) -> None:
-    file = unescape(web_page(world))
-    page = file.index("What I lifted")
-    for closed in (
-        "(webkit|moz)?RTC",
-        "iframe, frame, object",
-        "clonable: false",
-        "/HTML|unsafe/i",
-    ):
-        assert file.index(closed) < page
-    # Without this the browser never asks before a move to a script's address.
-    assert file.index("require-trusted-types-for 'script'") < page
-    # A browser that can't ask runs nothing of the page.
-    assert file.index("script-src 'none'") < page
-
-
-def test_a_web_page_has_no_part_that_can_t_be_looked_into(empty: World) -> None:
-    text = '<p>Lifts</p><div><template ShadowRootMode="closed">x</template></div>'
-    make_sheet(empty.store)
-    make_page(empty.store, empty.library, text)
-    file = unescape(web_page(empty))
-    assert "shadowrootmode" not in file.lower() and 'data-closed="closed"' in file
 
 
 def test_a_row_can_t_end_the_script_it_is_in(empty: World) -> None:
@@ -516,5 +382,4 @@ def test_a_web_page_of_an_open_page_holds_no_private_rows(empty: World) -> None:
 
 
 def test_the_app_can_ask_for_all_of_it() -> None:
-    assert {"page.rows", "page.behind"} <= READS.keys()
-    assert {"page.save", "page.broke"} <= ACTS.keys()
+    assert "page.rows" in READS and {"page.save", "page.broke"} <= ACTS.keys()

@@ -228,10 +228,7 @@ def _your_texts(before: Sequence[Event]) -> frozenset[str]:
     found: set[str] = set()
     for event in before:
         payload = event.payload
-        if event.type != USER_MESSAGE:
-            continue
-        # What came before a job's run is a text of its own beside the brief.
-        if has_outside_words({**payload, "before": None}):
+        if event.type != USER_MESSAGE or has_outside_words(payload):
             continue
         if not is_typed(payload):
             # The words of an answer you pressed are the model's, not yours.

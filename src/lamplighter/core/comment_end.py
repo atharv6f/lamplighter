@@ -68,15 +68,14 @@ def _read(run_id: str, events: Sequence[Event]) -> CommentEnd | Failure:
     return CommentEnd(
         run_id=run_id,
         words=above_footer(ending.text, ending.footer).strip(),
-        new_text=last_kept(view.calls),
+        new_text=_last_kept(view.calls),
         went_well=ending.run_reason == "done",
         again=ending.run_detail in _START_AGAIN,
         outside=view.tainted,
     )
 
 
-def last_kept(calls: Sequence[CallRecord]) -> str | None:
-    """Give the last text a helper called `change` with that could go in, or None."""
+def _last_kept(calls: Sequence[CallRecord]) -> str | None:
     for call in reversed(calls):
         name, form, saved = call.key
         kept = call.result is not None and not call.is_error

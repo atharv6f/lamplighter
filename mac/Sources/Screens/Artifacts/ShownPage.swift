@@ -21,15 +21,9 @@ import Words
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let other: PageScript?
-    @ObservationIgnored private let writes: (@MainActor (String) -> Void)?
 
-    /// `beside` is another script of the app's own, for every version, and
-    /// `writes` puts words in the message box beside the page.
-    init(
-        loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
-        writes: (@MainActor (String) -> Void)? = nil
-    ) {
-        self.writes = writes
+    /// `beside` is another script of the app's own, for every version.
+    init(loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil) {
         self.loader = loader
         self.acts = acts
         self.other = other
@@ -55,10 +49,7 @@ import Words
         let opened = await next.opensOutOfSight(size: size)
         // An even newer one is there by now, or the page was closed.
         guard !Task.isCancelled else { return next.walled.close() }
-        // Without its rows no page can be told to work.
-        if opened, next.breaks.found.isEmpty || next.rows.sheet.trouble != nil {
-            return turn(to: next)
-        }
+        if opened, next.breaks.found.isEmpty { return turn(to: next) }
         next.walled.close()
         failing = next
     }
@@ -66,14 +57,10 @@ import Words
     /// The owner wants to see the newest version all the same.
     func openNewest(of artifact: ArtifactId) {
         guard let failing else { return }
-        turn(to: load(failing, of: artifact))
-    }
-
-    /// The page's rows can be read again. A page that stopped for want of them is
-    /// begun anew.
-    func openAgain(of artifact: ArtifactId) {
-        guard let page else { return }
-        turn(to: load(page, of: artifact))
+        turn(
+            to: LoadedPage(
+                failing.html, of: artifact, version: failing.version, loader: loader, acts: acts,
+                beside: other))
     }
 
     /// The owner pressed "Fix it": the service is told what broke, and the
@@ -85,16 +72,10 @@ import Words
         await ask(MadePageWords.pleaseFix)
     }
 
-    private func load(_ old: LoadedPage, of artifact: ArtifactId) -> LoadedPage {
-        LoadedPage(
-            old.html, of: artifact, version: old.version, in: old.sheet, loader: loader,
-            acts: acts, beside: other, writes: writes)
-    }
-
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
-            html, of: shown.artifact.id, version: shown.version, in: shown.rowsSheet,
-            loader: loader, acts: acts, beside: other, writes: writes)
+            html, of: shown.artifact.id, version: shown.version, loader: loader, acts: acts,
+            beside: other)
     }
 
     private func turn(to next: LoadedPage) {
@@ -116,9 +97,7 @@ struct PageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if shown.page?.rows.sheet.trouble != nil {
-                EmptyView()
-            } else if shown.failing != nil {
+            if shown.failing != nil {
                 PageLine(MadePageWords.newestFails, MadePageWords.openNewest) {
                     shown.openNewest(of: artifact.artifact.id)
                 }
@@ -129,85 +108,13 @@ struct PageView: View {
             }
             if let page = shown.page {
                 // Another version is another view.
-                WalledPageView(html: page.html, page: page.walled)
-                    .onChange(of: page.rows.sheet.trouble == nil) { _, hasRows in
-                        if hasRows { shown.openAgain(of: artifact.artifact.id) }
-                    }
-                    .id(ObjectIdentifier(page))
+                WalledPageView(html: page.html, page: page.walled).id(ObjectIdentifier(page))
                     .overlay { CommentCardsView(beside: comments, context: context) }
-                    .overlay {
-                        NumberCardView(
-                            numbers: page.numbers, session: comments.comments.session,
-                            context: context)
-                    }
-                    .overlay { NoRowsView(rows: page.rows, zone: context.zone) }
             } else {
                 Color.clear
             }
         }
         .task(id: artifact.version) { await shown.show(artifact) }
-    }
-}
-
-/// Over the whole page, while its sheet gives no rows. The page would show
-/// nothing, or a zero that looks like a real one.
-struct NoRowsView: View {
-    let rows: PageRows
-    let zone: DrawingZone
-
-    var body: some View {
-        if let trouble = rows.sheet.trouble {
-            VStack(spacing: Space.inCard) {
-                switch trouble {
-                case .gone:
-                    Phrase(MadePageWords.sheetIsGone, .chatDetailText)
-                    BringSheetBack(rows: rows, zone: zone)
-                case .notWorkedOut(let why):
-                    Phrase(MadePageWords.couldNotRead, .chatDetailText)
-                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
-                    tryAgain
-                case .notRead:
-                    Phrase(MadePageWords.couldNotRead, .chatDetailText)
-                    tryAgain
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.bg)
-            .contentShape(Rectangle())
-        }
-    }
-
-    private var tryAgain: some View {
-        TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await rows.artifactsChanged() } }
-    }
-}
-
-/// The button that brings a page's deleted sheet back, when it can come back.
-private struct BringSheetBack: View {
-    let rows: PageRows
-    let zone: DrawingZone
-
-    var body: some View {
-        let sheet = rows.sheet
-        VStack(spacing: Space.inCard) {
-            if sheet.canComeBack {
-                let state = sheet.bringingBack?.state ?? .ready
-                ActButton(
-                    DeletedWords.bringBack, kind: .line, height: .small,
-                    state: state == .sending ? .sending : .ready
-                ) {
-                    Task {
-                        await sheet.bringBack()
-                        await rows.artifactsChanged()
-                    }
-                }
-                .disabled(!state.isAtAnEnd)
-            }
-            if let control = sheet.bringingBack {
-                PageActAfter(control: control, zone: zone, pressAgain: nil)
-            }
-        }
-        .task { await sheet.look() }
     }
 }
 

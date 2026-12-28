@@ -36,7 +36,6 @@ extension Deletable {
         case .skill: "Delete this skill?"
         case .fact: "Delete this fact?"
         case .comment: "Delete this comment?"
-        case .artifact: "Delete this artifact?"
         case .everythingDeleted: "Delete everything here for good?"
         }
     }
@@ -49,7 +48,7 @@ extension Deletable {
     /// What happens with it, and whether it can come back.
     public var consequence: AppWords {
         switch self {
-        case .chat, .artifact: DeletingWords.comesBack
+        case .chat: DeletingWords.comesBack
         case .chats: DeletingWords.theyComeBack
         case .job:
             "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack

@@ -3,15 +3,12 @@
 from collections.abc import Mapping
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.row_cursor import row_before
 from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.link import notice_of
 from lamplighter.ports import Failure, service_session_id
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import Notice, NoticeListParams, NoticeListReturns
-
-# A seq this service gave has at most this many digits: a store's seq fits
-# in 64 bits.
-_MOST_DIGITS = 19
 
 
 async def notice_list(
@@ -22,7 +19,7 @@ async def notice_list(
     The cursor is the seq of the oldest notice on the page before, so a
     notice saved later never moves a page that is still to come.
     """
-    before = _before(params.cursor)
+    before = row_before(params.cursor)
     if isinstance(before, Refusal):
         return before
     limit = PAGE if params.limit is None else min(params.limit, PAGE)
@@ -55,15 +52,6 @@ async def notice_list(
         next=str(page[-1][0]) if more else None,
         at_pos=at_pos,
     )
-
-
-def _before(cursor: str | None) -> int | None | Refusal:
-    # The seq a page starts before, from a cursor this service gave.
-    if cursor is None:
-        return None
-    if not cursor.isdecimal() or not cursor.isascii() or len(cursor) > _MOST_DIGITS:
-        return refusal("bad_request", "cursor: not one this service gave.")
-    return int(cursor)
 
 
 READS: Mapping[str, ReadHandler] = {"notice.list": notice_list}

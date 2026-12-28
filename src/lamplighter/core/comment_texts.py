@@ -22,7 +22,6 @@ PART_TAKEN_OUT = "That part is gone. Undo brings it back."
 KEPT_CHANGING = "This part kept changing while I worked on it. Reply to try again."
 NOT_TAKEN = "This change couldn't be put in. Reply to try again."
 NOTHING_TO_CHANGE = "Nothing to change."
-NOTHING_WAS_CHANGED = "Nothing was changed. Reply to try again."
 
 
 def comment_system(kind: str) -> str:
@@ -82,15 +81,6 @@ def kept_with_faults(faults: Sequence[str]) -> str:
     return "\n".join(
         ("Kept, but this is wrong now. Call change again to put it right.", *faults)
     )
-
-
-# A reply that comes with no change goes back once with this, since a small model
-# may say that it made one, or write the new text to the person instead.
-NOTHING_CHANGED_YET = (
-    "Nothing is changed yet. If they want a change, call change now, with the whole"
-    " new text in the call and not in your reply. If they only asked something, if you"
-    " need a fact from them, or if it can't be done, change nothing."
-)
 
 
 def changed_a(word: str | None) -> str:

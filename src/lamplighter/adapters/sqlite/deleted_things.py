@@ -8,7 +8,6 @@ run inside the caller's transaction.
 
 import re
 import sqlite3
-from collections.abc import Sequence
 from typing import cast
 
 from lamplighter.adapters.sqlite.errors import damaged
@@ -21,9 +20,6 @@ from lamplighter.ports import (
     ThingName,
     read_saved_json,
     saved_json,
-    standing_from_json,
-    standing_json,
-    without_words_of,
 )
 
 _SOURCE = "DeletedStore/sqlite"
@@ -90,32 +86,21 @@ class SqliteDeletedStore:
 
 
 def is_deleted(c: sqlite3.Connection, name: ThingName) -> bool:
-    """Say whether the thing was deleted and not brought back, emptied or not.
-
-    A helper is deleted when the chat it went with is.
-    """
+    """Say whether the thing was deleted and not brought back, emptied or not."""
     found = c.execute(
-        "SELECT 1 FROM deleted_things WHERE kind = :kind AND (thing_id = :id"
-        " OR EXISTS (SELECT 1 FROM json_each(kept, '$.helpers') WHERE value = :id))",
-        {"kind": name.kind, "id": name.id},
+        "SELECT 1 FROM deleted_things WHERE kind = ? AND thing_id = ?",
+        (name.kind, name.id),
     ).fetchone()
     return found is not None
 
 
-def set_aside(
-    c: sqlite3.Connection, thing: DeletedThing, helpers: Sequence[str] = ()
-) -> None:
+def set_aside(c: sqlite3.Connection, thing: DeletedThing) -> None:
     """Move every row of the thing out of its table, and save that it was deleted.
-
-    The rows of a chat's `helpers` are kept as the chat's own, so whatever
-    is done to the chat later is done to them. Their ids stand in `kept`, so
-    that nothing is saved for one of them while the chat is deleted.
 
     A skill made again by hand under a deleted one's name can be deleted
     again. The newest is the one kept, so what was kept before goes.
     """
     name = thing.name
-    kept = {**thing.kept, "helpers": list(helpers)} if helpers else thing.kept
     _drop_rows(c, name)
     c.execute(
         f"INSERT OR REPLACE INTO deleted_things ({_COLUMNS}, v)"
@@ -126,16 +111,16 @@ def set_aside(
             thing.title,
             int(thing.private),
             thing.at,
-            saved_json(kept),
+            saved_json(thing.kept),
         ),
     )
-    for ids in map(ids_of, (name.id, *helpers)):
-        for table in TABLES:
-            condition = table.rows_of.get(name.kind)
-            if condition is None:
-                continue
-            _keep_rows(c, name, table, condition, ids)
-            c.execute(f"DELETE FROM {table.name} WHERE {condition}", ids)
+    ids = ids_of(name.id)
+    for table in TABLES:
+        condition = table.rows_of.get(name.kind)
+        if condition is None:
+            continue
+        _keep_rows(c, name, table, condition, ids)
+        c.execute(f"DELETE FROM {table.name} WHERE {condition}", ids)
 
 
 def restore(c: sqlite3.Connection, name: ThingName) -> Failure | None:
@@ -164,34 +149,16 @@ def restore(c: sqlite3.Connection, name: ThingName) -> Failure | None:
 
 
 def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
-    """Remove for good all that was kept of the thing, except that it was there.
-
-    The ids of a chat's helpers stay, as its own does.
-    """
+    """Remove for good all that was kept of the thing, except that it was there."""
     if not _is_kept(c, name):
         return _not_kept(name)
     _drop_rows(c, name)
-    if name.kind == "chat":
-        _forget_in_jobs(c, name.id)
     c.execute(
-        "UPDATE deleted_things SET title = NULL, emptied_at = ?,"
-        " kept = CASE WHEN json_type(kept, '$.helpers') IS NULL THEN '{}'"
-        " ELSE json_object('helpers', json_extract(kept, '$.helpers')) END"
+        "UPDATE deleted_things SET title = NULL, kept = '{}', emptied_at = ?"
         " WHERE kind = ? AND thing_id = ?",
         (at, name.kind, name.id),
     )
     return None
-
-
-def _forget_in_jobs(c: sqlite3.Connection, session_id: str) -> None:
-    # Where a job stands is in its run's own words, so they go with the chat.
-    rows = c.execute(
-        "SELECT job_id, standing FROM jobs WHERE instr(standing, ?)", (session_id,)
-    ).fetchall()
-    for job_id, text in rows:
-        left = without_words_of(standing_from_json(text), session_id)
-        saved = None if left is None else standing_json(left)
-        c.execute("UPDATE jobs SET standing = ? WHERE job_id = ?", (saved, job_id))
 
 
 def _keep_rows(

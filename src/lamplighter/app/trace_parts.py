@@ -7,7 +7,7 @@ go to the trace viewer on the port you set without a restart.
 
 from collections.abc import Callable, Sequence
 
-from lamplighter.ports import Failure, HealthCheck, Span, TracePlace, TraceSink
+from lamplighter.ports import Failure, HealthCheck, Span, TraceSink
 
 
 class _Built[T]:
@@ -49,19 +49,13 @@ class SinkAtAddress:
         """Whether anything this sink sends can reach another machine."""
         return self._leaves
 
-    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
-        """Hand the store at the address in force spans of one chat."""
-        return await self._built.now().export(spans, place)
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
+        """Hand the store at the address in force a batch of spans."""
+        return await self._built.now().export(spans)
 
-    async def clear_other_places(
-        self, trace_ids: Sequence[str], place: TracePlace
-    ) -> Failure | None:
-        """Have that store delete a chat's spans held at any place but this one."""
-        return await self._built.now().clear_other_places(trace_ids, place)
-
-    async def forget(self, chat_id: str) -> Failure | None:
-        """Have the store at the address in force delete a chat's spans."""
-        return await self._built.now().forget(chat_id)
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have the store at the address in force delete a session's spans."""
+        return await self._built.now().forget(session_id)
 
 
 class HealthAtAddress:

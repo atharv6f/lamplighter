@@ -25,11 +25,6 @@ _TOKEN = re.compile(
     )""",
     re.VERBOSE,
 )
-# A model that was not told this made a second table, and typed the sums in it.
-_OWN_TABLE = (
-    "A formula reaches no other table: put a sum of a table's rows in that table's own"
-    " `numbers`, with the column alone in [ ], such as =SUM([Amount])."
-)
 _BETWEEN = frozenset(["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="])
 
 
@@ -106,9 +101,7 @@ def read_formula(
         found = ids.get(plain_name(name))
         if found is None:
             there = ", ".join(f"[{each}]" for each in columns)
-            raise _Wrong(
-                f"There is no column [{name}]. The columns are {there}. {_OWN_TABLE}"
-            )
+            raise _Wrong(f"There is no column [{name}]. The columns are {there}.")
         return found
 
     return _read(text, id_of, in_row)
@@ -236,9 +229,7 @@ def _tokens(body: str) -> list[str]:
         token = _TOKEN.match(body, at)
         if token is None:
             left = body[at:].strip()[:20]
-            raise _Wrong(
-                f"{left} can't be read. A column's name goes in [ ]. {_OWN_TABLE}"
-            )
+            raise _Wrong(f"{left} can't be read. A column's name goes in [ ].")
         found.append(token[token.lastgroup or 0])
         at = token.end()
     return found
@@ -268,13 +259,6 @@ class _Reader:
         token = self._take()
         if token != sign:
             raise _Wrong(f"{sign} is missing before {token}.")
-
-    def _is_column(self, name: str) -> bool:
-        try:
-            self._id_of(name)
-        except _Wrong:
-            return False
-        return True
 
     def thing(self, depth: int) -> Node:
         """Read up to the end, or to a comma or bracket that isn't its own."""
@@ -309,17 +293,12 @@ class _Reader:
         if token.upper() in ("TRUE", "FALSE") and self.now() != "(":
             return Plain(token.upper())
         if token[0].isalpha() or token[0] == "_":
-            return self._call(token, depth)
+            return self._call(token.upper(), depth)
         raise _Wrong(f"{token} is not expected there.")
 
-    def _call(self, token: str, depth: int) -> Call:
-        name = token.upper()
+    def _call(self, name: str, depth: int) -> Call:
         if self.now() != "(":
-            if self._is_column(token):
-                raise _Wrong(f"{token} is a column, so write it as [{token}].")
-            raise _Wrong(
-                f"{name} is no column. A column's name goes in [ ]. {_OWN_TABLE}"
-            )
+            raise _Wrong(f"{name} is no column. A column's name goes in [ ].")
         self._take()
         inputs: list[Node] = []
         if self.now() != ")":

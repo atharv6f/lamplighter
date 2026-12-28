@@ -35,6 +35,11 @@ struct ConnectionsScreen: View {
                 if let sites = state.sites {
                     SitesPart(sites: sites, context: context)
                 }
+                if context.opens(.sentAndChanged) {
+                    TextLink(SentWords.title, icon: .sendOut) {
+                        context.navigation.open(.sentAndChanged)
+                    }
+                }
             }
         }
         .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)

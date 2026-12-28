@@ -30,7 +30,6 @@ import WebKit
 
     @ObservationIgnored private let walls: PageWalls
     @ObservationIgnored private let scripts: PageScripts
-    @ObservationIgnored private let pageRuns: Bool
     @ObservationIgnored private let door: PageDoor?
     /// The text asked for last.
     @ObservationIgnored private var html = ""
@@ -41,13 +40,11 @@ import WebKit
     @ObservationIgnored private var firstLoad: WKNavigation?
 
     /// The scripts are the app's own, for every text this page shows. A page
-    /// with no `door` can ask the app for nothing. The page's own code runs
-    /// unless `pageRuns` says no: a page the owner didn't open is only drawn.
+    /// with no `door` can ask the app for nothing.
     init(
         walls: PageWalls = .shared, scripts: [PageScript] = [], door: PageDoor? = nil,
-        timeLimit: Duration = .seconds(10), pageRuns: Bool = true
+        timeLimit: Duration = .seconds(10)
     ) {
-        self.pageRuns = pageRuns
         self.walls = walls
         self.door = door
         self.scripts = PageScripts(scripts, timeLimit: timeLimit)
@@ -64,7 +61,7 @@ import WebKit
     /// the page before it is left.
     func show(_ html: String) async {
         self.html = html
-        letGo()
+        view = nil
         state = .opening
         let readiness = await walls.configuration()
         // Another text was asked for meanwhile, and has the page now.
@@ -102,23 +99,13 @@ import WebKit
     /// Lets the page go, with whatever still runs in it.
     func close() {
         html = ""
-        letGo()
+        view?.stopLoading()
+        view = nil
         state = .stopped
-    }
-
-    /// WebKit lets a script that never ends run on after its view is gone,
-    /// for 40 seconds on a slow Mac. So the page's program is ended too. No
-    /// other page runs in it.
-    private func letGo() {
-        guard let view else { return }
-        self.view = nil
-        view.stopLoading()
-        WebKitSwitches.endProgram(of: view)
     }
 
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         scripts.add(to: configuration)
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = pageRuns
         door?.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self

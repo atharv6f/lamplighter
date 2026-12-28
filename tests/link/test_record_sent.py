@@ -27,7 +27,6 @@ from lamplighter.core.rebuilt_request import NOT_KEPT, NOT_THE_SAME
 from lamplighter.core.token_estimate import front_bytes
 from lamplighter.ports import (
     AboutThing,
-    CameBefore,
     Event,
     Failure,
     ImagePart,
@@ -227,15 +226,6 @@ def test_a_message_about_a_fact_from_outside_is_not_marked_as_yours(
     loop, _ = two_steps(dataclasses.replace(inbound("n1"), about=fact))
     found = _found(_context(loop), _run_of(loop), 1)
     assert found.parts[-1].text.source == source
-
-
-def test_a_job_s_brief_stays_yours_beside_what_its_last_runs_read() -> None:
-    before = CameBefore(told="A page said: free on the 9th.", outside=True)
-    loop, _ = two_steps(dataclasses.replace(inbound("n1", "Go."), before=before))
-    *_, brief, past = _found(_context(loop), _run_of(loop), 1).parts
-    assert (brief.text.text, brief.text.source) == ("Go.", "you")
-    assert "free on the 9th" in past.text.text
-    assert past.text.source == "outside"
 
 
 def test_an_answer_you_pressed_is_not_marked_as_yours() -> None:

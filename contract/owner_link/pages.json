@@ -37,11 +37,6 @@
      "offset",
      "int?",
      "Where to start in the text of the tables, in Unicode code points. Left out, at its start."
-    ],
-    [
-     "page_version",
-     "int?",
-     "The version of the page that is shown, which may name another sheet than the newest does. Left out, the newest."
     ]
    ],
    "result": [
@@ -65,9 +60,6 @@
      "int?",
      "Where the next piece starts. Null at the end."
     ]
-   ],
-   "reasons": [
-    "not_worked_out"
    ]
   },
   "page.save": {
@@ -158,58 +150,6 @@
    ],
    "confirm": "none",
    "safe_mode": "works"
-  },
-  "page.behind": {
-   "kind": "read",
-   "needs": "artifacts",
-   "doc": "The rows a page says a number on it is made from, as their sheet shows them now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such table.",
-   "params": [
-    [
-     "page",
-     "ArtifactId",
-     "Which page."
-    ],
-    [
-     "table",
-     "string",
-     "The table's name."
-    ],
-    [
-     "rows",
-     "[string]",
-     "The rows' ids."
-    ]
-   ],
-   "result": [
-    [
-     "sheet",
-     "ArtifactId",
-     "The sheet they are in."
-    ],
-    [
-     "title",
-     "string",
-     "The sheet's title."
-    ],
-    [
-     "columns",
-     "[string]",
-     "The names of the table's columns."
-    ],
-    [
-     "rows",
-     "[RowBehind]",
-     "The first of them in the table's order, 50 at most, with a cell for each column."
-    ],
-    [
-     "count",
-     "int",
-     "How many of them are in the table."
-    ]
-   ],
-   "reasons": [
-    "not_worked_out"
-   ]
   }
  }
 }

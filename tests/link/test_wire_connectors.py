@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.app.chat import Connectors
 from lamplighter.app.connector_changed import (
     LiveRead,
     changed_path,
@@ -15,9 +16,11 @@ from lamplighter.app.connector_changed import (
     read_changed,
 )
 from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.wire_connectors import ConnectorParts, wire_connectors
 from lamplighter.app.service import RunningService
+from lamplighter.core import GrantedSet
 from tests.fake_clock import START
 from tests.link.test_wire_jobs import sources_on
 from tests.owner_link.own_parts import no_connector_sources
@@ -32,11 +35,21 @@ async def _built() -> None:
     return None
 
 
-# All the connectors' wire takes from the running service.
-SERVICE = cast(
-    RunningService,
-    SimpleNamespace(connectors_changed=_built, sign_in_seen=lambda: None),
-)
+def _granted(server: str) -> GrantedSet:
+    return GrantedSet(f"{server}.notes", "Made-up notes.", (f"{server}__find",))
+
+
+def _service(connectors: Connectors) -> RunningService:
+    # All the connectors' wire takes from the running service.
+    parts = SimpleNamespace(
+        connectors_changed=_built,
+        sign_in_seen=lambda: None,
+        connectors=lambda: connectors,
+    )
+    return cast(RunningService, parts)
+
+
+SERVICE = _service(Connectors())
 
 
 def _store(tmp_path: Path) -> str:
@@ -82,3 +95,19 @@ def test_the_service_keeps_a_change_and_the_reader_writes_nothing(
     assert read_changed(_store(tmp_path), "notes") == FOUND
     _started(tmp_path, None).keep("notes", None)
     assert read_changed(_store(tmp_path), "notes") == FOUND
+
+
+def test_a_run_is_given_no_tool_of_an_account_that_is_held_back(
+    tmp_path: Path,
+) -> None:
+    held_back = HeldBackNotices()
+    held_back.send_to(lambda text: None)
+    both = (_granted("notes"), _granted("mail"))
+    service = _service(Connectors(both, held_back=held_back))
+    given = _started(tmp_path, service).given
+    assert [each.server for each in given()] == ["notes", "mail"]
+    # The server changed a tool while the service ran.
+    held_back.say("mail", "mail is held back")
+    assert [each.server for each in given()] == ["notes"]
+    # The reader starts no run, so it has nothing to give one.
+    assert _started(tmp_path, None).given() == ()

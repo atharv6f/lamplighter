@@ -14,11 +14,8 @@ enum PageFonts {
         guard [look.headingFont, look.textFont].contains(Typefaces.titlesFamily) else {
             return html
         }
-        return added(to: html)
+        return style + html
     }
-
-    /// The page, with the font in it.
-    static func added(to html: String) -> String { style + html }
 
     private static let style: String = {
         guard let font = Typefaces.titlesFile() else { return "" }

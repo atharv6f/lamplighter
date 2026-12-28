@@ -19,7 +19,7 @@ from lamplighter.adapters import local_address
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.config import load_config
 from lamplighter.ports import Event, Failure
-from tests.phoenix_process import listed_projects, listed_spans
+from tests.phoenix_process import listed_spans
 
 _BATCH = 1_000
 
@@ -86,12 +86,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(events.message, file=sys.stderr)
         return 1
     project = config.traces.project
-    projects = listed_projects(address) if project is None else [project]
-    listed = sum(len(listed_spans(address, each)) for each in projects)
-    where = "all its projects" if project is None else f"project {project}"
+    listed = len(listed_spans(address, project))
     print(
         f"The log promises {promised_spans(events)} spans."
-        f" Phoenix lists {listed} in {where}."
+        f" Phoenix lists {listed} in project {project}."
     )
     return 0
 

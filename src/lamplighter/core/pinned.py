@@ -18,7 +18,7 @@ from lamplighter.core.session_images import (
 )
 from lamplighter.core.session_links import shown_links, with_links_left_out
 from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
-from lamplighter.core.user_message import shown_before, shown_text
+from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -76,9 +76,7 @@ def _messages(
         # file or a linked chat stays too, which says how to read it again.
         first = numbers[event.seq]
         labels = image_labels(event.payload, first)
-        notes, before = _added_notes(event, first), shown_before(event.payload)
-        past = [part.text for part in before]
-        said = [*labels, *notes, shown_text(event.payload), *past]
+        said = [*labels, *_added_notes(event, first), shown_text(event.payload)]
         lines.append(f"<user_message>{'\n'.join(said)}</user_message>")
     return "\n".join(lines)
 
@@ -206,9 +204,7 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
 
 def _tokens(event: Event, fixed: Rate) -> int:
     # A file's note is as long whatever the file's number is.
-    past = [part.text for part in shown_before(event.payload)]
-    notes = _added_notes(event, FirstNumbers(1, 1))
-    said = [*notes, shown_text(event.payload), *past]
+    said = [*_added_notes(event, FirstNumbers(1, 1)), shown_text(event.payload)]
     return tokens_at(fixed, sum(len(text.encode("utf-8")) for text in said))
 
 

@@ -16,25 +16,16 @@ struct BoardView: View {
     @State private var board: BoardOnPage
     @State private var page: WalledPage
 
-    private let appears: (WalledPage) -> Void
-
-    /// `beside` are other scripts of the app's own for the same page, and
-    /// `appears` is told of the page, so that their functions can be called.
-    init(
-        shown: ShownArtifact, board: BoardOnPage, beside others: [PageScript] = [],
-        appears: @escaping (WalledPage) -> Void = { _ in }
-    ) {
+    init(shown: ShownArtifact, board: BoardOnPage) {
         self.shown = shown
-        self.appears = appears
         _board = State(initialValue: board)
         _page = State(
-            initialValue: WalledPage(
-                scripts: [
-                    PageScript(name: BoardScript.name, source: BoardScript.source) {
-                        [weak board] text in
-                        Task { await board?.hear(text) }
-                    }
-                ] + others))
+            initialValue: WalledPage(scripts: [
+                PageScript(name: BoardScript.name, source: BoardScript.source) {
+                    [weak board] text in
+                    Task { await board?.hear(text) }
+                }
+            ]))
     }
 
     var body: some View {
@@ -52,7 +43,6 @@ struct BoardView: View {
                     .padding(Space.cards)
             }
         }
-        .onAppear { appears(page) }
         .task(id: shown) { await board.shows(shown) }
         .task(id: Moment(drawings: board.drawings, isOpen: page.state == .open)) {
             guard let text = board.text else { return }

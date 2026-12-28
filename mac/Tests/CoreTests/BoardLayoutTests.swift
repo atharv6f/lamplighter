@@ -14,20 +14,6 @@ private func laid(_ board: Board, width: Double = 860) -> BoardLayout {
     BoardLayout(board, width: width)
 }
 
-/// Whether a piece of one way lies along a piece of the other.
-private func shareALine(_ one: [BoardPoint], _ other: [BoardPoint]) -> Bool {
-    func overlap(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Bool {
-        min(max(a, b), max(c, d)) > max(min(a, b), min(c, d)) + 1
-    }
-    return zip(one, one.dropFirst()).contains { a, b in
-        zip(other, other.dropFirst()).contains { c, d in
-            let down = a.x == b.x && c.x == d.x && a.x == c.x
-            let across = a.y == b.y && c.y == d.y && a.y == c.y
-            return (down && overlap(a.y, b.y, c.y, d.y)) || (across && overlap(a.x, b.x, c.x, d.x))
-        }
-    }
-}
-
 /// Numbers that look random and are the same on every run.
 private struct Numbers: RandomNumberGenerator {
     var state: UInt64
@@ -56,25 +42,6 @@ private struct Numbers: RandomNumberGenerator {
         #expect(layout.boxes.count == board.boxes.count)
         #expect(layout.arrows.count == board.arrows.count)
         for box in layout.boxes { #expect(layout.frame.joined(with: box.rect) == layout.frame) }
-    }
-
-    /// Two arrows on one line look like one. The "no" would then seem to come
-    /// from the box before the question.
-    @Test(arguments: [600.0, 860.0], [Board.Way.down, .right])
-    func anArrowKeepsOffTheLineOfAnother(_ width: Double, _ way: Board.Way) {
-        let layout = laid(
-            board(
-                ["In > Paid?", "Paid? > Refund: yes", "Paid? > Ask: no", "Refund > Post"],
-                way: way, shapes: ["Paid?": .question],
-                groups: [
-                    "In": "Front desk", "Paid?": "Front desk", "Refund": "Office",
-                    "Ask": "Office", "Post": "Office",
-                ]), width: width)
-        for (at, one) in layout.arrows.enumerated() {
-            for other in layout.arrows[(at + 1)...] {
-                #expect(!shareALine(one.points, other.points), "\(one.arrow), \(other.arrow)")
-            }
-        }
     }
 
     /// Boards with no plan to them, up to half of what one may hold.

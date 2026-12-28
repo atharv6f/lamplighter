@@ -27,16 +27,24 @@ from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import FileLimits, MappingFile
 from lamplighter.app.connector_save import rows_new_since, save_approval
 from lamplighter.app.connector_switches import Answers, write_answers
-from lamplighter.app.link.account_acts import rows_read, with_name
+from lamplighter.app.link.account_acts import Rows, rows_read, with_name
 from lamplighter.app.link.account_files import ServerFiles
-from lamplighter.app.link.act_runner import ActRow, Plan, Prepared, Written
+from lamplighter.app.link.act_runner import ActRow, Plan, Prepared, Saved, Written
+from lamplighter.app.link.app_asks import (
+    JOB_CHANGED,
+    account_given,
+    chats_carried_on,
+    wake_the_work,
+)
 from lamplighter.app.link.connector_check import connector_check
 from lamplighter.app.link.connector_shown import may_allow, tools_hash
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.saved_job import saved_job
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core import Account, escaped
 from lamplighter.core.link import Difference, marked
-from lamplighter.ports import Failure, JsonObject, utc_text
+from lamplighter.ports import ActChange, Failure, JsonObject, SavedJob, utc_text
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     AccountAnswer,
@@ -70,8 +78,8 @@ async def connector_approve(
     service kept for the hash you were shown. A row new since the copy you
     approved before is saved as never used, unless `answers` says otherwise.
     The account keeps the name it was shown with, or gets the one you gave.
+    A chat that asked for the app carries on, and so does the job you name.
     """
-    del client
     parts = context.own.get(ConnectorParts)
     files = parts.files_of(params.server)
     if isinstance(files, Refusal):
@@ -83,17 +91,17 @@ async def connector_approve(
     if isinstance(answered, Refusal):
         return answered
     answers = answered[1]
-    rows = rows_read(parts)
-    if isinstance(rows, Refusal):
-        return rows
-    name = files.account.name if params.name is None else params.name
-    rows = with_name(rows, parts, files.server, name)
+    rows = _with_its_name(parts, files, params.name)
     if isinstance(rows, Refusal):
         return rows
     shown = await _before_and_after(parts, files, answered, read.definitions)
     if isinstance(shown, Failure):
         return shown
     was, tools = shown
+    if params.job is not None:
+        job = await saved_job(context.own.get(JobsParts), params.job)
+        if not isinstance(job, SavedJob):
+            return job
 
     async def write() -> object:
         assert files.text is not None, "a usable file has bytes"
@@ -113,15 +121,52 @@ async def connector_approve(
         if unsaved is not None:
             return refusal("bad_request", escaped(unsaved))
         await parts.changed()
-        return ConnectorApproveReturns(at_pos=0)
+        return await _work_carried_on(context, params, client)
 
     return Plan(
         way=Written(write),
         state=params.tools_hash,
-        statement=_first_lines(files, tools, answers)
-        if files.copy is None
-        else _approve_lines(files, was, tools, answered),
+        statement=(
+            *(
+                _first_lines(files, tools, answers)
+                if files.copy is None
+                else _approve_lines(files, was, tools, answered)
+            ),
+            *_for_the_job(params.job),
+        ),
         why="adds_power",
+    )
+
+
+def _with_its_name(
+    parts: ConnectorParts, files: ServerFiles, name: str | None
+) -> Rows | Refusal:
+    # The rows of your accounts with this one's name in, new or as it was shown.
+    rows = rows_read(parts)
+    if isinstance(rows, Refusal):
+        return rows
+    kept = files.account.name if name is None else name
+    return with_name(rows, parts, files.server, kept)
+
+
+async def _work_carried_on(
+    context: LinkContext, params: ConnectorApproveParams, client: str
+) -> Saved | Refusal | Failure:
+    # What the approval saves beside the account: the message that carries each
+    # chat on that asked for the app, and the job that gets the account.
+    rows = await chats_carried_on(context)
+    if isinstance(rows, Failure):
+        return rows
+    given = ActChange()
+    if params.job is not None:
+        change = await account_given(context, params.job, params.server, client)
+        if not isinstance(change, ActChange):
+            return change
+        given = change
+    return Saved(
+        replace(given, accept=rows),
+        ConnectorApproveReturns(at_pos=0),
+        clash=refusal("changed_since_shown", JOB_CHANGED),
     )
 
 
@@ -168,7 +213,7 @@ async def connector_set_answers(
     ]
     lines = [
         f"Let your chats and jobs do more in {files.account.called}?",
-        *_given_lines(files.server, more, answers),
+        *given_lines(files.server, more, answers),
     ]
     return Plan(
         way=Written(write),
@@ -280,15 +325,22 @@ def _signed_out(
     return write
 
 
+def _for_the_job(job: str | None) -> tuple[MarkedText, ...]:
+    if job is None:
+        return ()
+    line = f"The job {job} gets all that isn't Never, and runs now."
+    return (marked(line, "harness"),)
+
+
 def _first_lines(
     files: ServerFiles, tools: Sequence[ConnectorTool], answers: Answers
 ) -> tuple[MarkedText, ...]:
     # Every tool is new, so they are named by what a run does with them, and
     # not in a line or two each, which nobody reads to the end.
     lines = [
-        f"Let your chats use {_whose(files.account)}?",
+        f"Let your chats use {whose(files.account)}?",
         "A job can only use the tools its brief names.",
-        *_given_lines(files.server, tools, answers),
+        *given_lines(files.server, tools, answers),
     ]
     return tuple(marked(line, "harness") for line in lines)
 
@@ -313,7 +365,7 @@ def _approve_lines(
             )
         )
     ]
-    lines = [f"Let your chats use {_whose(files.account)} with these changes?"]
+    lines = [f"Let your chats use {whose(files.account)} with these changes?"]
     for label, named in (
         ("New", [tool for tool in news if tool.change == "new"]),
         ("Changed", [tool for tool in news if tool.change != "new"]),
@@ -321,7 +373,7 @@ def _approve_lines(
     ):
         if named:
             lines.append(f"{label}: {_named(files.server, named)}.")
-    lines += _given_lines(files.server, (*news, *more), answered[1])
+    lines += given_lines(files.server, (*news, *more), answered[1])
     return tuple(marked(line, "harness") for line in lines)
 
 
@@ -329,7 +381,7 @@ def _is_more(before: AccountAnswer, after: AccountAnswer) -> bool:
     return _MORE.index(after) > _MORE.index(before)
 
 
-def _given_lines(
+def given_lines(
     server: str, tools: Sequence[ConnectorTool], answers: Answers
 ) -> list[str]:
     """Say what a run may do with the tools: by itself, after asking, or not at all.
@@ -362,7 +414,8 @@ def _given_lines(
     return lines
 
 
-def _whose(account: Account) -> str:
+def whose(account: Account) -> str:
+    """Give an account's app, with whose it is when that is known."""
     # The address says which of two accounts it is before either has a name.
     if account.address is None:
         return account.title
@@ -383,7 +436,7 @@ def _with_who_sees(server: str, tool: ConnectorTool) -> str:
 
 
 ACTS: Mapping[str, ActRow] = {
-    "connector.approve": ActRow(handler=connector_approve),
+    "connector.approve": ActRow(handler=connector_approve, after_save=wake_the_work),
     "connector.set_answers": ActRow(handler=connector_set_answers),
     "connector.sign_out": ActRow(handler=connector_sign_out),
     "connector.check": ActRow(handler=Prepared(connector_check)),

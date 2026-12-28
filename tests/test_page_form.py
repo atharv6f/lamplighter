@@ -138,11 +138,6 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
         ("<script>const s = new WebSocket(a)</script>", "WebSocket reaches nothing"),
         ("<script>localStorage.setItem('a', 1)</script>", "localStorage keeps nothing"),
         ('<button onclick="if (confirm(1)) go()">Go</button>', "confirm() asks"),
-        ("<script>a = new Date().toISOString()</script>", "Use lamplighter.today"),
-        (
-            "<script>const now = new Date(); go(now.toISOString())</script>",
-            "Use lamplighter.today",
-        ),
     ],
 )
 def test_what_can_t_work_is_told_with_its_line(
@@ -166,9 +161,6 @@ def test_what_works_is_not_taken_for_a_fault(world: World) -> None:
 function confirm(what) { ask(what) }
 const list = { fetch() {} }
 list.fetch(); prefetch(1)
-const day = new Date(lamplighter.today)
-go(day.toISOString(), new Date(row.Day).toISOString())
-let one = new Date(); one = new Date(row.Day); go(one.toISOString())
 </script>
 <p>See https://shop.example, and don't call fetch() here.</p>"""
     make_page(world.store, world.library, fine)
@@ -181,18 +173,6 @@ def test_a_table_the_sheet_doesn_t_have_is_told_with_those_it_has(world: World) 
     assert faults(world) == (
         'Line 13: the sheet has no table "training". It has "Training".'
     )
-
-
-@pytest.mark.parametrize("element", ["list", 'document.getElementById("list")'])
-def test_a_table_named_behind_a_number_is_looked_at_too(
-    world: World, element: str
-) -> None:
-    make_sheet(world.store)
-    call = f'<script>\nlamplighter.behind({element}, "Runs", [])\n</script>'
-    make_page(world.store, world.library, LOG.replace("<ul", f"{call}<ul"))
-    said = faults(world)
-    assert isinstance(said, str) and said.startswith("Line 11: ")
-    assert 'has no table "Runs"' in said
 
 
 @pytest.mark.parametrize(

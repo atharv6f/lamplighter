@@ -45,7 +45,6 @@ from scripts.measure.store_reading import read_session
 from scripts.measure.verdict import judged
 from tests.phoenix_process import running_phoenix
 from tests.projector_kit import ListedLog
-from tests.trace_place_kit import ListedFolders
 
 SESSION = "measure-trace-verdicts"
 ASK = "With write_file, write the file note.txt with the one line: Water the plants."
@@ -62,7 +61,6 @@ def sent(url: str, events: Sequence[Event]) -> None:
             projector = TraceProjector(
                 ListedLog(events),
                 InMemoryBlobStore(1_000_000),
-                ListedFolders(),
                 sink,
                 InMemoryTraceCursor(),
             )

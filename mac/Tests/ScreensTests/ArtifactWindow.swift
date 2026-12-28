@@ -17,10 +17,7 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Fixtures/screens/Chat.json")
 
 /// The app's window at an artifact beside the made-up chat of the pictures.
-/// `local` is what only the views hold, as a picture's fixture gives it.
-@MainActor func artifactWindow(
-    _ answers: [HeldAnswer], local: [String: Json] = [:]
-) throws -> NSWindow {
+@MainActor func artifactWindow(_ answers: [HeldAnswer]) throws -> NSWindow {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
@@ -31,7 +28,6 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
     fields["route"] = .object(["artifact": .object(shown)])
     hello["capabilities"] = .array(offered + [.string("artifacts")])
     fields["hello"] = .object(hello)
-    fields["local"] = .object(local)
     let fixture = try JSONDecoder().decode(
         Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
     let frame = fixture.pictureFrame()

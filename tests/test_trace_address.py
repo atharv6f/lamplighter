@@ -9,7 +9,6 @@ from lamplighter.app.trace_address import trace_url, viewer_port
 from lamplighter.app.trace_parts import HealthAtAddress, SinkAtAddress
 from lamplighter.ports import SESSION_ATTRIBUTE, Failure, Span
 from tests.test_phoenix_sink import made_span
-from tests.trace_place_kit import PLACE
 
 SETTING = "http://127.0.0.1:6006"
 
@@ -54,10 +53,10 @@ def spans() -> Sequence[Span]:
 def test_a_sink_sends_to_the_address_in_force_and_builds_once_for_each_move() -> None:
     address, built = ["http://127.0.0.1:6006"], Built()
     sink = SinkAtAddress(lambda: address[0], built)
-    assert asyncio.run(sink.export(spans(), PLACE)) is None
-    assert asyncio.run(sink.export(spans(), PLACE)) is None
+    assert asyncio.run(sink.export(spans())) is None
+    assert asyncio.run(sink.export(spans())) is None
     address[0] = "http://127.0.0.1:7007"
-    assert asyncio.run(sink.export(spans(), PLACE)) is None
+    assert asyncio.run(sink.export(spans())) is None
     assert built.addresses == ["http://127.0.0.1:6006", "http://127.0.0.1:7007"]
     assert len(built.sinks["http://127.0.0.1:7007"].held) == 1
     assert asyncio.run(sink.forget("sess-a")) is None
@@ -95,5 +94,5 @@ def test_whether_spans_leave_the_mac_is_the_first_sink_s_answer() -> None:
     sinks = {"first": InMemoryTraceSink(True), "moved": InMemoryTraceSink(False)}
     sink = SinkAtAddress(lambda: address[0], sinks.__getitem__)
     address[0] = "moved"
-    assert asyncio.run(sink.export(spans(), PLACE)) is None
+    assert asyncio.run(sink.export(spans())) is None
     assert sink.leaves_this_mac

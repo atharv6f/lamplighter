@@ -23,8 +23,6 @@ from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.rehearsal_wait import rehearsal_shown
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core import (
-    JobStores,
-    came_before,
     facts_of,
     model_problem,
     owner_rehearsal_inbound,
@@ -33,6 +31,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     ActChange,
     Failure,
+    OccurrenceRow,
     SavedJob,
     ScheduledJob,
 )
@@ -41,8 +40,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import JobRehearseParams
 
 LOCAL_MODEL_DOWN = (
-    "This job is private, so its rehearsal runs only on a model of this Mac,"
-    " and none is up."
+    "This job runs on a model of this Mac, and so does its rehearsal, but none is up."
 )
 SKILL_GONE = (
     "The skill {} this job works by is not in use. Put it back, or change the job."
@@ -59,7 +57,7 @@ async def job_rehearse(
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
     the job's skill, repository or own model is not in use, and with
-    `local_model_down` for a private job when no model of this Mac is up.
+    `local_model_down` for a job kept on this Mac when no model of this Mac is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -79,13 +77,10 @@ async def job_rehearse(
     second = context.clock.now().replace(microsecond=0)
     hashes = check_hashes(parts.folder, (job,), file_bytes)
     row = facts_of(job, hashes, second).rehearsed(second)
-    before = await came_before(row, JobStores(parts.saved, parts.ledger, context.log))
-    if isinstance(before, Failure):
-        return before
-    brief = owner_rehearsal_inbound(row, before)
+    brief = owner_rehearsal_inbound(row)
 
     async def work(progress: Progress) -> JsonValue | Refusal | Failure:
-        return await rehearsal_shown(context, rehearsing, brief, JOB_GONE, progress)
+        return await _rehearsed(context, rehearsing, row, progress)
 
     return Plan(Started(work, ActChange(accept=(brief,))), state=row.key)
 
@@ -115,6 +110,16 @@ async def _repo_or_model_gone(
             return profiles
         problem = model_problem(job, profiles or {})
     return None if problem is None else refusal("no_such", CANNOT_RUN.format(problem))
+
+
+async def _rehearsed(
+    context: LinkContext,
+    rehearsing: JobRehearsing,
+    row: OccurrenceRow,
+    progress: Progress,
+) -> JsonValue | Refusal | Failure:
+    brief = owner_rehearsal_inbound(row)
+    return await rehearsal_shown(context, rehearsing, brief, JOB_GONE, progress)
 
 
 ACTS: Mapping[str, ActRow] = {"job.rehearse": ActRow(handler=job_rehearse)}

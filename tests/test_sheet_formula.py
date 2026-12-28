@@ -51,8 +51,6 @@ def test_a_column_s_new_name_shows_in_its_formulas() -> None:
         ('=WEBSERVICE("http://x.example/"&[Price])', "WEBSERVICE can't be used"),
         ('=HYPERLINK("http://x.example","a")', "HYPERLINK can't be used"),
         ("=B2*C2", "B2 is no column"),
-        ("=Count*Price", "Count is a column, so write it as [Count]."),
-        ("=SUM(sales[Price])", "with the column alone in [ ], such as =SUM([Amount])"),
         ("=cmd|'/c calc'!A0", "can't be read"),
         ("=SUM([Price]*[Count])", "SUM takes a whole column there"),
         ("=SUMIF([What for],1)*", "ends too early"),

@@ -8,7 +8,7 @@ import pytest
 from lamplighter.adapters import ScriptedReply, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.core import TurnEnd, job_run_spec, run_turn
-from lamplighter.core.job_ending import END_JOB, JobEnding, JobQuestion
+from lamplighter.core.job_ending import END_JOB, JobEnding
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.second_look import EarlierRun, JobFacts
 from lamplighter.core.telling import stays_on_the_mac
@@ -44,7 +44,6 @@ def passed() -> RunView:
     return view
 
 
-WHICH = JobQuestion("Is the 9th fine?", ("Yes", "No"))
 LOOKED: list[JsonObject] = [{"reason": "ran_late"}]
 NOTHING = JobEnding("nothing_new", "No mail from the school")
 
@@ -61,7 +60,6 @@ def test_nothing_new_from_a_job_set_to_tell_news_stays_on_the_mac(
     [
         JobEnding("done", "Two mails need a reply"),
         JobEnding("could_not_finish", "No Gmail account"),
-        JobEnding("nothing_new", "No mail from the school", question=WHICH),
         # Nothing new came, and something still waits for you.
         JobEnding("nothing_new", "No reply yet", "Pick a day", "The table goes"),
         # It never said, so what it holds isn't known.
@@ -155,8 +153,3 @@ def test_the_reply_of_a_quiet_run_names_the_mac_and_others_name_no_place() -> No
     # Late, the run is worth a second look, so it is told.
     assert place_of_reply(QUIET, mode="catch_up") is None
     assert place_of_reply(mode="on_time") is None
-
-
-def test_nothing_new_is_told_when_something_waits_for_your_yes() -> None:
-    waits = dataclasses.replace(passed(), put_aside=(4,))
-    assert not stays_on_the_mac(waits, facts(QUIET), [], NOTHING)

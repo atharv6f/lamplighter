@@ -17,8 +17,6 @@ public struct FileToSave: Sendable, Equatable {
 public struct ArtifactFileKind {
     /// What the menu calls it.
     public let title: AppWords
-    /// What the owner should know before they save it. Nil for nothing.
-    public let note: AppWords?
     /// Makes it. It gives nil when it couldn't be made.
     public let make: @MainActor () async -> FileToSave?
 
@@ -29,7 +27,6 @@ public struct ArtifactFileKind {
         make: @escaping @MainActor () async -> Data?
     ) {
         self.title = title
-        note = nil
         self.make = {
             guard let data = await make() else { return nil }
             // The save panel takes a slash for a colon and shows it as one.
@@ -41,7 +38,6 @@ public struct ArtifactFileKind {
     /// A file the service makes from the version shown.
     init(_ title: AppWords, _ kind: ArtifactFile, of shown: ShownArtifact, loader: ReadLoader) {
         self.title = title
-        note = kind == .webPage ? MadePageWords.leavesTheWalls : nil
         make = { await Self.read(kind, of: shown, loader: loader) }
     }
 

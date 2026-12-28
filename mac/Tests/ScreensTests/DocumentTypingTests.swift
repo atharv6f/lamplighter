@@ -102,13 +102,6 @@ private func table(_ rows: [[String]]) -> String {
         return try #require(found as? [String])
     }
 
-    /// The words of the drawing on the page.
-    func drawn() async throws -> String? {
-        try await view.callAsyncJavaScript(
-            "return document.querySelector('svg text')?.textContent", arguments: [:],
-            contentWorld: .page) as? String
-    }
-
     func note() async throws -> String? {
         try await view.callAsyncJavaScript(
             "return document.querySelector('aside')?.textContent", arguments: [:],
@@ -159,16 +152,6 @@ private func table(_ rows: [[String]]) -> String {
         #expect(more.version == 2)
         #expect(more.typed.map(\.part) == ["b", "a"])
         #expect(more.typed.map { $0.runs?.first?.text } == ["New one", "Older"])
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aDrawingThatChangedIsShownAnew() async throws {
-        let drawing = { (words: String) in
-            "<figure data-part=\"f\" contenteditable=\"false\"><svg><text>\(words)</text></svg></figure>"
-        }
-        let page = try await TypedPage(text("a", "One") + drawing("Old"))
-        defer { page.close() }
-        try await page.fill(2, text("a", "One") + drawing("New"))
-        #expect(try await page.drawn() == "New")
     }
 
     @Test(.timeLimit(.minutes(1))) func bothTextsStayWhenTwoWroteTheSameOne() async throws {

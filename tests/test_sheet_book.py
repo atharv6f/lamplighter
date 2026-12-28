@@ -11,8 +11,8 @@ import pytest
 from lamplighter.adapters import XlsxWorkbooks
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.core.sheet import CellForm, SheetColumn, SheetTable, day_number
-from lamplighter.core.sheet_book import sheet_book, table_csv
-from lamplighter.core.sheet_shown import cell_shown, number_format, shown, worked_shown
+from lamplighter.core.sheet_book import sheet_book, tables_csv
+from lamplighter.core.sheet_shown import number_format, shown
 from lamplighter.ports import CellError, CellValue, Formula, WorkedOut
 from tests.artifact_kit import PLAIN, part_id
 from tests.sheet_kit import MONEY, TODAY, WHERE, receipts, saved, worked_out
@@ -104,7 +104,7 @@ def test_csv_is_plain_and_no_text_in_it_runs() -> None:
         for row, words in zip(table.rows, texts, strict=False)
     )
     changed = replace(table, rows=rows)
-    data = table_csv(changed, worked_out(changed))
+    data = tables_csv([(changed, worked_out(changed))])
     assert data.startswith(b"\xef\xbb\xbf")
     text = data.decode("utf-8-sig")
     lines = text.splitlines()
@@ -119,7 +119,7 @@ def test_csv_runs_nothing_where_a_semicolon_starts_a_new_cell() -> None:
     table = receipts()
     row = replace(table.rows[0], cells={WHERE: "tea;=1+1;-;@SUM(A1)"})
     changed = replace(table, rows=(row,))
-    text = table_csv(changed, worked_out(changed)).decode("utf-8-sig")
+    text = tables_csv([(changed, worked_out(changed))]).decode("utf-8-sig")
     assert text.splitlines()[1].startswith(",tea;'=1+1;-;'@SUM(A1),")
 
 
@@ -147,35 +147,6 @@ def test_a_value_is_written_the_way_you_read_it(
     value: WorkedOut, form: CellForm, words: str
 ) -> None:
     assert shown(value, form, 2026) == words
-
-
-@pytest.mark.parametrize(
-    ("value", "form", "words"),
-    [
-        (52 / 7, CellForm("number"), "7.43"),
-        (-52 / 7, CellForm("number"), "-7.43"),
-        (7.0, CellForm("number"), "7"),
-        (0.0, CellForm("number"), "0"),
-        (0.000976085, CellForm("number"), "0.00098"),
-        (1 / 3, CellForm("percent"), "33.33%"),
-        (52 / 7, CellForm("number", decimals=4), "7.4286"),
-        (52 / 7, MONEY, "$7.43"),
-        (1e-300, CellForm("number"), "0." + "0" * 299 + "1"),
-        (1.5e300, CellForm("number"), "1.5E+300"),
-        (CellError("#DIV/0!"), CellForm("number"), "Divides by zero"),
-    ],
-)
-def test_a_worked_out_value_has_no_tail_of_digits(
-    value: WorkedOut, form: CellForm, words: str
-) -> None:
-    assert worked_shown(value, form, 2026) == words
-
-
-def test_a_typed_value_keeps_every_digit_and_a_worked_out_one_does_not() -> None:
-    typed = SheetColumn("p-1", "Pace", CellForm("number"))
-    worked = replace(typed, formula="=[p-2]/7")
-    assert cell_shown(3.14159, typed, 2026) == "3.14159"
-    assert cell_shown(3.14159, worked, 2026) == "3.14"
 
 
 def test_excels_formats_follow_the_same_rules() -> None:

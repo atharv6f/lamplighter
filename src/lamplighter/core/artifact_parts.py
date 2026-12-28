@@ -10,7 +10,6 @@ from lamplighter.ports import (
     ArtifactLibrary,
     ArtifactStore,
     ArtifactType,
-    WordReader,
     WorkbookReader,
 )
 
@@ -20,9 +19,8 @@ class ArtifactParts:
     """The artifacts as they are saved and read, their comments and each type's form.
 
     A type with no form can't be made, read or changed by a run. `workbooks`
-    and `words` open a file of yours that a sheet or a document is made from.
-    `page_breaks` is what broke in pages while they were used, which the form of
-    pages reads.
+    opens an Excel file of yours that a sheet is made from. `page_breaks` is
+    what broke in pages while they were used, which the form of pages reads.
     """
 
     store: ArtifactStore
@@ -30,5 +28,4 @@ class ArtifactParts:
     comments: ArtifactComments
     forms: Mapping[ArtifactType, ArtifactForm]
     workbooks: WorkbookReader
-    words: WordReader
     page_breaks: PageBreaks = field(default_factory=PageBreaks)

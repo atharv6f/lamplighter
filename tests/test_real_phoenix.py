@@ -17,7 +17,6 @@ import subprocess
 import sys
 import threading
 import time
-from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -33,13 +32,11 @@ from lamplighter.core import TraceProjector
 from lamplighter.ports import Event, Failure, Span, TextPart
 from tests.kill_kit import ended, killed_once, new_world, points, run_process
 from tests.kill_scenarios import ALL
-from tests.one_phoenix_client import OnePhoenixClient
 from tests.phoenix_process import (
     VERSION,
     Phoenix,
     free_port,
     launch,
-    listed_projects,
     running_phoenix,
 )
 from tests.phoenix_stand_in import stand_in
@@ -48,8 +45,6 @@ from tests.span_checks import log_spans
 from tests.span_count import promised_spans
 from tests.span_kit import MadeUpLog
 from tests.test_trace_commands import runs_log, saved, settings
-from tests.trace_place_kit import PLACE, ListedFolders, shown_name
-from tests.two_chats import A, B, TwoChats
 
 pytestmark = pytest.mark.phoenix
 
@@ -82,11 +77,7 @@ def drained(
         async with httpx.AsyncClient(trust_env=False, event_hooks=hooks) as http:
             sink = PhoenixSink(url, "lamplighter", http, SystemClock())
             projector = TraceProjector(
-                ListedLog(events),
-                InMemoryBlobStore(1_000_000),
-                ListedFolders(),
-                sink,
-                cursor,
+                ListedLog(events), InMemoryBlobStore(1_000_000), sink, cursor
             )
             done: list[object] = []
             while True:
@@ -134,11 +125,10 @@ def test_a_kill_log_reads_back_from_phoenix_as_it_was_sent(tmp_path: Path) -> No
         assert row["span_kind"] == PHOENIX_KIND[sent.kind]
         assert attributes["lamp.config_id"] == sent.attributes["lamp.config_id"]
         assert attributes["lamp.run_id"] == sent.attributes["lamp.run_id"]
+        # Phoenix files a span under a session by the conversation id it holds.
         session = sent.attributes["gen_ai.conversation.id"]
-        assert attributes["gen_ai.conversation.id"] == session
-        # Phoenix files a span under a session by the name it holds of its chat.
-        assert attributes["session.id"] == shown_name(
-            "Note one and tick.", str(session), "lamplighter"
+        assert (
+            attributes["gen_ai.conversation.id"] == attributes["session.id"] == session
         )
         assert (row["status_code"] == "ERROR") == (sent.error is not None)
         assert (row["status_code"] == "OK") == sent.went_well
@@ -215,10 +205,10 @@ def test_an_export_after_a_reset_keeps_the_same_count(
     with running_phoenix(tmp_path / "phoenix") as phoenix:
         path = settings(tmp_path, phoenix.url)
         assert main(["--config", path, "traces", "export"]) == 0
-        first = len(phoenix.names())
+        first = len(phoenix.spans("lamplighter"))
         assert main(["--config", path, "traces", "reset"]) == 0
         assert main(["--config", path, "traces", "export"]) == 0
-        second = len(phoenix.names())
+        second = len(phoenix.spans("lamplighter"))
 
     assert first == second == promised_spans(events)
     sent = [line for line in capsys.readouterr().out.splitlines() if "Sent" in line]
@@ -311,49 +301,29 @@ def test_phoenix_killed_at_ten_moments_of_an_export_loses_no_span(
     assert held == {made.span.span_id for made in log_spans(events)}
 
 
-def test_a_chat_is_one_session_that_moves_whole_and_comes_back_whole(
+def test_spans_already_stored_under_another_project_end_in_a_timeout(
     tmp_path: Path,
 ) -> None:
-    def shown() -> dict[tuple[str, str], int]:
-        """Give how many traces each session has, by its project and its name."""
-        return Counter(phoenix.filed().values())
+    spans = [made.span for made in log_spans(one_run("run-1"))]
+
+    async def export(url: str, project: str) -> Failure | None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            sink = PhoenixSink(url, project, http, SystemClock())
+            return await sink.export(spans)
 
     with running_phoenix(tmp_path / "phoenix") as phoenix:
-        world = TwoChats(OnePhoenixClient(phoenix.url))
-        world.turn(A, "run-2")
-        world.helper(A, "run-1")
-        world.send()
-        first = shown()
+        assert asyncio.run(export(phoenix.url, "first")) is None
+        began = time.monotonic()
+        failed = asyncio.run(export(phoenix.url, "second"))
+        took = time.monotonic() - began
 
-        world.name(A, name="Lisbon, \"spring\" & 'sun' 🌞")
-        world.name(A, folder="f-1")
-        world.send()
-        moved = shown()
-
-        world.folders.names["f-1"] = "Trips / 2027"
-        world.name(A, folder="f-1")
-        world.send()
-        renamed, projects = shown(), listed_projects(phoenix.url)
-
-        world.delete(A)
-        world.send()
-        deleted, left = shown(), listed_projects(phoenix.url)
-        world.bring_back(A)
-        world.send()
-        back = shown()
-        held = set(phoenix.names())
-
-    title = shown_name("Lisbon, \"spring\" & 'sun' 🌞", A)
-    began = shown_name("Hello.", A)
-    other = {("Chats", shown_name("Hello.", B)): 1}
-    assert first == {("Chats", began): 3, **other}
-    assert moved == {("Travel", title): 3, **other}
-    assert renamed == back == {("Trips / 2027", title): 3, **other}
-    assert deleted == other
-    # A folder's old name, or a folder with nothing left, is no project.
-    assert "Travel" not in projects
-    assert sorted(left) == ["Chats", "default"]
-    assert held == {made.span.span_id for made in log_spans(world.log.events)}
+    assert isinstance(failed, Failure)
+    assert (failed.kind, failed.effect) == ("timeout", "unknown")
+    assert failed.message.startswith(
+        f"The trace store took the batch but does not show {len(spans)} of its"
+        " spans in project second."
+    )
+    assert 30 <= took < 45
 
 
 def outside_address() -> str | None:
@@ -457,7 +427,7 @@ def _with_uv(env: dict[str, str]) -> dict[str, str]:
 async def _send(url: str, spans: Sequence[Span]) -> None:
     async with httpx.AsyncClient(trust_env=False) as http:
         sink = PhoenixSink(url, "lamplighter", http, SystemClock())
-        assert await sink.export(spans, PLACE) is None
+        assert await sink.export(spans) is None
 
 
 def _answers(address: str, port: int) -> bool:
@@ -481,11 +451,11 @@ def test_the_count_command_compares_the_log_with_what_phoenix_lists(
 
     promised = promised_spans(events)
     assert before == (
-        f"The log promises {promised} spans. Phoenix lists 0 in all its projects.\n"
+        f"The log promises {promised} spans. Phoenix lists 0 in project lamplighter.\n"
     )
     assert after == (
-        f"The log promises {promised} spans. Phoenix lists {promised} in all"
-        " its projects.\n"
+        f"The log promises {promised} spans. Phoenix lists {promised} in project"
+        " lamplighter.\n"
     )
 
 

@@ -36,7 +36,6 @@ from lamplighter.ports import (
     ScheduledJob,
     ThingChange,
     ThingName,
-    service_session_id,
     to_plain,
     utc_text,
 )
@@ -203,24 +202,6 @@ def test_a_chat_comes_back_as_it_was(bench: Bench) -> None:
     assert back.payload == {"session": CHAT}
 
 
-def test_a_chat_comes_back_with_its_helpers(bench: Bench) -> None:
-    bench.started(CHAT)
-    bench.helper("sess-help", CHAT)
-    before = [run(bench.log.read(each, 0)) for each in (CHAT, "sess-help")]
-    bench.delete(CHAT)
-    assert run(bench.log.read("sess-help", 0)) == ()
-    done(bring_back(bench, "chat", CHAT), bench)
-    assert [run(bench.log.read(each, 0)) for each in (CHAT, "sess-help")] == before
-    assert of_service(bench, SESSION_BROUGHT_BACK) == [CHAT, "sess-help"]
-
-
-def of_service(bench: Bench, kind: str) -> list[object]:
-    """Give the session each event of this kind names, in the service's own session."""
-    found = run(bench.log.read(service_session_id(), 0))
-    assert not isinstance(found, Failure), found
-    return [each.payload["session"] for each in found if each.type == kind]
-
-
 def test_a_chat_whose_folder_is_gone_comes_back_in_none(bench: Bench) -> None:
     bench.started(CHAT)
     trips = bench.folder("Trips")
@@ -382,28 +363,6 @@ def test_emptying_leaves_nothing_to_bring_back(bench: Bench, tmp_path: Path) -> 
     (told,) = bench.swept
     assert put.sha256 in told
     assert not packets.exists()
-
-
-def test_a_chat_s_helpers_are_emptied_with_it(bench: Bench, tmp_path: Path) -> None:
-    bench.started(CHAT)
-    bench.helper("sess-help", CHAT)
-    packets = tmp_path / AUDIT_FOLDER / "sess-help"
-    packets.mkdir(parents=True)
-    bench.delete(CHAT)
-    done(empty(bench), bench)
-    assert "What the helper found." not in "".join(bench.connection.iterdump())
-    assert not packets.exists()
-    assert of_service(bench, SESSION_EMPTIED) == [CHAT, "sess-help"]
-
-
-def test_a_chat_deleted_before_its_helpers_went_with_it_can_be_emptied(
-    bench: Bench,
-) -> None:
-    bench.started(CHAT)
-    bench.delete(CHAT)
-    bench.connection.execute("UPDATE deleted_things SET kept = '{\"folder\":null}'")
-    done(empty(bench), bench)
-    assert of_service(bench, SESSION_EMPTIED) == [CHAT]
 
 
 def test_a_list_that_changed_since_you_saw_it_is_not_emptied(bench: Bench) -> None:

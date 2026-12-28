@@ -1,7 +1,6 @@
-// Deleting a job, a draft, a folder, a skill, a fact, a comment or an
-// artifact: one yes sends the one act for it, and the page of what is gone
-// gives way to the page that listed it. The window holds one question at a
-// time, only over the source it was asked in.
+// Deleting a job, a draft, a folder, a skill, a fact or a comment: one yes sends the one act for
+// it, and the page of what is gone gives way to the page that listed it. The
+// window holds one question at a time, only over the source it was asked in.
 
 import Foundation
 import LinkRecords
@@ -14,7 +13,6 @@ private let watch = JobId(rawValue: "release-watch")
 private let larkspur = Folder(
     id: FolderId(rawValue: "fld_made_up_1"), name: "Larkspur", sessions: 2)
 private let invoices = SessionId(rawValue: "ses_made_up_1")
-private let plan = ArtifactId(rawValue: "a-00000000000a")
 private let tea = MarkedText(text: "Tea, not coffee", source: .you, unseen: [], cut: false)
 
 private func params(_ line: [String: Json]) -> [String: Json] {
@@ -72,12 +70,6 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     }
     #expect(comment.method == .string("artifact.comment_delete"))
     #expect(comment.params["comment"] == .string("c-1"))
-    let picnic = Artifact(
-        id: plan, type: .document, title: "Picnic plan", private: false, outside: false,
-        version: 1)
-    let artifact = await sent { deletion(ofArtifact: picnic, acts: $0) }
-    #expect(artifact.method == .string("artifact.delete"))
-    #expect(artifact.params["artifact"] == .string(plan.rawValue))
 }
 
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
@@ -98,7 +90,6 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let kept: [Deletable] = [
         .chat(invoices), .folder(larkspur.id, chats: 1), .skill(SkillName(rawValue: "trip-plans")),
         .fact(MemoryId(rawValue: "mem_1")), .job(watch), .comment(CommentId(rawValue: "c-1")),
-        .artifact(plan, .document),
     ]
     let gone: [Deletable] = [.jobDraft("drf_1", isChange: false), .everythingDeleted]
     for thing in kept {
@@ -128,16 +119,6 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     navigation.openTop(.folder(larkspur.id))
     navigation.deleted(.folder(larkspur.id, chats: 2))
     #expect(navigation.trail == [.home])
-}
-
-@MainActor @Test func aDeletedArtifactLeavesItsChatOnThePage() {
-    let navigation = Navigation(top: .home)
-    navigation.open(.chat(invoices))
-    navigation.openChatPanel(.artifact(invoices, plan))
-    navigation.deleted(.artifact(ArtifactId(rawValue: "a-00000000000b"), .page))
-    #expect(navigation.current == .artifact(invoices, plan))
-    navigation.deleted(.artifact(plan, .page))
-    #expect(navigation.trail == [.home, .chat(invoices)])
 }
 
 @MainActor @Test func theWindowAsksOneQuestionUntilTheOwnerCancels() {

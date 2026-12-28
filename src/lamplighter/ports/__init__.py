@@ -186,13 +186,6 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
-from lamplighter.ports.diagram_layout import (
-    DiagramLayout,
-    DrawnArrow,
-    DrawnBox,
-    LaidOutDiagram,
-    needs_places,
-)
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
     DiskFolderStore,
@@ -200,10 +193,12 @@ from lamplighter.ports.disk_folder_store import (
 )
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
+    UNDO_TOOL,
     check_begin,
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -239,6 +234,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    no_closed_paths,
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
@@ -271,6 +267,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
@@ -299,9 +296,8 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
-    CameBefore,
+    ChangedCall,
     CommentedText,
-    FollowUp,
     Inbound,
     PullAsk,
     RepairOf,
@@ -501,6 +497,7 @@ from lamplighter.ports.pdf_reader import (
     PdfPages,
     PdfReader,
 )
+from lamplighter.ports.place_names import PlaceNamed, PlaceNames
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
@@ -678,11 +675,9 @@ from lamplighter.ports.slides_layout import (
     TextSpot,
 )
 from lamplighter.ports.standing_fields import (
-    fitting_standing,
     standing_from_json,
     standing_json,
     standing_problem,
-    without_words_of,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -727,6 +722,8 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    CLOSED_PATHS,
+    LeftOut,
     Plan,
     ServerQuestion,
     TestsOnTree,
@@ -745,7 +742,6 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
-    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -802,14 +798,6 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
-from lamplighter.ports.word_reader import (
-    MOST_WORD_BYTES,
-    MOST_WORD_CHARS,
-    NOT_TEXT,
-    NotText,
-    ReadWordFile,
-    WordReader,
-)
 from lamplighter.ports.workbook_reader import (
     MOST_WORKBOOK_BYTES,
     MOST_WORKBOOK_CELLS,
@@ -866,11 +854,9 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
-    "DiagramLayout",
-    "DrawnArrow",
-    "DrawnBox",
-    "LaidOutDiagram",
-    "needs_places",
+    "CLOSED_PATHS",
+    "UNDO_TOOL",
+    "left_this_mac",
     "page_error_name",
     "PageErrorName",
     "PageFault",
@@ -879,6 +865,7 @@ __all__ = [
     "MadeChange",
     "SentLink",
     "NewerTurns",
+    "LeftOut",
     "LinkedKind",
     "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
@@ -949,6 +936,8 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "DiskFolder",
     "DiskFolderStore",
+    "FileKeptHere",
+    "FilesKeptHere",
     "FolderAccess",
     "FolderRow",
     "FolderStore",
@@ -1089,6 +1078,8 @@ __all__ = [
     "ConnectorSet",
     "Compensated",
     "Compensator",
+    "PlaceNamed",
+    "PlaceNames",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",
@@ -1252,8 +1243,6 @@ __all__ = [
     "told_text",
     "standing_from_json",
     "standing_json",
-    "fitting_standing",
-    "without_words_of",
     "standing_problem",
     "zone_names",
     "job_hash",
@@ -1352,7 +1341,6 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
-    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",
@@ -1437,9 +1425,8 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
-    "CameBefore",
-    "FollowUp",
     "Inbound",
+    "ChangedCall",
     "COMMENT_CHANNEL",
     "CommentedText",
     "SavedProof",
@@ -1522,6 +1509,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "no_closed_paths",
     "refused_command",
     "saved_json",
     "saved_size",
@@ -1639,10 +1627,4 @@ __all__ = [
     "ReadTab",
     "ReadWorkbook",
     "WorkbookReader",
-    "WordReader",
-    "ReadWordFile",
-    "NotText",
-    "NOT_TEXT",
-    "MOST_WORD_BYTES",
-    "MOST_WORD_CHARS",
 ]

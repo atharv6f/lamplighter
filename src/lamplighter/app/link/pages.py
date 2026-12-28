@@ -9,7 +9,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts, not_saved
 from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.sheets import SheetParts, not_worked_out, owner_day
+from lamplighter.app.link.sheets import SheetParts, owner_day
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import Refused, edits_for, part_ids, since
 from lamplighter.core.page_rows import (
@@ -17,7 +17,6 @@ from lamplighter.core.page_rows import (
     cells_refused,
     may_hold_rows,
     row_refused,
-    rows_behind,
     rows_told,
     sheet_named,
     table_named,
@@ -38,15 +37,12 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
-    PageBehindParams,
-    PageBehindReturns,
     PageBrokeParams,
     PageBrokeReturns,
     PageRowsParams,
     PageRowsReturns,
     PageSaveParams,
     PageSaveReturns,
-    RowBehind,
 )
 
 _NO_SHEET = "The sheet with this page's rows isn't there."
@@ -72,13 +68,13 @@ async def page_rows(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows_of(context, params.page, params.version, params.page_version)
+    rows = await _rows_of(context, params.page, params.version)
     if isinstance(rows, Refusal | Failure):
         return rows
     calculator = context.own.get(SheetParts).calculator
     told = await rows_told(calculator, rows.tables, owner_day(context))
     if isinstance(told, Failure):
-        return not_worked_out(told)
+        return told
     text = json.dumps(told, ensure_ascii=False, separators=(",", ":"))
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
@@ -93,40 +89,10 @@ async def page_rows(
     )
 
 
-async def page_behind(
-    context: LinkContext, params: PageBehindParams
-) -> PageBehindReturns | Refusal | Failure:
-    """Give the rows that a number on the page is made from."""
-    at_pos = await context.log.head()
-    if isinstance(at_pos, Failure):
-        return at_pos
-    rows = await _rows_of(context, params.page, None)
-    if isinstance(rows, Refusal | Failure):
-        return rows
-    table = table_named(rows.tables, params.table)
-    if isinstance(table, RowRefused):
-        return refusal("no_such", table.why)
-    calculator = context.own.get(SheetParts).calculator
-    found = await rows_behind(calculator, table, params.rows, owner_day(context))
-    if isinstance(found, Failure):
-        return not_worked_out(found)
-    return PageBehindReturns(
-        sheet=rows.sheet.head.artifact_id,
-        title=rows.sheet.head.title,
-        columns=tuple(column.name for column in table.columns),
-        rows=tuple(RowBehind(part=row.part_id, cells=row.cells) for row in found.rows),
-        count=found.count,
-        at_pos=at_pos,
-    )
-
-
 async def _rows_of(
-    context: LinkContext,
-    page_id: str,
-    version: int | None,
-    page_version: int | None = None,
+    context: LinkContext, page_id: str, version: int | None
 ) -> _Rows | Refusal | Failure:
-    page = await artifact_at(context, page_id, page_version)
+    page = await artifact_at(context, page_id, None)
     if isinstance(page, Refusal | Failure):
         return page
     # The page's text names the sheet, and never the caller: a script that
@@ -207,8 +173,7 @@ async def _saved(
     if isinstance(edited, Refused):
         return refusal("bad_change", edited.why)
     if isinstance(edited, Failure):
-        # No store is asked to work a change out, so none has failed.
-        return refusal("bad_change", edited.message)
+        return edited
     if params.kind == "add" and not _only_adds(edited.edits):
         # A sheet finds a row by its key, and a chat that adds one with a key
         # that is there means that row. A page's add would then overwrite what
@@ -258,10 +223,7 @@ async def page_broke(
     return Plan(way=Written(keep), state="")
 
 
-READS: Mapping[str, ReadHandler] = {
-    "page.rows": page_rows,
-    "page.behind": page_behind,
-}
+READS: Mapping[str, ReadHandler] = {"page.rows": page_rows}
 
 ACTS: Mapping[str, ActRow] = {
     "page.save": ActRow(handler=page_save),

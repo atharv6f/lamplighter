@@ -1,7 +1,6 @@
-// An artifact in the app's whole window: its card in the chat shows a picture
-// of it and opens it, its page beside the chat is drawn from what the read
-// gave, with the room the design gives it, and what was typed into it is still
-// there when the window comes back.
+// An artifact beside its chat, in the app's whole window: its page is drawn
+// from what the read gave, with the room the design gives it, and what was
+// typed into it is still there when the window comes back.
 
 import AppKit
 import Core
@@ -23,7 +22,7 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
 private func answer() -> Json {
     let parts = #"""
         [{"id": "p-000000000001", "kind": "page", "parent": null, "name": "", "settings": {},
-          "body": {"html": "<body bgcolor=#00aa55><h1 id=t>Rent or buy</h1><input id=price>"}}]
+          "body": {"html": "<h1 id=t>Rent or buy</h1><input id=price>"}}]
         """#
     return .object([
         "artifact": .object([
@@ -44,34 +43,16 @@ private func answer() -> Json {
     ])
 }
 
-/// The records of the made-up chat, with the artifact saved by its first step.
-private func withTheArtifactMade(_ records: Json?) throws -> Json {
-    guard case .object(var fields)? = records,
-        case .object(var chats)? = fields["timelines"],
-        case .array(var items)? = chats["ses_made_up_1"],
-        case .object(var step) = items[1]
-    else { throw CocoaError(.fileReadCorruptFile) }
-    step["artifact"] = .string("a-00000000000a")
-    items[1] = .object(step)
-    chats["ses_made_up_1"] = .array(items)
-    fields["timelines"] = .object(chats)
-    return .object(fields)
-}
-
-/// The app's window at the made-up chat of the pictures, whose run made an
-/// artifact, with the artifact open beside it or not.
-@MainActor private func windowShown(artifactOpen: Bool = true) throws -> NSWindow {
+/// The app's window at an artifact beside the made-up chat of the pictures.
+@MainActor private func windowShown() throws -> NSWindow {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
         case .object(var hello)? = fields["hello"],
         case .array(let offered)? = hello["capabilities"]
     else { throw CocoaError(.fileReadCorruptFile) }
-    if artifactOpen {
-        shown["artifact"] = .string("a-00000000000a")
-        fields["route"] = .object(["artifact": .object(shown)])
-    }
-    fields["records"] = try withTheArtifactMade(fields["records"])
+    shown["artifact"] = .string("a-00000000000a")
+    fields["route"] = .object(["artifact": .object(shown)])
     hello["capabilities"] = .array(offered + [.string("artifacts")])
     fields["hello"] = .object(hello)
     let fixture = try JSONDecoder().decode(
@@ -99,44 +80,6 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
     guard let view else { return nil }
     if let page = view as? WalledWebView { return page }
     return view.subviews.lazy.compactMap { page(in: $0) }.first
-}
-
-/// Where the made-up page's green is in the window, as a point of it from
-/// the bottom left. Nothing else in the app has that color.
-@MainActor private func greenPlace(in window: NSWindow) -> NSPoint? {
-    guard let view = window.contentView,
-        let cached = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-    else { return nil }
-    view.cacheDisplay(in: view.bounds, to: cached)
-    // The bitmap has the colors of this Mac's own screen, and `colorAt` doesn't say so.
-    guard let drawn = cached.converting(to: .sRGB, renderingIntent: .default) else { return nil }
-    let scale = CGFloat(drawn.pixelsWide) / view.bounds.width
-    for y in stride(from: 0, to: drawn.pixelsHigh, by: 20) {
-        for x in stride(from: 0, to: drawn.pixelsWide, by: 20) {
-            if isGreen(drawn.colorAt(x: x, y: y)) {
-                return NSPoint(
-                    x: CGFloat(x) / scale, y: view.bounds.height - CGFloat(y) / scale)
-            }
-        }
-    }
-    return nil
-}
-
-private func isGreen(_ color: NSColor?) -> Bool {
-    guard let color = color?.usingColorSpace(.sRGB) else { return false }
-    return color.redComponent < 0.3 && color.greenComponent > 0.55 && color.blueComponent < 0.5
-}
-
-@MainActor private func click(_ place: NSPoint, in window: NSWindow) throws {
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        window.sendEvent(
-            try #require(
-                NSEvent.mouseEvent(
-                    with: type, location: place, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-                    clickCount: 1, pressure: 1)))
-    }
 }
 
 @MainActor private func ask(_ page: WalledWebView?, _ script: String) async -> String? {
@@ -181,68 +124,6 @@ private func isGreen(_ color: NSColor?) -> Bool {
     }
 
     @Test(.timeLimit(.minutes(2)))
-    func theCardInTheChatShowsAPictureAndOpensTheArtifact() async throws {
-        let window = try windowShown(artifactOpen: false)
-        defer { window.close() }
-        #expect(try await comesTrue(in: window) { greenPlace(in: window) != nil })
-        // The card has a picture. No page runs in the chat.
-        #expect(page(in: window.contentView) == nil)
-        try click(#require(greenPlace(in: window)), in: window)
-        #expect(
-            try await comesTrue(in: window) {
-                await ask(page(in: window.contentView), "return t.textContent") == "Rent or buy"
-            })
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aPictureIsTheStartOfThePageMadeSmall() async throws {
-        let picture = try #require(
-            await PagePictures().picture(
-                of: "<body style='margin:0'><p style='margin:0;height:390px;background:#00aa55'>"
-                    + "<p style='margin:0;height:900px;background:#fff'>"))
-        #expect(picture.size.width == PagePictures.size.width)
-        #expect(abs(picture.size.height - PagePictures.size.height) < 1)
-        let data = try #require(picture.tiffRepresentation)
-        let drawn = try #require(NSBitmapImageRep(data: data))
-        #expect(isGreen(drawn.colorAt(x: 4, y: 4)))
-        #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: drawn.pixelsHigh - 4)))
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aPictureOfSlidesShowsTheWholeWidthOfOne() async throws {
-        let picture = try #require(
-            await PagePictures().picture(
-                of: "<body style='margin:0'><div style='width:1900px;height:900px'></div>"
-                    + "<div style='position:absolute;left:1800px;top:0;width:120px;height:900px;"
-                    + "background:#00aa55'></div>",
-                pageWidth: PagePictures.pageWidth(of: .slides)))
-        let data = try #require(picture.tiffRepresentation)
-        let drawn = try #require(NSBitmapImageRep(data: data))
-        #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: 4)))
-        #expect(!isGreen(drawn.colorAt(x: drawn.pixelsWide / 2, y: 4)))
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aPageRunsNoCodeForItsPicture() async throws {
-        let picture = try #require(
-            await PagePictures().picture(
-                of: "<body bgcolor=#00aa55><script>document.body.bgColor = 'white'</script>"))
-        let data = try #require(picture.tiffRepresentation)
-        #expect(isGreen(try #require(NSBitmapImageRep(data: data)).colorAt(x: 4, y: 4)))
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aPageThatTakesTooLongHasNoPicture() async {
-        #expect(await PagePictures(timeLimit: .zero).picture(of: "<p>Rent or buy") == nil)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aCardThatIsGoneHasNoPictureTaken() async {
-        let pictures = PagePictures()
-        let gone = Task { _ = await pictures.picture(of: "<p>Rent or buy") }
-        gone.cancel()
-        await gone.value
-        #expect(!pictures.has("<p>Rent or buy"))
-        #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
-        #expect(pictures.has("<p>Rent or buy"))
-    }
-
-    @Test(.timeLimit(.minutes(2)))
     func whatACommentChangedIsMarkedInThePage() async throws {
         let commented = chatFixture.deletingLastPathComponent()
             .appendingPathComponent("Chat.commented.json")
@@ -254,19 +135,6 @@ private func isGreen(_ color: NSColor?) -> Bool {
                     page(in: window.contentView),
                     "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
                 )?.hasPrefix("What to ask") == true
-            })
-    }
-
-    @Test(.timeLimit(.minutes(2)))
-    func anEarlierVersionStandsInThePlaceOfTheNewest() async throws {
-        let earlier = chatFixture.deletingLastPathComponent()
-            .appendingPathComponent("Chat.earlierArtifact.json")
-        let window = window(of: try Fixture(contentsOf: earlier).pictureFrame())
-        defer { window.close() }
-        let questions = "return document.querySelector('li')?.textContent"
-        #expect(
-            try await comesTrue(in: window) {
-                await ask(page(in: window.contentView), questions) == "When the lift is repaired"
             })
     }
 

@@ -69,8 +69,8 @@ class LogTally[T: Tally]:
 
     def _counts(self, event: Event) -> bool:
         # A delete that was taken back is passed over, since the log holds the
-        # session's events again. Any other is counted, as the session's
-        # events may have been counted before it went.
+        # session's events again. Any other is counted, as a helper the
+        # session started has events of its own that stay in the log.
         if event.type != SESSION_DELETED:
             return True
         return event.pos > self._back_at.get(str(event.payload["session"]), 0)

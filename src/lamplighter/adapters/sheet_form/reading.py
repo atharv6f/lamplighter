@@ -26,7 +26,6 @@ from lamplighter.core.sheet import (
     SheetRow,
     SheetTable,
     SourceKind,
-    form_settings,
     is_currency,
     is_decimals,
 )
@@ -35,15 +34,11 @@ from lamplighter.core.sheet_formula import (
     columns_added_up,
     plain_name,
     read_formula,
-    read_saved_formula,
     saved_formula,
 )
 from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 
 SOURCE = "_from"
-# A row you type in the app is new, whatever its first cell says. A chat's row with a
-# key that is there means that row.
-NEW = "_new"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
 MOST_ROWS_SHOWN = 100
 _MOST_NAME_CHARS = 120
@@ -207,45 +202,14 @@ class TableReader:
         return table
 
     def column_again(self, column: SheetColumn, given: JsonObject) -> SheetTable:
-        """Give the known table with one of its columns changed.
-
-        What the text leaves out stays. A column of amounts that got a new name
-        and no type became one of texts, and every sum of it came to 0.
-        """
-        kept = {"name": column.name, "key": column.key, **form_settings(column.form)}
-        written, given = self._column_named({**kept, **given})
+        """Give the known table with one of its columns written anew."""
+        written, given = self._column_named(given)
         written = replace(written, part_id=column.part_id)
         table = replace(self.known, columns=_swapped(self.known.columns, written))
         self._no_twins([each.name for each in table.columns], "columns")
         written = self._with_formulas(table, written, given)
-        if "formula" not in given:
-            written = replace(written, formula=column.formula)
-        if "total" not in given:
-            written = replace(written, total=column.total)
         table = replace(table, columns=_swapped(table.columns, written))
-        self._still_added_up(table, written)
         return replace(table, rows=self._refitted(table))
-
-    def _still_added_up(self, table: SheetTable, column: SheetColumn) -> None:
-        """Refuse a type of texts for a column that a formula adds up."""
-        if column.form.type not in ("text", "choice"):
-            return
-        formulas = [
-            (each.name, formula, in_row)
-            for each in table.columns
-            for formula, in_row in ((each.formula, True), (each.total, False))
-        ]
-        formulas += [(each.name, each.formula, False) for each in table.numbers]
-        for name, formula, in_row in formulas:
-            tree = read_saved_formula(formula, in_row) if formula else None
-            if tree is None or isinstance(tree, BadFormula):
-                continue
-            if column.part_id in columns_added_up(tree):
-                self.problems.add(
-                    f"A formula of {name} adds up {column.name}, so its type stays "
-                    "number, money or percent. Change that formula first."
-                )
-                return
 
     def _column_named(self, value: JsonValue) -> tuple[SheetColumn, JsonObject]:
         """Read all of a column but its formulas, which may name later columns."""
@@ -371,19 +335,14 @@ class TableReader:
     ) -> SheetTable:
         """Give the table with rows added after a row, or last.
 
-        What is put after a column or a number has no row to follow, so it goes last:
-        a model that adds a sale to a log often names a column.
-
-        One whose key is there already is written over that row instead, unless it
-        says that it is new.
+        One whose key is there already is written over that row instead.
         """
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
         rows = {row.part_id: row for row in table.rows}
         more: dict[str, SheetRow] = {}
-        for value, said in zip(values, self.rows(table, values), strict=True):
+        for said in self.rows(table, values):
             key = key_of(said.cells, table.columns)
-            is_new = isinstance(value, Mapping) and value.get(NEW) is True
-            part_id = there.get(key) if key and not is_new else None
+            part_id = there.get(key) if key else None
             if part_id is None:
                 part_id = self.new_id()
                 more[part_id] = replace(said, part_id=part_id)
@@ -393,7 +352,9 @@ class TableReader:
                 holds = rows if part_id in rows else more
                 holds[part_id] = _joined(holds[part_id], said)
         ordered = list(rows.values())
-        place = place_after([row.part_id for row in ordered], after)
+        place = place_after(
+            [row.part_id for row in ordered], after, (*table.columns, *table.numbers)
+        )
         ordered[place:place] = more.values()
         if len(ordered) > MOST_ROWS:
             raise Unfit(f"A table has at most {MOST_ROWS} rows.")
@@ -415,14 +376,12 @@ class TableReader:
             if name == SOURCE:
                 source = self._source(cell, where)
                 continue
-            if name == NEW:
-                continue
             column = columns.get(plain_name(name))
             if column is None:
                 named = ", ".join(each.name for each in columns.values())
                 self.problems.add(
                     f"{what or 'The row'} has a cell {name[:40]}, and there is no "
-                    f"such column. The columns are {named}.{_no_chart(name)}"
+                    f"such column. The columns are {named}."
                 )
             elif column.formula is None:
                 # A cell that is worked out is left aside: its formula says it.
@@ -526,7 +485,6 @@ class TableReader:
         for name in given.keys() - keys:
             self.problems.add(
                 f"{what} has no `{name[:40]}`. It has {', '.join(sorted(keys))}."
-                f"{_no_chart(name)}"
             )
 
     def _no_twins(self, names: Sequence[str], what: str) -> None:
@@ -534,13 +492,6 @@ class TableReader:
         for at, name in enumerate(names):
             if plain[at] in plain[:at]:
                 self.problems.add(f"Two {what} are called {name}.")
-
-
-def _no_chart(name: str) -> str:
-    """Say where a chart goes, to a model that tries to put one in a sheet."""
-    if "chart" not in name.casefold():
-        return ""
-    return " A sheet has no charts: make a page that reads this sheet and draws it."
 
 
 def _typed(columns: Sequence[JsonValue], rows: JsonValue) -> Sequence[JsonValue]:

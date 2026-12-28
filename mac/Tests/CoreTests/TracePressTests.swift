@@ -50,47 +50,6 @@ private func answered(
     }
 }
 
-/// One press that opens a whole chat, answered with this result.
-@MainActor private func pressedChat(
-    answer: @escaping @Sendable (Int) -> [UInt8], opener: OpenList
-) async -> (asked: [String: Json], press: TracePress) {
-    let rig = LoaderRig(capabilities: ["link", "sessions", "run_record", "developer"])
-    let farEnd = await rig.connect()
-    let press = TracePress()
-    async let opening: Void = press.open(
-        chat: SessionId(rawValue: "s1"), port: 6006, client: rig.client, opener: opener)
-    let asked = await sentCall(farEnd)
-    await farEnd.write(answer(callNumber(asked)))
-    await opening
-    return (asked, press)
-}
-
-private func chatAnswered(
-    _ address: String?, whyNot: MarkedText? = nil
-) -> @Sendable (Int) -> [UInt8] {
-    { resultLine($0, SessionTraceReturns(address: address, whyNot: whyNot, atPos: 1)) }
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aPressOnAChatOpensItsOwnPage() async {
-    // The shape of the page's address, with the "=" its ids may end in.
-    let page = "http://127.0.0.1:6006/projects/UHJvamVjdDoy/sessions/UHJvamVjdFNlc3Npb246MQ=="
-    let opener = OpenList(settingsFile: settingsFile)
-    let (asked, press) = await pressedChat(answer: chatAnswered(page), opener: opener)
-    #expect(asked["method"] == .string("session.trace"))
-    #expect(asked["params"] == .object(["session": .string("s1")]))
-    #expect(await opener.opened == [page])
-    #expect(press.problem == nil)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aChatWithNoPageSaysTheServicesReason() async {
-    let why = MarkedText(
-        text: "Made up: it isn't there.", source: .harness, unseen: [], cut: false)
-    let opener = OpenList(settingsFile: settingsFile)
-    let (_, press) = await pressedChat(answer: chatAnswered(nil, whyNot: why), opener: opener)
-    #expect(press.problem == .said(why))
-    #expect(await opener.opened == [])
-}
-
 @MainActor @Test(.timeLimit(.minutes(1))) func theServicesReasonIsSaidWhenThereIsNoPage() async {
     let why = MarkedText(
         text: "Made up: Phoenix is not running.", source: .harness, unseen: [], cut: false)

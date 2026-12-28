@@ -6,7 +6,6 @@
 import asyncio
 import io
 import zipfile
-from collections.abc import Mapping
 
 import docx
 from docx.document import Document
@@ -16,18 +15,10 @@ from docx.shared import Emu, Pt
 
 from lamplighter.adapters.word_documents import styles
 from lamplighter.adapters.word_documents.charts import add_chart
-from lamplighter.adapters.word_documents.diagrams import add_diagram
 from lamplighter.adapters.word_documents.lists import WordLists
 from lamplighter.adapters.word_documents.tables import add_table
 from lamplighter.adapters.word_documents.words import clean, tick_box, write_words
-from lamplighter.ports import (
-    ArtifactAt,
-    ArtifactPart,
-    Failure,
-    JsonValue,
-    LaidOutDiagram,
-    needs_places,
-)
+from lamplighter.ports import ArtifactAt, ArtifactPart, Failure, JsonValue
 
 # The files inside a Word file each carry a time, and this is the first one
 # that can be written.
@@ -37,30 +28,16 @@ _NO_TIME = (1980, 1, 1, 0, 0, 0)
 class WordDocuments:
     """Makes each file in memory. Satisfies DocumentWriter."""
 
-    async def write(
-        self, at: ArtifactAt, diagrams: Mapping[str, LaidOutDiagram]
-    ) -> bytes | Failure:
+    async def write(self, at: ArtifactAt) -> bytes | Failure:
         """Make the file on a thread, since a long one takes seconds."""
-        missing = [
-            part.part_id
-            for part in at.parts
-            if needs_places(part) and part.part_id not in diagrams
-        ]
-        if missing:
-            return Failure(
-                kind="invalid_input",
-                effect="none",
-                message=f"The diagram {missing[0]} has no place for its boxes.",
-                source="document_writer",
-            )
-        return await asyncio.to_thread(_written, at, diagrams)
+        return await asyncio.to_thread(_written, at)
 
 
-def _written(at: ArtifactAt, diagrams: Mapping[str, LaidOutDiagram]) -> bytes:
+def _written(at: ArtifactAt) -> bytes:
     file = docx.Document()
     _unname(file)
     styles.set_styles(file, at.look)
-    _Body(file, at, diagrams).write()
+    _Body(file, at).write()
     out = io.BytesIO()
     file.save(out)
     return _with_no_times(out.getvalue())
@@ -93,18 +70,12 @@ def _with_no_times(data: bytes) -> bytes:
 class _Body:
     """Writes the parts of one document into one file, in their order."""
 
-    def __init__(
-        self,
-        file: Document,
-        at: ArtifactAt,
-        diagrams: Mapping[str, LaidOutDiagram],
-    ) -> None:
+    def __init__(self, file: Document, at: ArtifactAt) -> None:
         self._file = file
         self._look = at.look
         self._parts = at.parts
         self._lists = WordLists(file)
-        self._diagrams = diagrams
-        self._drawings = 0
+        self._charts = 0
         self._room = Pt(styles.room(at.look))
         section = file.sections[0]
         sides = (section.left_margin or 0) + (section.right_margin or 0)
@@ -137,8 +108,8 @@ class _Body:
             case "table":
                 add_table(self._file, part, self._look, self._wide)
                 self._add_space()
-            case "chart" | "diagram":
-                self._write_drawing(part)
+            case "chart":
+                self._write_chart(part)
             case _:
                 self._words(part, "Normal")
 
@@ -170,20 +141,15 @@ class _Body:
             "w:spacing",
         )
 
-    def _write_drawing(self, part: ArtifactPart) -> None:
+    def _write_chart(self, part: ArtifactPart) -> None:
         if "broken" in part.body:
             self._write_code(str(part.body["broken"]))
             return
         if part.body.get("title"):
             self._file.add_paragraph(clean(str(part.body["title"])), styles.CAPTION)
-        self._drawings += 1
-        number, wide = self._drawings, self._wide
+        self._charts += 1
         paragraph = self._file.add_paragraph()
-        if part.kind == "chart":
-            add_chart(paragraph, part.body, self._look, number, wide)
-        else:
-            drawn = self._diagrams[part.part_id]
-            add_diagram(paragraph, drawn, self._look.text_font, number, wide)
+        add_chart(paragraph, part.body, self._look, self._charts, self._wide)
 
     def _add_space(self) -> None:
         """Keep the next part away from a table, which has no space of its own."""

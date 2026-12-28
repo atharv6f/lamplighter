@@ -331,18 +331,16 @@ def test_the_scan_names_each_place_and_never_the_value(tmp_path: Path) -> None:
         "inbox",
         "effect ledger",
         "changes",
-        "jobs",
         "deleted things",
         "blobs",
         "memory",
     )
-    assert result.hits == 8
+    assert result.hits == 7
     assert [line.text for line in result.lines] == [
         "event log: sess-a seq 2",
         "inbox: row 2",
         "effect ledger: effect 1",
         "changes: folder f-1 change 2",
-        "jobs: job made-up",
         "deleted things: folder f-1",
         f"blobs: {sha}",
         f"memory: {HIT_ID}",

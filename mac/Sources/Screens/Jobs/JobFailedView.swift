@@ -43,6 +43,7 @@ struct JobFailedView: View {
             }
         }
         .holdingChat(session, in: loader)
+        .holdingModels(in: loader)
         // Nothing is sent again from a page the owner left.
         .onDisappear { again?.leave() }
     }
@@ -90,9 +91,21 @@ struct JobFailedView: View {
                 }
                 .buttonStyle(.canvas(.line, height: .small))
                 .disabled(!again.state.isAtAnEnd)
+                changeModel
             }
         } else {
             Notice(words)
+        }
+    }
+
+    /// When no model gave an answer, the way to give the job another.
+    @ViewBuilder private var changeModel: some View {
+        let source = context.source
+        if let run = occurrence.run, let ended = source.noAnswer(run),
+            let page = source.offers(for: ended, in: session)?.changeModel, context.opens(page)
+        {
+            Button(NoAnswerWords.changeModel.text) { context.navigation.open(page) }
+                .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }
@@ -104,9 +117,10 @@ private struct JobTryRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            When(row.when, width: 96)
+            When(row.when, width: 72)
             VStack(alignment: .leading, spacing: Space.inControl) {
-                Phrase(row.who, .jobsTryWho)
+                // Beside its verdict in a narrow column it takes a second line.
+                Phrase(row.who, .jobsTryWho).fixedSize(horizontal: false, vertical: true)
                 if let text = row.text {
                     MarkedTextView(text, role: .jobsTryText, outsideLabel: JobsWords.fromOutside)
                 }

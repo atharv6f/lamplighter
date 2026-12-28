@@ -24,7 +24,6 @@ from opentelemetry.proto.trace.v1.trace_pb2 import (
     Span as WireSpan,
 )
 
-from lamplighter.adapters.phoenix.filing import Filing
 from lamplighter.adapters.phoenix.shown import shown_attributes
 from lamplighter.ports import JsonValue, Span
 
@@ -32,8 +31,8 @@ _SERVICE = "lamplighter"
 _NS_PER_MS = 1_000_000
 
 
-def encoded(spans: Sequence[Span], filing: Filing) -> bytes:
-    """Give the request that files `spans` in one session of one project in Phoenix.
+def encoded(spans: Sequence[Span], project: str) -> bytes:
+    """Give the request that files `spans` under `project` in Phoenix.
 
     Phoenix picks the project from the resource attribute
     `openinference.project.name`. Raises ValueError on an attribute value of
@@ -43,12 +42,12 @@ def encoded(spans: Sequence[Span], filing: Filing) -> bytes:
     resource = Resource(
         attributes=[
             _attribute("service.name", _SERVICE),
-            _attribute("openinference.project.name", filing.project),
+            _attribute("openinference.project.name", project),
         ]
     )
     scope = ScopeSpans(
         scope=InstrumentationScope(name=_SERVICE),
-        spans=[_wire(span, filing) for span in spans],
+        spans=[_wire(span) for span in spans],
     )
     request = ExportTraceServiceRequest(
         resource_spans=[ResourceSpans(resource=resource, scope_spans=[scope])]
@@ -56,7 +55,7 @@ def encoded(spans: Sequence[Span], filing: Filing) -> bytes:
     return request.SerializeToString()
 
 
-def _wire(span: Span, filing: Filing) -> WireSpan:
+def _wire(span: Span) -> WireSpan:
     made = WireSpan(
         trace_id=bytes.fromhex(span.trace_id),
         span_id=bytes.fromhex(span.span_id),
@@ -71,11 +70,7 @@ def _wire(span: Span, filing: Filing) -> WireSpan:
         end_time_unix_nano=(span.start_ms + span.duration_ms) * _NS_PER_MS,
         attributes=[
             _attribute(key, value)
-            for key, value in {
-                **span.attributes,
-                **shown_attributes(span),
-                **filing.attributes,
-            }.items()
+            for key, value in {**span.attributes, **shown_attributes(span)}.items()
         ],
         events=[
             WireSpan.Event(

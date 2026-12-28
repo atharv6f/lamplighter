@@ -16,14 +16,15 @@ from lamplighter.adapters.builtin_tools import BuiltinTools
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import (
     build_models,
-    file_readers,
     image_keeper,
     image_use,
+    pdf_reader,
+    workbook_reader,
 )
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import NamedModel, TurnEnd, run_turn
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
-from lamplighter.core.kept_file import keep_file
+from lamplighter.core.kept_file import FileReaders, keep_file
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.core.session_files import sent_files
@@ -90,7 +91,7 @@ async def _message(
 async def _files(
     config: Config, blobs: BlobStore, added: Added
 ) -> tuple[SentFile, ...]:
-    readers = file_readers(config)
+    readers = FileReaders(pdf_reader(config), workbook_reader(config))
     whole: list[tuple[AttachedFile, str]] = []
     for name, data in added.files:
         file = await keep_file(readers, blobs, name, data)

@@ -97,26 +97,6 @@ struct BoardWalk {
         return nil
     }
 
-    /// Counts the pieces that an arrow drawn without this walk lies on as used,
-    /// so another one keeps off them where it can.
-    mutating func use(_ points: [BoardPoint]) {
-        for (one, other) in zip(points, points.dropFirst()) {
-            let (left, right) = (min(one.x, other.x), max(one.x, other.x))
-            let (top, bottom) = (min(one.y, other.y), max(one.y, other.y))
-            if let line = lines.firstIndex(of: one.y), one.y == other.y {
-                for column in columns.indices.dropLast()
-                where columns[column] < right && columns[column + 1] > left {
-                    usedRight[at(column, line)] += 1
-                }
-            } else if let column = columns.firstIndex(of: one.x), one.x == other.x {
-                for line in lines.indices.dropLast()
-                where lines[line] < bottom && lines[line + 1] > top {
-                    usedDown[at(column, line)] += 1
-                }
-            }
-        }
-    }
-
     private enum Step: CaseIterable { case left, right, up, down }
 
     /// The shortest that is left from a crossing to a point.

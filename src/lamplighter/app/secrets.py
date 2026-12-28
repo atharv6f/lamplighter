@@ -22,7 +22,6 @@ EVENTS = "events"
 INBOX = "inbox"
 EFFECTS = "effects"
 CHANGES = "changes"
-JOBS = "jobs"
 DELETED_THINGS = "deleted_things"
 DELETED_ROWS = "deleted_rows"
 _BLOBS = "blobs"
@@ -85,8 +84,8 @@ def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> in
 def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
     """Give the places in each store of `folder` holding a secret, or why it cannot.
 
-    Every row of the event log, inbox, ledger, list of changes, jobs and
-    deleted things, every blob and every memory item's file is read. A memory is
+    Every row of the event log, inbox, ledger, list of changes and deleted
+    things, every blob and every memory item's file is read. A memory is
     listed by its id: the store refuses to save a secret in use, so a hit
     there is a secret added after the fact was saved, and `lamplighter memory
     forget` is the fix. A hit in the changes of a folder is a name it has or
@@ -107,7 +106,6 @@ def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
             "inbox": _rows(connection, INBOX, has_hit, _inbox_place),
             "effect ledger": _rows(connection, EFFECTS, has_hit, _effect_place),
             "changes": _rows(connection, CHANGES, has_hit, _change_place),
-            "jobs": _rows(connection, JOBS, has_hit, _job_place),
             "deleted things": _deleted(connection, has_hit),
         }
     finally:
@@ -162,10 +160,6 @@ def _effect_place(row: sqlite3.Row) -> str:
 
 def _change_place(row: sqlite3.Row) -> str:
     return f"{row['kind']} {row['thing_id']} change {row['change_id']}"
-
-
-def _job_place(row: sqlite3.Row) -> str:
-    return f"job {row['job_id']}"
 
 
 def _deleted_place(row: sqlite3.Row) -> str:

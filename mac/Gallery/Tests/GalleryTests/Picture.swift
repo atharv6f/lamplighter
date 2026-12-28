@@ -25,12 +25,6 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
     let size = host.fittingSize
     host.frame = CGRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
-    return picture(from: host)
-}
-
-/// What the view shows now, one pixel to a point.
-@MainActor private func picture(from host: NSView) -> NSImage {
-    let size = host.bounds.size
     let pixels = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -49,22 +43,8 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
     _ = Typefaces.load()
-    expect(picture(of: view, width: width), named: name, in: folder, sourceLocation: sourceLocation)
-}
-
-/// The same for a view that is in a window already.
-@MainActor func expectPicture(
-    from host: NSView, named name: String, in folder: String,
-    sourceLocation: SourceLocation = #_sourceLocation
-) {
-    expect(picture(from: host), named: name, in: folder, sourceLocation: sourceLocation)
-}
-
-@MainActor private func expect(
-    _ picture: NSImage, named name: String, in folder: String, sourceLocation: SourceLocation
-) {
     let failure = verifySnapshot(
-        of: picture,
+        of: picture(of: view, width: width),
         // A pixel may differ a little in colour where letters are smoothed;
         // a colour or a place that is wrong still fails.
         as: .image(precision: 1, perceptualPrecision: 0.98),

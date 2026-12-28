@@ -10,14 +10,7 @@ from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.page_files import PageFiles
 from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.app.slides_files import SlidesFiles
-from lamplighter.ports import (
-    ArtifactAt,
-    ArtifactType,
-    DiagramLayout,
-    DocumentWriter,
-    Failure,
-    needs_places,
-)
+from lamplighter.ports import ArtifactAt, ArtifactType, DocumentWriter, Failure
 from lamplighter.ports.owner_records import ArtifactFile
 
 
@@ -26,18 +19,11 @@ class WordSource:
     """What writes a Word file, built by `app/main.py`."""
 
     writer: DocumentWriter
-    layout: DiagramLayout
 
     async def word(self, at: ArtifactAt, today: date) -> bytes | Failure:
         """Make the Word file. Nothing in a document depends on the day."""
         del today
-        # Only the app can place a diagram. A document without one needs no app.
-        if not any(map(needs_places, at.parts)):
-            return await self.writer.write(at, {})
-        diagrams = await self.layout.lay_out(at.head.artifact_id, at.version)
-        if isinstance(diagrams, Failure):
-            return diagrams
-        return await self.writer.write(at, diagrams)
+        return await self.writer.write(at)
 
 
 def wire_artifact_files(sources: WireSources) -> FileMakers | None:

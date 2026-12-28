@@ -10,7 +10,6 @@ import random
 import string
 import sys
 import urllib.parse
-from collections.abc import Sequence
 
 import pytest
 
@@ -51,14 +50,12 @@ from lamplighter.ports import (
     TextPart,
     ToolResultPart,
     ToolSpec,
-    TracePlace,
     to_plain,
 )
 from tests.fake_clock import FakeClock
 from tests.memory_kit import LATER, YOU, changes_of, item
 from tests.run_history import AT
 from tests.store_samples import action
-from tests.trace_place_kit import PLACE
 
 _RNG = random.Random(4)
 # Made up, with the letters a key of today has, so its JSON and URL forms
@@ -500,9 +497,8 @@ def test_every_text_of_a_span_is_scrubbed_before_it_is_sent() -> None:
 
     async def send() -> None:
         sink = RedactingTraceSink(kept, scrub)
-        other = dataclasses.replace(clean, span_id="c" * 16)
-        assert await sink.export([span], PLACE) is None
-        assert await sink.export([other], PLACE) is None
+        assert await sink.export([span]) is None
+        assert await sink.export([dataclasses.replace(clean, span_id="c" * 16)]) is None
 
     asyncio.run(send())
 
@@ -513,31 +509,3 @@ def test_every_text_of_a_span_is_scrubbed_before_it_is_sent() -> None:
     assert everything.count(f"The key is {PLACEHOLDER}.") == 13
     assert hits.calls == [("trace store", "anthropic")]
     assert untouched == dataclasses.replace(clean, span_id="c" * 16)
-
-
-def test_the_place_of_a_chat_is_scrubbed_before_it_is_sent() -> None:
-    said = f"The key is {MARKER}."
-    place = TracePlace("sess-a", title=said, folder=said)
-    given: list[TracePlace] = []
-
-    class Noted(InMemoryTraceSink):
-        async def export(
-            self, spans: Sequence[Span], place: TracePlace
-        ) -> Failure | None:
-            given.append(place)
-
-        async def clear_other_places(
-            self, trace_ids: Sequence[str], place: TracePlace
-        ) -> Failure | None:
-            given.append(place)
-
-    async def send() -> None:
-        sink = RedactingTraceSink(Noted(), redaction()[0])
-        assert await sink.export([], place) is None
-        assert await sink.clear_other_places(["a" * 32], place) is None
-
-    asyncio.run(send())
-
-    clean = f"The key is {PLACEHOLDER}."
-    # Both say one place, or what is sent would never be where it was cleared to.
-    assert given == [TracePlace("sess-a", title=clean, folder=clean)] * 2

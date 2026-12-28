@@ -27,7 +27,6 @@ from lamplighter.core.shadow_report import Rehearsal, RunEnd
 from lamplighter.ports import (
     RUN_END,
     SHADOW_CHANNEL,
-    CameBefore,
     Event,
     Inbound,
     OccurrenceRow,
@@ -38,33 +37,28 @@ from lamplighter.ports import (
 )
 
 
-def shadow_inbound(
-    row: OccurrenceRow, candidate: str, before: CameBefore | None = None
-) -> Inbound:
+def shadow_inbound(row: OccurrenceRow, candidate: str) -> Inbound:
     """Give the inbox row that starts the rehearsal of an occurrence on `candidate`.
 
     It is the job's own brief, on the shadow channel, for the session of
     this candidate and occurrence. Its native id is the occurrence's key,
     so a second put after a kill is the same row, which the inbox keeps
-    once. `before` is what the job's own run is told of the past.
+    once.
     """
-    return _on_shadow_channel(row, shadow_session_id(candidate, row.key), before)
+    return _on_shadow_channel(row, shadow_session_id(candidate, row.key))
 
 
-def owner_rehearsal_inbound(
-    row: OccurrenceRow, before: CameBefore | None = None
-) -> Inbound:
+def owner_rehearsal_inbound(row: OccurrenceRow) -> Inbound:
     """Give the inbox row that starts a rehearsal you asked for, from its row.
 
     It is the job's brief on the shadow channel, as a candidate's rehearsal
     gets, for the session the row names. A second put after a kill is the
-    same row, which the inbox keeps once. `before` is what a run of the job
-    would be told of its past now.
+    same row, which the inbox keeps once.
     """
     session_id = row.session_id
     if session_id is None:
         raise ValueError(f"the rehearsal {row.key} names no session")
-    return _on_shadow_channel(row, session_id, before)
+    return _on_shadow_channel(row, session_id)
 
 
 def rehearsal_row(
@@ -84,9 +78,7 @@ def rehearsal_row(
     return facts_of(job, check_hashes, instant).rehearsed(instant)
 
 
-def _on_shadow_channel(
-    row: OccurrenceRow, session_id: str, before: CameBefore | None
-) -> Inbound:
+def _on_shadow_channel(row: OccurrenceRow, session_id: str) -> Inbound:
     # A rehearsal is never carried on in a copy, so its brief asks for none.
     brief = job_inbound(row, None)
     return Inbound(
@@ -101,7 +93,6 @@ def _on_shadow_channel(
         outside=brief.outside,
         private=brief.private,
         skill=brief.skill,
-        before=before,
     )
 
 

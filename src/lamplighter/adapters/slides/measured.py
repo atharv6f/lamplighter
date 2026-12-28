@@ -184,7 +184,6 @@ def _text(item: _Fields) -> SlideItem:
     return TextSpot(
         part_id=item.part(),
         spot=item.spot(),
-        ink=item.size("ink"),
         heading=item.flag("heading"),
         align=item.align(),
         line=item.size("line"),

@@ -32,8 +32,6 @@ import Observation
     /// The artifact, once every piece is in.
     private var whole: ShownArtifact?
     private var couldNotJoin = false
-    /// Why it couldn't be read, in the service's own words, when it said so.
-    public private(set) var why: MarkedText?
     /// Whether it was gone when last asked about. Only an answer that has it
     /// again changes that, so a deleted page doesn't come back on the screen
     /// while a later read is on its way, or when that one fails.
@@ -41,9 +39,9 @@ import Observation
 
     @ObservationIgnored private let loader: ReadLoader
 
-    /// The artifact on a source, at a version or as it is now.
-    public init(_ artifact: ArtifactId, version: Int? = nil, loader: ReadLoader) {
-        read = ArtifactGetParams(artifact: artifact, version: version)
+    /// The newest version of the artifact, on a source.
+    public init(_ artifact: ArtifactId, loader: ReadLoader) {
+        read = ArtifactGetParams(artifact: artifact)
         self.loader = loader
     }
 
@@ -77,17 +75,13 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        why = nil
         let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
-        if case .joined(let shown) = pieces { await DocumentDiagram.draw(in: shown) }
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
         switch pieces {
         case .joined(let shown): whole = shown
         case .gone: drop()
-        case .failed(let said):
-            couldNotJoin = true
-            why = said
+        case .failed: couldNotJoin = true
         }
     }
 
@@ -96,10 +90,8 @@ import Observation
         whole = nil
     }
 
-    /// Reads it again: the owner pressed "Try again", or a change was saved
-    /// from here. Once this is back, `state` has what was read.
+    /// The owner pressed "Try again".
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
-        await follow()
     }
 }

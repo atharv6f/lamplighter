@@ -55,8 +55,8 @@ A_COPY = (
     " that step are gone."
 )
 LOCAL_MODEL_DOWN = (
-    "This run was private, or you keep all work on this Mac, so it runs again"
-    " only on a model of this Mac, and none is up."
+    "This run is kept on this Mac, so it runs again only on a model here, and"
+    " none is up."
 )
 FIRST_RUN_GONE = "The run left the record before its re-run started."
 NOT_HERE = "This service does not run anything again."
@@ -69,7 +69,7 @@ async def rerun_from_step(
 ) -> Plan | Refusal | Failure:
     """Plan a re-run of the run from its `step`th model call, in rehearsal.
 
-    A run of a private session, or asked to use only the model on this Mac,
+    A run kept on this Mac, or asked to use only the model on this Mac,
     runs again only on a model of this Mac, as does any while you keep all
     work on this Mac. When a paid model may be asked, a press challenge
     comes first, whose line says what the rest of the run cost when it ran.

@@ -21,8 +21,9 @@ type Run = dict[str, JsonValue]
 _MARKS = {"strong": "bold", "em": "italic", "s": "strike"}
 _TYPED_MARKS = ("bold", "italic", "strike", "code")
 # Models write this in the cells of a table, where a real line end can't be.
-_LINE_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_LINE_BREAK = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)
 _ENDS = " \t\n"
+_AROUND_LINE_END = re.compile(r"[ \t]*\n[ \t]*")
 _ADDRESS = re.compile(r"(?:https?://|mailto:)[^\s<>]+", re.IGNORECASE)
 
 
@@ -48,21 +49,7 @@ def with_bare_line_ends(run: Run) -> Run:
     """Give the run without the spaces beside a line end, which Markdown drops."""
     if "code" in run:
         return run
-    return {**run, "text": joined_pieces(str(run["text"]).split("\n"), "\n", " \t")}
-
-
-def joined_pieces(
-    pieces: Sequence[str], between: str, spaces: str | None = None
-) -> str:
-    """Join pieces of a text without the spaces where two of them meet.
-
-    A pattern that looks for the spaces takes hours on a long row of them.
-    """
-    last = len(pieces) - 1
-    left = (each.lstrip(spaces) if at else each for at, each in enumerate(pieces))
-    return between.join(
-        each.rstrip(spaces) if at < last else each for at, each in enumerate(left)
-    )
+    return {**run, "text": _AROUND_LINE_END.sub("\n", str(run["text"]))}
 
 
 def _with_no_open_end(runs: list[Run]) -> list[Run]:
@@ -102,7 +89,7 @@ def _text_of(token: Token) -> tuple[str, Run]:
             return token.content, {}
         case _:
             # A picture gives the words that stand in for it.
-            return joined_pieces(_LINE_BREAK.split(token.content), "\n"), {}
+            return _LINE_BREAK.sub("\n", token.content), {}
 
 
 def tidy(runs: Sequence[Run]) -> list[Run]:

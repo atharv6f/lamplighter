@@ -24,6 +24,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
+    GoesTo,
     ItemChange,
     JobName,
     Question,
@@ -276,6 +277,30 @@ def test_each_change_says_whether_others_would_see_it() -> None:
     assert question.also is not None
     assert (question.seen_by_others, question.also[0].seen_by_others) == (True, False)
     assert _question(_asked(Log())).seen_by_others is None
+
+
+def test_a_question_names_where_each_change_goes_in_words_from_outside() -> None:
+    second: JsonObject = {
+        "call_index": 1,
+        "call_id": "call-2",
+        "action_hash": "b" * 64,
+        "action_class": "external_message",
+        "outward": True,
+        "seen_by_others": True,
+        "target": "one second",
+        "rule_id": "ask_wait",
+        "reason": "It waits.",
+        "goes_to": {"id": "C2", "name": None},
+    }
+    first: JsonObject = {"id": "C1", "name": "#lau\u200bnch"}
+    question = _question(_asked(Log(), goes_to=first, also=[second]))
+    assert question.goes_to is not None and question.goes_to.name is not None
+    assert question.goes_to.id == "C1"
+    assert question.goes_to.name.source == "outside"
+    assert question.goes_to.name.unseen
+    assert question.also is not None
+    assert question.also[0].goes_to == GoesTo(id="C2", name=None)
+    assert _question(_asked(Log())).goes_to is None
 
 
 def test_a_question_whose_call_is_not_found_is_not_placed() -> None:

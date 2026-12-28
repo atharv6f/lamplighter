@@ -89,7 +89,7 @@ public enum TextMark {
 
 /// The mark on words a search found, where the page they open shows them:
 /// the amber of the mark for a hidden character, over the text's own
-/// typeface, so it reads on a day page and on a private chat's night page.
+/// typeface.
 public enum FoundMark {
     /// The mark as AppKit's text attributes, laid over the text's own.
     public static var appKitAttributes: [NSAttributedString.Key: Any] {

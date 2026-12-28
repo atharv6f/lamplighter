@@ -112,6 +112,8 @@ public enum WorkNote: Sendable, Equatable {
     case flagged(ItemId)
     /// Read only refused a change.
     case readOnly
+    /// A search passed over things kept on this Mac.
+    case leftOut(LeftOut)
 }
 
 /// The id the service gives the rule that refuses every change in Read only.
@@ -175,6 +177,7 @@ func workRow(
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
+    if let left = LeftOut(shown) { notes.append(.leftOut(left)) }
     return WorkRow(
         run: first.run, groups: groups, folded: groups.count == 1 ? 0 : folded,
         summary: workSummary(
@@ -261,21 +264,15 @@ private func asked(by step: StepItem, chats: [String: MarkedText]) -> MarkedText
     return step.askedFor.flatMap { chats[$0.text] }
 }
 
-private let artifactTools: Set = [
-    "make_artifact", "read_artifact", "change_artifact", "find_artifacts",
-]
-
 private let readChatLabel = "read_chat"
 
-/// The names of the chats these items say the model read, by their ids. A
-/// private chat is not named in one that isn't.
+/// The names of the chats these items say the model read, by their ids.
 @MainActor func chatsRead(in items: [Item], of session: Session, store: Store)
     -> [String: MarkedText]
 {
     var names: [String: MarkedText] = [:]
     for case .step(let step) in items where step.label == readChatLabel {
-        guard let id = step.askedFor?.text, let chat = store.sessions[SessionId(rawValue: id)],
-            session.private || !chat.private
+        guard let id = step.askedFor?.text, let chat = store.sessions[SessionId(rawValue: id)]
         else { continue }
         if let name = chat.name {
             names[id] = markedText(ofPlain: name, source: .you)
@@ -290,11 +287,9 @@ private let readChatLabel = "read_chat"
 /// account touches what the rules know it by: its tool's own name, then ids,
 /// and the step in full has those. One that reads the rest of a long output
 /// touches it by the code it was saved under, and one that reads another chat
-/// by that chat's id. The tools for artifacts all touch one word.
+/// by that chat's id.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
-    guard tool != "read_output", tool != "read_chat",
-        !artifactTools.contains(tool)
-    else { return nil }
+    guard tool != "read_output", tool != "read_chat" else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }

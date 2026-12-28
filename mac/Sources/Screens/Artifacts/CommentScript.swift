@@ -33,20 +33,13 @@ enum CommentScript {
         const box = act(Element, 'getBoundingClientRect')
         const intoView = act(Element, 'scrollIntoView'), all = act(Document, 'querySelectorAll')
         const append = act(Node, 'appendChild'), make = act(Document, 'createElement')
-        const shadowOf = get(Element, 'shadowRoot')
-        const allIn = act(DocumentFragment, 'querySelectorAll')
-        const copy = act(Node, 'cloneNode'), allUnder = act(Element, 'querySelectorAll')
         const setText = (node, text) =>
             Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set.call(node, text)
         const tell = said => say(JSON.stringify(said))
 
         const id = /^p-[0-9a-f]{12}$/
-        // Slides stand in a shadow of their own, where the document doesn't look.
-        const shadows = () =>
-            [...all(document, '[data-slides]')].map(shadowOf).filter(Boolean)
-        const everywhere = asked =>
-            [...all(document, asked), ...shadows().flatMap(inside => [...allIn(inside, asked)])]
-        const placed = part => id.test(part) ? everywhere(`[data-part="${part}"]`) : []
+        const placed = part =>
+            id.test(part) ? [...all(document, `[data-part="${part}"]`)] : []
         const partAt = node => {
             const element = node instanceof Element ? node : node?.parentElement
             return element ? closest(element, '[data-part]') : null
@@ -54,33 +47,15 @@ enum CommentScript {
 
         // A press on something of the page's own is for the page.
         const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button]'
-        // A drawing has each line of its words by itself, or only says what it is.
-        const drawnText = node => {
-            const line = closest(node, 'text')
-            return line ? textOf(line)
-                : [...allUnder(node, 'figcaption, text')].map(textOf).join(' ') || textOf(node).trim()
-                    || read(node, 'aria-label') || ''
-        }
-        const isDrawnFigure = node =>
-            closest(node, 'figure') === node && allUnder(node, 'svg text').length > 0
-        const nameOf = node =>
-            (node instanceof SVGElement || isDrawnFigure(node) ? drawnText(node) : seenText(node)).trim().slice(0, 200)
-        // The lines of a drawing stand apart, with nothing between them in the text.
-        const linesApart = range => {
-            const inside = range.cloneContents(), lines = [...allIn(inside, 'text')]
-            for (const line of lines) setText(line, ` ${textOf(line)} `)
-            return lines.length ? textOf(inside).replace(/\s+/g, ' ') : range.toString()
-        }
-        const wordsOf = range => range ? linesApart(range).trim().slice(0, 4000) : ''
+        const nameOf = node => seenText(node).trim().slice(0, 200)
+        const wordsOf = range => range ? range.toString().trim().slice(0, 4000) : ''
         const picked = () => {
             const now = getSelection()
             return now?.rangeCount && !now.isCollapsed ? now.getRangeAt(0).cloneRange() : null
         }
-        let began = null, letGoes = 0, stood = null
+        let began = null
         addEventListener('mousedown', event => {
-            stood = picked()
-            // On slides a press chooses a thing to move. They call `press`.
-            began = !lamplighter.slides && event.isTrusted && event.button === 0 && event.target instanceof Element
+            began = event.isTrusted && event.button === 0 && event.target instanceof Element
                 ? started(event) : null
         }, true)
         // What is under the pointer is noted before the page hears of the
@@ -90,34 +65,17 @@ enum CommentScript {
             return {
                 from, x: event.clientX, y: event.clientY,
                 part: part ? read(part, 'data-part') : null, name: nameOf(part ?? from),
-                again: event.detail > 1,
             }
         }
-        const isFar = (start, event) =>
-            Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
-        // Also when it comes back to where it began.
-        addEventListener('mousemove', event => {
-            if (began && event.isTrusted && isFar(began, event)) began.far = true
-        }, true)
-        const isSame = (one, other) =>
-            one.startContainer === other.startContainer && one.startOffset === other.startOffset
-            && one.endContainer === other.endContainer && one.endOffset === other.endOffset
         addEventListener('mouseup', event => {
             const start = began
             began = null
             if (!event.isTrusted || !start) return
-            const far = start.far || isFar(start, event)
+            const far = Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
             // A press on marked words clears them only once it is over. Words
-            // that the page marks meanwhile are not the owner's. Nor are those
-            // that stood marked before, which a page that takes the press for
-            // itself leaves as they are.
-            const now = picked(), range = now && stood && isSame(now, stood) ? null : now
-            const words = wordsOf(range)
-            const then = letGoes
-            setTimeout(() => {
-                if (letGoes === then)
-                    pressed(start, far, words && wordsOf(picked()) === words ? range : null)
-            })
+            // that the page marks meanwhile are not the owner's.
+            const range = picked(), words = wordsOf(range)
+            setTimeout(() => pressed(start, far, words && wordsOf(picked()) === words ? range : null))
         }, true)
         addEventListener('keydown', event => {
             if (event.isTrusted && event.key === 'Escape') tell({say: 'let_go'})
@@ -128,15 +86,14 @@ enum CommentScript {
             if (event.isTrusted && marks?.pressed) tell({say: 'let_go'})
         }, true)
 
-        const tellPart = ({part, name}) => tell({say: 'pressed', press: {
-            part, label: name, words: '', before: '', after: '',
-        }})
         const pressed = (start, far, range) => {
             const words = wordsOf(range)
             if (!words) {
-                // A pull that marked no words moved something of the page's own,
-                // and the second press of two opens something to type in.
-                if (!far && !start.again && !closest(start.from, itsOwn)) tellPart(start)
+                // A pull that marked no words moved something of the page's own.
+                if (far || closest(start.from, itsOwn)) return
+                tell({say: 'pressed', press: {
+                    part: start.part, label: start.name, words: '', before: '', after: '',
+                }})
                 return
             }
             const part = partAt(range.commonAncestorContainer) ?? partAt(start.from)
@@ -164,10 +121,6 @@ enum CommentScript {
                 box-shadow: 0 0 0 4px rgb(74 134 146 / 0.2) !important;
                 border-radius: 3px;
             }
-            /* A drawing has no background, so its lines are drawn anew. */
-            g[${attribute}] > :is(rect, path) { stroke: rgb(74 134 146) !important }
-            g[${attribute}] > rect { stroke-width: 3 !important }
-            g[${attribute}] > path { stroke-width: 2 !important }
             [${attribute}~=working] { animation: lamplighter-working 1.6s ease-in-out infinite }
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
@@ -175,9 +128,7 @@ enum CommentScript {
         let followed = null, lastTop
         const tellPlace = () => {
             const [first] = placed(followed)
-            // On a slide that isn't shown it has no height.
-            const at = first && box(first)
-            const top = at?.height ? Math.round(at.top) : null
+            const top = first ? Math.round(box(first).top) : null
             if (top !== lastTop) tell({say: 'place', top})
             lastTop = top
         }
@@ -191,26 +142,14 @@ enum CommentScript {
             note(marks.changed, 'changed')
             note(marks.working, 'working')
             note(marks.pressed ? [marks.pressed] : [], 'pressed')
-            for (const element of everywhere(`[${attribute}]`))
+            for (const element of all(document, `[${attribute}]`))
                 if (!found.has(element)) clear(element, attribute)
             for (const [element, words] of found) write(element, attribute, words)
             const root = rootOf(document)
             if (root && !isIn(look)) append(root, look)
-            for (const inside of shadows()) dress(inside)
             if (followed) tellPlace()
         }
-        // A shadow takes no style from outside it, and tells nobody outside
-        // when it changes.
-        const looks = new Map()
-        const dress = inside => {
-            if (!looks.has(inside)) {
-                looks.set(inside, copy(look, true))
-                watcher.observe(inside, {childList: true, subtree: true})
-            }
-            if (!isIn(looks.get(inside))) append(inside, looks.get(inside))
-        }
         const mark = text => {
-            if (!marks) lamplighter.stage?.follow(() => { if (followed) tellPlace() })
             marks = JSON.parse(text)
             followed = marks.follow ?? null
             lastTop = undefined
@@ -219,12 +158,11 @@ enum CommentScript {
         // A page may put new elements in place of the marked ones. One that
         // does so all the time is marked anew ten times a second at most.
         let redraws = false
-        const watcher = new MutationObserver(() => {
+        new MutationObserver(() => {
             if (!marks || redraws) return
             redraws = true
             setTimeout(() => { redraws = false; draw() }, 100)
-        })
-        watcher.observe(document, {childList: true, subtree: true})
+        }).observe(document, {childList: true, subtree: true})
         tell({say: 'began'})
 
         // The page is told apart from a new version of itself by its parts:
@@ -251,19 +189,7 @@ enum CommentScript {
 
         return {
             mark,
-            // For another script of the app's own that knows what was pressed.
-            press: from => {
-                const part = partAt(from)
-                tellPart({part: part && read(part, 'data-part'), name: nameOf(from)})
-            },
-            // For one that opens something to type in, before the first key.
-            letGo: () => {
-                // Also of a press that is still to be told.
-                letGoes += 1
-                tell({say: 'let_go'})
-            },
             show: part => {
-                lamplighter.stage?.reveal(part)
                 const [first] = placed(part)
                 if (first) intoView(first, {block: 'center'})
             },

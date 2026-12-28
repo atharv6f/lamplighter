@@ -182,20 +182,20 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
         models: ["local", "paid", "other"].map { seeing($0, here: $0 != "paid", sees: true) },
         routes: ["default": ["paid", "other"], "private": ["local", "gone", "paid"]],
         movedUp: 0, rev: Rev(rawValue: "made-up-rev"), atPos: 2)
-    func names(own: String? = nil, isPrivate: Bool) -> [String] {
-        modelsAnswering(own: own, isPrivate: isPrivate, models).map(\.name)
+    func names(own: String? = nil, isKept: Bool) -> [String] {
+        modelsAnswering(own: own, isKept: isKept, models).map(\.name)
     }
-    #expect(names(isPrivate: false) == ["paid", "other"])
+    #expect(names(isKept: false) == ["paid", "other"])
     // One the settings no longer hold, and a paid one, can't answer it.
-    #expect(names(isPrivate: true) == ["local"])
+    #expect(names(isKept: true) == ["local"])
     // A chat's own model takes the main one's place, before the backup.
-    #expect(names(own: "local", isPrivate: false) == ["local", "other"])
-    #expect(names(own: "other", isPrivate: false) == ["other"])
-    #expect(names(own: "gone", isPrivate: false) == ["paid", "other"])
-    // In a private chat too, unless it is not on this Mac.
-    #expect(names(own: "other", isPrivate: true) == ["other"])
-    #expect(names(own: "local", isPrivate: true) == ["local", "other"])
-    #expect(names(own: "paid", isPrivate: true) == ["local"])
+    #expect(names(own: "local", isKept: false) == ["local", "other"])
+    #expect(names(own: "other", isKept: false) == ["other"])
+    #expect(names(own: "gone", isKept: false) == ["paid", "other"])
+    // In a chat kept on this Mac too, unless it is a paid one.
+    #expect(names(own: "other", isKept: true) == ["other"])
+    #expect(names(own: "local", isKept: true) == ["local", "other"])
+    #expect(names(own: "paid", isKept: true) == ["local"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatTakesNoImagesOffersNone() async {
@@ -221,7 +221,7 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
             callNumber(piece), ImageAddReturns(received: 3, image: madeUpImage("b1"), atPos: 1)))
     await adding
     #expect(start.hasMessage)
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["images"] == .array([.string("b1")]))
@@ -246,7 +246,7 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
         resultLine(
             callNumber(piece), ImageAddReturns(received: 3, image: madeUpImage("b1"), atPos: 1)))
     _ = await adding
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["repos"] == .array([.string("made-up/garden")]))
@@ -351,7 +351,7 @@ private func answerFilePiece(
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.attachments?.putBack(holding([madeUpFile("f1")], of: rig).all)
     #expect(start.hasMessage)
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["files"] == .array([.string("f1")]))
     #expect(params(line)["images"] == nil)
@@ -366,7 +366,6 @@ private func answerFilePiece(
     #expect(AttachmentWords.kind(of: madeUpFile("f", pages: 12)).text == "PDF, 12 pages")
     #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .text, pages: nil)).text == "Text")
     #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .workbook, pages: nil)).text == "Excel")
-    #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .word, pages: nil)).text == "Word")
 }
 
 @Test func theWordsOfAnOpenImageSayWhichItIs() {

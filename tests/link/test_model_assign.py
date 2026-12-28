@@ -89,37 +89,27 @@ def test_a_paid_model_where_all_stayed_here_needs_a_strong_yes(tmp_path: Path) -
     assert uses(link) == ("frontier", None)
 
 
-def test_a_model_for_private_chats_changes_nothing_else(tmp_path: Path) -> None:
+def test_the_model_for_what_is_kept_here_is_the_main_one_when_it_is_here(
+    tmp_path: Path,
+) -> None:
     second = LOCAL.lstrip().replace('"local"', '"second"')
     link = link_on(
         tmp_path, with_local().replace("[[routes]]", f"{second}\n[[routes]]", 1)
     )
     assert listed(link).private == "local"
-    assert assign(link, "private", "second") == DONE
-    assert file_routes(link) == {"private": ["second"], "default": ["frontier"]}
+    assert assign(link, "main", "second") == DONE
     assert listed(link).private == "second"
-    assert uses(link) == ("frontier", None)
-    # A main model on this Mac answers private chats too.
-    assert assign(link, "main", "local") == DONE
-    assert listed(link).private == "local"
 
 
-def test_only_a_model_on_this_mac_answers_private_chats(tmp_path: Path) -> None:
-    link = link_on(tmp_path, with_local())
-    found = refused(assign(link, "private", "frontier"), "bad_request")
-    assert found.message.text == "Only a model on this Mac answers private chats."
-    found = refused(assign(link, "private", None), "bad_request")
-    assert found.message.text == "Only the backup model can be none."
-
-
-def test_settings_with_no_private_route_take_no_model_for_it(tmp_path: Path) -> None:
+def test_settings_with_no_route_for_what_is_kept_here_use_the_shared_one(
+    tmp_path: Path,
+) -> None:
     text = with_local().replace(PRIVATE_ROUTE.lstrip(), "")
     link = link_on(tmp_path, text)
     assert listed(link).private is None
     assert assign(link, "backup", "local") == DONE
-    # A private chat takes the shared route then, on this Mac alone.
+    # What is kept here takes the shared route then, on this Mac alone.
     assert listed(link).private == "local"
-    refused(assign(link, "private", "local"), "bad_request")
 
 
 def test_the_private_route_is_asked_before_the_shared_one() -> None:

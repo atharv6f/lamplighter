@@ -1,7 +1,5 @@
 """The parts of the comments on artifacts, for the link."""
 
-from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
-from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.openpyxl_workbooks import CHILD, OpenpyxlReader
 from lamplighter.adapters.seatbelt import opener_wall
 from lamplighter.adapters.sqlite import (
@@ -32,14 +30,12 @@ def wire_comments(sources: WireSources) -> CommentsLink:
     connection, clock = sources.stores.connection, sources.clock
     config = sources.config
     largest = config.store.max_record_bytes
-    sheets = opener_wall(str(CHILD), config.store.dir, config.protected)
-    words = opener_wall(str(WORD_CHILD), config.store.dir, config.protected)
+    wall = opener_wall(str(CHILD), config.store.dir, config.protected)
     artifacts = ArtifactParts(
         SqliteArtifactStore(connection, clock, largest),
         SqliteArtifactLibrary(connection),
         SqliteArtifactComments(connection, clock, largest),
         {},
-        OpenpyxlReader(sheets),
-        DocxReader(words),
+        OpenpyxlReader(wall),
     )
     return CommentsLink(artifacts, lambda: None)

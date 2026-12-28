@@ -80,17 +80,3 @@ def test_a_phoenix_off_this_mac_is_never_asked() -> None:
     failed, seen = asked(httpx.Response(200), setting="http://example.com:6006")
     assert isinstance(failed, Failure) and failed.kind == "fatal"
     assert seen == []
-
-
-@pytest.mark.parametrize("odd", ["../../made-up", "a b", "a?b", "", "a" * 201, 7, None])
-def test_only_an_id_goes_into_the_page_of_a_chat(odd: object) -> None:
-    def page(project: object, session: object) -> str | None | Failure:
-        span = {"project": {"id": project}, "trace": {"session": {"id": session}}}
-        answer = httpx.Response(200, json={"data": {"s0": span}})
-        http = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: answer))
-        viewer = PhoenixViewer("http://127.0.0.1:6006", http)
-        return asyncio.run(viewer.chat_page(SPAN))
-
-    assert page("UHJvag==", "U2Vzcw==") == "/projects/UHJvag==/sessions/U2Vzcw=="
-    for failed in (page(odd, "U2Vzcw=="), page("UHJvag==", odd)):
-        assert isinstance(failed, Failure) and failed.kind == "fatal"

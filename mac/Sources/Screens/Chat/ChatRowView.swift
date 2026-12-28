@@ -38,8 +38,6 @@ struct ChatRowView: View {
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
             RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
-        case .artifact(let artifact):
-            ArtifactCard(row: artifact, session: session, context: context)
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):
@@ -52,6 +50,8 @@ struct ChatRowView: View {
             }
         case .undone(_, let words):
             ChatDivider { Phrase(words, TextRole.chatLine.on(ground)) }
+        case .connected(_, let line):
+            ChatDivider { MemoryLineText(line, role: TextRole.chatLine.on(ground)) }
         case .asked(let asked):
             AskedRowView(asked: asked)
         case .handed(let handed):
@@ -61,6 +61,8 @@ struct ChatRowView: View {
                 .environment(\.chatItem, item)
         case .keepGoing(let offer):
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
+        case .keptJob(let kept):
+            KeptJobView(kept: kept, context: context)
         }
     }
 }

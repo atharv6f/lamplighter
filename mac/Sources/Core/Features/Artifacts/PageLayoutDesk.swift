@@ -65,8 +65,7 @@ import Observation
     /// answer is sent again.
     static let longest = 1_000_000
 
-    /// Whether the service can take an answer.
-    public static func fits(_ measured: String) -> Bool {
+    private static func fits(_ measured: String) -> Bool {
         ((try? JSONEncoder().encode(measured))?.count ?? .max) <= longest
     }
 

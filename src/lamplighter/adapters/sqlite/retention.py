@@ -273,7 +273,7 @@ def remove_packets(audit_dir: Path, session_id: str) -> bool:
 
 
 def remove_session(c: sqlite3.Connection, delete: SessionDelete) -> Failure | None:
-    """Put a session's rows and its helpers' aside, in the caller's transaction.
+    """Put a session's rows aside, inside the caller's transaction.
 
     It gives `conflict`, naming the check in `detail["check"]`, for a
     session with a run that did not end (`open_run`), an effect not yet
@@ -283,13 +283,13 @@ def remove_session(c: sqlite3.Connection, delete: SessionDelete) -> Failure | No
     be settled before its record goes. Its caller saves the record of the
     delete in the same transaction.
     """
-    for session_id in (delete.thing.name.id, *delete.helpers):
-        refused = _refusal(c, session_id, delete.unshown)
-        if refused is not None:
-            return refused
-        if last_seq(c, session_id) == 0:
-            return _invalid(f"There is no session {session_id}.")
-    set_aside(c, delete.thing, delete.helpers)
+    session_id = delete.thing.name.id
+    refused = _refusal(c, session_id, delete.unshown)
+    if refused is not None:
+        return refused
+    if last_seq(c, session_id) == 0:
+        return _invalid(f"There is no session {session_id}.")
+    set_aside(c, delete.thing)
     return None
 
 

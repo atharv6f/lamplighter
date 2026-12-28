@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
-from lamplighter.adapters.board_text import (
+from lamplighter.adapters.whiteboards.board import (
     Board,
     board_text,
     quoted,
@@ -31,7 +31,6 @@ from lamplighter.ports import (
     JsonObject,
     NewPartId,
     Place,
-    ShapePart,
     Unreadable,
     added,
 )
@@ -154,15 +153,12 @@ class WhiteboardForm:
             return Unreadable((full,))
         return board_edits(kept, whole, at.version, new_id)
 
-    def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
-    ) -> tuple[ArtifactEdit, ...] | None:
-        """Give the edit that keeps a box where you dragged it."""
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give a box's settings with where you dragged it."""
         place = dragged_place(asked.get("at"))
         if part.kind != BOX or place is None or set(asked) != {"at"}:
             return None
-        settings = {**part.settings, "at": place}
-        return (ShapePart(part.part_id, at.version, part.name, settings),)
+        return {**part.settings, "at": place}
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for a part."""

@@ -257,25 +257,6 @@ def test_a_renamed_folder_keeps_its_place_and_its_sessions(bench: Bench) -> None
     assert [f.id for f in bench.listed().folders][0] == trips
 
 
-def _filings(bench: Bench, session: str) -> list[object]:
-    """Give each folder the session was filed in, in the order it was saved."""
-    events = run(bench.log.read(side_log_id(session), 0))
-    assert isinstance(events, tuple)
-    return [event.payload["folder"] for event in events]
-
-
-def test_a_renamed_folder_files_each_of_its_sessions_in_it_once_more(
-    bench: Bench,
-) -> None:
-    # Its traces are filed under the folder's name, and are sent again for this.
-    trips, work = bench.made("Trips"), bench.made("Work")
-    bench.file("sess-a", trips)
-    bench.file("sess-b", work)
-    _answer(bench.rename(trips, "Holidays"))
-    assert _filings(bench, "sess-a") == [trips, trips]
-    assert _filings(bench, "sess-b") == [work]
-
-
 def test_a_rename_to_the_name_it_has_changes_nothing(bench: Bench) -> None:
     trips = bench.made("Trips")
     _answer(bench.rename(trips, "Trips"))

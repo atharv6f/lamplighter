@@ -28,14 +28,21 @@ struct JobsCardBodyView: View {
     let loader: ReadLoader
 
     var body: some View {
-        JobsCardBodyDrawn(
-            lines: job.lines(accounts: loader.ownersAccounts, zone: loader.ownerZone),
-            check: job.text(.check),
-            firstLook: job.text(.firstLook), foot: foot
-        ) { which in
-            Task { await job.showWhole(which) }
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            JobsCardBodyDrawn(
+                lines: job.lines(accounts: loader.ownersAccounts, zone: loader.ownerZone),
+                reaches: job.reaches(accounts: loader.ownersAccounts), check: job.text(.check),
+                firstLook: job.text(.firstLook), foot: foot
+            ) { which in
+                Task { await job.showWhole(which) }
+            }
+            // Nearest the yes, which is a yes to this too.
+            if let paid = job.draft.flatMap(loader.sentTo) {
+                AccountLineView(SendingWords.whatTheJobRead(to: paid), role: .note)
+            }
         }
         .holdingAccounts(in: loader)
+        .holdingModels(in: loader)
     }
 
     /// What a cut text's foot says now.
@@ -59,6 +66,9 @@ enum JobsCardFoot: Equatable {
 /// The job's body from plain values, so the gallery can draw each state.
 struct JobsCardBodyDrawn: View {
     let lines: [JobsCardLine]
+    /// What the job will read and ask before doing, over its lines. None on a
+    /// change to a job.
+    let reaches: JobsLine?
     let check: MarkedText?
     let firstLook: MarkedText?
     let foot: JobsCardFoot
@@ -66,6 +76,7 @@ struct JobsCardBodyDrawn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
+            if let reaches { JobsLineView(reaches, role: .jobsDone) }
             VStack(alignment: .leading, spacing: Space.inControl) {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) {
