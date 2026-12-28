@@ -25,6 +25,8 @@ struct Router: View {
             route.name, lines: lines, views: views, offered: offered, built: built)
         {
             line.draw(route, parts, context).environment(\.pageFoot, pageBox(route))
+                // What other areas draw in a chat, for the answer over a box.
+                .environment(\.chatParts, chatParts(offered: offered))
         } else {
             NeedsNewerPage(
                 why: Self.why(route.name, lines: lines, views: views, built: built),
@@ -37,8 +39,12 @@ struct Router: View {
         guard let prompt = pageBoxPrompt(route) else { return nil }
         let folder: FolderId? = if case .folder(let folder) = route { folder } else { nil }
         return PageFoot(id: PageBoxKey(route: route, source: ObjectIdentifier(context.source))) {
-            ListPageChatBox(prompt, in: folder, context: context)
+            ListPageChatBox(prompt, page: BoxPage(route), in: folder, context: context)
         }
+    }
+
+    private func chatParts(offered: Set<String>) -> [PartLine] {
+        Self.drawing(.chat, lines: lines, views: views, offered: offered, built: built)?.1 ?? []
     }
 
     /// The view line that draws the route, with the parts the gate plugged

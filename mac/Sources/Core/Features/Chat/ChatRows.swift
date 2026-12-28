@@ -36,6 +36,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case handed(HandedItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
+    /// What the run's answer opens of Lamplighter's own pages.
+    case ownPages(OwnPagesRow)
     /// The offer to do the same again every week.
     case keepGoing(KeepGoingRow)
 
@@ -53,6 +55,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .asked(let row): "asked:" + row.id.rawValue
         case .handed(let item): "handed:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
+        case .ownPages(let row): "pages:" + row.run.rawValue
         case .keepGoing(let row): "offer:" + row.id.rawValue
         }
     }
@@ -68,7 +71,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .handed(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .comment, .keepGoing: false
+        case .runLine, .working, .comment, .keepGoing, .ownPages: false
         }
     }
 
@@ -103,7 +106,8 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine), (.reply, .ownPages),
+            (.ownPages, .runLine):
             .sameAnswer
         default: .apart
         }

@@ -167,6 +167,7 @@ struct AskCardView: View {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
+            if let was = change.was { QuestionWasLine(was: was) }
             AskedAccountChoice(card: card, change: change)
             let fields = card.edits.isOpen ? card.fields(of: change) : []
             ForEach(card.named(in: change), id: \.index) { index, argument in
@@ -512,5 +513,16 @@ private struct AskedAccountLine: View {
                 if let why = head.why { ShownValueView(why, role: .itemDetail) }
             }
         }
+    }
+}
+
+/// What a setting or a page of Lamplighter's says now, before the change asked
+/// for.
+private struct QuestionWasLine: View {
+    let was: String
+
+    var body: some View {
+        Phrase(QuestionWords.now, .exactName)
+        RecordTextView(RecordText(was), role: .exact)
     }
 }

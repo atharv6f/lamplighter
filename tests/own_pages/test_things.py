@@ -102,6 +102,7 @@ def test_a_card_is_put_off_and_undo_shows_it_again(short_tmp: Path) -> None:
         [seen] = await you.results(chat)
         assert "Lamplighter may run commands without asking you." in seen
         assert "\n" not in seen
+        assert "from_chat" not in seen
         entry = seen.split(": ")[0]
         script.moves[:] = [
             change("put_off", entry, "2026-11-20"),

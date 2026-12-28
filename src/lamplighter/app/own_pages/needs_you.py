@@ -194,8 +194,10 @@ def _words(entry: AttentionEntry) -> list[MarkedText]:
 
 def _line(asking: Asking, entry: AttentionEntry, about: Thing | None) -> str:
     zone = _zone(asking)
-    said = " ".join(each.text for each in _words(entry))
-    parts = [f"{entry.id}: {' '.join(said.split())}"]
+    said = "\n".join(each.text for each in _words(entry)).splitlines()
+    # The harness puts this in a call by itself. The chat is named at the end.
+    said = [line for line in said if not line.lstrip().startswith("from_chat: ")]
+    parts = [f"{entry.id}: {' '.join(' '.join(said).split())}"]
     if about is not None and about.title:
         parts.append(f"In {about.name.kind} {about.title!r} ({about.name.id}).")
     if entry.due is not None:

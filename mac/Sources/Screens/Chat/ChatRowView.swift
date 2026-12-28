@@ -59,6 +59,8 @@ struct ChatRowView: View {
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
+        case .ownPages(let pages):
+            OwnPagesView(pages: pages, context: context)
         case .keepGoing(let offer):
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
         }
@@ -336,10 +338,9 @@ private struct RunLineView: View {
             if let listed {
                 RunUndoLines(
                     undo: listed, zone: context.zone,
-                    today: ownerDay(context.now(), in: context.zone)
-                ) {
-                    context.navigation.open(.undoPlan(session, line.run))
-                }
+                    today: ownerDay(context.now(), in: context.zone),
+                    open: { context.navigation.open($0) },
+                    openPlan: { context.navigation.open(.undoPlan(session, line.run)) })
             }
         }
         .task(id: line.listsUndo) {
@@ -394,12 +395,15 @@ private struct RunLineView: View {
     }
 }
 
-/// Each change of a run, with its own Undo: "Changed notes.md. Undo".
+/// Each change of a run, with its own Undo: "Changed notes.md. Undo", or "New
+/// chats use Qwen4 35B, on this Mac. Open Undo".
 private struct RunUndoLines: View {
     let undo: RunUndo
     let zone: DrawingZone
     /// The owner's day now, from which a reminder's day is told.
     let today: Day
+    /// Opens the page a change is on.
+    let open: (Route) -> Void
     /// Opens the run's plan, for a change with no plain way back any more.
     let openPlan: () -> Void
     @Environment(\.ground) private var ground
@@ -407,17 +411,22 @@ private struct RunUndoLines: View {
     var body: some View {
         ForEach(undo.lines) { line in
             HStack(alignment: .firstTextBaseline, spacing: Space.related) {
-                Phrase(line.did, TextRole.chatLine.on(ground))
+                if let did = line.did { Phrase(did, TextRole.chatLine.on(ground)) }
                 MarkedTextView(
                     inRow: line.target, role: TextRole.chatLine.on(ground),
                     outsideLabel: ShellWords.fromOutside)
                 if let reminder = line.reminder {
                     Phrase(reminderWhen(reminder, today: today), TextRole.chatLine.on(ground))
                 }
-                ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
-                    Task { if await !undo.undo(line.id) { openPlan() } }
+                if let page = line.page {
+                    ChatLink(OwnPageWords.open, role: .chatRunLink) { open(page) }
                 }
-                .disabled(!undo.takesPress)
+                if line.canUndo {
+                    ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
+                        Task { if await !undo.undo(line.id) { openPlan() } }
+                    }
+                    .disabled(!undo.takesPress)
+                }
             }
         }
         if let pressed = undo.pressed, let apply = pressed.apply {

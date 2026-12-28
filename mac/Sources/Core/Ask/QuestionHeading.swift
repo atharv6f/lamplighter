@@ -41,6 +41,11 @@ extension Question {
     /// The heading of the call the question's own fields name. Nil for a label
     /// this app has no question for.
     private var ownHeading: QuestionHeading? {
+        // The service wrote the line from the change it would make, so it says
+        // more than the call's own words.
+        if let ownChange {
+            return .asks(QuestionWords.makeThisChange, target: ownChange.line)
+        }
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
             // As the form's review asks it, since both set up a job.
@@ -52,10 +57,14 @@ extension Question {
 
     /// The changes the question asks for, the one its own fields name first.
     public var changes: [AskedChange] {
+        // The heading says a change to Lamplighter's own pages in full, unless
+        // it was too long to: then the call's words are there to read.
+        let isSaidInFull = ownChange.map { !$0.line.cut } ?? false
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
             account: account, isSeenByOthers: seenByOthers == true && actionClass != .read,
-            goesTo: goesTo, label: label, arguments: arguments)
+            goesTo: goesTo, label: label, was: ownChange?.was,
+            arguments: isSaidInFull ? [] : arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -104,6 +113,10 @@ let folderAskedLabel = "asked_for_folder"
 let questionsPressLabel = "pressed_on_page"
 
 extension QuestionWords {
+    /// The question for a change to one of Lamplighter's own pages, before what
+    /// is so after it.
+    static let makeThisChange: AppWords = "Make this change?"
+
     /// The question for several changes, which the card then lists.
     static func asks(changes count: Int) -> AppWords {
         "Make these \(count) changes?"
@@ -129,6 +142,7 @@ extension QuestionWords {
         case questionsPressLabel: "Press this on the page?"
         case "sent_email": "Send this email?"
         case "saved_email_draft": "Save this draft?"
+        case "changed_lamplighter": "Change this in Lamplighter?"
         case "added_event": "Add this event?"
         case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil

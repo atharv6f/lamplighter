@@ -26,7 +26,7 @@ struct JobsScreen: View {
         let loader = context.source.loader
         PlacePage(
             JobsWords.jobs, action: { controls },
-            foot: { ListPageChatBox(JobsWords.sayAJob, context: context) }
+            foot: { ListPageChatBox(JobsWords.sayAJob, page: .jobs, context: context) }
         ) {
             if asWeek { JobsWeekPart(context: context) } else { JobsListPart(context: context) }
         }

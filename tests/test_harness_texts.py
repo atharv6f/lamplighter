@@ -261,6 +261,7 @@ def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> 
         "- Chats",
         "- Models",
         "- Approvals",
+        "- Settings",
         "- Saved work and limits",
         "- Checks and undo",
         "- Memory",

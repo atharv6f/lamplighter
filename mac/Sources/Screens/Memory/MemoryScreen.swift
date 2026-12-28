@@ -43,7 +43,9 @@ struct MemoryScreen: View {
         } action: {
             controls
         } foot: {
-            ListPageChatBox(MemoryWords.askOrRemember, about: page.asksAbout, context: context)
+            ListPageChatBox(
+                MemoryWords.askOrRemember, page: .memory, about: page.asksAbout,
+                context: context)
         } content: {
             VStack(alignment: .leading, spacing: Space.cards) {
                 if let fact = state.outOfUse {

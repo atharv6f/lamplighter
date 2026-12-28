@@ -233,6 +233,8 @@ public enum QuestionWords {
     public static let promptReason: AppWords = "Confirm an action"
     /// Beside the mark on a card that waits for the owner's finger.
     public static let touchTheKey: AppWords = "Touch the key"
+    /// Before what is so now, over a change to one of Lamplighter's own pages.
+    public static let now: AppWords = "Now"
     /// Over the names of who gets what the yes would send.
     public static let goesTo: AppWords = "Goes to"
     /// Under the first names, as large as they are, when there are more.

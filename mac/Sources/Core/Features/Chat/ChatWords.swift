@@ -307,6 +307,11 @@ public enum ChatWords {
     public static let allSteps: AppWords = "All steps"
     /// What VoiceOver calls a panel's close control.
     public static let closePanel: AppWords = "Close"
+    /// What VoiceOver calls the answer over a page's box, the link to its chat,
+    /// and the tooltip of its close control.
+    public static let answer: AppWords = "Answer"
+    public static let openAsChat: AppWords = "Open as a chat"
+    public static let closeAnswerTip: AppWords = "Close this answer. Its chat stays in your list"
     /// The tooltip of that close control.
     public static let closePanelTip: AppWords = "Close this panel"
     /// What VoiceOver says of a part that opens only when asked, open.

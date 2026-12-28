@@ -14,6 +14,8 @@ struct PageChatBox<After: View, Controls: View>: View {
     @Binding var draft: String
     let maySend: Bool
     let send: () -> Void
+    /// Stops the answer being written over the box. Nil while none is.
+    var stop: (() -> Void)?
     /// Says that the page's thing is sent to a paid model, when it is.
     var sendsOut: AccountLine?
     @ViewBuilder let after: After
@@ -32,8 +34,12 @@ struct PageChatBox<After: View, Controls: View>: View {
                 },
                 controls: { controls },
                 send: {
-                    SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
-                        .disabled(!maySend)
+                    if let stop, !maySend {
+                        SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip, action: stop)
+                    } else {
+                        SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
+                            .disabled(!maySend)
+                    }
                 })
         }
     }
@@ -59,9 +65,12 @@ struct PageChatStartBox<Controls: View>: View {
     var body: some View {
         PageChatBox(
             prompt: prompt, draft: $start.draft,
-            maySend: start.hasMessage && start.control?.state.isAtAnEnd == true, send: send,
-            sendsOut: sendsOut
+            maySend: start.maySend, send: send, stop: stop, sendsOut: sendsOut
         ) {
+            if let chat = start.answer {
+                AnswerOverBox(start: start, chat: chat, context: context)
+                    .id(chat.session)
+            }
             PageChatStartAfter(start: start, zone: context.zone, sendAgain: send)
         } controls: {
             controls
@@ -70,7 +79,15 @@ struct PageChatStartBox<Controls: View>: View {
         .holdingModels(in: context.source.loader)
     }
 
-    private var sendsOut: AccountLine? { context.source.loader.sendsOut(start.thing) }
+    /// What the page's thing goes to. The chat over the box was told already.
+    private var sendsOut: AccountLine? {
+        start.answer == nil ? context.source.loader.sendsOut(start.thing) : nil
+    }
+
+    private var stop: (() -> Void)? {
+        guard let run = start.stops, let chat = start.answer else { return nil }
+        return { Task { await chat.stopRun(run) } }
+    }
 
     private func send() {
         let sendOut = sendsOut != nil
@@ -103,23 +120,29 @@ struct ListPageChatBox: View {
     @State private var start: PageChatStart
 
     init(
-        _ prompt: AppWords, in folder: FolderId? = nil, beginning: AppWords = "",
-        about: PageThing? = nil,
-        context: ScreenContext
+        _ prompt: AppWords, page: BoxPage? = nil, in folder: FolderId? = nil,
+        beginning: AppWords = "", about: PageThing? = nil, context: ScreenContext
     ) {
         self.prompt = prompt
         self.about = about
         self.context = context
         _start = State(
             initialValue: PageChatStart(
-                on: about, in: folder, beginning: beginning.text, acts: context.acts,
-                navigation: context.navigation))
+                on: about, page: page, in: folder, beginning: beginning.text,
+                acts: context.acts, navigation: context.navigation,
+                // A chat begun on a folder's page is one the owner files there
+                // to go on with, so it opens.
+                answersHere: folder == nil
+                    ? { [source = context.source, acts = context.acts] session in
+                        OpenChat(session: session, source: source, acts: acts)
+                    } : nil))
     }
 
     var body: some View {
         if context.source.store.facts?.offers("sessions") == true {
             PageChatStartBox(prompt, start: start, context: context)
                 .onChange(of: about) { start.thing = about }
+                .onDisappear { start.leave() }
         }
     }
 }

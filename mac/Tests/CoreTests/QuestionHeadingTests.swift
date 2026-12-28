@@ -54,6 +54,30 @@ private func question(
             ].map { QuestionHeading.asks($0, target: nil) })
 }
 
+@Test(arguments: [false, true])
+func aChangeToItsOwnPagesIsAskedInTheServicesSentence(cut: Bool) {
+    let line: Json = .object([
+        "text": .string("Gmail asks before it sends."), "source": .string("harness"),
+        "unseen": .array([]), "cut": .bool(cut),
+    ])
+    let asked = MadeUp.question(
+        "q1", session: "s1",
+        with: [
+            "label": .string("changed_lamplighter"),
+            "own_change": .object([
+                "line": line, "was": .string("Gmail sends by itself."),
+                "page": .string("connections"), "id": .string("gmail"),
+            ]),
+            "arguments": .array([.object(["name": .string("do"), "value": line])]),
+        ])
+    let target = MarkedText(
+        text: "Gmail asks before it sends.", source: .harness, unseen: [], cut: cut)
+    #expect(asked.heading == .asks("Make this change?", target: target))
+    #expect(asked.changes.map(\.was) == ["Gmail sends by itself."])
+    // The call's own words are there to read when the sentence is not whole.
+    #expect(asked.changes.map(\.arguments.count) == [cut ? 1 : 0])
+}
+
 @Test func aPressOnAPageIsNamedByThePartItPresses() {
     // The target names only the page, which the box shows with the rest.
     let press = question(

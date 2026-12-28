@@ -34,7 +34,6 @@ from tests.test_link_chat import with_service
 
 # A service that broke answers nothing, so a scene has an end of its own.
 SCENE_S = 30.0
-WAIT_S = 10.0
 LOOK = "look_at_lamplighter"
 CHANGE = "change_lamplighter"
 
@@ -89,6 +88,8 @@ class Talk:
 
     client: OwnerSocketClient
     made: Served
+    # How long a run may take before it is taken for one that will never rest.
+    wait_s: float
     requests: Iterator[int] = field(default_factory=itertools.count)
 
     async def read[T](self, call: str, gives: type[T], **params: Any) -> T:
@@ -138,7 +139,7 @@ class Talk:
 
     async def rests(self, chat: str) -> None:
         """Wait until nothing goes on in the chat, or it waits for you."""
-        deadline = time.monotonic() + WAIT_S
+        deadline = time.monotonic() + self.wait_s
         while True:
             found = await self.read(
                 "session.get", records.SessionGetReturns, session=chat
@@ -207,13 +208,16 @@ class Talk:
         return told
 
 
+type Before = Callable[[ServiceStores], Coroutine[Any, Any, None]]
+
+
 def play[T](
     folder: Path,
     script: Script | Sequence[Move],
     scene: Callable[[Talk], Awaitable[T]],
     accounts: ConnectorParts | None = None,
     settings: str = GOOD,
-    before: Callable[[ServiceStores], Coroutine[Any, Any, None]] | None = None,
+    before: Before | None = None,
 ) -> T:
     """Run the service with the model of `script`, and play `scene` as you.
 
@@ -222,8 +226,20 @@ def play[T](
     what is there already when the service starts.
     """
     model = script if isinstance(script, Script) else Script(list(script))
-    made = wired_to_watch(served(folder, model, paired=False), settings)
-    made = _with_accounts(made, accounts or no_accounts())
+    made = served(folder, model, paired=False)
+    return play_served(made, scene, accounts, settings, before)
+
+
+def play_served[T](
+    made: Served,
+    scene: Callable[[Talk], Awaitable[T]],
+    accounts: ConnectorParts | None = None,
+    settings: str = GOOD,
+    before: Before | None = None,
+    within_s: float = SCENE_S,
+) -> T:
+    """Do what `play` does with a service made already, within `within_s`."""
+    made = _with_accounts(wired_to_watch(made, settings), accounts or no_accounts())
     if before is not None:
         stores = made.parts.open_stores(made.folder)
         assert not isinstance(stores, Failure), stores
@@ -235,7 +251,8 @@ def play[T](
         try:
             greeted = await client.hello(HELLO)
             assert not isinstance(greeted, Refusal), greeted
-            return await asyncio.wait_for(scene(Talk(client, made)), SCENE_S)
+            talk = Talk(client, made, within_s / 3)
+            return await asyncio.wait_for(scene(talk), within_s)
         finally:
             await client.close()
 

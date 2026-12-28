@@ -26,7 +26,7 @@ public struct RunLine: Sendable, Equatable {
     /// Whether "Undo" is offered: the ledger holds a change that can be put
     /// back. The gate still decides whether the undo's page can open.
     public let canUndo: Bool
-    /// Whether each of its changes may have a line with an Undo of its own:
+    /// Whether each of its changes may have a line of its own, with an Undo:
     /// under the chat's newest run, once it ended.
     public let listsUndo: Bool
     /// The run's last reply, which "Copy" on the line copies, or nil when
@@ -104,6 +104,7 @@ func afterRun(
     } else {
         saysItStopped = false
     }
+    if let pages = ownPagesRow(run.id, steps: steps) { rows.append(.ownPages(pages)) }
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
@@ -158,8 +159,8 @@ private func runLine(
         undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
         tookOver: run.totals?.tookOver,
         skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
-        listsUndo: runOffersUndo(run) && !undoInEnding && run.changes <= RunUndo.mostLines
-            && session.run == run.id,
+        listsUndo: (runOffersUndo(run) || changedItsOwnPages(steps)) && !undoInEnding
+            && run.changes <= RunUndo.mostLines && session.run == run.id,
         reply: reply)
 }
 
@@ -168,6 +169,12 @@ private func runLine(
 /// change back, nothing is left to offer.
 public func runOffersUndo(_ run: Run) -> Bool {
     run.canUndo && run.changes > 0
+}
+
+/// Whether a step changed something on one of Lamplighter's own pages. What is
+/// so after it is said in its own sentence, also when no undo is left.
+private func changedItsOwnPages(_ steps: [StepItem]) -> Bool {
+    steps.contains { $0.label == "changed_lamplighter" && $0.state == .done }
 }
 
 /// What the run changed, or how many of its changes failed. A run that

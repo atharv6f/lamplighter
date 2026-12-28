@@ -68,7 +68,8 @@ private func search(_ id: String, _ left: [LeftOutThing]?) -> StepItem {
     #expect(DraftLink(thing(.artifact, "a-1", "Picnic plan"))?.id == "lamplighter://artifact/a-1")
 }
 
-@MainActor @Test(arguments: [
+@MainActor
+@Test(arguments: [
     ("", "shop/list.txt", "shop/list.txt "),
     ("Sum up", "list.txt", "Sum up list.txt "),
     ("Look in ", "shop/.git/", "Look in shop/.git/ "),

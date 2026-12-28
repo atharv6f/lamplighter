@@ -286,10 +286,13 @@ private let readChatLabel = "read_chat"
 /// What a call of the tool touched, where that says something. A call to an
 /// account touches what the rules know it by: its tool's own name, then ids,
 /// and the step in full has those. One that reads the rest of a long output
-/// touches it by the code it was saved under, and one that reads another chat
-/// by that chat's id.
+/// touches it by the code it was saved under, one that reads another chat by
+/// that chat's id, and one for Lamplighter's own pages by the name of a page.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
-    guard tool != "read_output", tool != "read_chat" else { return nil }
+    let namesNothing: Set = [
+        "read_output", "read_chat", "look_at_lamplighter", "change_lamplighter",
+    ]
+    guard !namesNothing.contains(tool) else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }

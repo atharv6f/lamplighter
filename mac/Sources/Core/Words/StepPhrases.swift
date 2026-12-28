@@ -179,6 +179,14 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Changed a job", pastVerb: "Changed", beforeAsked: "Changed the job",
         manyVerb: "Made", manyCalls: ("change to your jobs", "changes to your jobs"),
         atWork: "Changing a job", atWorkOnAsked: "Changing the job", kind: .edit),
+    "looked_at_lamplighter": StepPhrase(
+        doneOne: "Looked in Lamplighter", pastVerb: "Looked in Lamplighter", manyVerb: "Made",
+        manyCalls: ("look in Lamplighter", "looks in Lamplighter"),
+        atWork: "Looking in Lamplighter", kind: .read),
+    "changed_lamplighter": StepPhrase(
+        doneOne: "Made a change in Lamplighter", pastVerb: "Changed", manyVerb: "Made",
+        manyCalls: ("change in Lamplighter", "changes in Lamplighter"),
+        atWork: "Making a change in Lamplighter", kind: .edit),
     "ran_job": StepPhrase(
         doneOne: "Started a job", pastVerb: "Started", beforeAsked: "Started the job",
         manyVerb: "Started", manyCalls: ("job", "jobs"), atWork: "Starting a job",
