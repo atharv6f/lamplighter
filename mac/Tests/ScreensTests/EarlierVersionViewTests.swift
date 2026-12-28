@@ -58,27 +58,25 @@ private func answers() -> [HeldAnswer] {
     ]
 }
 
-/// What the page says once it is there, and how many places take typing.
-@MainActor private func shown(_ local: [String: Json]) async throws -> String? {
+/// Whether the page comes to say this: its words, and how many places in it take
+/// typing.
+@MainActor private func comesToSay(_ said: String, _ local: [String: Json]) async throws -> Bool {
     let window = try artifactWindow(answers(), local: local)
     defer { window.close() }
-    let said = """
+    let script = """
         const words = document.querySelector('p[data-part]')?.textContent
-        return words && words + ' ' + document.querySelectorAll('[contenteditable]').length
+        return words + ' ' + document.querySelectorAll('[contenteditable]').length
         """
-    var found: String?
-    _ = try await comesTrue {
+    return try await comesTrue {
         window.contentView?.layoutSubtreeIfNeeded()
-        found = await asked(artifactPage(in: window.contentView), said)
-        return found != nil
+        return await asked(artifactPage(in: window.contentView), script) == said
     }
-    return found
 }
 
 @Suite(.serialized) @MainActor struct EarlierVersionViewTests {
     @Test(.timeLimit(.minutes(2))) func anEarlierDocumentTakesNoTyping() async throws {
-        #expect(try await shown(["artifact.version": .int(1)]) == "Bring a rope. 0")
-        // The newest does, so the page would say if the earlier one did.
-        #expect(try await shown([:]) == "Bring a map. 1")
+        #expect(try await comesToSay("Bring a rope. 0", ["artifact.version": .int(1)]))
+        // The newest comes to take it, so the page would say if the earlier did.
+        #expect(try await comesToSay("Bring a map. 1", [:]))
     }
 }
