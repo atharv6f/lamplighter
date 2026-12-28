@@ -18,6 +18,7 @@ from lamplighter.adapters.sqlite.artifact_going_back import (
     go_back_layout,
     take_back,
 )
+from lamplighter.adapters.sqlite.artifact_look_ups import keep_look_ups
 from lamplighter.adapters.sqlite.artifact_marks import (
     Kept,
     Marks,
@@ -76,6 +77,7 @@ _HELD = (
     "DELETE FROM artifact_layouts WHERE artifact_id = ?",
     "DELETE FROM artifact_contents WHERE artifact_id = ?",
     "DELETE FROM artifact_looks WHERE artifact_id = ?",
+    "DELETE FROM artifact_look_ups WHERE artifact_id = ?",
     "DELETE FROM artifact_saves WHERE artifact_id = ?",
     "DELETE FROM links WHERE from_kind = 'artifact' AND from_id = ?",
 )
@@ -296,6 +298,7 @@ def _save(
         title,
         change.line,
     )
+    keep_look_ups(c, artifact_id, change.look_ups)
     if change.comment_line is not None:
         landed_in = version if made_version else None
         wrong = add_comment_line(

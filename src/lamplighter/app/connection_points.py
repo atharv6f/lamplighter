@@ -117,7 +117,11 @@ POINTS: tuple[Point, ...] = (
     Point(
         ArtifactStore,
         ("SqliteArtifactStore",),
-        ("test_artifact_store.py", "test_artifact_going_back.py"),
+        (
+            "test_artifact_store.py",
+            "test_artifact_going_back.py",
+            "test_artifact_look_ups.py",
+        ),
     ),
     Point(BenchJobs, ("HarborJobs",), ("test_bench_jobs.py",)),
     Point(BlobStore, ("FileBlobStore",), ("test_blob_store.py",)),

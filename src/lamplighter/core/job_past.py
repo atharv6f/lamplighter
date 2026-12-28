@@ -63,8 +63,8 @@ MOST_ASIDE = 10
 # a chat that is deleted or private costs a look at its log.
 _MOST_LOOKED_AT = 50
 _KEEP_IT = (
-    " In this run, bring its rows up to date with change_artifact, and make no new"
-    " artifact for them."
+    " In this run, bring its rows up to date with fill_sheet or change_artifact, and"
+    " make no new artifact for them."
 )
 _KEEPS_PAGE = (
     "The job keeps the page {page} up to date. It shows the rows of the sheet"

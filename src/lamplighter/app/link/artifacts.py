@@ -71,7 +71,7 @@ async def artifact_get(
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_CHARS
     return ArtifactGetReturns(
-        artifact=_shown(found.head),
+        artifact=artifact_shown(found.head),
         version=found.version,
         look=_look_shown(found.look),
         parts=text[offset:end],
@@ -132,7 +132,8 @@ def _parts_text(parts: tuple[ArtifactPart, ...]) -> str:
     )
 
 
-def _shown(head: ArtifactHead) -> Artifact:
+def artifact_shown(head: ArtifactHead) -> Artifact:
+    """Give what an artifact is, as the link tells it."""
     return Artifact(
         id=head.artifact_id,
         type=head.type,
@@ -184,7 +185,9 @@ async def artifact_list(
         if may_know("you", head.private):
             found.append(
                 FolderArtifact(
-                    artifact=_shown(head), session=chat, changed_at=head.changed_at
+                    artifact=artifact_shown(head),
+                    session=chat,
+                    changed_at=head.changed_at,
                 )
             )
     found.sort(key=lambda each: each.changed_at, reverse=True)

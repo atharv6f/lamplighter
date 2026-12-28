@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from lamplighter.ports.artifact_comments import NewCommentLine
+from lamplighter.ports.artifact_look_up import LookUp
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.read_gate import Asker
@@ -214,7 +215,8 @@ class ArtifactChange:
     client's request id. `asker` is `private_run` also for what you write
     beside a private chat. `outside` says that the writer has read text
     from outside. `line` is what Earlier versions shows. `comment_line`
-    answers a comment in the same save.
+    answers a comment in the same save. `look_ups` are what filled the tables
+    with these edits, kept so that the same can be looked up again.
     """
 
     artifact_id: str
@@ -225,6 +227,7 @@ class ArtifactChange:
     outside: bool
     line: str = ""
     comment_line: NewCommentLine | None = None
+    look_ups: tuple[LookUp, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +274,9 @@ class ArtifactStore(Protocol):
       `invalid_input`. When going back would leave a part under nothing, it
       is `conflict` with `detail["check"]` `part_changed`.
     - A save that leaves everything as it was makes no version.
+    - The look-ups of a change are kept in the same save, also when it changed
+      nothing else. One takes the place of the same call for the same table, and
+      of all that another run made.
     - `private` and `outside` of an artifact are never lost: a save by a
       private run makes it private, one by a writer that has read outside
       text marks it so, also when nothing else changed.

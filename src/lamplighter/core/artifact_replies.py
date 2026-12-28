@@ -11,6 +11,7 @@ from itertools import pairwise
 from lamplighter.core.left_as_yours import KeptYours, written
 from lamplighter.core.run_view import CallRecord
 from lamplighter.core.shared_words import shown_words
+from lamplighter.core.sheet_filling import Filled
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
@@ -90,6 +91,11 @@ ROWS_ONLY = (
 )
 NOW_THE_JOBS = (
     "This is now the job's own page. Its next runs change only the rows of its sheet."
+)
+_FILLED = "Rows in the answer: {rows}."
+_NO_KEY = (
+    " {count} more had nothing in the key columns and were left out, since nothing"
+    " would tell them apart the next time."
 )
 _KEPT_YOURS = "Left as they were, since the user changed these by hand:"
 _FAULTS = "What is wrong in it:"
@@ -240,6 +246,12 @@ def from_file_text(made: str, name: str, left_out: Sequence[str]) -> str:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
     lines.append(_ADD_THE_REST)
     return "\n".join(lines)
+
+
+def filled_text(done: Filled) -> str:
+    """Say how much a look-up put into the table."""
+    left_out = "" if not done.without_key else _NO_KEY.format(count=done.without_key)
+    return _FILLED.format(rows=done.rows) + left_out
 
 
 def kept_yours_text(kept: Sequence[KeptYours]) -> str:

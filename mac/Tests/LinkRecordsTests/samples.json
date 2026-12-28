@@ -356,6 +356,45 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactAllParams": {
+  "offset": 7,
+  "type": "whiteboard",
+  "words": "made-up text"
+ },
+ "ArtifactAllReturns": {
+  "artifacts": [
+   {
+    "artifact": {
+     "id": "made-up ArtifactId",
+     "outside": true,
+     "private": true,
+     "title": "made-up text",
+     "type": "whiteboard",
+     "version": 7
+    },
+    "changed_at": "2026-12-09T22:15:04Z",
+    "job": {
+     "id": "made-up JobId",
+     "keeps": true,
+     "name": "made-up text"
+    },
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "session": "made-up SessionId"
+   }
+  ],
+  "at_pos": 7,
+  "next_offset": 7,
+  "rev": "made-up Rev"
+ },
  "ArtifactChangeAsked": {
   "after": "made-up text",
   "before": "made-up text",
@@ -657,6 +696,11 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactJob": {
+  "id": "made-up JobId",
+  "keeps": true,
+  "name": "made-up text"
+ },
  "ArtifactLink": {
   "artifact_type": "whiteboard",
   "at": "2026-12-09T22:15:04Z",
@@ -723,6 +767,22 @@
  },
  "ArtifactLookReturns": {
   "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactLookUpParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLookUpReturns": {
+  "at_pos": 7,
+  "looked_at": "2026-12-09T22:15:04Z"
+ },
+ "ArtifactUpdateNowParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactUpdateNowReturns": {
+  "at_pos": 7,
+  "changed": true,
+  "looked_at": "2026-12-09T22:15:04Z",
   "version": 7
  },
  "ArtifactVersion": {
@@ -5807,6 +5867,39 @@
   "started_at": "2026-12-09T22:15:04Z",
   "started_by": "made-up text",
   "state": "cancelled"
+ },
+ "ListedArtifact": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "changed_at": "2026-12-09T22:15:04Z",
+  "job": {
+   "id": "made-up JobId",
+   "keeps": true,
+   "name": "made-up text"
+  },
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "session": "made-up SessionId"
  },
  "LocalModelTest": {
   "app": "lamplighter",

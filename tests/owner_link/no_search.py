@@ -19,6 +19,7 @@ from lamplighter.ports import (
     FoundInRun,
     FoundName,
     FoundText,
+    LookUp,
     YourHand,
 )
 from tests.loop_kit import Loop
@@ -93,6 +94,10 @@ class NoArtifacts:
     async def your_hand(self, artifact_id: str, version: int) -> YourHand | Failure:
         """Give nothing you did."""
         return YourHand()
+
+    async def look_ups(self, artifact_id: str) -> tuple[LookUp, ...] | Failure:
+        """Give none."""
+        return ()
 
     async def mark(self) -> str | Failure:
         """Give the mark of no artifacts."""

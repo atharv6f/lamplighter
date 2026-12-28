@@ -14,7 +14,11 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
-from lamplighter.core.artifact_tools import with_artifacts
+from lamplighter.core.artifact_tools import (
+    artifact_entries,
+    job_artifact_entries,
+    with_artifacts,
+)
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
 from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
@@ -231,7 +235,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     if spec.for_job:
         provided = with_end_job(provided)
     if spec.artifact_types:
-        provided = with_artifacts(provided, spec.artifact_types)
+        entries = job_artifact_entries if spec.for_job else artifact_entries
+        provided = with_artifacts(provided, entries(spec.artifact_types))
     if spec.asks_you and not shadow:
         # A rehearsal has no one to answer.
         provided = with_asking(provided)

@@ -1,4 +1,4 @@
-"""Carries out one call of an artifact tool: make, read, change or find.
+"""Carries out one call of an artifact tool: make, read, change, find or fill.
 
 A kill can come between a save and its result. The call then runs once more,
 and must ask the store for exactly the save it asked for before, which the
@@ -40,6 +40,7 @@ from lamplighter.core.artifact_tools import (
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
 from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
+from lamplighter.core.fill_sheet import FILL_SHEET, FillCall, SheetFill, sheet_fill
 from lamplighter.core.given_numbers import not_given
 from lamplighter.core.going_back import go_back
 from lamplighter.core.job_writing import JobWriting, job_writing
@@ -65,12 +66,14 @@ from lamplighter.ports import (
     AttachedFile,
     BlobStore,
     ByRun,
+    EventLog,
     Failure,
     GoBack,
     GoBackLayout,
     JsonObject,
     JsonValue,
     Look,
+    LookUp,
     NewArtifact,
     SavedVersion,
     ScheduledJob,
@@ -92,6 +95,8 @@ _MOST_FOUND = 20
 # From this many characters on, new text is worth the time of a second reading.
 _MUCH = 600
 _WRITES = (MAKE_ARTIFACT, CHANGE_ARTIFACT)
+# Those worked out on the version there is as they start.
+_CHANGES = (CHANGE_ARTIFACT, FILL_SHEET)
 _VERSION, _TITLE = "artifact_version", "artifact_title"
 _ROWS_ONLY = "artifact_rows_only"
 
@@ -106,12 +111,14 @@ class _Call:
     """
 
     key: str
+    name: str
     by: ByRun
     arguments: JsonObject
     private: bool
     outside: bool
     view: RunView
     artifacts: ArtifactParts
+    log: EventLog
     blobs: BlobStore
     zone: tzinfo
     job: JobWriting | None
@@ -166,12 +173,14 @@ async def run_artifact_call(
         return job
     work = _Call(
         key=effect_key(session_id, call.reply_seq, call.place, 0),
+        name=call.call.name,
         by=ByRun(session_id, open_run_id(view)),
         arguments=arguments,
         private=spec.private or view.private,
         outside=tainted_at(view.tainted_from, call.reply_seq),
         view=view,
         artifacts=artifacts,
+        log=deps.log,
         blobs=deps.blobs,
         zone=deps.zone() or UTC,
         job=job,
@@ -182,7 +191,7 @@ async def run_artifact_call(
         return kept
 
     async def done() -> CoreDone:
-        did = await _work(call.call.name, work, kept)
+        did = await _work(work, kept)
         payload = await tool_payload(view, call, entry, did.result, deps)
         if did.saved is not None:
             payload = {**payload, "artifact": did.saved}
@@ -207,7 +216,7 @@ async def _kept(call: OpenCall, work: _Call) -> JsonObject | Failure:
     With them goes whether the call may change nothing but rows. A call
     that ran before a kill has them in its intent.
     """
-    if call.call.name != CHANGE_ARTIFACT:
+    if call.call.name not in _CHANGES:
         return {}
     if call.intents:
         first = call.intents[0].payload
@@ -240,12 +249,13 @@ async def _rows_only(work: _Call, head: ArtifactHead) -> bool | Failure:
     return not (isinstance(made_by, ByRun) and made_by.session_id == work.by.session_id)
 
 
-async def _work(name: str, work: _Call, kept: JsonObject) -> _Did:
+async def _work(work: _Call, kept: JsonObject) -> _Did:
+    name = work.name
     if name == MAKE_ARTIFACT:
         return await _make(work)
     if name == CHANGE_ARTIFACT and "back_to" in work.arguments:
         return await _go_back(work, kept)
-    if name == CHANGE_ARTIFACT:
+    if name in _CHANGES:
         return await _change(work, kept)
     if name == FIND_ARTIFACTS:
         return _Did(await _find(work))
@@ -425,13 +435,18 @@ def _one_line(title: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Change:
-    """A change worked out and allowed: its edits, and what of yours they left."""
+    """A change worked out and allowed: its edits, and what of yours they left.
+
+    `look_ups` holds what a sheet was filled with, and `told` is said of it.
+    """
 
     head: ArtifactHead
     form: ArtifactForm
     apart: Since
     edited: Edited
     yours: tuple[KeptYours, ...]
+    look_ups: tuple[LookUp, ...] = ()
+    told: str = ""
 
 
 async def _change(work: _Call, kept: JsonObject) -> _Did:
@@ -439,8 +454,8 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
     if isinstance(change, _Did):
         return change
     head, edits = change.head, change.edited.edits
-    if not edits:
-        return _nothing_left(change.yours)
+    if not edits and not change.look_ups:
+        return _nothing_left(change)
     saved = await work.artifacts.store.save(
         ArtifactChange(
             artifact_id=head.artifact_id,
@@ -452,19 +467,20 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
             line=replies.version_line(
                 change.edited.at, change.form, edited_parts(edits)
             ),
+            look_ups=change.look_ups,
         )
     )
     if isinstance(saved, Failure):
         return _failed(saved, replies.NOTHING_CHANGED)
     if not (saved.parts or saved.title or saved.look):
-        return _nothing_left(change.yours)
+        return _nothing_left(change)
     return await _saved_change(work, change, saved)
 
 
 async def _saved_change(work: _Call, change: _Change, saved: SavedVersion) -> _Did:
     """Say what was saved, and what of yours was left as it was."""
     yours, theirs = change.yours, sorted(change.apart.changed)
-    told = replies.kept_yours_text(yours)
+    told = "\n".join(filter(None, (change.told, replies.kept_yours_text(yours))))
     artifact_id = change.head.artifact_id
     did = await _saved(
         work, change.form, artifact_id, saved, "changed", theirs, told=told
@@ -488,7 +504,14 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
     if isinstance(read, str):
         return _not_changed(read)
     now, apart = read
-    edited = await _edited(work, form, now, apart)
+    look_ups, told = tuple[LookUp, ...](), ""
+    if work.name == FILL_SHEET:
+        fill = await _fill(work, form, now)
+        if isinstance(fill, SheetFill):
+            look_ups, told = (fill.look_up,), replies.filled_text(fill.filled)
+        edited = fill.filled.edited if isinstance(fill, SheetFill) else fill
+    else:
+        edited = await _edited(work, form, now, apart)
     if isinstance(edited, Edited):
         edited = await _allowed(work, kept, now, edited)
     if isinstance(edited, Failure):
@@ -496,15 +519,29 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
     if isinstance(edited, Refused):
         return _not_changed(edited.why)
     allowed, yours = edited
-    return _Change(head, form, apart, allowed, yours)
+    return _Change(head, form, apart, allowed, yours, look_ups, told)
 
 
-def _nothing_left(yours: Sequence[KeptYours]) -> _Did:
+async def _fill(
+    work: _Call, form: ArtifactForm, now: ArtifactAt
+) -> SheetFill | Refused | Failure:
+    """Work out what the named look-up of the run changes in the sheet."""
+    kept = await work.artifacts.library.look_ups(now.head.artifact_id)
+    if isinstance(kept, Failure):
+        return kept
+    call = FillCall(work.by.session_id, work.arguments, work.log, work.blobs, kept)
+    return await sheet_fill(call, form, now, work.zone, part_ids(work.part_id))
+
+
+def _nothing_left(change: _Change) -> _Did:
     """Say why a change changes nothing: it is so already, or it is all yours."""
-    if not yours:
+    if not change.yours and not change.look_ups:
         return _not_changed(replies.SAYS_THAT_ALREADY)
-    # Not a refusal: a job whose rows you all corrected did what it should.
-    return _Did(_told(f"{replies.NOTHING_CHANGED}\n{replies.kept_yours_text(yours)}"))
+    # Not a refusal: a job that found nothing new, or whose rows you all corrected,
+    # did what it should.
+    yours = replies.kept_yours_text(change.yours) or replies.SAYS_THAT_ALREADY
+    told = "\n".join(filter(None, (replies.NOTHING_CHANGED, change.told, yours)))
+    return _Did(_told(told))
 
 
 async def _allowed(
@@ -535,8 +572,10 @@ async def _versions(
     work: _Call, head: ArtifactHead, kept: JsonObject
 ) -> tuple[ArtifactAt, Since] | str | Failure:
     """Give the artifact to change, and what others did since the model read it."""
-    library, read = work.artifacts.library, work.arguments["version"]
+    library = work.artifacts.library
     version = kept.get(_VERSION, head.version)
+    # A filling says nothing of what is there, so it needs to have read nothing.
+    read = version if work.name == FILL_SHEET else work.arguments["version"]
     if type(read) is not int or type(version) is not int:
         raise ValueError("a version is a whole number")
     if read > version:

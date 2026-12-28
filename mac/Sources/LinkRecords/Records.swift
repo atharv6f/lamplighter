@@ -350,6 +350,66 @@ public struct ArtifactVersion: Codable, Sendable, Equatable {
     }
 }
 
+/// The job an artifact is of.
+public struct ArtifactJob: Codable, Sendable, Equatable {
+    /// Which job.
+    public let id: JobId
+
+    /// Its name.
+    public let name: String
+
+    /// True when it keeps the artifact up to date. Otherwise one of its runs made it.
+    public let keeps: Bool
+
+    /// Makes the record from its fields.
+    public init(id: JobId, name: String, keeps: Bool) {
+        self.id = id
+        self.name = name
+        self.keeps = keeps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case keeps
+    }
+}
+
+/// An artifact in the list of everything made.
+public struct ListedArtifact: Codable, Sendable, Equatable {
+    /// What it is.
+    public let artifact: Artifact
+
+    /// When its newest version was saved.
+    public let changedAt: Time
+
+    /// The chat or the job's run it was made in. Null once that is deleted.
+    public let session: SessionId?
+
+    /// Its job, while there is one.
+    public let job: ArtifactJob?
+
+    /// For a search, the words in their surroundings. Null when they are in the title.
+    public let line: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, changedAt: Time, session: SessionId? = nil, job: ArtifactJob? = nil, line: MarkedText? = nil) {
+        self.artifact = artifact
+        self.changedAt = changedAt
+        self.session = session
+        self.job = job
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case changedAt = "changed_at"
+        case session
+        case job
+        case line
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.

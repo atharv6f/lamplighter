@@ -13,6 +13,8 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_tools_parts import PageProblem
 from lamplighter.app.link import LinkWiring, OwnParts, WireSources
+from lamplighter.app.link.update_now import UpdateParts
+from lamplighter.app.link.wire_artifacts import wire_artifact_updates
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
 from lamplighter.ports import (
@@ -148,18 +150,25 @@ def test_the_tools_in_use_are_those_of_the_connectors_as_they_are_now(
     made = served(short_tmp)
     heard: list[RunningService] = []
     built: list[None] = []
+    look_ups: list[UpdateParts] = []
+    mail = GrantedSet("mail.read", "Read made-up mail.", ("mail__find",))
 
     def wire(sources: WireSources) -> _Running:
         assert sources.service is not None
         heard.append(sources.service)
+        updates = wire_artifact_updates(sources)
+        assert updates is not None
+        look_ups.append(updates)
         return _Running(sources.service)
 
     def tooling(config: Config, blobs: BlobStore) -> Tooling:
         built.append(None)
-        return made.parts.tooling(config, blobs)
+        with_mail = Connectors((mail,)) if len(built) > 1 else Connectors()
+        found = made.parts.tooling(config, blobs)
+        return dataclasses.replace(found, connectors=with_mail)
 
     async def swap() -> Connectors | None:
-        return Connectors()
+        return Connectors((mail,))
 
     # The config is in the store, as one in use is, so it can be built again.
     configs = made.parts.configs
@@ -185,6 +194,15 @@ def test_the_tools_in_use_are_those_of_the_connectors_as_they_are_now(
         again = await service.tools_in_use()
         assert again is not None and not isinstance(again, Failure), again
         assert len(built) == before + 1
+        # A sheet is looked up again with these too, and under the same rules.
+        for private in (False, True):
+            reads = await look_ups[0].reads(private)
+            assert reads is not None and not isinstance(reads, Failure), reads
+            assert reads.sets == (mail,)
+            assert reads.rules
+            assert "current_time" in [
+                each.spec.name for each in reads.tools.list_tools()
+            ]
         stop_politely()
         return await ended(running)
 

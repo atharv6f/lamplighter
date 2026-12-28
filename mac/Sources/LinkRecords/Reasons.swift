@@ -17,6 +17,7 @@ public struct ReasonRow: Sendable, Equatable {
 /// Every reason, in the contract's order.
 public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "bad_change", kind: FailureKind.invalidInput, anyCall: false),
+    ReasonRow(name: "look_up_failed", kind: FailureKind.unavailable, anyCall: false),
     ReasonRow(name: "bad_image", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "bad_file", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "not_settled", kind: FailureKind.conflict, anyCall: false),

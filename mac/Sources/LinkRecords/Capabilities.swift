@@ -16,7 +16,7 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
-    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.look", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.list", "artifact.versions", "artifact.go_back", "artifact.delete", "document.type", "page.rows", "page.save", "page.broke", "page.behind", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
+    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.look", "artifact.look_up", "artifact.update_now", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.all", "artifact.list", "artifact.versions", "artifact.go_back", "artifact.delete", "document.type", "page.rows", "page.save", "page.broke", "page.behind", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.decline_offer", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),

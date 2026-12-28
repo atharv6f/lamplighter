@@ -257,6 +257,7 @@ TABLES = (
         plain=("artifact_id", "part_id", "words"),
     ),
     Table("artifact_looks", json=("look",), plain=("artifact_id",)),
+    Table("artifact_look_ups", json=("look_up",), plain=("artifact_id",)),
     Table(
         "artifact_saves",
         json=(),

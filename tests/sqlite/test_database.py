@@ -584,6 +584,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     connection = opened(path)
     for index in ("events_named", "events_privacy"):
         connection.execute(f"DROP INDEX {index}")
+    connection.execute("DROP TABLE artifact_look_ups")
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
@@ -603,6 +604,18 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     ):
         plan = moved.execute(f"EXPLAIN QUERY PLAN {asked}").fetchall()
         assert any(f"USING INDEX {index}" in row[-1] for row in plan), plan
+
+
+def test_a_version_18_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    connection.execute("DROP TABLE artifact_look_ups")
+    connection.execute("PRAGMA user_version = 18")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    assert moved.execute("SELECT * FROM artifact_look_ups").fetchall() == []
 
 
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(

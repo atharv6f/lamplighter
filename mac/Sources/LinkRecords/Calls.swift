@@ -79,6 +79,31 @@ public enum Calls {
             safeMode: "works",
             reasons: ["bad_change", "changed_since_shown"]))
 
+    /// When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's
+    /// accounts by a job's run or by `artifact.update_now`.
+    public static let artifactLookUp =
+        Call<ArtifactLookUpParams, ArtifactLookUpReturns>(
+        row: CallRow(
+            name: "artifact.look_up",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write
+    /// what they find now. Each is the very read a job's run made. No model is asked, and what the
+    /// owner typed by hand stays. All of it is written, or nothing is.
+    public static let artifactUpdateNow =
+        Call<ArtifactUpdateNowParams, ArtifactUpdateNowReturns>(
+        row: CallRow(
+            name: "artifact.update_now",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["look_up_failed", "changed_since_shown"]))
+
     /// The comments on an artifact. When they are too many for one answer, the oldest that were
     /// kept or undone are left out first. A deleted artifact is `no_such`.
     public static let artifactComments =
@@ -162,6 +187,18 @@ public enum Calls {
             capability: "artifacts",
             confirm: "press",
             safeMode: "works",
+            reasons: []))
+
+    /// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With
+    /// words it gives what `search.find` finds, those with the words in the title first.
+    public static let artifactAll =
+        Call<ArtifactAllParams, ArtifactAllReturns>(
+        row: CallRow(
+            name: "artifact.all",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
             reasons: []))
 
     /// The artifacts made in the chats filed in a folder, the newest change first.
@@ -2558,6 +2595,8 @@ public enum Calls {
         artifactGet.row,
         artifactChange.row,
         artifactLook.row,
+        artifactLookUp.row,
+        artifactUpdateNow.row,
         artifactComments.row,
         sessionComments.row,
         artifactComment.row,
@@ -2565,6 +2604,7 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactAll.row,
         artifactList.row,
         artifactVersions.row,
         artifactGoBack.row,

@@ -176,6 +176,94 @@ public struct ArtifactLookReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's
+/// accounts by a job's run or by `artifact.update_now`.
+public struct ArtifactLookUpParams: Codable, Sendable, Equatable {
+    /// Which sheet or page.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's
+/// accounts by a job's run or by `artifact.update_now`.
+public struct ArtifactLookUpReturns: Codable, Sendable, Equatable {
+    /// When. The oldest, when several look-ups fill it. Null when no run filled it with a look-up,
+    /// so there is nothing to look up again.
+    public let lookedAt: Time?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(lookedAt: Time? = nil, atPos: Pos) {
+        self.lookedAt = lookedAt
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case lookedAt = "looked_at"
+        case atPos = "at_pos"
+    }
+}
+
+/// Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what
+/// they find now. Each is the very read a job's run made. No model is asked, and what the owner
+/// typed by hand stays. All of it is written, or nothing is.
+public struct ArtifactUpdateNowParams: Codable, Sendable, Equatable {
+    /// Which sheet or page.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what
+/// they find now. Each is the very read a job's run made. No model is asked, and what the owner
+/// typed by hand stays. All of it is written, or nothing is.
+public struct ArtifactUpdateNowReturns: Codable, Sendable, Equatable {
+    /// The sheet's version that holds it. The one before, when nothing was new.
+    public let version: Int
+
+    /// Whether a row changed.
+    public let changed: Bool
+
+    /// When it was looked up.
+    public let lookedAt: Time
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, changed: Bool, lookedAt: Time, atPos: Pos) {
+        self.version = version
+        self.changed = changed
+        self.lookedAt = lookedAt
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case changed
+        case lookedAt = "looked_at"
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -505,6 +593,63 @@ public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With words
+/// it gives what `search.find` finds, those with the words in the title first.
+public struct ArtifactAllParams: Codable, Sendable, Equatable {
+    /// Only these. Left out, all.
+    public let type: ArtifactType?
+
+    /// What to look for, at most 256 characters. Left out, everything.
+    public let words: String?
+
+    /// Where to start in the list. Left out, at its start. Past its end the piece is empty.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(type: ArtifactType? = nil, words: String? = nil, offset: Int? = nil) {
+        self.type = type
+        self.words = words
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case words
+        case offset
+    }
+}
+
+/// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With words
+/// it gives what `search.find` finds, those with the words in the title first.
+public struct ArtifactAllReturns: Codable, Sendable, Equatable {
+    /// A piece of the list.
+    public let artifacts: [ListedArtifact]
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The mark of the `artifacts` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifacts: [ListedArtifact], nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
+        self.artifacts = artifacts
+        self.nextOffset = nextOffset
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifacts
+        case nextOffset = "next_offset"
+        case rev
         case atPos = "at_pos"
     }
 }

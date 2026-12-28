@@ -6,6 +6,9 @@ from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.document_typing import TypingParts
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.update_now import UpdateParts
+from lamplighter.core import ReadsInUse
+from lamplighter.ports import Failure
 
 
 def wire_artifacts(sources: WireSources) -> ArtifactParts:
@@ -20,6 +23,23 @@ def wire_artifact_changes(sources: WireSources) -> ChangeParts | None:
     """
     service = sources.service
     return None if service is None else ChangeParts(service.opened.artifacts)
+
+
+def wire_artifact_updates(sources: WireSources) -> UpdateParts | None:
+    """Give what a sheet is looked up again with, in the running service alone."""
+    service = sources.service
+    if service is None:
+        return None
+
+    async def reads(private: bool) -> ReadsInUse | None | Failure:
+        parts = await service.run_parts_in_use()
+        if parts is None or isinstance(parts, Failure):
+            return parts
+        deps = parts.private_deps if private else parts.deps
+        sets = service.connectors().sets
+        return ReadsInUse(deps.tools, parts.spec(private).rules, sets)
+
+    return UpdateParts(reads, service.day_zone)
 
 
 def wire_document_typing(sources: WireSources) -> TypingParts:

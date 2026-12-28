@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     account_acts,
+    all_artifacts,
     app_models,
     artifact_change,
     artifact_delete,
@@ -88,6 +89,7 @@ from lamplighter.app.link import (
     skill_adding,
     skills,
     undo,
+    update_now,
     usage,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -96,6 +98,7 @@ from lamplighter.core.link import built, listed
 from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
+    **all_artifacts.READS,
     **artifacts.READS,
     **artifact_files.READS,
     **artifact_versions.READS,
@@ -137,6 +140,7 @@ READS: Mapping[str, ReadHandler] = {
     **operations.READS,
     **page_layouts.READS,
     **pages.READS,
+    **update_now.READS,
     **phone.READS,
     **privacy.READS,
     **privacy_left.READS,
@@ -160,6 +164,7 @@ ACTS: Mapping[str, ActRow] = {
     **artifact_delete.ACTS,
     **artifact_versions.ACTS,
     **document_typing.ACTS,
+    **update_now.ACTS,
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,

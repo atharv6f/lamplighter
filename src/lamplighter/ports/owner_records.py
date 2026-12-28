@@ -1353,6 +1353,40 @@ class ArtifactVersion:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactJob:
+    """The job an artifact is of."""
+
+    # Which job.
+    id: JobId
+
+    # Its name.
+    name: str
+
+    # True when it keeps the artifact up to date. Otherwise one of its runs made it.
+    keeps: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ListedArtifact:
+    """An artifact in the list of everything made."""
+
+    # What it is.
+    artifact: Artifact
+
+    # When its newest version was saved.
+    changed_at: Time
+
+    # The chat or the job's run it was made in. Null once that is deleted.
+    session: SessionId | None = None
+
+    # Its job, while there is one.
+    job: ArtifactJob | None = None
+
+    # For a search, the words in their surroundings. Null when they are in the title.
+    line: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -5997,6 +6031,67 @@ class ArtifactLookReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookUpParams:
+    """When the rows of a sheet, or of the sheet a page shows, were last looked up in
+    the owner's accounts by a job's run or by `artifact.update_now`."""
+
+    # Which sheet or page.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookUpReturns:
+    """When the rows of a sheet, or of the sheet a page shows, were last looked up in
+    the owner's accounts by a job's run or by `artifact.update_now`."""
+
+    # When. The oldest, when several look-ups fill it. Null when no run filled it with a
+    # look-up, so there is nothing to look up again.
+    looked_at: Time | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactUpdateNowParams:
+    """Make the last look-ups that filled a sheet, or the sheet a page shows, once
+    more, and write what they find now. Each is the very read a job's run made. No
+    model is asked, and what the owner typed by hand stays. All of it is written, or
+    nothing is."""
+
+    # Which sheet or page.
+    artifact: ArtifactId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactUpdateNowReturns:
+    """Make the last look-ups that filled a sheet, or the sheet a page shows, once
+    more, and write what they find now. Each is the very read a job's run made. No
+    model is asked, and what the owner typed by hand stays. All of it is written, or
+    nothing is."""
+
+    # The sheet's version that holds it. The one before, when nothing was new.
+    version: int
+
+    # Whether a row changed.
+    changed: bool
+
+    # When it was looked up.
+    looked_at: Time
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactCommentsParams:
     """The comments on an artifact. When they are too many for one answer, the oldest
     that were kept or undone are left out first. A deleted artifact is `no_such`."""
@@ -6223,6 +6318,42 @@ class ArtifactCommentDeleteReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactAllParams:
+    """Everything Lamplighter made that is not deleted, the newest change first, in
+    pieces. With words it gives what `search.find` finds, those with the words in the
+    title first."""
+
+    # Only these. Left out, all.
+    type: ArtifactType | None = None
+
+    # What to look for, at most 256 characters. Left out, everything.
+    words: str | None = None
+
+    # Where to start in the list. Left out, at its start. Past its end the piece is
+    # empty.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactAllReturns:
+    """Everything Lamplighter made that is not deleted, the newest change first, in
+    pieces. With words it gives what `search.find` finds, those with the words in the
+    title first."""
+
+    # A piece of the list.
+    artifacts: tuple[ListedArtifact, ...]
+
+    # Where the next piece starts. Null at the end.
+    next_offset: int | None = None
+
+    # The mark of the `artifacts` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -12490,6 +12621,29 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.look_up": CallRow(
+        name="artifact.look_up",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactLookUpParams,
+        returns=ArtifactLookUpReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.update_now": CallRow(
+        name="artifact.update_now",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactUpdateNowParams,
+        returns=ArtifactUpdateNowReturns,
+        confirm="press",
+        safe_mode="refused",
+        reasons=(
+            "look_up_failed",
+            "changed_since_shown",
+        ),
+    ),
     "artifact.comments": CallRow(
         name="artifact.comments",
         kind="read",
@@ -12558,6 +12712,16 @@ CALLS = {
         returns=ArtifactCommentDeleteReturns,
         confirm="press",
         safe_mode="works",
+        reasons=(),
+    ),
+    "artifact.all": CallRow(
+        name="artifact.all",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactAllParams,
+        returns=ArtifactAllReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "artifact.list": CallRow(
@@ -14771,6 +14935,8 @@ CAPABILITIES = {
             "artifact.get",
             "artifact.change",
             "artifact.look",
+            "artifact.look_up",
+            "artifact.update_now",
             "artifact.comments",
             "session.comments",
             "artifact.comment",
@@ -14778,6 +14944,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.all",
             "artifact.list",
             "artifact.versions",
             "artifact.go_back",
@@ -15293,6 +15460,7 @@ CAPABILITIES = {
 # Every reason a call is refused, by name.
 REASONS = {
     "bad_change": ReasonRow("bad_change", "invalid_input", False),
+    "look_up_failed": ReasonRow("look_up_failed", "unavailable", False),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "not_settled": ReasonRow("not_settled", "conflict", False),

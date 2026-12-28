@@ -797,4 +797,4 @@ def test_the_config_id_follows_what_the_model_is_told(chat: ArtifactChat) -> Non
 def test_a_tool_of_the_same_name_is_refused() -> None:
     entries = artifact_entries(FORMS)
     with pytest.raises(ValueError, match="rename the tool"):
-        with_artifacts(entries[:1], FORMS)
+        with_artifacts(entries[:1], entries)

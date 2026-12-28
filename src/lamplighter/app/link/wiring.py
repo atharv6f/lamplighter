@@ -12,6 +12,7 @@ from lamplighter.app.link.wire_app_models import wire_app_models
 from lamplighter.app.link.wire_artifact_files import wire_artifact_files
 from lamplighter.app.link.wire_artifacts import (
     wire_artifact_changes,
+    wire_artifact_updates,
     wire_artifacts,
     wire_document_typing,
 )
@@ -117,6 +118,7 @@ WIRES: tuple[Wire, ...] = (
     wire_things,
     wire_artifacts,
     wire_artifact_changes,
+    wire_artifact_updates,
     wire_document_typing,
     wire_sheets,
     wire_artifact_files,
