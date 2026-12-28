@@ -180,6 +180,13 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     assert world.now().version == 1
 
 
+def test_a_shorter_section_of_a_document_is_kept_at_once(tmp_path: Path) -> None:
+    at = section(open_world(tmp_path))
+    whole = CommentChange(FORM, at, FORM.scope(at, ONE), ONE, "m")
+    result = asyncio.run(CommentTools(whole).call("change", {"text": "Bring food."}))
+    assert result == ToolResult("Kept.", is_error=False, effect="none")
+
+
 def test_the_tool_tells_what_a_text_makes_wrong_and_no_id(tmp_path: Path) -> None:
     world = open_world(tmp_path)
     world.make(text(1, f"Old, with {FAULTY}."), text(2, "Bread."))
@@ -235,7 +242,7 @@ def landed(
         on = await kit.comment(await kit.add(1, "Make it shorter", ONE))
         at = await kit.world.library.get(on.artifact_id)
         assert isinstance(at, ArtifactAt)
-        change = CommentChange(form, at, (ONE,), ONE, "m")
+        change = CommentChange(form, at, form.scope(at, ONE), ONE, "m")
         landing = Landing(on, change, end, attempt, RUN, "run")
         came = await land(landing, kit.world.store, kit.world.comments)
         # Again, as after a kill: nothing more is written.
@@ -349,7 +356,10 @@ def test_the_text_of_a_board_never_reaches_you(
 
 @dataclasses.dataclass(frozen=True)
 class DropsTheNext(AsBoard):
-    """A form that reads every new text as one without the paragraph after it."""
+    """A form that reads a new text as one without the paragraph after it."""
+
+    def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
+        return super().scope(at, None)
 
     async def rewrite(
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
@@ -500,13 +510,12 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         " nothing."
     )
     assert words.PART_OUT == "Kept. That part is taken out."
-    assert words.others_lost(["row: Alma"], 2) == (
-        "Nothing is changed yet. Your text leaves these out, and they would be gone:\n"
-        "- row: Alma\n"
-        "- and 2 more\n"
-        "The text has to hold everything that stays, and not only what is new. Call"
-        " change again with all of it. Only if they asked for these to go, or for"
-        " other words in them, send the same text again."
+    assert words.others_lost('- row "Alma"', 2) == (
+        "Nothing is changed yet. With your text these would be gone, or have other"
+        ' words:\n- row "Alma"\nAnd 2 more.\n'
+        "The text has to hold everything that stays, as it was, and not only what is"
+        " new. Call change again with all of it. Only if they asked for this, send"
+        " the same text again."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."

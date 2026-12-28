@@ -83,7 +83,7 @@ async def land(
         not edits
         or isinstance(edits, Unreadable | Failure)
         # Nobody told it what this text leaves out, as `change` would have.
-        or await change.others_out(edits)
+        or await change.others_lost(edits)
     ):
         return await _answer(landing, comments, "asks", NOTHING_WAS_CHANGED)
     if isinstance(edits, Unreadable | Failure):

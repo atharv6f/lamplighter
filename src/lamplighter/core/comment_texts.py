@@ -82,21 +82,21 @@ def problems_text(problems: Sequence[str]) -> str:
 MOST_LOST_NAMED = 20
 
 
-def others_lost(names: Sequence[str], more: int) -> str:
+def others_lost(names: str, more: int) -> str:
     """Tell a helper that its text leaves out parts the comment isn't on.
 
-    `more` is how many there are besides those named.
+    `names` lists them, and `more` is how many there are besides those.
     """
-    rest = [f"- and {more} more"] if more > 0 else []
+    rest = [f"And {more} more."] if more else []
     return "\n".join(
         (
-            "Nothing is changed yet. Your text leaves these out, and they would be"
-            " gone:",
-            *(f"- {name}" for name in names),
+            "Nothing is changed yet. With your text these would be gone, or have"
+            " other words:",
+            names,
             *rest,
-            "The text has to hold everything that stays, and not only what is new."
-            " Call change again with all of it. Only if they asked for these to go,"
-            " or for other words in them, send the same text again.",
+            "The text has to hold everything that stays, as it was, and not only what"
+            " is new. Call change again with all of it. Only if they asked for this,"
+            " send the same text again.",
         )
     )
 
