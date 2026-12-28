@@ -7,31 +7,65 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.owner_rpc import line_of
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteEventLog
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteArtifactLibrary,
+    SqliteEventLog,
+    SqliteFolderStore,
+    SqliteLinkStore,
+)
+from lamplighter.adapters.sqlite.link_store import set_links
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.artifacts import (
     MOST_PIECE_CHARS,
     ArtifactParts,
     artifact_get,
+    artifact_list,
 )
+from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.wire_artifacts import wire_artifacts
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.readers import ArtifactReader
-from lamplighter.ports import AddPart, ArtifactAt, ArtifactLibrary, Failure, SetLook
+from lamplighter.core.link.session_named import filed_event
+from lamplighter.ports import (
+    ActChange,
+    AddPart,
+    ArtifactAt,
+    ArtifactLibrary,
+    ByRun,
+    Failure,
+    FolderRow,
+    LinksSet,
+    SetLook,
+    SideLogEvents,
+    ThingName,
+)
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import FRAME_BYTES, Refusal
 from lamplighter.ports.owner_records import (
     Artifact,
     ArtifactGetParams,
     ArtifactGetReturns,
+    ArtifactListParams,
+    ArtifactListReturns,
     ArtifactLook,
 )
 from lamplighter.ports.owner_wire import to_wire
-from tests.artifact_kit import ARTIFACT, WARM, YOU, World, open_world, part_id, text
+from tests.artifact_kit import (
+    ARTIFACT,
+    WARM,
+    YOU,
+    World,
+    new,
+    open_world,
+    part_id,
+    text,
+)
 from tests.link.test_notices import context_of
 from tests.port_counter import STORE_FAILURE
-from tests.sqlite.helpers import run
+from tests.sqlite.helpers import AT, run
 from tests.things_kit import things_with
 
 
@@ -198,3 +232,94 @@ def test_a_failure_of_the_store_is_given(world: World) -> None:
 
 def test_the_service_runs_the_wire_of_the_read() -> None:
     assert wire_artifacts in WIRES
+
+
+# The artifacts of a folder.
+
+GARDEN = "fold-1"
+NOTES = "a-00000000000b"
+
+
+def listed(world: World, folder: str = GARDEN) -> object:
+    folders = FolderParts(
+        SqliteFolderStore(world.connection),
+        SqliteLinkStore(world.connection),
+        CountingIds(),
+    )
+    context = dataclasses.replace(
+        context_of(SqliteEventLog(world.connection, {}, 200_000)),
+        own=OwnParts([folders, ArtifactParts(world.library)]),
+    )
+    return run(artifact_list(context, ArtifactListParams(folder=folder)))
+
+
+def shown(world: World, folder: str = GARDEN) -> list[tuple[str, str]]:
+    found = listed(world, folder)
+    assert isinstance(found, ArtifactListReturns), found
+    return [(each.artifact.id, each.session) for each in found.artifacts]
+
+
+def saved(world: World, change: ActChange) -> None:
+    acts = SqliteActStore(world.connection, world.clock, 200_000)
+    assert not isinstance(run(acts.save(None, change)), Failure)
+
+
+def folder_with(world: World, folder: str, *chats: str) -> None:
+    saved(world, ActChange(folders=(FolderRow(folder, "Garden", AT),)))
+    for chat in chats:
+        filed = SideLogEvents(chat, (filed_event(chat, folder, AT),))
+        saved(world, ActChange(side_logs=(filed,)))
+
+
+def made_in(world: World, chat: str, artifact_id: str) -> None:
+    by_chat = dataclasses.replace(
+        new(text(1, "Bring a rug."), artifact_id=artifact_id), by=ByRun(chat, "run-1")
+    )
+    assert not isinstance(run(world.store.make(by_chat)), Failure)
+
+
+def test_a_folder_lists_what_was_made_in_its_chats_newest_first(world: World) -> None:
+    folder_with(world, GARDEN, "sess-a", "sess-b")
+    folder_with(world, "fold-2", "sess-c")
+    made_in(world, "sess-a", ARTIFACT)
+    run(world.clock.sleep(1))
+    made_in(world, "sess-b", NOTES)
+    made_in(world, "sess-c", "a-00000000000c")
+    world.make(artifact_id="a-00000000000d")
+    assert shown(world) == [(NOTES, "sess-b"), (ARTIFACT, "sess-a")]
+    # An artifact goes where its chat goes, and a deleted one is left out.
+    saved(
+        world,
+        ActChange(
+            side_logs=(SideLogEvents("sess-a", (filed_event("sess-a", None, AT),)),)
+        ),
+    )
+    assert shown(world) == [(NOTES, "sess-b")]
+    assert not isinstance(run(world.store.delete(NOTES, YOU, "you")), Failure)
+    assert shown(world) == []
+
+
+def test_a_folder_shows_you_what_is_private(world: World) -> None:
+    folder_with(world, GARDEN, "sess-a")
+    private = dataclasses.replace(
+        new(text(1, "Bring a rug.")),
+        by=ByRun("sess-a", "run-1"),
+        asker="private_run",
+    )
+    assert not isinstance(run(world.store.make(private)), Failure)
+    found = listed(world)
+    assert isinstance(found, ArtifactListReturns)
+    assert [each.artifact.private for each in found.artifacts] == [True]
+
+
+def test_an_artifact_that_only_uses_a_chat_is_not_in_its_folder(world: World) -> None:
+    folder_with(world, GARDEN, "sess-a")
+    made_in(world, "sess-c", ARTIFACT)
+    source, chat = ThingName("artifact", ARTIFACT), ThingName("chat", "sess-a")
+    set_links(world.connection, LinksSet(source, "used", (chat,), AT))
+    assert shown(world) == []
+
+
+def test_a_folder_that_is_not_there_is_refused(world: World) -> None:
+    found = listed(world, "fold-9")
+    assert isinstance(found, Refusal) and found.reason == "no_such"
