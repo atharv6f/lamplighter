@@ -46,6 +46,9 @@ import Words
     /// The page shows this version from now on.
     public func shows(_ shown: ShownArtifact) { self.shown = shown }
 
+    /// The style of its version's look.
+    public var style: String? { DocumentStyle.text(shown.look) }
+
     /// Has the page say what its version says.
     public var filled: ToldPage {
         Self.told(

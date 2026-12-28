@@ -1,4 +1,4 @@
-// What feeds a read that is not a collection's own: nothing tells the app
+// What feeds a read beside its collection's mark: nothing else tells the app
 // that such an answer changed, so each names the arrivals after which an
 // open screen's read goes again.
 
@@ -11,6 +11,9 @@ public enum ReadArrival: Sendable {
     case marksMoved(Set<String>)
     /// A `status` signal.
     case statusSignal
+    /// A program beside the service, such as a model's server, went away or
+    /// came back.
+    case programsChanged
     /// A `run` change.
     case run(Run)
     /// An `item` change, in its session.
@@ -45,14 +48,14 @@ public struct ReadFeedRow: Sendable {
             case .marksMoved(let moved): !moved.isDisjoint(with: collections)
             case .statusSignal: statusSignal
             case .run: anyRun
-            case .item, .notice: false
+            case .item, .notice, .programsChanged: false
             }
         }
     }
 }
 
-/// Every read that is not a collection's own and has something that feeds
-/// it. A read with no row goes again only when its screen opens, after a
+/// Every read that something feeds beside its own collection's mark. A read
+/// that has neither goes again only when its screen opens, after a
 /// reconnect, and after an act of its screen ends.
 ///
 /// `session.get`, `session.timeline`, `run.get`, `notice.list` and
@@ -76,9 +79,16 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("skill.get", ["skills"]),
     .marks("memory.get", ["memory"]),
     .marks("copy.changes", ["copies"]),
+    // Which models answer is no part of the collection's mark: a page's act
+    // is not refused because a model went away meanwhile.
+    ReadFeedRow(read: "model.list") { arrival, _, _ in
+        guard case .programsChanged = arrival else { return false }
+        return true
+    },
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
+    .marks("artifact.versions", ["artifacts"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),
@@ -96,7 +106,7 @@ public let readFeedRows: [ReadFeedRow] = [
         switch arrival {
         case .run(let run): return run.id.rawValue == id
         case .item(_, let session): return store.runs[RunId(rawValue: id)]?.session == session
-        case .marksMoved, .statusSignal, .notice: return false
+        case .marksMoved, .statusSignal, .programsChanged, .notice: return false
         }
     },
     ReadFeedRow(read: "link.list") { arrival, params, _ in
@@ -106,9 +116,11 @@ public let readFeedRows: [ReadFeedRow] = [
         switch arrival {
         case .marksMoved(let moved): return !moved.isDisjoint(with: ["sessions", "memory"])
         case .item(_, let session): return params["session"] == .string(session.rawValue)
-        case .run, .statusSignal, .notice: return false
+        case .run, .statusSignal, .programsChanged, .notice: return false
         }
     },
+    // Any chat can link it in a message, or let go of it.
+    .marks("artifact.links", ["sessions", "artifacts"]),
     .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in

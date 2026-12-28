@@ -507,7 +507,7 @@ async def _model_move(
     match answer:
         case Failure():
             return answer
-        case Choice():
+        case Choice() | None:
             return None
         case NoModel():
             known = profiles(spec)
@@ -551,7 +551,7 @@ async def _escalate(
     answer = await route_step(session_id, view, spec, deps, move.signal)
     if isinstance(answer, Failure):
         return answer
-    if isinstance(answer, Choice):
+    if answer is None or isinstance(answer, Choice):
         return None
     return await _end_in_copy(session_id, view, move.end, spec, deps)
 

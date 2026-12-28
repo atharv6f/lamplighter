@@ -142,8 +142,10 @@ class ArtifactForm(Protocol):
         """Give the edits that put what `text` says at a place."""
         ...
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
-        """Give a part's settings with what you changed by hand in the app.
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
+        """Give the edits for what you changed on a part by hand in the app.
 
         None when the type has no such thing to change, or a value isn't right.
         """

@@ -95,6 +95,7 @@ from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import (
     DecidedRead,
     harness_result,
+    noted_if_refused,
     run_reads,
     warned_if_repeated,
 )
@@ -739,8 +740,9 @@ async def deny(
     text = say(call.call.name, decision.reason)
     if decision.others_words:
         text = f"{text}\n{harness_texts.what_a_reading_said(decision.others_words)}"
+    said = harness_result(call, "denied", warned_if_repeated(view, call, text))
     payload = {
-        **harness_result(call, "denied", warned_if_repeated(view, call, text)),
+        **noted_if_refused(view, call, said),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,

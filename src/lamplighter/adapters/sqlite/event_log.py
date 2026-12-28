@@ -24,8 +24,8 @@ from lamplighter.ports import (
     check_read,
     check_tail,
     event_id_for,
+    json_in_order,
     read_saved_json,
-    saved_json,
     upcast,
 )
 
@@ -274,7 +274,8 @@ def _row(session_id: str, seq: int, event: NewEvent) -> tuple[object, ...]:
         event.event_id or event_id_for(session_id, seq),
         event.type,
         event.v,
-        saved_json(event.payload),
+        # In order: a model is sent its earlier calls as it wrote them.
+        json_in_order(event.payload),
         event.at,
         event.run_id,
         event.step,

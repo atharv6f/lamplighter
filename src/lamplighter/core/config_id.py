@@ -16,6 +16,7 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     ToolEntry,
+    json_in_order,
     saved_json,
     to_plain,
 )
@@ -144,8 +145,11 @@ def _hashed_entry(entry: ToolEntry) -> JsonValue:
     # stays as it was. So is `sends`, only for a tool that has it. `beside_others`
     # and `in_work_folder` are never hashed: they change how long a run waits, and
     # nothing a model is given or a rule reads.
+    # The fields of a tool's schema are hashed in their order, since a model reads
+    # and writes them in it.
     plain = to_plain(entry)
     if isinstance(plain, dict):
+        plain["spec"] = json_in_order(entry.spec)
         del plain["beside_others"]
         del plain["in_work_folder"]
         if not entry.checked_first:

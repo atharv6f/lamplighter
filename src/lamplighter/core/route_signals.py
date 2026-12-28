@@ -8,7 +8,7 @@ come from how the last reply would end the run.
 from collections.abc import Sequence
 
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 from lamplighter.core.model_choice import Signal
 from lamplighter.ports import Event
 
@@ -32,8 +32,9 @@ def standing_signal(after_choice: Sequence[Event]) -> Signal | None:
 
     `invalid_calls` stands once two tool results in a row were the
     harness's answers to calls the model got wrong. `repeated_call` stands
-    once a result carried the repeat warning. When both stand, the newer is
-    given.
+    once a result carried a warning of the harness's: that the call was the
+    same again, or that its tool keeps refusing. When both stand, the newer
+    is given.
     """
     streak = 0
     invalid: int | None = None
@@ -46,7 +47,7 @@ def standing_signal(after_choice: Sequence[Event]) -> Signal | None:
         if streak == 2 and invalid is None:
             invalid = place
         text = event.payload.get("text")
-        warned = isinstance(text, str) and without_repeat_warning(text) != text
+        warned = isinstance(text, str) and without_warnings(text) != text
         if warned and repeated is None:
             repeated = place
     if invalid is None and repeated is None:

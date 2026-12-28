@@ -266,7 +266,7 @@ from lamplighter.ports.experiment_ledger import (
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.folder_store import FolderRow, FolderStore
-from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
@@ -368,6 +368,7 @@ from lamplighter.ports.job_store import (
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
+    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -1450,6 +1451,7 @@ __all__ = [
     "ModelEvent",
     "ModelProfile",
     "HealthCheck",
+    "MODEL_HEALTH_SECONDS",
     "hidden_character",
     "ModelRequest",
     "NewEvent",
@@ -1517,6 +1519,7 @@ __all__ = [
     "is_time_text",
     "read_saved_json",
     "refused_command",
+    "json_in_order",
     "saved_json",
     "saved_size",
     "to_plain",
