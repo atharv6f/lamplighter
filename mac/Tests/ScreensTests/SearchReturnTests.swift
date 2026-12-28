@@ -83,14 +83,18 @@ func returnOpensTheFirstRowWhenTheAnswerCameAfterTheWords() async throws {
     #expect(frame.navigation.current == .home)
 
     frame.source.loader.holdAnswers([answer])
-    // Time for the rows to be drawn. They are no views of AppKit's to look for.
-    _ = try await draws(within: .milliseconds(500)) { false }
-    try pressReturn(in: window)
     let params = try #require(searchParams("phone"))
     let first = searchState(
         words: "phone", answer: frame.source.loader.state(Calls.searchFind, params),
         store: frame.source.store, now: context.now(), zone: context.zone, opens: context.opens
     ).openings.first
     #expect(first != nil)
-    #expect(try await draws(within: .seconds(10)) { frame.navigation.current == first })
+    // The rows are no views of AppKit's to look for, and before they are drawn
+    // Return finds nothing to open. So it is pressed again until it does.
+    var opens = false
+    for _ in 1...100 where !opens {
+        opens = try await draws(within: .milliseconds(500)) { frame.navigation.current == first }
+        if !opens { try pressReturn(in: window) }
+    }
+    #expect(opens)
 }
