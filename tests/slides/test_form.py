@@ -310,6 +310,24 @@ def test_faults_of_the_parts_are_told_even_when_nothing_could_look() -> None:
 
 
 @pytest.mark.parametrize(
+    ("font", "is_told"),
+    [
+        ("", False),
+        ("font: 600 90px/1.1 var(--heading-font);", False),
+        ("font-family: inherit;", False),
+        ("font: 600 90px Georgia;", True),
+        ("font-family: Georgia, serif", True),
+    ],
+)
+def test_only_a_font_of_the_deck_s_own_is_told(font: str, is_told: bool) -> None:
+    # A deck that names none has those of the look already.
+    deck = DECK.replace("font-family: var(--heading-font);", font)
+    form = SlidesForm(MadeUpLayout(LaidOutSlides(())))
+    told = _told(run(form.faults(saved(deck))))
+    assert any("Leave out font-family" in each for each in told) == is_told
+
+
+@pytest.mark.parametrize(
     ("words", "told"),
     [
         ("Aug,1,200", "Aug"),

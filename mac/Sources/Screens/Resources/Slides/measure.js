@@ -202,7 +202,7 @@ const measureSlide = (slide) => {
     const across = ownBox ? { left: content.left, width: content.width } : { left: ink.left, width: ink.width };
     put(element, {
       is: "text", part_id: partOf(element), heading: /^H[123]$/.test(element.tagName), align: ownBox ? alignOf(style) : "left",
-      spot: spotOf(new DOMRect(across.left, ink.top, across.width, ink.height)), line: lineOf(element), runs,
+      spot: spotOf(new DOMRect(across.left, ink.top, across.width, ink.height)), ink: round(ink.width), line: lineOf(element), runs,
     });
   };
   const addList = (list) => {
