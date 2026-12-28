@@ -155,8 +155,14 @@ final class JobsUITests: XCTestCase {
             guard let element = issue.element else { return false }
             let acrossThePageOnly =
                 frame.minX <= element.frame.minX && element.frame.maxX <= frame.maxX
-            return !acrossThePageOnly
+            let elsewhere =
+                !acrossThePageOnly
                 || !frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            // The audit's own failure doesn't say which element it is about.
+            if !elsewhere {
+                XCTFail("\(issue.compactDescription): \(element.debugDescription.prefix(600))")
+            }
+            return true
         }
     }
 }
