@@ -59,7 +59,13 @@ struct ConnectHereView: View {
         case .failed: MemoryReadFailed(tryAgain: readAgain)
         case .notOffered: Phrase(AccountWords.notOffered, .note)
         case .signIn(let head, let ways):
-            NewAccountForm(app: head, ways: ways, acts: adding, context: context, cancel: cancel)
+            TallBox { _, _ in
+            } content: {
+                VStack(alignment: .leading, spacing: Space.inCard) {
+                    NewAccountForm(app: head, ways: ways, acts: adding, context: context)
+                }
+            }
+            NewAccountCancel(acts: adding, cancel: cancel)
         case .choose(let page):
             ConnectHereChoose(page: page, job: job, context: context, cancel: cancel)
                 .id(page.head.server)
@@ -158,10 +164,7 @@ struct ChatConnectCard<Later: View>: View {
             MemoryLineText(ConnectHereWords.notConnected(app), role: .askTitle)
         } exact: {
             if isOpen {
-                TallBox { _, _ in
-                } content: {
-                    ConnectHereView(app: app, job: nil, context: context) { isOpen = false }
-                }
+                ConnectHereView(app: app, job: nil, context: context) { isOpen = false }
             }
         } why: {
             if !isOpen {
@@ -220,6 +223,7 @@ struct JobConnectCard: View {
         } exact: {
             if isOpen {
                 ConnectHereView(app: app, job: entry.job, context: context) { isOpen = false }
+                    .comesClearOfTheFoot()
             }
         } why: {
             if !isOpen, let why = entry.said {
