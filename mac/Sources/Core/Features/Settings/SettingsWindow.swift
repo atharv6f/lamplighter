@@ -3,7 +3,7 @@
 // so "Not now", or a rule that can never be added, comes back to the words
 // typed. Once the rule is added, the form starts empty again. What is picked
 // on Usage stays while a chat or the limits are opened from it, until the
-// owner leaves the settings.
+// owner leaves the settings or opens Usage from a card in a chat.
 
 import LinkRecords
 import Observation

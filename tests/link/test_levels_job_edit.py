@@ -29,6 +29,17 @@ def test_a_tighter_mode_is_a_press_and_a_looser_one_strong() -> None:
     assert level("mode", "ask", "no mode") == "strong"
 
 
+def test_only_fewer_places_to_send_to_is_a_press() -> None:
+    club: JsonValue = {"tool": "chat__post", "to": "C1", "name": "#club", "most": 1}
+    shed: JsonValue = {"tool": "chat__post", "to": "C2", "name": "#shed", "most": 1}
+    assert level("sends", [club, shed], [club]) == "press"
+    assert level("sends", [club], None) == "press"
+    assert level("sends", None, [club]) == "strong"
+    assert level("sends", [club], [shed]) == "strong"
+    more: JsonValue = {"tool": "chat__post", "to": "C1", "name": "#club", "most": 2}
+    assert level("sends", [club], [more]) == "strong"
+
+
 def test_telling_after_every_run_is_a_press_and_less_telling_strong() -> None:
     assert level("telling", "news_or_problem", "always") == "press"
     assert level("telling", "always", "news_or_problem") == "strong"

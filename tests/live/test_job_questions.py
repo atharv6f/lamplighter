@@ -66,6 +66,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 
@@ -371,6 +372,7 @@ class JobsPlace:
             clock=chat.clock,
             account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
+            places=no_places,
             asker="run",
             starts_here=never_here,
         )
@@ -381,6 +383,7 @@ class JobsPlace:
             lambda: False,
             lambda private: self.accounts,
             skill_problem,
+            no_places,
             chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)

@@ -40,6 +40,31 @@ private func tools(_ names: String...) -> [String: Json] {
             == "It uses Gmail, files on this Mac and the web, and asks before it sends anything.")
 }
 
+@Test func aJobThatSendsByItselfSaysWhere() {
+    func place(_ name: String) -> Json {
+        .object([
+            "tool": .string("slack__send_message"), "to": .string("C-" + name),
+            "name": .string(name), "most": .int(1),
+        ])
+    }
+    let toTwo = tools("slack__send_message").merging(
+        ["sends": .array([place("#garden"), place("#kitchen")])]) { $1 }
+    #expect(
+        reaches(toTwo) == [
+            "It uses Slack, files on this Mac and the web. It sends to #garden and #kitchen by"
+                + " itself, and asks before it sends anything else.",
+            "It'll use Slack, files on this Mac and the web. It'll send to #garden and #kitchen by"
+                + " itself, and ask before it sends anything else.",
+        ])
+    #expect(
+        reaches(toTwo.merging(["repo": .string("made-up/garden")]) { $1 }) == [
+            "It works in a copy of made-up/garden. It sends to #garden and #kitchen by itself,"
+                + " and asks before it pushes.",
+            "It'll work in a copy of made-up/garden. It'll send to #garden and #kitchen by itself,"
+                + " and ask before it pushes.",
+        ])
+}
+
 @Test func aJobThatMayOnlyReadSaysThatItCantChangeAnything() {
     #expect(
         reaches(["mode": .string("read_only")]) == [

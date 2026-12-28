@@ -26,10 +26,15 @@ func jobReaches(_ job: Job, accounts: [Connector]) -> JobsLine {
     case .readsOnly: return JobsLine("It reads ") + places + ", and can't change anything."
     case .writesToYou: return JobsLine("It reads ") + places + ", and only writes to you."
     case .usesAccounts:
-        return JobsLine("It uses ") + places + ", and asks before it sends anything."
+        guard let sendsTo = jobSendsTo(job) else {
+            return JobsLine("It uses ") + places + ", and asks before it sends anything."
+        }
+        return JobsLine("It uses ") + places + ". It sends to " + sendsTo
+            + " by itself, and asks before it sends anything else."
     case .codes(let repo):
-        return JobsLine("It works in a copy of ") + JobsLine([.record(RecordText(repo))])
-            + ", and asks before it pushes."
+        let copy = JobsLine("It works in a copy of ") + JobsLine([.record(RecordText(repo))])
+        guard let sendsTo = jobSendsTo(job) else { return copy + ", and asks before it pushes." }
+        return copy + ". It sends to " + sendsTo + " by itself, and asks before it pushes."
     }
 }
 
@@ -41,11 +46,23 @@ func jobWillReach(_ job: Job, accounts: [Connector]) -> JobsLine {
     case .readsOnly: return JobsLine("It'll read ") + places + ", and can't change anything."
     case .writesToYou: return JobsLine("It'll read ") + places + ", and only write to you."
     case .usesAccounts:
-        return JobsLine("It'll use ") + places + ", and ask before it sends anything."
+        guard let sendsTo = jobSendsTo(job) else {
+            return JobsLine("It'll use ") + places + ", and ask before it sends anything."
+        }
+        return JobsLine("It'll use ") + places + ". It'll send to " + sendsTo
+            + " by itself, and ask before it sends anything else."
     case .codes(let repo):
-        return JobsLine("It'll work in a copy of ") + JobsLine([.record(RecordText(repo))])
-            + ", and ask before it pushes."
+        let copy = JobsLine("It'll work in a copy of ") + JobsLine([.record(RecordText(repo))])
+        guard let sendsTo = jobSendsTo(job) else { return copy + ", and ask before it pushes." }
+        return copy + ". It'll send to " + sendsTo + " by itself, and ask before it pushes."
     }
+}
+
+/// The places the owner let it send to with nobody looking first, by their names.
+/// Nil when there is none.
+private func jobSendsTo(_ job: Job) -> JobsLine? {
+    guard let sends = job.sends, !sends.isEmpty else { return nil }
+    return jobsList(sends.map { JobsLine([.record(RecordText($0.name))]) })
 }
 
 private func jobReach(_ job: Job) -> JobReach {

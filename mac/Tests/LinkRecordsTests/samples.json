@@ -777,6 +777,14 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactRenameParams": {
+  "artifact": "made-up ArtifactId",
+  "before": "made-up text",
+  "title": "made-up text"
+ },
+ "ArtifactRenameReturns": {
+  "at_pos": 7
+ },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
   "by": "lamplighter",
@@ -4113,6 +4121,14 @@
   "read_outside": true,
   "reply_place": "phone",
   "repo": "made-up text",
+  "sends": [
+   {
+    "most": 7,
+    "name": "made-up text",
+    "to": "made-up text",
+    "tool": "made-up text"
+   }
+  ],
   "skill": "made-up SkillName",
   "standing": {
    "due_at": "2026-12-09T22:15:04Z",
@@ -4305,6 +4321,14 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "sends": [
+    {
+     "most": 7,
+     "name": "made-up text",
+     "to": "made-up text",
+     "tool": "made-up text"
+    }
+   ],
    "skill": "made-up SkillName",
    "standing": {
     "due_at": "2026-12-09T22:15:04Z",
@@ -4471,6 +4495,14 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "sends": [
+    {
+     "most": 7,
+     "name": "made-up text",
+     "to": "made-up text",
+     "tool": "made-up text"
+    }
+   ],
    "skill": "made-up SkillName",
    "standing": {
     "due_at": "2026-12-09T22:15:04Z",
@@ -4839,6 +4871,14 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "sends": [
+    {
+     "most": 7,
+     "name": "made-up text",
+     "to": "made-up text",
+     "tool": "made-up text"
+    }
+   ],
    "skill": "made-up SkillName",
    "standing": {
     "due_at": "2026-12-09T22:15:04Z",
@@ -4973,6 +5013,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "sends": [],
      "skill": "made-up SkillName",
      "standing": {
       "due_at": "2026-12-09T22:15:04Z",
@@ -5052,6 +5093,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "sends": [],
      "skill": "made-up SkillName",
      "standing": {
       "due_at": "2026-12-09T22:15:04Z",
@@ -5138,6 +5180,14 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "sends": [
+     {
+      "most": 7,
+      "name": "made-up text",
+      "to": "made-up text",
+      "tool": "made-up text"
+     }
+    ],
     "skill": "made-up SkillName",
     "standing": {
      "due_at": "2026-12-09T22:15:04Z",
@@ -5674,6 +5724,14 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "sends": [
+    {
+     "most": 7,
+     "name": "made-up text",
+     "to": "made-up text",
+     "tool": "made-up text"
+    }
+   ],
    "skill": "made-up SkillName",
    "standing": {
     "due_at": "2026-12-09T22:15:04Z",
@@ -5740,6 +5798,12 @@
    "wait_hours": 7,
    "zone": "made-up text"
   }
+ },
+ "JobSend": {
+  "most": 7,
+  "name": "made-up text",
+  "to": "made-up text",
+  "tool": "made-up text"
  },
  "JobSkipParams": {
   "at": "2026-12-09T22:15:04Z",
@@ -7749,6 +7813,9 @@
   "version": 7
  },
  "PartOfNumber": {
+  "columns": [
+   "made-up text"
+  ],
   "count": 7,
   "rows": [
    {
@@ -8286,6 +8353,14 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "sends": [
+     {
+      "most": 7,
+      "name": "made-up text",
+      "to": "made-up text",
+      "tool": "made-up text"
+     }
+    ],
     "skill": "made-up SkillName",
     "standing": {
      "due_at": "2026-12-09T22:15:04Z",
@@ -8421,6 +8496,14 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "sends": [
+     {
+      "most": 7,
+      "name": "made-up text",
+      "to": "made-up text",
+      "tool": "made-up text"
+     }
+    ],
     "skill": "made-up SkillName",
     "standing": {
      "due_at": "2026-12-09T22:15:04Z",
@@ -8745,6 +8828,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "sends": [],
      "skill": "made-up SkillName",
      "standing": {
       "due_at": "2026-12-09T22:15:04Z",
@@ -8824,6 +8908,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "sends": [],
      "skill": "made-up SkillName",
      "standing": {
       "due_at": "2026-12-09T22:15:04Z",
@@ -13352,6 +13437,9 @@
   "name": "made-up text",
   "parts": [
    {
+    "columns": [
+     "made-up text"
+    ],
     "count": 7,
     "rows": [
      {

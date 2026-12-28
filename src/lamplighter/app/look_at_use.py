@@ -156,9 +156,9 @@ class LookAtUse:
         )
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give what is counted and by what, such as `money by chat`."""
-        del name
-        return f"{arguments.get('count')} by {arguments.get('by')}"
+        """Give `.`, for a call that names nothing: the counts have only raw names."""
+        del name, arguments
+        return "."
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None

@@ -58,20 +58,36 @@ let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJS
     #expect(!page.contains("<script"))
 }
 
+@Test func aPictureIsPrintedInOneBlockWithItsHeadings() {
+    let (title, words, head, chart) = (planParts[0], planParts[2], planParts[3], planParts[9])
+    func content(_ parts: [ArtifactPart]) -> String {
+        DocumentPage.content(of: parts, look: sheetLook)
+    }
+    let page = DocumentPage.paper(
+        of: [title, words, title, head, chart, chart, head, words], look: sheetLook, version: 1)
+    let shown = [
+        content([title, words]), "<section>", content([title, head, chart]), "</section><section>",
+        content([chart]), "</section>", content([head, words]),
+    ].joined().replacing(#" class="title""#, with: "")
+    #expect(page.replacing(#" class="title""#, with: "").contains(">\(shown)</main>"))
+}
+
 @Test func aListsItemsStandUnderEachOther() {
     let list = Array(planParts[4...7])
-    let bare = DocumentPage.content(of: list)
+    let bare = DocumentPage.content(of: list, look: sheetLook)
         .replacing(
             #/ (data-part|data-item|contenteditable|aria-[a-z]+|role|class)="[^"]*"/#, with: "")
     #expect(
         bare == "<ul><li><span>Bread</span><ol start=\"3\"><li><span>Rye</span></li>"
             + "<li><span>Oat</span></li></ol></li><li><button></button><span>Soup</span></li></ul>")
-    #expect(DocumentPage.content(of: list).contains(#"aria-checked="true" aria-label="Soup""#))
+    #expect(
+        DocumentPage.content(of: list, look: sheetLook).contains(
+            #"aria-checked="true" aria-label="Soup""#))
 }
 
 @Test func aBulletListAfterANumberedOneIsAListOfItsOwn() {
     let items = [planParts[6], planParts[4]]
-    let text = DocumentPage.content(of: items)
+    let text = DocumentPage.content(of: items, look: sheetLook)
     #expect(text.contains("</li></ol><ul><li "))
 }
 
