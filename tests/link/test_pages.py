@@ -405,6 +405,10 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     file = web_page(world)
     assert file.count("<iframe") == 1 and 'sandbox="allow-scripts"' in file
     assert "&quot;Exercise&quot;: &quot;Squat&quot;" in file
+    # A page finds here all it finds in the app.
+    for name in ("rows", "save", "add", "remove", "behind", "ask", "onChange"):
+        assert f"{name}: " in file
+    assert "get today()" in file
     # The policy stands in front of everything the page wrote.
     assert file.count("default-src 'none'") == 1
     assert file.index("default-src &#x27;none&#x27;") < file.index("What I lifted")
