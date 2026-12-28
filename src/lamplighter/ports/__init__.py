@@ -832,6 +832,7 @@ from lamplighter.ports.word_reader import (
     MOST_WORD_BYTES,
     MOST_WORD_CHARS,
     NOT_TEXT,
+    PART_BOOKMARK,
     NotText,
     ReadWordFile,
     WordReader,
@@ -1697,6 +1698,7 @@ __all__ = [
     "ReadWordFile",
     "NotText",
     "NOT_TEXT",
+    "PART_BOOKMARK",
     "MOST_WORD_BYTES",
     "MOST_WORD_CHARS",
 ]
