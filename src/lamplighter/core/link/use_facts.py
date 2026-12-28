@@ -1,7 +1,7 @@
 """The single things a count adds up, each with its moment and where it belongs."""
 
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -57,11 +57,12 @@ def facts_of(
 
     facts: list[Fact] = []
     placed = list(tally.runs())
+    labels = tally.model_labels()
     by_id = {each.run.run_id: each.run for each in placed}
     for each in placed:
         top = by_id.get(tally.parent_run(each.run), each.run)
         told = names.told(each.place, tally)
-        values = [value for value in _values(each) if in_days(value)]
+        values = [value for value in _values(each, labels) if in_days(value)]
         if _run_fits(each.place, told, values, only) and _ended_so(top, question):
             facts += [
                 Fact(value, each.place, told, top, each.helper)
@@ -71,9 +72,10 @@ def facts_of(
     if only == Only(model=only.model):
         # Money with no name fits no filter but one on the model.
         facts += [
-            Fact(each.spent, each.place, names.told(each.place, tally))
+            Fact(spent, each.place, names.told(each.place, tally))
             for each in tally.spends()
-            if in_days(each.spent) and _value_fits(each.spent, question)
+            if in_days(spent := _called_now(each.spent, labels))
+            and _value_fits(spent, question)
         ]
     return facts
 
@@ -103,19 +105,29 @@ def _within(day: date, first: date | None, last: date) -> bool:
     return (first is None or day >= first) and day <= last
 
 
-def _values(placed: PlacedRun) -> Iterator[Value]:
+def _values(placed: PlacedRun, labels: Mapping[str, str]) -> Iterator[Value]:
     run = placed.run
-    yield from run.models
+    yield from (_called_now(call, labels) for call in run.models)
     yield from run.tools
     yield from run.questions
     if placed.helper:
         # The call that started a helper lasts as long as the helper worked, so
         # its time is counted there already. Its message is no message of yours.
         return
-    yield from work_of(run)
+    yield from (_called_now(work, labels) for work in work_of(run))
     if run.counts_as_one:
-        models = dict.fromkeys(call.model.label for call in run.models)
+        models = dict.fromkeys(
+            _called_now(call, labels).model.label for call in run.models
+        )
         yield Begun(run.started, tuple(models))
+
+
+def _called_now[T: (ModelCall, Work, Spent)](value: T, labels: Mapping[str, str]) -> T:
+    # A tool can have worked for a model none of whose own calls ended.
+    label = labels.get(value.model.name, value.model.label)
+    if label == value.model.label:
+        return value
+    return replace(value, model=replace(value.model, label=label))
 
 
 def _run_fits(place: Place, told: Told, values: list[Value], only: Only) -> bool:

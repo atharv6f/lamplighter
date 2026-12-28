@@ -8,7 +8,8 @@ import pytest
 from lamplighter.adapters.slides import SlidesForm
 from lamplighter.adapters.slides.by_hand import with_style
 from lamplighter.adapters.slides.slide_tags import Tag
-from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_replies import version_line
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
@@ -198,6 +199,13 @@ def test_the_slide_that_a_button_adds_is_one_the_service_takes() -> None:
     assert isinstance(new, tuple)
     now = with_edits(at, new)
     assert FORM.label(now, part_id(50)) == "2. New slide"
+    # One slide was added, and its own texts aren't changes beside it.
+    assert version_line(now, FORM, edited_parts(new)) == "2. New slide"
     # Its number and name follow the words that are typed on it later.
     _, now = rewritten(now, part_id(51), "<h2>Our prices</h2>")
     assert FORM.label(now, part_id(50)) == "2. Our prices"
+
+
+def test_two_texts_of_one_slide_are_told_as_two_changes() -> None:
+    line = version_line(saved(), FORM, (HEADING, UNDER))
+    assert line == f"{FORM.label(saved(), HEADING)} and 1 more"

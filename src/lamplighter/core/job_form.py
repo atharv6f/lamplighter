@@ -16,6 +16,7 @@ import dataclasses
 import re
 from collections.abc import Set
 
+from lamplighter.core.job_change import sends_that_stay
 from lamplighter.ports import (
     JsonValue,
     OnEmail,
@@ -76,6 +77,14 @@ def form_job(
     fields.update(starts)
     fields.update(_words(form, before))
     fields.update(_the_rest(form))
+    if before is not None:
+        # The form adds no place to send to. It keeps those there were.
+        tools = form.connector_tools
+        fields["sends"] = sends_that_stay(
+            before,
+            "told" not in _words(form, before) and fields.get("skill") == before.skill,
+            before.connector_tools if tools is None else tools,
+        )
     made = job_from_fields({k: v for k, v in fields.items() if v is not None})
     if (
         isinstance(made, str)

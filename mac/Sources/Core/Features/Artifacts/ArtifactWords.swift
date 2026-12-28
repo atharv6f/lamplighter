@@ -18,6 +18,8 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
+    /// What VoiceOver calls the field an artifact is renamed in.
+    public static let title: AppWords = "Title"
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
     /// What it is, on its card. Nil for a type this app doesn't know.
@@ -40,10 +42,19 @@ public enum ArtifactWords {
         "This changed while you were typing. What you typed stands right after it."
     /// A document's chart isn't written so that it can be drawn.
     static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
+    /// A document's diagram isn't written so that it can be drawn.
+    static let diagramCannotBeDrawn: AppWords = "This diagram can't be drawn as it's written."
     /// A box dragged on a whiteboard couldn't be saved in its new place.
     static func boxNotSaved(_ state: ActState) -> String {
         let back: AppWords = "The box went back."
         return whyNotSaved(state) + " " + back.text
+    }
+    /// The words of a box were all taken out while somebody else wrote others.
+    static let changedSoStays: AppWords = "This changed while you were typing, so it's still here."
+    /// Words typed on a whiteboard couldn't be saved. They are shown, since
+    /// they would be lost otherwise.
+    static func wordsNotSaved(_ why: String, _ typed: String) -> String {
+        typed.isEmpty ? why : why + " You typed: “\(typed)”"
     }
     /// Why something the owner did to an artifact isn't saved.
     static func whyNotSaved(_ state: ActState) -> String {

@@ -144,6 +144,8 @@ In the service, a chat or a job can make a document or slides and change them la
 
 A model that writes a document before it was told how is not made to write it again. What it wrote is kept if it can be read, and else it gets the rules. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
 
+A diagram in a document is boxes and arrows, written as a whiteboard is. The app works out where everything stands, with the same code that draws a whiteboard. So the Word file of a document with a diagram can be made only while the app is open. In Word the diagram is a group of shapes that can be changed. A program that cannot read those shows the picture that stands beside them.
+
 You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
 
 Write "@" at the end of a message to link an artifact. The model gets its id and title, and reads it with `read_artifact`.
@@ -310,7 +312,7 @@ A connector lets the agent use one of your accounts: Gmail, Google Calendar, Not
 - **Slack.** You make a Slack app in your own workspace, with PKCE turned on, `http://localhost:53118/callback` as its redirect URL, the file's scopes as user scopes, and its MCP access on. `sign-in slack` asks for its client id. Some workspaces ask an admin to allow it. Slack's server has no tool that deletes or edits a message or a draft, so no Slack write is undone.
 - **GitHub.** You make a fine-grained token with an end date, for only the repositories it should reach, with read and write on Contents and Pull requests, and read on Issues and Metadata. `sign-in github` asks for it, and GitHub says when it ends. The calls go to GitHub's own server. A pending review the agent started is undone by `lamplighter undo`, with every comment then in it. A comment is not undone by itself, since the server cannot delete one comment.
 
-In a mapping file, each tool the agent gets is a row with its class, which the policy reads, and whether others can see what a call sends. Your own folder is closed to the agent's tools, so only you change these files, and you can write one for another MCP server. The commands:
+In a mapping file, each tool the agent gets is a row with its class, which the policy reads, and whether others can see what a call sends. A row may also say, under `[tool.sends]`, which field holds the place, which the text, and which tool finds a place by its name: only with such a tool can a job send by itself to a place you agreed to. Your own folder is closed to the agent's tools, so only you change these files, and you can write one for another MCP server. The commands:
 
 ```
 uv run lamplighter connectors list             # one line for each server file, and its state

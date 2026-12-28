@@ -231,7 +231,7 @@ def _near(only: Only, tally: UseTally, names: UseNames) -> str:
         )
     jobs = {told.label for each, told in placed if each.place.kind == "job"}
     tools = {call.name for each, _ in placed for call in each.run.tools}
-    models = {call.model.label for each, _ in placed for call in each.run.models}
+    models = {label for name, label in tally.model_labels().items() if name}
     for key, wanted, known in (
         ("job", only.job, jobs),
         ("tool", only.tool, tools),
