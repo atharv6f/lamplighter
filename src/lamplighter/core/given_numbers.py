@@ -14,6 +14,8 @@ from itertools import accumulate, product
 # A time of day, or else a number. Text from outside may hold anything that
 # only looks like a time.
 _NUMBER = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)|\d+(?:\.\d+)?")
+# A name such as the box `b11` of a diagram says no number.
+_NAME = re.compile(r"\b[a-z]+\d+\b")
 # "1,200" and "1 200" are one number, with any of the spaces used for that.
 _THOUSANDS = re.compile(r"(?<=\d)[,\u202f\u2009\u00a0 ](?=\d{3}\b)")
 # Small ones count things on the page, such as two people or three steps.
@@ -30,7 +32,7 @@ def not_given(text: str, given: Iterable[str]) -> tuple[str, ...]:
     known = {number for line in lines for number in line}
     asked = [
         number
-        for number in dict.fromkeys(_numbers(text))
+        for number in dict.fromkeys(_numbers(_NAME.sub("", text)))
         if number not in known and not _is_small(number)
     ]
     if not asked:

@@ -6,7 +6,7 @@ it left alone keeps its id, its comments and the place you dragged it to.
 
 from collections.abc import Iterator
 
-from lamplighter.adapters.whiteboards.board import (
+from lamplighter.adapters.board_text import (
     LONGEST_LABEL,
     LONGEST_TEXT,
     Board,

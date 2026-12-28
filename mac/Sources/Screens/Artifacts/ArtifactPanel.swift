@@ -227,7 +227,7 @@ struct ArtifactPanel: View {
         if let html = slidesText { return fromService + [slidesFile(html, shown)] }
         guard shown.artifact.type == .document else { return fromService }
         let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
-            let html = DocumentPage.text(
+            let html = DocumentPage.paper(
                 of: shown.parts, look: shown.look, version: shown.version)
             return await PaperFile.pdf(
                 of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
