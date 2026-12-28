@@ -29,8 +29,8 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .deleted, .modelTest, .shortcuts, .instructions, .limits, .privacyLeft,
-            .protections, .signedConfirmation, .secrets, .secretAdd(name: nil),
+            .deleted, .shortcuts, .instructions, .modelTest, .privacyLeft, .protections,
+            .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -67,15 +67,16 @@ import Testing
 }
 
 /// The capability each page's reads come from, as the contract's table of
-/// calls names it.
-private func capability(_ page: SettingsPage) -> String {
+/// calls names it. Nil for a page that reads nothing.
+private func capability(_ page: SettingsPage) -> String? {
     switch page {
-    case .general, .shortcuts, .notifications, .developer, .signedConfirmation: "settings"
+    case .shortcuts, .notifications, .protections: nil
+    case .general, .developer, .signedConfirmation: "settings"
     case .deleted: "deleted"
     case .models, .modelTest: "models"
     case .permissions, .instructions: "rules"
     case .usage: "usage"
-    case .limits, .protections: "protections"
+    case .limits: "protections"
     case .privacy, .privacyLeft: "privacy"
     case .secrets, .secretAdd: "secrets"
     }
@@ -84,7 +85,13 @@ private func capability(_ page: SettingsPage) -> String {
 @Test func eachSettingsPageOpensOnAServiceThatListsItsOwnCapability() {
     let everyRoute = Set(RouteName.allCases)
     for page in SettingsPage.allCases where page != .signedConfirmation {
-        let own = capability(page)
+        guard let own = capability(page) else {
+            // Its words and switches are the app's own, so it always opens.
+            #expect(
+                gate(page.routeName, lines: areaLines, offered: [], built: everyRoute)
+                    == .opens(parts: []), "\(page)")
+            continue
+        }
         #expect(
             gate(page.routeName, lines: areaLines, offered: [own], built: everyRoute)
                 == .opens(parts: []), "\(page)")

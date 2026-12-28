@@ -310,7 +310,13 @@ private func took(seconds: Int) -> [String: Json] {
     let ends: [String: Json] = ["kind": .string("sign_in_ending"), "connector": .string("gmail")]
     store.attention = [MadeUp.attention("a1", with: ends)]
     #expect(rules.look(at: store, front: nil).isEmpty)
-    let holds: Json = .array([.object(["job": .string("made-up-job")])])
+    let holds: Json = .array([
+        .object([
+            "job": .object([
+                "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+            ]), "since": .string("2026-12-09T09:00:00Z"),
+        ])
+    ])
     store.attention = [MadeUp.attention("a1", with: ends.merging(["holds_up": holds]) { $1 })]
     #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .connector(server: "gmail"))

@@ -33,6 +33,16 @@ private func read(_ text: String, cut: Bool = false) -> ReadState<InstructionsGe
             == .shown(text: "Be br", draftHash: draft, save: .leftOut))
 }
 
+@Test func wordsSavedElsewhereWhileTypingAreToldOf() {
+    let first = SetInstructionsTyped("Be brief.", after: nil, saved: "Be brief")
+    #expect(!first.replacesOthers(saved: "Be brief"))
+    // The words typed next are still over what was saved at the start.
+    let next = SetInstructionsTyped("Be brief. Say", after: first, saved: "Write in French")
+    #expect(next.replacesOthers(saved: "Write in French"))
+    // Once these are saved there is nothing of anyone else's to lose.
+    #expect(!next.replacesOthers(saved: "Be brief. Say"))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theInstructionsAreSavedAsTyped() async {
     let rig = ActRig(capabilities: ["link", "rules"])
     let farEnd = await rig.link.connect()

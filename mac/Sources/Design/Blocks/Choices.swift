@@ -1,7 +1,7 @@
 // The canvas's small controls that choose: a pick button that opens a list, a
 // setting's choice drawn as its words alone, a chip inside the composer, and a
-// pill under the home page's composer. Each is a style for a SwiftUI button, so the screen gives the
-// action and the label, which may be a record's text.
+// pill under the home page's composer. Each is a style for a SwiftUI button, so
+// the screen gives the action and the label, which may be a record's text.
 
 import SwiftUI
 

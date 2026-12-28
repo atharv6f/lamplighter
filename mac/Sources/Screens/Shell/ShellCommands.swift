@@ -3,7 +3,8 @@
 // in the Edit menu (Command-F), which opens Search, the ways to Search, to what
 // needs the owner and to Jobs in the Go menu, and the text's size in the View
 // menu (Command-plus, Command-minus, Command-0), with Command-= for
-// Bigger as well. Each that opens a page brings the window forward first, so it works with the window closed.
+// Bigger as well. Each that opens a page brings the window forward first, so it
+// works with the window closed.
 
 import Core
 import Design

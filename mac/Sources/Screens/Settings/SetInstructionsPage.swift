@@ -14,7 +14,7 @@ struct SetInstructionsPage: View {
     @State private var presses: SetInstructionsPresses
     /// What the owner typed. Nil until they change something, so what is
     /// saved shows as it comes.
-    @State private var typed: String?
+    @State private var typed: SetInstructionsTyped?
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsInstructions) { _, _, context in
@@ -45,12 +45,15 @@ struct SetInstructionsPage: View {
                 }
             case .shown(let text, let draftHash, let save):
                 box(saved: text, save: save)
+                if typed?.replacesOthers(saved: text) == true {
+                    Phrase(SetInstructionsWords.changedElsewhere, .note)
+                }
                 if save.drawn {
                     ActButton(
                         SetInstructionsWords.save, kind: .ink,
                         state: presses.saving?.state.button ?? .ready
                     ) { Task { await send(draftHash) } }
-                    .disabled(!save.sends || typed == nil || typed == text)
+                    .disabled(!save.sends || typed == nil || typed?.text == text)
                 }
                 if case .disabled(let off) = save {
                     Phrase(off.controlsOffWords, .note)
@@ -67,30 +70,34 @@ struct SetInstructionsPage: View {
     }
 
     private func box(saved: String, save: MaySend) -> some View {
-        TextEditor(text: Binding(get: { typed ?? saved }, set: { typed = $0 }))
-            .textAreaLook(lines: 8)
-            .overlay(alignment: .topLeading) {
-                if (typed ?? saved).isEmpty {
-                    Phrase(SetInstructionsWords.example, .note)
-                        .padding(.vertical, Space.blocks)
-                        .padding(.horizontal, Space.inCard)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+        TextEditor(
+            text: Binding(
+                get: { typed?.text ?? saved },
+                set: { typed = SetInstructionsTyped($0, after: typed, saved: saved) })
+        )
+        .textAreaLook(lines: 8)
+        .overlay(alignment: .topLeading) {
+            if (typed?.text ?? saved).isEmpty {
+                Phrase(SetInstructionsWords.example, .note)
+                    .padding(.vertical, Space.blocks)
+                    .padding(.horizontal, Space.inCard)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .accessibilityLabel(Text(verbatim: SetInstructionsWords.title.text))
-            .disabled(!save.sends || presses.saving?.state == .sending)
+        }
+        .accessibilityLabel(Text(verbatim: SetInstructionsWords.title.text))
+        .disabled(!save.sends || presses.saving?.state == .sending)
     }
 
     /// Sends what was typed. Once it is saved the box shows what is saved
     /// again, so another change made elsewhere shows too.
     private func send(_ draftHash: Hash) async {
-        guard let sent = typed else { return }
+        guard let sent = typed?.text else { return }
         let loader = context.source.loader
         await presses.save(sent, draftHash: draftHash) {
             loader.state(Calls.instructionsGet, InstructionsGetParams()).answer?.draftHash
                 == draftHash
         }
-        if presses.saving?.state == .done, typed == sent { typed = nil }
+        if presses.saving?.state == .done, typed?.text == sent { typed = nil }
     }
 }

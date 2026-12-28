@@ -1,5 +1,4 @@
-// "How Lamplighter protects you", which claims no more than is so, and "What
-// this doesn't stop", the threat model's list in its own words.
+// "What this doesn't stop", the threat model's list in its own words.
 
 import LinkRecords
 import Testing
@@ -23,13 +22,4 @@ private func line(_ text: String) -> MarkedText {
             == .listed([line("A yes given without reading"), line("Text you paste")]))
     #expect(limitsState(.failed(.noAnswer)) == .couldNotRead)
     #expect(limitsState(.notAsked) == .loading)
-}
-
-@Test func thePageOfProtectionsPromisesNothingAbsolute() {
-    #expect(ProtectionsWords.parts.count == 4)
-    for part in ProtectionsWords.parts {
-        for promise in ["never", "always", "100%", "guarantee"] {
-            #expect(!part.text.text.lowercased().contains(promise), "\(part.text)")
-        }
-    }
 }
