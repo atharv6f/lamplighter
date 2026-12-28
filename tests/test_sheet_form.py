@@ -494,6 +494,16 @@ def test_a_text_that_is_no_sheet_is_never_an_exception(text: str) -> None:
     assert isinstance(rewritten(at, row(at, 0), text), Unreadable)
 
 
+@pytest.mark.parametrize(
+    "change", [{"chart": {"type": "bar"}}, {"rows": [{"Chart": "bar"}]}]
+)
+def test_a_model_that_puts_a_chart_in_a_sheet_is_told_of_a_page(
+    change: dict[str, object],
+) -> None:
+    text = json.dumps({**json.loads(RECEIPTS), **change})
+    assert "make a page that reads this sheet" in problems(FORM.read(text, ids_from(1)))
+
+
 def test_only_the_first_problems_are_told() -> None:
     text = {**json.loads(RECEIPTS), "rows": [{"Amount": "?"}] * 40}
     found = FORM.read(json.dumps(text), ids_from(1))

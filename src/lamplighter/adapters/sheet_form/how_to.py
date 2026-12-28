@@ -35,6 +35,8 @@ are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.
 - Leave a column with a formula out of the rows.
 - Amounts are plain numbers, 1234.5. 15% is 0.15. A day is 2026-01-31. A tick is \
 true or false.
+- A sheet has no charts. When one is asked for, keep the sheet and make a page \
+that reads it and draws the chart.
 - `key` marks the columns that tell two rows apart. A row is found again by them.
 - `_from` says where a row came from: one of email, file, web, event or chat, with \
 its title. Leave it out when you don't know.

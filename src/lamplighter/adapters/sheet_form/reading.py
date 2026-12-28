@@ -414,7 +414,7 @@ class TableReader:
                 named = ", ".join(each.name for each in columns.values())
                 self.problems.add(
                     f"{what or 'The row'} has a cell {name[:40]}, and there is no "
-                    f"such column. The columns are {named}."
+                    f"such column. The columns are {named}.{_no_chart(name)}"
                 )
             elif column.formula is None:
                 # A cell that is worked out is left aside: its formula says it.
@@ -518,6 +518,7 @@ class TableReader:
         for name in given.keys() - keys:
             self.problems.add(
                 f"{what} has no `{name[:40]}`. It has {', '.join(sorted(keys))}."
+                f"{_no_chart(name)}"
             )
 
     def _no_twins(self, names: Sequence[str], what: str) -> None:
@@ -525,6 +526,13 @@ class TableReader:
         for at, name in enumerate(names):
             if plain[at] in plain[:at]:
                 self.problems.add(f"Two {what} are called {name}.")
+
+
+def _no_chart(name: str) -> str:
+    """Say where a chart goes, to a model that tries to put one in a sheet."""
+    if "chart" not in name.casefold():
+        return ""
+    return " A sheet has no charts: make a page that reads this sheet and draws it."
 
 
 def _typed(columns: Sequence[JsonValue], rows: JsonValue) -> Sequence[JsonValue]:
