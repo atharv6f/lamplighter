@@ -96,6 +96,17 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func anArtifactInOnePieceIsThereBeforeTheScreenIsDrawnAgain() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>Kites</p>")))
+    // What is asked of the main actor second runs once the first lets go of it.
+    let follows = Task { await opened.open.follow() }
+    let seen = Task { shownText(opened.open) }
+    #expect(await seen.value == "<p>Kites</p>")
+    await follows.value
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let opened = await Opened()
     let whole = onePage("<p>Bring a rug 🧺</p>")
