@@ -139,13 +139,6 @@ import Words
         afterStart = start == nil ? nil : whenStarted
     }
 
-    /// Gives a plain chat work to do once the service saved it and before it
-    /// opens, such as moving it into a folder; nil drops it. Unlike a start
-    /// of another kind, the page keeps its own centre and composer.
-    public func doOnceStarted(_ work: (@MainActor (SessionId) async -> Void)?) {
-        afterStart = work
-    }
-
     /// Sends the draft as the chat's first message, and opens the chat once
     /// the service saved it. Returns once the act has its answer, or none.
     public func send() async {

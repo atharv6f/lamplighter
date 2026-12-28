@@ -225,12 +225,13 @@ def built_under(front: Front, context: ContextSettings, limit: int) -> str:
 def shown_under(front: Front, context: ContextSettings, limit: int) -> NamedText:
     """Give the text the history is shown under, as one JSON object, named by its hash.
 
-    It holds the front, the settings and the limit, written one way only:
-    keys sorted and no spaces. Its hash is `built_under`, so a request
-    saved with that hash names the blob that holds this text.
+    It holds the front, the settings and the limit, written one way only: in
+    their order, since a tool's fields are sent in theirs, and with no
+    spaces. Its hash is `built_under`, so a request saved with that hash
+    names the blob that holds this text.
     """
     shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
-    plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    plain = json.dumps(shown, ensure_ascii=False, separators=(",", ":"))
     data = plain.encode("utf-8")
     handle = BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SHOWN_UNDER)
     return NamedText(handle, plain)
@@ -667,7 +668,7 @@ class _Walk:
         if event.seq not in self.openings:
             text = self._within_share(text, tainted, self.result_cap)
         if event.seq in self.hits:
-            # After the wrapper, the repeat warning and any cut. A stub has
+            # After the wrapper, a warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
         return replace(part, text=text)
@@ -752,9 +753,9 @@ class _Walk:
 
 
 def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
-    # A tainted result is one JSON object, perhaps with the repeat warning
+    # A tainted result is one JSON object, perhaps with a warning
     # after it. The text inside is cut, so the object stays whole.
-    bare = harness_texts.without_repeat_warning(text)
+    bare = harness_texts.without_warnings(text)
     try:
         loaded: object = json.loads(bare)
     except ValueError:

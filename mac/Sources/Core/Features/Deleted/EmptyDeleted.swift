@@ -30,7 +30,7 @@ import Words
     public var thing: Deletable { .everythingDeleted }
 
     /// How many things it is.
-    public var name: DeletableName { .words(DeletedWords.things(askedNow.things.count)) }
+    public var name: DeletableName? { .words(DeletedWords.things(askedNow.things.count)) }
 
     /// The owner said yes to the list the question tells the size of.
     public func delete() async {

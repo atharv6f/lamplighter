@@ -152,6 +152,17 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The artifacts made in the chats filed in a folder, the newest change first.
+    public static let artifactList =
+        Call<ArtifactListParams, ArtifactListReturns>(
+        row: CallRow(
+            name: "artifact.list",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -2170,8 +2181,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
-    /// skills. Nothing about a search leaves the Mac or is saved.
+    /// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in
+    /// one name or one text, whatever its case. In an artifact it stands at the start of a word.
+    /// Nothing deleted is found, and nothing about a search leaves the Mac or is saved.
     public static let searchFind =
         Call<SearchFindParams, SearchFindReturns>(
         row: CallRow(
@@ -2452,6 +2464,7 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactList.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,

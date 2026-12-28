@@ -194,7 +194,7 @@ def _told(text: str, outside: bool = False) -> ToolResult:
 def _no(text: str) -> ToolResult:
     # Every such text is the harness's own, but for words the model itself
     # just sent and the ids it asked for.
-    return ToolResult(text, is_error=True, effect="none", clean=True)
+    return ToolResult(text, is_error=True, effect="none", clean=True, refused=True)
 
 
 async def _head(work: _Call) -> ArtifactHead | str | Failure:

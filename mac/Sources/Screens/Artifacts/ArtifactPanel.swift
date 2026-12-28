@@ -28,10 +28,10 @@ struct ArtifactPanel: View {
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    /// `ask` says something in the chat beside the artifact.
+    /// `ask` says something in the chat beside the artifact. Nil with no chat.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
+        ask: (@MainActor (AppWords) async -> Void)?, close: @escaping () -> Void
     ) {
         self.close = close
         self.ask = context.acts == nil ? nil : ask

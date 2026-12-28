@@ -85,6 +85,9 @@ private func at(_ minute: Int) -> Json {
     let loose = state(asking("loose"))
     #expect(loose.needsYou.map(\.place) == [.chat(SessionId(rawValue: "loose"))])
     #expect(loose.chats.isEmpty)
+    // Both can be picked, though one moved up and the folder of the other is
+    // closed.
+    #expect(loose.everyChat.map(\.id.rawValue) == ["filed", "loose"])
     // Nor in its folder, also while that is open.
     let trips = Route.folder(FolderId(rawValue: "trips"))
     let filed = state(asking("filed"), route: trips)

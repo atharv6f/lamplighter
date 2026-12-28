@@ -40,12 +40,13 @@ from lamplighter.core.event_types import (
     WORKSPACE_MARKED,
     WORKSPACE_SAVED,
 )
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 from lamplighter.core.late_yes import LateYes, late_yeses, question_named
 from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
+from lamplighter.core.refusal import is_refusal
 from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -114,14 +115,17 @@ class CallRecord:
 
     `key` is the tool name with the arguments as saved text, or the raw text
     when they did not parse. `result` is the text of its result without the
-    repeat warning, or None while it has none, and `is_error` says that
-    result is an error.
+    harness's warnings, or None while it has none, and `is_error` says that
+    result is an error. `refused` says the tool or the harness turned the call
+    down, and `changed` that it changed something.
     """
 
     key: tuple[str, str, str]
     reply_seq: int
     result: str | None
     is_error: bool = False
+    refused: bool = False
+    changed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -899,7 +903,7 @@ def _count(
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
-        _count_result(tally, calls, event)
+        _count_result(tally, calls, intents, event)
     elif event.type == ACCOUNT_PICKED:
         pick = pick_of(event)
         tally.picks[pick.call_id] = pick
@@ -907,7 +911,12 @@ def _count(
         _count_mark(tally, event)
 
 
-def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
+def _count_result(
+    tally: _Tally,
+    calls: list[CallRecord],
+    intents: dict[int, list[SavedIntent]],
+    event: Event,
+) -> None:
     # Reads that ran at the same time each keep their own length, and the
     # run's time went by only once.
     if "waited_ms" in event.payload:
@@ -922,11 +931,28 @@ def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
     _count_child(tally, event)
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
-        calls[place] = dataclasses.replace(
-            calls[place],
-            result=without_repeat_warning(_text(event, "text")),
-            is_error=event.payload.get("is_error") is True,
-        )
+        started = intents.get(place, ())
+        calls[place] = answered(calls[place], event.payload, started)
+
+
+def answered(
+    call: CallRecord, payload: JsonObject, intents: Sequence[SavedIntent]
+) -> CallRecord:
+    """Give a call's record with the result `payload` it was saved with.
+
+    `intents` are the call's own. A call that changed something is one of a
+    tool that changes things, and an artifact's, whose tools count as reads,
+    says so itself.
+    """
+    is_error = payload.get("is_error") is True
+    changes = any(each.action_class not in (None, "read") for each in intents)
+    return dataclasses.replace(
+        call,
+        result=without_warnings(str(payload["text"])),
+        is_error=is_error,
+        refused=is_refusal(payload),
+        changed=not is_error and (changes or "artifact" in payload),
+    )
 
 
 def _count_child(tally: _Tally, event: Event) -> None:

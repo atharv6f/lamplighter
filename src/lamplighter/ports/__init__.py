@@ -20,6 +20,7 @@ from lamplighter.ports.act_store import (
     SideLogEvents,
 )
 from lamplighter.ports.artifact_check import (
+    LONGEST_SEARCH,
     check_artifact_change,
     check_comment,
     check_comment_line,
@@ -363,6 +364,7 @@ from lamplighter.ports.job_store import (
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
+    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -418,7 +420,6 @@ from lamplighter.ports.memory_store import (
     visible,
     with_change,
 )
-from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -630,6 +631,7 @@ from lamplighter.ports.sent_link import (
     SentLink,
 )
 from lamplighter.ports.session_search import (
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -866,6 +868,7 @@ __all__ = [
     "check_nesting",
     "check_new_artifact",
     "look_problem",
+    "LONGEST_SEARCH",
     "check_search",
     "ArtifactComment",
     "ArtifactComments",
@@ -950,10 +953,9 @@ __all__ = [
     "ServiceEvents",
     "SessionDelete",
     "SessionSearch",
-    "MissedRunSearch",
-    "FoundMissed",
     "FoundName",
     "FoundSource",
+    "FoundInRun",
     "FoundText",
     "SideLogEvents",
     "check_act",
@@ -1492,6 +1494,7 @@ __all__ = [
     "is_time_text",
     "read_saved_json",
     "refused_command",
+    "json_in_order",
     "saved_json",
     "saved_size",
     "to_plain",

@@ -5,7 +5,7 @@ A run's end saves its reason and a detail as codes, such as `failed` and
 """
 
 from lamplighter.core.asking import ASKED
-from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.run_view import RunReason
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 
@@ -26,6 +26,7 @@ _BY_DETAIL = {
     "empty_reply": "the model's answer was empty",
     "reply_cut": "the model's answers kept being cut off at their length",
     REPEATED_CALL: "the model kept making the same call",
+    CALLS_REFUSED: "one of its tools kept refusing the model's calls",
     "config_changed": "the settings in use changed while it ran",
     "config_reverted": "the settings in use were put back while it ran",
     ASKED: "it asked you something",
