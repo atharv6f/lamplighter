@@ -1,11 +1,12 @@
 // The card of a count of the owner's own use: its title, its dates, and rows
 // whose bars are parts of the longest and whose links open only a chat or job.
 
-import Core
 import Foundation
 import LinkRecords
 import Testing
 import Words
+
+@testable import Core
 
 private func item(count: String, by: String, rows: [String], more: Int = 0) throws -> UseItem {
     try chatRecord(
@@ -104,4 +105,39 @@ private func row(_ label: String, _ amount: Int, opens: String? = nil) -> String
     #expect(days("2026-01-29", "2026-02-04") == "Jan 29 to Feb 4")
     #expect(days(nil, "2026-01-11") == "Up to Jan 11")
     #expect(days("soon", "2026-01-11") == nil)
+}
+
+@Test func theUsagePageOpensOnWhatTheCardCounted() throws {
+    let month = days("2026-12-01", "2026-12-31")
+    let models = try opened(by: "model", first: "2026-12-01", last: "2026-12-31")
+    #expect(models == UsageChoice(on: month, list: .models))
+    #expect(models.barsRead.first == Day(rawValue: "2026-12-01"))
+    #expect(models.listRead == models.barsRead)
+    #expect(models.kept.isEmpty)
+    #expect(try opened(by: "folder", first: "2026-12-01", last: "2026-12-31").list == .folders)
+    #expect(try opened(by: "tool", first: "2026-12-01", last: "2026-12-31").list == .things)
+}
+
+@Test func aCardOfOneDayOrOfEveryDayOpensDaysThePageCanDraw() throws {
+    let day = try opened(by: "chat", first: "2026-12-09", last: "2026-12-09")
+    #expect(day.picked == dayStart(Day(rawValue: "2026-12-09")))
+    #expect(day.span == days("2026-12-03", "2026-12-09"))
+    let every = try opened(by: "chat", first: nil, last: "2026-12-09")
+    #expect(every.span == days("2025-12-10", "2026-12-09"))
+    #expect(every.picked == nil)
+}
+
+private func opened(by rows: String, first: String?, last: String) throws -> UsageChoice {
+    let start = first.map { #""\#($0)""# } ?? "null"
+    let item: UseItem = try chatRecord(
+        #"""
+        {"kind": "use", "id": "s1/use/r1", "run": "r1", "at": "2026-12-31T22:15:04Z",
+         "count": "work_time", "by": "\#(rows)", "first": \#(start), "last": "\#(last)",
+         "rows": [\#(row("A", 1)), \#(row("B", 2))], "more": 0}
+        """#)
+    return useCard(item).usage
+}
+
+private func days(_ first: String, _ last: String) -> UsageDays? {
+    UsageDays(Day(rawValue: first), Day(rawValue: last))
 }

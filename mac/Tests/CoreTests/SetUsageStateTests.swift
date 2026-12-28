@@ -210,6 +210,7 @@ private func page(
     #expect(local?.showsMoney == false)
     #expect(local?.total == "1 h 30 min")
     #expect(local?.totalNote == "of work, all on this Mac")
+    #expect(local?.bars.prefix(2).map(\.said) == ["Dec 29, 0 seconds", "Dec 30, 1 h"])
     // Money spent in these days still shows, whatever is chosen now.
     #expect(page(works: .thisMacOnly)?.showsMoney == true)
 }
