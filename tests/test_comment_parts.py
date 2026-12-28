@@ -176,7 +176,12 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     assert called(at, "Rolls.") == ToolResult("Kept.", is_error=False, effect="none")
     refused = called(at, UNREADABLE)
     assert refused.is_error and refused.refused
-    assert refused.text == ("That can't be put in.\nA paragraph can't look like a tag.")
+    why = "That can't be put in.\nA paragraph can't look like a tag."
+    assert refused.text == f"{why}\n{words.HOW_IT_GOES}"
+    on_all = CommentTools(CommentChange(FORM, at, FORM.scope(at, None), None, "m"))
+    result = asyncio.run(on_all.call("change", {"text": UNREADABLE}))
+    assert isinstance(result, ToolResult)
+    assert result.text == why
     assert world.now().version == 1
 
 
@@ -523,6 +528,12 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
     assert words.ALREADY_SO == (
         "Nothing is changed: that is how it reads already. An empty text takes the"
         " part out."
+    )
+    assert words.HOW_IT_GOES == "If this part is to go, send an empty text."
+    assert words.kept_with_remarks(["The arrow says nothing."]) == (
+        "Kept. This is open now:\nThe arrow says nothing.\nIf your own change forgot"
+        " it, call change again. If it needs something they didn't say, leave it and"
+        " tell them."
     )
     assert words.PART_OUT == "Kept. That part is taken out."
     assert words.others_lost('- row "Alma"', 2) == (

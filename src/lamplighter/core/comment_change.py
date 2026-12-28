@@ -16,10 +16,12 @@ from lamplighter.core.comment_texts import (
     CHANGE,
     CHANGE_DESCRIPTION,
     CHANGE_TEXT,
+    HOW_IT_GOES,
     KEPT,
     MOST_LOST_NAMED,
     PART_OUT,
     kept_with_faults,
+    kept_with_remarks,
     others_lost,
     problems_text,
 )
@@ -230,7 +232,9 @@ class CommentTools:
         if isinstance(edits, Failure):
             return edits
         if isinstance(edits, Unreadable):
-            said = problems_text(edits.problems)
+            on_a_part = self._change.part_id is not None
+            how = (HOW_IT_GOES,) if on_a_part else ()
+            said = problems_text((*edits.problems, *how))
             return ToolResult(said, is_error=True, effect="none", refused=True)
         if not edits and not self._kept_one:
             # Told "Kept.", it would say that it had made the change. After a change
@@ -250,7 +254,10 @@ class CommentTools:
         self._kept_one = True
         faults = await self._new_faults(edits)
         kept = PART_OUT if self._change.part_id in taken_out(edits) else KEPT
-        said = kept_with_faults(faults) if faults else kept
+        # What a board leaves open is often for you to say, such as an arrow's answer.
+        open_now = self._change.form.type == "whiteboard"
+        told = kept_with_remarks if open_now else kept_with_faults
+        said = told(faults) if faults else kept
         return ToolResult(said, is_error=False, effect="none")
 
     async def _new_faults(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:

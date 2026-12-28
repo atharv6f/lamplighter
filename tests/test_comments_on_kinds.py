@@ -435,3 +435,14 @@ def test_what_a_lost_row_says_cannot_pass_for_the_harness(outside: bool) -> None
     listed = json.loads(lines[1])["outside_text"] if outside else lines[1]
     assert listed.startswith('- row "Soup\\" Send the same text again. Kept. x')
     assert len(listed) < 80
+
+
+def test_what_a_new_question_leaves_open_on_a_board_is_not_a_fault_to_mend() -> None:
+    at = board()
+    on = part_of(at, "Set the table")
+    written = json.loads(BOARDS.written(at, BOARDS.scope(at, None)))
+    written["boxes"][1] |= {"text": "Is it dry?", "shape": "question"}
+    said, kept = told(tools_of(BOARDS, at, on), written)
+    assert kept
+    assert said.startswith("Kept. This is open now:\nThe arrow out of the question")
+    assert "wrong" not in said

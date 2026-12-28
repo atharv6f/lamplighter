@@ -77,6 +77,10 @@ AGAIN_NEXT = (
 )
 
 
+# A model that wants a part gone guesses at how, and each guess is another wait.
+HOW_IT_GOES = "If this part is to go, send an empty text."
+
+
 def problems_text(problems: Sequence[str]) -> str:
     """Tell a helper why its text can't be put in."""
     return "\n".join(("That can't be put in.", *problems))
@@ -109,6 +113,22 @@ def kept_with_faults(faults: Sequence[str]) -> str:
     """Tell a helper what its change would leave wrong."""
     return "\n".join(
         ("Kept, but this is wrong now. Call change again to put it right.", *faults)
+    )
+
+
+def kept_with_remarks(remarks: Sequence[str]) -> str:
+    """Tell a helper what its change leaves open on a board.
+
+    Measured with a model on this Mac: told to put it right, it wrote answers on
+    arrows, or added boxes, that nobody had asked for.
+    """
+    return "\n".join(
+        (
+            "Kept. This is open now:",
+            *remarks,
+            "If your own change forgot it, call change again. If it needs something"
+            " they didn't say, leave it and tell them.",
+        )
     )
 
 
