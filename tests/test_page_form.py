@@ -147,6 +147,11 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
             '<script>go(new Date("2026-12-27").toDateString())</script>',
             "the day before",
         ),
+        (
+            r'<script>go(miles.toString().replace(/\.?0+$/, ""))</script>',
+            "makes 1 of 10",
+        ),
+        ('<script>go(String(miles).replace(/0+$/, ""))</script>', "makes 1 of 10"),
         ("<script>new Date(row.Day).toLocaleDateString()</script>", "the day before"),
         (
             "<script>const d = new Date(lamplighter.today); go(d.getDay())</script>",
@@ -169,7 +174,7 @@ def test_what_can_t_work_is_told_with_its_line(
 
 
 def test_what_works_is_not_taken_for_a_fault(world: World) -> None:
-    fine = """\
+    fine = r"""\
 <a href="#top">Up</a>
 <a href="javascript:void(0)" onclick="go()">Go</a>
 <img src="data:image/png;base64,AAAA">
@@ -186,6 +191,7 @@ go(day.getUTCDay(), day.toLocaleDateString("en-US", {timeZone: "UTC"}))
 go(new Date(row.Day).toLocaleDateString("en-US", inUtc), new Date().toDateString())
 go(new Date(row.Day + "T12:00").getDay(), new Date(2026, 0, 12).toDateString())
 let some = new Date(row.Day); some = new Date(2026, 0, 12); go(some.getDate())
+go(miles.toFixed(2).replace(/\.?0+$/, ""), String(miles).replace(/\.0+$/, ""))
 let one = new Date(); one = new Date(row.Day); go(one.toISOString())
 </script>
 <p>See https://shop.example, and don't call fetch() here.</p>"""
