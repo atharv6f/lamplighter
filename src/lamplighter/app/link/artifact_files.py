@@ -30,9 +30,17 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 
+
+@dataclass(frozen=True, slots=True)
+class Zipped:
+    """Several files of the kind asked for, in one zip, for a kind that holds one."""
+
+    data: bytes
+
+
 # Makes a file from an artifact on a day. The same artifact on the same day
 # gives the same bytes, so its pieces fit together.
-type MakeFile = Callable[[ArtifactAt, date], Awaitable[bytes | Failure]]
+type MakeFile = Callable[[ArtifactAt, date], Awaitable[bytes | Zipped | Failure]]
 
 
 @dataclass(frozen=True)
@@ -58,13 +66,16 @@ async def artifact_file(
     made = await make(at, owner_day(context))
     if isinstance(made, Failure):
         return made
+    ending = _ENDINGS[params.as_]
+    if isinstance(made, Zipped):
+        made, ending = made.data, ".zip"
     offset = params.offset or 0
     if not 0 <= offset <= len(made):
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_BYTES
     return ArtifactFileReturns(
         version=at.version,
-        name=file_name(at.head.title, _ENDINGS[params.as_]),
+        name=file_name(at.head.title, ending),
         size=len(made),
         base64=base64.b64encode(made[offset:end]).decode("ascii"),
         next_offset=end if end < len(made) else None,

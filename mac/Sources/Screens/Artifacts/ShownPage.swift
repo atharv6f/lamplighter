@@ -21,9 +21,15 @@ import Words
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let other: PageScript?
+    @ObservationIgnored private let writes: (@MainActor (String) -> Void)?
 
-    /// `beside` is another script of the app's own, for every version.
-    init(loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil) {
+    /// `beside` is another script of the app's own, for every version, and
+    /// `writes` puts words in the message box beside the page.
+    init(
+        loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
+        writes: (@MainActor (String) -> Void)? = nil
+    ) {
+        self.writes = writes
         self.loader = loader
         self.acts = acts
         self.other = other
@@ -60,7 +66,7 @@ import Words
         turn(
             to: LoadedPage(
                 failing.html, of: artifact, version: failing.version, loader: loader, acts: acts,
-                beside: other))
+                beside: other, writes: writes))
     }
 
     /// The owner pressed "Fix it": the service is told what broke, and the
@@ -75,7 +81,7 @@ import Words
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
             html, of: shown.artifact.id, version: shown.version, loader: loader, acts: acts,
-            beside: other)
+            beside: other, writes: writes)
     }
 
     private func turn(to next: LoadedPage) {
@@ -110,6 +116,11 @@ struct PageView: View {
                 // Another version is another view.
                 WalledPageView(html: page.html, page: page.walled).id(ObjectIdentifier(page))
                     .overlay { CommentCardsView(beside: comments, context: context) }
+                    .overlay {
+                        NumberCardView(
+                            numbers: page.numbers, session: comments.comments.session,
+                            context: context)
+                    }
             } else {
                 Color.clear
             }

@@ -1,6 +1,7 @@
 // What every deletion has in common, whatever is deleted: a chat, a job, a
-// folder, a skill or a fact. The window asks one question for all of them, so the
-// owner meets the same words and the same two buttons everywhere.
+// folder, a skill, a fact or an artifact. The window asks one question for all
+// of them, so the owner meets the same words and the same two buttons
+// everywhere.
 
 import LinkRecords
 import Observation
@@ -24,6 +25,8 @@ public enum Deletable: Sendable, Hashable {
     case fact(MemoryId)
     /// A comment on an artifact.
     case comment(CommentId)
+    /// An artifact.
+    case artifact(ArtifactId)
     /// Everything deleted that could still come back.
     case everythingDeleted
 }
@@ -32,7 +35,7 @@ public enum Deletable: Sendable, Hashable {
 public enum DeletableName: Sendable, Equatable {
     /// A chat's name.
     case chat(SideChatName)
-    /// A job's, a folder's or a skill's name.
+    /// A job's, a folder's, a skill's or an artifact's name.
     case record(RecordText)
     /// A fact or a comment, which is its own name.
     case marked(MarkedText)
@@ -144,4 +147,13 @@ public final class PlainDeletion<
     PlainDeletion(
         of: .comment(comment), named: .marked(text), by: Calls.artifactCommentDelete,
         ArtifactCommentDeleteParams(comment: comment), acts: acts)
+}
+
+/// The deletion of an artifact. Its comments go and come back with it.
+@MainActor public func deletion(
+    ofArtifact artifact: ArtifactId, named title: String, acts: ActRunner
+) -> any Deletion {
+    PlainDeletion(
+        of: .artifact(artifact), named: .record(RecordText(title)), by: Calls.artifactDelete,
+        ArtifactDeleteParams(artifact: artifact), acts: acts)
 }

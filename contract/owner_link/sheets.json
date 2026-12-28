@@ -5,7 +5,7 @@
    "values": {
     "word": "A Word file of a document, with its look.",
     "excel": "An Excel file of a sheet, with its formulas and what they come to.",
-    "csv": "A sheet's rows as plain text, with what its formulas come to.",
+    "csv": "A sheet's rows as plain text, with what its formulas come to. A sheet of several tables gives a zip with such a file for each.",
     "powerpoint": "A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The app lays the slides out for it, so it must be open.",
     "web_page": "A page as one file for a browser, with its rows in it. It saves nothing."
    }

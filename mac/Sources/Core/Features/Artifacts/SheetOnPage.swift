@@ -50,6 +50,9 @@ import Words
         known = max(known, shown.version)
     }
 
+    /// The style of its version's look.
+    public var style: String? { SheetPage.style(shown.look) }
+
     /// Has the page say what its version says.
     public var filled: ToldPage {
         ToldPage(function: "fill", text: SheetPage.content(of: shown.tables, canWrite: canWrite))

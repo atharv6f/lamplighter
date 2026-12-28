@@ -150,6 +150,7 @@ public enum SheetScript {
         const edit = (cell, typed) => {
             if (field) return
             close()
+            lamplighter.comments?.letGo()
             const kind = cell.dataset.edit
             const input = made(kind === 'choice' ? 'select' : 'input')
             if (kind === 'choice') {
@@ -183,6 +184,11 @@ public enum SheetScript {
             return other?.cells[at]
         }
 
+        const askBehind = button => {
+            pressed = button
+            button.setAttribute('aria-expanded', 'true')
+            say(JSON.stringify({ part: button.dataset.part }))
+        }
         addEventListener('click', event => {
             if (!event.isTrusted || card?.contains(event.target)) return
             const button = event.target.closest?.('button[data-part]')
@@ -195,9 +201,9 @@ public enum SheetScript {
                 say(JSON.stringify({ part: button.dataset.part, typed }))
                 return
             }
-            pressed = button
-            button.setAttribute('aria-expanded', 'true')
-            say(JSON.stringify({ part: button.dataset.part }))
+            askBehind(button)
+            // What is behind it shows, and what you write next is about it.
+            lamplighter.comments?.press(button)
         })
         addEventListener('dblclick', event => {
             const cell = event.target.closest?.('td[data-edit]')
@@ -268,9 +274,13 @@ public enum SheetScript {
                 const part = field?.sent ? field.cell.dataset.part : null
                 const typing = field && !field.sent
                     ? { part: field.cell.dataset.part, typed: field.input.value } : null
+                const behind = pressed?.dataset.part
                 field = null
                 close()
                 document.querySelector('main').innerHTML = text
+                // A number pressed just before is asked about anew. The page is told
+                // its sheet once it has opened, and again after each change.
+                if (behind && parted(behind)) askBehind(parted(behind))
                 if (typing && parted(typing.part)) {
                     edit(parted(typing.part))
                     if (field) field.input.value = typing.typed

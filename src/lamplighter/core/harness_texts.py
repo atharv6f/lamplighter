@@ -607,6 +607,15 @@ def file_note(
     return note
 
 
+# Without this a model on this Mac added 60 rows up in its thinking for minutes, and
+# looked for the file with commands, before it made the sheet that adds them up itself.
+TABLE_FILE_NOTE = (
+    " It is in no folder, so no command can open it. When the user wants a sheet of"
+    " it, first call make_artifact with this file's number, before you work anything"
+    " out: every row goes in, the sheet does the sums, and you are told the results."
+)
+
+
 def image_taken_out(number: int, width: int, height: int) -> str:
     """Give the line that stands for an image a trim took out with its result."""
     return (

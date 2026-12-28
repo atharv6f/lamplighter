@@ -310,6 +310,46 @@ public struct FolderArtifact: Codable, Sendable, Equatable {
     }
 }
 
+/// One version of an artifact, without its parts.
+public struct ArtifactVersion: Codable, Sendable, Equatable {
+    /// Its number, from 1.
+    public let version: Int
+
+    /// When it was saved.
+    public let at: Time
+
+    /// Who made it.
+    public let by: VersionMaker
+
+    /// What it did.
+    public let work: VersionWork
+
+    /// A few words of what it changed, on one line. Null when there are none to give.
+    public let line: MarkedText?
+
+    /// For `went_back`: when the version it put back was saved.
+    public let wentBackTo: Time?
+
+    /// Makes the record from its fields.
+    public init(version: Int, at: Time, by: VersionMaker, work: VersionWork, line: MarkedText? = nil, wentBackTo: Time? = nil) {
+        self.version = version
+        self.at = at
+        self.by = by
+        self.work = work
+        self.line = line
+        self.wentBackTo = wentBackTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case at
+        case by
+        case work
+        case line
+        case wentBackTo = "went_back_to"
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -4992,6 +5032,51 @@ public struct LinkInUse: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing an artifact is linked with, as it is now.
+public struct ArtifactLink: Codable, Sendable, Equatable {
+    /// How.
+    public let how: ArtifactLinkKind
+
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// Its name now.
+    public let title: String
+
+    /// What an artifact is. Null for anything else.
+    public let artifactType: ArtifactType?
+
+    /// How many rows a sheet has. Null for anything else.
+    public let rows: Int?
+
+    /// When a chat was made or last linked it, or when an artifact last changed.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(how: ArtifactLinkKind, thingKind: LinkedKind, id: String, title: String, artifactType: ArtifactType? = nil, rows: Int? = nil, at: Time) {
+        self.how = how
+        self.thingKind = thingKind
+        self.id = id
+        self.title = title
+        self.artifactType = artifactType
+        self.rows = rows
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case how
+        case thingKind = "thing_kind"
+        case id
+        case title
+        case artifactType = "artifact_type"
+        case rows
+        case at
+    }
+}
+
 /// One fact kept across sessions. It follows the code's `MemoryItem`.
 public struct Fact: Codable, Sendable, Equatable {
     /// Its id.
@@ -7106,8 +7191,11 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What the call passed over. Shown to the owner alone. Null when it passed over nothing.
     public let leftOut: [LeftOutThing]?
 
+    /// The artifact it made or changed. Null when it saved none.
+    public let artifact: ArtifactId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, changed: Bool? = nil, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, leftOut: [LeftOutThing]? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, changed: Bool? = nil, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, leftOut: [LeftOutThing]? = nil, artifact: ArtifactId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -7130,6 +7218,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.helper = helper
         self.said = said
         self.leftOut = leftOut
+        self.artifact = artifact
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7156,6 +7245,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case helper
         case said
         case leftOut = "left_out"
+        case artifact
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -7183,6 +7273,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
         self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
         self.leftOut = try container.decodeIfPresent([LeftOutThing].self, forKey: .leftOut)
+        self.artifact = try container.decodeIfPresent(ArtifactId.self, forKey: .artifact)
     }
 
     /// Writes the record with its fixed tag.
@@ -7211,6 +7302,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(helper, forKey: .helper)
         try container.encodeIfPresent(said, forKey: .said)
         try container.encodeIfPresent(leftOut, forKey: .leftOut)
+        try container.encodeIfPresent(artifact, forKey: .artifact)
     }
 }
 

@@ -300,7 +300,6 @@ async def _undo(
             # artifact keeps its own mark, and an Undo brings in no words.
             asker="you" if isinstance(asker, Refusal) else asker,
             outside=False,
-            line="Undid a comment.",
             comment_line=NewCommentLine(comment.comment_id, params.after, "undone", ""),
         )
     )

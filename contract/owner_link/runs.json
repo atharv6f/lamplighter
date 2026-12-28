@@ -704,6 +704,11 @@
      "left_out",
      "[LeftOutThing]?",
      "What the call passed over. Shown to the owner alone. Null when it passed over nothing."
+     ],
+     [
+     "artifact",
+     "ArtifactId?",
+     "The artifact it made or changed. Null when it saved none."
     ]
    ]
   },
