@@ -17,6 +17,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case notice(NoticeRow)
     /// The quiet line under a run that ended.
     case runLine(RunLine)
+    /// The card of an artifact a run made or changed, which opens it.
+    case artifact(ArtifactRow)
     /// The steps a run made one after another.
     case work(WorkRow)
     /// The line that says a run is at work, with the reply as it is written.
@@ -46,6 +48,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
+        case .artifact(let row): "artifact:" + row.id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
@@ -69,7 +72,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .comment, .keepGoing: false
+        case .runLine, .working, .artifact, .comment, .keepGoing: false
         }
     }
 
@@ -104,10 +107,31 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine),
+            (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
+            (.artifact, .artifact), (.artifact, .notice), (.artifact, .runLine),
+            (.artifact, .working):
             .sameAnswer
         default: .apart
         }
+    }
+}
+
+/// The card of an artifact.
+public struct ArtifactRow: Sendable, Equatable {
+    /// The artifact.
+    public let id: ArtifactId
+    /// Whether the chat the card stands in is private.
+    public let chatIsPrivate: Bool
+    /// The title it was made with, when this chat made it. It names one that
+    /// is gone.
+    public let madeAs: MarkedText?
+
+    /// Whether the card may show what the artifact is about. A private chat
+    /// may have changed one that this chat made, and its words don't belong
+    /// on the screen here before you ask for them.
+    public func mayShow(_ artifact: Artifact) -> Bool {
+        chatIsPrivate || !artifact.private
     }
 }
 
@@ -250,6 +274,8 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
+    /// The artifacts whose card stands already.
+    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -288,6 +314,19 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
+            // An artifact has one card in a chat, under the first run that
+            // saved it. The card shows it as it is now, so a second one under
+            // each later change would show the same.
+            for step in ofRuns.steps[id] ?? [] {
+                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
+                    continue
+                }
+                rows.append(
+                    .artifact(
+                        ArtifactRow(
+                            id: artifact, chatIsPrivate: input.session.private,
+                            madeAs: step.askedFor)))
+            }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
         }

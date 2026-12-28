@@ -4,6 +4,7 @@ import asyncio
 import base64
 import dataclasses
 import json
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -210,6 +211,14 @@ def test_a_request_the_profile_refuses_loads_nothing() -> None:
 
 def health(client: LmStudioModel) -> Failure | None:
     return asyncio.run(client.health())
+
+
+def test_a_model_whose_owner_is_found_slowly_on_a_busy_mac_is_healthy() -> None:
+    def holds(port: int, seconds: float) -> bool:
+        time.sleep(2.2)
+        return True
+
+    assert health(client_for(MadeUpLmStudio({}), holds)) is None
 
 
 def test_a_model_not_in_memory_is_healthy_and_is_not_loaded() -> None:

@@ -145,6 +145,14 @@ def read_style(text: str) -> str | NotSlides:
     return NotSlides(wrong) if wrong else css
 
 
+def read_added_rules(text: str) -> str | NotSlides | None:
+    """Read rules to add to the deck's style, or None when it's something else."""
+    read = read_tags(text)
+    in_style = read.css and not read.tags and not read.wrong
+    bare = "<" not in text and "{" in text and "}" in text
+    return read_style(text) if in_style or bare else None
+
+
 def slide_text(slide: Slide, with_ids: bool) -> str:
     """Write a slide as the model writes one, its boxes with their ids if asked."""
     return written(put_together(slide, with_ids))

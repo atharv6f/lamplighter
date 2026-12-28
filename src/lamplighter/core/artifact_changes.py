@@ -12,6 +12,7 @@ from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
+    COLUMN,
     FIRST,
     LAST,
     ROW,
@@ -23,7 +24,6 @@ from lamplighter.ports import (
     MovePart,
     NewPartId,
     Place,
-    ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
@@ -190,6 +190,10 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
+    if old is None and new is None and _names_one_part(asked):
+        # A new text for one part, and no words to look for, can only mean write.
+        # A model that was refused here sent the same again until its run ended.
+        return await _write(asked)
     if new is None:
         # A model often gives the new words as `text`, as the other changes take them.
         new = asked.said("text")
@@ -205,6 +209,10 @@ async def _replace(asked: _Asked) -> _Done:
             f"The words {_quoted(old)} aren't there. Copy them exactly, with their"
             " marks."
         )
+    if count > 1 and _is_its_name(asked, text, old):
+        # Its formulas follow a new name by themselves.
+        renamed = json.dumps({"name": new}, ensure_ascii=False)
+        return await asked.form.rewrite(asked.at, scope, renamed, asked.new_id)
     if count > 1:
         return Refused(
             f"The words {_quoted(old)} are there {count} times. Give more of the words"
@@ -215,6 +223,20 @@ async def _replace(asked: _Asked) -> _Done:
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
     )
+
+
+def _is_its_name(asked: _Asked, text: str, old: str) -> bool:
+    """Say whether `old` is the name of a sheet's column, and else only in formulas.
+
+    A column that is added up says its own name twice: once as its name, and once in
+    its total, such as =SUM([Amount]).
+    """
+    part = asked.said("part")
+    if all(p.part_id != part or p.kind != COLUMN for p in asked.at.parts):
+        return False
+    elsewhere = text.replace(f"[{old}]", "").replace(f"[@{old}]", "")
+    named = f'"name": {json.dumps(old, ensure_ascii=False)}'
+    return named in elsewhere and elsewhere.count(old) == 1
 
 
 def _says_around(text: str, old: str, new: str) -> bool:
@@ -229,6 +251,20 @@ def _says_around(text: str, old: str, new: str) -> bool:
     return (len(start) > 2 and new.strip().startswith(start)) or (
         len(end) > 2 and new.strip().endswith(end)
     )
+
+
+def _names_one_part(asked: _Asked) -> bool:
+    """Say whether a change gives a new text for a part with nothing under it.
+
+    A heading stands for its whole section. A model that gives only the new
+    heading would lose the rest, so it is told of write instead. Only a sheet's
+    parts are written this way: "$750" for a sentence with a price in it would
+    take the sentence out.
+    """
+    part = asked.said("part")
+    if part is None or asked.said("text") is None or asked.form.type != "sheet":
+        return False
+    return len(asked.form.scope(asked.at, part)) == 1
 
 
 async def _write(asked: _Asked) -> _Done:
@@ -299,11 +335,8 @@ def _arrange(asked: _Asked) -> _Done:
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:
         return Refused("arrange needs part and settings.")
-    settings = asked.form.arranged(part, _object_in(text))
-    if settings is None:
-        return Refused("That part can't be laid out so.")
-    version = asked.at.version
-    return (ShapePart(part.part_id, version, part.name, settings),)
+    edits = asked.form.arranged(asked.at, part, _object_in(text))
+    return Refused("That part can't be laid out so.") if edits is None else edits
 
 
 def _object_in(text: str) -> JsonObject:

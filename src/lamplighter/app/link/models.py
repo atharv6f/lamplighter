@@ -22,7 +22,7 @@ Any other failure of a store is a fault.
 """
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import cast
@@ -53,7 +53,7 @@ from lamplighter.app.model_settings import (
     may_be_shown,
     read_model_behaviour,
 )
-from lamplighter.core import ask_health
+from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
 from lamplighter.core.link.route_choice import route_choice
@@ -114,12 +114,20 @@ async def model_list(
         return moved
     health = parts.health()
     watched = [entry.name for entry in entries if entry.name in health]
-    answers = await ask_health(health, watched)
+    answers = await ask_health(health, watched, QUICK_HEALTH_SECONDS)
     down = {name: utc_text(at) for name, at in parts.down().items()}
     absent = parts.not_fetched() | parts.without_file()
     models = tuple(
         _live(_model(entry, _key_set(entry, parts), now), answers, down, absent)
         for entry in entries
+    )
+    # One on its way passes its check, since work may wait for it. It answers
+    # nothing yet.
+    coming = parts.coming()
+    can = frozenset(
+        entry.name
+        for entry, model in zip(entries, models, strict=True)
+        if entry.profile.model not in coming and _can_answer(model)
     )
     return ModelListReturns(
         models=models,
@@ -131,6 +139,8 @@ async def model_list(
         main=in_use.get("main"),
         backup=in_use.get("backup"),
         private=private_model(routes, names_here(entries)),
+        answers_now=_first_that_can(routes, can),
+        private_now=private_model(routes, can & names_here(entries)),
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -399,6 +409,21 @@ def _live(
         images=model.images,
         app=model.app,
     )
+
+
+def _can_answer(model: Model) -> bool:
+    if model.on_this_mac:
+        return model.up is True and model.here is True
+    return model.key_set is not False
+
+
+def _first_that_can(routes: Sequence[JsonObject], can: Collection[str]) -> str | None:
+    # As a run picks its model: the first on the ladder that is up. The
+    # route of private work has its own.
+    ladders = [
+        cast(list[str], route["models"]) for route in routes if route["when"] != PRIVATE
+    ]
+    return next((name for ladder in ladders for name in ladder if name in can), None)
 
 
 async def _moved_up(log: EventLog, since: str, paid: frozenset[str]) -> int | Failure:
