@@ -631,6 +631,14 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "hidden",
 )
 
+# How an artifact is linked with another thing.
+type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
+    "made_in",
+    "rows_in",
+    "used_in",
+)
+
 # What a fact is about.
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 MEMORY_TYPE_VALUES: tuple[MemoryType, ...] = (
@@ -3820,6 +3828,32 @@ class LinkInUse:
     # For a chat the session uses: how many turns it has that the session's model has
     # not been told of. 0 otherwise.
     newer_turns: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLink:
+    """One thing an artifact is linked with, as it is now."""
+
+    # How.
+    how: ArtifactLinkKind
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Its name now.
+    title: str
+
+    # What an artifact is. Null for anything else.
+    artifact_type: ArtifactType | None = None
+
+    # How many rows a sheet has. Null for anything else.
+    rows: int | None = None
+
+    # When a chat was made or last linked it, or when an artifact last changed.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -9650,6 +9684,30 @@ class LinkListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksParams:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksReturns:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Those it was made in first, then where its rows are, then what uses it, the newest
+    # first.
+    links: tuple[ArtifactLink, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryListParams:
     """The facts, held ones first."""
 
@@ -10666,6 +10724,47 @@ class PageBrokeReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindParams:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The table's name.
+    table: str
+
+    # The rows' ids.
+    rows: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindReturns:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # The sheet they are in.
+    sheet: ArtifactId
+
+    # The sheet's title.
+    title: str
+
+    # The names of the table's columns.
+    columns: tuple[str, ...]
+
+    # The first of them in the table's order, 50 at most, with a cell for each column.
+    rows: tuple[RowBehind, ...]
+
+    # How many of them are in the table.
+    count: int
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -13449,6 +13548,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.links": CallRow(
+        name="artifact.links",
+        kind="read",
+        capability="links",
+        params=ArtifactLinksParams,
+        returns=ArtifactLinksReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "memory.list": CallRow(
         name="memory.list",
         kind="read",
@@ -13803,6 +13912,16 @@ CALLS = {
         returns=PageBrokeReturns,
         confirm="none",
         safe_mode="works",
+        reasons=(),
+    ),
+    "page.behind": CallRow(
+        name="page.behind",
+        kind="read",
+        capability="artifacts",
+        params=PageBehindParams,
+        returns=PageBehindReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "work.pause": CallRow(
@@ -14321,6 +14440,7 @@ CAPABILITIES = {
             "page.rows",
             "page.save",
             "page.broke",
+            "page.behind",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -14636,6 +14756,7 @@ CAPABILITIES = {
         (
             "link.find",
             "link.list",
+            "artifact.links",
         ),
         (
             "sessions",

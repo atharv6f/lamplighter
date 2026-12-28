@@ -250,7 +250,7 @@ async def _make(work: _Call) -> _Did:
         return await _make_from_file(work, form)
     title, text = work.said("title"), work.said("text")
     if text is None:
-        return _Did(_told(form.how_to))
+        return _Did(_told(replies.HOW.format(how=form.how_to)))
     if title is None:
         return _not_made("Give it a title.")
     # Without its rules a model draws a chart with signs in place of a chart.

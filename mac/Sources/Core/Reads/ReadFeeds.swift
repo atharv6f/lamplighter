@@ -108,6 +108,8 @@ public let readFeedRows: [ReadFeedRow] = [
         case .run, .statusSignal, .notice: return false
         }
     },
+    // Any chat can link it in a message, or let go of it.
+    .marks("artifact.links", ["sessions", "artifacts"]),
     .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in

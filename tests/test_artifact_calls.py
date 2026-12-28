@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
-from lamplighter.core import ArtifactParts
+from lamplighter.core import ArtifactParts, artifact_replies
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
@@ -113,7 +113,7 @@ def test_the_type_alone_answers_how_to_write_one_and_makes_none(
     chat: ArtifactChat,
 ) -> None:
     (result,) = chat.run(call("make_artifact", type="document"))
-    assert result["text"] == DOCUMENTS.how_to
+    assert result["text"] == artifact_replies.HOW.format(how=DOCUMENTS.how_to)
     assert "artifact" not in result
     assert asyncio.run(chat.world.library.all(True)) == ()
 

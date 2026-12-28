@@ -4884,6 +4884,51 @@ public struct LinkInUse: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing an artifact is linked with, as it is now.
+public struct ArtifactLink: Codable, Sendable, Equatable {
+    /// How.
+    public let how: ArtifactLinkKind
+
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// Its name now.
+    public let title: String
+
+    /// What an artifact is. Null for anything else.
+    public let artifactType: ArtifactType?
+
+    /// How many rows a sheet has. Null for anything else.
+    public let rows: Int?
+
+    /// When a chat was made or last linked it, or when an artifact last changed.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(how: ArtifactLinkKind, thingKind: LinkedKind, id: String, title: String, artifactType: ArtifactType? = nil, rows: Int? = nil, at: Time) {
+        self.how = how
+        self.thingKind = thingKind
+        self.id = id
+        self.title = title
+        self.artifactType = artifactType
+        self.rows = rows
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case how
+        case thingKind = "thing_kind"
+        case id
+        case title
+        case artifactType = "artifact_type"
+        case rows
+        case at
+    }
+}
+
 /// One fact kept across sessions. It follows the code's `MemoryItem`.
 public struct Fact: Codable, Sendable, Equatable {
     /// Its id.

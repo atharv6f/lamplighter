@@ -633,6 +633,32 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactLink": {
+  "artifact_type": "whiteboard",
+  "at": "2026-12-09T22:15:04Z",
+  "how": "used_in",
+  "id": "made-up text",
+  "rows": 7,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "ArtifactLinksParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLinksReturns": {
+  "at_pos": 7,
+  "links": [
+   {
+    "artifact_type": "whiteboard",
+    "at": "2026-12-09T22:15:04Z",
+    "how": "used_in",
+    "id": "made-up text",
+    "rows": 7,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "ArtifactLook": {
   "accent_color": "made-up text",
   "corners": 7,
@@ -7080,6 +7106,30 @@
   "trace_port": 7,
   "trace_viewer_up": true,
   "zone": "made-up text"
+ },
+ "PageBehindParams": {
+  "page": "made-up ArtifactId",
+  "rows": [
+   "made-up text"
+  ],
+  "table": "made-up text"
+ },
+ "PageBehindReturns": {
+  "at_pos": 7,
+  "columns": [
+   "made-up text"
+  ],
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "sheet": "made-up ArtifactId",
+  "title": "made-up text"
  },
  "PageBrokeParams": {
   "error": "made-up text",

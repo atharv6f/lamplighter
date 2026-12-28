@@ -41,6 +41,7 @@ _KEEPS_LOOK = (
     " so that all can be read. If the colors they named can't be read together, tell"
     " them which, and leave the look."
 )
+HOW = "This is for you alone. The user doesn't see it, so don't speak of it.\n\n{how}"
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
