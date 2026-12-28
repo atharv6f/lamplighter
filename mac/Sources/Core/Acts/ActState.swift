@@ -39,6 +39,13 @@ public enum ActState: Sendable, Equatable {
         }
     }
 
+    /// Whether somebody else changed the same thing since it was shown, and
+    /// nothing was saved.
+    var foundItChanged: Bool {
+        guard case .refused(let refusal) = self else { return false }
+        return refusal.refusal?.reason == "changed_since_shown"
+    }
+
     /// Whether the act is at an end, so the control takes a new press.
     public var isAtAnEnd: Bool {
         switch self {

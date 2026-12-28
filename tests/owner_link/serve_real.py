@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 from lamplighter.adapters import (
+    AppDiagramLayout,
     CountingIds,
     FakeSecrets,
     FakeSkillSource,
@@ -45,6 +46,7 @@ from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import run_service
+from lamplighter.core.page_layouts import PageLayouts
 from tests.account_kit import no_checks, no_client
 from tests.file_readers import FAKE_READERS
 from tests.owner_link.own_parts import no_connector_sources, no_try
@@ -97,6 +99,8 @@ def _wired_as_main(made: Served) -> Served:
     # beside the store: the loop, no site, no connector server, an empty
     # bench book, no model provider to ask, and the made-up PDF reader.
     bench = InMemoryLedger()
+    # Nobody draws here, so a document with a diagram gives no Word file.
+    no_app = PageLayouts(CountingIds("layout"))
     built = OwnParts(
         [
             no_checks(),
@@ -107,7 +111,7 @@ def _wired_as_main(made: Served) -> Served:
             BenchBook(bench),
             FileSource(FAKE_READERS),
             SheetSource(IronCalcCalculator(()), XlsxWorkbooks()),
-            WordSource(WordDocuments()),
+            WordSource(WordDocuments(), AppDiagramLayout(no_app.measured)),
             LinkReader(FakeSkillSource({}, otherwise=MADE_UP_SKILL)),
         ]
     )

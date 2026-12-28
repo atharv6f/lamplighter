@@ -221,3 +221,19 @@ def test_a_day_is_the_one_where_you_are() -> None:
     there = told(log, asked, names_of(), zone=ZoneInfo("America/Los_Angeles")).text
     assert "2026-11-25 Wed: $" in there
     assert "2026-11-26 Thu: $" in told(log, asked, names_of()).text
+
+
+def test_a_model_that_got_another_label_is_counted_as_one() -> None:
+    log = MadeUpLog()
+    for number, label in enumerate(("home", "Garden 35B")):
+        run = log.run("chat-a", f"run-{number}")
+        run.start(at_ms=_DAY_MS)
+        run.request(model="home", label=label, at_ms=_DAY_MS + number)
+        run.reply(cost=10_000, duration_ms=1_000, at_ms=_DAY_MS + number)
+        run.end(at_ms=_DAY_MS + number)
+    by_model = told(log, {"count": "messages", "by": "model"}, names_of()).text
+    assert "Garden 35B: 2 messages" in by_model
+    only: JsonObject = {"model": "garden"}
+    kept = told(log, {"count": "money", "by": "model", "only": only}, names_of()).text
+    assert "Garden 35B: $0.02" in kept
+    assert "home" not in by_model + kept

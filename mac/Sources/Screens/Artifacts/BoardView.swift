@@ -47,12 +47,13 @@ struct BoardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if let why = board.notSaved {
-                RecordTextView(RecordText(why), role: .chatQuiet)
+            if let note = board.note {
+                RecordTextView(RecordText(note), role: .chatQuiet)
                     .padding(Space.cards)
             }
         }
         .onAppear { appears(page) }
+        .onDisappear { Task { [board] in await board.leaves() } }
         .task(id: shown) { await board.shows(shown) }
         .task(id: Moment(drawings: board.drawings, isOpen: page.state == .open)) {
             guard let text = board.text else { return }
