@@ -354,10 +354,15 @@ public enum SheetScript {
             button.setAttribute('aria-expanded', 'true')
             say(JSON.stringify({ part: button.dataset.part }))
         }
+        // The mouse goes down, which saves the cell one was in, and comes up as a
+        // click. A cell can be refused in between, and its reason must stay.
+        let refusedBefore = null
+        addEventListener('mousedown', () => { refusedBefore = refusal }, true)
         addEventListener('click', event => {
             if (!event.isTrusted || card?.contains(event.target)) return
             const button = event.target.closest?.('button[data-part]')
             const again = button && button === pressed
+            if (refusal && refusal !== refusedBefore && !event.target.closest?.('button')) return
             close()
             const row = event.target.closest?.('button[data-row]')?.dataset.row
             if (row) return say(JSON.stringify({ part: row, deletes: true }))

@@ -340,6 +340,27 @@ private func answers() -> [HeldAnswer] {
         #expect(await ask(page, field) == "48")
     }
 
+    @Test(.timeLimit(.minutes(2)))
+    func theReasonStaysWhenTheMouseIsLetGoAfterTheCellIsRefused() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let cell = "td[data-part=\"p-000000000021.p-00000000000b\"]"
+        try await press(cell, in: page, clicks: 2)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('td input')?.value") == "46.50"
+            })
+        _ = await ask(page, "document.querySelector('td input').value = '48'")
+        let reason = "return document.querySelector('.card')?.innerText ?? 'none'"
+        _ = await ask(page, "addEventListener('click', () => { document.title = 'clicked' })")
+        try await press("h1", in: page) {
+            #expect(try await comesTrue { await ask(page, reason) == ActWords.notRunning.text })
+        }
+        #expect(try await comesTrue { await ask(page, "return document.title") == "clicked" })
+        #expect(await ask(page, reason) == ActWords.notRunning.text)
+    }
+
     @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
         let window = try windowShown()
         defer { window.close() }
