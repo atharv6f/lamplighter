@@ -308,7 +308,33 @@ def test_what_is_no_sheet_has_no_values_and_no_excel_file(world: World) -> None:
     assert refused(run(sheet_values(context(world), none))) == "no_such"
 
 
-def test_a_sheet_that_can_t_be_worked_out_says_so_and_is_no_failure(
+def test_a_sheet_that_can_t_be_worked_out_opens_with_what_was_typed(
+    world: World,
+) -> None:
+    # Two tables, and the second isn't tried: each could take as long to fail.
+    make(world, {"tables": [RECEIPTS, {**RECEIPTS, "name": "More"}]})
+    calculator = FailingCalculator()
+    heavy = context(world, calculator)
+    found = run(sheet_values(heavy, SheetValuesParams(artifact=ARTIFACT)))
+    assert isinstance(found, SheetValuesReturns), found
+    first, second = json.loads(found.tables)
+    assert calculator.asked == 1
+    for shown in (first, second):
+        assert shown["why_not"] == "This sheet takes too long."
+        cells = shown["rows"][0]["cells"]
+        assert [cell["text"] for cell in cells[:3]] == [
+            "Alma",
+            "December 30, 2025",
+            "1,046.50",
+        ]
+        missing = {"text": "Not worked out", "wrong": True}
+        assert cells[3] == missing
+        assert shown["columns"][2]["total"] == missing
+        assert shown["numbers"][0]["value"] == missing
+    assert values(world)[0]["why_not"] is None
+
+
+def test_a_number_or_file_that_can_t_be_worked_out_is_no_failure(
     world: World,
 ) -> None:
     # A Failure of a read ends the service, and the app would ask again.
@@ -316,7 +342,6 @@ def test_a_sheet_that_can_t_be_worked_out_says_so_and_is_no_failure(
     heavy = context(world, FailingCalculator())
     part = the(world, "Large")
     for found in (
-        run(sheet_values(heavy, SheetValuesParams(artifact=ARTIFACT))),
         run(sheet_behind(heavy, SheetBehindParams(artifact=ARTIFACT, part=part))),
         run(artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="csv"))),
         run(artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="excel"))),

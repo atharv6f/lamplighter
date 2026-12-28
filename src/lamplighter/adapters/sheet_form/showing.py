@@ -18,7 +18,7 @@ from lamplighter.core.sheet_formula import (
     shown_formula,
 )
 from lamplighter.core.sheet_shown import cell_shown, worked_shown
-from lamplighter.core.sheet_values import TableValues
+from lamplighter.core.sheet_values import TableValues, cell_text
 from lamplighter.ports import JsonValue, WorkedOut
 
 
@@ -91,11 +91,6 @@ def row_label(table: SheetTable, row: SheetRow, this_year: int) -> str:
     return ", ".join(said if keyed else said[:1])
 
 
-def cell_text(value: JsonValue) -> WorkedOut:
-    """Give a saved cell as a value to show. What is damaged is empty."""
-    return value if isinstance(value, bool | int | float | str) else None
-
-
 def table_written(table: SheetTable) -> str:
     """Give a table as a model writes it, with each row on a line of its own."""
     names = table.names()
@@ -133,7 +128,13 @@ def table_shown(
     """
     names = table.names()
     note = f": {table.note}" if table.note else ""
-    lines = [f"Table {table.part_id} {table.name}{note}", "Columns:"]
+    lines = [f"Table {table.part_id} {table.name}{note}"]
+    if values.why_not is not None:
+        lines.append(
+            f"Its formulas couldn't be worked out now. {values.why_not}"
+            " What was typed is all here."
+        )
+    lines.append("Columns:")
     for column in table.columns:
         said = _json(column_written(column, names))
         total = values.totals.get(column.part_id)

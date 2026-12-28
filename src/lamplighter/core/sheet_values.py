@@ -8,6 +8,7 @@ from typing import cast
 from lamplighter.core.sheet import (
     CellForm,
     SheetColumn,
+    SheetRow,
     SheetTable,
     day_number,
     day_of,
@@ -32,6 +33,8 @@ from lamplighter.ports import (
 
 # What a cell shows when its formula names a column that was taken out.
 GONE = CellError("#REF!")
+# What a formula's cell shows when the whole table couldn't be worked out.
+NOT_WORKED_OUT = CellError("not worked out")
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,12 +43,14 @@ class TableValues:
 
     `rows` are in the table's order, and hold the cells in the order of its
     columns. The totals are by the column's id, and the numbers by their own.
-    A day is written `2026-01-11`.
+    A day is written `2026-01-11`. `why_not` says why the formulas couldn't be
+    worked out, and then only what was typed is there.
     """
 
     rows: tuple[tuple[WorkedOut, ...], ...]
     totals: Mapping[str, WorkedOut]
     numbers: Mapping[str, WorkedOut]
+    why_not: str | None = None
 
 
 def letters(place: int) -> str:
@@ -227,3 +232,45 @@ async def work_out(
         {c.part_id: answers[c.part_id] for c in table.columns if c.part_id in answers},
         {each.part_id: answers[each.part_id] for each in table.numbers},
     )
+
+
+async def work_out_or_typed(
+    calculator: SheetCalculator, tables: Sequence[SheetTable], today: date
+) -> list[TableValues]:
+    """Work out every table, and give what was typed in one that can't be.
+
+    A sheet that is too heavy must still open, or nobody could make it lighter.
+    After one failed no more are tried, since each may take as long to fail.
+    """
+    given: list[TableValues] = []
+    failed: Failure | None = None
+    for table in tables:
+        if failed is None:
+            found = await work_out(calculator, table, today)
+            if not isinstance(found, Failure):
+                given.append(found)
+                continue
+            failed = found
+        given.append(_typed(table, failed.message))
+    return given
+
+
+def _typed(table: SheetTable, why_not: str) -> TableValues:
+    def cell(row: SheetRow, column: SheetColumn) -> WorkedOut:
+        if column.formula is not None:
+            return NOT_WORKED_OUT
+        return cell_text(row.cells.get(column.part_id))
+
+    return TableValues(
+        tuple(
+            tuple(cell(row, column) for column in table.columns) for row in table.rows
+        ),
+        {c.part_id: NOT_WORKED_OUT for c in table.columns if c.total is not None},
+        {each.part_id: NOT_WORKED_OUT for each in table.numbers},
+        why_not,
+    )
+
+
+def cell_text(value: JsonValue) -> WorkedOut:
+    """Give a saved cell as a value to show. What is damaged is empty."""
+    return value if isinstance(value, bool | int | float | str) else None
