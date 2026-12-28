@@ -114,10 +114,10 @@ def test_a_question_says_how_its_change_may_be_changed(bench: ChatBench) -> None
         {
             "step": STEP,
             "arguments": [
+                {"name": "to", "form": "lines"},
+                {"name": "subject", "form": "text"},
                 {"name": "copies", "form": "number"},
                 {"name": "plain", "form": "yes_no"},
-                {"name": "subject", "form": "text"},
-                {"name": "to", "form": "lines"},
             ],
             "accounts": [
                 {

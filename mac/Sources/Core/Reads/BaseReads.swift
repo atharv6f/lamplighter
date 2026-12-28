@@ -126,7 +126,8 @@ extension ReadLoader {
         guard let working = answer.listed(keptHere ? answer.privateNow : answer.answersNow) else {
             // What starts on this Mac never moves to a paid model by itself.
             // A chat or a job set to one goes on.
-            let paidWorks = !keptHere && answer.models.contains { !$0.onThisMac && $0.keySet == true }
+            let paidWorks =
+                !keptHere && answer.models.contains { !$0.onThisMac && $0.keySet == true }
             return (missed ?? missedHere)?.down(paidWorks ? .waitsOnThisMac : .stops)
         }
         if answer.privateNow == nil, let missedHere {
