@@ -3,7 +3,7 @@
 // beside the one at work. The lines of work that is over fold to how many were
 // completed, which opens them. A line of
 // several steps opens to them, and a step opens under its line. What the model
-// thought before a step stands on a line above it.
+// thought or wrote before a step stands on a line above it.
 
 import Core
 import Design
@@ -24,18 +24,36 @@ struct WorkRowView: View {
     let work: WorkRow
     let session: SessionId
     let context: ScreenContext
-    /// Whether the owner opened the folded lines.
-    @State private var opened = false
+    /// Whether the owner opened the folded lines or closed them. Nil until
+    /// they do.
+    @State private var opened: Bool?
     @Environment(\.chatPart) private var chat
+    @Environment(\.foundWord) private var foundWord
+
+    /// The row. A picture's fixture may hold it open.
+    init(work: WorkRow, session: SessionId, context: ScreenContext) {
+        self.work = work
+        self.session = session
+        self.context = context
+        _opened = State(
+            initialValue: context.local["chat.steps_open"] == .bool(true) ? true : nil)
+    }
 
     var body: some View {
-        let shown = opened ? work.groups : Array(work.groups.dropFirst(work.folded))
+        // A search that found what the model wrote before a step shows it.
+        let isOpen = Binding {
+            opened ?? (foundWord != nil)
+        } set: {
+            opened = $0
+        }
+        let shown = isOpen.wrappedValue ? work.groups : Array(work.groups.dropFirst(work.folded))
         VStack(alignment: .leading, spacing: 0) {
             if work.folded > 0 {
-                WorkSummaryView(summary: work.summary, open: $opened)
+                WorkSummaryView(summary: work.summary, open: isOpen)
             }
             ForEach(shown) { group in
                 let place = StepPlace(session: session, run: work.run, context: context)
+                if let said = group.said { SaidView(words: said) }
                 if let thought = group.thought {
                     ThoughtView(thought: thought, place: place)
                 }
@@ -138,6 +156,20 @@ private struct StepGroupView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// What the model wrote before a step, in its own words and all of it.
+private struct SaidView: View {
+    let words: MarkedText
+
+    var body: some View {
+        IconLine {
+            IconView(.talk).foregroundStyle(Palette.ink3)
+        } content: {
+            WrittenText(words, roles: .chatStepSaid, outsideLabel: ShellWords.fromOutside)
+                .padding(.vertical, Space.inControl)
         }
     }
 }

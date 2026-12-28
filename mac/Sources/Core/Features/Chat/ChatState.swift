@@ -72,19 +72,26 @@ public enum ChatFoundPlace: Hashable, Sendable {
 extension ChatState {
     /// The row of a stretch that shows what the search found: the found
     /// item's own, or, when that is a reply whose words before a step hold
-    /// the word, the row of those. The search finds a reply by all of its
-    /// words, and the reply's row holds only the last of them.
+    /// the word, the row of those, which may be the row of the steps. The
+    /// search finds a reply by all of its words, and the reply's row holds only
+    /// the last of them.
     public func foundRow(word: String?) -> String? {
         guard let found = stretch?.found else { return nil }
-        func holds(_ row: ReplyRow, _ word: String) -> Bool {
-            !placesOfWord(word, in: row.text.text).isEmpty
+        func holds(_ words: MarkedText, _ word: String) -> Bool {
+            !placesOfWord(word, in: words.text).isEmpty
         }
         guard let word, case .reply(let reply)? = rows.first(where: { $0.id == found }),
-            !holds(reply, word)
+            !holds(reply.text, word)
         else { return found }
         let words = rows.first { row in
-            guard case .reply(let words) = row else { return false }
-            return words.beforeStep && words.run == reply.run && holds(words, word)
+            switch row {
+            case .reply(let words):
+                return words.beforeStep && words.run == reply.run && holds(words.text, word)
+            case .work(let work):
+                return work.run == reply.run
+                    && work.groups.contains { $0.said.map { holds($0, word) } ?? false }
+            default: return false
+            }
         }
         return words?.id ?? found
     }

@@ -76,6 +76,11 @@ extension ReplyRoles {
     static let chatReply = ReplyRoles(
         body: .chatReply, headings: TextRole.chatReplyHeadings, code: .chatCode,
         quote: .chatReplyQuote)
+    /// What the model wrote before a step, among the steps.
+    static let chatStepSaid = ReplyRoles(
+        body: .chatStep,
+        headings: Array(repeating: TextRole.chatStepNow, count: TextRole.chatReplyHeadings.count),
+        code: .chatCode, quote: .chatStep)
 
     /// A text Lamplighter wrote on another page, such as a job's reply: set
     /// as a chat's reply is, around the page's own role for its body.

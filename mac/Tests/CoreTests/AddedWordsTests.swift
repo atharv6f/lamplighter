@@ -20,7 +20,7 @@ private func added(_ text: String, since before: String) -> [String] {
         added("Two made-up days. We like tea, and no cake.", since: before) == [", and no cake"])
     #expect(added(before, since: before) == [])
     #expect(added("Two days. We like tea.", since: before) == [])
-    #expect(added("Three made-up days. We like green tea.", since: before) == ["Three", "green "])
+    #expect(added("Three made-up days. We like green tea.", since: before) == ["Three", " green"])
     #expect(added("New", since: "") == ["New"])
     #expect(added("", since: before) == [])
 }

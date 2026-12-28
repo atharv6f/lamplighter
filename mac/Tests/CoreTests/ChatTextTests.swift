@@ -91,6 +91,7 @@ func narrowWords(_ source: String) -> String {
         case .message(let message):
             guard case .saved(let text) = message.text else { return nil }
             return text
+        case .work(let work): return work.groups[0].said
         default: return nil
         }
     }

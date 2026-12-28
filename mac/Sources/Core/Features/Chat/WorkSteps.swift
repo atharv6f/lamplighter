@@ -1,8 +1,9 @@
 // The work a run did between two things the owner reads in a chat, as one row
 // of short lines: "Searched for invoice", "Read 12 files", "Ran pytest". While
 // the run works, the newest lines are in view; once it ends, they fold to how
-// many were completed. Every word is made from the saved call and the app's
-// own names for it, never from what the model said it did.
+// many were completed. A line's words are made from the saved call and the app's
+// own names for it, never from what the model said it did. What the model wrote
+// before a step stands above the line, as its own words.
 
 import Foundation
 import LinkRecords
@@ -50,6 +51,9 @@ public struct StepGroup: Sendable, Equatable, Identifiable {
     public let steps: [WorkStep]
     /// What the model thought before the first of them, on a line above.
     public let thought: Thought?
+    /// What the model wrote before the first of them, on a line above. Nil
+    /// when it wrote nothing, and when its words stand in the talk.
+    public let said: MarkedText?
 
     /// The line's id, from its first step.
     public var id: ItemId { steps[0].id }
@@ -139,40 +143,48 @@ let linesInViewAtWork = 6
 ///
 /// `endings` holds how the questions put for the steps ended, `thought` the
 /// seconds the model thought before a step, `chats` the names of the chats a
-/// step may have read, and `atWork` says that the run is still at these steps.
+/// step may have read, `inTheTalk` the steps whose words before them stand in the
+/// talk and not here, and `atWork` says that the run is still at these steps.
 func workRow(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
-    chats: [String: MarkedText] = [:], atWork: Bool
+    chats: [String: MarkedText] = [:], inTheTalk: Set<ItemId> = [], atWork: Bool
 ) -> WorkRow? {
     let shown = steps.filter { $0.state != .asking }
     guard let first = shown.first else { return nil }
-    let groups = grouped(shown, endings: endings, thought: thought, chats: chats)
-    // A single line is its own summary. What is still running stays in view.
+    let groups = grouped(
+        shown, endings: endings, thought: thought, chats: chats, inTheTalk: inTheTalk)
+    // A single line is its own summary, unless words stand over it. What is
+    // still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
     return WorkRow(
-        run: first.run, groups: groups, folded: groups.count == 1 ? 0 : folded,
+        run: first.run, groups: groups,
+        folded: groups.count == 1 && groups[0].said == nil ? 0 : folded,
         summary: workSummary(Array(groups.prefix(folded))), notes: notes)
 }
 
 /// The steps as lines: those beside each other of one label that ended the
 /// same way share a line. One at work, or one the owner was asked about,
-/// keeps a line of its own. What the model thought between steps that share a
-/// line is left out: it would part them again.
+/// keeps a line of its own, and one with words before it starts a new line, so
+/// the words stand before the step they led to. What the model thought between
+/// steps that share a line is left out: it would part them again.
 private func grouped(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
-    chats: [String: MarkedText]
+    chats: [String: MarkedText], inTheTalk: Set<ItemId>
 ) -> [StepGroup] {
+    func said(before step: StepItem) -> MarkedText? {
+        inTheTalk.contains(step.id) ? nil : step.said.map(asChatText)
+    }
     func share(_ one: StepItem, _ other: StepItem) -> Bool {
         one.label == other.label && one.tool == other.tool && one.state == other.state
             && one.state != .running && endings[one.id] == nil && endings[other.id] == nil
     }
     var runs: [[StepItem]] = []
     for step in steps {
-        if let last = runs.last?.last, share(last, step) {
+        if let last = runs.last?.last, share(last, step), said(before: step) == nil {
             runs[runs.count - 1].append(step)
         } else {
             runs.append([step])
@@ -188,7 +200,7 @@ private func grouped(
             steps: each,
             thought: thought[calls[0].id].map {
                 Thought(words: WorkWords.thought(seconds: $0), step: calls[0].id)
-            })
+            }, said: said(before: calls[0]))
     }
 }
 

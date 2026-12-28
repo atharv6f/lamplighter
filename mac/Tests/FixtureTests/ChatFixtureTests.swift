@@ -53,6 +53,22 @@ private struct FixtureNotAChat: Error {}
     #expect(state.composer.stops == nil)
 }
 
+@MainActor @Test func whatTheModelWroteOnItsWayIsAmongTheStepsOnceItAnswered() throws {
+    let state = try chat("Chat.steps")
+    #expect(
+        state.rows.map(\.id) == [
+            "message:itm_made_up_1", "work:itm_made_up_2", "reply:itm_made_up_5",
+            "run:run_made_up_1",
+        ])
+    guard case .work(let work) = state.rows[1], case .reply(let reply) = state.rows[2] else {
+        Issue.record("no steps above the answer")
+        return
+    }
+    #expect(
+        work.groups.map { $0.said?.text.prefix(12) } == ["I'll look at", nil, "Nine of thes"])
+    #expect(reply.text.text.hasPrefix("Done."))
+}
+
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
     // The page shows the work, so nothing beside the title says it too.
@@ -101,7 +117,8 @@ private struct FixtureNotAChat: Error {}
     #expect(
         done.groups.map(\.thought?.words)
             == ["Thought for 4 s", "Thought for 5 s", "Thought for 5 s"])
-    #expect(line.changed?.words == "1 event added, 1 draft saved")
+    // Nothing of it can be put back, so no card offers to.
+    #expect(line.changed == nil)
 }
 
 @MainActor @Test func aChangedMessageShowsInItsPlaceWithItsVersions() throws {

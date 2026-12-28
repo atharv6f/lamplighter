@@ -149,12 +149,14 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
 
 /// The run's last reply among the rows: the reply row nearest above the
 /// run's line, of this run. A notice is not a reply, and neither is what the
-/// model wrote before a step.
+/// model wrote before a step, unless that was the answer and the reply only
+/// a word after it.
 private func lastReply(of run: RunId, in rows: ArraySlice<ChatRow>) -> ReplyRow? {
-    for row in rows.reversed() {
-        if case .reply(let reply) = row, reply.run == run, !reply.beforeStep { return reply }
+    let words = rows.reversed().compactMap { row -> ReplyRow? in
+        if case .reply(let reply) = row, reply.run == run { reply } else { nil }
     }
-    return nil
+    guard let last = words.first(where: { !$0.beforeStep }) else { return nil }
+    return words.first(where: \.beforeStep) ?? last
 }
 
 /// What stands under the run's answer: how it came out unless the notice above
