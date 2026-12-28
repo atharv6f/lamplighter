@@ -12,13 +12,18 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.counted_runs import counts_as_a_run
-from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, SPEND_NOTED
+from lamplighter.core.deleted_use import spent_before_delete
+from lamplighter.core.event_types import (
+    COMPACTION,
+    MODEL_RESPONSE,
+    SESSION_DELETED,
+    SPEND_NOTED,
+)
 from lamplighter.core.held import Held
+from lamplighter.core.log_tally import LogTally
 from lamplighter.core.schedule import local_instant
 from lamplighter.ports import RUN_STARTED, Clock, Event, EventLog, Failure, utc_text
 
-# How many events one read of the log gives while the tally catches up.
-_PAGE = 1_000
 _ONE_DAY = timedelta(days=1)
 
 
@@ -73,6 +78,22 @@ class DayCaps:
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 
 
+@dataclass(slots=True)
+class _Count:
+    """What one session spent and started today."""
+
+    micro_dollars: int = 0
+    runs: int = 0
+    unpriced: int = 0
+
+    def called(self, cost: object) -> None:
+        # A call with no price saves no cost at all.
+        if type(cost) is int:
+            self.micro_dollars += cost
+        else:
+            self.unpriced += 1
+
+
 def no_room_for_a_run(used: DayCount, caps: DayCaps, free: bool) -> bool:
     """Say whether a run that started now would be ended at once by a cap.
 
@@ -86,7 +107,9 @@ def no_room_for_a_run(used: DayCount, caps: DayCaps, free: bool) -> bool:
 class DayTally:
     """A fold over events: today's cost of model calls, those with no price, and runs.
 
-    Spend the service notes outside a run counts as a run's does.
+    Spend the service notes outside a run counts as a run's does. A deleted
+    chat's stays counted: its own events are gone from the log, so what it had
+    spent is read from the event that says it was deleted.
 
     The day is the date of each event's time in `zone`. An event of a
     newer day starts the count again, and one of an older day is left
@@ -94,15 +117,15 @@ class DayTally:
     in.
     """
 
-    __slots__ = ("_day", "_micro_dollars", "_runs", "_unpriced", "zone")
+    __slots__ = ("_day", "_sessions", "zone")
 
     def __init__(self, zone: ZoneInfo) -> None:
         """Start with no day and nothing counted, the days turning in `zone`."""
         self.zone = zone
         self._day = ""
-        self._micro_dollars = 0
-        self._runs = 0
-        self._unpriced = 0
+        # Kept by session, so a deleted one's count can be put in the place of
+        # what its own events said, and never beside it.
+        self._sessions: dict[str, _Count] = {}
 
     def add(self, events: Sequence[Event]) -> None:
         """Count the events of today, or of a newer day, which becomes today."""
@@ -111,39 +134,48 @@ class DayTally:
             if day < self._day:
                 continue
             if day > self._day:
-                self._day, self._micro_dollars, self._runs = day, 0, 0
-                self._unpriced = 0
+                self._day, self._sessions = day, {}
+            if event.type == SESSION_DELETED:
+                self._session_deleted(event)
+                continue
+            count = self._sessions.setdefault(event.session_id, _Count())
             # A compaction's summary is a model call, paid for like a reply.
-            # A call with no price saves no cost at all.
             if event.type in (MODEL_RESPONSE, COMPACTION):
-                cost = event.payload.get("cost_micro_dollars")
-                if type(cost) is int:
-                    self._micro_dollars += cost
-                else:
-                    self._unpriced += 1
+                count.called(event.payload.get("cost_micro_dollars"))
             elif event.type == RUN_STARTED and counts_as_a_run(event.payload):
-                self._runs += 1
+                count.runs += 1
             elif event.type == SPEND_NOTED:
-                self._spent_outside(event)
+                # Work the service does outside a run, such as a test of your
+                # memory, says what it spent and how many runs it stands for.
+                count.called(event.payload.get("micro_dollars"))
+                runs = event.payload.get("runs")
+                count.runs += runs if type(runs) is int else 0
 
-    def _spent_outside(self, event: Event) -> None:
-        # Work the service does outside a run, such as a test of your
-        # memory, says what it spent and how many runs it stands for.
-        cost = event.payload.get("micro_dollars")
-        runs = event.payload.get("runs")
-        if type(cost) is int:
-            self._micro_dollars += cost
-        else:
-            self._unpriced += 1
-        if type(runs) is int:
-            self._runs += runs
+    def _session_deleted(self, event: Event) -> None:
+        today = [
+            spent
+            for spent in spent_before_delete(event)
+            if day_of(spent.at, self.zone) == self._day
+        ]
+        self._sessions[str(event.payload["session"])] = _Count(
+            micro_dollars=sum(spent.micro_dollars for spent in today),
+            runs=sum(spent.runs for spent in today),
+            unpriced=sum(spent.unpriced for spent in today),
+        )
 
     def used(self, day: str) -> DayCount:
         """Give what `day`, a date such as 2026-11-26, has spent and started."""
         zone = self.zone.key
         if day != self._day:
             return DayCount(day, 0, 0, 0, zone)
-        return DayCount(day, self._micro_dollars, self._runs, self._unpriced, zone)
+        counts = self._sessions.values()
+        return DayCount(
+            day=day,
+            micro_dollars=sum(count.micro_dollars for count in counts),
+            runs=sum(count.runs for count in counts),
+            unpriced=sum(count.unpriced for count in counts),
+            zone=zone,
+        )
 
     def reached(self, day: str, caps: DayCaps) -> CapsReached:
         """Say which of the caps are reached on `day`."""
@@ -166,6 +198,11 @@ def _at_least(used: int, cap: int | None) -> bool:
 def local_day(at: str, zone: ZoneInfo) -> str:
     """Give the date, such as 2026-11-26, that a saved time falls on in `zone`."""
     return datetime.fromisoformat(at).astimezone(zone).date().isoformat()
+
+
+def day_of(at_ms: int, zone: ZoneInfo) -> str:
+    """Give the date that a time in ms falls on in `zone`."""
+    return datetime.fromtimestamp(at_ms / 1_000, zone).date().isoformat()
 
 
 def next_midnight(day: str, zone: ZoneInfo) -> str:
@@ -191,14 +228,7 @@ class DailyCaps:
     whole page ended.
     """
 
-    __slots__ = (
-        "_after",
-        "_clock",
-        "_day_zone",
-        "_caps",
-        "_log",
-        "_tally",
-    )
+    __slots__ = ("_caps", "_clock", "_day_zone", "_log", "_tally", "_zone")
 
     def __init__(
         self,
@@ -217,8 +247,8 @@ class DailyCaps:
         self._clock = clock
         self._caps = caps
         self._day_zone = day_zone
-        self._tally = DayTally(day_zone())
-        self._after = 0
+        self._zone = day_zone()
+        self._tally = LogTally(log, lambda: DayTally(self._zone))
 
     @property
     def caps(self) -> DayCaps:
@@ -227,36 +257,30 @@ class DailyCaps:
 
     async def __call__(self) -> CapsReached | Failure:
         """Give the caps reached today, after counting the events saved since."""
-        today = await self._caught_up()
-        if isinstance(today, Failure):
-            return today
-        return self._tally.reached(today, self._caps.get())
+        tally = await self._caught_up()
+        if isinstance(tally, Failure):
+            return tally
+        return tally.reached(self._today(), self._caps.get())
 
     async def used(self) -> DayCount | Failure:
         """Give today's spend, its count of runs and its calls with no price."""
-        today = await self._caught_up()
-        if isinstance(today, Failure):
-            return today
-        return self._tally.used(today)
+        tally = await self._caught_up()
+        if isinstance(tally, Failure):
+            return tally
+        return tally.used(self._today())
 
-    async def _caught_up(self) -> str | Failure:
-        # Counts what was saved since the last call, and gives today's date.
+    async def _caught_up(self) -> DayTally | Failure:
         # A day that turns in another zone now is counted again from the
         # log's start: the events of the day that holds now are the same
         # whichever rule counted them before.
         zone = self._day_zone()
-        if zone.key != self._tally.zone.key:
-            self._tally = DayTally(zone)
-            self._after = 0
-        while True:
-            events = await self._log.tail(self._after, _PAGE)
-            if isinstance(events, Failure):
-                return events
-            if not events:
-                break
-            self._tally.add(events)
-            self._after = events[-1].pos
-        return local_day(utc_text(self._clock.now()), zone)
+        if zone.key != self._zone.key:
+            self._zone = zone
+            self._tally = LogTally(self._log, lambda: DayTally(zone))
+        return await self._tally.caught_up()
+
+    def _today(self) -> str:
+        return local_day(utc_text(self._clock.now()), self._zone)
 
 
 async def never_reached() -> CapsReached:

@@ -55,6 +55,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
             return .chatAround(
                 SessionId(rawValue: try field["session"]), ItemId(rawValue: try field["item"]),
                 word: field.fields["word"])
+        case .chatDetails: return .chatDetails(SessionId(rawValue: try field["session"]))
         case .runStep:
             return .runStep(
                 SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]),
@@ -104,7 +105,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .keepHere: return .keepHere
         case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsModelTest,
             .settingsPermissions,
-            .settingsRuleTry, .settingsUsage, .settingsLimits, .settingsPrivacy,
+            .settingsRuleTry, .settingsUsage, .settingsUsageLimits, .settingsLimits,
+            .settingsPrivacy,
             .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
             .settingsSecrets, .settingsSecretAdd, .settingsDeveloper:
             throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
@@ -192,6 +194,7 @@ private func pageName(_ page: SettingsPage) -> String {
     case .permissions: "permissions"
     case .ruleTry: "ruleTry"
     case .usage: "usage"
+    case .usageLimits: "usageLimits"
     case .limits: "limits"
     case .privacy: "privacy"
     case .privacyLeft: "privacyLeft"

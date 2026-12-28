@@ -1,0 +1,349 @@
+{
+  "screen": "SetUsage",
+  "route": {
+    "settings": {
+      "page": "usage"
+    }
+  },
+  "now": "2027-01-11T16:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2027-01-11T14:15:04Z",
+      "up_since": "2027-01-11T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2027-01-11",
+        "runs": 14,
+        "spent": 400000,
+        "unpriced_calls": 0,
+        "resets_at": "2027-01-12T00:00:00Z",
+        "cap": 3000000
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 1000
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "qwen4",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "up": true,
+              "weights_hash": "made-up-weights"
+            },
+            {
+              "name": "claude",
+              "label": "Claude Opus 5.6",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true
+            }
+          ],
+          "choice": "this_mac_first",
+          "routes": {
+            "default": [
+              "qwen4",
+              "claude"
+            ],
+            "private": [
+              "qwen4"
+            ]
+          },
+          "moved_up": 9,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.limits",
+      "answer": {
+        "result": {
+          "limits": {},
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.view",
+      "params": {
+        "first": "2026-08-01",
+        "last": "2027-01-11"
+      },
+      "answer": {
+        "result": {
+          "first": "2026-08-01",
+          "last": "2027-01-11",
+          "today": "2027-01-11",
+          "total": {
+            "cost": 22350000,
+            "unpriced_calls": 0,
+            "work_ms": 220320000
+          },
+          "days": [
+            {
+              "day": "2026-08-03",
+              "took": {
+                "cost": 1800000,
+                "unpriced_calls": 0,
+                "work_ms": 10800000
+              }
+            },
+            {
+              "day": "2026-08-09",
+              "took": {
+                "cost": 320000,
+                "unpriced_calls": 0,
+                "work_ms": 5400000
+              }
+            },
+            {
+              "day": "2026-08-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 11400000
+              }
+            },
+            {
+              "day": "2026-09-03",
+              "took": {
+                "cost": 3400000,
+                "unpriced_calls": 0,
+                "work_ms": 20400000
+              }
+            },
+            {
+              "day": "2026-09-09",
+              "took": {
+                "cost": 480000,
+                "unpriced_calls": 0,
+                "work_ms": 6600000
+              }
+            },
+            {
+              "day": "2026-09-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 13200000
+              }
+            },
+            {
+              "day": "2026-10-03",
+              "took": {
+                "cost": 3000000,
+                "unpriced_calls": 0,
+                "work_ms": 17400000
+              }
+            },
+            {
+              "day": "2026-10-09",
+              "took": {
+                "cost": 410000,
+                "unpriced_calls": 0,
+                "work_ms": 7200000
+              }
+            },
+            {
+              "day": "2026-10-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 13800000
+              }
+            },
+            {
+              "day": "2026-11-03",
+              "took": {
+                "cost": 5400000,
+                "unpriced_calls": 0,
+                "work_ms": 31200000
+              }
+            },
+            {
+              "day": "2026-11-09",
+              "took": {
+                "cost": 640000,
+                "unpriced_calls": 0,
+                "work_ms": 8520000
+              }
+            },
+            {
+              "day": "2026-11-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 15000000
+              }
+            },
+            {
+              "day": "2026-12-03",
+              "took": {
+                "cost": 4530000,
+                "unpriced_calls": 0,
+                "work_ms": 26040000
+              }
+            },
+            {
+              "day": "2026-12-09",
+              "took": {
+                "cost": 640000,
+                "unpriced_calls": 0,
+                "work_ms": 9600000
+              }
+            },
+            {
+              "day": "2026-12-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 15360000
+              }
+            },
+            {
+              "day": "2027-01-03",
+              "took": {
+                "cost": 1730000,
+                "unpriced_calls": 0,
+                "work_ms": 8400000
+              }
+            }
+          ],
+          "things": [],
+          "folders": [],
+          "models": [
+            {
+              "key": {
+                "kind": "model",
+                "id": "claude"
+              },
+              "took": {
+                "cost": 19860000,
+                "unpriced_calls": 0,
+                "work_ms": 114240000
+              },
+              "name": {
+                "text": "Claude Opus 5.6",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "haiku"
+              },
+              "took": {
+                "cost": 2490000,
+                "unpriced_calls": 0,
+                "work_ms": 37320000
+              },
+              "name": {
+                "text": "Claude Haiku 5.5",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "qwen4"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 68760000
+              },
+              "name": {
+                "text": "Qwen4 35B",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    }
+  ],
+  "local": {
+    "usage.first": "2026-08-01",
+    "usage.last": "2027-01-11",
+    "usage.list": "models"
+  }
+}

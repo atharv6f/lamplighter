@@ -8,6 +8,7 @@ import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -610,7 +611,13 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(
-        made.parts, stores, lambda: "UTC", lambda: True, on_jobs, (changes,)
+        made.parts,
+        stores,
+        lambda: "UTC",
+        lambda: True,
+        on_jobs,
+        (changes,),
+        lambda: ZoneInfo("UTC"),
     )
     blobs = stores.stores.blobs
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)
