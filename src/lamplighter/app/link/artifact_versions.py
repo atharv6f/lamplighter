@@ -35,15 +35,17 @@ async def artifact_versions(
     if refused is not None:
         return refused
     library = context.own.get(ArtifactParts).library
+    versions = await library.versions(params.artifact)
+    if isinstance(versions, Failure):
+        return versions
+    # Read after the versions: a save between the two that brings in text from
+    # outside then marks lines it needn't, and none goes without the mark.
     head = await library.head(params.artifact)
     if isinstance(head, Failure):
         return head
     if head is None:
         # It was emptied between the two reads.
         return refusal("no_such", NONE_THERE)
-    versions = await library.versions(params.artifact)
-    if isinstance(versions, Failure):
-        return versions
     return records.ArtifactVersionsReturns(
         versions=_shown_all(versions, head.outside), at_pos=at_pos
     )
