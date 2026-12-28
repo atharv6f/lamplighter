@@ -5,7 +5,7 @@
    "values": {
     "word": "A Word file of a document, with its look.",
     "excel": "An Excel file of a sheet, with its formulas and what they come to.",
-    "csv": "A sheet's rows as plain text, with what its formulas come to.",
+    "csv": "A sheet's rows as plain text, with what its formulas come to. A sheet of several tables gives a zip with such a file for each.",
     "powerpoint": "A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The app lays the slides out for it, so it must be open.",
     "web_page": "A page as one file for a browser, with its rows in it. It saves nothing."
    }
@@ -84,9 +84,9 @@
   }
  },
  "reason": {
-  "file_not_made": {
+  "not_worked_out": {
    "kind": "unavailable",
-   "doc": "The artifact can't be made into this file just now: the app that lays it out is closed or took too long, or there is too much in it."
+   "doc": "A sheet couldn't be worked out, or a file couldn't be made of an artifact. The message says why, in words for the owner."
   }
  },
  "method": {
@@ -127,6 +127,9 @@
      "int?",
      "Where the next piece starts. Null at the end."
     ]
+   ],
+   "reasons": [
+    "not_worked_out"
    ]
   },
   "sheet.behind": {
@@ -171,14 +174,14 @@
      "[RowsCameFrom]",
      "Where its rows came from. Empty when nothing says so."
     ]
+   ],
+   "reasons": [
+    "not_worked_out"
    ]
   },
   "artifact.file": {
    "kind": "read",
    "needs": "artifacts",
-   "reasons": [
-    "file_not_made"
-   ],
    "doc": "An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the bytes. `no_such` when an artifact of its type can't be made into such a file.",
    "params": [
     [
@@ -228,6 +231,9 @@
      "int?",
      "Where the next piece starts, in bytes. Null at the end."
     ]
+   ],
+   "reasons": [
+    "not_worked_out"
    ]
   }
  }

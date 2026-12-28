@@ -7,7 +7,7 @@ import LinkRecords
 public enum DocumentPage {
     /// The whole page.
     public static func text(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
-        "<title></title><style>\(DocumentStyle.text(look))</style>"
+        "<title></title>" + LookScript.element(DocumentStyle.text(look))
             + "<main data-version=\"\(version)\">\(content(of: parts, look: look))</main>"
     }
 

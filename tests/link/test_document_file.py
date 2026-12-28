@@ -25,7 +25,6 @@ from lamplighter.ports import (
     AddPart,
     ArtifactAt,
     Failure,
-    FailureKind,
     JsonObject,
 )
 from lamplighter.ports.owner_link import Refusal
@@ -78,27 +77,15 @@ def test_a_document_is_given_as_a_word_file(world: World) -> None:
     assert "Meet at noon." in [each.text for each in opened.paragraphs]
 
 
-@pytest.mark.parametrize(
-    "kind", ["unavailable", "timeout", "invalid_input", "too_large"]
-)
 def test_a_file_that_can_not_be_made_now_is_refused_and_ends_nothing(
-    world: World, kind: FailureKind
+    world: World,
 ) -> None:
     async def none(at: ArtifactAt, today: date) -> Failure:
-        return Failure(kind, "none", "Closed.", "made_up")
+        return await no_app(at.head.artifact_id, at.version)
 
     found = asked_for(world, none)
     assert isinstance(found, Refusal)
-    assert found.reason == "file_not_made"
-
-
-def test_a_fault_of_the_store_stays_a_fault(world: World) -> None:
-    fault = Failure("fatal", "none", "Damaged.", "made_up")
-
-    async def none(at: ArtifactAt, today: date) -> Failure:
-        return fault
-
-    assert asked_for(world, none) == fault
+    assert (found.reason, found.message.text) == ("not_worked_out", "Closed.")
 
 
 def test_the_word_file_is_the_same_on_another_day(world: World) -> None:

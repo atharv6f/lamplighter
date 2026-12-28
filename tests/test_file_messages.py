@@ -265,3 +265,11 @@ def test_the_note_says_what_kind_of_file_it_is(
     payload: JsonObject = {"files": [to_plain(SentFile(file, "Green tea."))]}
     (part,) = shown_files(payload, 1)
     assert f"The user added this {said}" in part.text
+    assert ("the sheet does the sums" in part.text) == (kind == "workbook")
+
+
+def test_the_note_beside_a_csv_file_says_that_a_sheet_does_the_sums() -> None:
+    file, text = text_file("Tea,Cups", "Teas.CSV")
+    payload: JsonObject = {"files": [to_plain(SentFile(file, text))]}
+    (part,) = shown_files(payload, 1)
+    assert "first call make_artifact with this file's number" in part.text

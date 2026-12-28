@@ -5,6 +5,7 @@ import csv
 import dataclasses
 import io
 import json
+import zipfile
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -39,7 +40,12 @@ from lamplighter.app.owner import Owner
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.core.sheet_view import MOST_ROWS_IN_VIEW
-from lamplighter.ports import Failure, NewPartId, Unreadable
+from lamplighter.ports import (
+    Failure,
+    NewPartId,
+    SheetCalculator,
+    Unreadable,
+)
 from lamplighter.ports.owner_link import FRAME_BYTES, Refusal
 from lamplighter.ports.owner_records import (
     ArtifactFile,
@@ -54,7 +60,7 @@ from tests.artifact_kit import ARTIFACT, World, change, new, open_world, part_id
 from tests.fake_clock import FakeClock
 from tests.link.settings_kit import settings_parts
 from tests.link.test_notices import context_of
-from tests.sheet_kit import TODAY
+from tests.sheet_kit import TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -109,7 +115,7 @@ def make(world: World, sheet: object, title: str = "Receipts") -> None:
     assert not isinstance(run(world.store.make(made)), Failure)
 
 
-def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkContext:
+def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkContext:
     files = SheetFiles(calculator, XlsxWorkbooks())
     makers = FileMakers({("sheet", "excel"): files.excel, ("sheet", "csv"): files.csv})
     things = things_with({"artifact": ArtifactReader(world.library)})
@@ -249,20 +255,29 @@ def test_the_excel_file_holds_the_formulas_and_their_values(world: World) -> Non
     assert again == found
 
 
-def test_two_tables_in_one_csv_each_have_their_name(world: World) -> None:
-    notes = {"name": "=Notes", "columns": ["Note"], "rows": [{"Note": "Pay"}]}
-    make(world, {"tables": [RECEIPTS, notes]})
+def test_more_tables_as_csv_are_a_zip_with_a_file_for_each(world: World) -> None:
+    # Both names are one name once what can't stand in a file's is out.
+    notes = [
+        {"name": name, "columns": ["Note"], "rows": [{"Note": "Pay"}]}
+        for name in ("../Stalls", "stalls:")
+    ]
+    make(world, {"tables": [RECEIPTS, *notes]})
     found = file_piece(world, "csv")
     assert isinstance(found, ArtifactFileReturns)
-    lines = list(
-        csv.reader(io.StringIO(base64.b64decode(found.base64).decode("utf-8-sig")))
-    )
-    assert lines[:3] == [
-        ["Receipts"],
+    assert found.name == "Receipts.zip"
+    data = base64.b64decode(found.base64)
+    with zipfile.ZipFile(io.BytesIO(data)) as files:
+        assert files.namelist() == ["Receipts.csv", "Stalls.csv", "stalls 2.csv"]
+        first, second = (
+            list(csv.reader(io.StringIO(files.read(name).decode("utf-8-sig"))))
+            for name in files.namelist()[:2]
+        )
+    assert first[:2] == [
         ["Where", "Day", "Amount", "Each"],
         ["Alma", "2025-12-30", "1046.5", "0.000976085895558809"],
     ]
-    assert lines[5:] == [[], ["'=Notes"], ["Note"], ["Pay"]]
+    assert second == [["Note"], ["Pay"]]
+    assert file_piece(world, "csv") == found
 
 
 def test_a_file_comes_in_pieces(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,21 +308,22 @@ def test_what_is_no_sheet_has_no_values_and_no_excel_file(world: World) -> None:
     assert refused(run(sheet_values(context(world), none))) == "no_such"
 
 
-def test_a_calculator_that_can_t_run_is_a_failure(world: World) -> None:
+def test_a_sheet_that_can_t_be_worked_out_says_so_and_is_no_failure(
+    world: World,
+) -> None:
+    # A Failure of a read ends the service, and the app would ask again.
     make(world, RECEIPTS)
-    broken = context(world, IronCalcCalculator(("/no/such/wall",)))
+    heavy = context(world, FailingCalculator())
+    part = the(world, "Large")
     for found in (
-        run(sheet_values(broken, SheetValuesParams(artifact=ARTIFACT))),
-        run(
-            sheet_behind(
-                broken, SheetBehindParams(artifact=ARTIFACT, part=the(world, "Large"))
-            )
-        ),
+        run(sheet_values(heavy, SheetValuesParams(artifact=ARTIFACT))),
+        run(sheet_behind(heavy, SheetBehindParams(artifact=ARTIFACT, part=part))),
+        run(artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="csv"))),
+        run(artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="excel"))),
     ):
-        assert isinstance(found, Failure)
-    # A file is asked for by hand, and can be asked for again.
-    asked = ArtifactFileParams(artifact=ARTIFACT, as_="csv")
-    assert refused(run(artifact_file(broken, asked))) == "file_not_made"
+        assert refused(found) == "not_worked_out"
+        assert isinstance(found, Refusal)
+        assert found.message.text == "This sheet takes too long."
 
 
 @pytest.mark.parametrize(

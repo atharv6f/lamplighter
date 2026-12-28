@@ -46,32 +46,37 @@ enum BoardScript {
 
         const grab = (box, event) => {
             const key = box.dataset.key
+            const nears = [...board().querySelectorAll('.near')]
             const arrows = [...board().querySelectorAll('.arrow')]
                 .filter(arrow => [arrow.dataset.from, arrow.dataset.to].includes(key))
                 .map(arrow => {
                     const isFrom = arrow.dataset.from === key
                     const other = boxOf(isFrom ? arrow.dataset.to : arrow.dataset.from)
-                    return {arrow, isFrom, other: rectOf(other)}
+                    const near = nears.find(each => each.dataset.part === arrow.dataset.part)
+                    return {lines: [arrow.querySelector('path'), near], arrow, isFrom, other: rectOf(other)}
                 })
             held = {
                 box, arrows, rect: rectOf(box), shift: shiftOf(box), from: at(event), by: null,
+                press: {x: event.clientX, y: event.clientY},
             }
         }
 
         const move = event => {
             const now = at(event)
             const [x, y] = [now.x - held.from.x, now.y - held.from.y]
-            // A press that shakes a little is not a drag.
-            if (!held.by && Math.hypot(x, y) < 4) return
+            // A press that shakes a little is not a drag. It is one for the
+            // comments, which measure it the same way.
+            const {press} = held
+            if (!held.by && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 4) return
             // Drawn last, so it passes over the others.
             if (!held.by) held.box.parentNode.append(held.box)
             held.by = {x, y}
             const rect = {...held.rect, x: held.rect.x + x, y: held.rect.y + y}
             held.box.setAttribute('transform', `translate(${held.shift.x + x} ${held.shift.y + y})`)
-            for (const {arrow, isFrom, other} of held.arrows) {
+            for (const {lines, arrow, isFrom, other} of held.arrows) {
                 const [start, end] = isFrom ? [rect, other] : [other, rect]
-                arrow.querySelector('path').setAttribute(
-                    'd', `M${edge(start, end)}L${edge(end, start)}`)
+                const line = `M${edge(start, end)}L${edge(end, start)}`
+                for (const path of lines) path?.setAttribute('d', line)
                 for (const words of arrow.querySelectorAll('rect, text')) words.remove()
             }
         }

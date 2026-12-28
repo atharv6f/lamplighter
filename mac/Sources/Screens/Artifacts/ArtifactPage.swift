@@ -13,7 +13,7 @@ enum ArtifactPage {
         return AnyView(
             ArtifactPanel(
                 artifact: artifact, comments: ChatComments(ofNoChat: context.source.loader),
-                context: context, ask: nil
+                context: context, chat: nil
             ) {
                 if context.navigation.canGoBack {
                     context.navigation.back()

@@ -219,6 +219,7 @@ READS: Mapping[str, frozenset[str]] = {
             "get_at",
             "part_at",
             "versions",
+            "with_setting",
             "all",
             "deleted",
             "find",

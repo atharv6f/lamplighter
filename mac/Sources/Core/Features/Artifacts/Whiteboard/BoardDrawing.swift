@@ -77,6 +77,7 @@ public struct BoardDrawing: Sendable {
             <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" \
             markerHeight="8" orient="auto"><path d="M1 1l6 3-6 3"/></marker></defs>\
             \(layout.groups.map(group).joined())\
+            \(namesParts ? layout.arrows.map(near).joined() : "")\
             \(layout.arrows.map(arrow).joined())\
             \(layout.boxes.map(box).joined())</svg>
             """
@@ -110,6 +111,7 @@ public struct BoardDrawing: Sendable {
             \(place) .group text { text-anchor: start }
             \(place) :is(.arrow, #tip) path { fill: none; stroke: \(quiet); stroke-width: 1.5 }
             \(place) .arrow path { marker-end: url(#tip) }
+            \(place) .near { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke }
             \(place) .arrow.about path { marker-end: none; stroke-dasharray: 3 4 }
             \(place) .arrow rect { fill: \(style.page.css) }
             \(place) .arrow.inside rect { fill: \(style.panel.css) }
@@ -145,12 +147,29 @@ public struct BoardDrawing: Sendable {
             """
     }
 
+    /// The line of an arrow is thin. A wider one that nobody sees takes the
+    /// presses beside it. All of these lie under every arrow, so that none
+    /// takes a press on another's words.
+    private func near(_ placed: BoardLayout.PlacedArrow) -> String {
+        """
+        <path class="near" data-part="\(Self.escaped(placed.arrow.part))" \
+        aria-label="\(Self.escaped(name(of: placed)))" aria-hidden="true" d="\(Self.path(placed.points))"/>
+        """
+    }
+
+    /// What an arrow says, or the boxes it joins when it says nothing.
+    private func name(of placed: BoardLayout.PlacedArrow) -> String {
+        placed.lines.isEmpty ? joins(placed) : placed.lines.joined(separator: " ")
+    }
+
+    private func joins(_ placed: BoardLayout.PlacedArrow) -> String {
+        layout.ends(of: placed).map { $0?.box.text ?? "" }.joined(separator: " → ")
+    }
+
     private func arrow(_ placed: BoardLayout.PlacedArrow) -> String {
-        let ends = layout.ends(of: placed)
         let isAbout = layout.isAbout(placed)
         let isInside = layout.hasWordsInGroup(placed)
-        let names = ends.map { Self.escaped($0?.box.text ?? "") }
-        let label = "\(names[0]) → \(names[1])"
+        let label = Self.escaped(joins(placed))
         let words = placed.words.map {
             Self.rect($0, round: 4) + lines(placed.lines, in: $0, layout.small)
         }

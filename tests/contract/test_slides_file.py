@@ -15,6 +15,7 @@ from pptx.enum.shapes import MSO_SHAPE
 
 from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.ports import (
+    Align,
     CellSpot,
     ChartSpot,
     LaidOutSlide,
@@ -48,7 +49,7 @@ def words(text: str, color: str = "1a2b3c") -> TextRun:
 
 def heading(*runs: TextRun, spot: Spot = SPOT) -> TextSpot:
     """Give a heading at the left."""
-    return TextSpot(part_id(3), spot, True, "left", 66, runs)
+    return TextSpot(part_id(3), spot, spot.width, True, "left", 66, runs)
 
 
 def chart(names: tuple[str, ...], values: tuple[float, ...]) -> ChartSpot:
@@ -111,8 +112,33 @@ def test_text_keeps_its_place_letters_and_breaks(writer: SlidesFile) -> None:
     assert run._r.rPr.get("spc") == "200"
 
 
+@pytest.mark.parametrize(
+    ("spot", "ink", "align", "left", "width"),
+    [
+        # A short text has room enough in a wide box.
+        (Spot(120, 100, 1680, 66), 300, "left", 120, 1680),
+        # One that fills its box gets a third more, away from where it starts.
+        (Spot(120, 100, 600, 66), 600, "left", 120, 814),
+        (Spot(1200, 100, 600, 66), 600, "right", 986, 814),
+        # No box reaches past the slide.
+        (Spot(120, 100, 1680, 66), 1600, "left", 120, 1800),
+        (Spot(120, 100, 1680, 66), 1600, "right", 0, 1800),
+        (Spot(120, 100, 1740, 66), 1700, "center", 60, 1860),
+        # A long text gets a little.
+        (Spot(120, 100, 600, 400), 600, "left", 120, 616),
+    ],
+)
+def test_a_text_has_room_for_wider_letters_but_not_past_the_slide(
+    writer: SlidesFile, spot: Spot, ink: float, align: Align, left: int, width: int
+) -> None:
+    text = TextSpot(part_id(3), spot, ink, False, align, 66, (words("9/10"),))
+    (made,) = shapes(writer, text)
+    assert made.left / UNITS == pytest.approx(left, abs=1)
+    assert made.width / UNITS == pytest.approx(width, abs=1)
+
+
 def test_a_centered_text_stays_in_its_middle(writer: SlidesFile) -> None:
-    text = TextSpot(part_id(3), SPOT, False, "center", 66, (words("9/10"),))
+    text = TextSpot(part_id(3), SPOT, 600, False, "center", 66, (words("9/10"),))
     (made,) = shapes(writer, text)
     assert abs((made.left + made.width / 2) - 420 * UNITS) < UNITS
 
@@ -256,7 +282,7 @@ def test_a_list_keeps_its_indent_and_its_gaps(writer: SlidesFile) -> None:
 
 
 def test_only_the_first_heading_is_the_title(writer: SlidesFile) -> None:
-    plain = TextSpot(part_id(4), SPOT, False, "left", 66, (words("Small"),))
+    plain = TextSpot(part_id(4), SPOT, 600, False, "left", 66, (words("Small"),))
     made = shapes(writer, plain, heading(words("One")), heading(words("Two")))
     assert [each.is_placeholder for each in made] == [False, True, False]
 
