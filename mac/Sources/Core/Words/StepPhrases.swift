@@ -274,9 +274,8 @@ private let accountPhrases: [String: StepPhrase] = [
     "sent_email": StepPhrase(
         doneOne: "Sent 1 email", pastVerb: "Sent", beforeAsked: "Sent an email:",
         manyVerb: "Sent", manyCalls: ("email", "emails"), atWork: "Sending an email",
-        atWorkOnAsked: "Sending an email:",
-        didNot: "Didn't send an email", didNotOnAsked: "Didn't send an email:", changedWord: "sent",
-        kind: .mail),
+        atWorkOnAsked: "Sending an email:", didNot: "Didn't send an email",
+        didNotOnAsked: "Didn't send an email:", changedWord: "sent", kind: .mail),
     "starred_email": StepPhrase(
         doneOne: "Starred 1 email", pastVerb: "Starred", manyVerb: "Starred",
         manyCalls: ("email", "emails"), atWork: "Starring an email", didNot: "Didn't star an email",
