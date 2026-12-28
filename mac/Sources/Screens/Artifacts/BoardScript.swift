@@ -1,19 +1,25 @@
 // The app's own script in a whiteboard's page: it moves a box under the
-// mouse and says where it was let go, and puts a new drawing in place.
+// mouse and says where it was let go, takes the words you type on a part, and
+// puts a new drawing in place.
 
 /// The app's own script for a whiteboard.
 enum BoardScript {
     static let name = "whiteboard"
 
     /// While a box moves, its arrows are plain lines to it. The app draws
-    /// them properly once the box is let go. The page is the app's own
-    /// drawing with every word escaped, so each element found is the app's.
-    static let source = """
+    /// them properly once the box is let go. A part pressed twice has a field
+    /// over its words, since a drawing's words can't be typed in. The page is
+    /// the app's own drawing with every word escaped, so each element found is
+    /// the app's.
+    static let source = #"""
         // The box that is held: its elements, where its middle was, and where
         // the mouse took it.
         let held = null
+        // The field that is typed in, the part it lies on, and the words that
+        // stood there.
+        let typed = null
         // A drawing that came meanwhile. In place at once, it would take the
-        // box out of the hand.
+        // box out of the hand, or the field away.
         let waiting = null
 
         const board = () => document.getElementById('board')
@@ -90,6 +96,92 @@ enum BoardScript {
             else if (text) put(text)
         }
 
+        // The most words the service keeps on each kind of part.
+        const longest = {box: 200, group: 60, arrow: 60}
+        const kindOf = element =>
+            Object.keys(longest).find(kind => element.classList.contains(kind))
+        // The part under a press. The wide line beside an arrow is the arrow.
+        const partAt = target => {
+            const part = target.closest?.('.movable [data-part]')?.dataset.part
+            return part && [...board().querySelectorAll('g[data-part]')].find(
+                element => element.dataset.part === part)
+        }
+        // Where the words of a part are on the screen, or would be.
+        const wordsAt = element => {
+            const kind = kindOf(element), scale = board().getScreenCTM().a
+            const box = element.querySelector('rect')?.getBoundingClientRect()
+            if (kind === 'box') return box
+            if (kind === 'group') {
+                const name = element.querySelector('text').getBoundingClientRect()
+                return new DOMRect(name.left, name.top, box.width - (name.left - box.left), name.height)
+            }
+            const line = element.querySelector('path')
+            const half = line.getPointAtLength(line.getTotalLength() / 2)
+                .matrixTransform(line.getScreenCTM())
+            const middle = box ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : half
+            const width = Math.max(box?.width ?? 0, 150 * scale)
+            return new DOMRect(middle.x - width / 2, middle.y, width, 0)
+        }
+        const px = number => `${number}px`
+        // Puts the field over the words. It grows both ways with them, so they
+        // stay in the middle, as they are drawn.
+        const lay = () => {
+            const {field, element} = typed
+            const at = wordsAt(element), scale = board().getScreenCTM().a
+            const own = getComputedStyle(element)
+            Object.assign(field.style, {
+                fontFamily: own.fontFamily, fontSize: px(parseFloat(own.fontSize) * scale),
+                width: px(at.width), height: '0', padding: `0 ${px(kindOf(element) === 'group' ? 0 : 6 * scale)}`,
+            })
+            const needs = field.scrollHeight, height = Math.max(needs, at.height)
+            Object.assign(field.style, {
+                height: px(height), paddingTop: px((height - needs) / 2),
+                left: px(at.left + scrollX), top: px(at.top + at.height / 2 - height / 2 + scrollY),
+            })
+        }
+        const type = element => {
+            const kind = kindOf(element), field = document.createElement('textarea')
+            const was = element.dataset.words
+            const rect = kind === 'box' && element.querySelector('rect')
+            const drawn = element.querySelector('text')
+            field.value = was
+            field.maxLength = longest[kind]
+            field.rows = 1
+            field.setAttribute('aria-label', element.getAttribute('aria-label') ?? was)
+            Object.assign(field.style, {
+                position: 'absolute', boxSizing: 'border-box', margin: '0', border: '0',
+                resize: 'none', overflow: 'hidden', lineHeight: '1.35',
+                outline: '2px solid rgb(74 134 146)', outlineOffset: '1px',
+                borderRadius: rect ? px(rect.getAttribute('rx') * board().getScreenCTM().a) : '4px',
+                textAlign: kind === 'group' ? 'left' : 'center',
+                color: getComputedStyle(drawn ?? element).fill,
+                background: rect
+                    ? getComputedStyle(rect).fill
+                    : getComputedStyle(document.documentElement).backgroundColor,
+            })
+            typed = {field, element, part: element.dataset.part, was, draft: null}
+            document.querySelector('main').append(field)
+            lay()
+            field.focus()
+            field.select()
+            // The first press chose the part to write about.
+            lamplighter.comments?.letGo()
+        }
+        const wordsIn = field => field.value.trim().replace(/\s+/g, ' ')
+        const finish = isKept => {
+            const {field, part, was, draft} = typed
+            const text = wordsIn(field)
+            clearTimeout(draft)
+            typed = waiting = null
+            // The app answers with a drawing, and until then the words stay.
+            field.readOnly = true
+            say(JSON.stringify(isKept && text !== was ? {typed: part, was, text} : {}))
+        }
+        const keepDraft = () => {
+            typed.draft = null
+            say(JSON.stringify({draft: typed.part, was: typed.was, text: wordsIn(typed.field)}))
+        }
+
         const put = text => {
             const drawn = new DOMParser().parseFromString(text, 'text/html')
             document.querySelector('style').replaceWith(drawn.querySelector('style'))
@@ -98,6 +190,15 @@ enum BoardScript {
 
         addEventListener('mousedown', event => {
             if (!event.isTrusted || event.button !== 0 || held) return
+            if (typed) {
+                if (event.target === typed.field) return
+                finish(true)
+            }
+            const part = event.detail === 2 && partAt(event.target)
+            if (part) {
+                event.preventDefault()
+                return type(part)
+            }
             const box = event.target.closest('.movable .box')
             if (!box) return
             // Or the words the mouse passes would be selected.
@@ -115,18 +216,36 @@ enum BoardScript {
             if (event.isTrusted && event.button === 0 && held) letGo()
         }, true)
         addEventListener('keydown', event => {
-            if (!event.isTrusted || event.key !== 'Escape' || !held) return
+            // A key that ends a letter being put together is for that letter.
+            if (!event.isTrusted || event.isComposing || event.keyCode === 229) return
+            if (typed && (event.key === 'Enter' || event.key === 'Escape')) {
+                event.preventDefault()
+                return finish(event.key === 'Enter')
+            }
+            if (event.key !== 'Escape' || !held) return
             held = waiting = null
             say('{}')
         }, true)
+        addEventListener('input', event => {
+            if (!event.isTrusted || event.target !== typed?.field) return
+            lay()
+            // Not put off by the next key, so what is kept is never old.
+            typed.draft ??= setTimeout(keepDraft, 200)
+        }, true)
+        // The keyboard went to something else, such as another app. An empty
+        // field is then one you weren't done with, and it takes no box out.
+        addEventListener('blur', event => {
+            if (typed && event.target === typed.field) finish(wordsIn(typed.field) !== '')
+        }, true)
+        addEventListener('resize', () => { if (typed) lay() })
 
         return {
             // Puts another drawing in place, and keeps where the page is
             // scrolled to. The text is the app's own, with every word of the
             // board escaped, as the page's first text was.
             draw: text => {
-                if (held) waiting = text; else put(text)
+                if (held || typed) waiting = text; else put(text)
             },
         }
-        """
+        """#
 }

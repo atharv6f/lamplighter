@@ -14,6 +14,20 @@ private func laid(_ board: Board, width: Double = 860) -> BoardLayout {
     BoardLayout(board, width: width)
 }
 
+/// Whether a piece of one way lies along a piece of the other.
+private func shareALine(_ one: [BoardPoint], _ other: [BoardPoint]) -> Bool {
+    func overlap(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Bool {
+        min(max(a, b), max(c, d)) > max(min(a, b), min(c, d)) + 1
+    }
+    return zip(one, one.dropFirst()).contains { a, b in
+        zip(other, other.dropFirst()).contains { c, d in
+            let down = a.x == b.x && c.x == d.x && a.x == c.x
+            let across = a.y == b.y && c.y == d.y && a.y == c.y
+            return (down && overlap(a.y, b.y, c.y, d.y)) || (across && overlap(a.x, b.x, c.x, d.x))
+        }
+    }
+}
+
 /// Numbers that look random and are the same on every run.
 private struct Numbers: RandomNumberGenerator {
     var state: UInt64
@@ -42,6 +56,35 @@ private struct Numbers: RandomNumberGenerator {
         #expect(layout.boxes.count == board.boxes.count)
         #expect(layout.arrows.count == board.arrows.count)
         for box in layout.boxes { #expect(layout.frame.joined(with: box.rect) == layout.frame) }
+    }
+
+    /// Two arrows on one line look like one. The "no" would then seem to come
+    /// from the box before the question.
+    @Test(
+        arguments: [
+            ["In > Paid?", "Paid? > Refund: yes", "Paid? > Ask: no", "Refund > Post"],
+            [
+                "Parcel comes in > Is it damaged?",
+                "Is it damaged? > Send a photo to the carrier: yes",
+                "Is it damaged? > Put it on the shelf: no",
+                "Send a photo to the carrier > Pay the money back",
+                "Put it on the shelf > Pay the money back",
+            ],
+        ], [Board.Way.down, .right])
+    func anArrowKeepsOffTheLineOfAnother(_ arrows: [String], _ way: Board.Way) {
+        let boxes = Set(
+            arrows.flatMap { $0.split(separator: ":")[0].components(separatedBy: " > ") })
+        let desk = arrows[0].components(separatedBy: " > ")
+        let groups = boxes.map { ($0, desk.contains($0) ? "Front desk" : "Office") }
+        let layout = laid(
+            board(
+                arrows, way: way, shapes: [desk[1]: .question],
+                groups: Dictionary(uniqueKeysWithValues: groups)), width: 600)
+        for (at, one) in layout.arrows.enumerated() {
+            for other in layout.arrows[(at + 1)...] {
+                #expect(!shareALine(one.points, other.points), "\(one.arrow), \(other.arrow)")
+            }
+        }
     }
 
     /// Boards with no plan to them, up to half of what one may hold.

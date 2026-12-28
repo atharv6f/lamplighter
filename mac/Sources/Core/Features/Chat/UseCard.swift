@@ -14,6 +14,9 @@ public struct UseCard: Sendable, Equatable {
     public let rows: [UseCardRow]
     /// How many more there are, which the Usage page lists.
     public let more: Int
+    /// What the Usage page shows once it is opened from the card: the days
+    /// counted and a list of what the rows are of, with nothing left out.
+    public let usage: UsageChoice
 }
 
 /// One row of a card.
@@ -52,7 +55,23 @@ public func useCard(_ item: UseItem) -> UseCard {
                 share: Double(max(row.amount, 0)) / Double(top),
                 opens: row.opens.flatMap(placeOf))
         },
-        more: item.more)
+        more: item.more, usage: usageChoice(item))
+}
+
+private func usageChoice(_ item: UseItem) -> UsageChoice {
+    guard let last = dayStart(item.last) else { return UsageChoice() }
+    // A count of every day doesn't say which was the first, so the page then
+    // shows the year up to the last. A model picked the days, and a first day
+    // ages ago would have the page draw a bar for each month since.
+    let ofYear = last.moved(-1, .year).moved(1, .day)
+    let first = item.first.flatMap(dayStart).map { max($0, last.moved(-10, .year)) } ?? ofYear
+    let list: UsageList =
+        switch item.by {
+        case .model: .models
+        case .folder: .folders
+        default: .things
+        }
+    return UsageChoice(on: UsageDays(first, last), list: list)
 }
 
 private func rowName(_ label: MarkedText, by rows: UseBy) -> UseRowName {

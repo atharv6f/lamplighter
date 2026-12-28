@@ -56,7 +56,8 @@ class AddPart:
     `after` is a part's id, `FIRST` or `LAST`. `settings` is part of the
     layout, such as which columns show, and `body` is what the part holds.
     `words` is the plain text of the body, for the search. A row's words
-    are worked out from its cells, and what is given for it is not used.
+    are worked out from its cells, and those of a part with an empty body
+    are its name. What is given for these is not used.
     """
 
     part_id: str

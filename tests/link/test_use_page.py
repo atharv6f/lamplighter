@@ -32,11 +32,12 @@ def works(
     cost: int | None,
     seconds: int = 60,
     model: str = "opus",
+    label: str | None = None,
 ) -> None:
     """Add a run of one model call, which ends at `at_ms`."""
     run = log.run(session, f"run-{session}-{at_ms}")
     run.start(at_ms=at_ms)
-    run.request(model=model, label=model.title(), at_ms=at_ms)
+    run.request(model=model, label=label or model.title(), at_ms=at_ms)
     run.reply(cost=cost, duration_ms=seconds * 1_000, at_ms=at_ms)
     run.end(at_ms=at_ms)
 
@@ -134,6 +135,14 @@ def test_a_call_on_this_mac_is_free_and_not_without_a_price() -> None:
     works(log, "tea", MORNING, None, model="unpriced")
     tea = next(row for row in shown(log).things if row.key.id == "tea")
     assert (tea.took.cost, tea.took.unpriced_calls) == (0, 1)
+
+
+def test_a_model_that_got_another_label_is_one_row_under_its_newest() -> None:
+    log = MadeUpLog()
+    # The chat with the older call is the later one in the log.
+    works(log, "tea", MORNING + HOUR, 20, model="home", label="Garden 35B")
+    works(log, "lease", MORNING, 10, model="home", label="home")
+    assert rows(shown(log).models) == [("model", "Garden 35B", 30)]
 
 
 def test_the_filter_keeps_any_of_its_places_and_any_of_its_models() -> None:
