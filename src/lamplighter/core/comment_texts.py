@@ -78,7 +78,7 @@ AGAIN_NEXT = (
 
 
 # A model that wants a part gone guesses at how, and each guess is another wait.
-HOW_IT_GOES = "If this part is to go, send an empty text."
+HOW_IT_GOES = "Only if they asked for this part to go, send an empty text."
 
 
 def problems_text(problems: Sequence[str]) -> str:
@@ -116,15 +116,16 @@ def kept_with_faults(faults: Sequence[str]) -> str:
     )
 
 
-def kept_with_remarks(remarks: Sequence[str]) -> str:
+def kept_with_remarks(kept: str, remarks: Sequence[str]) -> str:
     """Tell a helper what its change leaves open on a board.
 
+    `kept` is what it is told when nothing is open.
     Measured with a model on this Mac: told to put it right, it wrote answers on
     arrows, or added boxes, that nobody had asked for.
     """
     return "\n".join(
         (
-            "Kept. This is open now:",
+            f"{kept} This is open now:",
             *remarks,
             "If your own change forgot it, call change again. If it needs something"
             " they didn't say, leave it and tell them.",

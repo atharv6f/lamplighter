@@ -446,3 +446,24 @@ def test_what_a_new_question_leaves_open_on_a_board_is_not_a_fault_to_mend() -> 
     assert kept
     assert said.startswith("Kept. This is open now:\nThe arrow out of the question")
     assert "wrong" not in said
+
+
+def test_a_box_that_goes_is_said_to_be_out_also_when_it_leaves_others_open() -> None:
+    at = board()
+    said, _ = told(tools_of(BOARDS, at, part_of(at, "Set the table")), "")
+    assert said.startswith("Kept. That part is taken out. This is open now:\n")
+
+
+def test_a_formula_with_no_answer_in_a_sheet_is_a_fault_to_mend() -> None:
+    at = made(SHEETS, table("Soup", 3))
+    broken = {"name": "Tip", "type": "money", "formula": '=[Price]+"none"'}
+    said, _ = told(tools_of(SHEETS, at, part_of(at, "Tip")), broken)
+    assert said.startswith("Kept, but this is wrong now.")
+
+
+def test_only_a_part_that_can_go_is_told_how_it_goes() -> None:
+    at = board()
+    root = next(part.part_id for part in at.parts if part.kind == "board")
+    for part, can in ((root, False), (part_of(at, "Eat"), True)):
+        said, _ = told(tools_of(BOARDS, at, part), "no board")
+        assert ("send an empty text" in said) is can

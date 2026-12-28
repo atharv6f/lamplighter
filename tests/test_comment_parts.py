@@ -529,8 +529,10 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         "Nothing is changed: that is how it reads already. An empty text takes the"
         " part out."
     )
-    assert words.HOW_IT_GOES == "If this part is to go, send an empty text."
-    assert words.kept_with_remarks(["The arrow says nothing."]) == (
+    assert words.HOW_IT_GOES == (
+        "Only if they asked for this part to go, send an empty text."
+    )
+    assert words.kept_with_remarks("Kept.", ["The arrow says nothing."]) == (
         "Kept. This is open now:\nThe arrow says nothing.\nIf your own change forgot"
         " it, call change again. If it needs something they didn't say, leave it and"
         " tell them."

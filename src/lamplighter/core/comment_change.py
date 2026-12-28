@@ -109,6 +109,14 @@ class CommentChange:
             return self._gone(self.scope[0])
         return edits
 
+    def can_go(self) -> bool:
+        """Say whether the comment is on a part that can be taken out.
+
+        A page's one part can't, and neither can a board itself.
+        """
+        part_id = self.part_id
+        return part_id is not None and bool(self.form.carried(self.at, part_id))
+
     async def others_lost(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
         """Give the parts that `edits` lose and the comment isn't on.
 
@@ -232,8 +240,7 @@ class CommentTools:
         if isinstance(edits, Failure):
             return edits
         if isinstance(edits, Unreadable):
-            on_a_part = self._change.part_id is not None
-            how = (HOW_IT_GOES,) if on_a_part else ()
+            how = (HOW_IT_GOES,) if self._change.can_go() else ()
             said = problems_text((*edits.problems, *how))
             return ToolResult(said, is_error=True, effect="none", refused=True)
         if not edits and not self._kept_one:
@@ -254,10 +261,13 @@ class CommentTools:
         self._kept_one = True
         faults = await self._new_faults(edits)
         kept = PART_OUT if self._change.part_id in taken_out(edits) else KEPT
-        # What a board leaves open is often for you to say, such as an arrow's answer.
-        open_now = self._change.form.type == "whiteboard"
-        told = kept_with_remarks if open_now else kept_with_faults
-        said = told(faults) if faults else kept
+        if not faults:
+            said = kept
+        elif self._change.form.type == "whiteboard":
+            # What a board leaves open is often for you to say, as an arrow's answer.
+            said = kept_with_remarks(kept, faults)
+        else:
+            said = kept_with_faults(faults)
         return ToolResult(said, is_error=False, effect="none")
 
     async def _new_faults(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
