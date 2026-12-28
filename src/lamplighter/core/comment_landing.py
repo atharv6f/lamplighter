@@ -10,6 +10,7 @@ from lamplighter.core.comment_texts import (
     KEPT_CHANGING,
     NOT_TAKEN,
     NOTHING_TO_CHANGE,
+    NOTHING_WAS_CHANGED,
     changed_a,
 )
 from lamplighter.ports import (
@@ -60,13 +61,12 @@ async def land(
         if end.again and landing.attempt < MOST_ATTEMPTS:
             return "try_again"
         return await _answer(landing, comments, "asks", end.words)
-    words = without_artifact_text(
-        end.words, change.form.written(change.at, change.scope)
-    )
+    words = without_artifact_text(end.words, change.form.type)
     if end.new_text is None:
         if words != end.words:
-            # It wrote the change to you and never made it, though it was asked again.
-            return await _answer(landing, comments, "asks", NOT_TAKEN)
+            # It wrote the change to you and most likely says that it made it.
+            said = f"{words}\n{NOTHING_WAS_CHANGED}" if words else NOT_TAKEN
+            return await _answer(landing, comments, "asks", said)
         asks = words.endswith("?")
         return await _answer(landing, comments, "asks" if asks else "done", words)
     edits = await change.edits(end.new_text)
