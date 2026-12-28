@@ -70,6 +70,7 @@ from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
 from tests.store_reading import (
     read_call,
     read_occurrence,
+    read_outbox,
     read_questions,
     read_saved,
     read_unsettled,
@@ -542,7 +543,9 @@ def _calls(stretch: Stretch) -> dict[str, Call]:
 
 def _shown(outside: Outside, reply: ReplyItem) -> None:
     # A reply the terminal drew names its outbox row by its out id.
-    rows = [row.out for row in outside.saved().outbox if row.out.out_id == reply.out_id]
+    rows = [
+        row.out for row in read_outbox(outside.store) if row.out.out_id == reply.out_id
+    ]
     assert len(rows) == 1, f"{reply.out_id} is not one outbox row"
     again = reply.maybe_repeat
     outside.shown.append(dataclasses.replace(rows[0], maybe_duplicate=again))
