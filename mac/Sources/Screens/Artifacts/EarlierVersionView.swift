@@ -33,24 +33,14 @@ struct EarlierVersionView: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            HStack(spacing: Space.inCard) {
+            FoldingBar {
                 Phrase(
                     VersionWords.from(
                         earlier.version.at.date, now: context.now(), in: context.zone),
-                    .chatDetailText)
-                Spacer(minLength: 0)
-                if let html = slidesText { SlidesHead(html: html, shown: slides) }
-                Button(VersionWords.backToLatest.text, action: versions.showNewest)
-                    .buttonStyle(.canvas(.line, height: .small))
-                if let goingBack = earlier.goingBack {
-                    ActButton(
-                        VersionWords.use, kind: .ink, height: .small,
-                        state: goingBack.state == .sending ? .sending : .ready
-                    ) {
-                        Task { await versions.useShown() }
-                    }
-                    .disabled(!goingBack.state.isAtAnEnd)
-                }
+                    .chatDetailText
+                )
+                .lineLimit(1)
+                buttons
             }
             if let goingBack = earlier.goingBack {
                 PageActAfter(control: goingBack, zone: context.zone, pressAgain: nil)
@@ -63,6 +53,24 @@ struct EarlierVersionView: View {
         .padding(.leading, Space.parts)
         .padding(.trailing, Space.cards)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.inCard) {
+            if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            Button(VersionWords.backToLatest.text, action: versions.showNewest)
+                .buttonStyle(.canvas(.line, height: .small))
+            if let goingBack = earlier.goingBack {
+                ActButton(
+                    VersionWords.use, kind: .ink, height: .small,
+                    state: goingBack.state == .sending ? .sending : .ready
+                ) {
+                    Task { await versions.useShown() }
+                }
+                .disabled(!goingBack.state.isAtAnEnd)
+            }
+        }
+        .fixedSize()
     }
 
     /// The text of the page, when the artifact is slides.

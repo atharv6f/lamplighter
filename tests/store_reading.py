@@ -91,6 +91,16 @@ def read_unsettled(folder: Path) -> Saved:
         connection.close()
 
 
+def read_outbox(folder: Path) -> tuple[OutboxRow, ...]:
+    """Give the store's outbox alone, for a look at each reply as it is drawn."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _outbox(connection)
+    finally:
+        connection.close()
+
+
 def read_notices(folder: Path) -> tuple[Event, ...]:
     """Give the service's own session's events: its notices, oldest first.
 

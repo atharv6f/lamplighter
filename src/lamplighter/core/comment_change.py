@@ -152,7 +152,7 @@ class CommentTools:
             return edits
         if isinstance(edits, Unreadable):
             said = problems_text(edits.problems)
-            return ToolResult(said, is_error=True, effect="none")
+            return ToolResult(said, is_error=True, effect="none", refused=True)
         faults = await self._new_faults(edits)
         said = kept_with_faults(faults) if faults else KEPT
         return ToolResult(said, is_error=False, effect="none")

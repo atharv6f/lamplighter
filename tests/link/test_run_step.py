@@ -119,8 +119,8 @@ def test_a_step_is_given_with_its_arguments_result_and_the_models_words() -> Non
         "done",
     )
     assert [(a.name, a.value.text, a.value.source) for a in found.arguments] == [
-        ("lines", "[1, 2]", "model"),
         ("path", "notes.txt", "model"),
+        ("lines", "[1, 2]", "model"),
         ("whole", "true", "model"),
     ]
     assert found.result is not None
