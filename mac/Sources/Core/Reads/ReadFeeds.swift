@@ -89,6 +89,8 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
     .marks("artifact.versions", ["artifacts"]),
+    // How far a copy is, is where its session's run is.
+    .marks("artifact.sends", [], anyRun: true),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),

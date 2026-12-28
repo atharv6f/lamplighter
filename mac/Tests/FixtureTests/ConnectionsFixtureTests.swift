@@ -153,7 +153,7 @@ private struct Choices: Sendable {
 private let choices = [
     Choices(
         server: "gmail", lookUps: [.words("Read your email")],
-        changes: [.words("Write drafts"), .words("Send email"), .words("Star messages")], tools: 9),
+        changes: [.words("Write drafts"), .words("Send email"), .words("Star messages")], tools: 10),
     Choices(
         server: "calendar", lookUps: [.words("See your calendars")],
         changes: [.words("Add private events")], tools: 5),

@@ -254,14 +254,14 @@ private func ways(_ offer: OfferedConnector, among accounts: [Connector] = []) -
 }
 
 @Test func aConnectorOfTheOwnersOwnHasTheSignInAlone() {
-    let own = madeUpConnector("drive", .signInNeeded, approved: nil, signedIn: nil)
+    let own = madeUpConnector("shelf", .signInNeeded, approved: nil, signedIn: nil)
     guard case .signIn(_, let page) = page(own) else {
         Issue.record("A connector to sign in to shows how")
         return
     }
     #expect(page.parts.map(\.control) == [.signIn("Sign in")])
     #expect(page.foot == nil, "no secret is typed")
-    #expect(page.app.title == RecordText("Made-up drive") && page.app.icon == .other)
+    #expect(page.app.title == RecordText("Made-up shelf") && page.app.icon == .other)
 }
 
 @Test func aConnectedAccountSaysItsSignInAndCanTakeANewToken() {

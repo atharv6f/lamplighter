@@ -232,6 +232,20 @@ import Words
         draft = hasWords ? draft + "\n\n" + words : words
     }
 
+    /// The owner pressed "Slides" or "Whiteboard" under "Make from this". The
+    /// message links the artifact, so the chat can read it and the new one can be
+    /// traced to it. Where that would send a kept artifact to a paid model, the
+    /// message waits in the box instead, under the line that says so.
+    public func make(_ type: ArtifactType, from artifact: Artifact) async {
+        let words = SendOutWords.make(type)
+        let link = DraftLink(artifact)
+        guard source.loader.willBeSent([link], to: source.paidModel(of: session)) == nil else {
+            return write(words.text, fromAPage: artifact)
+        }
+        await sends?.send(words.text, links: [link])
+        takeBack()
+    }
+
     /// The owner pressed "Change" beside the line that says the mode blocked
     /// a change.
     public func askForModes() {

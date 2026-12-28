@@ -15,6 +15,8 @@ struct ChatBeside {
     let begin: @MainActor (String) -> Void
     /// Puts words of the page shown in its message box.
     let write: @MainActor (String, Artifact) -> Void
+    /// Asks for another kind of artifact made from the one shown.
+    let make: @MainActor (ArtifactType, Artifact) async -> Void
 }
 
 /// An artifact beside its chat.
@@ -28,6 +30,8 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
+    /// Nil on a source that only reads.
+    @State private var sending: ArtifactSending?
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -73,6 +77,10 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
+        _sending = State(
+            initialValue: context.acts.map {
+                ArtifactSending(of: artifact, loader: context.source.loader, acts: $0)
+            })
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -90,6 +98,10 @@ struct ArtifactPanel: View {
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
+            if let sending, versions.shown == nil, case .shown(let shown) = open.state {
+                SendingStrip(
+                    shown: shown, sending: sending, files: files(of: shown), context: context)
+            }
             if let earlier = versions.shown, !isGone {
                 // Another version is another view.
                 EarlierVersionView(versions: versions, earlier: earlier, context: context)
@@ -214,10 +226,24 @@ struct ArtifactPanel: View {
                     shown: shown, acts: acts,
                     changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
             }
-            SaveAsMenu(files: files(of: shown))
+            SendOrSaveMenu(
+                files: files(of: shown),
+                offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
+                opened: context.local["artifact.send_open"] == .bool(true),
+                send: { place in
+                    Task { await sending?.start(place, version: shown.version) }
+                },
+                make: makes(from: shown))
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, context: context)
+    }
+
+    /// Asks the chat for slides or a whiteboard, which only a document has the
+    /// words for.
+    private func makes(from shown: ShownArtifact) -> ((ArtifactType) -> Void)? {
+        guard shown.artifact.type == .document, let chat else { return nil }
+        return { type in Task { await chat.make(type, shown.artifact) } }
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {
