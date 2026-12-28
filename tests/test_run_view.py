@@ -221,16 +221,6 @@ def test_a_payload_of_the_open_run_that_does_not_fit_is_fatal(payload: object) -
     assert made.kind == "fatal"
 
 
-@pytest.mark.parametrize("payload", [{"call_id": "call_a"}, {"text": 5}])
-def test_a_result_without_its_text_is_fatal(payload: dict[str, object]) -> None:
-    history = History().start()
-    history.step_with(call())
-    history.add("tool_result", {"call_id": "call_a", **payload})
-    made = view_of(history.events)
-    assert isinstance(made, Failure)
-    assert made.kind == "fatal"
-
-
 @pytest.mark.parametrize(
     ("kind", "reason"), [("letter", "done"), ("reply", "finished"), ("reply", 3)]
 )

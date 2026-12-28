@@ -8,7 +8,6 @@ from lamplighter.ports import (
     JsonObject,
     as_saved,
     canonical_json,
-    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -35,18 +34,6 @@ def test_canonical_json_refuses_a_float_anywhere() -> None:
 def test_canonical_json_refuses_a_key_outside_ascii() -> None:
     with pytest.raises(ValueError, match="ASCII"):
         canonical_json({"clé": 1})
-
-
-def test_json_in_order_leaves_every_field_where_it_is() -> None:
-    assert json_in_order({"b": 1, "a": [{"d": 0.5, "c": "é"}]}) == (
-        '{"b":1,"a":[{"d":0.5,"c":"é"}]}'
-    )
-
-
-@pytest.mark.parametrize("bad", [math.nan, math.inf, "\ud800"])
-def test_json_in_order_refuses_what_cannot_be_saved(bad: object) -> None:
-    with pytest.raises(ValueError):
-        json_in_order({"a": bad})
 
 
 def test_saved_json_keeps_a_float() -> None:

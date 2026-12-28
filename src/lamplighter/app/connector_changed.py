@@ -22,7 +22,6 @@ from lamplighter.ports import (
     ConnectorServer,
     JsonObject,
     definition_hash,
-    json_in_order,
     saved_json,
     utc_text,
 )
@@ -101,8 +100,7 @@ def keep_changed(store_dir: str, server: str, read: LiveRead | None) -> None:
         "definitions": dict(read.definitions),
         "read_at": utc_text(read.read_at),
     }
-    # In order: these may be what you approve next.
-    replace_flushed(path, json_in_order(cast(Any, kept)).encode("utf-8"))
+    replace_flushed(path, saved_json(cast(Any, kept)).encode("utf-8"))
 
 
 def drop_changed(store_dir: str, server: str) -> None:

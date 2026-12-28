@@ -30,12 +30,10 @@ saved both, and is compared with what this code writes today. No store saved
 what a reply would have cost with no cache or what was charged for it, so both
 are left out for each. All were made before a request told its model which one
 it is, so what this code writes to compare with them is written without that
-text. All held a tool's fields sorted by name, so the text a request is shown
-under is written so too.
+text.
 """
 
 import dataclasses
-import hashlib
 import json
 import sqlite3
 from collections.abc import Sequence
@@ -65,8 +63,7 @@ from lamplighter.core import (
     NamedModel,
     RunSpec,
 )
-from lamplighter.core.context_build import SHOWN_UNDER, NamedText, shown_under
-from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.context_build import SHOWN_UNDER
 from lamplighter.core.event_types import (
     CHECK_VERDICT,
     READ_VERSION,
@@ -94,7 +91,6 @@ from lamplighter.ports import (
     Outbox,
     ToolSpec,
 )
-from lamplighter.ports.json_text import canonical_json
 from tests.fake_clock import FakeClock
 from tests.frozen_tool_samples import write_tool_samples
 from tests.sqlite.helpers import before_charges, opened, run
@@ -224,30 +220,14 @@ def _before_one_was_singular(limit: LimitName, allowed: int) -> str:
     return limit_notice(limit, allowed).replace("limit of 1 step.", "limit of 1 steps.")
 
 
-def _before_fields_kept_their_order(
-    front: Front, context: ContextSettings, limit: int
-) -> NamedText:
-    shown = shown_under(front, context, limit)
-    plain = canonical_json(json.loads(shown.text))
-    data = plain.encode()
-    handle = dataclasses.replace(
-        shown.handle, sha256=hashlib.sha256(data).hexdigest(), size=len(data)
-    )
-    return NamedText(handle, plain)
-
-
 @pytest.fixture
 def as_the_stores_were_written(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Write the three texts that have changed since as the code wrote them then.
+    """Write the two texts that have changed since as the code wrote them then.
 
     A request did not say which model it is. That text counts in a request's
     size and its hash, so without this no request could be compared with one
-    a store holds. A run that stopped at one step said "1 steps". The text a
-    request is shown under had its fields sorted by name.
+    a store holds. A run that stopped at one step said "1 steps".
     """
-    monkeypatch.setattr(
-        "lamplighter.core.context_build.shown_under", _before_fields_kept_their_order
-    )
     monkeypatch.setattr(
         "lamplighter.core.context_step._front", _before_the_model_was_named
     )

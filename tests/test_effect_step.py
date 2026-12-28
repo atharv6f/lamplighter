@@ -226,7 +226,6 @@ def test_a_change_refused_in_its_plan_is_an_error_with_no_row() -> None:
         "call_id": "c1",
         "text": "The text locked-a is locked.",
         "is_error": True,
-        "refused": True,
     }
     assert scene.rows == {}
 
@@ -240,12 +239,7 @@ def test_a_change_refused_in_apply_has_a_failed_row_and_the_tools_text() -> None
     scene.tools.on_apply = by_hand
     events = played(scene)
     text = "The text tea changed since the plan. Nothing was written."
-    assert result_of(events) == {
-        "call_id": "c1",
-        "text": text,
-        "is_error": True,
-        "refused": True,
-    }
+    assert result_of(events) == {"call_id": "c1", "text": text, "is_error": True}
     assert scene.row.state == "failed"
     assert scene.world.texts == {"tea": "black"}
 

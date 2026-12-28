@@ -81,10 +81,7 @@ def _arguments_refused(server: str, got: SessionFailure) -> ToolResult:
     # is an error result, and the server's words say what to fix.
     said = f": {got.detail}" if got.detail else "."
     return ToolResult(
-        f"{server} refused the call's arguments{said}",
-        is_error=True,
-        effect="none",
-        refused=True,
+        f"{server} refused the call's arguments{said}", is_error=True, effect="none"
     )
 
 

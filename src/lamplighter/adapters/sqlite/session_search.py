@@ -43,6 +43,7 @@ _OUTSIDE = """(
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
     OR json_array_length({event}.payload, '$.files') > 0
+    OR json_extract({event}.payload, '$.before.outside') = 1
     OR EXISTS (
       SELECT 1 FROM json_each({event}.payload, '$.links') AS k
       WHERE json_extract(k.value, '$.outside') = 1

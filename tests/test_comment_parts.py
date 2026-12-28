@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import pytest
 from lamplighter.core import comment_texts as words
 from lamplighter.core.artifact_tools import artifact_run_spec
 from lamplighter.core.asking import asking_run_spec
+from lamplighter.core.comment_answer import PlainAnswer, could_be_all_of, plain_answer
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_landing import Landing, land
@@ -27,6 +29,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactComment,
     ArtifactForm,
+    ArtifactType,
     CommentLine,
     Failure,
     MarkedWords,
@@ -157,7 +160,7 @@ def test_which_go_now(
 
 
 def called(at: ArtifactAt, new: str) -> ToolResult:
-    tools = CommentTools(CommentChange(FORM, at, (TWO,), "m"))
+    tools = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m"))
     result = asyncio.run(tools.call("change", {"text": new}))
     assert isinstance(result, ToolResult), result
     return result
@@ -168,7 +171,7 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     at = section(world)
     assert called(at, "Rolls.") == ToolResult("Kept.", is_error=False, effect="none")
     refused = called(at, UNREADABLE)
-    assert refused.is_error and refused.refused
+    assert refused.is_error
     assert refused.text == ("That can't be put in.\nA paragraph can't look like a tag.")
     assert world.now().version == 1
 
@@ -185,7 +188,7 @@ def test_the_tool_tells_what_a_text_makes_wrong_and_no_id(tmp_path: Path) -> Non
 
 def test_a_helper_has_one_tool_and_nothing_of_the_chat(tmp_path: Path) -> None:
     at = section(open_world(tmp_path))
-    entries = CommentTools(CommentChange(FORM, at, (TWO,), "m")).list_tools()
+    entries = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m")).list_tools()
     assert [entry.spec.name for entry in entries] == ["change"]
     # The chat can ask you things, and make artifacts.
     chat = artifact_run_spec(asking_run_spec(SPEC), {"document": FORM})
@@ -224,7 +227,7 @@ def landed(
         on = await kit.comment(await kit.add(1, "Make it shorter", ONE))
         at = await kit.world.library.get(on.artifact_id)
         assert isinstance(at, ArtifactAt)
-        change = CommentChange(form, at, (ONE,), "m")
+        change = CommentChange(form, at, (ONE,), ONE, "m")
         landing = Landing(on, change, end, attempt, RUN, "run")
         came = await land(landing, kit.world.store, kit.world.comments)
         # Again, as after a kill: nothing more is written.
@@ -298,6 +301,151 @@ def test_what_an_end_comes_to(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class AsBoard(PlainForm):
+    """A form that writes its parts as JSON, as a board's does."""
+
+    type: ArtifactType = "whiteboard"
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return json.dumps({"boxes": super().written(at, scope)})
+
+
+BOARD = '{"boxes": [{"id": "b1", "text": "Item returned"}]}'
+
+
+@pytest.mark.parametrize(
+    ("new_text", "answer", "state", "said"),
+    [
+        # It was asked again and still wrote the new text to you: that is the change.
+        (None, f"{BOARD}\n\nShortened it.", "done", "Shortened it."),
+        (None, f"```json\n{BOARD}\n```", "done", "Changed a paragraph."),
+        # These are no change to make, and what was said of one isn't repeated.
+        (None, f"Done.\n{BOARD}\n{BOARD}", "asks", words.NOTHING_WAS_CHANGED),
+        (None, f"{BOARD}\nLike this?", "asks", words.NOTHING_WAS_CHANGED),
+        (None, f'Done. {{"no": "{UNREADABLE}"}}', "asks", words.NOTHING_WAS_CHANGED),
+        ("Rolls.", f"Shortened it.\n\n{BOARD}", "done", "Shortened it."),
+        ("Rolls.", BOARD, "done", "Changed a paragraph."),
+        # The same text as before.
+        ("Bread.", f"It was short.\n{BOARD}", "done", "It was short."),
+    ],
+)
+def test_the_text_of_a_board_never_reaches_you(
+    tmp_path: Path, new_text: str | None, answer: str, state: str, said: str
+) -> None:
+    end = dataclasses.replace(GOOD, words=answer, new_text=new_text)
+    _, line = landed(tmp_path, end, form=AsBoard())
+    assert (line.state, line.text) == (state, said)
+    assert (line.landed_in is not None) == (state == "done" and new_text != "Bread.")
+
+
+FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
+
+
+@pytest.mark.parametrize(
+    ("kind", "answer", "left"),
+    [
+        # What stands around it stays: it may be a warning.
+        ("sheet", FENCED, "Done.\nCareful: Rent went too."),
+        ("sheet", 'I guessed two: `{"a": 1}`. Right?', "I guessed two.\n. Right?"),
+        ("whiteboard", 'Two:\n[{"id": "b1"}]\nand\n{"id": "b2"}', "Two.\nand"),
+        ("whiteboard", 'Made it. {"boxes": [{"id": } It fits.', "Made it.\nIt fits."),
+        ("whiteboard", 'Made it. {"boxes": [', "Made it."),
+        ("sheet", 'It adds ["Rent", "Food"] and [Amount].', None),
+        ("sheet", "Write this:\n```\n=SUM([Amount])\n```", None),
+        ("page", "Blue now. <section><h1>Hi</h1></section> Ok?", "Blue now.\nOk?"),
+        ("page", 'Blue.\n<div\n class="a">\n<p>Hi', "Blue.\nHi"),
+        ("slides", "Bigger.\n```css\nh1 { top: 0 }\n```", "Bigger."),
+        ("slides", "The new title:\n<h1>Hi</h1>", "The new title."),
+        ("slides", "<h1> holds the title, and 5 < 6 > 4.", None),
+        # In a document it may be what you asked about.
+        ("document", FENCED, None),
+    ],
+)
+def test_what_is_left_of_an_answer(
+    kind: ArtifactType, answer: str, left: str | None
+) -> None:
+    assert plain_answer(answer, kind, "<p>Rolls</p>").words == (
+        answer if left is None else left
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class LongPart(AsBoard):
+    """A form whose parts are much longer than the board above."""
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return super().written(at, scope) + " " * 200
+
+
+def test_a_piece_quoted_from_a_long_part_is_not_taken_for_all_of_it(
+    tmp_path: Path,
+) -> None:
+    end = dataclasses.replace(GOOD, words=f"It says {BOARD} there.", new_text=None)
+    _, line = landed(tmp_path, end, form=LongPart())
+    assert (line.text, line.landed_in) == (words.NOTHING_WAS_CHANGED, None)
+
+
+PAGE = f"<!DOCTYPE html>\n<main><h1>Walks</h1><form>{'<p>One</p>' * 60}</form></main>"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The page uses `<h1>`, `<form>`, `<section>` and `<p>`.",
+        f"It has `<div>` and `<p>`. {'It says a lot. ' * 40} See `</div>`.",
+        "The title is <h1>Walks</h1>, and it is big.",
+        "These:\n```html\n<h1>Walks</h1>\n<p>One</p>\n```\nThat is all.",
+        # The part just as it is.
+        f"It reads:\n{PAGE}",
+    ],
+)
+def test_html_that_an_answer_quotes_stays(answer: str) -> None:
+    assert plain_answer(answer, "page", PAGE) == PlainAnswer(answer, ())
+
+
+def test_a_page_written_anew_is_not_a_quote() -> None:
+    anew = PAGE.replace("Walks", "Long walks")
+    found = plain_answer(f"I used `<h1>` for it.\n{anew}\nDone.", "page", PAGE)
+    assert found == PlainAnswer("I used `<h1>` for it.\nDone.", (anew,))
+    assert could_be_all_of(anew, PAGE)
+    # A long list of what is on a page must never take the page's place.
+    assert not could_be_all_of("<h1>Walks</h1>" * 60, PAGE)
+    assert not could_be_all_of(PAGE[:100], PAGE)
+
+
+def test_the_text_taken_out_is_given_without_its_fence() -> None:
+    assert plain_answer(FENCED, "sheet", "{}").texts == ('{"way": "down"}',)
+    page = "Blue.\n```html\n<p>Hi</p>\n```"
+    assert plain_answer(page, "page", "<p>").texts == ("<p>Hi</p>",)
+    assert plain_answer("Red. <p>Hi</p>", "page", "<p>").texts == ("<p>Hi</p>",)
+
+
+@pytest.mark.parametrize("kind", ["whiteboard", "page"])
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "\n",
+        " ",
+        "[",
+        '{"',
+        "[ ",
+        "<",
+        "<b>",
+        "<b\n",
+        "`",
+        "``` ",
+        '["a"] ',
+        '{"a":1} ',
+        "<b></b> ",
+    ],
+)
+def test_a_long_run_of_anything_is_read_quickly(kind: ArtifactType, piece: str) -> None:
+    began = time.process_time()
+    plain_answer(f"Done.{piece * 12_000}x", kind, "<p>Rolls</p>" * 99)
+    assert time.process_time() - began < 1
+
+
 def test_a_change_that_cannot_be_put_in_says_so(tmp_path: Path) -> None:
     result, line = landed(tmp_path, GOOD, form=NoAnswer())
     assert (result, line.state, line.text) == ("over", "asks", words.NOT_TAKEN)
@@ -314,6 +462,12 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         " undo a change with one press. Only when you need a fact that you don't"
         " have, ask for it and change nothing. You can't look anything up. If a"
         " comment needs that, say so and change nothing."
+    )
+    assert words.NOTHING_CHANGED_YET == (
+        "Nothing is changed yet. If they want a change, call change now, with the"
+        " whole new text in the call and not in your reply. If they only asked"
+        " something, if you need a fact from them, or if it can't be done, change"
+        " nothing."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."

@@ -171,6 +171,14 @@ SPACING_VALUES: tuple[Spacing, ...] = (
     "airy",
 )
 
+# A look that every artifact is offered.
+type OfferedLook = Literal["plain", "letter", "report"]
+OFFERED_LOOK_VALUES: tuple[OfferedLook, ...] = (
+    "plain",
+    "letter",
+    "report",
+)
+
 # What a change does to an artifact.
 type ArtifactChangeKind = Literal[
     "replace", "write", "add", "remove", "move", "arrange"
@@ -201,12 +209,31 @@ COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
     "lamplighter",
 )
 
+# Who made a version of an artifact.
+type VersionMaker = Literal["you", "lamplighter"]
+VERSION_MAKER_VALUES: tuple[VersionMaker, ...] = (
+    "you",
+    "lamplighter",
+)
+
+# What a version of an artifact did.
+type VersionWork = Literal["made", "changed", "look", "title", "went_back", "undid"]
+VERSION_WORK_VALUES: tuple[VersionWork, ...] = (
+    "made",
+    "changed",
+    "look",
+    "title",
+    "went_back",
+    "undid",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -220,6 +247,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -320,10 +348,11 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
 )
 
 # What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text", "workbook"]
+type AttachedFileKind = Literal["pdf", "text", "word", "workbook"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+    "word",
     "workbook",
 )
 
@@ -615,6 +644,14 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "hidden",
 )
 
+# How an artifact is linked with another thing.
+type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
+    "made_in",
+    "rows_in",
+    "used_in",
+)
+
 # What a fact is about.
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 MEMORY_TYPE_VALUES: tuple[MemoryType, ...] = (
@@ -819,11 +856,14 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
+type RunTrigger = Literal[
+    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment"
+]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
+    "follow_up",
     "sub_run",
     "shadow",
     "comment",
@@ -1288,6 +1328,29 @@ class FolderArtifact:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersion:
+    """One version of an artifact, without its parts."""
+
+    # Its number, from 1.
+    version: int
+
+    # When it was saved.
+    at: Time
+
+    # Who made it.
+    by: VersionMaker
+
+    # What it did.
+    work: VersionWork
+
+    # A few words of what it changed, on one line. Null when there are none to give.
+    line: MarkedText | None = None
+
+    # For `went_back`: when the version it put back was saved.
+    went_back_to: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -1324,7 +1387,8 @@ class AttentionEntry:
     # The run, when it is about one.
     run: RunId | None = None
 
-    # The job, when it is about one.
+    # The job, when it is about one: a job's run, a question a job's run asked, or a job
+    # that may be over.
     job: JobId | None = None
 
     # The question, when it is one.
@@ -2717,6 +2781,9 @@ class JobEnding:
     # when `user_must` is.
     otherwise: MarkedText | None = None
 
+    # The words that end the job, when the run said that they hold now.
+    over: str | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DueTime:
@@ -3843,6 +3910,32 @@ class LinkInUse:
     # For a chat the session uses: how many turns it has that the session's model has
     # not been told of. 0 otherwise.
     newer_turns: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLink:
+    """One thing an artifact is linked with, as it is now."""
+
+    # How.
+    how: ArtifactLinkKind
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Its name now.
+    title: str
+
+    # What an artifact is. Null for anything else.
+    artifact_type: ArtifactType | None = None
+
+    # How many rows a sheet has. Null for anything else.
+    rows: int | None = None
+
+    # When a chat was made or last linked it, or when an artifact last changed.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5007,6 +5100,9 @@ class StepItem:
     # Null when the model wrote nothing.
     said: MarkedText | None = None
 
+    # The artifact it made or changed. Null when it saved none.
+    artifact: ArtifactId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UndoItem:
@@ -5859,6 +5955,41 @@ class ArtifactChangeReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookParams:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner was shown.
+    version: int
+
+    # The look.
+    look: OfferedLook
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookReturns:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # The version that has the look. The one shown, when it had it already.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactCommentsParams:
     """The comments on an artifact. When they are too many for one answer, the oldest
     that were kept or undone are left out first. A deleted artifact is `no_such`."""
@@ -6104,6 +6235,123 @@ class ArtifactListReturns:
     artifacts: tuple[FolderArtifact, ...]
 
     # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsParams:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsReturns:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # The versions. `artifact.get` gives any of them whole.
+    versions: tuple[ArtifactVersion, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackParams:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version to put back.
+    to: int
+
+    # The newest version the owner was shown. A later change that going back would lose
+    # refuses it.
+    version: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackReturns:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # The version that says it again. The one before, when it said that already.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameParams:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The title the owner was shown. Another one there now refuses it.
+    before: str
+
+    # The new title.
+    title: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameReturns:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteParams:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteReturns:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -7776,6 +8024,33 @@ class RecordTraceReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceParams:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # Which chat, or which run of a job.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceReturns:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # The address, always on 127.0.0.1. Null when there is none.
+    address: str | None = None
+
+    # Why there is none: traces are off, the viewer is down, or nothing of the chat is
+    # sent yet, or its newest turn was deleted in the viewer.
+    why_not: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDayParams:
     """The day's report: one UTC day counted from the log."""
 
@@ -8929,6 +9204,36 @@ class JobEndReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnParams:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The words that end the job, as its run said that they hold. When the job ends by
+    # other words since, nothing is saved.
+    words: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnReturns:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
     """Turn a job that is paused or has ended back on. It always takes the stronger
     confirmation."""
@@ -9652,6 +9957,30 @@ class LinkListReturns:
 
     # The sessions whose messages link it, each once, the newest first.
     used_in: tuple[LinkInUse, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksParams:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksReturns:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Those it was made in first, then where its rows are, then what uses it, the newest
+    # first.
+    links: tuple[ArtifactLink, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -10558,6 +10887,10 @@ class PageRowsParams:
     # start.
     offset: int | None = None
 
+    # The version of the page that is shown, which may name another sheet than the
+    # newest does. Left out, the newest.
+    page_version: int | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PageRowsReturns:
@@ -10670,6 +11003,47 @@ class PageBrokeReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindParams:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The table's name.
+    table: str
+
+    # The rows' ids.
+    rows: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindReturns:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # The sheet they are in.
+    sheet: ArtifactId
+
+    # The sheet's title.
+    title: str
+
+    # The names of the table's columns.
+    columns: tuple[str, ...]
+
+    # The first of them in the table's order, 50 at most, with a cell for each column.
+    rows: tuple[RowBehind, ...]
+
+    # How many of them are in the table.
+    count: int
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -12110,6 +12484,19 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.look": CallRow(
+        name="artifact.look",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactLookParams,
+        returns=ArtifactLookReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
     "artifact.comments": CallRow(
         name="artifact.comments",
         kind="read",
@@ -12188,6 +12575,49 @@ CALLS = {
         returns=ArtifactListReturns,
         confirm=None,
         safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.versions": CallRow(
+        name="artifact.versions",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactVersionsParams,
+        returns=ArtifactVersionsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.go_back": CallRow(
+        name="artifact.go_back",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactGoBackParams,
+        returns=ArtifactGoBackReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.rename": CallRow(
+        name="artifact.rename",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactRenameParams,
+        returns=ArtifactRenameReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
+    "artifact.delete": CallRow(
+        name="artifact.delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactDeleteParams,
+        returns=ArtifactDeleteReturns,
+        confirm="press",
+        safe_mode="works",
         reasons=(),
     ),
     "delivery.shown": CallRow(
@@ -12758,6 +13188,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "session.trace": CallRow(
+        name="session.trace",
+        kind="read",
+        capability="developer",
+        params=SessionTraceParams,
+        returns=SessionTraceReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "record.day": CallRow(
         name="record.day",
         kind="read",
@@ -13183,6 +13623,16 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "job.keep_on": CallRow(
+        name="job.keep_on",
+        kind="act",
+        capability="jobs",
+        params=JobKeepOnParams,
+        returns=JobKeepOnReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
@@ -13458,6 +13908,16 @@ CALLS = {
         capability="links",
         params=LinkListParams,
         returns=LinkListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.links": CallRow(
+        name="artifact.links",
+        kind="read",
+        capability="links",
+        params=ArtifactLinksParams,
+        returns=ArtifactLinksReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -13793,7 +14253,7 @@ CALLS = {
         returns=PageRowsReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "page.save": CallRow(
         name="page.save",
@@ -13817,6 +14277,16 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=(),
+    ),
+    "page.behind": CallRow(
+        name="page.behind",
+        kind="read",
+        capability="artifacts",
+        params=PageBehindParams,
+        returns=PageBehindReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("not_worked_out",),
     ),
     "work.pause": CallRow(
         name="work.pause",
@@ -14159,7 +14629,7 @@ CALLS = {
         returns=SheetValuesReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "sheet.behind": CallRow(
         name="sheet.behind",
@@ -14169,7 +14639,7 @@ CALLS = {
         returns=SheetBehindReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "artifact.file": CallRow(
         name="artifact.file",
@@ -14179,7 +14649,7 @@ CALLS = {
         returns=ArtifactFileReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "skill.list": CallRow(
         name="skill.list",
@@ -14320,6 +14790,7 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "artifact.look",
             "artifact.comments",
             "session.comments",
             "artifact.comment",
@@ -14328,10 +14799,15 @@ CAPABILITIES = {
             "artifact.comment_undo",
             "artifact.comment_delete",
             "artifact.list",
+            "artifact.versions",
+            "artifact.go_back",
+            "artifact.rename",
+            "artifact.delete",
             "document.type",
             "page.rows",
             "page.save",
             "page.broke",
+            "page.behind",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -14459,6 +14935,7 @@ CAPABILITIES = {
             "record.sent",
             "record.decisions",
             "record.trace",
+            "session.trace",
             "record.day",
             "machinery.get",
         ),
@@ -14555,6 +15032,7 @@ CAPABILITIES = {
             "job.skip",
             "job.pause",
             "job.end",
+            "job.keep_on",
             "job.resume",
         ),
         ("sessions",),
@@ -14655,6 +15133,7 @@ CAPABILITIES = {
         (
             "link.find",
             "link.list",
+            "artifact.links",
         ),
         (
             "sessions",
@@ -14889,6 +15368,7 @@ REASONS = {
     "run_open": ReasonRow("run_open", "conflict", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
+    "not_worked_out": ReasonRow("not_worked_out", "unavailable", False),
     "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
     "no_skill_there": ReasonRow("no_skill_there", "invalid_input", False),
 }

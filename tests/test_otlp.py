@@ -10,6 +10,7 @@ from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
+from lamplighter.adapters.phoenix.filing import Filing
 from lamplighter.adapters.phoenix.otlp import encoded
 from lamplighter.ports import JsonValue, Span, SpanEvent, SpanKind
 
@@ -49,11 +50,12 @@ MODEL = span("model", 3, STEP.span_id, error="timeout")
 TOOL = span("tool", 4, STEP.span_id, went_well=True)
 
 
-def decoded(
-    spans: list[Span], project: str = "lamplighter"
-) -> ExportTraceServiceRequest:
+FILING = Filing(project="Travel", session="Flights (sess-a)", chat="sess-a")
+
+
+def decoded(spans: list[Span]) -> ExportTraceServiceRequest:
     request = ExportTraceServiceRequest()
-    request.ParseFromString(encoded(spans, project))
+    request.ParseFromString(encoded(spans, FILING))
     return request
 
 
@@ -88,6 +90,8 @@ def test_one_span_of_each_kind_arrives_field_by_field() -> None:
             "lamp.outside_text": ("bool_value", True),
             "gen_ai.request.model": ("string_value", "made-up-1"),
             "gen_ai.response.finish_reasons": [("string_value", "end")],
+            "session.id": ("string_value", "Flights (sess-a)"),
+            "lamp.chat_id": ("string_value", "sess-a"),
         }
     kinds = [wire.kind for wire in scope.spans]
     assert kinds == [
@@ -107,14 +111,23 @@ def test_one_span_of_each_kind_arrives_field_by_field() -> None:
 
 
 def test_the_resource_names_the_service_and_the_project() -> None:
-    [resource_spans] = decoded([STEP], project="made-up-project").resource_spans
+    [resource_spans] = decoded([STEP]).resource_spans
 
     assert {
         kept.key: plain(kept.value) for kept in resource_spans.resource.attributes
     } == {
         "service.name": ("string_value", "lamplighter"),
-        "openinference.project.name": ("string_value", "made-up-project"),
+        "openinference.project.name": ("string_value", "Travel"),
     }
+
+
+def test_each_span_says_which_session_and_which_chat_it_is_filed_for() -> None:
+    [resource_spans] = decoded([STEP, MODEL]).resource_spans
+
+    for wire in resource_spans.scope_spans[0].spans:
+        held = {kept.key: plain(kept.value) for kept in wire.attributes}
+        assert held["session.id"] == ("string_value", "Flights (sess-a)")
+        assert held["lamp.chat_id"] == ("string_value", "sess-a")
 
 
 @pytest.mark.parametrize("value", [1.5, None, {"a": 1}, [1, 2], ("a",)])
@@ -122,7 +135,7 @@ def test_a_value_a_span_never_holds_raises(value: JsonValue) -> None:
     odd = dataclasses.replace(STEP, attributes={"lamp.odd": value})
 
     with pytest.raises(ValueError, match="cannot hold"):
-        encoded([odd], "lamplighter")
+        encoded([odd], FILING)
 
 
 def test_the_events_of_a_span_arrive_with_their_names_times_and_attributes() -> None:

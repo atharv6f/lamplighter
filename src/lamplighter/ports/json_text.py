@@ -1,4 +1,4 @@
-"""The ways a value is written as JSON text: to hash, to save, and in its own order."""
+"""The two ways a value is written as JSON text: one to hash and one to save."""
 
 import json
 
@@ -34,20 +34,6 @@ def saved_json(value: object) -> str:
     return text
 
 
-def json_in_order(value: object) -> str:
-    """Give the saved text of a value with each object's fields left in their order.
-
-    A model reads and writes a tool's fields in the order it is sent them, so
-    what is sent to one, and what is kept to be sent later, is written this
-    way and never sorted. The same value built the same way gives the same
-    text. It takes and refuses the same values as `saved_json`. Two equal
-    values may give two texts, so it is no text to compare or to look up by.
-    """
-    text = _dump(to_plain(value), sort_keys=False)
-    text.encode("utf-8")
-    return text
-
-
 def saved_size(value: object) -> int:
     """Give the number of bytes a value takes when saved. Raises as saved_json."""
     return len(saved_json(value).encode("utf-8"))
@@ -58,11 +44,11 @@ def read_saved_json(text: str) -> JsonValue:
     return json.loads(text)
 
 
-def _dump(value: object, *, sort_keys: bool = True) -> str:
+def _dump(value: object) -> str:
     try:
         return json.dumps(
             value,
-            sort_keys=sort_keys,
+            sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
             allow_nan=False,

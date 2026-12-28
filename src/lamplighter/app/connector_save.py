@@ -26,7 +26,7 @@ from lamplighter.app.connector_switches import (
     switches_path,
     write_answers,
 )
-from lamplighter.ports import JsonObject, definition_hash, json_in_order
+from lamplighter.ports import JsonObject, definition_hash, saved_json
 
 
 def rows_before(
@@ -112,8 +112,7 @@ def save_approval(
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # The rename inside is the yes taking effect: a kill before it leaves
     # the old copy, and after it the new one, read whole or not at all.
-    # In order: a model is given each tool's fields as the server sent them.
-    replace_flushed(path, json_in_order(cast(Any, copy)).encode("utf-8"))
+    replace_flushed(path, saved_json(cast(Any, copy)).encode("utf-8"))
     # A change found before was a change from the old copy.
     drop_changed(store_dir, server)
     return None

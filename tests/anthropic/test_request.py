@@ -14,6 +14,7 @@ from lamplighter.ports import (
     ReasoningPart,
     TextPart,
     ToolResultPart,
+    ToolSpec,
 )
 from tests.model_samples import BROKEN_TOOL_CALL, REQUEST, TOOL, TOOL_CALL
 
@@ -52,14 +53,37 @@ def with_parts(*parts: Any) -> ModelRequest:
 
 def test_a_small_request_becomes_exactly_these_bytes() -> None:
     expected = (
-        '{"model":"made-up-1",'
-        '"messages":[{"role":"user",'
-        '"content":[{"type":"text","text":"Is the café open?"}]}],'
-        '"system":[{"type":"text","text":"Be brief."}],'
-        '"max_tokens":64,'
-        '"stream":true}'
+        '{"max_tokens":64,'
+        '"messages":[{"content":[{"text":"Is the café open?","type":"text"}],'
+        '"role":"user"}],'
+        '"model":"made-up-1",'
+        '"stream":true,'
+        '"system":[{"text":"Be brief.","type":"text"}]}'
     )
     assert render_request("made-up-1", SMALL, {}) == expected.encode("utf-8")
+
+
+def test_the_bytes_do_not_depend_on_the_order_keys_were_built_in() -> None:
+    forward = ToolSpec(
+        name="read_file",
+        description="Read a file.",
+        arguments_schema={"type": "object", "properties": {"a": {}, "b": {}}},
+    )
+    backward = ToolSpec(
+        name="read_file",
+        description="Read a file.",
+        arguments_schema={"properties": {"b": {}, "a": {}}, "type": "object"},
+    )
+    one = render_request(
+        "made-up-1", dataclasses.replace(REQUEST, tools=(forward,)), {}
+    )
+    two = render_request(
+        "made-up-1", dataclasses.replace(REQUEST, tools=(backward,)), {}
+    )
+    assert one == two
+    assert render_request("made-up-1", REQUEST, {}) == render_request(
+        "made-up-1", REQUEST, {}
+    )
 
 
 def test_tools_stay_in_the_order_the_request_gives_them() -> None:
@@ -202,10 +226,10 @@ def test_a_counting_body_is_the_prompt_and_nothing_about_the_reply() -> None:
 
 def test_a_small_counting_request_becomes_exactly_these_bytes() -> None:
     expected = (
-        '{"model":"made-up-1",'
-        '"messages":[{"role":"user",'
-        '"content":[{"type":"text","text":"Is the café open?"}]}],'
-        '"system":[{"type":"text","text":"Be brief."}]}'
+        '{"messages":[{"content":[{"text":"Is the café open?","type":"text"}],'
+        '"role":"user"}],'
+        '"model":"made-up-1",'
+        '"system":[{"text":"Be brief.","type":"text"}]}'
     )
     assert render_count_request("made-up-1", SMALL, {}) == expected.encode("utf-8")
 

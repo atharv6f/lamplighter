@@ -67,6 +67,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["bad_change", "changed_since_shown"]))
 
+    /// Give an artifact one of the looks that all are offered, as its next version. Its words stay
+    /// as they are.
+    public static let artifactLook =
+        Call<ArtifactLookParams, ArtifactLookReturns>(
+        row: CallRow(
+            name: "artifact.look",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// The comments on an artifact. When they are too many for one answer, the oldest that were
     /// kept or undone are left out first. A deleted artifact is `no_such`.
     public static let artifactComments =
@@ -161,6 +173,55 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
+            reasons: []))
+
+    /// The versions of an artifact, the newest first. What the owner changed by hand within ten
+    /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
+    /// and the first version. A deleted artifact is `no_such`.
+    public static let artifactVersions =
+        Call<ArtifactVersionsParams, ArtifactVersionsReturns>(
+        row: CallRow(
+            name: "artifact.versions",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Put an earlier version back exactly, look included, as the artifact's next version. Every
+    /// version in between is kept, and the title stays.
+    public static let artifactGoBack =
+        Call<ArtifactGoBackParams, ArtifactGoBackReturns>(
+        row: CallRow(
+            name: "artifact.go_back",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Give an artifact another title, as its next version. What links it, such as a page that
+    /// keeps its rows in it, goes by its id and stays linked.
+    public static let artifactRename =
+        Call<ArtifactRenameParams, ArtifactRenameReturns>(
+        row: CallRow(
+            name: "artifact.rename",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+    /// `deleted.bring_back` puts it back.
+    public static let artifactDelete =
+        Call<ArtifactDeleteParams, ArtifactDeleteReturns>(
+        row: CallRow(
+            name: "artifact.delete",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
             reasons: []))
 
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
@@ -772,6 +833,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn
+    /// of it, with its helpers' work. The app opens it; it draws no trace itself.
+    public static let sessionTrace =
+        Call<SessionTraceParams, SessionTraceReturns>(
+        row: CallRow(
+            name: "session.trace",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The day's report: one UTC day counted from the log.
     public static let recordDay =
         Call<RecordDayParams, RecordDayReturns>(
@@ -1221,6 +1294,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Keep a job going after a run said that it is over. The same words are not brought up again.
+    /// It gives the job no power, so it is a press.
+    public static let jobKeepOn =
+        Call<JobKeepOnParams, JobKeepOnReturns>(
+        row: CallRow(
+            name: "job.keep_on",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -1524,6 +1609,19 @@ public enum Calls {
         Call<LinkListParams, LinkListReturns>(
         row: CallRow(
             name: "link.list",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
+    /// left out, and so is a private one when the artifact is not private. Neither is counted.
+    /// `no_such` when no artifact has the id.
+    public static let artifactLinks =
+        Call<ArtifactLinksParams, ArtifactLinksReturns>(
+        row: CallRow(
+            name: "artifact.links",
             kind: CallKind.read,
             capability: "links",
             confirm: nil,
@@ -1897,7 +1995,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
     /// never a column or a formula.
@@ -1923,6 +2021,19 @@ public enum Calls {
             confirm: "none",
             safeMode: "works",
             reasons: []))
+
+    /// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+    /// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+    /// table.
+    public static let pageBehind =
+        Call<PageBehindParams, PageBehindReturns>(
+        row: CallRow(
+            name: "page.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_worked_out"]))
 
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
@@ -2295,7 +2406,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
     /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
@@ -2307,7 +2418,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
     /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
@@ -2320,7 +2431,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =
@@ -2457,6 +2568,7 @@ public enum Calls {
     public static let all: [CallRow] = [
         artifactGet.row,
         artifactChange.row,
+        artifactLook.row,
         artifactComments.row,
         sessionComments.row,
         artifactComment.row,
@@ -2465,6 +2577,10 @@ public enum Calls {
         artifactCommentUndo.row,
         artifactCommentDelete.row,
         artifactList.row,
+        artifactVersions.row,
+        artifactGoBack.row,
+        artifactRename.row,
+        artifactDelete.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2516,6 +2632,7 @@ public enum Calls {
         recordSent.row,
         recordDecisions.row,
         recordTrace.row,
+        sessionTrace.row,
         recordDay.row,
         machineryGet.row,
         recordCompare.row,
@@ -2555,6 +2672,7 @@ public enum Calls {
         jobSkip.row,
         jobPause.row,
         jobEnd.row,
+        jobKeepOn.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,
@@ -2581,6 +2699,7 @@ public enum Calls {
         operationCancel.row,
         linkFind.row,
         linkList.row,
+        artifactLinks.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,
@@ -2614,6 +2733,7 @@ public enum Calls {
         pageRows.row,
         pageSave.row,
         pageBroke.row,
+        pageBehind.row,
         workPause.row,
         workResume.row,
         phoneGet.row,

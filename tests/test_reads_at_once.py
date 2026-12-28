@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.core import RunSpec, TurnEnd, Waiting, run_turn
 from lamplighter.core.day_tally import NONE_REACHED
-from lamplighter.core.harness_texts import without_warnings
+from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY, MOST_READS_AT_ONCE
 from lamplighter.core.next_move import (
     Hold,
@@ -322,7 +322,7 @@ def test_a_repeat_inside_one_reply_is_warned_of_as_it_is_one_by_one() -> None:
     same = asks(*(ask("mail", f"c{n}", 1) for n in range(3)))
     _, events = played(same, DONE)
     texts = [str(e.payload["text"]) for e in results(events)]
-    assert [without_warnings(text) != text for text in texts] == [
+    assert [without_repeat_warning(text) != text for text in texts] == [
         False,
         False,
         True,

@@ -135,11 +135,11 @@ def test_arguments_that_do_not_fit_are_answered_and_the_tool_is_not_called() -> 
     looker = Looker(deaths=0)
     loop = loop_calling(looker, {"name": "a long name", "colour": "red"})
     events = run_until_done(loop, processes=1)
-    # The arguments are read back from the saved reply, which keeps the order
-    # the model wrote them in, so the problems come in that order.
+    # The arguments are read back from the saved reply, whose keys are
+    # sorted, so the problems come in the order of the names.
     text = (
-        "The arguments for look do not fit its schema: name: must have at most 8"
-        " characters; colour: is not an argument of this tool. Send the call again"
+        "The arguments for look do not fit its schema: colour: is not an argument"
+        " of this tool; name: must have at most 8 characters. Send the call again"
         " with arguments that fit."
     )
     assert tool_events(events) == [

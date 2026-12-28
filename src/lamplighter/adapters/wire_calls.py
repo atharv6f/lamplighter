@@ -45,13 +45,11 @@ def arguments_text(call: ToolCallPart) -> str:
     Arguments that did not parse go back as an empty object. A server may
     refuse every request whose history holds arguments that are not JSON,
     so sending the text back would break the session for good. The tool
-    result that follows already says they did not parse. The fields stay in
-    the order the model wrote them, so what it is shown of its own calls
-    never teaches it another order than its tools have.
+    result that follows already says they did not parse.
     """
     if call.arguments is None:
         return "{}"
-    return json.dumps(call.arguments, ensure_ascii=False)
+    return json.dumps(call.arguments, sort_keys=True, ensure_ascii=False)
 
 
 def wrote_markup(text: str, markers: Sequence[str], has_tools: bool) -> bool:
@@ -74,14 +72,6 @@ def wrote_markup(text: str, markers: Sequence[str], has_tools: bool) -> bool:
 
 
 def to_bytes(body: dict[str, Any]) -> bytes:
-    """Write a body with no spaces and its fields in the order they were put in.
-
-    Never sorted. llama.cpp holds a model to a tool's schema with a grammar
-    that takes the optional fields of an object only in the order the schema
-    has them, so a schema sorted by name can make a right call impossible to
-    write: https://github.com/ggml-org/llama.cpp/blob/b12977/common/json-schema-to-grammar.cpp#L729
-    A body is always put together in the same order, so the same request
-    still gives the same bytes, which every prompt cache needs.
-    """
-    text = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
+    """Write a body with sorted keys and no spaces: the same body, the same bytes."""
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return text.encode("utf-8")

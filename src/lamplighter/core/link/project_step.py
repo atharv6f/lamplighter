@@ -143,6 +143,7 @@ _HARNESS_STATES: dict[str, records.StepState] = {
     "not_run": "skipped",
     "shadow_skipped": "skipped",
     "late_yes": "skipped",
+    "put_aside": "skipped",
 }
 
 # A call saved before its kind of change was known is shown as the most
@@ -247,6 +248,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         return None
     step = replace(
         step,
+        artifact=_artifact(payload.get("artifact")),
         state=_state_of(harness, is_error),
         label=saved_artifact_label(payload.get("artifact"))
         or _label_once_done(step, payload.get("memory")),
@@ -409,6 +411,11 @@ def _with_changed(
 def _label_once_done(step: records.StepItem, memory: JsonValue) -> str:
     outcome = memory.get("outcome") if isinstance(memory, dict) else None
     return _NOT_IN_USE.get(str(outcome), step.label)
+
+
+def _artifact(saved: JsonValue) -> str | None:
+    found = saved.get("id") if isinstance(saved, dict) else None
+    return found if isinstance(found, str) else None
 
 
 def step_label(tool: str) -> str:

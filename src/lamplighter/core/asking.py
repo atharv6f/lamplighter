@@ -20,7 +20,7 @@ from lamplighter.ports import (
     ToolEntry,
     ToolSpec,
     from_plain,
-    json_in_order,
+    saved_json,
 )
 
 ASK_YOU = "ask_you"
@@ -127,7 +127,7 @@ def asking_run_spec(spec: RunSpec) -> RunSpec:
     the bench no one at all. The config id is worked out from `spec`'s, the
     tools and the rule, as a job's is from its own tool.
     """
-    hashed = json_in_order(
+    hashed = saved_json(
         {
             "asks": spec.config_id,
             "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC],

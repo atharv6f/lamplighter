@@ -282,7 +282,8 @@ run_steps = 80
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"
-# The Phoenix project the spans are filed under.
+# The one Phoenix project that every chat of the trial is filed in, whatever
+# its folder, so that they stay apart from yours.
 project = "lamplighter-trial"
 
 # What the self-improving loop may use. `lamplighter loop try` reads it,

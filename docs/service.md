@@ -62,13 +62,13 @@ Each job is one row of the `jobs` table in `state.db`. The README lists what it 
 - A job is read against the clock. A pause with a date is over when that day starts in the job's zone, and a job with a last day has ended when that day is over there. Nothing is written when the day comes.
 - A repository or a model that a job names may be gone from your settings. The job stays readable, and each occurrence is refused with that reason until you change the one or the other.
 
-Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. A question it asks waits up to `wait_hours`. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session.
+Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. A change that needs your yes is put aside while the run goes on, and the run's reply says so. Once the reply is out, a short follow-up in the same session asks you about what was put aside, all at once, and waits up to `wait_hours`. After your yes it makes the changes and says how they went. A read that needs your yes is asked about during the run. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session.
 
-You can reply under a job's result, and the model is told that your message is about that job. Your reply starts an ordinary chat run in the job's session: it has your chats' accounts, limits and tools, and not the job's. A job's session has the permission mode the job gave it. When your reply starts, the session moves to your default mode if that one is tighter, and a repair of the job after it runs in the job's mode again. A mode you set there yourself stays. A reply under a private job stays on the model on this Mac. A message you send while the job still works joins the job's run.
+You can reply under a job's result, and the model is told that your message is about that job. Your reply starts an ordinary chat run in the job's session: it has your chats' accounts, limits and tools, and not the job's. A job's session has the permission mode the job gave it. When your reply starts, the session moves to your default mode if that one is tighter, and a repair of the job after it runs in the job's mode again. A mode you set there yourself stays. A reply under a private job stays on the model on this Mac. A message you send while the job still works joins the job's run. A message you send while a follow-up asks you something ends the follow-up without making the changes, your message is answered, and what is still undone is asked about again after that.
 
 A chat can start on a job or on a saved fact. The app sends only which one it is, and the service looks it up. The model is told that your message is about it, and a fact's own words. A chat on a private job or fact is private. A job or fact that is gone starts no chat.
 
-When the Mac was off or asleep through several occurrences, only the newest runs, as a catch-up, and only when it is at most `catch_up_hours` late. The others are written to the ledger as skipped, with the reason. A job never runs twice at once: an occurrence that comes due while the last one is still open is skipped as `overlap`.
+When the Mac was off or asleep through several occurrences, only the newest runs, as a catch-up, and only when it is at most `catch_up_hours` late. The others are written to the ledger as skipped, with the reason. A job never runs twice at once: an occurrence that comes due while the last one is still open is skipped as `overlap`. A question that waits for your yes after the reply doesn't hold the next occurrence back. When the next one asks about the same thing, its question takes the older one's place.
 
 A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
 
@@ -97,7 +97,7 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
 - The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
-- It names the connected accounts its runs use, and a run can use no other. The job is saved with each account's tools as they are then, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
+- It names the connected accounts its runs use, and a run can use no other. The job is saved with each account's tools as they are then, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, is asked about once the run's reply is out.
 - A job with times says its days too, all seven for every day, so the question shows them.
 - A job that could not be saved, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
 - An id that a job has run under is never used again, even after that job is removed, so a new job never mixes with an old job's rows.
@@ -134,7 +134,7 @@ There is no limit on what a run or a day may use unless you set one, in the app'
 
 A run that reaches a limit stops before its next model call, its work so far is saved, and it says which limit it was. A run past `daily_runs` does not start. A job may have limits of its own, which hold in place of yours, higher or lower.
 
-With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call, or goes round the same few calls, again and again and gets the same results. It also ends when one tool has refused its calls four times in a row, it was told so, and it calls that tool again. The answer then says what could not be done.
+With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call, or goes round the same few calls, again and again and gets the same results.
 
 A day is the UTC day unless `day_follows_zone` and a zone are set in `owner.toml`, and its count starts again at the next midnight. The count is worked out from the saved events of the day that holds now, so changing the setting moves the day's start and resets nothing. A day can pass its limit by at most the model calls that were already in flight.
 
@@ -164,11 +164,15 @@ Every run is sent to Phoenix, the trace viewer, on this Mac as soon as its steps
 
 A run is one trace, named by what started it, such as `chat message` or `job`. Under it is each step with the model it asked and the tools it ran. A model call shows the exact messages it was sent, the tools it could use, and its reply. A tool call shows its input and its result. The Metadata card gives the cost, the tokens, and the share of tokens read from the cache, as `lamplighter report` counts them. Phoenix's own "Total Cost" is worked out from a price list of its own, and is $0 for a model that is not on it.
 
+A chat is a session there, and its page shows every turn of the chat. The session has the chat's name and eight characters that tell it from another chat of the same name, such as `Flights to Lisbon (3fa2b91c)`. A job's run has the job's name and the day, such as `Morning news, Dec 24 (90ab12cd)`. Each folder of chats is a project. A chat in no folder is in the project `Chats`, and a job's run in no folder is in `Jobs`. With `project` set under `[traces]`, everything goes to that one project.
+
+Phoenix can't rename or move what it holds. So a chat that you rename or move, and each chat of a folder that you rename, is deleted there and sent again. What you noted on it in Phoenix goes with it. A folder's old project is deleted once nothing is left in it. If Phoenix stops just then, the empty project stays, and you can delete it there. Traces sent before Phoenix had folders stay in the project `lamplighter` until their chat is renamed or moved. `uv run lamplighter traces reset`, then `traces export`, sends every chat again to where it belongs now.
+
 A trace holds what you and the agent said, so:
 
 - It is sent only to `127.0.0.1`. With any other address set, nothing is sent.
 - It is scrubbed of the same secrets as the log before it is sent.
-- Deleting a chat deletes its traces the next time Phoenix answers. The export you made of the chat stays.
+- Deleting a chat deletes its traces the next time Phoenix answers. A chat you bring back within the 30 days is sent again. The export you made of the chat stays.
 - The viewer refuses a request made to any name but `127.0.0.1` or `localhost`, and its page may load nothing from other hosts.
 
 Text the store no longer holds cannot be shown. The span then says so in its place.

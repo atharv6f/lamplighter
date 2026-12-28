@@ -128,6 +128,54 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown.
+    public let version: Int
+
+    /// The look.
+    public let look: OfferedLook
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, look: OfferedLook) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+    }
+}
+
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookReturns: Codable, Sendable, Equatable {
+    /// The version that has the look. The one shown, when it had it already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -492,6 +540,170 @@ public struct ArtifactListReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case artifacts
+        case atPos = "at_pos"
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
+    /// The versions. `artifact.get` gives any of them whole.
+    public let versions: [ArtifactVersion]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(versions: [ArtifactVersion], atPos: Pos) {
+        self.versions = versions
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case versions
+        case atPos = "at_pos"
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to put back.
+    public let to: Int
+
+    /// The newest version the owner was shown. A later change that going back would lose refuses
+    /// it.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, to: Int, version: Int) {
+        self.artifact = artifact
+        self.to = to
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case to
+        case version
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
+    /// The version that says it again. The one before, when it said that already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The title the owner was shown. Another one there now refuses it.
+    public let before: String
+
+    /// The new title.
+    public let title: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, before: String, title: String) {
+        self.artifact = artifact
+        self.before = before
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case before
+        case title
+    }
+}
+
+/// Give an artifact another title, as its next version. What links it, such as a page that keeps
+/// its rows in it, goes by its id and stays linked.
+public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
@@ -2875,6 +3087,49 @@ public struct RecordTraceReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceParams: Codable, Sendable, Equatable {
+    /// Which chat, or which run of a job.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceReturns: Codable, Sendable, Equatable {
+    /// The address, always on 127.0.0.1. Null when there is none.
+    public let address: String?
+
+    /// Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet,
+    /// or its newest turn was deleted in the viewer.
+    public let whyNot: MarkedText?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(address: String? = nil, whyNot: MarkedText? = nil, atPos: Pos) {
+        self.address = address
+        self.whyNot = whyNot
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address
+        case whyNot = "why_not"
+        case atPos = "at_pos"
+    }
+}
+
 /// The day's report: one UTC day counted from the log.
 public struct RecordDayParams: Codable, Sendable, Equatable {
     /// The UTC day.
@@ -4582,6 +4837,45 @@ public struct JobEndReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The words that end the job, as its run said that they hold. When the job ends by other words
+    /// since, nothing is saved.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, words: String) {
+        self.job = job
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case words
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.
@@ -5591,6 +5885,45 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case uses
         case usedIn = "used_in"
+        case atPos = "at_pos"
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
+    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    public let links: [ArtifactLink]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(links: [ArtifactLink], atPos: Pos) {
+        self.links = links
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case links
         case atPos = "at_pos"
     }
 }
@@ -6827,17 +7160,23 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
+    /// The version of the page that is shown, which may name another sheet than the newest does.
+    /// Left out, the newest.
+    public let pageVersion: Int?
+
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
         self.page = page
         self.version = version
         self.offset = offset
+        self.pageVersion = pageVersion
     }
 
     private enum CodingKeys: String, CodingKey {
         case page
         case version
         case offset
+        case pageVersion = "page_version"
     }
 }
 
@@ -6998,6 +7337,75 @@ public struct PageBrokeReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The table's name.
+    public let table: String
+
+    /// The rows' ids.
+    public let rows: [String]
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, table: String, rows: [String]) {
+        self.page = page
+        self.table = table
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case table
+        case rows
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindReturns: Codable, Sendable, Equatable {
+    /// The sheet they are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's title.
+    public let title: String
+
+    /// The names of the table's columns.
+    public let columns: [String]
+
+    /// The first of them in the table's order, 50 at most, with a cell for each column.
+    public let rows: [RowBehind]
+
+    /// How many of them are in the table.
+    public let count: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, title: String, columns: [String], rows: [RowBehind], count: Int, atPos: Pos) {
+        self.sheet = sheet
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+        self.count = count
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case title
+        case columns
+        case rows
+        case count
         case atPos = "at_pos"
     }
 }

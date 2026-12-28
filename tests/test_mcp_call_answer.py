@@ -56,7 +56,7 @@ def text(*texts: str) -> dict[str, Any]:
     ("result", "shown"),
     [
         (text("one", "two"), "one\n\ntwo"),
-        ({"content": [], "structuredContent": {"b": 1, "a": "é"}}, '{"b":1,"a":"é"}'),
+        ({"content": [], "structuredContent": {"b": 1, "a": "é"}}, '{"a":"é","b":1}'),
         (
             {**text("words"), "structuredContent": {"a": 1}},
             "words",
@@ -216,14 +216,10 @@ def test_arguments_the_server_refused_are_an_error_the_model_can_fix(
         "notes refused the call's arguments: title is too long",
         is_error=True,
         effect="none",
-        refused=True,
     )
     plain = failed("protocol_error", -32602)
     assert answer(row, "notes", SENT, plain) == ToolResult(
-        "notes refused the call's arguments.",
-        is_error=True,
-        effect="none",
-        refused=True,
+        "notes refused the call's arguments.", is_error=True, effect="none"
     )
 
 
