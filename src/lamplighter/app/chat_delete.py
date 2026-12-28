@@ -60,9 +60,9 @@ def title_of(session: Session) -> str:
 
 
 def was_private(session: Session, events: Sequence[Event]) -> bool:
-    """Say whether the chat is private now, or a run of it ever was.
+    """Say whether the chat is kept on this Mac now, or a run of it ever was.
 
-    What was said then stays private after you turn Private off.
+    What was said then stays kept from every other chat after you send this one out.
     """
     return session.private or session_is_private(events)
 

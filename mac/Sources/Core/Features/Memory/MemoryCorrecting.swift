@@ -35,15 +35,14 @@ import Observation
         isOpen = true
     }
 
-    /// The owner pressed "Save". The new fact is about the same thing, and
-    /// private if the old one is. The field closes once it is saved, and keeps
+    /// The owner pressed "Save". The new fact is about the same thing.
+    /// The field closes once it is saved, and keeps
     /// what was typed when it was not. It gives the new fact.
     public func save() async -> MemoryId? {
         guard let control, let opened, hasChange else { return nil }
         await control.press(
             MemoryAddParams(
-                text: text, memoryType: opened.kind, private: opened.isPrivate,
-                replaces: opened.id))
+                text: text, memoryType: opened.kind, replaces: opened.id))
         return closeIfSaved()
     }
 

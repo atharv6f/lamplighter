@@ -1,6 +1,7 @@
 """The saved things your messages link, and how the model is shown them."""
 
 import json
+from dataclasses import replace
 
 from lamplighter.core.harness_texts import (
     linked_artifact,
@@ -63,9 +64,7 @@ def with_links_left_out(payload: JsonObject) -> JsonObject:
     if not links:
         return payload
     bare = [
-        SentLink(link.kind, link.id, link.title, "", link.outside, link.at, link.turns)
-        if link.kind == "chat"
-        else link
+        replace(link, shown="", full_from=None) if link.kind == "chat" else link
         for link in links
     ]
     return {**payload, "links": [to_plain(link) for link in bare]}

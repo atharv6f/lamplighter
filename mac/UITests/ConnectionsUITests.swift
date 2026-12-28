@@ -40,6 +40,57 @@ final class ConnectionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].exists)
     }
 
+    @MainActor func testAnAccountCanBeDisconnectedBeforeItIsAllowed() throws {
+        let app = launched(on: "Connector.slackChoose")
+        XCTAssertTrue(app.buttons["Allow"].waitForExistence(timeout: drawn))
+        let disconnect = app.buttons["Disconnect"]
+        XCTAssertTrue(disconnect.exists, "No way out before Allow")
+        disconnect.click()
+        // The question's own two buttons. While it is open, macOS tells of
+        // nothing behind it, "Allow" and the page's "Disconnect" included.
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: drawn), "No question")
+        XCTAssertTrue(app.buttons["Disconnect"].exists)
+    }
+
+    @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {
+        let app = launched(on: "ChatAsk.connect")
+        let connect = app.buttons["Connect Notion"]
+        XCTAssertTrue(connect.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Not now"].exists)
+        connect.click()
+        let signIn = app.buttons["Sign in with Notion"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: drawn), "The card opens no sign-in")
+        XCTAssertTrue(connect.waitForNonExistence(timeout: drawn))
+        app.links["Cancel"].click()
+        XCTAssertTrue(connect.waitForExistence(timeout: drawn), "Cancel does not close the steps")
+    }
+
+    /// The steps are taller than the card was, so the page has to come up by
+    /// itself for the last of them to stand above the message box.
+    @MainActor func testTheStepsOnAJobsPageOpenInFullView() throws {
+        let app = launched(on: "Job.connect")
+        let connect = app.buttons["Connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: drawn))
+        connect.click()
+        let cancel = app.links["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: drawn), "The card opens no steps")
+        let box = app.textViews["Message"]
+        XCTAssertTrue(box.exists)
+        // The room in the box above its line of text, and the band over it in
+        // which the page fades out.
+        let foot: CGFloat = 60
+        var isClear: Bool { cancel.frame.maxY <= box.frame.minY - foot }
+        // The page comes up a moment after the steps are drawn.
+        for _ in 0..<10 where !isClear {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "job_connect_steps"
+        picture.lifetime = .keepAlways
+        add(picture)
+        XCTAssertTrue(isClear, "Cancel lies under the fade above the message box")
+    }
+
     @MainActor func testAClickIntoEachFieldForGmailLetsItBeTyped() throws {
         let app = launched(on: "AddAccount.gmail")
         clickAndType("made-up-client", into: app.textFields["Client ID"], of: app)

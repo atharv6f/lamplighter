@@ -57,7 +57,13 @@ private struct JobsSetUpComposer: View {
         }
         Composer(
             JobsHomeWords.message, prompt: JobsHomeWords.prompt, text: $start.draft,
-            onReturn: send, controls: { EmptyView() },
+            onReturn: send,
+            added: { DraftLinksRow(links: start.links, loader: context.source.loader) },
+            note: {
+                SentOutLine(line: context.source.loader.sendsOut(start))
+                LinksTooManyLine(links: start.links)
+            },
+            controls: { EmptyView() },
             send: {
                 SendButton(.send, JobsHomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(!start.hasMessage || start.control?.state == .sending)
@@ -73,12 +79,13 @@ private struct JobsSetUpComposer: View {
             TextLink(JobsHomeWords.plainChat) { start.choose(nil) }
         }
         if let control = start.control {
-            StartAfter(start: start, control: control, zone: context.zone)
+            StartAfter(start: start, control: control, context: context)
         }
     }
 
     private func send() {
-        Task { await start.send() }
+        let sendOut = context.source.loader.sendsOut(start) != nil
+        Task { await start.send(sendOut: sendOut) }
     }
 }
 

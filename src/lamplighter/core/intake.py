@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.child_answers import to_open_child
 from lamplighter.core.conversation_routing import RouteDeps, route
+from lamplighter.core.message_kept import StartsHere, is_kept_message
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.session_roots import SessionRoots
@@ -54,6 +55,8 @@ class ChatIntake:
     which a review is made against. `pairing` is shown every message
     first, and gives True for one that is the code of the pairing open
     now, which it has taken: that message goes no further.
+    `starts_here(model)` says whether a run with that model set for its
+    session, or None for your main one, starts on a model on this Mac.
     """
 
     channel: Channel
@@ -68,6 +71,7 @@ class ChatIntake:
     roots: SessionRoots
     default_branches: Mapping[str, str]
     pairing: Callable[[Inbound], Awaitable[bool | Failure]]
+    starts_here: StartsHere
 
 
 async def take(
@@ -185,7 +189,17 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     steered = await to_open_child(routed, intake.roots, intake.log)
     if isinstance(steered, Failure):
         return steered
-    return await take(steered, intake.inbox, channel, intake.running, intake.wake)
+    return await _take_marked(steered, intake)
+
+
+async def _take_marked(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # Saved with where it is to be read, as the Mac app saves one, so a change of
+    # your main model before its run starts sends it nowhere else.
+    kept = await is_kept_message(inbound.conversation, intake.log, intake.starts_here)
+    if isinstance(kept, Failure):
+        return kept
+    marked = dataclasses.replace(inbound, private=inbound.private or kept)
+    return await take(marked, intake.inbox, intake.channel, intake.running, intake.wake)
 
 
 async def _start_new(inbound: Inbound, intake: ChatIntake) -> Failure | None:
@@ -261,7 +275,7 @@ async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
         command=None,
         workspace=WorkspaceAsk(session_workspace_id(fresh), request),
     )
-    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+    return await _take_marked(first, intake)
 
 
 async def _start_review(inbound: Inbound, intake: ChatIntake) -> Failure | None:
@@ -291,7 +305,7 @@ async def _start_review(inbound: Inbound, intake: ChatIntake) -> Failure | None:
         command=None,
         workspace=WorkspaceAsk(session_workspace_id(fresh), None, review),
     )
-    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+    return await _take_marked(first, intake)
 
 
 async def _refuse(inbound: Inbound, intake: ChatIntake, why: str) -> None:

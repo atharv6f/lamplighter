@@ -137,6 +137,7 @@ from lamplighter.ports.connector_server import (
     HttpServer,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     ServerTransport,
     SignedInAs,
     SignIn,
@@ -200,10 +201,12 @@ from lamplighter.ports.disk_folder_store import (
 )
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
+    UNDO_TOOL,
     check_begin,
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -239,6 +242,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    no_closed_paths,
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
@@ -271,6 +275,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
@@ -300,6 +305,7 @@ from lamplighter.ports.inbound import (
     AboutKind,
     AboutThing,
     CameBefore,
+    ChangedCall,
     CommentedText,
     FollowUp,
     Inbound,
@@ -326,6 +332,7 @@ from lamplighter.ports.job_fields import (
     job_json,
     micro_dollars,
     name_from_id,
+    send_places_schema,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -502,6 +509,7 @@ from lamplighter.ports.pdf_reader import (
     PdfPages,
     PdfReader,
 )
+from lamplighter.ports.place_names import PlaceNamed, PlaceNames
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
@@ -595,6 +603,7 @@ from lamplighter.ports.scheduled_job import (
     DeliverTo,
     NextStep,
     ScheduledJob,
+    SendLine,
     Standing,
     ToldLine,
     Until,
@@ -728,6 +737,8 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    CLOSED_PATHS,
+    LeftOut,
     Plan,
     ServerQuestion,
     TestsOnTree,
@@ -868,6 +879,9 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "CLOSED_PATHS",
+    "UNDO_TOOL",
+    "left_this_mac",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -885,6 +899,7 @@ __all__ = [
     "MadeChange",
     "SentLink",
     "NewerTurns",
+    "LeftOut",
     "LinkedKind",
     "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
@@ -955,6 +970,8 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "DiskFolder",
     "DiskFolderStore",
+    "FileKeptHere",
+    "FilesKeptHere",
     "FolderAccess",
     "FolderRow",
     "FolderStore",
@@ -1095,6 +1112,8 @@ __all__ = [
     "ConnectorSet",
     "Compensated",
     "Compensator",
+    "PlaceNamed",
+    "PlaceNames",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",
@@ -1223,12 +1242,15 @@ __all__ = [
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
+    "SendLine",
+    "SendRule",
     "Weekday",
     "job_from_json",
     "check_job_put",
     "MOST_NAME_CHARS",
     "job_fields",
     "job_from_fields",
+    "send_places_schema",
     "micro_dollars",
     "name_from_id",
     "START_FIELDS",
@@ -1446,6 +1468,7 @@ __all__ = [
     "CameBefore",
     "FollowUp",
     "Inbound",
+    "ChangedCall",
     "COMMENT_CHANNEL",
     "CommentedText",
     "SavedProof",
@@ -1529,6 +1552,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "no_closed_paths",
     "refused_command",
     "json_in_order",
     "saved_json",

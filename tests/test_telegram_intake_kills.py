@@ -56,6 +56,7 @@ from tests.fake_bot_api import (
     MadeUpToken,
 )
 from tests.fake_clock import FakeClock
+from tests.no_local_main import starts_elsewhere
 from tests.no_pairing import no_pairing
 
 MOST_LIVES = 200
@@ -281,6 +282,7 @@ async def one_life(
         roots=SessionRoots(log),
         default_branches={},
         pairing=no_pairing,
+        starts_here=starts_elsewhere,
     )
     try:
         assert await run_chat_intake(intake) is None

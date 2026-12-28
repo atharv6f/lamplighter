@@ -259,7 +259,7 @@ def test_a_copy_a_run_a_kill_left_open_holds_is_not_counted(
         parts = parts_on(path, keyboard, screen, errs)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        chat = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        chat = asyncio.ensure_future(start_coding("shop", None, parts))
         try:
             await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
             keyboard.type(b"Add a discount.\n")
@@ -340,7 +340,7 @@ def test_no_coding_turn_begins_while_the_copies_are_seen_to(
         await until(workspace.listing.is_set, "list the copies")
         status = await ask_status(path)
         assert status is not None and NOT_COUNTED_LINE in status.splitlines()
-        chat = asyncio.ensure_future(start_coding("shop", None, False, chat_parts))
+        chat = asyncio.ensure_future(start_coding("shop", None, chat_parts))
         try:
             await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
             keyboard.type(b"Add a discount.\n")

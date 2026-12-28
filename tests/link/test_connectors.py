@@ -28,7 +28,7 @@ from lamplighter.app.link.wire_connectors import (
     SignInsHeld,
     changed_before,
 )
-from lamplighter.core import Rule
+from lamplighter.core import GrantedSet, Rule
 from lamplighter.ports import Failure, SignedInAs
 from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
@@ -97,6 +97,8 @@ class Bench:
     looks: list[str]
     # Your rules, as the settings file has them.
     settings: list[Rule]
+    # What the runs may use since the connectors were last built.
+    given: list[GrantedSet]
 
     def listed(self) -> list[Connector]:
         found = run(connector_list(self.link.context, ConnectorListParams()))
@@ -136,6 +138,7 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
     rebuilt: list[str] = []
     looks: list[str] = []
     settings = [Rule("reads", "allow", action_class="read")]
+    given: list[GrantedSet] = []
 
     @asynccontextmanager
     async def brokers() -> AsyncGenerator[FolderBroker]:
@@ -160,9 +163,10 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
         changed,
         lambda: looks.append("looked"),
         rules,
+        lambda: tuple(given),
     )
     link = linked(acts, FakeClock(), parts)
-    return Bench(review, broker, link, parts, rebuilt, looks, settings)
+    return Bench(review, broker, link, parts, rebuilt, looks, settings, given)
 
 
 @pytest.fixture

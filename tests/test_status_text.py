@@ -8,7 +8,6 @@ from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
     NOT_COUNTED_LINE,
-    PRIVATE_JOB,
     Asking,
     Health,
     JobName,
@@ -192,9 +191,7 @@ NOTES = JobName("notes", private=False)
 DIARY = JobName("diary", private=True)
 
 
-def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac() -> (
-    None
-):
+def test_a_job_s_session_is_named_by_its_job() -> None:
     facts = dataclasses.replace(
         FACTS,
         working=(Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),),
@@ -204,15 +201,9 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
             ),
         ),
     )
-    on_mac = status_text(facts).splitlines()
-    assert on_mac[1:3] == [
+    assert status_text(facts).splitlines()[1:3] == [
         "Working: job notes, step 1, for 5 min.",
         "Waiting for your answer: shell in job diary, closes 9:30 PM.",
-    ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
-    assert off_mac[1:3] == [
-        "Working: job notes, step 1, for 5 min.",
-        f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 9:30 PM.",
     ]
 
 
@@ -220,14 +211,8 @@ def test_the_next_line_comes_before_the_day_s_spend() -> None:
     soon = NextJob(NOTES, START + timedelta(minutes=10))
     later = NextJob(DIARY, START + timedelta(days=1))
     facts = dataclasses.replace(FACTS, next_jobs=(soon, later))
-    on_mac = status_text(facts).splitlines()
-    assert on_mac[2:4] == [
+    assert status_text(facts).splitlines()[2:4] == [
         "Next: job notes at 9:30 PM Thu, job diary at 9:20 PM Fri.",
-        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
-    ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
-    assert off_mac[2:4] == [
-        f"Next: job notes at 9:30 PM Thu, {PRIVATE_JOB} at 9:20 PM Fri.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
 

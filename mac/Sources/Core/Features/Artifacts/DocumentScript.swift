@@ -402,6 +402,7 @@ enum DocumentScript {
         })
 
         return {
+            keyboardLeft: () => { if (main()?.isContentEditable) tell(true) },
             // A version of the document.
             fill: text => {
                 const given = JSON.parse(text)

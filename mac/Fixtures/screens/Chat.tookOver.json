@@ -19,7 +19,7 @@
       "folders",
       "jobs",
       "models",
-      "chat_privacy"
+      "chat_model"
     ],
     "limits": {
       "frame_bytes": 1048576,

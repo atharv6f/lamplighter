@@ -26,6 +26,9 @@ class NoJobs:
     async def stand(self, job_id: str, standing: Standing) -> None | Failure:
         raise AssertionError("this test runs no job")
 
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        raise AssertionError("this test runs no job")
+
 
 def store_of(*jobs: ScheduledJob) -> SqliteJobStore:
     """Give a store of its own that holds these jobs, on a file no test looks at."""

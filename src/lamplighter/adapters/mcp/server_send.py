@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from lamplighter.adapters.mcp.call_answer import sign_in_missing
 from lamplighter.adapters.mcp.server_link import ServerLink
 from lamplighter.adapters.mcp_session import InputAsked, McpSession
 from lamplighter.adapters.mcp_wire import SessionFailure
@@ -87,6 +88,30 @@ class ServerSend:
             return session
         got = await session.call_tool(tool, dict(sent), self._left(deadline))
         return Sent(got) if isinstance(got, SessionFailure) else got
+
+    async def once(
+        self, server: ConnectorServer, tool: str, sent: JsonObject, deadline: float
+    ) -> Attempt:
+        """Send the call, and once more with a renewed token if the first was refused.
+
+        A refused token ran nothing, so the second send is the only one
+        that reaches the tool.
+        """
+        token = await self.first_token(server)
+        if isinstance(token, Failure):
+            return token
+        got = await self.attempt(server, tool, sent, token, deadline)
+        refused = (
+            isinstance(got, Unsent | Sent) and got.failure.kind == "sign_in_needed"
+        )
+        if not refused:
+            return got
+        if token is None:
+            return sign_in_missing(server.name)
+        token = await self.renewed(server, token)
+        if isinstance(token, Failure):
+            return token
+        return await self.attempt(server, tool, sent, token, deadline)
 
     async def ask(
         self,

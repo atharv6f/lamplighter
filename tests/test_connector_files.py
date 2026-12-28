@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters.slack_tools import CHANNEL_NAME
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import (
     FileLimits,
@@ -18,11 +19,13 @@ from lamplighter.app.connector_file import (
     read_mapping,
 )
 from lamplighter.app.connector_offers import FILES
+from lamplighter.app.main import EXTRA_TOOLS
 from lamplighter.ports import (
     ConfirmRule,
     ConnectorServer,
     HttpServer,
     OAuthSignIn,
+    SendRule,
     StaticSignIn,
     StdioServer,
 )
@@ -40,7 +43,7 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "list_events": ("read", False, None),
         "get_event": ("read", False, None),
         "suggest_time": ("read", False, None),
-        "add_event": ("irreversible", False, None),
+        "add_event": ("compensable", False, "google_api/delete_event"),
     },
     "gmail": {
         "search_threads": ("read", False, None),
@@ -49,7 +52,8 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "list_labels": ("read", False, None),
         "list_drafts": ("read", False, None),
         "get_draft": ("read", False, None),
-        "create_draft": ("irreversible", False, None),
+        "create_draft": ("compensable", False, "google_api/delete_draft"),
+        "send_email": ("external_message", True, None),
         "star": ("compensable", False, "unlabel_message"),
     },
     "github": {
@@ -113,7 +117,8 @@ WRITES: dict[
         ),
     },
     "gmail": {
-        "create_draft": ("create_draft", {}, set(), ()),
+        "create_draft": ("create_draft", {}, set(), ("to",)),
+        "send_email": ("google_api/send_email", {}, set(), ("to",)),
         "star": ("label_message", {"labelIds": ["STARRED"]}, set(), ("messageId",)),
     },
     "github": {
@@ -185,6 +190,38 @@ def test_each_file_fits_the_bench_s_made_up_tools(server: str, tmp_path: Path) -
     definitions = {tool["name"]: tool for tool in tools}
     fitted = approved(read_shipped(server, tmp_path), definitions)
     assert isinstance(fitted, ConnectorServer), fitted
+
+
+@pytest.mark.parametrize("server", sorted(ROWS))
+def test_the_made_up_servers_list_the_app_s_own_tools_as_they_are(
+    server: str, tmp_path: Path
+) -> None:
+    tools = json.loads((FAKES / server / "tools.json").read_text())
+    transport = read_shipped(server, tmp_path).transport
+    assert isinstance(transport, HttpServer)
+    own = EXTRA_TOOLS.get(transport.url)
+    ours = ("google_api/", "slack_api/")
+    added = [tool for tool in tools if tool["name"].startswith(ours)]
+    assert added == ([] if own is None else own.listed())
+
+
+def test_only_slack_s_send_asks_what_its_channel_is_called(tmp_path: Path) -> None:
+    rows = [row for server in ROWS for row in read_shipped(server, tmp_path).rows]
+    asking = {row.model_name: row.named_by for row in rows if row.named_by is not None}
+    assert asking == {"slack__send_message": CHANNEL_NAME}
+
+
+def test_only_slack_s_messages_can_go_out_by_a_job_itself(tmp_path: Path) -> None:
+    # A mail or a pull request is asked about each time, whatever you agreed to.
+    can = {
+        row.model_name: row.sends
+        for server in ROWS
+        for row in read_shipped(server, tmp_path).rows
+        if row.sends is not None
+    }
+    look_up = "slack__search_channels"
+    rule = SendRule("channel_id", "message", look_up, "query", "Name:", "ID:")
+    assert can == {"slack__send_message": rule}
 
 
 def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:

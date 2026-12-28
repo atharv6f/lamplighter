@@ -35,10 +35,13 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     let card: QuestionCard
     var isInSight = true
 
-    init(finger: ScriptedFinger = ScriptedFinger(), presence: ScriptedPresence = .init()) {
+    init(
+        finger: ScriptedFinger = ScriptedFinger(), presence: ScriptedPresence = .init(),
+        _ asked: Question = question()
+    ) {
         self.finger = finger
         rig = ActRig(presence: presence, finger: finger)
-        card = rig.card(question())
+        card = rig.card(asked)
     }
 
     /// The card is armed and has the turn, as its view would see to it.
@@ -254,4 +257,72 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     let press = made.rig.card(MadeUp.question("a-press", session: "made-up-session"))
     #expect(!press.waitsForFinger(.presence))
     #expect(!ActRig().card(question()).waitsForFinger(.presence), "With no finger to wait for")
+}
+
+/// An email with a subject the owner may write, to go out for good.
+private func email() -> Question {
+    let subject: Json = .object([
+        "name": .string("subject"),
+        "value": .object([
+            "text": .string("Two times"), "source": .string("model"), "unseen": .array([]),
+            "cut": .bool(false),
+        ]),
+    ])
+    let changeable: Json = .object([
+        "step": .string("s1"), "accounts": .array([]),
+        "arguments": .array([
+            .object(["name": .string("subject"), "form": .string("text")])
+        ]),
+    ])
+    let more: [String: Json] = [
+        "outward": .bool(true), "can_undo": .bool(false), "label": .string("sent_email"),
+        "action_class": .string("external_message"),
+        "step": .string("s1"), "arguments": .array([subject]),
+        "may_change": .array([changeable]),
+    ]
+    return MadeUp.question(
+        "made-up-question", session: "made-up-session", with: strong.merging(more) { $1 })
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aTouchThatSendsAnEmailWaitsItsFewSecondsWithUndo() async {
+    for takesBack in [true, false] {
+        let made = WaitRig(email())
+        let farEnd = await made.rig.link.connect()
+        await made.takeTheTurn()
+        let wait = await made.wait()
+        await made.finger.touch()
+        while made.card.answer?.state != .held, !Task.isCancelled { await Task.yield() }
+        let held = made.rig.runner.held
+        #expect(held.all.map(\.words) == ["Your email goes out in a few seconds."])
+        #expect(await made.rig.link.nextIsOnlyARead(farEnd))
+        if takesBack {
+            held.undo(made.card.question.id)
+            await wait.value
+            #expect(made.card.answer?.state == .ended(.cancelled))
+        } else {
+            made.rig.clock.advance(by: Limits.sendWaitsSeconds)
+            let sent = await sentCall(farEnd)
+            #expect(sent["method"] == .string("question.answer"))
+            await farEnd.write(
+                resultLine(callNumber(sent), QuestionAnswerReturns(question: email(), atPos: 2)))
+            await wait.value
+        }
+        #expect(held.all.isEmpty)
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aFingerSaysNothingToACardTheOwnerWritesOn() async {
+    let made = WaitRig(email())
+    await made.takeTheTurn()
+    #expect(made.card.waitsForFinger(.presence))
+    let wait = await made.wait()
+    made.card.changeWords()
+    await made.finger.touch()
+    await made.settle(wait)
+    #expect(made.card.answer?.state == .ready)
+    #expect(!made.card.waitsForFinger(.presence), "The owner presses the yes to their own words")
+    made.card.cancelChanges()
+    #expect(made.card.waitsForFinger(.presence))
 }

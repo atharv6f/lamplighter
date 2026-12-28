@@ -2,7 +2,8 @@
 
 The model picks what to count from fixed choices and our code does the
 counting, so it never works out a number. What it is told is counted from the
-same record as the Usage page.
+same record as the Usage page. A chat or a job kept on this Mac is counted, and
+only you and another run kept here are told its name.
 """
 
 from collections.abc import Callable
@@ -181,6 +182,7 @@ class LookAtUse:
             effect="none",
             clean=not found.outside,
             use=found.card,
+            left_out=found.left_out,
         )
 
     async def plan(
