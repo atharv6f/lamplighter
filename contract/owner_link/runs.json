@@ -16,6 +16,7 @@
     "message": "A message from the owner.",
     "job": "A job's occurrence.",
     "repair": "The service carrying on a run that a kill cut off.",
+    "follow_up": "The service asking about what a job's run put aside for the owner's yes, once its reply is out.",
     "sub_run": "A helper run started by another run.",
     "shadow": "A rehearsal beside a real job, which does nothing in the world.",
     "comment": "A comment of the owner's on an artifact."
@@ -115,7 +116,7 @@
     "failed": "It ran and failed.",
     "unknown": "It is not known whether it ran.",
     "refused": "A rule, a mode or a no refused it. It did not run.",
-    "skipped": "It was not run. An earlier call in the same step was refused or failed, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
+    "skipped": "It was not run. An earlier call in the same step was refused or failed, or a job's run put it aside until its reply is out, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
     "undone": "It ran and was put back."
    }
   },
@@ -435,6 +436,16 @@
      "The permission mode it ran under."
     ],
     [
+     "thinking",
+     "Thinking?",
+     "How much its model thought. Null for a model with no such choice, and until it is first asked."
+    ],
+    [
+     "answers",
+     "AnswerStyle",
+     "How long its answer was to be."
+    ],
+    [
      "config",
      "ConfigId",
      "The config it ran with."
@@ -703,6 +714,11 @@
      "left_out",
      "[LeftOutThing]?",
      "What the call passed over. Shown to the owner alone. Null when it passed over nothing."
+     ],
+     [
+     "artifact",
+     "ArtifactId?",
+     "The artifact it made or changed. Null when it saved none."
     ]
    ]
   },
@@ -1116,7 +1132,7 @@
   "run.mark_seen": {
    "kind": "act",
    "needs": "sessions",
-   "doc": "Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and a job's result that was opened. An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.",
+   "doc": "Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look. An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.",
    "params": [
     [
      "runs",

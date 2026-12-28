@@ -48,6 +48,7 @@ from lamplighter.adapters import (
     FakeExecutor,
     FakeNameFinder,
     FakeProofs,
+    FakeWordReader,
     FakeWorkbookReader,
     FileLedger,
     HeldCheck,
@@ -78,6 +79,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -151,6 +153,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
@@ -1328,11 +1331,14 @@ def _parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
             ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            SqliteFolderStore(connection),
+            OwnUse(told.log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, world.redaction),
                 NO_SHEETS,
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
 

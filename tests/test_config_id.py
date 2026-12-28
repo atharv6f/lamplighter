@@ -148,7 +148,7 @@ FIXED = ("Made-up order of authority.", "Made-up facts.")
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "67248c5a48bf000d773a5f31cd26a36c5c807c07647be28d672c78afd2f4d047"
+PINNED = "23001bcdd1be3f5b5a45011e8d55a2cf3b676c0c0ed5ee71eeb244daf0ceaef5"
 
 
 def made(

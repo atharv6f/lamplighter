@@ -21,7 +21,8 @@
       "jobs",
       "models",
       "run_record",
-      "developer"
+      "developer",
+      "usage"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -70,6 +71,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -84,6 +87,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -99,6 +104,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -113,6 +120,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -127,6 +136,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -141,6 +152,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -154,6 +167,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -168,6 +183,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -181,6 +198,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -195,6 +214,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -208,6 +229,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -343,6 +366,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 2,
         "can_undo": false,
@@ -383,7 +407,8 @@
               "ref": null
             }
           ]
-        }
+        },
+        "thinking": "normal"
       }
     ],
     "timelines": {
@@ -525,6 +550,9 @@
     "width": 1440,
     "height": 900
   },
+  "local": {
+    "shell.shows_developer": true
+  },
   "reads": [
     {
       "method": "model.list",
@@ -536,14 +564,25 @@
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true
+              "up": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             },
             {
               "name": "made-up-paid",
               "label": "Claude Sonnet 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
             }
           ],
           "choice": "this_mac_only",
@@ -612,6 +651,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": 6006,
             "trace_viewer_up": true,
@@ -619,6 +660,71 @@
           },
           "rev": "made-up-settings-rev",
           "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.answer",
+      "params": {
+        "run": "run_made_up_1"
+      },
+      "answer": {
+        "result": {
+          "said": {
+            "text": "Sam said yes to Thursday at 7. Put it in my calendar and draft a note to book the table.",
+            "source": "you",
+            "unseen": [],
+            "cut": false
+          },
+          "created": [],
+          "sources": [
+            {
+              "label": "checked_calendar",
+              "name": {
+                "text": "Google Calendar",
+                "source": "harness",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 3
+            }
+          ],
+          "totals": {
+            "cost": 23000,
+            "unpriced_calls": 0,
+            "work_ms": 15900,
+            "waited_ms": 0,
+            "models": [
+              "made-up-paid"
+            ]
+          },
+          "steps": [
+            {
+              "label": null,
+              "tool": null,
+              "count": 4,
+              "ms": 13800
+            },
+            {
+              "label": "saved_email_draft",
+              "tool": "gmail__create_draft",
+              "count": 1,
+              "ms": 900
+            },
+            {
+              "label": "added_event",
+              "tool": "calendar__add_event",
+              "count": 1,
+              "ms": 800
+            },
+            {
+              "label": "checked_calendar",
+              "tool": "calendar__list_events",
+              "count": 1,
+              "ms": 400
+            }
+          ],
+          "at_pos": 40
         }
       }
     }

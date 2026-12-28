@@ -127,7 +127,7 @@ def ran_once(store: Path) -> None:
     assert asyncio.run(ledger.record_tick((job_row(),), {}, ())) is None
 
 
-def saved(job_id: str, where: str = "this Mac") -> ToolResult:
+def saved(job_id: str, where: str = "their phone") -> ToolResult:
     return ToolResult(SAVED.format(job_id, where), is_error=False, effect="done")
 
 
@@ -338,14 +338,14 @@ def test_a_job_with_times_says_its_days_or_is_sent_back(tmp_path: Path) -> None:
     assert propose(tool(tmp_path), hourly) == saved("evening-walk")
 
 
-def test_a_job_replies_on_this_mac_unless_it_asks_for_a_phone_that_is_paired(
+def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
     tmp_path: Path,
 ) -> None:
     given: JsonObject = {"channel": "telegram"}
     for place, phone_paired, fields, channel in (
-        ("paired", True, {}, "terminal"),
+        ("paired", True, {}, "telegram"),
         ("alone", False, {}, "terminal"),
-        ("kept", True, {"private": True}, "terminal"),
+        ("kept", True, {"private": True}, "telegram"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place

@@ -27,14 +27,19 @@ from lamplighter.ports import (
 def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
     """Give the bytes of the body of a call for a streamed reply.
 
-    The same request always gives the same bytes: keys are sorted, nothing is
-    left to dict order, and tools stay in the order the request gives them.
-    The provider's cache matches on an exact prefix, so one moved key would
-    make every later call pay full price.
+    The same request always gives the same bytes: each object is put together
+    in one order here, and tools and their fields stay in the order the
+    request gives them, since a model writes a call's fields in the order it
+    read them. The provider's cache matches on an exact prefix, so one moved
+    key would make every later call pay full price.
     """
     body = _prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
+    if request.effort is not None:
+        # Another effort than the last call's makes the provider read the
+        # messages again at the full price, once.
+        body["output_config"] = {"effort": request.effort}
     return _to_bytes(body)
 
 
@@ -58,7 +63,7 @@ def _prompt(
 
 
 def _to_bytes(body: dict[str, JsonValue]) -> bytes:
-    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    text = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
     return text.encode("utf-8")
 
 

@@ -1,19 +1,40 @@
-// The skill a job works by, as its card and its form show it, and the chat it
-// was set up in.
+// The skill a job works by, as its page, its card and its form show it, and the
+// chat it was set up in.
 
 import LinkRecords
 import Words
 
-/// The chat the job was set up in. Nil for a job the owner wrote, and for a chat
-/// this app has not read, such as one deleted since.
-func jobSetUpIn(_ job: Job, sessions: [SessionId: Session]) -> Route? {
-    job.fromChat.flatMap { sessions[$0] == nil ? nil : .chat($0) }
+/// The skill a job works by, whose name opens its page.
+public struct JobSkill: Sendable, Equatable {
+    /// Its name, in words.
+    public let name: RecordText
+    /// Its page.
+    public let opens: Route
+}
+
+/// The chat a job was set up in, whose name opens it.
+public struct JobSetUpIn: Sendable, Equatable {
+    /// The chat's name, as the side menu shows it.
+    public let name: SideChatName
+    /// The chat.
+    public let opens: Route
+}
+
+func jobSkill(_ job: Job) -> JobSkill? {
+    job.skill.map { JobSkill(name: skillName($0), opens: .skill($0)) }
+}
+
+/// Nil for a job the owner wrote, and for a chat this app has not read, such as
+/// one deleted since: a name that opens nothing helps nobody.
+func jobSetUpIn(_ job: Job, sessions: [SessionId: Session]) -> JobSetUpIn? {
+    guard let chat = job.fromChat, let session = sessions[chat] else { return nil }
+    return JobSetUpIn(name: chatName(session), opens: .chat(chat))
 }
 
 /// The line of a job's card that names its skill, or says that it has none.
 func jobsCardSkill(_ job: Job) -> JobsLine {
-    guard let skill = job.skill else { return JobsLine("None") }
-    return JobsLine([.record(skillName(skill))])
+    guard let skill = jobSkill(job) else { return JobsLine("None") }
+    return JobsLine([.record(skill.name)])
 }
 
 /// One skill a job's form offers.

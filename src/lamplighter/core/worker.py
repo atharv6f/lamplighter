@@ -35,6 +35,7 @@ from lamplighter.core.not_taken import late_notice
 from lamplighter.core.occurrence_facts import is_rehearsal_key
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
+from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.reply_places import ReplyPlaces
@@ -59,8 +60,9 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
+from lamplighter.core.session_answering import answering_as, how_run_answers
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
-from lamplighter.core.session_model import model_now, with_chat_model
+from lamplighter.core.session_model import model_now
 from lamplighter.core.session_privacy import (
     open_run_is_private,
     private_now,
@@ -69,7 +71,7 @@ from lamplighter.core.session_privacy import (
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
-from lamplighter.core.whose_run import is_your_run
+from lamplighter.core.whose_run import is_follow_up, is_your_run
 from lamplighter.core.worker_queue import (
     GAVE_WAY,
     SHADOW,
@@ -257,6 +259,9 @@ class Worker:
         self._rehearsing: dict[str, str] = {}
         # The stored config of each parked session's run, by session.
         self._parked_configs: dict[str, str] = {}
+        # The jobs' sessions where a run of yours is parked. What the job itself
+        # puts there waits for that run's end, so it doesn't wake it.
+        self._your_runs: set[str] = set()
         # Held for each turn, and by work that must not run during one.
         self._turn = asyncio.Lock()
         self._coding = CodingStarts(parts.coding, parts.ready)
@@ -544,6 +549,8 @@ class Worker:
             # A message you changed ends that run, which never reads its words.
             return ends_the_open_run(inbound)
         child = self._child_asking.get(root)
+        if inbound.channel == JOBS_CHANNEL and root in self._your_runs:
+            return False
         mine = child is None or inbound.conversation == child
         return mine or ends_the_open_run(inbound)
 
@@ -679,9 +686,18 @@ class Worker:
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
+        asks = (
+            is_follow_up(events, [row.inbound for row in own])
+            if job is not None and not yours
+            else False
+        )
+        if isinstance(asks, Failure):
+            return asks
         name = await model_now(session_id, log)
         if isinstance(name, Failure):
             return name
+
+        how = how_run_answers(events, rows)
 
         async def parts_when(private: bool) -> TurnParts | Failure:
             if job is None or not yours:
@@ -690,7 +706,8 @@ class Worker:
                 turn = await self._your_run_after(events, job, private)
             if isinstance(turn, Failure):
                 return turn
-            return replace(turn, spec=with_chat_model(turn.spec, name))
+            spec = follow_up_spec(turn.spec) if asks else turn.spec
+            return replace(turn, spec=answering_as(spec, name, how))
 
         return await kept_if_it_starts_here(
             parts_when, private, is_open=open_one is not None
@@ -756,7 +773,7 @@ class Worker:
         outbox = self._parts.deps.outbox
         for entry in entries:
             inbound = entry.inbound
-            if inbound.channel != JOBS_CHANNEL:
+            if inbound.channel != JOBS_CHANNEL or inbound.follow_up is not None:
                 continue
             repair = inbound.repair
             notice = (
@@ -794,7 +811,12 @@ class Worker:
             self._undo_had_its_turn(session_id)
             self._coding.after_turn(session_id, turned)
         self._open_elsewhere.discard(session_id)
-        if isinstance(turned, TurnEnd) or turned is None:
+        ended = isinstance(turned, TurnEnd) or turned is None
+        if spec.leaves_job_briefs and not ended:
+            self._your_runs.add(session_id)
+        else:
+            self._your_runs.discard(session_id)
+        if ended:
             # Its run is over, or none was left to run, as when a wake test
             # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)

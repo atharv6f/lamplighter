@@ -1,5 +1,6 @@
-// The job a chat proposes: told from a change to one, and found by its draft
-// among the open questions.
+// A chat sets up a job while the agent's proposal of one waits in it:
+// another question of the chat, or a proposal in another chat, does not make
+// it one.
 
 import Core
 import Foundation
@@ -21,11 +22,24 @@ private func open(_ questions: Question...) -> [QuestionId: Question] {
     Dictionary(uniqueKeysWithValues: questions.map { ($0.id, $0) })
 }
 
-@Test func onlyAProposalOfAJobThatIsNotThereYetIsANewJob() {
-    let chat = "made-up-chat"
-    #expect(newJob(in: proposing("made-up-proposal", session: chat)) != nil)
-    #expect(newJob(in: proposing("made-up-change", session: chat, changes: true)) == nil)
-    #expect(newJob(in: MadeUp.question("made-up-read", session: chat)) == nil)
+private let chat = SessionId(rawValue: "made-up-chat")
+
+@Test func aChatSetsUpAJobWhileItsProposalWaits() {
+    #expect(
+        chatProposesAJob(chat, open: open(proposing("made-up-proposal", session: "made-up-chat"))))
+}
+
+@Test func aChatWithNoProposalSetsUpNoJob() {
+    let read = MadeUp.question("made-up-read", session: "made-up-chat")
+    let elsewhere = proposing("made-up-proposal", session: "made-up-other-chat")
+    #expect(!chatProposesAJob(chat, open: open(read, elsewhere)))
+    #expect(!chatProposesAJob(chat, open: [:]))
+}
+
+@Test func aChangeToAJobOffersNoFormForANewOne() {
+    let change = proposing("made-up-change", session: "made-up-chat", changes: true)
+    #expect(newJob(in: change) == nil)
+    #expect(!chatProposesAJob(chat, open: open(change)))
 }
 
 @Test func aProposalIsFoundByItsDraftAmongTheOpenQuestions() {

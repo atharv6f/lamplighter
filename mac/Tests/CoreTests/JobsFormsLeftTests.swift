@@ -98,6 +98,42 @@ func aChangeLeftWhileItsCheckIsDraftedOpensOnTheJobsOwnPage() async {
     #expect(left.form(changing: JobId(rawValue: "flat-rota")) == nil)
 }
 
+/// A new job's form with a name typed in it.
+@MainActor private func typed(_ rig: ActRig) -> JobsFormFlow {
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    flow.values.name = "Garden water"
+    return flow
+}
+
+@MainActor @Test func aNewJobLeftBeforeItWasSentIsThereForTheNextNewJob() {
+    let flow = typed(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    let left = JobsFormsLeft()
+    #expect(left.unsentNewJob == nil)
+    left.pageLeft(flow)
+    #expect(left.unsentNewJob === flow)
+    // Nothing of it is saved anywhere, so the jobs list no row for it.
+    #expect(left.rows.isEmpty)
+}
+
+@MainActor @Test func aFormWithNothingInItIsNotKept() {
+    let flow = typed(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    flow.values.name = ""
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    #expect(left.unsentNewJob == nil)
+}
+
+@MainActor @Test func cancelDropsWhatWasTypedInANewJob() async {
+    let flow = typed(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    await flow.cancel()
+    #expect(left.unsentNewJob == nil)
+    left.pageLeft(flow)
+    #expect(left.unsentNewJob == nil)
+}
+
 /// The form of a change to a job, with other words typed in it.
 @MainActor private func changed(_ rig: ActRig, _ job: Job) -> JobsFormFlow {
     let flow = JobsFormFlow(
@@ -145,6 +181,37 @@ func aChangeLeftWhileItsCheckIsDraftedOpensOnTheJobsOwnPage() async {
     await flow.cancel()
     #expect(left.form(changing: job.id) == nil)
     #expect(flow.values.brief == job.brief.text)
+}
+
+@MainActor @Test func onlyANewJobNoOneElseHoldsIsTheNextNewJob() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let draft = JobsMadeUp.draft("draft_1", job: "garden-water", checkDrafted: true)
+    let new = { JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation()) }
+    // The chat still asks about the job it proposed.
+    let proposal = new()
+    proposal.fill(fromProposal: draft)
+    // The service lists the draft the owner went back to the form from.
+    let wentBack = new()
+    wentBack.reopen(draft)
+    wentBack.backToTheForm()
+    // A change belongs to its job's own page.
+    let change = new()
+    change.startEditing(JobsMadeUp.job("tidy-downloads"))
+    change.values.brief = "Other made-up words."
+    let left = JobsFormsLeft()
+    for flow in [proposal, wentBack, change] { left.pageLeft(flow) }
+    #expect(left.unsentNewJob == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aNewJobThatWasSentIsNoLongerTheNextNewJob() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = await sent(rig, farEnd)
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    #expect(left.unsentNewJob == nil)
+    #expect(left.rows.count == 1)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))

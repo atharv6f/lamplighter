@@ -22,7 +22,6 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(
         StepWords.done(label: "read_web_page", tool: "fetch", calls: 2)
             == .words("Read 2 web pages"))
-    #expect(StepWords.toolCalls(3) == "Made 3 tool calls")
 }
 
 @Test func manyCallsAreCountedAsWhatIsKnownOfThem() {
@@ -155,8 +154,6 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(
         StepWords.failed(1, of: 2, labels: ["edited_file", "wrote_file"])
             == "1 of 2 changes didn't happen")
-    #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits blocked")
-    #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command blocked")
 }
 
 @Test func aCloserLookAtAnImageHasItsOwnWords() {

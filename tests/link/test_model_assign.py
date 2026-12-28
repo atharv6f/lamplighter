@@ -2,9 +2,7 @@
 
 from pathlib import Path
 
-from lamplighter.app.chosen_routes import private_model
 from lamplighter.app.link.wire_models import ModelsParts
-from lamplighter.ports import JsonObject
 from tests.link.test_models import file_routes, in_use_routes, link_on, listed
 from tests.link.version_kit import (
     VersionLink,
@@ -112,12 +110,15 @@ def test_settings_with_no_route_for_what_is_kept_here_use_the_shared_one(
     assert listed(link).private == "local"
 
 
-def test_the_private_route_is_asked_before_the_shared_one() -> None:
-    routes: list[JsonObject] = [
-        {"id": "default", "when": "always", "models": ["paid", "second"]},
-        {"id": "private", "when": "private", "models": ["paid", "local"]},
-    ]
-    assert private_model(routes, {"local", "second"}) == "local"
+def test_what_is_kept_here_is_answered_by_your_main_model_when_that_is_here(
+    tmp_path: Path,
+) -> None:
+    # The two routes are written by hand, each with another model on this Mac.
+    second = LOCAL.lstrip().replace('"local"', '"second"')
+    text = with_local().replace("[[routes]]", f"{second}\n[[routes]]", 1)
+    link = link_on(tmp_path, text.replace('["frontier"]', '["second", "frontier"]'))
+    # A chat that starts on it is kept here, and goes on where it started.
+    assert listed(link).private == "second"
 
 
 def test_the_private_route_is_never_changed(tmp_path: Path) -> None:

@@ -18,6 +18,7 @@ from typing import cast
 from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.account_picks import picks_by_reply
+from lamplighter.core.answer_style import StyleNotes, style_notes, with_style
 from lamplighter.core.cache_hints import hints_for, worth_keeping
 from lamplighter.core.changed_call import changed_note
 from lamplighter.core.connector_grant import opening_results
@@ -34,6 +35,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.refusal_rule import notes_hold_after
 from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -226,12 +228,13 @@ def built_under(front: Front, context: ContextSettings, limit: int) -> str:
 def shown_under(front: Front, context: ContextSettings, limit: int) -> NamedText:
     """Give the text the history is shown under, as one JSON object, named by its hash.
 
-    It holds the front, the settings and the limit, written one way only:
-    keys sorted and no spaces. Its hash is `built_under`, so a request
-    saved with that hash names the blob that holds this text.
+    It holds the front, the settings and the limit, written one way only: in
+    their order, since a tool's fields are sent in theirs, and with no
+    spaces. Its hash is `built_under`, so a request saved with that hash
+    names the blob that holds this text.
     """
     shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
-    plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    plain = json.dumps(shown, ensure_ascii=False, separators=(",", ":"))
     data = plain.encode("utf-8")
     handle = BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SHOWN_UNDER)
     return NamedText(handle, plain)
@@ -501,9 +504,11 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
+        self.notes_hold_after = notes_hold_after(whole)
         # The numbers of the first image and file of each message, by seq.
         # Counted over the whole log, so no reduction gives one a new number.
         self.numbers: Mapping[int, FirstNumbers] = {}
+        self.styles = StyleNotes("", {})
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -519,8 +524,9 @@ class _Walk:
                 )
         try:
             self.numbers = first_numbers(self.whole)
+            self.styles = style_notes(self.whole, self.rules.start)
         except ValueError:
-            return _does_not_fit("An image or a file of a message")
+            return _does_not_fit("What is saved with a message")
         if self.rules.reductions.summary is not None:
             try:
                 self.texts.extend(self._summary_message())
@@ -573,7 +579,10 @@ class _Walk:
             # compaction, so the model never loses what it must fix.
             pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
-        return (*images, TextPart(f"{text}\n{pinned}" if pinned else text))
+        text = f"{text}\n{pinned}" if pinned else text
+        if self.styles.after_summary:
+            text = f"{text}\n\n{self.styles.after_summary}"
+        return (*images, TextPart(text))
 
     def _add(self, event: Event) -> None:
         # A place for a cut is a whole reply, or the first message of a run,
@@ -665,10 +674,12 @@ class _Walk:
             return replace(part, text=_with_your_changes(text, event))
         tainted = event.payload.get("tainted") is True
         text = part.text
+        if event.seq < self.notes_hold_after:
+            text = harness_texts.without_refusals_note(text)
         if event.seq not in self.openings:
             text = self._within_share(text, tainted, self.result_cap)
         if event.seq in self.hits:
-            # After the wrapper, the repeat warning and any cut. A stub has
+            # After the wrapper, a warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
         return replace(part, text=_with_your_changes(text, event))
@@ -703,7 +714,8 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        yours, payload = self._yours(event), event.payload
+        yours = with_style(self.styles.by_seq.get(event.seq), self._yours(event))
+        payload = event.payload
         if self.rules.cut_yours:
             payload = with_links_left_out(with_files_left_out(payload))
         parts: list[Part] = [*shown_message(payload, yours, self.numbers[event.seq])]
@@ -760,9 +772,9 @@ def _with_your_changes(text: str, event: Event) -> str:
 
 
 def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
-    # A tainted result is one JSON object, perhaps with the repeat warning
+    # A tainted result is one JSON object, perhaps with a warning
     # after it. The text inside is cut, so the object stays whole.
-    bare = harness_texts.without_repeat_warning(text)
+    bare = harness_texts.without_warnings(text)
     try:
         loaded: object = json.loads(bare)
     except ValueError:

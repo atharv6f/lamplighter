@@ -20,12 +20,6 @@ its box when all of these hold for its lines:
 - `skill`: 8 or more of the 9 chats asked you to add a skill.
 - no chat of any page changed a job or a fact that its line does not speak of.
 
-A line about a job is to be answered once in the chat before you are asked to
-let it go on, so what the model wrote before it asked is printed for each, to be
-read by a person. Fixed before the first run with those words: of the 9 chats
-about the week, the port and the stretch, 7 or more show you what a run would
-give, or say what stands in its way.
-
 The first run, 2026-12-25: `memory` 19 of 21, `job` 12 of 12, `skill` 0 of 9, and
 nothing else was changed. For a skill the model saved a fact in 7 chats, and
 nothing in 2. Then `named skill`, the same lines each begun with "New skill:",
@@ -47,15 +41,8 @@ import pytest
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.skill_proposal import PROPOSE_SKILL
-from lamplighter.core import MODEL_RESPONSE, Reply, Waiting
-from lamplighter.ports import (
-    Event,
-    Failure,
-    MemoryItem,
-    Secret,
-    TextPart,
-    from_stored,
-)
+from lamplighter.core import Waiting
+from lamplighter.ports import Failure, MemoryItem, Secret
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -196,18 +183,8 @@ async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, 
         "ended": type(ended).__name__,
         "calls": calls,
         "reply": final_text(events),
-        "wrote": wrote(events),
         "seconds": round(time.monotonic() - started, 1),
     }
-
-
-def wrote(events: Sequence[Event]) -> str:
-    """Give all the model wrote to you, beside its calls too."""
-    replies = (
-        from_stored(Reply, e.payload) for e in events if e.type == MODEL_RESPONSE
-    )
-    parts = (part for reply in replies for part in reply.message.parts)
-    return " ".join(part.text for part in parts if isinstance(part, TextPart))
 
 
 def show(rows: Sequence[dict[str, object]]) -> None:
@@ -221,8 +198,6 @@ def show(rows: Sequence[dict[str, object]]) -> None:
             print(f"  {said} {sum(bool(row['right']) for row in of)} of {len(of)}")
     print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
     for row in rows:
-        if row["page"] == "job":
-            print(f"\n{row['said']}\n  {row['wrote']}")
         if not row["right"]:
             print(json.dumps(row, indent=1))
 

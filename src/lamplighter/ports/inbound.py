@@ -6,7 +6,7 @@ from typing import Literal
 from lamplighter.ports.attached_file import SentFile
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart
-from lamplighter.ports.owner_records import ProofKind
+from lamplighter.ports.owner_records import AnswerStyle, ProofKind, Thinking
 from lamplighter.ports.sent_link import NewerTurns, SentLink
 from lamplighter.ports.workspace import WorkspaceRequest
 
@@ -153,6 +153,35 @@ class AboutThing:
 
 
 @dataclass(frozen=True, slots=True)
+class CameBefore:
+    """What a run of a job is told of the job's past, put together by code.
+
+    `told` is what earlier runs did and wrote, which is given to the model as
+    text from outside. `said` is what you wrote in the chats of those runs, in
+    your own words. `outside` says that a run whose words are in `told` had
+    read text from outside. `asks_in` is the session of the run whose question
+    to you is still open, which is in `told`.
+    """
+
+    told: str = ""
+    said: str = ""
+    outside: bool = False
+    asks_in: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FollowUp:
+    """The changes a job's run put aside, which a row of the jobs channel is about.
+
+    `asks` are the seqs, in the row's session, of the results that said so. A
+    message starts a run that puts those changes to you. A stop ends such a run
+    for these alone, since a newer run of the job asks about the same.
+    """
+
+    asks: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class CommentedText:
     """What a helper is shown of an artifact beside the words of your comment.
 
@@ -164,6 +193,20 @@ class CommentedText:
     version: int
     shown: str
     outside: bool
+
+
+@dataclass(frozen=True, slots=True)
+class HowToAnswer:
+    """How a message is answered, as you had it set when you sent it.
+
+    `thinking` is how much the model thinks, and `answers` how long the answer
+    is. `model` is the one you picked for this message alone, and None when its
+    chat's model answers.
+    """
+
+    thinking: Thinking = "normal"
+    answers: AnswerStyle = "normal"
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,12 +241,15 @@ class Inbound:
     are the model's, which you chose. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
-    `commented` is set on a message to the helper of a comment. A row saved
-    before these existed reads as your own words, answering nothing, not
-    private, no child's, no coding session's, no images or files, no repair,
-    no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer, linking nothing, changing nothing and to no
-    comment's helper.
+    `before` is set on a job's brief: what came before this run of the job.
+    `follow_up` is set on a row about the changes that a job's run put aside, and
+    `commented` on a message to the helper of a comment. `how` says how a message
+    you sent in the app is answered. A row saved before these existed reads as
+    your own words, answering nothing, not private, no child's, no coding
+    session's, no images or files, no repair, no proof, no skill, about nothing
+    open, not kept on this Mac, replacing nothing, no pressed answer, linking
+    nothing, changing nothing, told nothing of a past, about nothing put aside,
+    to no comment's helper and answered as the ones before it.
     """
 
     channel: str
@@ -235,5 +281,8 @@ class Inbound:
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     changes: tuple[ChangedCall, ...] = ()
+    before: CameBefore | None = None
+    follow_up: FollowUp | None = None
     commented: CommentedText | None = None
+    how: HowToAnswer | None = None
     v: int = 1

@@ -12,6 +12,7 @@ import Observation
 @MainActor @Observable public final class NewChatDraft {
     var text = ""
     var model: String?
+    var how = HowPicked()
     var mode: PermissionMode?
     var skill: SkillName?
     var repos: [String] = []
@@ -40,6 +41,7 @@ import Observation
         attachments = other.attachments
         links = other.links
         model = other.model
+        how = other.how
         mode = other.mode
         skill = other.skill
         repos = other.repos
@@ -51,6 +53,7 @@ import Observation
         _ = attachments?.take()
         _ = links.take()
         model = nil
+        how = HowPicked()
         mode = nil
         skill = nil
         repos = []

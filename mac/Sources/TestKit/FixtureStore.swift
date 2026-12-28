@@ -93,9 +93,11 @@ extension Fixture {
             navigation: navigation, clock: clock, services: services, local: local)
     }
 
-    /// Sets the switches the owner left as the fixture's `local` says: a memory
-    /// page shows its facts by date by `memory.byDate`.
+    /// Sets the switches the owner left as the fixture's `local` says. A jobs
+    /// page shows the week by `jobs.week`, and a memory page its facts by date
+    /// by `memory.byDate`.
     @MainActor func setSwitches(in switches: AppSwitches) {
+        if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
         if case .bool(let byDate) = local["memory.byDate"] {
             switches.set(.memoryByDate, to: byDate)
         }

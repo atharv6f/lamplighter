@@ -76,6 +76,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -89,6 +91,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -104,6 +108,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -118,6 +124,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -132,6 +140,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -146,6 +156,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -159,6 +171,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -173,6 +187,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -186,6 +202,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -200,6 +218,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -213,6 +233,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -334,19 +356,6 @@
         },
         "connector": "made-up-connector",
         "account": "Made up connector"
-      },
-      {
-        "id": "att_made_up_9",
-        "kind": "unfinished_run",
-        "since": "2026-12-09T08:01:00Z",
-        "line": {
-          "source": "harness",
-          "text": "morning-mail couldn't finish",
-          "cut": false,
-          "unseen": []
-        },
-        "job": "morning-mail",
-        "run": "run_mail"
       }
     ],
     "questions": [
@@ -401,6 +410,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
@@ -447,20 +458,7 @@
               "days": [
                 "wed"
               ],
-              "next_due": "2026-12-16T09:00:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "Rowan has the kitchen this week",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": null,
-                "next": [],
-                "due_at": "2026-12-02T09:00:00Z",
-                "session": "ses_rota_2",
-                "private": false
-              }
+              "next_due": "2026-12-16T09:00:00Z"
             },
             {
               "id": "bills-reminder",
@@ -494,20 +492,7 @@
                 "mon",
                 "wed"
               ],
-              "next_due": "2026-12-14T09:00:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "One invoice is due on Friday",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": null,
-                "next": [],
-                "due_at": "2026-12-07T09:00:00Z",
-                "session": "ses_bills_7",
-                "private": false
-              }
+              "next_due": "2026-12-14T09:00:00Z"
             },
             {
               "id": "inbox-digest",
@@ -537,25 +522,7 @@
               "times": [
                 "14:15"
               ],
-              "next_due": "2026-12-10T14:15:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "Three need an answer",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": {
-                  "source": "model",
-                  "text": "The oldest is from Monday.",
-                  "cut": false,
-                  "unseen": []
-                },
-                "next": [],
-                "due_at": "2026-12-08T14:15:00Z",
-                "session": "ses_inbox_8",
-                "private": false
-              }
+              "next_due": "2026-12-10T14:15:00Z"
             },
             {
               "id": "release-watch",
@@ -590,25 +557,7 @@
                   "https://larkspur.example.org/changelog"
                 ]
               },
-              "next_due": "2026-12-09T15:00:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "Larkspur 4.2 is out",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": {
-                  "source": "model",
-                  "text": "It fixes the sign-in loop.",
-                  "cut": false,
-                  "unseen": []
-                },
-                "next": [],
-                "due_at": "2026-12-09T09:00:00Z",
-                "session": "ses_release_9",
-                "private": false
-              }
+              "next_due": "2026-12-09T15:00:00Z"
             },
             {
               "id": "morning-notes",
@@ -645,25 +594,7 @@
                 "thu",
                 "fri"
               ],
-              "next_due": "2026-12-10T07:30:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "Two meetings and one bill today",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": {
-                  "source": "model",
-                  "text": "The bill is due on Friday.",
-                  "cut": false,
-                  "unseen": []
-                },
-                "next": [],
-                "due_at": "2026-12-09T07:30:00Z",
-                "session": "ses_notes_7",
-                "private": false
-              }
+              "next_due": "2026-12-10T07:30:00Z"
             },
             {
               "id": "tidy-downloads",
@@ -693,25 +624,7 @@
               "times": [
                 "02:00"
               ],
-              "next_due": "2026-12-10T02:00:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "31 files moved",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": {
-                  "source": "model",
-                  "text": "None deleted.",
-                  "cut": false,
-                  "unseen": []
-                },
-                "next": [],
-                "due_at": "2026-12-09T02:00:00Z",
-                "session": "ses_tidy_2",
-                "private": false
-              }
+              "next_due": "2026-12-10T02:00:00Z"
             },
             {
               "id": "morning-mail",
@@ -742,55 +655,6 @@
                 "08:00"
               ],
               "next_due": "2026-12-10T08:00:00Z"
-            },
-            {
-              "id": "concert-tickets",
-              "job_hash": "hash-concert-tickets",
-              "brief": {
-                "source": "you",
-                "text": "Watch the concert page until tickets are on sale.",
-                "cut": false,
-                "unseen": []
-              },
-              "zone": "Europe/London",
-              "reply_place": "mac",
-              "private": false,
-              "read_outside": false,
-              "catch_up_hours": 12,
-              "wait_hours": 12,
-              "limits": {
-                "steps": 40,
-                "seconds": 1200,
-                "cost": 1000000
-              },
-              "enabled": false,
-              "check": "check-concert-tickets",
-              "connector_tools": [],
-              "mode": "auto",
-              "telling": "always",
-              "times": [
-                "10:00"
-              ],
-              "next_due": null,
-              "ended_at": "2026-12-04T10:02:00Z",
-              "standing": {
-                "headline": {
-                  "source": "model",
-                  "text": "Tickets are on sale",
-                  "cut": false,
-                  "unseen": []
-                },
-                "line": {
-                  "source": "model",
-                  "text": "They cost $45.",
-                  "cut": false,
-                  "unseen": []
-                },
-                "next": [],
-                "due_at": "2026-12-04T10:00:00Z",
-                "session": "ses_concert_4",
-                "private": false
-              }
             }
           ],
           "drafts": [],
@@ -800,10 +664,55 @@
       }
     },
     {
-      "method": "job.newest",
+      "method": "job.runs",
+      "params": {
+        "from": "2026-12-09T00:00:00.000Z"
+      },
       "answer": {
         "result": {
           "occurrences": [
+            {
+              "key": "inbox-digest@2026-12-09T14:15:00Z",
+              "job": {
+                "job": "inbox-digest",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T14:15:00Z",
+              "state": "running",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T14:15:00Z",
+              "session": "ses_inbox_9"
+            },
+            {
+              "key": "release-watch@2026-12-09T13:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T13:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T13:00:00Z",
+              "reason": "nothing_new"
+            },
+            {
+              "key": "release-watch@2026-12-09T11:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T11:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T11:00:00Z",
+              "reason": "nothing_new"
+            },
             {
               "key": "release-watch@2026-12-09T09:00:00Z",
               "job": {
@@ -831,6 +740,20 @@
               "tries": 3,
               "claimed_at": "2026-12-09T09:00:00Z",
               "run": "run_bills_3"
+            },
+            {
+              "key": "flat-rota@2026-12-09T09:00:00Z",
+              "job": {
+                "job": "flat-rota",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T09:00:00Z",
+              "state": "waiting",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T09:00:00Z",
+              "session": "ses_flat_9"
             },
             {
               "key": "morning-mail@2026-12-09T08:00:00Z",
@@ -874,51 +797,6 @@
               "tries": 1,
               "claimed_at": "2026-12-09T02:00:00Z",
               "run": "run_tidy_2"
-            },
-            {
-              "key": "inbox-digest@2026-12-08T14:15:00Z",
-              "job": {
-                "job": "inbox-digest",
-                "private": false,
-                "rehearsal": false
-              },
-              "due_at": "2026-12-08T14:15:00Z",
-              "state": "ok",
-              "late": false,
-              "tries": 1,
-              "claimed_at": "2026-12-08T14:15:00Z",
-              "run": "run_inbox_8",
-              "session": "ses_inbox_8"
-            },
-            {
-              "key": "concert-tickets@2026-12-04T10:00:00Z",
-              "job": {
-                "job": "concert-tickets",
-                "private": false,
-                "rehearsal": false
-              },
-              "due_at": "2026-12-04T10:00:00Z",
-              "state": "ok",
-              "late": false,
-              "tries": 1,
-              "claimed_at": "2026-12-04T10:00:00Z",
-              "run": "run_concert_4",
-              "session": "ses_concert_4"
-            },
-            {
-              "key": "flat-rota@2026-12-02T09:00:00Z",
-              "job": {
-                "job": "flat-rota",
-                "private": false,
-                "rehearsal": false
-              },
-              "due_at": "2026-12-02T09:00:00Z",
-              "state": "ok",
-              "late": false,
-              "tries": 1,
-              "claimed_at": "2026-12-02T09:00:00Z",
-              "run": "run_rota_2",
-              "session": "ses_rota_2"
             }
           ],
           "runs": [
@@ -933,6 +811,7 @@
               "private": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -975,6 +854,7 @@
               "private": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -1018,11 +898,12 @@
               "private": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
               "second_look": [],
-              "seen": true,
+              "seen": false,
               "ended_at": "2026-12-09T07:31:00Z",
               "reason": "done",
               "verdict": {
@@ -1060,11 +941,12 @@
               "private": true,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
               "second_look": [],
-              "seen": true,
+              "seen": false,
               "ended_at": "2026-12-09T06:15:00Z",
               "reason": "done",
               "verdict": {
@@ -1102,6 +984,7 @@
               "private": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -1132,134 +1015,9 @@
                   "unseen": []
                 }
               }
-            },
-            {
-              "id": "run_inbox_8",
-              "session": "ses_inbox_8",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-08T14:15:00Z",
-              "differs": false,
-              "private": true,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": true,
-              "ended_at": "2026-12-08T14:15:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "necessary_only",
-                "measured": "none",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "inbox-digest",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "done",
-                "headline": {
-                  "source": "model",
-                  "text": "Three need an answer",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
-            },
-            {
-              "id": "run_concert_4",
-              "session": "ses_concert_4",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-04T10:00:00Z",
-              "differs": false,
-              "private": true,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": true,
-              "ended_at": "2026-12-04T10:00:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "necessary_only",
-                "measured": "none",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "concert-tickets",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "done",
-                "headline": {
-                  "source": "model",
-                  "text": "Tickets are on sale",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
-            },
-            {
-              "id": "run_rota_2",
-              "session": "ses_rota_2",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-02T09:00:00Z",
-              "differs": false,
-              "private": true,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": true,
-              "ended_at": "2026-12-02T09:00:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "necessary_only",
-                "measured": "none",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "flat-rota",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "done",
-                "headline": {
-                  "source": "model",
-                  "text": "Rowan has the kitchen this week",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
             }
           ],
+          "rev": "made-up-runs",
           "at_pos": 1
         }
       }

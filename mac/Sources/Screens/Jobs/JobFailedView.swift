@@ -117,10 +117,9 @@ private struct JobTryRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            When(row.when, width: 72)
+            When(row.when, width: 96)
             VStack(alignment: .leading, spacing: Space.inControl) {
-                // Beside its verdict in a narrow column it takes a second line.
-                Phrase(row.who, .jobsTryWho).fixedSize(horizontal: false, vertical: true)
+                Phrase(row.who, .jobsTryWho)
                 if let text = row.text {
                     MarkedTextView(text, role: .jobsTryText, outsideLabel: JobsWords.fromOutside)
                 }

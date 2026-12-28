@@ -36,8 +36,6 @@ struct TileGrid<Item: Identifiable, Tile: View>: View {
 /// anywhere.
 struct TileButton<Words: View>: View {
     let isOpen: Bool
-    /// How tall the words' room is at least.
-    var minHeight: CGFloat = 108
     let action: () -> Void
     @ViewBuilder let words: Words
 
@@ -56,8 +54,7 @@ struct TileButton<Words: View>: View {
         VStack(alignment: .leading, spacing: Space.related) { words }
             .multilineTextAlignment(.leading)
             .frame(
-                maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity,
-                alignment: .topLeading
+                maxWidth: .infinity, minHeight: 108, maxHeight: .infinity, alignment: .topLeading
             )
             .onWhiteSheet(padding: Space.cards)
     }

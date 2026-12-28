@@ -62,13 +62,6 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         return jobsCardLines(draft, brief: text(.brief), accounts: accounts, zone: zone)
     }
 
-    /// What the job will read, and what it will ask before doing, in one
-    /// sentence. Nil for a change to a job, whose lines say what is different.
-    public func reaches(accounts: [Connector]) -> JobsLine? {
-        guard let draft, draft.before == nil else { return nil }
-        return jobWillReach(draft.job, accounts: accounts)
-    }
-
     /// Whether every text the card shows is on it whole.
     public var isWhole: Bool {
         JobsCardText.allCases.allSatisfy { text($0)?.cut != true }

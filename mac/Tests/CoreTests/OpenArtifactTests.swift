@@ -126,12 +126,32 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     // The same answer comes once more, as after a reconnect. The screen has
     // to see that it came, or it would never ask for the rest.
     let before = opened.open.moment
-    await opened.readAgain { _ = await opened.answerNext(start) }
+    await opened.readAgain {
+        _ = await opened.answerNext(start)
+        _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
+    }
     #expect(opened.open.moment != before)
-    async let again: Void = opened.open.follow()
-    _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
-    await again
     #expect(shownText(opened.open) == "<p>Lunch</p>")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSheetThatCannotBeWorkedOutSaysWhy() async {
+    let opened = await Opened()
+    let first = ArtifactGetReturns(
+        artifact: artifact(.sheet), version: 1, look: look, parts: "[]", nextOffset: nil,
+        rev: Rev(rawValue: "r1"), atPos: 1)
+    await opened.answerFirst(first)
+    async let rest: Void = opened.open.follow()
+    await opened.refuseNext("not_worked_out", kind: "unavailable")
+    await rest
+    #expect(opened.open.state == .couldNotRead)
+    #expect(opened.open.why?.text == "made-up")
+    // Another trouble has no such words, and those of the last one are gone.
+    await opened.readAgain {
+        _ = await opened.answerNext(first)
+        await opened.refuseNext("made_up")
+    }
+    #expect(opened.open.state == .couldNotRead)
+    #expect(opened.open.why == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anArtifactThatNeverEndsIsNotFollowed() async {
@@ -199,7 +219,7 @@ func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
     await opened.readAgain {
         _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
     }
-    await opened.open.follow()
+    // It is there at once: a change saved from here is made on it next.
     #expect(shownText(opened.open) == "<p>Two</p>")
 }
 

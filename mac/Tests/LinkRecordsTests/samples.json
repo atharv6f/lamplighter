@@ -67,6 +67,7 @@
   ],
   "done": [
    {
+    "answers": "explain",
     "attempt": 7,
     "can_undo": true,
     "changes": 7,
@@ -105,6 +106,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -147,6 +149,7 @@
       "unseen": []
      }
     },
+    "thinking": "max",
     "totals": {
      "cache_saved": 7,
      "cost": 7,
@@ -327,6 +330,34 @@
    }
   },
   "tool": "made-up text"
+ },
+ "AnswerOnce": {
+  "answers": "explain",
+  "model": "made-up text",
+  "thinking": "max"
+ },
+ "AnswerUse": {
+  "at": "2026-12-09T22:15:04Z",
+  "cost": 7,
+  "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "unpriced_calls": 7,
+  "work_ms": 7
  },
  "AppModel": {
   "can_delete": true,
@@ -623,6 +654,12 @@
   ],
   "rev": "made-up Rev"
  },
+ "ArtifactDeleteParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactDeleteReturns": {
+  "at_pos": 7
+ },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
   "as": "web_page",
@@ -670,6 +707,41 @@
   "rev": "made-up Rev",
   "version": 7
  },
+ "ArtifactGoBackParams": {
+  "artifact": "made-up ArtifactId",
+  "to": 7,
+  "version": 7
+ },
+ "ArtifactGoBackReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactLink": {
+  "artifact_type": "whiteboard",
+  "at": "2026-12-09T22:15:04Z",
+  "how": "used_in",
+  "id": "made-up text",
+  "rows": 7,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "ArtifactLinksParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLinksReturns": {
+  "at_pos": 7,
+  "links": [
+   {
+    "artifact_type": "whiteboard",
+    "at": "2026-12-09T22:15:04Z",
+    "how": "used_in",
+    "id": "made-up text",
+    "rows": 7,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "ArtifactListParams": {
   "folder": "made-up FolderId"
  },
@@ -702,6 +774,63 @@
   "text_color": "made-up text",
   "text_font": "made-up text",
   "text_size": 7
+ },
+ "ArtifactLookParams": {
+  "artifact": "made-up ArtifactId",
+  "look": "report",
+  "version": 7
+ },
+ "ArtifactLookReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactVersion": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "lamplighter",
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "version": 7,
+  "went_back_to": "2026-12-09T22:15:04Z",
+  "work": "undid"
+ },
+ "ArtifactVersionsParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactVersionsReturns": {
+  "at_pos": 7,
+  "versions": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "by": "lamplighter",
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "version": 7,
+    "went_back_to": "2026-12-09T22:15:04Z",
+    "work": "undid"
+   }
+  ]
  },
  "AskedAccount": {
   "address": "made-up text",
@@ -975,6 +1104,7 @@
    }
   },
   "run": {
+   "answers": "explain",
    "attempt": 7,
    "can_undo": true,
    "changes": 7,
@@ -1027,6 +1157,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -1078,6 +1209,7 @@
      }
     }
    },
+   "thinking": "max",
    "totals": {
     "cache_saved": 7,
     "cost": 7,
@@ -1157,6 +1289,7 @@
      }
     },
     "run": {
+     "answers": "explain",
      "attempt": 7,
      "can_undo": true,
      "changes": 7,
@@ -1204,6 +1337,7 @@
      "tests": {
       "outcome": "unknown"
      },
+     "thinking": "max",
      "totals": {
       "cost_at_least": 7,
       "models": [],
@@ -1801,6 +1935,7 @@
   "at_pos": 7,
   "message": "made-up ItemId",
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -1923,6 +2058,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -1938,6 +2074,7 @@
  "CodeReviewReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -2060,10 +2197,12 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
  "CodeStartParams": {
+  "answers": "explain",
   "base": "made-up text",
   "files": [
    "made-up text"
@@ -2081,12 +2220,14 @@
   ],
   "send_out": true,
   "skill": "made-up SkillName",
-  "text": "made-up text"
+  "text": "made-up text",
+  "thinking": "max"
  },
  "CodeStartReturns": {
   "at_pos": 7,
   "message": "made-up ItemId",
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -2209,6 +2350,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -2868,15 +3010,6 @@
   "removed": 7,
   "run": "made-up RunId",
   "workspace": "made-up WorkspaceId"
- },
- "DayCost": {
-  "by_model": {
-   "made_up_key": 7
-  },
-  "cost": 7,
-  "day": "2026-12-09",
-  "runs": 7,
-  "unpriced_calls": 7
  },
  "DayUse": {
   "cap": 7,
@@ -4584,6 +4717,7 @@
     "id": "made-up text"
    }
   },
+  "over": "made-up text",
   "user_must": {
    "cut": true,
    "source": "outside",
@@ -4807,6 +4941,13 @@
   "service": "made-up text"
  },
  "JobGoWithoutReturns": {
+  "at_pos": 7
+ },
+ "JobKeepOnParams": {
+  "job": "made-up JobId",
+  "words": "made-up text"
+ },
+ "JobKeepOnReturns": {
   "at_pos": 7
  },
  "JobLimits": {
@@ -5071,140 +5212,6 @@
   "private": true,
   "rehearsal": true
  },
- "JobNewestParams": {},
- "JobNewestReturns": {
-  "at_pos": 7,
-  "occurrences": [
-   {
-    "claimed_at": "2026-12-09T22:15:04Z",
-    "due_at": "2026-12-09T22:15:04Z",
-    "ended_at": "2026-12-09T22:15:04Z",
-    "job": {
-     "job": "made-up JobId",
-     "private": true,
-     "rehearsal": true
-    },
-    "key": "made-up OccurrenceKey",
-    "late": true,
-    "reason": "made-up text",
-    "run": "made-up RunId",
-    "session": "made-up SessionId",
-    "state": "expired",
-    "tries": 7
-   }
-  ],
-  "runs": [
-   {
-    "attempt": 7,
-    "can_undo": true,
-    "changes": 7,
-    "check": "made-up text",
-    "code_revision": "made-up text",
-    "config": "made-up ConfigId",
-    "detail": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
-    },
-    "differs": true,
-    "ended_at": "2026-12-09T22:15:04Z",
-    "id": "made-up RunId",
-    "job": {
-     "job": "made-up JobId",
-     "private": true,
-     "rehearsal": true
-    },
-    "job_ending": {
-     "ending": "could_not_finish",
-     "headline": {
-      "cut": true,
-      "source": "outside",
-      "text": "made-up text",
-      "unseen": []
-     },
-     "otherwise": {
-      "cut": true,
-      "source": "outside",
-      "text": "made-up text",
-      "unseen": []
-     },
-     "user_must": {
-      "cut": true,
-      "source": "outside",
-      "text": "made-up text",
-      "unseen": []
-     }
-    },
-    "label": "made-up text",
-    "limit": {
-     "allowed": 7,
-     "limit": "made-up text",
-     "resets_at": "2026-12-09T22:15:04Z",
-     "used": 7
-    },
-    "mode": "auto",
-    "model_chosen_at": "2026-12-09T22:15:04Z",
-    "private": true,
-    "reason": "failed",
-    "second_look": [
-     {
-      "line": {
-       "cut": true,
-       "source": "outside",
-       "text": "made-up text",
-       "unseen": []
-      },
-      "reason": "unlike_usual"
-     }
-    ],
-    "seen": true,
-    "session": "made-up SessionId",
-    "started_at": "2026-12-09T22:15:04Z",
-    "state": "ended",
-    "tests": {
-     "outcome": "unknown",
-     "said": {
-      "cut": true,
-      "source": "outside",
-      "text": "made-up text",
-      "unseen": []
-     }
-    },
-    "totals": {
-     "cache_saved": 7,
-     "cost": 7,
-     "cost_at_least": 7,
-     "models": [],
-     "moved_up": true,
-     "skills": [],
-     "steps": 7,
-     "tokens_cache_written": 7,
-     "tokens_cached": 7,
-     "tokens_in": 7,
-     "tokens_out": 7,
-     "took_over": "made-up text",
-     "tool_calls": 7
-    },
-    "trace": "made-up text",
-    "trigger": "comment",
-    "trouble": "model_failed",
-    "verdict": {
-     "check": "made-up text",
-     "check_hash": "made-up Hash",
-     "evidence": [],
-     "measured": "none",
-     "outcome": "unknown",
-     "read_outside": true,
-     "strength": "necessary_only"
-    }
-   }
-  ]
- },
  "JobNextStep": {
   "date": "made-up text",
   "text": {
@@ -5372,6 +5379,7 @@
   "rev": "made-up Rev",
   "runs": [
    {
+    "answers": "explain",
     "attempt": 7,
     "can_undo": true,
     "changes": 7,
@@ -5410,6 +5418,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -5452,6 +5461,7 @@
       "unseen": []
      }
     },
+    "thinking": "max",
     "totals": {
      "cache_saved": 7,
      "cost": 7,
@@ -6772,6 +6782,9 @@
   "on_this_mac": true,
   "priced": true,
   "shown_as": "made-up text",
+  "thinking": [
+   "max"
+  ],
   "up": true,
   "weights_hash": "made-up Hash"
  },
@@ -6976,6 +6989,7 @@
  },
  "ModelListParams": {},
  "ModelListReturns": {
+  "answers_now": "made-up text",
   "at_pos": 7,
   "backup": "made-up text",
   "choice": "paid_only",
@@ -6992,12 +7006,16 @@
     "on_this_mac": true,
     "priced": true,
     "shown_as": "made-up text",
+    "thinking": [
+     "max"
+    ],
     "up": true,
     "weights_hash": "made-up Hash"
    }
   ],
   "moved_up": 7,
   "private": "made-up text",
+  "private_now": "made-up text",
   "rev": "made-up Rev",
   "routes": {
    "made_up_key": [
@@ -7531,12 +7549,38 @@
  },
  "OwnerSettings": {
   "day_follows_zone": true,
+  "default_answers": "explain",
   "default_mode": "auto",
+  "default_thinking": "max",
   "notices_to_phone": true,
   "stay_awake": true,
   "trace_port": 7,
   "trace_viewer_up": true,
   "zone": "made-up text"
+ },
+ "PageBehindParams": {
+  "page": "made-up ArtifactId",
+  "rows": [
+   "made-up text"
+  ],
+  "table": "made-up text"
+ },
+ "PageBehindReturns": {
+  "at_pos": 7,
+  "columns": [
+   "made-up text"
+  ],
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "sheet": "made-up ArtifactId",
+  "title": "made-up text"
  },
  "PageBrokeParams": {
   "error": "made-up text",
@@ -7575,6 +7619,7 @@
  "PageRowsParams": {
   "offset": 7,
   "page": "made-up ArtifactId",
+  "page_version": 7,
   "version": 7
  },
  "PageRowsReturns": {
@@ -9160,6 +9205,7 @@
   "no_reply_calls": 7,
   "runs": [
    {
+    "answers": "explain",
     "attempt": 7,
     "can_undo": true,
     "changes": 7,
@@ -9198,6 +9244,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -9240,6 +9287,7 @@
       "unseen": []
      }
     },
+    "thinking": "max",
     "totals": {
      "cache_saved": 7,
      "cost": 7,
@@ -9465,6 +9513,7 @@
    }
   },
   "run": {
+   "answers": "explain",
    "attempt": 7,
    "can_undo": true,
    "changes": 7,
@@ -9517,6 +9566,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -9568,6 +9618,7 @@
      }
     }
    },
+   "thinking": "max",
    "totals": {
     "cache_saved": 7,
     "cost": 7,
@@ -10087,6 +10138,7 @@
   }
  },
  "Run": {
+  "answers": "explain",
   "attempt": 7,
   "can_undo": true,
   "changes": 7,
@@ -10151,6 +10203,7 @@
      "id": "made-up text"
     }
    },
+   "over": "made-up text",
    "user_must": {
     "cut": true,
     "source": "outside",
@@ -10218,6 +10271,7 @@
     }
    }
   },
+  "thinking": "max",
   "totals": {
    "cache_saved": 7,
    "cost": 7,
@@ -10272,6 +10326,7 @@
  "RunChange": {
   "kind": "run",
   "run": {
+   "answers": "explain",
    "attempt": 7,
    "can_undo": true,
    "changes": 7,
@@ -10324,6 +10379,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10375,6 +10431,7 @@
      }
     }
    },
+   "thinking": "max",
    "totals": {
     "cache_saved": 7,
     "cost": 7,
@@ -10555,6 +10612,7 @@
  "RunGetReturns": {
   "at_pos": 7,
   "run": {
+   "answers": "explain",
    "attempt": 7,
    "can_undo": true,
    "changes": 7,
@@ -10607,6 +10665,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10658,6 +10717,7 @@
      }
     }
    },
+   "thinking": "max",
    "totals": {
     "cache_saved": 7,
     "cost": 7,
@@ -10793,6 +10853,7 @@
   "result_failed": true,
   "step": {
    "action_class": "external_message",
+   "artifact": "made-up ArtifactId",
    "asked_for": {
     "cut": true,
     "source": "outside",
@@ -11521,6 +11582,7 @@
   "at_pos": 7
  },
  "Session": {
+  "answers": "explain",
   "began_on": "phone",
   "choice": {
    "answers": [
@@ -11671,11 +11733,13 @@
   },
   "started_at": "2026-12-09T22:15:04Z",
   "state": "kept",
+  "thinking": "max",
   "workspace": "made-up WorkspaceId"
  },
  "SessionChange": {
   "kind": "session",
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -11798,6 +11862,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -11847,6 +11912,7 @@
  "SessionDeclineOfferReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -11969,6 +12035,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12007,6 +12074,7 @@
  "SessionGetReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -12129,6 +12197,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12145,6 +12214,7 @@
   "next": "made-up Cursor",
   "sessions": [
    {
+    "answers": "explain",
     "began_on": "phone",
     "choice": {
      "answers": [],
@@ -12235,6 +12305,7 @@
     },
     "started_at": "2026-12-09T22:15:04Z",
     "state": "kept",
+    "thinking": "max",
     "workspace": "made-up WorkspaceId"
    }
   ]
@@ -12246,6 +12317,7 @@
  "SessionMoveReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -12368,6 +12440,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12389,6 +12462,11 @@
   "links": [
    "made-up text"
   ],
+  "once": {
+   "answers": "explain",
+   "model": "made-up text",
+   "thinking": "max"
+  },
   "replaces": "made-up ItemId",
   "send_out": true,
   "session": "made-up SessionId",
@@ -12400,13 +12478,15 @@
   "kept": true,
   "message": "made-up ItemId"
  },
- "SessionSetModeParams": {
-  "mode": "auto",
-  "session": "made-up SessionId"
+ "SessionSetAnsweringParams": {
+  "answers": "explain",
+  "session": "made-up SessionId",
+  "thinking": "max"
  },
- "SessionSetModeReturns": {
+ "SessionSetAnsweringReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -12529,6 +12609,141 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
+   "workspace": "made-up WorkspaceId"
+  }
+ },
+ "SessionSetModeParams": {
+  "mode": "auto",
+  "session": "made-up SessionId"
+ },
+ "SessionSetModeReturns": {
+  "at_pos": 7,
+  "session": {
+   "answers": "explain",
+   "began_on": "phone",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "connected",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
+   "first_words": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
+   "id": "made-up SessionId",
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "last_at": "2026-12-09T22:15:04Z",
+   "mode": "auto",
+   "model": "made-up text",
+   "name": "made-up text",
+   "newest_pos": 7,
+   "offer": {
+    "at": "2026-12-09T22:15:04Z",
+    "id": "made-up ItemId",
+    "times": 7,
+    "until": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "weekday": "made-up text",
+    "yes": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
+   "parent": "made-up SessionId",
+   "private": true,
+   "question": "made-up QuestionId",
+   "read_outside": true,
+   "reply_place": "phone",
+   "run": "made-up RunId",
+   "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
+   "started_at": "2026-12-09T22:15:04Z",
+   "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12540,6 +12755,7 @@
  "SessionSetModelReturns": {
   "at_pos": 7,
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -12662,6 +12878,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12670,6 +12887,7 @@
    "about_kind": "fact",
    "id": "made-up text"
   },
+  "answers": "explain",
   "files": [
    "made-up text"
   ],
@@ -12684,13 +12902,15 @@
   "model": "made-up text",
   "send_out": true,
   "skill": "made-up SkillName",
-  "text": "made-up text"
+  "text": "made-up text",
+  "thinking": "max"
  },
  "SessionStartReturns": {
   "at_pos": 7,
   "kept": true,
   "message": "made-up ItemId",
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -12813,6 +13033,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -12899,6 +13120,7 @@
   ],
   "runs": [
    {
+    "answers": "explain",
     "attempt": 7,
     "can_undo": true,
     "changes": 7,
@@ -12937,6 +13159,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -12979,6 +13202,7 @@
       "unseen": []
      }
     },
+    "thinking": "max",
     "totals": {
      "cache_saved": 7,
      "cost": 7,
@@ -13008,6 +13232,29 @@
     }
    }
   ]
+ },
+ "SessionTraceParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionTraceReturns": {
+  "address": "made-up text",
+  "at_pos": 7,
+  "why_not": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "SessionWaitingParams": {},
  "SessionWaitingReturns": {
@@ -13040,6 +13287,7 @@
      }
     },
     "session": {
+     "answers": "explain",
      "began_on": "phone",
      "choice": {
       "answers": [],
@@ -13107,6 +13355,7 @@
      },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
+     "thinking": "max",
      "workspace": "made-up WorkspaceId"
     }
    }
@@ -13123,7 +13372,9 @@
   "rev": "made-up Rev",
   "settings": {
    "day_follows_zone": true,
+   "default_answers": "explain",
    "default_mode": "auto",
+   "default_thinking": "max",
    "notices_to_phone": true,
    "stay_awake": true,
    "trace_port": 7,
@@ -13133,7 +13384,9 @@
  },
  "SettingsSetParams": {
   "day_follows_zone": true,
+  "default_answers": "explain",
   "default_mode": "auto",
+  "default_thinking": "max",
   "notices_to_phone": true,
   "rev": "made-up Rev",
   "stay_awake": true,
@@ -13144,7 +13397,9 @@
   "at_pos": 7,
   "settings": {
    "day_follows_zone": true,
+   "default_answers": "explain",
    "default_mode": "auto",
+   "default_thinking": "max",
    "notices_to_phone": true,
    "stay_awake": true,
    "trace_port": 7,
@@ -14539,6 +14794,7 @@
  },
  "StepItem": {
   "action_class": "external_message",
+  "artifact": "made-up ArtifactId",
   "asked_for": {
    "cut": true,
    "source": "outside",
@@ -15112,40 +15368,140 @@
   "name": "made-up text",
   "start": 7
  },
- "UsageGetParams": {
-  "days": 7
+ "UsageAnswerParams": {
+  "run": "made-up RunId"
  },
- "UsageGetReturns": {
+ "UsageAnswerReturns": {
   "at_pos": 7,
-  "days": [
+  "created": [
    {
-    "by_model": {
-     "made_up_key": 7
-    },
-    "cost": 7,
-    "day": "2026-12-09",
-    "runs": 7,
-    "unpriced_calls": 7
+    "artifact": "made-up ArtifactId",
+    "title": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    }
   ],
-  "limits": {
-   "day_cost": 7,
-   "day_runs": 7,
-   "run_cost": 7,
-   "run_seconds": 7,
-   "run_steps": 7
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
   },
-  "move_ups": {
-   "made_up_key": 7
-  },
-  "today": {
-   "cap": 7,
-   "cap_runs": 7,
-   "day": "2026-12-09",
-   "resets_at": "2026-12-09T22:15:04Z",
-   "runs": 7,
-   "spent": 7,
-   "unpriced_calls": 7
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "steps": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "ms": 7,
+    "tool": "made-up text"
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
+  }
+ },
+ "UsageChatParams": {
+  "session": "made-up SessionId"
+ },
+ "UsageChatReturns": {
+  "answers": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "cost": 7,
+    "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "unpriced_calls": 7,
+    "work_ms": 7
+   }
+  ],
+  "at_pos": 7,
+  "created": [
+   {
+    "artifact": "made-up ArtifactId",
+    "title": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "more": 7,
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
   }
  },
  "UsageLimits": {
@@ -15154,6 +15510,17 @@
   "run_cost": 7,
   "run_seconds": 7,
   "run_steps": 7
+ },
+ "UsageLimitsParams": {},
+ "UsageLimitsReturns": {
+  "at_pos": 7,
+  "limits": {
+   "day_cost": 7,
+   "day_runs": 7,
+   "run_cost": 7,
+   "run_seconds": 7,
+   "run_steps": 7
+  }
  },
  "UsageSetLimitsParams": {
   "limits": {
@@ -15166,6 +15533,251 @@
  },
  "UsageSetLimitsReturns": {
   "at_pos": 7
+ },
+ "UsageViewParams": {
+  "first": "2026-12-09",
+  "keep": [
+   {
+    "id": "made-up text",
+    "kind": "other"
+   }
+  ],
+  "last": "2026-12-09"
+ },
+ "UsageViewReturns": {
+  "at_pos": 7,
+  "days": [
+   {
+    "day": "2026-12-09",
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "first": "2026-12-09",
+  "folders": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "last": "2026-12-09",
+  "models": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "things": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "today": "2026-12-09",
+  "total": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseAmount": {
+  "cost": 7,
+  "unpriced_calls": 7,
+  "work_ms": 7
+ },
+ "UseCreated": {
+  "artifact": "made-up ArtifactId",
+  "title": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "UseDay": {
+  "day": "2026-12-09",
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseItem": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "step",
+  "count": "tokens",
+  "first": "2026-12-09",
+  "id": "made-up ItemId",
+  "kind": "use",
+  "last": "2026-12-09",
+  "more": 7,
+  "rows": [
+   {
+    "amount": 7,
+    "label": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "opens": "made-up text"
+   }
+  ],
+  "run": "made-up RunId"
+ },
+ "UseItemRow": {
+  "amount": 7,
+  "label": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "opens": "made-up text"
+ },
+ "UseKey": {
+  "id": "made-up text",
+  "kind": "other"
+ },
+ "UseRow": {
+  "key": {
+   "id": "made-up text",
+   "kind": "other"
+  },
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseSource": {
+  "count": 7,
+  "label": "made-up text",
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "UseStep": {
+  "count": 7,
+  "label": "made-up text",
+  "ms": 7,
+  "tool": "made-up text"
+ },
+ "UseTotals": {
+  "cost": 7,
+  "models": [
+   "made-up text"
+  ],
+  "unpriced_calls": 7,
+  "waited_ms": 7,
+  "work_ms": 7
  },
  "Verdict": {
   "check": "made-up text",
@@ -15265,6 +15877,7 @@
    }
   },
   "session": {
+   "answers": "explain",
    "began_on": "phone",
    "choice": {
     "answers": [
@@ -15387,6 +16000,7 @@
    },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
+   "thinking": "max",
    "workspace": "made-up WorkspaceId"
   }
  },
@@ -15420,6 +16034,7 @@
      }
     },
     "session": {
+     "answers": "explain",
      "began_on": "phone",
      "choice": {
       "answers": [],
@@ -15487,6 +16102,7 @@
      },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
+     "thinking": "max",
      "workspace": "made-up WorkspaceId"
     }
    }
@@ -15501,6 +16117,7 @@
    {
     "kind": "session",
     "session": {
+     "answers": "explain",
      "began_on": "phone",
      "choice": {
       "answers": [],
@@ -15568,6 +16185,7 @@
      },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
+     "thinking": "max",
      "workspace": "made-up WorkspaceId"
     }
    }
@@ -15977,6 +16595,7 @@
      }
     },
     "session": {
+     "answers": "explain",
      "began_on": "phone",
      "choice": {
       "answers": [],
@@ -16044,6 +16663,7 @@
      },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
+     "thinking": "max",
      "workspace": "made-up WorkspaceId"
     }
    }

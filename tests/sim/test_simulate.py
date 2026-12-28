@@ -213,7 +213,7 @@ def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> N
     )
     stretch = asking([("telegram", "book", "yes")], jobs=jobs)
     books = {
-        f"job-{n}": Call(f"call-{8 + n}", "book", {"slot": f"slot-{n}"}, "none")
+        f"job-{n}": Call(f"call-{8 + n}", "book", {"slot": f"job-slot-{n}"}, "none")
         for n in (1, 2)
     }
     turns = tuple(
@@ -225,11 +225,40 @@ def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> N
     end = stretch_end(outside.stretch)
     asked = of(saved.every_event(), "approval_asked")
     before = [e for e in asked if datetime.fromisoformat(e.at) <= end]
-    [after] = [e for e in asked if datetime.fromisoformat(e.at) > end]
-    assert ("approval_answered", "no") in _closings(saved.events[after.session_id])
+    # job-1 goes on asking too: a question of its last run holds no next one up.
+    after = [e for e in asked if datetime.fromisoformat(e.at) > end]
+    assert "2026-03-07T08" in {e.at[:13] for e in after}
+    for each in after:
+        assert ("approval_answered", "no") in _closings(saved.events[each.session_id])
     closes = max(datetime.fromisoformat(str(e.payload["expires_at"])) for e in before)
     work = timedelta(seconds=WORK_S + outside.down_s)
     assert deadline(outside) == closes + work
+
+
+def test_wrong_digits_for_what_a_job_put_aside_bring_one_more_question(
+    root: Path,
+) -> None:
+    # Your line of digits ends the run that asks, and you are asked again after it.
+    # You say no then, or every line would bring the next question.
+    # A private job's question is answered on the Mac, by a line in its own session.
+    job = _job("job-1", every_minutes=None, daily_at="14:00")
+    job = dataclasses.replace(job, private=True)
+    stretch = asking([("telegram", "book", "yes")], jobs=(job,))
+    book = Call("call-9", "book", {"slot": "job-slot"}, "wrong")
+    turns = tuple(
+        Turn(t.tag, ((book,),), t.text) if t.tag == "job-1" else t
+        for t in stretch.turns
+    )
+    outside = _played(dataclasses.replace(stretch, turns=turns), root)
+    [events] = [
+        events
+        for events in outside.saved().events.values()
+        if any(e.payload.get("trigger") == "follow_up" for e in events)
+    ]
+    assert _closings(events) == [
+        ("approval_superseded", None),
+        ("approval_answered", "no"),
+    ]
 
 
 def _job(job_id: str, every_minutes: int | None, daily_at: str | None) -> StretchJob:
@@ -351,6 +380,26 @@ def test_a_job_s_run_still_open_is_not_quiet(root: Path, state: str) -> None:
         (state,),
     )
     connection.close()
+    assert not is_quiet(outside)
+
+
+def test_a_run_still_open_is_seen_without_reading_the_whole_store(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What a job put aside is asked about for hours, and the world looks each minute.
+    outside = _played(asking([("telegram", "book", "yes")]), root)
+    assert is_quiet(outside)
+    connection = sqlite3.connect(outside.store / "state.db", isolation_level=None)
+    connection.execute(
+        "DELETE FROM events WHERE pos = (SELECT max(pos) FROM events"
+        " WHERE type = 'run_end')"
+    )
+    connection.close()
+
+    def whole(_outside: Outside) -> Saved:
+        raise AssertionError("The whole store was read.")
+
+    monkeypatch.setattr(Outside, "saved", whole)
     assert not is_quiet(outside)
 
 

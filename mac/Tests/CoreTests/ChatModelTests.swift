@@ -1,6 +1,7 @@
-// A model of its own for one chat: what the chat's menu shows, what the rest
-// of its page then says of models, and the acts each press sends.
+// A model of its own for one chat: what its page then says of models, and the
+// acts each press sends.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -22,38 +23,6 @@ private func chat(own: String? = nil, isKept: Bool = false, _ more: [String: Jso
     return MadeUp.session("s1", with: fields.merging(more) { $1 })
 }
 
-@Test func theMenuShowsTheMainModelAndTheChatsOwn() {
-    let main = RecordText("Made-Up Paid 2")
-    #expect(
-        chatModelMenu(chat(), sources)
-            == ChatModelMenu(
-                standard: main, standardName: "paid", own: nil, canChange: true))
-    #expect(chatModelMenu(chat(own: "other"), sources)?.own == RecordText("Made-Up Other 4B"))
-    // The main model by its own name is no other model.
-    #expect(chatModelMenu(chat(own: "paid"), sources)?.own == nil)
-    // Nor is one the settings no longer name: the main model answers.
-    #expect(chatModelMenu(chat(own: "gone"), sources)?.own == nil)
-}
-
-@Test func aChatKeptOnThisMacGoesOnWithTheModelHere() throws {
-    let menu = try #require(chatModelMenu(chat(isKept: true), sources))
-    #expect(menu.standardName == "paid" && menu.own == RecordText("Made-Up Local 9B"))
-    // A paid model of its own answers only once the owner sent the chat to it.
-    let kept = chatModelMenu(chat(own: "paid", isKept: true), sources)?.own
-    #expect(kept == RecordText("Made-Up Local 9B"))
-    let own = chatModelMenu(chat(own: "other", isKept: true), sources)?.own
-    #expect(own == RecordText("Made-Up Other 4B"))
-}
-
-@Test func theMenuIsDrawnOnlyWhereThereIsAChoice() {
-    let one = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
-    #expect(chatModelMenu(chat(), one) == nil)
-    #expect(chatModelMenu(chat(["session_kind": .string("job")]), sources) == nil)
-    #expect(chatModelMenu(chat(["state": .string("working")]), sources)?.canChange == false)
-}
-
-private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isKept: false, more) }
-
 @Test func theListTicksTheModelThatAnswersInTheChat() {
     let list = modelPickList(for: .main, from: sources.used(by: chat(own: "other")), typed: "")
     let ticked = list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick)
@@ -65,25 +34,6 @@ private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isKept: fa
     #expect(used.main == "other" && used.backup == "local")
     let asBackup = sources.used(by: chat(own: "local")).models
     #expect(asBackup.main == "local" && asBackup.backup == nil)
-}
-
-@Test func aNewChatNamesTheModelItWillUse() throws {
-    let main = try #require(startModel(own: nil, typed: "", sources))
-    #expect(main.model == RecordText("Made-Up Paid 2") && !main.onThisMac)
-    #expect(main.standardName == "paid")
-    let picked = try #require(startModel(own: "other", typed: "", sources))
-    #expect(picked.model == RecordText("Made-Up Other 4B") && picked.onThisMac)
-    #expect(picked.standardName == "paid")
-    #expect(ticked(picked) == [.named("other")])
-}
-
-private func ticked(_ start: StartModel) -> [ModelPick] {
-    start.list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick)
-}
-
-@Test func aNewChatWithOneModelNamesNone() {
-    let one = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
-    #expect(startModel(own: nil, typed: "", one) == nil)
 }
 
 @Test func aChatOnItsOwnPlanModelHasThePageOfItsUsage() {
@@ -124,14 +74,15 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelOfTheSettingsIsSetAtOnce() async {
     let rig = ModelRig()
     let farEnd = await rig.connect()
-    rig.model.openList()
+    rig.model.isMenuOpen = true
     rig.model.typed = "loc"
     async let pressed: Void = rig.model.pick(.named("local"), standard: "paid")
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.set_model"))
     #expect(params(line)["session"] == .string("s1"))
     #expect(params(line)["model"] == .string("local"))
-    #expect(!rig.model.isListOpen && rig.model.typed.isEmpty)
+    // The menu stays, so how it answers can be picked too.
+    #expect(rig.model.isMenuOpen && rig.model.typed.isEmpty)
     await farEnd.write(resultLine(callNumber(line), isSet))
     await pressed
     #expect(rig.model.set?.state == .done)
@@ -190,7 +141,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let rig = ModelRig()
     rig.isKept = true
     let farEnd = await rig.connect()
+    rig.model.isMenuOpen = true
     await rig.model.pick(.named("paid"), standard: "paid")
+    #expect(!rig.model.isMenuOpen)
     #expect(rig.model.asked?.paid.model == RecordText("Made-Up Paid 2"))
     #expect(rig.model.set?.state == .ready)
     rig.model.keep()

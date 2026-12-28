@@ -38,6 +38,8 @@ public enum StepKind: Sendable, Equatable {
     case calendar
     /// Work in another account, such as notes or messages.
     case account
+    /// Asking the owner, or leaving them what only they can finish.
+    case question
     /// Anything else, such as a tool this app has no words for.
     case other
 }
@@ -73,8 +75,8 @@ public enum StepWords {
         stepPhrases[label]?.beforeAsked
     }
 
-    /// The same words while the call is at work, or when it did not do what
-    /// it set out to: "Searching for".
+    /// The same words while the call is at work, or when it began and did not
+    /// do what it set out to: "Searching for".
     public static func atWorkOnAsked(label: String) -> AppWords? {
         stepPhrases[label]?.atWorkOnAsked
     }
@@ -95,11 +97,6 @@ public enum StepWords {
             ? phrase.manyVerb + " " + counted(calls, phrase.manyCalls) : phrase.doneOne
     }
 
-    /// Steps left out of a line that names the others: "8 more steps".
-    static func moreSteps(_ steps: Int) -> AppWords {
-        counted(steps, ("more step", "more steps"))
-    }
-
     /// Acts counted before a word on how they went: "3 edits", or "3 steps"
     /// for labels that differ or that this app does not know.
     static func several(_ count: Int, labels: Set<String>) -> AppWords {
@@ -107,15 +104,21 @@ public enum StepWords {
         return counted(count, one ?? ("step", "steps"))
     }
 
-    /// Calls of tools the app has no words for: "Made 3 tool calls".
-    public static func toolCalls(_ calls: Int) -> AppWords {
-        "Made " + counted(calls, ("tool call", "tool calls"))
-    }
-
     /// What a call at work is called, before its target: "Editing".
     public static func atWork(label: String, tool: String) -> StepName {
         guard let phrase = stepPhrases[label] else { return byToolName(tool) }
         return .words(phrase.atWork)
+    }
+
+    /// What a call that never began is called, before its target: "Didn't
+    /// run". A label this app does not know is named by its tool.
+    static func didNot(label: String, tool: String) -> StepName {
+        stepPhrases[label].map { .words($0.didNot) } ?? byToolName(tool)
+    }
+
+    /// The same words before what the call asked for: "Didn't search for".
+    static func didNotOnAsked(label: String) -> AppWords? {
+        stepPhrases[label]?.didNotOnAsked
     }
 
     /// The verb before a done call's target, "Searched" in "Searched
@@ -127,6 +130,12 @@ public enum StepWords {
     /// A call's result size in what its label counts: "12 files".
     public static func size(label: String, size: Int) -> AppWords? {
         stepPhrases[label].map { counted(size, $0.thing) }
+    }
+
+    /// How many different things calls of a label read: "4 emails". Nil for a
+    /// label this app does not know.
+    static func things(label: String, count: Int) -> AppWords? {
+        stepPhrases[label].map { counted(count, $0.manyCalls) }
     }
 
     /// The size beside a search in the list of a run's steps: "12 found".
@@ -174,21 +183,6 @@ public enum StepWords {
     /// failed.
     public static func failed(_ failed: Int, of total: Int, labels: Set<String>) -> AppWords {
         "\(countWords(failed)) of " + counted(total, act(labels)) + " didn't happen"
-    }
-
-    /// "1 of 3 reads failed", or "3 reads failed" when none came through. A
-    /// step that only reads was to change nothing, so it is no change that
-    /// didn't happen.
-    public static func readsFailed(
-        _ failed: Int, of total: Int, labels: Set<String>
-    ) -> AppWords {
-        let share: AppWords = failed == total ? "" : "\(countWords(failed)) of "
-        return share + several(total, labels: labels) + " failed"
-    }
-
-    /// "14 edits blocked", for a run whose changes the mode refused.
-    public static func refused(_ refused: Int, labels: Set<String>) -> AppWords {
-        counted(refused, act(labels)) + " blocked"
     }
 
     /// One act of the labels, one and many: "edit" and "edits" for one

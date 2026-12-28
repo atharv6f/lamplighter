@@ -190,13 +190,10 @@ private func text(_ words: String) -> Json {
     let lines = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
     #expect(lines.contains { $0.name.text == "May use" })
     #expect(
-        body.reaches(accounts: []).map { jobsLineText($0) }
-            == "It'll read Gmail, files on this Mac and the web, and only write to you.")
-    #expect(
         question.heading
             == .setsUp(
                 JobsLine([
-                    .words("Keep "), .record(RecordText("Inbox digest")), .words(" going?"),
+                    .words("Set up the job "), .record(RecordText("inbox-digest")), .words("?"),
                 ])))
     _ = await rig.link.connect()
     await rig.arm(card)

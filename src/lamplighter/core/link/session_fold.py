@@ -65,8 +65,9 @@ class SessionFold:
 
     The side log's newest name, folder and move are kept the same way,
     in `named`, `filed` and `moved_to`, and the model you set for the chat
-    in `chosen_model`, so a session whose first event comes after them, as
-    one filed when it was started does, begins with them.
+    in `chosen_model`, with how much it thinks and how long its answers are in
+    `chosen_thinking` and `chosen_answers`. So a session whose first event
+    comes after them, as one filed when it was started does, begins with them.
 
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
@@ -95,6 +96,10 @@ class SessionFold:
     `wanted` is each app a run of a job asked for here, oldest first. Whether the
     job still needs it is for the job's own setup to say.
 
+    `job_run` is the newest run its job started here that has ended, also when
+    a run of yours came after it. `job_asked_at` is when a run its job started
+    here last asked you something, also once it is answered.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -109,6 +114,8 @@ class SessionFold:
     filed: records.FolderId | None = None
     moved_to: records.Place | None = None
     chosen_model: str | None = None
+    chosen_thinking: records.Thinking = "normal"
+    chosen_answers: records.AnswerStyle = "normal"
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None
@@ -132,6 +139,8 @@ class SessionFold:
     after_choice: tuple[records.ItemId, ...] = ()
     wanted: tuple[AppWanted, ...] = ()
     once_private: bool = False
+    job_run: records.Run | None = None
+    job_asked_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

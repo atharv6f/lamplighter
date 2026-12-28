@@ -174,7 +174,7 @@ private func answerPiece(
 
 /// A made-up model that sees images, or not.
 private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
-    Model(name: name, onThisMac: here, priced: !here, images: sees)
+    Model(name: name, onThisMac: here, priced: !here, images: sees, thinking: [])
 }
 
 @Test func theModelsAnsweringAreTheOnesOfTheChatsRoute() {
@@ -366,6 +366,7 @@ private func answerFilePiece(
     #expect(AttachmentWords.kind(of: madeUpFile("f", pages: 12)).text == "PDF, 12 pages")
     #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .text, pages: nil)).text == "Text")
     #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .workbook, pages: nil)).text == "Excel")
+    #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .word, pages: nil)).text == "Word")
 }
 
 @Test func theWordsOfAnOpenImageSayWhichItIs() {

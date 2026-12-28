@@ -38,12 +38,12 @@ def with_parts(*parts: Any) -> ModelRequest:
 
 def test_a_small_request_becomes_exactly_these_bytes() -> None:
     expected = (
-        '{"messages":[{"content":"Be brief.\\n\\nToday is a made-up day.",'
-        '"role":"system"},'
-        '{"content":"Is the café open?","role":"user"}],'
-        '"model":"made-up:30b",'
-        '"options":{"num_ctx":32768,"num_predict":64},'
-        '"shift":false,"stream":true,"truncate":false}'
+        '{"model":"made-up:30b",'
+        '"messages":[{"role":"system",'
+        '"content":"Be brief.\\n\\nToday is a made-up day."},'
+        '{"role":"user","content":"Is the café open?"}],'
+        '"stream":true,"truncate":false,"shift":false,'
+        '"options":{"num_ctx":32768,"num_predict":64}}'
     )
     assert render_request(MODEL, 32_768, SMALL, {}) == expected.encode("utf-8")
 
@@ -53,11 +53,12 @@ def test_a_request_with_no_system_text_sends_no_system_message() -> None:
     assert [message["role"] for message in messages] == ["user"]
 
 
-def test_a_request_that_allows_no_reasoning_turns_thinking_off() -> None:
-    assert sent(dataclasses.replace(SMALL, reasoning_allowed=False))["think"] is False
+def test_an_effort_of_none_turns_thinking_off_and_another_goes_as_its_word() -> None:
+    assert sent(dataclasses.replace(SMALL, effort="none"))["think"] is False
+    assert sent(dataclasses.replace(SMALL, effort="low"))["think"] == "low"
 
 
-def test_a_request_that_allows_reasoning_never_asks_for_it() -> None:
+def test_a_request_that_leaves_it_to_the_model_never_asks_it_to_think() -> None:
     # Ollama refuses "think" for a model that cannot.
     assert "think" not in sent(SMALL)
 

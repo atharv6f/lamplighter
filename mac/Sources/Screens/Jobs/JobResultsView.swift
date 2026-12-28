@@ -1,5 +1,6 @@
-// What a job came to, as its page shows it: when it ran and how that went, what
-// it said it found, and its reply as written. A failed run shows what it tried.
+// A job's results on its page: one on a white sheet, with when it ran, what
+// it said it found and its reply as written. The arrows go a result back or
+// on, and the date opens the list of them. A failed run shows what it tried.
 
 import Core
 import Design
@@ -7,31 +8,103 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The result the page shows, or where the read of the results stands. Nothing
-/// for a job that has none yet, whose title says so.
-struct JobResultView: View {
+/// The job's results, or where their read stands.
+struct JobResultsView: View {
     let results: JobResultsList
-    /// The result picked, by its time's key, or nil for the newest.
-    let picked: OccurrenceKey?
-    /// The page's title, once it is known.
-    let title: JobsLine?
-    let job: JobId
     let context: ScreenContext
+    let job: JobId
+    /// The result picked, by its time's key, or nil for the newest.
+    @Binding var picked: OccurrenceKey?
+    let readMore: () -> Void
     let tryAgain: () -> Void
+    @State private var listed = false
 
     var body: some View {
-        if case .failed(let failure) = results {
+        switch results {
+        case .loading:
+            EmptyView()
+        case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
-        } else if let result = results.shown(picked) {
-            VStack(alignment: .leading, spacing: Space.inCard) {
-                HStack(spacing: Space.blocks) {
-                    Phrase(result.when, .note)
-                    if let outcome = result.outcome { JobsOutcomeView(outcome) }
+        case .loaded(let results, let quietSince, let more):
+            let shown = self.results.shown(picked)?.key
+            let at = results.firstIndex { $0.key == shown } ?? 0
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                if let quietSince { Phrase(quietSince, .note) }
+                if results.indices.contains(at) {
+                    sheet(results, at: at, more: more)
+                } else {
+                    Phrase(JobsWords.noRunsYet, .itemDetail)
+                    JobsMoreView(more: more, readMore: readMore)
                 }
-                JobResultBody(context: context, job: job, result: result, title: title)
             }
-            // Another result's card or reply starts anew.
-            .id(result.key)
+        }
+    }
+
+    private func sheet(_ results: [JobResult], at: Int, more: MorePages) -> some View {
+        let result = results[at]
+        return VStack(alignment: .leading, spacing: Space.cards) {
+            HStack(spacing: Space.inControl) {
+                step(JobsWords.resultBefore, .back, to: at + 1, of: results, more: more)
+                Button {
+                    listed.toggle()
+                } label: {
+                    HStack(spacing: Space.inControl) {
+                        Phrase(result.when, .jobsResultWhen)
+                        IconView(.down, size: .size13).foregroundStyle(Palette.ink3)
+                    }
+                }
+                .buttonStyle(.press(.link))
+                .accessibilityHint(Text(verbatim: JobsWords.allResults.text))
+                step(JobsWords.resultAfter, .chev, to: at - 1, of: results, more: more)
+                Spacer(minLength: 0)
+                if let outcome = result.outcome { JobsOutcomeView(outcome) }
+            }
+            // The arrow has room to press around it, so the row starts that
+            // much further left for the arrow to stand over the result's edge.
+            .padding(.leading, -Space.related)
+            if listed { list(results, at: at, more: more) }
+            JobResultBody(context: context, job: job, result: result)
+                // Another result's card or reply starts anew.
+                .id(result.key)
+        }
+        .onWhiteSheet()
+    }
+
+    /// An arrow to the result before or after. Past the oldest one read it
+    /// reads more, and is off once there are none.
+    private func step(
+        _ words: AppWords, _ icon: Icon, to next: Int, of results: [JobResult], more: MorePages
+    ) -> some View {
+        IconButton(icon, words) {
+            if results.indices.contains(next) { picked = results[next].key } else { readMore() }
+        }
+        .disabled(!results.indices.contains(next) && (next < 0 || more == .end))
+    }
+
+    private func list(_ results: [JobResult], at: Int, more: MorePages) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(results, id: \.key) { result in
+                Button {
+                    picked = result.key
+                    listed = false
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
+                        JobsDotView(dot: result.dot)
+                        When(result.when, width: 96)
+                        JobsLineView(result.line, role: .jobsSaid)
+                            .lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(Space.related)
+                    .background(
+                        RoundedRectangle(cornerRadius: Radius.small)
+                            .fill(result.key == results[at].key ? Palette.fill : Palette.sheet)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.press(.row))
+            }
+            JobsMoreView(more: more, readMore: readMore).padding(Space.related)
         }
     }
 }
@@ -41,8 +114,6 @@ private struct JobResultBody: View {
     let context: ScreenContext
     let job: JobId
     let result: JobResult
-    /// The page's title, which the newest result's own words often are.
-    let title: JobsLine?
 
     /// Whether the service gives the chats that replies are read from.
     private var givesChats: Bool {
@@ -52,9 +123,7 @@ private struct JobResultBody: View {
     var body: some View {
         switch result.shows {
         case .reply(let place, let headline):
-            if let headline, JobsLine([.record(headline)]) != title {
-                RecordTextView(headline, role: .jobsResultTitle)
-            }
+            if let headline { RecordTextView(headline, role: .jobsResultTitle) }
             if givesChats {
                 JobReplyView(context: context, place: place)
                 JobChatLink(context: context, session: place.session)

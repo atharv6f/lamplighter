@@ -81,6 +81,12 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         or inbound.repair.verdict_seq < 1
     ):
         return "Only a job's brief repairs, and its attempt and seq are 1 or more."
+    if inbound.follow_up is not None and (
+        inbound.channel != JOBS_CHANNEL
+        or not inbound.follow_up.asks
+        or min(inbound.follow_up.asks) < 1
+    ):
+        return "Only the jobs channel names changes put aside, by a seq of 1 or more."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None
@@ -113,6 +119,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         return "Only a yes to a question carries a proof."
     if inbound.proof is not None and (problem := proof_problem(inbound.proof)):
         return problem
+    return _message_problem(inbound)
+
+
+def _message_problem(inbound: Inbound) -> str | None:
     if inbound.skill is not None and (
         inbound.kind != "message" or not is_native_text(inbound.skill)
     ):
@@ -131,6 +141,8 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.answers)
     ):
         return "Only a message answers a choice, whose id is 1 to 256 long."
+    if inbound.how is not None and inbound.kind != "message":
+        return "Only a message says how it is answered."
     return _links_problem(inbound) or _images_problem(inbound)
 
 

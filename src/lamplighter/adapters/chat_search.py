@@ -134,7 +134,9 @@ class ChatSearch:
         words = _words_of(typed) if isinstance(typed, str) else ()
         if not 0 < len(words) <= MOST_WORDS:
             text = f"search_chats needs 1 to {MOST_WORDS} words."
-            return ToolResult(text, is_error=True, effect="none", clean=True)
+            return ToolResult(
+                text, is_error=True, effect="none", clean=True, refused=True
+            )
         found = await self._texts(words)
         if isinstance(found, Failure):
             return found

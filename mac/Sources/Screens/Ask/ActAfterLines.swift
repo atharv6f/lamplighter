@@ -13,7 +13,7 @@ struct ActAfterLines: View {
     /// The presses this screen draws, in the order the core gives them.
     let offers: [ActOffer]
     let press: @MainActor (ActOffer) -> Void
-    /// The ground, which is night above a private chat's composer.
+    /// The ground it is drawn on.
     @Environment(\.ground) private var ground
 
     /// The lines, with the presses the screen draws among those offered.

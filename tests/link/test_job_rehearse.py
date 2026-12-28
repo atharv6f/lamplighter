@@ -2,9 +2,11 @@
 
 import asyncio
 import dataclasses
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 from lamplighter.adapters.in_memory import (
@@ -18,7 +20,11 @@ from lamplighter.app.link.job_rehearse import (
     JOB_GONE,
     LOCAL_MODEL_DOWN,
 )
-from lamplighter.app.link.job_rehearsing import CAP_REACHED, JobRehearsing
+from lamplighter.app.link.job_rehearsing import (
+    CAP_REACHED,
+    JobRehearsing,
+    no_local_model,
+)
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.core import (
     CapsReached,
@@ -37,11 +43,13 @@ from lamplighter.ports import (
     NewEvent,
     OperationRow,
     ScheduledJob,
+    Standing,
     rehearsal_session_id,
 )
 from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelParams
 from scripts.made_up_jobs import jobs_in
 from tests.fake_clock import FakeClock
+from tests.ladder_kit import SteeredHealth
 from tests.link.act_kit import Linked, linked
 from tests.link.version_kit import put_in_use, version_stores
 from tests.model_samples import PROFILE
@@ -106,6 +114,8 @@ class Rehearsing:
     link: Linked
     reached: list[CapsReached]
     local: FakeHealth
+    # The own model of each job whose models on this Mac were asked for.
+    asked_for: list[str | None]
     skills: list[frozenset[str] | None]
     woken: list[None]
     stopped: list[str]
@@ -164,6 +174,7 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
     store.mkdir()
     reached = [NONE_REACHED]
     local = FakeHealth(True)
+    asked_for: list[str | None] = []
     skills: list[frozenset[str] | None] = [frozenset({"weekly-report"})]
     woken: list[None] = []
     stopped: list[str] = []
@@ -171,7 +182,10 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
     async def caps() -> CapsReached | Failure:
         return reached[0]
 
-    async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
+    async def local_models(
+        own_model: str | None,
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        asked_for.append(own_model)
         return {"local": local}
 
     async def in_use() -> frozenset[str] | None | Failure:
@@ -199,7 +213,9 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
     version = version_stores(tmp_path / "version", settings)
     put_in_use(version)
     link = linked(tmp_path / "link", YieldingClock(), jobs, parts, version, log=log)
-    return Rehearsing(store, log, link, reached, local, skills, woken, stopped)
+    return Rehearsing(
+        store, log, link, reached, local, asked_for, skills, woken, stopped
+    )
 
 
 def scene(test: Callable[[], Awaitable[None]]) -> None:
@@ -280,6 +296,31 @@ def test_a_rehearsal_saves_its_brief_with_its_work_and_wakes_the_workers(
                 break
             await asyncio.sleep(0.01)
         assert made.woken == [None]
+
+    scene(test)
+
+
+def test_a_rehearsal_is_told_what_a_run_of_the_job_would_be(tmp_path: Path) -> None:
+    made = rehearsing(tmp_path)
+    standing = Standing(
+        headline="Two notes were new.",
+        line="",
+        next=(),
+        due_at="2026-11-25T07:30:00.000Z",
+        session_id="s" * 64,
+        outside=False,
+        private=False,
+    )
+
+    async def test() -> None:
+        saved = made.link.context.own.get(JobsParts).saved
+        assert await saved.stand("notes", standing) is None
+        wrote = [_as_new(event) for event in History("s" * 64).start().events[:2]]
+        assert not isinstance(await made.log.append("s" * 64, wrote, 0), Failure)
+        await made.started()
+        (brief,) = await made.pending()
+        assert brief.before is not None
+        assert "Two notes were new." in brief.before.told
 
     scene(test)
 
@@ -442,6 +483,18 @@ def test_half_the_cap_spent_refuses_no_rehearsal_on_a_model_of_this_mac(
     scene(test)
 
 
+def test_a_model_that_hangs_holds_up_your_other_acts_only_briefly() -> None:
+    async def hung(own_model: str | None) -> dict[str, HealthCheck]:
+        return {name: SteeredHealth(hang=True) for name in ("local", "other")}
+
+    # Only the models are read here.
+    parts = cast(JobRehearsing, SimpleNamespace(local_models=hung))
+    began = time.monotonic()
+    refused = asyncio.run(no_local_model(parts, None, "down"))
+    assert refused is not None
+    assert time.monotonic() - began < 3.0
+
+
 def test_a_job_kept_here_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
     made = rehearsing(tmp_path)
     made.local.up = False
@@ -456,6 +509,20 @@ def test_a_job_kept_here_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
         assert isinstance(await made.start("notes", "r-2"), dict)
         made.local.up = True
         assert isinstance(await made.start("diary", "r-3"), dict)
+
+    scene(test)
+
+
+def test_a_job_kept_here_with_a_model_of_its_own_needs_that_one_up(
+    tmp_path: Path,
+) -> None:
+    diary = next(job for job in JOBS if job.id == "diary")
+    own = dataclasses.replace(diary, id="own", model="local")
+    made = rehearsing(tmp_path, GOOD, own)
+
+    async def test() -> None:
+        assert isinstance(await made.start("own"), dict)
+        assert made.asked_for == ["local"]
 
     scene(test)
 

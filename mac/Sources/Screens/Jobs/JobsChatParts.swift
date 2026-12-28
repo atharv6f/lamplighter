@@ -1,7 +1,7 @@
-// The jobs' part in a chat that sets up a job, "JobNew": "Change the details
-// first" by the card. The card's body is a part of its own, on the card, and
-// shows the job, its check and its first-look script whole, so no link is needed
-// to read them.
+// The jobs' parts in a chat that sets up a job, "JobNew": "Change the details
+// first" by the card, and "Fill in a form instead" above the composer. The
+// card's body is a part of its own, on the card, and shows the job, its check
+// and its first-look script whole, so no link is needed to read them.
 //
 // The canvas draws the link under the agent's reply, above the card. A body
 // on the card is made once and kept while its row scrolls, with no way to
@@ -19,6 +19,12 @@ extension JobsViews {
     @MainActor static let draftLinks = PartViewLine(line: JobsRoutes.draftLinksPart) { context in
         AnyView(JobsDraftLinks(context: context))
     }
+
+    /// "Fill in a form instead" above the composer.
+    @MainActor static let formInstead = PartViewLine(line: JobsRoutes.formInsteadPart) {
+        context in
+        AnyView(JobsFormInstead(context: context))
+    }
 }
 
 /// "Change the details first", for the question the chat's row hands on
@@ -35,6 +41,23 @@ struct JobsDraftLinks: View {
                 ChatLink(JobsWords.changeTheDetails) { context.navigation.open(route) }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+}
+
+/// "Fill in a form instead", at the right above the composer while the
+/// chat's proposal of a job waits for the owner. It opens an empty form.
+struct JobsFormInstead: View {
+    let context: ScreenContext
+    @Environment(\.chatPart) private var chat
+
+    var body: some View {
+        let route = Route.jobForm(draft: nil)
+        if let chat, context.opens(route),
+            chatProposesAJob(chat.session, open: context.source.store.openQuestions)
+        {
+            ChatLink(JobsHomeWords.formInstead) { context.navigation.open(route) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 }

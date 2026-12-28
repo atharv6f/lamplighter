@@ -17,9 +17,11 @@ from lamplighter.ports import (
     JsonValue,
     Span,
     service_session_id,
+    side_log_id,
 )
 from tests.projector_kit import BUSY, DOWN, ListedLog, TroubledSink
 from tests.span_kit import MadeUpRun, plain_run
+from tests.trace_place_kit import ListedFolders
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -54,9 +56,15 @@ class Setup:
         self.events = run_of.log.events
         self.log = ListedLog(self.events, self.calls)
         self.sink = TroubledSink(self.calls)
+        self.folders = ListedFolders()
         self.cursor = RecordedCursor(self.calls)
         self.projector = TraceProjector(
-            self.log, InMemoryBlobStore(1_000_000), self.sink, self.cursor, per_pass
+            self.log,
+            InMemoryBlobStore(1_000_000),
+            self.folders,
+            self.sink,
+            self.cursor,
+            per_pass,
         )
 
     def run_pass(self) -> PassDone | Failure:
@@ -92,6 +100,13 @@ def test_a_pass_reads_the_cursor_the_log_exports_once_and_moves() -> None:
     assert made.calls == [
         "cursor.read",
         "log.tail 0 200",
+        # The chat began in this batch: which chat its spans are of, its
+        # opening, its name, and all of it.
+        "log.read sess-a 0",
+        "log.read sess-a 0",
+        f"log.read {side_log_id('sess-a')} 0",
+        "log.read sess-a 0",
+        "sink.clear_other_places 1",
         "sink.export 6",
         "cursor.move 0 0 11",
     ]
@@ -110,7 +125,9 @@ def test_a_pass_with_events_and_no_whole_span_exports_nothing_and_moves() -> Non
     made = Setup(plain_run(), per_pass=3)
 
     assert made.run_pass() == PassDone(events=3, spans=0, pos=3)
-    assert made.calls == ["cursor.read", "log.tail 0 3", "cursor.move 0 0 3"]
+    assert "sink.export 0" not in made.calls
+    assert made.sink.sent == []
+    assert made.calls[-1] == "cursor.move 0 0 3"
 
 
 def test_an_event_with_no_run_is_read_and_counted_and_gives_no_span() -> None:
@@ -178,14 +195,12 @@ def test_a_move_that_says_no_leaves_the_memory_and_the_next_pass_empties_it() ->
 
     made.sink.after = reset_inside
     assert made.run_pass() == PassDone(events=5, spans=4, pos=4)
-    assert made.log.reads == 1
     assert made.mark() == CursorMark(0, 1)
 
     made.sink.after = None
     while (done := made.run_pass()) != PassDone(0, 0, 11):
         assert not isinstance(done, Failure)
     assert made.held() == made.truth()
-    assert made.log.reads == 1
 
 
 def test_a_cancel_inside_export_leaves_the_cursor_and_the_next_pass_goes_on() -> None:
@@ -200,7 +215,8 @@ def test_a_cancel_inside_export_leaves_the_cursor_and_the_next_pass_goes_on() ->
 
         made.sink.before = stuck
         task = asyncio.create_task(made.projector.run_pass())
-        await asyncio.sleep(0)
+        while not made.sink.exports:
+            await asyncio.sleep(0)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -208,23 +224,29 @@ def test_a_cancel_inside_export_leaves_the_cursor_and_the_next_pass_goes_on() ->
     run(cancelled_pass())
     made.sink.before = None
     assert made.mark() == CursorMark(4, 0)
+    first = session_reads(made)
     assert made.run_pass() == PassDone(events=5, spans=4, pos=9)
-    assert made.log.reads == 1
+    assert session_reads(made) == first
 
 
-def test_a_process_that_starts_inside_a_run_reads_its_session_once() -> None:
+def session_reads(made: Setup) -> int:
+    """Say how often the chat's own events were read, its side log's not counted."""
+    return made.calls.count("log.read sess-a 0")
+
+
+def test_a_process_that_starts_inside_a_run_reads_its_session_in_one_pass() -> None:
     made = Setup(open_run(), per_pass=2)
     run(made.cursor.inner.move(CursorMark(0, 0), 4))
     made.sink.down = True
-    for _ in range(5):
+    assert made.run_pass() == DOWN
+    first = session_reads(made)
+    for _ in range(4):
         assert made.run_pass() == DOWN
     made.sink.down = False
     while (done := made.run_pass()) != PassDone(0, 0, len(made.events)):
         assert not isinstance(done, Failure)
 
-    assert [call for call in made.calls if call.startswith("log.read")] == [
-        "log.read sess-a 0"
-    ]
+    assert session_reads(made) == first
 
 
 def test_a_run_that_began_before_the_cursor_has_bounds_that_hold_every_child() -> None:
@@ -274,11 +296,10 @@ def held_of(made: Setup, attribute: str) -> set[str]:
     ("kind", "more"),
     [
         ("session_emptied", {}),
-        # As a delete from before deleted sessions were kept is read.
-        ("session_deleted", {"events": 11, "for_good": True}),
+        ("session_deleted", {"events": 11}),
     ],
 )
-def test_an_emptied_session_is_forgotten_before_the_cursor_moves_past_it(
+def test_a_deleted_or_emptied_session_is_forgotten_before_the_cursor_moves_past_it(
     kind: str, more: JsonObject
 ) -> None:
     run_of = open_run()
@@ -293,6 +314,7 @@ def test_an_emptied_session_is_forgotten_before_the_cursor_moves_past_it(
     assert made.calls == [
         "cursor.read",
         f"log.tail {last} 200",
+        "log.read sess-a 0",
         "sink.forget sess-a",
         f"cursor.move {last} 0 {last + 1}",
     ]
@@ -316,16 +338,35 @@ def test_a_session_the_store_did_not_forget_is_asked_for_again() -> None:
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-b"}
 
 
-def test_a_deleted_session_keeps_its_spans_while_it_can_come_back() -> None:
+def test_a_chat_brought_back_before_its_delete_was_read_keeps_its_spans() -> None:
     run_of = open_run()
     made = Setup(run_of)
     made.run_pass()
     gone = {"session": run_of.session, "events": 11}
     run_of.log.add(service_session_id(), None, "session_deleted", gone)
+    # Its events are in the log again, and its return comes in a later pass.
     made.log.events = list(run_of.log.events)
     made.log.shown = len(made.log.events)
     made.run_pass()
+    assert "sink.forget sess-a" not in made.calls
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
+
+
+def test_a_deleted_chat_is_taken_out_and_sent_again_when_it_comes_back() -> None:
+    run_of = open_run()
+    made = Setup(run_of)
+    made.run_pass()
+    before = made.held()
+    empty_session(made, run_of, "session_deleted", events=11)
+    made.run_pass()
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-b"}
+
+    back = {"session": run_of.session}
+    run_of.log.add(service_session_id(), None, "session_brought_back", back)
+    made.log.events = list(run_of.log.events)
+    made.log.shown = len(made.log.events)
+    made.run_pass()
+    assert made.held() == before
 
 
 def test_a_session_brought_back_sends_what_a_pass_never_read() -> None:

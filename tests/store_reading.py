@@ -19,6 +19,7 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
 )
 from lamplighter.core import UPCASTERS
+from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     ActChange,
     Effect,
@@ -27,7 +28,9 @@ from lamplighter.ports import (
     Inbound,
     OccurrenceRow,
     Outbound,
+    SessionInfo,
     ThingName,
+    ToolCallPart,
     from_stored,
     read_saved_json,
     service_session_id,
@@ -89,6 +92,27 @@ def read_unsettled(folder: Path) -> Saved:
         connection.close()
 
 
+def read_unfinished(folder: Path) -> tuple[SessionInfo, ...]:
+    """Give the sessions with a run or an undo still open, and read no event of them."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
+        return _found(_at_once(log.sessions("unfinished")))
+    finally:
+        connection.close()
+
+
+def read_outbox(folder: Path) -> tuple[OutboxRow, ...]:
+    """Give the store's outbox alone, for a look at each reply as it is drawn."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _outbox(connection)
+    finally:
+        connection.close()
+
+
 def read_notices(folder: Path) -> tuple[Event, ...]:
     """Give the service's own session's events: its notices, oldest first.
 
@@ -119,6 +143,28 @@ def read_questions(folder: Path) -> tuple[Event, ...]:
         connection.close()
     return tuple(
         _event_of({**dict(row), "payload": json.loads(row["payload"])}) for row in rows
+    )
+
+
+def read_call(folder: Path, session_id: str, call_id: str) -> ToolCallPart:
+    """Give the call that a question of that session is about, as its reply made it.
+
+    It reads the session's replies alone, so a simulation can ask at any time.
+    """
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        rows = connection.execute(
+            "SELECT payload FROM events WHERE session_id = ?"
+            " AND type = 'model_response' ORDER BY pos DESC",
+            (session_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    replies = (from_stored(Reply, json.loads(payload)) for (payload,) in rows)
+    parts = (part for reply in replies for part in reply.message.parts)
+    return next(
+        part for part in parts if isinstance(part, ToolCallPart) and part.id == call_id
     )
 
 

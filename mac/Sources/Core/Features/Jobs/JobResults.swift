@@ -1,7 +1,7 @@
-// A job's results, as its page shows them: each a line in what it did lately,
-// the newest first, and one of them whole. A time that was skipped has no
-// result. The quiet ones since the newest result are one line, so the owner
-// knows the job still looks.
+// A job's results, as its page shows them: one at a time, the newest first,
+// under what the job says it found. A time that started no run has no result.
+// The quiet ones since the newest result are one line, so the owner knows the
+// job still looks.
 
 import Foundation
 import LinkRecords
@@ -11,20 +11,17 @@ import Words
 public struct JobResult: Sendable, Equatable {
     /// The time's own key, which stays the same as newer results come in.
     public let key: OccurrenceKey
-    /// Its day: "Today", or with the time, "Today 9:00 AM", when the job ran
-    /// more than once that day.
-    public let day: AppWords
-    /// When, on its own: "Today 9:00 AM".
+    /// When: "Today 9:00 AM".
     public let when: AppWords
-    /// What it found, or what stopped it.
+    /// Its line in the list of results: what it found, or what stopped it.
     public let line: JobsLine
+    /// Its dot in that list.
+    public let dot: JobsDot
     /// How it went, beside its reply. None when there is nothing to say but
     /// that it is done.
     public let outcome: JobsOutcome?
     /// What the page draws for it.
     public let shows: JobResultShows
-    /// Its run, while it is news to the owner and asks nothing of them.
-    public let news: RunId?
 
     /// The chat a message about it goes to. None while it waits with a
     /// question, which a message there would close unanswered.
@@ -72,33 +69,16 @@ public func jobResults(
 ) -> [JobResult] {
     let runs = Dictionary(
         pages.flatMap(\.runs).map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
-    let times = pages.flatMap(\.occurrences).filter {
+    return pages.flatMap(\.occurrences).filter {
         !$0.job.rehearsal && $0.state != .skipped && $0.state != .running
-    }
-    let onOneDay = Dictionary(grouping: times) { jobsStartOfDay($0.dueAt.date, in: zone) }
-    return times.map { occurrence in
+    }.map { occurrence in
         let run = occurrence.run.flatMap { runs[$0] }
-        let due = occurrence.dueAt.date
-        let when = jobsWhenPast(due, now: now, zone: zone)
-        let isAlone = onOneDay[jobsStartOfDay(due, in: zone)]?.count == 1
         return JobResult(
-            key: occurrence.key, day: isAlone ? jobsDay(due, now: now, zone: zone) : when,
-            when: when, line: jobsFound(occurrence, run: run),
+            key: occurrence.key, when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone),
+            line: jobsFound(occurrence, run: run), dot: jobsDot(occurrence, run: run),
             outcome: jobResultOutcome(occurrence, run: run),
-            shows: jobResultShows(occurrence, run: run),
-            news: jobResultIsNews(occurrence, run: run) ? run?.id : nil)
+            shows: jobResultShows(occurrence, run: run))
     }
-}
-
-/// Whether a time that is over tells the owner of something they have not
-/// opened, and asks nothing of them. What a run leaves them to do is theirs
-/// until they say it is done, so reading it does not take it away.
-func jobResultIsNews(_ occurrence: Occurrence, run: Run?) -> Bool {
-    guard let run, !run.seen, [.ok, .deliveryFailed].contains(occurrence.state) else {
-        return false
-    }
-    guard let said = run.jobEnding else { return true }
-    return said.ending == .done && said.userMust == nil
 }
 
 /// The times of today since the newest result at which the job started no run:

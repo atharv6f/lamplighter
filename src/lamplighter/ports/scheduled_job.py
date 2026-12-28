@@ -62,7 +62,8 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since.
+    may be deleted since. `kept_on` holds the words of `until` that a run said
+    hold, when you chose to keep the job going all the same.
 
     `private` says that it is kept on this Mac: a kept chat set it up, or it
     ran or is to run on a model on this Mac. `sent_out_at` is when you last said
@@ -103,6 +104,7 @@ class ScheduledJob:
     ended_at: str | None = None
     sent_out_at: str | None = None
     without: tuple[str, ...] = ()
+    kept_on: str | None = None
 
 
 def told_text(job: ScheduledJob) -> str:
@@ -125,7 +127,10 @@ class Standing:
     `headline` says it in a line, and `line` adds to it. `due_at` and
     `session_id` are of the run that wrote it, and so are the two marks: the
     run had read outside text, and the run was kept on this Mac. You may send the
-    job out later, and what a kept run wrote stays here.
+    job out later, and what a kept run wrote stays here. A run may keep
+    the line, or what comes next, from the run before it: `line_from` and
+    `next_from` are then the session that first wrote it, and None when it is
+    this run's own.
     """
 
     headline: str
@@ -135,3 +140,5 @@ class Standing:
     session_id: str
     outside: bool
     private: bool
+    line_from: str | None = None
+    next_from: str | None = None

@@ -46,10 +46,10 @@ from lamplighter.ports.owner_records import (
     JobEndReturns,
     JobGetParams,
     JobGetReturns,
+    JobKeepOnParams,
+    JobKeepOnReturns,
     JobListParams,
     JobListReturns,
-    JobNewestParams,
-    JobNewestReturns,
     JobPauseParams,
     JobPauseReturns,
     JobResumeParams,
@@ -109,7 +109,6 @@ class _Jobs:
             "job.list": self.list,
             "job.get": self.get,
             "job.runs": self.runs,
-            "job.newest": self.newest,
             "job.day": self.day,
             "activity.board": self.board,
             "job.use": self.use,
@@ -117,6 +116,7 @@ class _Jobs:
             "job.skip": self.skip,
             "job.pause": self.pause,
             "job.end": self.end,
+            "job.keep_on": self.keep_on,
             "job.resume": self.resume,
         }
 
@@ -180,11 +180,6 @@ class _Jobs:
             rev=job_runs_mark(len(self.rows), [(row, None) for row in self.rows]),
             at_pos=self.at_pos(),
         )
-
-    async def newest(self, params: JobNewestParams) -> JobNewestReturns:
-        # Its only runs are those you start by hand, and none of them ends.
-        del params
-        return JobNewestReturns(occurrences=(), runs=(), at_pos=self.at_pos())
 
     async def day(self, params: JobDayParams) -> JobDayReturns:
         start = datetime.fromisoformat(params.day).replace(tzinfo=UTC)
@@ -263,6 +258,18 @@ class _Jobs:
             self.swap(over)
             self.changed(found.id, "job_ended")
         return JobEndReturns(at_pos=self.at_pos())
+
+    async def keep_on(self, params: JobKeepOnParams) -> JobKeepOnReturns | Refusal:
+        found = self.find(params.job)
+        if found is None:
+            return refusal("no_such", NO_SUCH_JOB)
+        words = None if found.until is None else found.until.words
+        if words != params.words:
+            return refusal("changed_since_shown", CHANGED)
+        if words != found.kept_on:
+            self.swap(dataclasses.replace(found, kept_on=words))
+            self.changed(found.id, "job_kept_on")
+        return JobKeepOnReturns(at_pos=self.at_pos())
 
     async def resume(self, params: JobResumeParams) -> JobResumeReturns | Refusal:
         found = self.find(params.job)

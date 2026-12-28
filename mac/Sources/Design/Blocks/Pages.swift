@@ -13,9 +13,8 @@ import Words
 public enum PageWidth: CGFloat, Sendable {
     /// The column of nearly every page.
     case regular = 720
-    /// The chat's column: about 75 characters of a reply's reading text to
-    /// a line, which reads more easily than a longer line.
-    case reading = 680
+    /// The chat's column, for the talk and the message box under it.
+    case reading = 760
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
     /// The widest column, for a board that sets its columns side by side.
@@ -298,7 +297,7 @@ public struct ChatPage<
     public var body: some View {
         VStack(spacing: 0) {
             banner
-            HStack(alignment: .top, spacing: 0) {
+            GivesWayRow {
                 VStack(spacing: 0) {
                     // Above the talk, so a menu opened from the head's
                     // controls is drawn over the rows rather than under them.
@@ -346,6 +345,7 @@ public struct ChatPage<
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .id(WholeTalk())
+                .drawsOpenMenu()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)
@@ -457,9 +457,13 @@ private struct HeldAtItsEnd: ViewModifier {
     /// Goes once this update is over. A message just sent is laid out by
     /// then, and a scroll the screen makes in the same update, to the row
     /// that was first before older ones came in, is over: two scrolls in one
-    /// update add up to a place that is neither.
+    /// update add up to a place that is neither. By then the owner may have
+    /// begun to scroll, and is left alone.
     private func goToEnd() {
-        Task { scroll?.scrollTo(WholeTalk(), anchor: .bottom) }
+        Task {
+            guard ownerIsAtTheEnd else { return }
+            scroll?.scrollTo(WholeTalk(), anchor: .bottom)
+        }
     }
 }
 

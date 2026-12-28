@@ -25,7 +25,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.ask_once import Stopped, ask_once
 from lamplighter.core.cost import NO_COUNTS
-from lamplighter.core.event_types import COMPACTION, MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
 from lamplighter.core.from_step import stays_on_this_mac
 from lamplighter.core.link import Difference, marked, marked_up_to_limit
 from lamplighter.core.link.levels_reruns import MODEL, PAID
@@ -45,6 +45,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     Usage,
+    as_effort,
     from_stored,
     utc_text,
 )
@@ -187,8 +188,7 @@ def _request(found: StepSent) -> ModelRequest | None:
         deadline_ms=deadline if isinstance(deadline, int) else 120_000,
         # One call: what the model answers to this request, once.
         retries=0,
-        # A summary's request asks for no reasoning, as the run asked.
-        reasoning_allowed=found.asked.type == MODEL_REQUEST,
+        effort=as_effort(asked.get("effort")),
     )
 
 

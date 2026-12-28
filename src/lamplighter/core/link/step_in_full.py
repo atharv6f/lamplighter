@@ -19,7 +19,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.core.link.project_message import image_records
 from lamplighter.core.reply import Reply
@@ -170,7 +170,7 @@ def _outside_words(saved: str) -> str:
     # they read the words alone: a line break as one, and a hidden character
     # as itself, so that it is marked, where the wrapper spells it as `\u0007`.
     try:
-        wrapper: JsonValue = json.loads(without_repeat_warning(saved))
+        wrapper: JsonValue = json.loads(without_warnings(saved))
     except ValueError:
         return saved
     words = wrapper.get("outside_text") if isinstance(wrapper, dict) else None

@@ -370,6 +370,7 @@ private func words(_ arrival: ReadArrival) -> String {
     switch arrival {
     case .marksMoved(let names): "marks \(names.sorted())"
     case .statusSignal: "status"
+    case .programsChanged: "programs"
     case .run(let run): "run \(run.id.rawValue)"
     case .item(_, let session): "item \(session.rawValue)"
     case .notice(let notice): "notice \(notice.id.rawValue)"

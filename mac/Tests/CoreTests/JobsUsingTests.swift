@@ -40,8 +40,7 @@ private func plain(_ line: JobsLine) -> String {
 
 private func facts(_ job: Job, sessions: [Session] = []) -> JobFacts {
     jobFacts(
-        job, stands: nil, accounts: [],
-        sessions: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) }), now: now,
+        job, sessions: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) }), now: now,
         zone: london)
 }
 
@@ -110,11 +109,20 @@ private func mailJob(_ id: String) -> Job {
     JobsMadeUp.job(id, ["connector_tools": .array([.string("mail__search")])])
 }
 
-@Test func aJobsPageOpensTheChatItWasSetUpInWhileThatChatIsThere() {
+@Test func aJobsPageNamesItsSkillAndOpensIt() {
+    let skill = facts(JobsMadeUp.job("weekly-news", ["skill": .string("release-notes")])).skill
+    #expect(skill?.name == RecordText("Release notes"))
+    #expect(skill?.opens == .skill(notes))
+    #expect(facts(JobsMadeUp.job("weekly-news")).skill == nil)
+}
+
+@Test func aJobsPageNamesTheChatItWasSetUpInWhileThatChatIsThere() {
     let job = JobsMadeUp.job("weekly-news", ["from_chat": .string("ses_news")])
-    let chat = MadeUp.session("ses_news")
-    #expect(facts(job, sessions: [chat]).setUpIn == .chat(SessionId(rawValue: "ses_news")))
-    // Deleted since, so it would open nothing.
+    let chat = MadeUp.session("ses_news", with: ["name": .string("News each week")])
+    let setUpIn = facts(job, sessions: [chat]).setUpIn
+    #expect(setUpIn?.name == .named(RecordText("News each week")))
+    #expect(setUpIn?.opens == .chat(SessionId(rawValue: "ses_news")))
+    // Deleted since, so the name would open nothing.
     #expect(facts(job).setUpIn == nil)
     #expect(facts(JobsMadeUp.job("weekly-news"), sessions: [chat]).setUpIn == nil)
 }

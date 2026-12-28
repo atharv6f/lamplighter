@@ -32,33 +32,11 @@ public func jobsWhenPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWor
     }
 }
 
-/// The day alone, beside what a job did or will do on it: "Today", "Sunday" within
-/// six days, and "February 3" beyond them.
-func jobsDay(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
-    switch jobsDaysApart(from: now, to: moment, in: zone) {
-    case 0: return "Today"
-    case 1: return "Tomorrow"
-    case -1: return "Yesterday"
-    case -6...6: return jobsWeekdayName(moment, in: zone)
-    default: return dayAndWholeMonth(moment, in: zone)
-    }
-}
-
-/// The same day inside a sentence: "tomorrow", "Monday", "January 4".
-func jobsDayInSentence(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
-    jobsDaysApart(from: now, to: moment, in: zone) == 1
-        ? "tomorrow" : jobsDay(moment, now: now, zone: zone)
-}
-
-/// The start of a day the service wrote as "2027-01-04", or nil for a text that
-/// is no day.
-func jobsDate(_ written: String, in zone: DrawingZone) -> Date? {
-    let parts = written.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return nil }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone.zone
-    let day = DateComponents(year: parts[0], month: parts[1], day: parts[2])
-    return day.isValidDate(in: calendar) ? calendar.date(from: day) : nil
+/// A day still to come, as a heading: "Tomorrow", "Sunday, Dec 13". `days` is
+/// how many days from today it is.
+func jobsDayTitle(_ moment: Date, days: Int, zone: DrawingZone) -> AppWords {
+    days == 1
+        ? "Tomorrow" : jobsWeekdayName(moment, in: zone) + ", " + dayAndMonth(moment, in: zone)
 }
 
 /// How many of the owner's days lie between two moments: 0 on the same
@@ -87,13 +65,13 @@ private func jobsWeekdayName(_ moment: Date, in zone: DrawingZone) -> AppWords {
 }
 
 /// The day of the week, short: "Tue".
-private func jobsShortWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
+func jobsShortWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
     let names: [AppWords] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     return names[jobsWeekdayIndex(moment, in: zone)]
 }
 
 /// The day of the week from 0 for Sunday to 6 for Saturday.
-private func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
+func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone.zone
     return calendar.component(.weekday, from: moment) - 1
