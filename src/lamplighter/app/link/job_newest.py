@@ -13,15 +13,21 @@ from lamplighter.ports import Failure, OccurrenceState, RowsQuery
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_records import JobNewestParams, JobNewestReturns
 
-# The states of a time whose run ended. One that was refused, skipped or closed
-# unanswered came to nothing, so what the job said before still stands.
-_CAME_TO_SOMETHING: tuple[OccurrenceState, ...] = ("ok", "failed", "delivery_failed")
+# The states of a time that is over. A skipped one is left out: a job that looks
+# every hour and finds nothing would hide what it last found.
+_OVER: tuple[OccurrenceState, ...] = (
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "expired",
+)
 
 
 async def job_newest(
     context: LinkContext, params: JobNewestParams
 ) -> JobNewestReturns | Failure:
-    """Give the newest time of each job whose run ended, with that run."""
+    """Give the newest time of each job that is over, with its run if it had one."""
     del params
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
@@ -33,7 +39,7 @@ async def job_newest(
     occurrences: list[records.Occurrence] = []
     runs: list[records.Run] = []
     for each in saved:
-        query = RowsQuery(job_id=each.job.id, states=_CAME_TO_SOMETHING, limit=1)
+        query = RowsQuery(job_id=each.job.id, states=_OVER, limit=1)
         rows = await parts.ledger.page(query)
         if isinstance(rows, Failure):
             return rows

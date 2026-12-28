@@ -4222,23 +4222,23 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What each job last came to: the newest of its times whose run has ended, for a page that shows
-/// every job once. A job with no such run has none here. A run the owner marked seen says so in its
-/// `seen`.
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
 public struct JobNewestParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
     }
 }
 
-/// What each job last came to: the newest of its times whose run has ended, for a page that shows
-/// every job once. A job with no such run has none here. A run the owner marked seen says so in its
-/// `seen`.
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
 public struct JobNewestReturns: Codable, Sendable, Equatable {
-    /// One for each job that has run, in the order of `job.list`.
+    /// At most one for each job, in the order of `job.list`.
     public let occurrences: [Occurrence]
 
-    /// The last run of each of them.
+    /// The run of each of them that had one.
     public let runs: [Run]
 
     /// The place in the event log this answer was read at.

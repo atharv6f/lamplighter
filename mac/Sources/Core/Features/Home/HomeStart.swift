@@ -59,6 +59,11 @@ import Words
     /// chosen, the home page draws that area's parts in place of its own
     /// centre, and the area's own act starts the chat. Nil: a plain chat.
     public private(set) var chosen: String?
+    /// Whether the page's own composer starts the chat: a plain one, and one
+    /// that sets up a job, which differs only in what the page asks.
+    public var startsHere: Bool { chosen == nil || setsUpAJob }
+    /// Whether the chat is to set up a job.
+    public var setsUpAJob: Bool { chosen == JobsRoutes.setUpStart }
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     /// The act of a chat in the repositories picked. None on the reader.

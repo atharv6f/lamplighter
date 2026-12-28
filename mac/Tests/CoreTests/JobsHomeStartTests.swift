@@ -1,5 +1,5 @@
-// Setting up a job from the home page: the jobs' parts there need what the
-// jobs do, and the home page can open with the job's start chosen.
+// Setting up a job from the home page: the jobs' parts there need what the jobs
+// do, and with the job's start chosen the page asks for the job alone.
 
 import Testing
 
@@ -8,9 +8,9 @@ import Testing
 @Test func theJobsPartsAreOnTheHomePageAndInAChatThatSetsUpAJob() {
     #expect(
         JobsRoutes.parts.map(\.kind) == [
-            .homeStart, .homeCentre, .homeQuiet, .cardBody, .chatItem, .chatAboveComposer,
+            .homeStart, .homeQuiet, .cardBody, .chatItem,
         ])
-    #expect(JobsRoutes.parts.map(\.into) == [.home, .home, .home, .chat, .chat, .chat])
+    #expect(JobsRoutes.parts.map(\.into) == [.home, .home, .chat, .chat])
     #expect(JobsRoutes.parts.allSatisfy { $0.needs == "jobs" })
 }
 
@@ -20,6 +20,8 @@ import Testing
     #expect(navigation.current == .home)
     let start = HomeStart(acts: nil, navigation: navigation)
     #expect(start.chosen == "jobs.setUp")
+    #expect(start.setsUpAJob)
     start.choose(nil)
+    #expect(!start.setsUpAJob)
     #expect(start.chosen == nil)
 }

@@ -25,19 +25,6 @@ private func results(_ occurrences: [Occurrence], runs: [Run] = []) -> [JobResul
     jobResults([JobsMadeUp.page(occurrences, runs: runs)], now: now, zone: london)
 }
 
-private func words(_ line: JobsLine) -> String {
-    line.pieces.map { piece in
-        switch piece {
-        case .words(let words): words.text
-        case .record(let text):
-            text.drawnPieces.map { piece in
-                if case .shown(let characters) = piece { return characters }
-                return "?"
-            }.joined()
-        }
-    }.joined()
-}
-
 @Test func aResultIsATimeTheJobRanWithTheNewestFirst() {
     let shown = results(
         [
@@ -53,10 +40,50 @@ private func words(_ line: JobsLine) -> String {
         ])
     #expect(shown.map(\.when.text) == ["Today 9:00 AM", "Tue 9:00 PM"])
     #expect(
-        shown.map { words($0.line) } == [
+        shown.map { jobsLineText($0.line) } == [
             "Larkspur 4.2 is out", "Couldn't finish. The changelog did not answer",
         ])
-    #expect(shown.map(\.dot) == [.done, .needsYou])
+    // The day alone is enough where the job ran once on it.
+    #expect(shown.map(\.day) == ["Today", "Yesterday"])
+}
+
+@Test func aDayTheJobRanTwiceOnSaysTheTimeOfEach() {
+    let shown = results([
+        time("2026-12-09T13:00:00Z", "ok", run: "r13"),
+        time("2026-12-09T09:00:00Z", "ok", run: "r9"),
+        time("2026-12-01T09:00:00Z", "ok", run: "r1"),
+    ])
+    #expect(shown.map(\.day) == ["Today 1:00 PM", "Today 9:00 AM", "December 1"])
+}
+
+@Test func aResultIsNewsUntilItIsOpenedUnlessItAsksSomethingOfTheOwner() {
+    func news(_ state: String, _ run: Run) -> Bool {
+        jobResultIsNews(time("2026-12-09T09:00:00Z", state, run: "r9"), run: run)
+    }
+    #expect(news("ok", JobsMadeUp.ended("r9", "done", "All is well")))
+    #expect(news("delivery_failed", JobsMadeUp.ended("r9", "done", "All is well")))
+    #expect(news("ok", JobsMadeUp.run("r9", outcome: "pass")))
+    #expect(!news("ok", JobsMadeUp.ended("r9", "done", "All is well", seen: true)))
+    #expect(!news("ok", JobsMadeUp.ended("r9", "done", "Pay it", userMust: "Pay the invoice")))
+    #expect(!news("ok", JobsMadeUp.ended("r9", "could_not_finish", "Gmail isn't connected")))
+    #expect(!news("failed", JobsMadeUp.run("r9", outcome: "fail")))
+    #expect(!jobResultIsNews(time("2026-12-09T09:00:00Z", "ok", run: "r9"), run: nil))
+}
+
+@Test func onlyTheNewestResultIsMarkedAsSeenByOpeningThePage() {
+    let two = results(
+        [
+            time("2026-12-09T09:00:00Z", "ok", run: "r9"),
+            time("2026-12-08T09:00:00Z", "ok", run: "r8"),
+        ],
+        runs: [
+            JobsMadeUp.ended("r9", "done", "Seen", seen: true),
+            JobsMadeUp.ended("r8", "done", "Not opened"),
+        ])
+    #expect(JobResultsList.loaded(two, quietSince: nil, more: .end).news == nil)
+    #expect(
+        JobResultsList.loaded([two[1]], quietSince: nil, more: .end).news == RunId(rawValue: "r8"))
+    #expect(JobResultsList.loading.news == nil)
 }
 
 @Test func aResultShowsItsRunsReplyUnderTheHeadline() {

@@ -1129,9 +1129,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// What each job last came to: the newest of its times whose run has ended, for a page that
-    /// shows every job once. A job with no such run has none here. A run the owner marked seen says
-    /// so in its `seen`.
+    /// What each job last came to: the newest of its times that is over and was not skipped, for a
+    /// page that shows every job once. A job with no such time has none here. A run the owner
+    /// marked seen says so in its `seen`.
     public static let jobNewest =
         Call<JobNewestParams, JobNewestReturns>(
         row: CallRow(

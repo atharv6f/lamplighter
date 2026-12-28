@@ -34,7 +34,7 @@ class Bench(JobsBench):
         asyncio.run(save_made(self.log, made.side(RUN_SEEN, payload)))
 
 
-def test_each_job_gives_the_newest_of_its_times_whose_run_has_ended() -> None:
+def test_each_job_gives_the_newest_of_its_times_that_is_over() -> None:
     bench = Bench(saved=store_of(NOTES, PAGE_WATCH))
     early, late = claimed(NOTES, "2026-12-01 07:00"), claimed(NOTES, "2026-12-01 08:00")
     at_work, watched = (
@@ -44,7 +44,7 @@ def test_each_job_gives_the_newest_of_its_times_whose_run_has_ended() -> None:
     bench.ended(watched, "failed")
     bench.ended(early, "ok")
     bench.ended(late, "ok")
-    # What came to nothing leaves what the job said before as its newest.
+    # A time at work, or one with nothing new, leaves the one before it.
     bench.write(at_work, skipped(PAGE_WATCH, "2026-12-01 08:30"))
     bench.ran(at_work, "job")
 
@@ -55,6 +55,19 @@ def test_each_job_gives_the_newest_of_its_times_whose_run_has_ended() -> None:
         (watched.key, "failed"),
     ]
     assert [run.id for run in found.runs] == ["notes-run-3", "page-watch-run-1"]
+
+
+def test_a_time_that_was_refused_is_a_jobs_newest_so_that_you_are_told() -> None:
+    bench = Bench(saved=store_of(NOTES))
+    bench.ended(claimed(NOTES, "2026-12-01 07:00"), "ok")
+    refused = claimed(NOTES, "2026-12-01 08:00")
+    bench.write(refused)
+    bench.move(refused, "refused", ENDED)
+    found = bench.came_to()
+    assert [(each.key, each.state) for each in found.occurrences] == [
+        (refused.key, "refused")
+    ]
+    assert found.runs == ()
 
 
 def test_a_job_with_no_ended_run_has_none_and_one_not_saved_any_more_is_left_out() -> (

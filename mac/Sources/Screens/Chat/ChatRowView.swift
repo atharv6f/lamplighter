@@ -59,6 +59,8 @@ struct ChatRowView: View {
                 .environment(\.chatItem, item)
         case .keepGoing(let offer):
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
+        case .keptJob(let kept):
+            KeptJobView(kept: kept, context: context)
         }
     }
 }

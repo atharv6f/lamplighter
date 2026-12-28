@@ -62,6 +62,15 @@ public struct ReadFeedRow: Sendable {
 public let readFeedRows: [ReadFeedRow] = [
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     .marks("job.get", ["jobs", "job_runs"]),
+    ReadFeedRow(read: "job.newest") { arrival, _, _ in
+        // Besides the jobs and their times, whether the owner has seen a job's
+        // run, which is a change of the run.
+        switch arrival {
+        case .marksMoved(let moved): return !moved.isDisjoint(with: ["jobs", "job_runs"])
+        case .run(let run): return run.job != nil
+        case .statusSignal, .item, .notice: return false
+        }
+    },
     .marks("job.day", ["jobs", "job_runs"]),
     .marks("job.use", ["jobs", "job_runs"]),
     .marks("check.get", ["job_runs"]),

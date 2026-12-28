@@ -45,20 +45,24 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
     let cut = gardenDraft(check: start, cut: true)
     let whole = gardenDraft(
         check: start + " and due for water this week, by its last watered date.", cut: false)
+    let reaches = JobsLine("It'll read the web, and only write to you.")
     let view = whitePage {
         ExactBox {
             JobsCardBodyDrawn(
-                lines: jobsCardLines(cut, zone: zone), check: cut.checkText, firstLook: nil,
+                lines: jobsCardLines(cut, zone: zone), reaches: reaches, check: cut.checkText,
+                firstLook: nil,
                 foot: .showAll, showAll: { _ in })
         }
         ExactBox {
             JobsCardBodyDrawn(
-                lines: jobsCardLines(whole, zone: zone), check: whole.checkText, firstLook: nil,
+                lines: jobsCardLines(whole, zone: zone), reaches: reaches, check: whole.checkText,
+                firstLook: nil,
                 foot: .showAll, showAll: { _ in })
         }
         ExactBox {
             JobsCardBodyDrawn(
-                lines: jobsCardLines(cut, zone: zone), check: cut.checkText, firstLook: nil,
+                lines: jobsCardLines(cut, zone: zone), reaches: reaches, check: cut.checkText,
+                firstLook: nil,
                 foot: .notRead, showAll: { _ in })
         }
     }
@@ -92,7 +96,7 @@ private func gardenJob(brief: String, time: String) -> String {
     let view = whitePage {
         ExactBox {
             JobsCardBodyDrawn(
-                lines: jobsCardLines(draft, zone: zone), check: nil, firstLook: nil,
+                lines: jobsCardLines(draft, zone: zone), reaches: nil, check: nil, firstLook: nil,
                 foot: .showAll, showAll: { _ in })
         }
     }

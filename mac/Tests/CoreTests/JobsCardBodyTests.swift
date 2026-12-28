@@ -193,7 +193,7 @@ private func text(_ words: String) -> Json {
         question.heading
             == .setsUp(
                 JobsLine([
-                    .words("Set up the job "), .record(RecordText("inbox-digest")), .words("?"),
+                    .words("Keep "), .record(RecordText("Inbox digest")), .words(" going?"),
                 ])))
     _ = await rig.link.connect()
     await rig.arm(card)
