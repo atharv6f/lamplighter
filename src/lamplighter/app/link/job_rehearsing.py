@@ -15,8 +15,9 @@ class JobRehearsing:
     """What only the running service gives a rehearsal, as the reader runs nothing.
 
     `caps` gives the caps today has reached. `local_models` gives the
-    health of each model of this Mac the config in use has, which a
-    kept job's rehearsal runs on, or None when no config is in use.
+    health of each model that a rehearsal kept on this Mac may call on the
+    config in use, or None when no config is in use. It is given the job's own
+    model, or None for your main one.
     `skills` gives the names of the skills in use there, or None the same way,
     and `profiles` what each model of that config can do.
     `wake` wakes the workers, which carry the rehearsal on as any session.
@@ -24,7 +25,9 @@ class JobRehearsing:
     """
 
     caps: Callable[[], Awaitable[CapsReached | Failure]]
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    local_models: Callable[
+        [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
+    ]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
@@ -59,13 +62,14 @@ async def cap_reached(
     return None if free else refusal("cap_reached", CAP_REACHED)
 
 
-async def no_local_model(rehearsing: JobRehearsing, down: str) -> Refusal | None:
-    """Refuse a rehearsal kept here with `down` when no model of this Mac is up.
+async def no_local_model(
+    rehearsing: JobRehearsing, own_model: str | None, down: str
+) -> Refusal | None:
+    """Refuse a rehearsal kept here with `down` when no model it may call is up.
 
-    One kept here runs only on a model of this Mac, so it would end before its
-    first step.
+    It would end before its first step. `own_model` is the job's own.
     """
-    checks = await rehearsing.local_models()
+    checks = await rehearsing.local_models(own_model)
     if checks is None or isinstance(checks, Failure):
         # No config is in use, or its models could not be read, so no
         # model of this Mac is known to be up.

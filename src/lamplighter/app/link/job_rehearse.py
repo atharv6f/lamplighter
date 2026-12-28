@@ -57,7 +57,7 @@ async def job_rehearse(
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
     the job's skill, repository or own model is not in use, and with
-    `local_model_down` for a job kept on this Mac when no model of this Mac is up.
+    `local_model_down` for a job kept on this Mac when no model it may call is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -71,7 +71,7 @@ async def job_rehearse(
     if cannot is None:
         cannot = await _repo_or_model_gone(parts, rehearsing, job)
     if cannot is None and job.private:
-        cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
+        cannot = await no_local_model(rehearsing, job.model, LOCAL_MODEL_DOWN)
     if cannot is not None:
         return cannot
     second = context.clock.now().replace(microsecond=0)

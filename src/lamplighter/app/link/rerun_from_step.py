@@ -85,7 +85,7 @@ async def rerun_from_step(
     here = stays_on_this_mac(found, params.run) or asker.keep_here()
     cannot = await cap_reached(context, rehearsing, here, None)
     if cannot is None and here:
-        cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
+        cannot = await no_local_model(rehearsing, None, LOCAL_MODEL_DOWN)
     if cannot is not None:
         return cannot
     paid = not here and not all(on_this_mac(entry) for entry in asker.entries)
