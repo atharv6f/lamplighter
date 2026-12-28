@@ -1,10 +1,11 @@
 """What the SQLite event log does beyond the port's contract tests."""
 
+import dataclasses
 import sqlite3
 from pathlib import Path
 
 from lamplighter.adapters.sqlite import SqliteEventLog
-from lamplighter.ports import Event, Failure
+from lamplighter.ports import Event, Failure, NewEvent
 from tests.sqlite.helpers import failure_of, note, opened, run
 
 
@@ -99,3 +100,28 @@ def test_the_head_does_not_go_back_when_the_newest_rows_are_deleted(
     before = run(log.head())
     connection.execute("DELETE FROM events WHERE session_id = 'sess-b'")
     assert run(log.head()) == before
+
+
+def test_listing_the_sessions_does_not_read_every_event_of_them(tmp_path: Path) -> None:
+    # The app's lists are told anew at each change, so on a store in long use a list
+    # that grows with every event ever saved would be most of the service's work.
+    long, short = (opened(tmp_path / f"{name}.db") for name in ("long", "short"))
+    for connection, events in ((long, 400), (short, 4)):
+        for session_id in ("sess-a", "sess-b"):
+            run(log_on(connection).append(session_id, [note()] * events, 0))
+            run(log_on(connection).append(session_id, [mark("run_end")], events))
+    assert _steps_of_a_list(long) == _steps_of_a_list(short)
+
+
+def mark(kind: str) -> NewEvent:
+    return dataclasses.replace(note(), type=kind)
+
+
+def _steps_of_a_list(connection: sqlite3.Connection) -> int:
+    steps: list[None] = []
+    connection.set_progress_handler(lambda: steps.append(None), 1)
+    infos = run(log_on(connection).sessions(None))
+    connection.set_progress_handler(None, 0)
+    assert not isinstance(infos, Failure)
+    assert [info.session_id for info in infos] == ["sess-a", "sess-b"]
+    return len(steps)
