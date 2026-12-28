@@ -35,6 +35,7 @@ from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
+from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
@@ -680,6 +681,10 @@ async def _tool_move(
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
+    if deps.files_here is not None and spec.workspace is None:
+        reader = FilesReader(session_id, spec.private, _typed(view, spec))
+        tools = WithFilesHere(deps.tools, deps.files_here, reader)
+        deps = replace(deps, tools=tools)
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
     mode = await decision_mode(session_id, events, deps.log)
@@ -714,6 +719,14 @@ async def _tool_move(
     return await _decided_with_what_was_said(
         session_id, view, move, events, shown, spec, deps, mode
     )
+
+
+def _typed(view: RunView, spec: RunSpec) -> tuple[str, ...]:
+    # Where you may have named a file. What a helper is asked, a model wrote.
+    if spec.depth > 0:
+        return ()
+    texts = (text for _, text in view.your_words)
+    return (*texts, *(file.name for file in view.files))
 
 
 async def _decided_with_what_was_said(

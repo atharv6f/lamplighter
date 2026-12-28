@@ -41,19 +41,45 @@ extension DraftLink {
     }
 }
 
+extension OpenChat {
+    /// Whether the owner can let this chat use a thing that was left out: it has
+    /// a way in, and the next message doesn't hold it yet.
+    public func canUse(_ left: LeftOutThing) -> Bool {
+        if left.kind == .file { return !draft.contains(left.title.text) }
+        guard let link = DraftLink(left) else { return false }
+        return !links.all.contains { $0.id == link.id }
+    }
+
+    /// Puts a thing that was left out in the next message. A file is let in by
+    /// its name in the owner's own words, so its name goes where they type.
+    public func use(_ left: LeftOutThing) {
+        if left.kind == .file {
+            let name = left.title.text
+            // One with no dot in it reads as any word, so the service asks for
+            // the word "file" beside it.
+            let isPlain = !name.contains(where: { "./".contains($0) })
+            let gap = draft.isEmpty || draft.last?.isWhitespace == true ? "" : " "
+            draft += gap + (isPlain ? "the file " : "") + name + " "
+        } else if let link = DraftLink(left) {
+            links.add(link)
+        }
+    }
+}
+
 /// The words about what was left out.
 public enum LeftOutWords {
     /// Opens the names.
     public static let show: AppWords = "Show"
     /// Closes them.
     public static let hide: AppWords = "Hide"
-    /// Beside a name: links it in the next message.
+    /// Beside a name: puts it in the next message.
     public static let useHere: AppWords = "Use in this chat"
 
     static func count(_ things: [LeftOutThing]) -> AppWords {
         let kinds: [(LeftOutKind, one: AppWords, more: AppWords)] = [
             (.chat, " chat", " chats"), (.job, " job", " jobs"),
             (.fact, " memory", " memories"), (.artifact, " artifact", " artifacts"),
+            (.file, " file", " files"),
         ]
         var counted = kinds.compactMap { kind, one, more -> AppWords? in
             let count = things.count { $0.kind == kind }

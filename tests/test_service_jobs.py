@@ -226,6 +226,8 @@ def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
     # Both change the one work folder, so both take their turns in it.
     job, chat = given
     assert job.folder_turns is not None and job.folder_turns is chat.folder_turns
+    # Both know which files a model on this Mac wrote.
+    assert job.files_here is not None and job.files_here is chat.files_here
     # Both share the models of this Mac, where the chat goes first.
     assert isinstance(job.way, GivesWay) and isinstance(chat.way, GoesFirst)
     assert job.way.way is chat.way.way

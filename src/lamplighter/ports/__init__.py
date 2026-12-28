@@ -233,6 +233,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    no_closed_paths,
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
@@ -265,6 +266,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
@@ -718,6 +720,7 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    CLOSED_PATHS,
     LeftOut,
     Plan,
     ServerQuestion,
@@ -849,6 +852,7 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "CLOSED_PATHS",
     "UNDO_TOOL",
     "left_this_mac",
     "page_error_name",
@@ -929,6 +933,8 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "DiskFolder",
     "DiskFolderStore",
+    "FileKeptHere",
+    "FilesKeptHere",
     "FolderAccess",
     "FolderRow",
     "FolderStore",
@@ -1499,6 +1505,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "no_closed_paths",
     "refused_command",
     "saved_json",
     "saved_size",

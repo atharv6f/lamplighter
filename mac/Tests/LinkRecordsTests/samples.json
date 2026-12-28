@@ -5573,7 +5573,7 @@
  },
  "LeftOutThing": {
   "id": "made-up text",
-  "kind": "artifact",
+  "kind": "file",
   "title": {
    "cut": true,
    "source": "outside",
@@ -10564,7 +10564,7 @@
    "left_out": [
     {
      "id": "made-up text",
-     "kind": "artifact",
+     "kind": "file",
      "title": {
       "cut": true,
       "source": "outside",
@@ -14280,7 +14280,7 @@
   "left_out": [
    {
     "id": "made-up text",
-    "kind": "artifact",
+    "kind": "file",
     "title": {
      "cut": true,
      "source": "outside",

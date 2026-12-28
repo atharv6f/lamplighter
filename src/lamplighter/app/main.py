@@ -214,6 +214,7 @@ from lamplighter.adapters.sqlite import (
     SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFilesKeptHere,
     SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
@@ -3766,6 +3767,13 @@ def stores_on(
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
+        files_here=SqliteFilesKeptHere(
+            connection,
+            clock,
+            os.getpid(),
+            config.tools.work_dir,
+            config.tools.scratch_dir,
+        ),
     )
 
 

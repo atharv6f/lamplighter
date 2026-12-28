@@ -54,7 +54,8 @@
     "chat": "A chat, or the session of a job's run.",
     "fact": "A saved fact.",
     "job": "A job.",
-    "artifact": "An artifact, such as a document."
+    "artifact": "An artifact, such as a document.",
+    "file": "A file in a folder, by its path, or a whole folder."
    }
   },
   "CheckOutcome": {

@@ -1,5 +1,5 @@
 // The quiet line under a search that passed over things kept on this Mac. It
-// opens to their names, each with a press that links it in the next message.
+// opens to their names, each with a press that puts it in the next message.
 
 import Core
 import Design
@@ -41,10 +41,8 @@ struct LeftOutView: View {
                 inRow: thing.title, role: .chatStep, outsideLabel: ShellWords.fromOutside
             )
             .lineLimit(1)
-            if let chat, let link = DraftLink(thing),
-                !chat.links.all.contains(where: { $0.id == link.id })
-            {
-                TextLink(LeftOutWords.useHere) { chat.links.add(link) }
+            if let chat, chat.canUse(thing) {
+                TextLink(LeftOutWords.useHere) { chat.use(thing) }
             }
         }
         .frame(minHeight: StepLayout.lineHeight)

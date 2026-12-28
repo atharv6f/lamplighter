@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 17
+LAYOUT_VERSION = 18
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -482,6 +482,23 @@ DISK_FOLDERS_LAYOUT = (
 ) STRICT""",
 )
 
+# What layout version 18 added to version 17: the files a model on this Mac
+# wrote, and a note of each of its commands that has not ended.
+FILES_KEPT_HERE_LAYOUT = (
+    """CREATE TABLE files_kept_here (
+  path        TEXT    PRIMARY KEY,
+  inode       INTEGER,
+  session_id  TEXT,
+  kept_at     TEXT    NOT NULL
+) STRICT""",
+    """CREATE TABLE commands_kept_here (
+  number      INTEGER PRIMARY KEY,
+  session_id  TEXT    NOT NULL,
+  since_ns    INTEGER NOT NULL,
+  pid         INTEGER NOT NULL
+) STRICT""",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -735,6 +752,7 @@ _STEPS = (
     DELETED_LAYOUT,
     MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
+    FILES_KEPT_HERE_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

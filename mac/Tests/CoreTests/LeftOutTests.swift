@@ -48,6 +48,35 @@ private func search(_ id: String, _ left: [LeftOutThing]?) -> StepItem {
     #expect(DraftLink(thing(.artifact, "a-1", "Picnic plan"))?.id == "lamplighter://artifact/a-1")
 }
 
+@MainActor @Test(arguments: [
+    ("", "shop/list.txt", "shop/list.txt "),
+    ("Sum up", "list.txt", "Sum up list.txt "),
+    ("Look in ", "shop/.git/", "Look in shop/.git/ "),
+    ("Read", "draft", "Read the file draft "),
+])
+func aFileLeftOutIsLetInByItsNameInTheBox(typed: String, name: String, becomes: String) {
+    let rig = ActRig(capabilities: ["link", "sessions"])
+    let source = ChatSource(loader: rig.link.loader)
+    let chat = OpenChat(session: SessionId(rawValue: "s1"), source: source, acts: rig.runner)
+    chat.draft = typed
+    let file = thing(.file, "/made-up/\(name)", name)
+    #expect(chat.canUse(file))
+    chat.use(file)
+    #expect(chat.draft == becomes && chat.links.all.isEmpty)
+    #expect(!chat.canUse(file))
+}
+
+@MainActor @Test func aThingLeftOutThatCanBeLinkedIsLinkedOnce() {
+    let rig = ActRig(capabilities: ["link", "sessions"])
+    let source = ChatSource(loader: rig.link.loader)
+    let chat = OpenChat(session: SessionId(rawValue: "s1"), source: source, acts: rig.runner)
+    #expect(chat.canUse(papers))
+    chat.use(papers)
+    #expect(chat.links.all.map(\.id) == ["lamplighter://chat/papers"])
+    #expect(!chat.canUse(papers) && chat.draft.isEmpty)
+    #expect(!chat.canUse(thing(LeftOutKind(rawValue: "made-up"), "x", "X")))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
 func theBoxOfAFactsPageSaysWhenThatFactIsSentToAPaidModel(isKept: Bool) async throws {
     let rig = ActRig(capabilities: ["link", "models", "sessions", "memory"])

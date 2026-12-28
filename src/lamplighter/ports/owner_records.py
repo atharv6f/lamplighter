@@ -868,12 +868,13 @@ RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
 )
 
 # What a call can pass over, since it is kept on this Mac.
-type LeftOutKind = Literal["chat", "fact", "job", "artifact"]
+type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
 LEFT_OUT_KIND_VALUES: tuple[LeftOutKind, ...] = (
     "chat",
     "fact",
     "job",
     "artifact",
+    "file",
 )
 
 # A check's answer.

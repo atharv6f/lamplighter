@@ -10,12 +10,17 @@ break, that one record is garbled.
 """
 
 import asyncio
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
+from lamplighter.adapters.builtin_tools.settings import (
+    ToolSettings,
+    closed_paths,
+    command_env,
+)
 from lamplighter.adapters.builtin_tools.work_paths import Refused, path_parts
 from lamplighter.ports import (
     Command,
@@ -91,6 +96,7 @@ async def search_files(
     argv = _argv(settings, arguments, left_out)
     if isinstance(argv, ToolResult):
         return argv
+    closed = closed_paths(arguments)
     skipped = await asyncio.to_thread(_skipped_here, settings, arguments)
     command = Command(
         argv=argv,
@@ -99,6 +105,7 @@ async def search_files(
         profile="read_only",
         wall_ms=SEARCH_SECONDS * 1000,
         capture_bytes=CAPTURE_BYTES,
+        closed=closed,
     )
     ran = await executor.run(command)
     if isinstance(ran, Failure):
@@ -107,7 +114,11 @@ async def search_files(
         raise asyncio.CancelledError
     if ran.timed_out:
         return ToolResult(_TIMED_OUT, True, "none")
-    if arguments.get("target", "content") == "names":
+    names = arguments.get("target", "content") == "names"
+    if closed:
+        within = [os.path.relpath(path, settings.work_dir) for path in closed]
+        ran = _without(ran, within, nothing_found=0 if names else 1)
+    if names:
         given = _names(ran)
     else:
         given = _content(ran, grouped=arguments.get("around", 0) != 0)
@@ -116,6 +127,26 @@ async def search_files(
     # Without it, "No matches" reads as "nowhere in this folder".
     line = f"[Not searched: {', '.join(skipped)}.]"
     return replace(given, text=f"{given.text}\n{line}")
+
+
+def _without(ran: ExecResult, closed: Sequence[str], nothing_found: int) -> ExecResult:
+    # The names of closed files are in their folder's list, and the search says
+    # of each that it could not read it. The model is told neither. Once
+    # nothing else is left, it is a search that found nothing.
+    about = tuple(
+        f"{start}./{path}{end}".encode()
+        for path in closed
+        for start in ("", "find: ", "grep: ")
+        for end in ("/", ":", "\n")
+    )
+    lines = ran.output.splitlines(keepends=True)
+    kept = [line for line in lines if not (line + b"\n").startswith(about)]
+    if len(kept) == len(lines):
+        return ran
+    output = b"".join(kept)
+    return replace(
+        ran, output=output, exit_code=ran.exit_code if output else nothing_found
+    )
 
 
 def _skipped_here(settings: ToolSettings, arguments: JsonObject) -> list[str]:

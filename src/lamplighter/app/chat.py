@@ -88,6 +88,7 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    FilesKeptHere,
     IdSource,
     Inbox,
     JsonObject,
@@ -173,7 +174,8 @@ class Stores:
     in use, which the stores' scan knows, or the shape of one. `disk_folders`
     says in which folders outside the work folder an undo may put files back.
     `changes_made` reads what was changed in your accounts, and stores with
-    none pick no account by whom you wrote to.
+    none pick no account by whom you wrote to. `files_here` knows which files
+    a run kept on this Mac wrote.
     """
 
     log: EventLog
@@ -187,6 +189,7 @@ class Stores:
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None
+    files_here: FilesKeptHere | None = None
 
 
 async def _nothing_to_close() -> None:
@@ -639,6 +642,7 @@ class ChatConfigs:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
+            files_here=stores.files_here,
         )
         shared, kept = (
             asking_run_spec(run_spec(config, tooling, parts.code_revision, private))

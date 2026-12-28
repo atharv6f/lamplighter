@@ -116,15 +116,19 @@ class TestsOnTree:
     missed_files: int
 
 
-type LeftOutKind = Literal["chat", "fact", "job", "artifact"]
+# What the harness puts in a command's or a search's call: the files and folders
+# kept on this Mac that it may not reach, whole. No schema offers it to a model.
+CLOSED_PATHS = "closed_paths"
+
+type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
 
 
 @dataclass(frozen=True, slots=True)
 class LeftOut:
     """A thing a call would have given, but for being kept on this Mac.
 
-    `title` is what you call it: the name of a chat, a job or an artifact, or a
-    fact's words.
+    `title` is what you call it: the name of a chat, a job or an artifact, a
+    fact's words, or a file's path. A file has its whole path as its id.
     """
 
     kind: LeftOutKind

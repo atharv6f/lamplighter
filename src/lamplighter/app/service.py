@@ -1908,6 +1908,7 @@ class _Service:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
+            files_here=stores.files_here,
             folder_turns=self._folder_turns,
             artifacts=self._opened.artifacts,
         )
@@ -1970,7 +1971,7 @@ class _Service:
         )
 
     async def _model_on_this_mac(self) -> AskModel | Failure:
-        config = await self._of_active(self._settings_of)
+        config = await self._of_active(self._config_of)
         if isinstance(config, Failure):
             return config
         # The offers' look runs in this very process, so a model file that

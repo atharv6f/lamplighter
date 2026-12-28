@@ -1821,8 +1821,11 @@ public struct LeftOutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// An artifact, such as a document.
     public static let artifact = LeftOutKind(rawValue: "artifact")
 
+    /// A file in a folder, by its path, or a whole folder.
+    public static let file = LeftOutKind(rawValue: "file")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact]
+    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact, LeftOutKind.file]
 }
 
 /// A check's answer.
