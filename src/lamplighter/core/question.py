@@ -18,6 +18,7 @@ from lamplighter.core.policy import (
     NO_RULE,
     OTHERS_SKILL,
     PRIVATE_DETAIL,
+    PUT_ASIDE,
     READER_CHANGE,
     REPEATED_CHANGE,
     SERVER_ASKS,
@@ -66,10 +67,13 @@ _FIXED_WHYS = {
     OTHERS_SKILL: "This session uses a skill someone else wrote.",
     TAINTED_STANDING: (
         "This session has read text from outside, and this sets up or changes"
-        " a job or a skill."
+        " a job, a skill or a folder of this Mac."
     ),
-    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
+    STANDING_CHANGE: (
+        "A job, skill or open folder outlasts this session, so it always asks."
+    ),
     READER_CHANGE: "A reader asks before each step that can act as you.",
+    PUT_ASIDE: "It needed your yes when the job's run came to it.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",
     ALWAYS_ASKS: "Others see this change, or nothing can put it back.",

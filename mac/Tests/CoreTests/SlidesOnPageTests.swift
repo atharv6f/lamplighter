@@ -236,5 +236,15 @@ private func typed(_ words: String, as change: String = "write", on version: Int
         let byHand = await ByHand()
         let changed = byHand.slides.filled.text
         #expect(changed.contains("Bring forward"))
+        #expect(changed.contains(#""say":"#))
+    }
+
+    @Test func slidesWithNoChatHaveNoButtonThatAsksInIt() async throws {
+        let byHand = await ByHand()
+        let slides = SlidesOnPage(deck(version: 6), acts: byHand.rig.runner, hasChat: false) {
+            nil
+        }
+        #expect(slides.filled.text.contains("Bring forward"))
+        #expect(!slides.filled.text.contains(#""say":"#))
     }
 }

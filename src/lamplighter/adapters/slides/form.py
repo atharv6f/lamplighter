@@ -33,6 +33,7 @@ from lamplighter.adapters.slides.slide_tags import (
 from lamplighter.adapters.slides.slide_text import (
     Deck,
     NotSlides,
+    read_added_rules,
     read_box,
     read_deck,
     read_slide_again,
@@ -161,6 +162,12 @@ class SlidesForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that add slides to the deck, or boxes to a slide."""
         if place.parent is None:
+            # Rules have one place in a deck, wherever a model says to add them.
+            rules = read_added_rules(text)
+            if isinstance(rules, NotSlides):
+                return Unreadable(rules.wrong)
+            if rules is not None:
+                return _with_rules(at, rules)
             slides = read_slides(text)
             if isinstance(slides, NotSlides):
                 return Unreadable(slides.wrong)
@@ -317,6 +324,13 @@ def _saved_slide(at: ArtifactAt, part: ArtifactPart) -> _SavedSlide:
         notes=str(part.body.get("notes", "")),
     )
     return _SavedSlide(part, slide, boxes)
+
+
+def _with_rules(at: ArtifactAt, rules: str) -> tuple[ArtifactEdit, ...]:
+    # Every deck has a style: one written without gets an empty one.
+    style = next(part for part in at.parts if part.kind == STYLE)
+    css = f"{style.body.get('css', '')}\n{rules}".strip()
+    return _style_edits(at, style, css)
 
 
 def _style_edits(

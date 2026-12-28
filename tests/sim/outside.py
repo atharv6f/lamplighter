@@ -63,11 +63,12 @@ from tests.sim.stretch import (
     scheduled,
     tag_of,
 )
-from tests.sim.stretch_model import choose_for
+from tests.sim.stretch_model import call_id_of, choose_for
 from tests.sim.time_faults import TimeFaults
 from tests.sim.you_at_terminal import Line, Typed, YouAtTerminal
 from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
 from tests.store_reading import (
+    read_call,
     read_occurrence,
     read_questions,
     read_saved,
@@ -94,7 +95,8 @@ class Outside:
 
     `stays` names, for each request the model got, whether the model it
     went to stays on the Mac. `answered` holds each question you have
-    answered or chosen not to. `waiting_answers` holds, by an older
+    answered or chosen not to, and `asked_about` which of the stretch's calls a
+    question is about, once that was looked up. `waiting_answers` holds, by an older
     message's tag, your messages queued to answer its reply once it is
     shown. `quiet_at` is the time the world was last seen quiet. `wrong`
     holds each failure of the outside world's own code, yours or the
@@ -138,6 +140,7 @@ class Outside:
     passed: list[Passed] = field(default_factory=list[Passed])
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     answered: set[str] = field(default_factory=set[str])
+    asked_about: dict[str, str] = field(default_factory=dict[str, str])
     waiting_answers: dict[str, list[Update]] = field(
         default_factory=dict[str, list[Update]]
     )
@@ -386,7 +389,7 @@ def _answer_on_telegram(
     if ask.approval_id in outside.answered:
         return
     outside.answered.add(ask.approval_id)
-    answer = _answer_to(_asked(outside, ask.approval_id), outside.stretch)
+    answer = _answer_to(outside, _asked(outside, ask.approval_id))
     at = _when(answer, ask, outside.true_clock.now())
     if answer == "none" or at is None:
         return
@@ -438,7 +441,7 @@ def _asked_at_terminal(outside: Outside, question: Question) -> list[Typed]:
     outside.answered.add(question.id)
     asked = _asked(outside, question.id)
     ask = _ask_of(asked.payload)
-    answer = _answer_to(asked, outside.stretch)
+    answer = _answer_to(outside, asked)
     at = _when(answer, ask, outside.true_clock.now())
     if at is None:
         return []
@@ -470,17 +473,32 @@ def _asked(outside: Outside, approval_id: str) -> Event:
     return asked[0]
 
 
-def _answer_to(asked: Event, stretch: Stretch) -> Answer:
-    # The stretch's answer for the call the question is about. A job's run
-    # makes its call ids its own by a suffix on the stretch's.
-    if _a_job_s_after_the_end(asked, stretch):
+def _answer_to(outside: Outside, asked: Event) -> Answer:
+    # The stretch's answer for the call the question is about.
+    if _a_job_s_after_the_end(outside, asked):
         return "no"
+    return _calls(outside.stretch)[_call_asked_about(outside, asked)].answer
+
+
+def _call_asked_about(outside: Outside, asked: Event) -> str:
+    # The id of the stretch's call that the question is about. A job's run makes its
+    # call ids its own by a suffix on the stretch's. What it put aside is asked about
+    # after its reply, by calls that code made with ids of their own, so such a call
+    # is found by what it holds. A call never changes, so it is looked up once.
     call_id = str(asked.payload["call_id"])
     stretch_id = "-".join(call_id.split("-")[:2])
-    return _calls(stretch)[stretch_id].answer
+    if stretch_id in _calls(outside.stretch):
+        return stretch_id
+    approval_id = str(asked.payload["approval_id"])
+    if approval_id not in outside.asked_about:
+        made = read_call(outside.store, asked.session_id, call_id)
+        found = call_id_of(outside.stretch, made.name, made.arguments or {})
+        # A call that is not the stretch's keeps its id, which you then can't answer.
+        outside.asked_about[approval_id] = found or stretch_id
+    return outside.asked_about[approval_id]
 
 
-def _a_job_s_after_the_end(asked: Event, stretch: Stretch) -> bool:
+def _a_job_s_after_the_end(outside: Outside, asked: Event) -> bool:
     # A job's question asked after the stretch's end you say no to at once:
     # jobs that ask on every run, with an answer you never give, can hold a
     # question open at every moment, and the world would never go quiet.
@@ -488,9 +506,12 @@ def _a_job_s_after_the_end(asked: Event, stretch: Stretch) -> bool:
     # asked. The time asked is on the Mac's wall, which the plan's steps
     # keep within minutes of the true time: a job's question near the end
     # may fall on either side, and the deadline judges it the same way.
-    stretch_id = "-".join(str(asked.payload["call_id"]).split("-")[:2])
+    stretch = outside.stretch
+    if datetime.fromisoformat(asked.at) <= stretch_end(stretch):
+        return False
+    stretch_id = _call_asked_about(outside, asked)
     by_jobs = {job.job_id for job in stretch.jobs}
-    return datetime.fromisoformat(asked.at) > stretch_end(stretch) and any(
+    return any(
         turn.tag in by_jobs
         and any(c.call_id == stretch_id for s in turn.steps for c in s)
         for turn in stretch.turns
@@ -584,7 +605,7 @@ def deadline(outside: Outside) -> datetime:
         # say, so the store is not read.
         return last + timedelta(seconds=WORK_S + outside.down_s)
     for event in read_questions(outside.store):
-        if not _a_job_s_after_the_end(event, stretch):
+        if not _a_job_s_after_the_end(outside, event):
             closes = datetime.fromisoformat(str(event.payload["expires_at"]))
             last = max(last, closes)
     return last + timedelta(seconds=WORK_S + outside.down_s)

@@ -4,9 +4,11 @@
    "doc": "Why something needs the owner.",
    "values": {
     "question": "A question is open.",
-    "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it.",
+    "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it. A job's also goes when the owner ends or removes the job, or when a later run of it asks something else.",
     "failed_run": "A run failed, or its check failed.",
     "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
+    "job_over": "A job's newest run said that the words which end the job hold now. It stays until the owner ends the job or keeps it going, or a later run no longer says so.",
+    "yours_to_do": "A job's run ended with something only the owner can do. It stays until the owner marks it as seen or carries on in its session, for 30 days at most.",
     "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
@@ -56,7 +58,12 @@
     [
      "said",
      "MarkedText?",
-     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For a held fact, the fact."
+     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For something the owner has to do, what it is. For a held fact, the fact."
+    ],
+    [
+     "otherwise",
+     "MarkedText?",
+     "What goes wrong if the owner doesn't, when a job's run said so."
     ],
     [
      "due",
@@ -81,7 +88,7 @@
     [
      "job",
      "JobId?",
-     "The job, when it is about one."
+     "The job, when it is about one: a job's run, a question a job's run asked, or a job that may be over."
     ],
     [
      "question",
@@ -202,7 +209,7 @@
   "attention.list": {
    "kind": "read",
    "needs": "watch",
-   "doc": "Everything that needs the owner now, worked out in one place so that the home line, the menu bar, the side menu and Activity always agree.",
+   "doc": "Everything that needs the owner now, worked out in one place so that the home line, the menu bar, the side menu and each page always agree.",
    "result": [
     [
      "entries",

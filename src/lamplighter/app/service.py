@@ -41,6 +41,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -91,9 +92,16 @@ from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
 from lamplighter.app.offer_marks import offer_book
 from lamplighter.app.offers import AskModel, model_on_this_mac
+from lamplighter.app.open_folder_tool import OpenFolderTool
+from lamplighter.app.opened_folders import (
+    FileToolsInFolders,
+    OpenedFolders,
+    ToolsOn,
+    UndoInFolders,
+)
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -186,6 +194,7 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -202,6 +211,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
+    DiskFolderStore,
     Event,
     Failure,
     HealthCheck,
@@ -311,10 +321,12 @@ class StoreTools:
     model and to the proposer. Only a private one's
     tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
+    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
+    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -405,6 +417,8 @@ class ServiceParts:
     out, or is None in a service a test builds, whose link then offers none.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
+    `folder_tools` builds the file tools on one folder of this Mac you
+    opened, or is None in a service a test builds, which then asks for none.
     `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
     where there is no Reminders.
     """
@@ -455,6 +469,7 @@ class ServiceParts:
     )
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
+    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -717,6 +732,7 @@ def store_tools(
     return StoreTools(
         (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
+        opened.stores.disk_folders,
     )
 
 
@@ -727,11 +743,59 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = parts.tooling(config, blobs)
+    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
+        parts.tooling(config, blobs)
+    )
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
+
+
+def never_opened(config: Config, home: Path) -> tuple[str, ...]:
+    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
+
+    A coding session's copy has a wall and frozen files of its own, and the
+    programs and weights of a local model run outside every wall, so a change
+    to one through a folder you opened would pass them all.
+    """
+    code = () if config.code is None else (config.code.dir,)
+    return (
+        *config.protected,
+        config.tools.scratch_dir,
+        config.checks.scratch_dir,
+        str(home / MODELS_FOLDER.removeprefix("~/")),
+        *code,
+    )
+
+
+def with_opened_folders(
+    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
+) -> Callable[[Tooling], Tooling]:
+    """Give what lets a set of tools reach the folders you opened, and ask for one.
+
+    What it changes there, its undoer puts back.
+    """
+
+    def reaching(tooling: Tooling) -> Tooling:
+        if parts.folder_tools is None:
+            return tooling
+        home = Path.home().resolve()
+        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
+        reach = FileToolsInFolders(
+            tooling.tools,
+            OpenedFolders(folders, places),
+            parts.folder_tools(config, blobs),
+        )
+        asks = OpenFolderTool(folders, places)
+        undoer = tooling.undoer
+        return replace(
+            tooling,
+            tools=JoinedTools(reach, asks),
+            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
+        )
+
+    return reaching
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
@@ -1568,7 +1632,10 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
+                # It gets no folder you opened: a repository's own files may
+                # lie in one, and a coding run writes only its copy.
+                shown = _with_store_tools(copy.tooling, tools)
+                return replace(copy, tooling=shown)
 
             return made
 
@@ -1795,6 +1862,7 @@ class _Service:
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
+            saved_jobs=self._opened.saved_jobs,
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
@@ -1814,7 +1882,9 @@ class _Service:
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
-        projector = TraceProjector(stores.log, stores.blobs, sink, parts.cursor)
+        projector = TraceProjector(
+            stores.log, stores.blobs, stores.folders, sink, parts.cursor
+        )
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),

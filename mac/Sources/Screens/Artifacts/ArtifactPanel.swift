@@ -7,6 +7,16 @@ import LinkRecords
 import SwiftUI
 import Words
 
+/// What an artifact's panel can do in the chat beside it.
+struct ChatBeside {
+    /// Says something in the chat.
+    let ask: @MainActor (AppWords) async -> Void
+    /// Starts a message there that the owner ends.
+    let begin: @MainActor (String) -> Void
+    /// Puts words of the page shown in its message box.
+    let write: @MainActor (String, Artifact) -> Void
+}
+
 /// An artifact beside its chat.
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
@@ -24,24 +34,20 @@ struct ArtifactPanel: View {
     /// first one made is kept. So the script is kept too: a later one would
     /// tell what it hears to comments that are gone.
     @State private var commentScript: PageScript
-    private let ask: (@MainActor (AppWords) async -> Void)?
-    private let begin: @MainActor (String) -> Void
+    private let chat: ChatBeside?
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    /// `ask` says something in the chat beside the artifact, `begin` starts a
-    /// message there that the owner ends, and `write` puts the words of the
-    /// page shown in its message box.
+    /// `chat` is nil when the artifact stands on a page of its own.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        ask: @escaping @MainActor (AppWords) async -> Void,
-        begin: @escaping @MainActor (String) -> Void,
-        write: @escaping @MainActor (String, Artifact) -> Void, close: @escaping () -> Void
+        chat: ChatBeside?, close: @escaping () -> Void
     ) {
         self.close = close
-        self.begin = begin
-        self.ask = context.acts == nil ? nil : ask
+        // On the reader of a stopped service nothing can be said either.
+        let chat = context.acts == nil ? nil : chat
+        self.chat = chat
         self.context = context
         loader = context.source.loader
         acts = context.acts
@@ -49,8 +55,10 @@ struct ArtifactPanel: View {
         let beside = CommentedArtifact(
             of: open, beside: comments, loader: context.source.loader)
         _open = State(initialValue: open)
-        let writes: @MainActor (String) -> Void = { [weak open] words in
-            if case .shown(let shown)? = open?.state { write(words, shown.artifact) }
+        let writes = chat.map { chat -> @MainActor (String) -> Void in
+            { [weak open] words in
+                if case .shown(let shown)? = open?.state { chat.write(words, shown.artifact) }
+            }
         }
         _beside = State(initialValue: beside)
         let versions = EarlierVersions(
@@ -72,7 +80,7 @@ struct ArtifactPanel: View {
         _page = State(
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
-                writes: context.acts == nil ? nil : writes))
+                writes: writes))
         _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
@@ -185,7 +193,7 @@ struct ArtifactPanel: View {
                     if let acts, LookMenu.isFor(shown.artifact.type) {
                         LookMenu(
                             shown: shown, acts: acts,
-                            changed: { [open] in await open.tryAgain() }, begin: begin)
+                            changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
                     }
                     SaveAsMenu(files: files(of: shown))
                 }
@@ -251,7 +259,7 @@ struct ArtifactPanel: View {
             } else if slidesText != nil {
                 ScriptedPageView(
                     shown: shown,
-                    onPage: SlidesOnPage(shown, acts: acts) { [open] in
+                    onPage: SlidesOnPage(shown, acts: acts, hasChat: chat != nil) { [open] in
                         await open.tryAgain()
                         return if case .shown(let now) = open.state { now } else { nil }
                     }, beside: slides.scripts + [commentScript],
@@ -267,7 +275,8 @@ struct ArtifactPanel: View {
                 .overlay { CommentCardsView(beside: beside, context: context) }
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(
-                    artifact: shown, shown: page, ask: ask, comments: beside, context: context)
+                    artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
+                )
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,

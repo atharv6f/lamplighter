@@ -113,6 +113,9 @@ def read_rule(
 def _formula(
     table: SheetTable, name: str, value: object, problems: Problems
 ) -> str | None:
+    if isinstance(value, bool | int | float):
+        # The same number or tick for every row is a formula too, the shortest.
+        value = f"={value}"
     if not isinstance(value, str):
         problems.add(f"`{name}` is a formula, written as a text.")
         return None

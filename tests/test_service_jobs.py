@@ -58,6 +58,7 @@ from lamplighter.ports import (
     NewEvent,
     OccurrenceRow,
     Plan,
+    SavedJob,
     TextPart,
     ToolProvider,
     ToolResult,
@@ -104,6 +105,17 @@ def ledger_rows(folder: Path) -> tuple[OccurrenceRow, ...]:
         found = asyncio.run(
             SqliteJobLedger(connection).rows("2000-01-01T00:00:00.000Z", 10)
         )
+    finally:
+        connection.close()
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def saved_jobs(folder: Path) -> tuple[SavedJob, ...]:
+    connection = open_database(folder / "state.db", 5.0)
+    assert isinstance(connection, sqlite3.Connection)
+    try:
+        found = asyncio.run(SqliteJobStore(connection).all())
     finally:
         connection.close()
     assert not isinstance(found, Failure), found
@@ -191,7 +203,17 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     # The model is told the time in the owner's zone.
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
     (end,) = [e for e in events if e.type == RUN_END]
-    assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
+    assert end.payload["job_ending"] == {
+        "ending": "done",
+        "headline": "Notes read",
+        "user_must": "",
+        "otherwise": "",
+    }
+    # The job stands as that run said, for its next run and its page.
+    (saved,) = saved_jobs(made.folder)
+    assert saved.standing is not None
+    stands = saved.standing.headline, saved.standing.session_id
+    assert stands == ("Notes read", row.session_id)
 
 
 def test_the_service_answers_a_chat_while_a_job_s_call_is_out(

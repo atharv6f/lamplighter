@@ -176,7 +176,7 @@ extension View {
         padding(Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.card)
+                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet).dropShadow(.card)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.large)

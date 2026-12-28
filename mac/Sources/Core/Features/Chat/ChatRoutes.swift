@@ -32,6 +32,7 @@ public enum ChatRoutes {
         // Its page is what an agent wrote, not a screen of the app's.
         RouteLine(
             route: .artifact, screens: [], needs: ["link", "watch", "sessions", "artifacts"]),
+        RouteLine(route: .artifactAlone, screens: [], needs: ["link", "artifacts"]),
     ]
     /// Its part lines: the Private switch in the message box. Under the box,
     /// the model of a private chat, or that a ChatGPT plan is in use. Above

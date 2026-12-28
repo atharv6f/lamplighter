@@ -1,6 +1,6 @@
 // A menu the app draws in its window answers the keys a Mac menu answers:
-// on a chat's own menu, Down highlights "This Mac", Up there stays on it,
-// two more Downs reach "Rename", Return presses it, and the chat's name
+// on a chat's own menu, Down highlights "Rename", another Down goes on to the
+// next entry and Up comes back, Return presses "Rename", and the chat's name
 // field opens.
 
 import XCTest
@@ -19,8 +19,8 @@ final class MenuKeysUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
-            // The chat's menu is open: "This Mac", "Your phone", "Rename",
-            // "Move to folder", "Export this chat", "Delete this chat".
+            // The chat's menu is open: "Rename", "Move to folder", "Export
+            // this chat", "Delete this chat".
             "--fixture", screens.appendingPathComponent("ChatMenu.json").path,
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
@@ -28,12 +28,12 @@ final class MenuKeysUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: drawn))
 
-        // Down highlights the first entry, and Up there stays on it. Two
-        // more Downs reach "Rename".
+        // Down highlights the first entry, and Up there stays on it. Down
+        // goes on to the second, and Up comes back.
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.downArrow, modifierFlags: [])
-        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "menu_rename_highlighted"
         picture.lifetime = .keepAlways

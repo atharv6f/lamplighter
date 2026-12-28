@@ -30,17 +30,20 @@ import Words
     private var last: Task<SlidesAnswer, Never>?
 
     private let acts: ActRunner?
+    private let hasChat: Bool
     /// Reads the slides again and gives them as they are now.
     private let readAgain: @MainActor () async -> ShownArtifact?
 
     /// Slides of a source. One that only reads has no `acts`, and its slides
-    /// can't be changed.
+    /// can't be changed. With no chat beside them, nobody is there to ask for a
+    /// change.
     public init(
-        _ shown: ShownArtifact, acts: ActRunner?,
+        _ shown: ShownArtifact, acts: ActRunner?, hasChat: Bool = true,
         readAgain: @escaping @MainActor () async -> ShownArtifact?
     ) {
         self.shown = shown
         self.acts = acts
+        self.hasChat = hasChat
         self.readAgain = readAgain
     }
 
@@ -57,7 +60,8 @@ import Words
             "fill",
             SlidesFill(
                 version: shown.version, text: page(of: shown),
-                words: acts == nil ? nil : SlidesWords.onPage))
+                words: acts == nil
+                    ? nil : SlidesWords.onPage.filter { hasChat || $0.key != "say" }))
     }
 
     /// Saves what the page's script says was changed, one change after the

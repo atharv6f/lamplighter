@@ -93,6 +93,21 @@
      "headline",
      "MarkedText",
      "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ],
+    [
+     "user_must",
+     "MarkedText?",
+     "What only the owner can do now, in the model's words, at most 120 characters. Null when the run brought only news."
+    ],
+    [
+     "otherwise",
+     "MarkedText?",
+     "What goes wrong if they don't, in the model's words, at most 120 characters. Null when `user_must` is."
+     ],
+     [
+     "over",
+     "string?",
+     "The words that end the job, when the run said that they hold now."
     ]
    ]
   },
@@ -1298,6 +1313,28 @@
      "job",
      "JobId",
      "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "job.keep_on": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Keep a job going after a run said that it is over. The same words are not brought up again. It gives the job no power, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "words",
+     "string",
+     "The words that end the job, as its run said that they hold. When the job ends by other words since, nothing is saved."
     ]
    ],
    "confirm": "press",

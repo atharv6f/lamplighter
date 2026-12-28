@@ -7,7 +7,8 @@ from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_ending import JobEnding, is_yours_to_do
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -283,7 +284,8 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         # It ended to ask you something, so there was no work to check yet.
         verdict=None if detail == ASKED else run.verdict,
     )
-    ended = replace(fold, run=run)
+    job_run = run if run.trigger in JOB_TRIGGERS else fold.job_run
+    ended = replace(fold, run=run, job_run=job_run)
     changes: list[records.Change] = [records.RunChange(run=run)]
     if ended.question is not None:
         closed = end_question(ended, "run_ended", event.at)
@@ -298,8 +300,13 @@ def _job_ending(saved: JsonValue) -> records.JobEnding | None:
     if saved is None:
         return None
     said = from_stored(JobEnding, saved)
+    yours = is_yours_to_do(said)
     return records.JobEnding(
-        ending=said.ending, headline=marked(said.headline, "model")
+        ending=said.ending,
+        headline=marked(said.headline, "model"),
+        user_must=marked(said.user_must, "model") if yours else None,
+        otherwise=marked(said.otherwise, "model") if yours else None,
+        over=said.over,
     )
 
 
@@ -355,17 +362,21 @@ def run_seen(fold: SessionFold, event: Event) -> Folded | None:
     The fold sends only the session's newest run. An older run the mark
     names is marked by the timeline, which holds every run of the session.
     An older run the fold keeps to send again is marked here too, so it is
-    sent as it now is.
+    sent as it now is. So is the job's newest run, which stays in the list of
+    what needs you while a follow-up of it is the newest.
     """
     named = seen_runs(event)
     older = {
         run_id: replace(run, seen=True) if run_id in named else run
         for run_id, run in fold.older_undoable.items()
     }
-    marked_older = replace(fold, older_undoable=older)
+    job_run = fold.job_run
+    if job_run is not None and job_run.id in named:
+        job_run = replace(job_run, seen=True)
+    marked_older = replace(fold, older_undoable=older, job_run=job_run)
     run = fold.run
     if run is None or run.seen or run.id not in named:
-        return None if older == fold.older_undoable else Folded(marked_older, (), True)
+        return None if marked_older == fold else Folded(marked_older, (), True)
     return _with_run(marked_older, replace(run, seen=True))
 
 

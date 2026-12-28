@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from lamplighter.ports.deleted_store import DeletedThing
+from lamplighter.ports.disk_folder_store import DiskFolder
 from lamplighter.ports.event_log import NewEvent
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.folder_store import FolderRow
@@ -89,10 +90,15 @@ class SessionDelete:
     for those `unshown` names by their `out_id`: replies that only wait for a
     client on the Mac to show them. They go with their session, and come back
     with it.
+
+    `helpers` names the session of each helper the chat's runs started. Each
+    is held to the same checks as the chat, goes with it, and comes back or
+    is emptied when the chat is.
     """
 
     thing: DeletedThing
     unshown: frozenset[str] = frozenset()
+    helpers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,9 +176,10 @@ class ActChange:
     back, the outbox rows to enqueue, the row to mark sent, the conversation's
     current session, the folders to save, what the act changed of saved things
     with who changed it, what is put off and what is brought back by its entry
-    id, the due times to skip, the job to save and the job to delete, each
-    with its links and its change, the job ledger's row, the long work to
-    start, then the long work to cancel. `holds` are checked before any of it.
+    id, the folders of this Mac to open and to close, the due times to skip,
+    the job to save and the job to delete, each with its links and its change,
+    the job ledger's row, the long work to start, then the long work to cancel.
+    `holds` are checked before any of it.
 
     `set_aside` deletes a thing that is not a session or a job. `restore`
     brings a deleted thing back, and `empty` removes for good what was kept of
@@ -198,6 +205,8 @@ class ActChange:
     changes: tuple[ThingChange, ...] = ()
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
+    open_on_disk: tuple[DiskFolder, ...] = ()
+    close_on_disk: tuple[str, ...] = ()
     skips: tuple[JobSkip, ...] = ()
     put_job: JobPut | None = None
     remove_job: JobRemoval | None = None
@@ -232,13 +241,14 @@ class ActStore(Protocol):
     - `restore` puts each row back as it was, and the thing is no longer
       deleted. A conversation that has moved on to another session stays
       there. `empty` removes the kept rows for good, and what is left says
-      only that the thing was deleted, and when.
+      only that the thing was deleted, and when, and a chat's helpers by id.
     - A thing the store's tables don't hold, such as a skill, can be made
       again under a deleted id by hand. Deleting it again keeps the newest.
     - Restoring or emptying a thing that isn't kept is a `conflict`, with
       `detail["check"]` `kept_aside`.
-    - No event is saved for a deleted session until it is restored: that is
-      a `conflict`, with `detail["check"]` `deleted`.
+    - No event is saved for a deleted session, or for a helper that went with
+      it, until the session is restored: that is a `conflict`, with
+      `detail["check"]` `deleted`.
     - `save` with no act writes the change alone. Only a notice the service
       raises itself uses it: it is no client's act.
     - A second `save` or `note` with a request id already saved and the same

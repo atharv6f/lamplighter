@@ -14,7 +14,7 @@ public enum VersionWords {
     public static let couldNotRead: AppWords = "Couldn't get the earlier versions."
     /// Over an earlier version: when it was saved follows.
     public static func from(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
-        "Earlier version, " + activityMoment(moment, now: now, in: zone)
+        "Earlier version, " + nearMoment(moment, now: now, in: zone)
     }
     /// Leaves an earlier version, and changes nothing.
     public static let backToLatest: AppWords = ChatWords.backToLatest
@@ -32,7 +32,7 @@ public enum VersionWords {
         case .undid: return who + " undid a change"
         case .wentBack:
             guard let to = version.wentBackTo else { return who + " went back" }
-            return who + " went back to " + activityMoment(to.date, now: now, in: zone)
+            return who + " went back to " + nearMoment(to.date, now: now, in: zone)
         // Also what a newer service names and this app doesn't know.
         default: return who + (version.line == nil ? " changed it" : " changed:")
         }

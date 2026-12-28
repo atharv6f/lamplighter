@@ -14,6 +14,8 @@ public enum DeletingWords {
     public static let more: AppWords = "More"
     /// In the question, for what is kept a while.
     static let comesBack: AppWords = "You can bring it back for 30 days."
+    /// The same for several things.
+    static let theyComeBack: AppWords = "You can bring them back for 30 days."
     /// After a yes that could not be sent, as while the service restarts. No
     /// other line would say that nothing happened.
     public static let notSent: AppWords =
@@ -25,6 +27,8 @@ extension Deletable {
     public var question: AppWords {
         switch self {
         case .chat: "Delete this chat?"
+        case .chats(1): "Delete 1 chat?"
+        case .chats(let count): "Delete \(count) chats?"
         case .job: "Delete this job?"
         case .jobDraft(_, isChange: false): "Delete this unsaved job?"
         case .jobDraft(_, isChange: true): "Delete this unsaved change?"
@@ -46,6 +50,7 @@ extension Deletable {
     public var consequence: AppWords {
         switch self {
         case .chat, .artifact: DeletingWords.comesBack
+        case .chats: DeletingWords.theyComeBack
         case .job:
             "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
         case .jobDraft(_, isChange: false): "This can't be undone."

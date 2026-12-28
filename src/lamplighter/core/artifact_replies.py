@@ -9,6 +9,7 @@ from datetime import datetime, tzinfo
 from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
+from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
@@ -46,6 +47,13 @@ READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
 )
+# Measured with a model on this Mac: given all the rules here, it went over a good
+# text again for a minute or two and made it worse.
+WRITTEN_UNTOLD = (
+    "It can stay as you wrote it. Only if you drew a chart or a picture with signs,"
+    " call make_artifact with the type alone, which says how to write a chart, and"
+    " put it right with change_artifact."
+)
 SAYS_THAT_ALREADY = "It already says that."
 BACK_ALONE = "Give back_to alone. Make any other change after it."
 WENT_BACK = (
@@ -71,8 +79,10 @@ find the fact it rests on. It is wrong when no fact says it, when it says more o
 less than the fact, when it joins two things that no fact joins (because of, depends \
 on, so), when it gives a person a task or a role nobody gave them, and when it \
 praises. Count, add and compare again, step by step. A view the user asked for may \
-stay. Put right what is wrong with change_artifact, and take out what no fact can \
-put right. Then answer."""
+stay. So may general advice, with its numbers, such as how deep to plant a seed: it \
+needs no fact, so leave it word for word. Put right what is wrong with \
+change_artifact, and take out what no fact can put right. If nothing is wrong, \
+change nothing. Then answer."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
@@ -220,13 +230,21 @@ def read_again_text(strange: Sequence[str]) -> str:
     return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
 
 
+def was_told(calls: Sequence[CallRecord], text: str) -> bool:
+    """Say whether a result of this run held the text."""
+    return any(text in result_text(call) for call in calls)
+
+
+def result_text(call: CallRecord) -> str:
+    """Give what the result of a call says, or nothing while it has none."""
+    return shown_words({"text": call.result})
+
+
 def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
     """Say whether this run was already asked for a second reading of the artifact."""
     return any(
-        call.result is not None
-        and _READ_AGAIN in call.result
-        and artifact_id in call.result
-        for call in calls
+        _READ_AGAIN in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 
@@ -238,10 +256,8 @@ def not_checked_text(kind: str) -> str:
 def rounds_told(calls: Sequence[CallRecord], artifact_id: str) -> int:
     """Count the saves of an artifact in this run that were told of faults."""
     return sum(
-        call.result is not None
-        and _FAULTS in call.result
-        and artifact_id in call.result
-        for call in calls
+        _FAULTS in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 

@@ -191,6 +191,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Changed a skill", pastVerb: "Changed", beforeAsked: "Changed the skill",
         manyVerb: "Made", manyCalls: ("change to your skills", "changes to your skills"),
         atWork: "Changing a skill", atWorkOnAsked: "Changing the skill", kind: .skill),
+    "asked_for_folder": StepPhrase(
+        doneOne: "Asked for a folder", pastVerb: "Asked for", manyVerb: "Asked for",
+        manyCalls: ("folder", "folders"), atWork: "Asking for a folder",
+        atWorkOnAsked: "Asking for", kind: .read),
 ]
 
 /// What it does in the owner's mail, calendar, notes and messages.

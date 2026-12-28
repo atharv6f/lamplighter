@@ -5,6 +5,7 @@ import csv
 import dataclasses
 import io
 import json
+import zipfile
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -249,20 +250,29 @@ def test_the_excel_file_holds_the_formulas_and_their_values(world: World) -> Non
     assert again == found
 
 
-def test_two_tables_in_one_csv_each_have_their_name(world: World) -> None:
-    notes = {"name": "=Notes", "columns": ["Note"], "rows": [{"Note": "Pay"}]}
-    make(world, {"tables": [RECEIPTS, notes]})
+def test_more_tables_as_csv_are_a_zip_with_a_file_for_each(world: World) -> None:
+    # Both names are one name once what can't stand in a file's is out.
+    notes = [
+        {"name": name, "columns": ["Note"], "rows": [{"Note": "Pay"}]}
+        for name in ("../Stalls", "stalls:")
+    ]
+    make(world, {"tables": [RECEIPTS, *notes]})
     found = file_piece(world, "csv")
     assert isinstance(found, ArtifactFileReturns)
-    lines = list(
-        csv.reader(io.StringIO(base64.b64decode(found.base64).decode("utf-8-sig")))
-    )
-    assert lines[:3] == [
-        ["Receipts"],
+    assert found.name == "Receipts.zip"
+    data = base64.b64decode(found.base64)
+    with zipfile.ZipFile(io.BytesIO(data)) as files:
+        assert files.namelist() == ["Receipts.csv", "Stalls.csv", "stalls 2.csv"]
+        first, second = (
+            list(csv.reader(io.StringIO(files.read(name).decode("utf-8-sig"))))
+            for name in files.namelist()[:2]
+        )
+    assert first[:2] == [
         ["Where", "Day", "Amount", "Each"],
         ["Alma", "2025-12-30", "1046.5", "0.000976085895558809"],
     ]
-    assert lines[5:] == [[], ["'=Notes"], ["Note"], ["Pay"]]
+    assert second == [["Note"], ["Pay"]]
+    assert file_piece(world, "csv") == found
 
 
 def test_a_file_comes_in_pieces(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
