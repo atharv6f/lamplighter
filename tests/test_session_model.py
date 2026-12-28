@@ -8,8 +8,9 @@ import pytest
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import NamedModel, Route
 from lamplighter.core.event_types import CHAT_MODEL_SET, PRIVACY_CHANGED, READ_VERSION
+from lamplighter.core.route_step import profiles
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.session_model import model_now, with_chat_model
+from lamplighter.core.session_model import kept_ladder, model_now, with_chat_model
 from lamplighter.ports import Failure, NewEvent, side_log_id
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from tests.ladder_kit import FRONTIER, FRONTIER_PROFILE, LADDER, LOCAL, LOCAL_PROFILE
@@ -60,6 +61,17 @@ def test_a_kept_chat_whose_own_model_is_gone_starts_on_your_main_one_here() -> N
         with_chat_model(kept, None)
     )
     assert ladders(with_chat_model(kept, "gone"))[0] == (HERE,)
+
+
+def test_a_kept_run_may_call_its_own_model_or_the_route_kept_here() -> None:
+    paid_main = spec(FRONTIER, HERE, private=LOCAL)
+    known = profiles(paid_main)
+    # Another model here is no help to it, although a paid run may move to it.
+    assert kept_ladder(paid_main.routes, known, None) == (LOCAL,)
+    assert kept_ladder(paid_main.routes, known, HERE) == (HERE,)
+    assert kept_ladder(paid_main.routes, known, HOSTED) == (LOCAL,)
+    main_here = spec(HERE, FRONTIER, LOCAL)
+    assert kept_ladder(main_here.routes, known, None) == (HERE, LOCAL)
 
 
 def test_the_model_set_last_is_the_chat_s() -> None:

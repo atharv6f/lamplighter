@@ -94,7 +94,12 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.app.link.wire_deleted import kept_things
-from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.local_models import (
+    HereOrComing,
+    kept_models,
+    local_in_use,
+    told_names,
+)
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -1063,7 +1068,7 @@ class _Service:
             log=stores.log,
             clock=self._parts.clock,
             repos=code_repos(self._config),
-            local_models=self._active_local_models,
+            local_models=self._kept_models,
             skills=lambda: self._of_active(self._skills_of),
             profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
@@ -1750,8 +1755,19 @@ class _Service:
     async def _active_local_models(
         self,
     ) -> Mapping[str, HereOrComing] | None | Failure:
-        # The ticker's watch asks of the same models as a private job's start.
+        # What the watch of the programs beside the service asks.
         return await self._of_active(self._local_of)
+
+    async def _kept_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        # For the start of a job kept on this Mac. None when no config is in use.
+        config = await self._of_active(self._config_of)
+        if config is None or isinstance(config, Failure):
+            return config
+        profiles = {entry.name: entry.profile for entry in config.models}
+        health, coming = self._models_of(config).health, self._parts.coming
+        return kept_models(config.routes, profiles, health, coming, own_model)
 
     async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
         # A job's first run takes the active config, so what that config

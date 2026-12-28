@@ -179,6 +179,8 @@ class Jobs:
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
+        # The own model of each job whose models were asked for.
+        self.asked_for: list[str | None] = []
         # The skills of the config in use, as a test sets them.
         self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
         # The models of the config in use, by name.
@@ -237,7 +239,10 @@ class Jobs:
         self.rehearsed.append(row)
         return self.rehearsal
 
-    async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
+    async def local_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        self.asked_for.append(own_model)
         return self.local
 
     async def skills_in_use(self) -> frozenset[str] | None | Failure:
@@ -1308,6 +1313,20 @@ def test_a_job_kept_here_asks_the_local_models_of_its_config_at_its_start(
     jobs.tick()
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def test_a_job_kept_here_asks_for_the_models_its_own_run_may_call(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    jobs.write(HEAD + PRIVATE + 'model = "local"\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # It has a model of its own, which is away, so it doesn't start to fail.
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "local_model_down")
+    assert jobs.asked_for == ["local"]
 
 
 def test_a_failure_reading_the_local_models_ends_the_tick(tmp_path: Path) -> None:
