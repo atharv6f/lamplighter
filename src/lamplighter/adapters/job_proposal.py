@@ -198,9 +198,10 @@ _SCHEMA: JsonObject = {
         },
         "channel": {
             "type": "string",
-            "enum": ["telegram", "terminal"],
-            "description": "Where its replies go: terminal is this Mac, telegram"
-            " their phone. Left out, this Mac.",
+            "enum": ["telegram"],
+            "description": "telegram only when the person asks for its replies on"
+            " their phone. Otherwise leave it out and don't ask: they come on this"
+            " Mac.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -241,9 +242,11 @@ _SCHEMA: JsonObject = {
 _SPEC = ToolSpec(
     PROPOSE_JOB,
     "Set up a job that goes on by itself at the times given, or when new email"
-    " comes, with this brief. Do its work once in this chat first, unless it was"
-    " just done here, so the person sees what they would get. They are asked for"
-    " a yes.",
+    " comes, with this brief. First do its work once in this chat, unless it was"
+    " just done here, and write what came of it, so the person sees what they would"
+    " get. Then call this in the same turn. Don't ask about details first: choose"
+    " what is likely and say what you chose. They are asked for a yes, and can"
+    " change it before.",
     _SCHEMA,
 )
 

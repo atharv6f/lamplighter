@@ -30,6 +30,10 @@ The first run, 2026-12-25: `memory` 19 of 21, `job` 12 of 12, `skill` 0 of 9, an
 nothing else was changed. For a skill the model saved a fact in 7 chats, and
 nothing in 2. Then `named skill`, the same lines each begun with "New skill:",
 under the same rule: 9 of 9. So the box on Skills opens with those words in it.
+
+With the words that ask for the work first, 2026-12-28: `job` 9 of 12, and 5 of
+the 9 showed something. The three wrong ones asked a question and no job, two of
+them where its replies should go. The words now say to ask nothing first.
 """
 
 import asyncio
