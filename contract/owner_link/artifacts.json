@@ -781,13 +781,18 @@
      "versions",
      "[ArtifactVersion]",
      "The versions. `artifact.get` gives any of them whole."
+    ],
+    [
+     "rows_stay",
+     "bool",
+     "Whether going back leaves the rows as they are now: so it is with a page, and with a sheet a job keeps up to date. Of such a sheet the versions that changed only rows are left out, but for the newest."
     ]
    ]
   },
   "artifact.go_back": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays.",
+   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only the layout goes back.",
    "params": [
     [
      "artifact",

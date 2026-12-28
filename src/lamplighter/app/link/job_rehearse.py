@@ -79,7 +79,8 @@ async def job_rehearse(
     second = context.clock.now().replace(microsecond=0)
     hashes = check_hashes(parts.folder, (job,), file_bytes)
     row = facts_of(job, hashes, second).rehearsed(second)
-    before = await came_before(row, JobStores(parts.saved, parts.ledger, context.log))
+    stores = JobStores(parts.saved, parts.ledger, context.log, artifacts=None)
+    before = await came_before(row, stores)
     if isinstance(before, Failure):
         return before
     brief = owner_rehearsal_inbound(row, before)

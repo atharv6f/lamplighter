@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
+from functools import partial
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
@@ -40,6 +41,14 @@ from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
 from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
 from lamplighter.core.given_numbers import not_given
+from lamplighter.core.going_back import go_back
+from lamplighter.core.job_writing import JobWriting, job_writing
+from lamplighter.core.left_as_yours import (
+    KeptYours,
+    changes_only_rows,
+    left_as_yours,
+    saved_kept,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -58,11 +67,13 @@ from lamplighter.ports import (
     ByRun,
     Failure,
     GoBack,
+    GoBackLayout,
     JsonObject,
     JsonValue,
     Look,
     NewArtifact,
     SavedVersion,
+    ScheduledJob,
     SetLook,
     SetTitle,
     ToolEntry,
@@ -82,6 +93,7 @@ _MOST_FOUND = 20
 _MUCH = 600
 _WRITES = (MAKE_ARTIFACT, CHANGE_ARTIFACT)
 _VERSION, _TITLE = "artifact_version", "artifact_title"
+_ROWS_ONLY = "artifact_rows_only"
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +101,8 @@ class _Call:
     """What the work of one call reads, worked out once.
 
     `outside` says the session had read text from outside before the call, so
-    what the call saves may hold some.
+    what the call saves may hold some. `job` is the job whose own run this is,
+    and `jobs` are all that there are.
     """
 
     key: str
@@ -101,6 +114,8 @@ class _Call:
     artifacts: ArtifactParts
     blobs: BlobStore
     zone: tzinfo
+    job: JobWriting | None
+    jobs: tuple[ScheduledJob, ...]
 
     def said(self, name: str) -> str | None:
         """Give one of the call's texts, or None when it was left out."""
@@ -143,6 +158,12 @@ async def run_artifact_call(
     arguments, artifacts = call.call.arguments, deps.artifacts
     if arguments is None or artifacts is None:
         raise ValueError("an artifact call needs the stores and parsed arguments")
+    jobs = await _jobs(deps)
+    if isinstance(jobs, Failure):
+        return jobs
+    job = await job_writing(session_id, view.trigger, spec, deps, jobs)
+    if isinstance(job, Failure):
+        return job
     work = _Call(
         key=effect_key(session_id, call.reply_seq, call.place, 0),
         by=ByRun(session_id, open_run_id(view)),
@@ -153,6 +174,8 @@ async def run_artifact_call(
         artifacts=artifacts,
         blobs=deps.blobs,
         zone=deps.zone() or UTC,
+        job=job,
+        jobs=jobs,
     )
     kept = await _kept(call, work)
     if isinstance(kept, Failure):
@@ -169,29 +192,59 @@ async def run_artifact_call(
     return await run_in_core(asked, view, deps, done)
 
 
+async def _jobs(deps: Deps) -> tuple[ScheduledJob, ...] | Failure:
+    if deps.saved_jobs is None:
+        return ()
+    every = await deps.saved_jobs.all()
+    if isinstance(every, Failure):
+        return every
+    return tuple(each.job for each in every)
+
+
 async def _kept(call: OpenCall, work: _Call) -> JsonObject | Failure:
     """Give what a change is worked out on: the version and the title now.
 
-    A call that ran before a kill has them in its intent.
+    With them goes whether the call may change nothing but rows. A call
+    that ran before a kill has them in its intent.
     """
     if call.call.name != CHANGE_ARTIFACT:
         return {}
     if call.intents:
         first = call.intents[0].payload
-        return {name: first[name] for name in (_VERSION, _TITLE) if name in first}
+        names = (_VERSION, _TITLE, _ROWS_ONLY)
+        return {name: first[name] for name in names if name in first}
     head = await _head(work)
     if isinstance(head, str):
         return {}
     if isinstance(head, Failure):
         return head
-    return {_VERSION: head.version, _TITLE: head.title}
+    rows_only = await _rows_only(work, head)
+    if isinstance(rows_only, Failure):
+        return rows_only
+    return {_VERSION: head.version, _TITLE: head.title, _ROWS_ONLY: rows_only}
+
+
+async def _rows_only(work: _Call, head: ArtifactHead) -> bool | Failure:
+    """Say whether a job's run may change only the rows of the artifact.
+
+    So it is with what the job keeps up to date. The run that made it is still
+    putting right what it made, so it may change all of it.
+    """
+    kept = None if work.job is None else work.job.kept
+    if kept is None or not kept.holds(head.artifact_id):
+        return False
+    versions = await work.artifacts.library.versions(head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    made_by = min(versions, key=lambda each: each.version).by
+    return not (isinstance(made_by, ByRun) and made_by.session_id == work.by.session_id)
 
 
 async def _work(name: str, work: _Call, kept: JsonObject) -> _Did:
     if name == MAKE_ARTIFACT:
         return await _make(work)
     if name == CHANGE_ARTIFACT and "back_to" in work.arguments:
-        return await _go_back(work)
+        return await _go_back(work, kept)
     if name == CHANGE_ARTIFACT:
         return await _change(work, kept)
     if name == FIND_ARTIFACTS:
@@ -338,7 +391,21 @@ async def _make_of(
     saved = await work.artifacts.store.make(new)
     if isinstance(saved, Failure):
         return _failed(saved, replies.NOTHING_MADE)
+    now_kept = await _keep(work, form, artifact_id)
+    if isinstance(now_kept, Failure):
+        return _Did(now_kept)
+    told = "\n".join(filter(None, (told, now_kept)))
     return await _saved(work, form, artifact_id, saved, "made", told=told)
+
+
+async def _keep(work: _Call, form: ArtifactForm, artifact_id: str) -> str | Failure:
+    """Make a page of rows the job's own when its run made it, and say so."""
+    if work.job is None or form.type != "page":
+        return ""
+    kept = await work.job.keep(work.artifacts.library, artifact_id, work.by)
+    if isinstance(kept, Failure):
+        return kept
+    return replies.NOW_THE_JOBS if kept else ""
 
 
 def _not_made(why: str) -> _Did:
@@ -356,7 +423,59 @@ def _one_line(title: str) -> str:
 # --- change
 
 
+@dataclass(frozen=True, slots=True)
+class _Change:
+    """A change worked out and allowed: its edits, and what of yours they left."""
+
+    head: ArtifactHead
+    form: ArtifactForm
+    apart: Since
+    edited: Edited
+    yours: tuple[KeptYours, ...]
+
+
 async def _change(work: _Call, kept: JsonObject) -> _Did:
+    change = await _worked_out(work, kept)
+    if isinstance(change, _Did):
+        return change
+    head, edits = change.head, change.edited.edits
+    if not edits:
+        return _nothing_left(change.yours)
+    saved = await work.artifacts.store.save(
+        ArtifactChange(
+            artifact_id=head.artifact_id,
+            change_id=work.key,
+            edits=edits,
+            by=work.by,
+            asker=run_asker(work.private),
+            outside=work.outside,
+            line=replies.version_line(
+                change.edited.at, change.form, edited_parts(edits)
+            ),
+        )
+    )
+    if isinstance(saved, Failure):
+        return _failed(saved, replies.NOTHING_CHANGED)
+    if not (saved.parts or saved.title or saved.look):
+        return _nothing_left(change.yours)
+    return await _saved_change(work, change, saved)
+
+
+async def _saved_change(work: _Call, change: _Change, saved: SavedVersion) -> _Did:
+    """Say what was saved, and what of yours was left as it was."""
+    yours, theirs = change.yours, sorted(change.apart.changed)
+    told = replies.kept_yours_text(yours)
+    artifact_id = change.head.artifact_id
+    did = await _saved(
+        work, change.form, artifact_id, saved, "changed", theirs, told=told
+    )
+    if did.saved is None or not yours:
+        return did
+    return replace(did, saved={**did.saved, "kept_yours": saved_kept(yours)})
+
+
+async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
+    """Give the change a call asks for, or what to answer when there is none."""
     opened = await _opened(work)
     if isinstance(opened, Failure):
         return _Did(opened)
@@ -370,30 +489,42 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         return _not_changed(read)
     now, apart = read
     edited = await _edited(work, form, now, apart)
+    if isinstance(edited, Edited):
+        edited = await _allowed(work, kept, now, edited)
     if isinstance(edited, Failure):
         return _failed(edited, replies.NOTHING_CHANGED)
     if isinstance(edited, Refused):
         return _not_changed(edited.why)
-    if not edited.edits:
+    allowed, yours = edited
+    return _Change(head, form, apart, allowed, yours)
+
+
+def _nothing_left(yours: Sequence[KeptYours]) -> _Did:
+    """Say why a change changes nothing: it is so already, or it is all yours."""
+    if not yours:
         return _not_changed(replies.SAYS_THAT_ALREADY)
-    changed = edited_parts(edited.edits)
-    saved = await work.artifacts.store.save(
-        ArtifactChange(
-            artifact_id=head.artifact_id,
-            change_id=work.key,
-            edits=edited.edits,
-            by=work.by,
-            asker=run_asker(work.private),
-            outside=work.outside,
-            line=replies.version_line(edited.at, form, changed),
-        )
-    )
-    if isinstance(saved, Failure):
-        return _failed(saved, replies.NOTHING_CHANGED)
-    if not (saved.parts or saved.title or saved.look):
-        return _not_changed(replies.SAYS_THAT_ALREADY)
-    theirs = sorted(apart.changed)
-    return await _saved(work, form, head.artifact_id, saved, "changed", theirs)
+    # Not a refusal: a job whose rows you all corrected did what it should.
+    return _Did(_told(f"{replies.NOTHING_CHANGED}\n{replies.kept_yours_text(yours)}"))
+
+
+async def _allowed(
+    work: _Call, kept: JsonObject, now: ArtifactAt, edited: Edited
+) -> tuple[Edited, tuple[KeptYours, ...]] | Refused | Failure:
+    """Give the edits a run may save, and what of yours they would have undone.
+
+    Only a job's own run is held to this. What you ask for in a chat may write
+    over what you typed. It is worked out on the version the first run saw, so
+    after a kill the same is left out.
+    """
+    if kept.get(_ROWS_ONLY) and not changes_only_rows(edited.edits, now):
+        return Refused(replies.ROWS_ONLY)
+    if work.job is None or now.head.type != "sheet":
+        return edited, ()
+    hand = await work.artifacts.library.your_hand(now.head.artifact_id, now.version)
+    if isinstance(hand, Failure):
+        return hand
+    left = left_as_yours(edited.edits, now, hand)
+    return replace(edited, edits=left.edits), left.kept
 
 
 def _not_changed(why: str) -> _Did:
@@ -469,7 +600,7 @@ async def _renamed(
     return Refused(replies.RENAMED.format(version=read_at))
 
 
-async def _go_back(work: _Call) -> _Did:
+async def _go_back(work: _Call, kept: JsonObject) -> _Did:
     """Save an earlier version again. The store puts it back, and no model writes it."""
     opened = await _opened(work)
     if isinstance(opened, Failure):
@@ -479,26 +610,37 @@ async def _go_back(work: _Call) -> _Did:
     head, form = opened
     if any(name in work.arguments for name in ("changes", "title", "look")):
         return _not_changed(replies.BACK_ALONE)
+    if kept.get(_ROWS_ONLY):
+        return _not_changed(replies.ROWS_ONLY)
     to = work.arguments["back_to"]
     read = work.arguments["version"]
     if type(read) is not int or type(to) is not int:
         raise ValueError("a version is a whole number")
-    saved = await work.artifacts.store.save(
+    went = await go_back(
+        work.artifacts.library, work.jobs, head, to, read, partial(_put_back, work)
+    )
+    if isinstance(went, Failure):
+        return _failed(went, replies.NOTHING_CHANGED)
+    if not went.changed:
+        return _not_changed(replies.SAYS_THAT_ALREADY)
+    said = replies.LAYOUT_BACK if went.rows_stay else replies.WENT_BACK
+    told, saved = said.format(to=to), went.saved
+    return await _saved(work, form, head.artifact_id, saved, "changed", told=told)
+
+
+async def _put_back(
+    work: _Call, artifact_id: str, edit: GoBack | GoBackLayout
+) -> SavedVersion | Failure:
+    return await work.artifacts.store.save(
         ArtifactChange(
-            artifact_id=head.artifact_id,
+            artifact_id=artifact_id,
             change_id=work.key,
-            edits=(GoBack(to, read),),
+            edits=(edit,),
             by=work.by,
             asker=run_asker(work.private),
             outside=work.outside,
         )
     )
-    if isinstance(saved, Failure):
-        return _failed(saved, replies.NOTHING_CHANGED)
-    if not (saved.parts or saved.look):
-        return _not_changed(replies.SAYS_THAT_ALREADY)
-    told = replies.WENT_BACK.format(to=to)
-    return await _saved(work, form, head.artifact_id, saved, "changed", told=told)
 
 
 # --- after a save

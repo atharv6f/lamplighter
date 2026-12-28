@@ -22,6 +22,8 @@ SOME_PRIVATE = (
     "Private jobs are left out here. The person can ask about those in a private chat."
 )
 
+type PageProblem = Callable[[str, bool], Awaitable[str | Failure | None]]
+
 
 @dataclass(frozen=True)
 class JobToolsParts:
@@ -31,7 +33,9 @@ class JobToolsParts:
     jobs. `account_tools(private)` gives the names of the tools of each account
     that a private job may use, or any other, by what the account is called
     there. `skill_problem`
-    says why no job can work by a skill, or None when one can. `asker` is
+    says why no job can work by a skill, or None when one can.
+    `page_problem(id, private)` says why a job can't keep that artifact up to
+    date, or None when it can. `asker` is
     the kind of run the chat has, which says whether it may know of a private
     job.
     """
@@ -43,6 +47,7 @@ class JobToolsParts:
     clock: Clock
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
+    page_problem: PageProblem
     asker: Asker
 
     def may_see(self, job: ScheduledJob) -> bool:

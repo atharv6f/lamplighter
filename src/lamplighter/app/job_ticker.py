@@ -61,6 +61,7 @@ from lamplighter.ports import (
     MISSING_CHECK,
     MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
+    ArtifactLibrary,
     CameBefore,
     CheckRef,
     Clock,
@@ -140,11 +141,12 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, and `repos` are the repositories a job may code in. `local_models()`
-    gives the health checks of the models on this Mac that runs may call on
-    the config a private job would run on now, one of which it needs, or None
-    when no config is in use. `skills()` gives the names of the skills of the
-    config in use, and `profiles()` its models, each None when there is none.
+    jobs, `artifacts` has what they keep up to date, and `repos` are the
+    repositories a job may code in. `local_models()` gives the health checks of the
+    models on this Mac that runs may call on the config a private job would run on now,
+    one of which it needs, or None when no config is in use. `skills()` gives the names
+    of the skills of the config in use, and `profiles()` its models, each None when
+    there is none.
     `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row, before)` puts the
     rehearsal of an occurrence whose run starts, when one is wanted, with what
@@ -163,6 +165,7 @@ class JobParts:
     inbox: Inbox
     outbox: Outbox
     log: EventLog
+    artifacts: ArtifactLibrary
     clock: Clock
     repos: CodeRepos
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
@@ -364,7 +367,8 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
-        before = await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
+        stores = JobStores(parts.saved, parts.ledger, parts.log, parts.artifacts)
+        before = await came_before(row, stores)
         if isinstance(before, Failure):
             return before
         # The rehearsal goes in before the brief, so a kill between them

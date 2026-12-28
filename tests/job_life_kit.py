@@ -102,7 +102,9 @@ class JobLife:
             self.model, clock, None if tools is None else tools(clock)
         )
         self.saved = store_of(job)
-        self.stores = JobStores(self.saved, self.loop.jobs, self.loop.log)
+        self.stores = JobStores(
+            self.saved, self.loop.jobs, self.loop.log, artifacts=None
+        )
         self.days = 0
 
     @property

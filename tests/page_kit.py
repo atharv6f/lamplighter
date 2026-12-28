@@ -13,11 +13,12 @@ from lamplighter.ports import (
     ArtifactLibrary,
     ArtifactStore,
     Asker,
+    ChangedBy,
     Failure,
     NewArtifact,
     PageFault,
 )
-from tests.artifact_kit import ARTIFACT, new, part_id
+from tests.artifact_kit import ARTIFACT, YOU, new, part_id
 from tests.sheet_kit import TODAY
 
 SHEET_ID = "a-00000000000b"
@@ -90,6 +91,7 @@ def make_sheet(
     asker: Asker = "you",
     text: str = TRAINING,
     outside: bool = False,
+    by: ChangedBy = YOU,
 ) -> None:
     """Make the sheet the page names."""
     parts = SHEETS.read(text, part_ids(part_id))
@@ -98,7 +100,7 @@ def make_sheet(
     _saved(
         store,
         dataclasses.replace(
-            made, type="sheet", title="Training", asker=asker, outside=outside
+            made, type="sheet", title="Training", asker=asker, outside=outside, by=by
         ),
     )
 
@@ -110,6 +112,7 @@ def make_page(
     asker: Asker = "you",
     outside: bool = False,
     title: str = "Training log",
+    by: ChangedBy = YOU,
 ) -> None:
     """Make a page with this text."""
     parts = page_form(library).read(html, lambda: PAGE_PART)
@@ -118,7 +121,7 @@ def make_page(
     _saved(
         store,
         dataclasses.replace(
-            made, type="page", title=title, asker=asker, outside=outside
+            made, type="page", title=title, asker=asker, outside=outside, by=by
         ),
     )
 

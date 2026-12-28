@@ -28,7 +28,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_tools_parts import JobToolsParts
+from lamplighter.app.job_tools_parts import JobToolsParts, PageProblem
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.read_chat import NO_SUCH_CHAT
@@ -65,6 +65,7 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from scripts.made_up_jobs import write_jobs
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.kill_kit import TOLD_TIME
@@ -512,9 +513,10 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobStore, str | None, b
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_problem: PageProblem,
     ) -> ToolProvider:
         given.append((saved, zone(), phone()))
-        return build(saved, zone, phone, accounts, skill_problem)
+        return build(saved, zone, phone, accounts, skill_problem, page_problem)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -561,6 +563,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         lambda: True,
         lambda private: {"mail": ("mail__find",)},
         any_skill,
+        any_page,
     )
     arguments: JsonObject = {
         "id": "made-up",
@@ -601,6 +604,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         clock=made.parts.clock,
         account_tools=lambda private: {},
         skill_problem=any_skill,
+        page_problem=any_page,
         asker="private_run",
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)

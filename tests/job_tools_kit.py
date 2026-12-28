@@ -9,6 +9,7 @@ from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_tools_parts import JobToolsParts, skill_not_in_use
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
+from lamplighter.core.kept_artifact import NO_SUCH
 from lamplighter.ports import (
     Asker,
     Event,
@@ -64,6 +65,7 @@ class JobsBench:
         # Those only a private job may use.
         self.private_accounts: dict[str, tuple[str, ...]] = {}
         self.skills = {"weekly-report", "trips"}
+        self.pages = {"a-0123456789ab"}
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
@@ -82,11 +84,15 @@ class JobsBench:
                 self.accounts | self.private_accounts if private else self.accounts
             ),
             skill_problem=self.skill_problem,
+            page_problem=self.page_problem,
             asker=asker,
         )
 
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)
+
+    async def page_problem(self, artifact_id: str, private: bool) -> str | None:
+        return None if artifact_id in self.pages else NO_SUCH.format(id=artifact_id)
 
     def save(self, *jobs: ScheduledJob) -> None:
         """Make these all the jobs there are."""

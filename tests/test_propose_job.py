@@ -41,6 +41,7 @@ from lamplighter.ports import (
     job_from_json,
 )
 from scripts.made_up_jobs import write_jobs
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
@@ -107,6 +108,7 @@ def tool(
         lambda: phone_paired,
         lambda private: accounts,
         skills,
+        any_page,
         FakeClock(),
     )
 
@@ -202,6 +204,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         lambda: True,
         lambda private: {},
         any_skill,
+        any_page,
         FakeClock(),
     )
     zones[0] = ZONE

@@ -753,6 +753,7 @@
  },
  "ArtifactVersionsReturns": {
   "at_pos": 7,
+  "rows_stay": true,
   "versions": [
    {
     "at": "2026-12-09T22:15:04Z",

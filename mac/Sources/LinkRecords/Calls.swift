@@ -189,7 +189,8 @@ public enum Calls {
             reasons: []))
 
     /// Put an earlier version back exactly, look included, as the artifact's next version. Every
-    /// version in between is kept, and the title stays.
+    /// version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`,
+    /// only the layout goes back.
     public static let artifactGoBack =
         Call<ArtifactGoBackParams, ArtifactGoBackReturns>(
         row: CallRow(

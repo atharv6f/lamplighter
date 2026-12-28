@@ -53,6 +53,8 @@ from lamplighter.ports.artifact_library import (
     ArtifactPart,
     ArtifactVersion,
     FoundArtifact,
+    TakenOutRow,
+    YourHand,
 )
 from lamplighter.ports.artifact_store import (
     COLUMN,
@@ -905,6 +907,8 @@ __all__ = [
     "ArtifactAt",
     "ArtifactHead",
     "ArtifactLibrary",
+    "TakenOutRow",
+    "YourHand",
     "ArtifactPart",
     "ArtifactVersion",
     "FoundArtifact",

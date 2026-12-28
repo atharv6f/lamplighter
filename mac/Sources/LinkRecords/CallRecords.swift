@@ -568,23 +568,31 @@ public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
     /// The versions. `artifact.get` gives any of them whole.
     public let versions: [ArtifactVersion]
 
+    /// Whether going back leaves the rows as they are now: so it is with a page, and with a sheet a
+    /// job keeps up to date. Of such a sheet the versions that changed only rows are left out, but
+    /// for the newest.
+    public let rowsStay: Bool
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(versions: [ArtifactVersion], atPos: Pos) {
+    public init(versions: [ArtifactVersion], rowsStay: Bool, atPos: Pos) {
         self.versions = versions
+        self.rowsStay = rowsStay
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case versions
+        case rowsStay = "rows_stay"
         case atPos = "at_pos"
     }
 }
 
 /// Put an earlier version back exactly, look included, as the artifact's next version. Every
-/// version in between is kept, and the title stays.
+/// version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only
+/// the layout goes back.
 public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -611,7 +619,8 @@ public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
 }
 
 /// Put an earlier version back exactly, look included, as the artifact's next version. Every
-/// version in between is kept, and the title stays.
+/// version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only
+/// the layout goes back.
 public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
     /// The version that says it again. The one before, when it said that already.
     public let version: Int

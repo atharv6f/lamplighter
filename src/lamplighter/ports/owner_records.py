@@ -6258,6 +6258,11 @@ class ArtifactVersionsReturns:
     # The versions. `artifact.get` gives any of them whole.
     versions: tuple[ArtifactVersion, ...]
 
+    # Whether going back leaves the rows as they are now: so it is with a page, and with
+    # a sheet a job keeps up to date. Of such a sheet the versions that changed only
+    # rows are left out, but for the newest.
+    rows_stay: bool
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -6265,7 +6270,8 @@ class ArtifactVersionsReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGoBackParams:
     """Put an earlier version back exactly, look included, as the artifact's next
-    version. Every version in between is kept, and the title stays."""
+    version. Every version in between is kept, and the title stays. When
+    `artifact.versions` said `rows_stay`, only the layout goes back."""
 
     # Which.
     artifact: ArtifactId
@@ -6288,7 +6294,8 @@ class ArtifactGoBackParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGoBackReturns:
     """Put an earlier version back exactly, look included, as the artifact's next
-    version. Every version in between is kept, and the title stays."""
+    version. Every version in between is kept, and the title stays. When
+    `artifact.versions` said `rows_stay`, only the layout goes back."""
 
     # The version that says it again. The one before, when it said that already.
     version: int

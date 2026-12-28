@@ -8,6 +8,7 @@ from collections.abc import Collection, Sequence
 from datetime import datetime, tzinfo
 from itertools import pairwise
 
+from lamplighter.core.left_as_yours import KeptYours, written
 from lamplighter.core.run_view import CallRecord
 from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
@@ -75,8 +76,22 @@ BACK_ALONE = "Give back_to alone. Make any other change after it."
 WENT_BACK = (
     "It is version {to} again, exactly. Don't change it any further unless asked."
 )
+LAYOUT_BACK = (
+    "It is laid out as in version {to} again, and its rows are as they were just now."
+    " Don't change it any further unless asked."
+)
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
+# A run that is told only "not allowed" asks the same again with other words.
+ROWS_ONLY = (
+    "The job keeps this up to date, so a run of it changes only rows: add, change or"
+    " take out rows of its sheet. The title, the look, the columns and the page itself"
+    " are the user's. If one of them has to change, say so in your answer."
+)
+NOW_THE_JOBS = (
+    "This is now the job's own page. Its next runs change only the rows of its sheet."
+)
+_KEPT_YOURS = "Left as they were, since the user changed these by hand:"
 _FAULTS = "What is wrong in it:"
 # A model that mends the same thing a third time rarely gets it right, and
 # each round is another wait.
@@ -225,6 +240,25 @@ def from_file_text(made: str, name: str, left_out: Sequence[str]) -> str:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
     lines.append(_ADD_THE_REST)
     return "\n".join(lines)
+
+
+def kept_yours_text(kept: Sequence[KeptYours]) -> str:
+    """Say what of the user's own was left alone, so that the answer can say it."""
+    if not kept:
+        return ""
+    lines = [f"- {_kept_line(each)}" for each in kept[:_MOST_NAMED]]
+    if len(kept) > _MOST_NAMED:
+        lines.append(f"- and {len(kept) - _MOST_NAMED} more.")
+    return "\n".join([_KEPT_YOURS, *lines])
+
+
+def _kept_line(kept: KeptYours) -> str:
+    if kept.row is None:
+        return f"a row they took out, not added again: {written(kept.found)}"
+    if kept.column is None:
+        return f"{kept.row}, not taken out"
+    yours, found = written(kept.yours), written(kept.found)
+    return f"{kept.row}, {kept.column}: {yours}, where you would have put {found}"
 
 
 def faults_text(faults: Sequence[str], rounds: int) -> str:

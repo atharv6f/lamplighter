@@ -1,0 +1,241 @@
+"""What a job's run may do to the page the job keeps up to date."""
+
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from lamplighter.core import artifact_replies as replies
+from lamplighter.core import job_run_spec
+from lamplighter.ports import (
+    ArtifactEdit,
+    ByRun,
+    JsonObject,
+    ShapePart,
+    TakeOutPart,
+    ToolCallPart,
+    WriteCells,
+)
+from tests.artifact_chat import plain_text
+from tests.artifact_kit import ARTIFACT, YOU, change, done
+from tests.dying_artifact_store import DiesOnce
+from tests.job_life_kit import ends, says
+from tests.job_page_kit import JobPage, deleted, make_call, one_call, squat
+from tests.kill_kit import Killed
+from tests.page_kit import LOG, SHEET_ID
+from tests.sqlite.helpers import run
+
+
+@pytest.fixture
+def page(tmp_path: Path) -> JobPage:
+    return JobPage(tmp_path)
+
+
+def by_hand(page: JobPage, *edits: ArtifactEdit) -> None:
+    """Save edits of yours in the sheet, as you do in the app."""
+    page.world.changes += 1
+    made = change(*edits, change_id=f"yours-{page.world.changes}")
+    done(run(page.world.store.save(replace(made, artifact_id=SHEET_ID))))
+
+
+def correct(page: JobPage, place: int, name: str, value: float | str | None) -> None:
+    """Type a value into a cell of the sheet."""
+    cells = {page.column_id(name): value}
+    by_hand(page, WriteCells(page.row_id(place), page.sheet_version(), cells))
+
+
+def test_a_run_adds_rows_and_changes_the_ones_that_are_there(page: JobPage) -> None:
+    newer: JsonObject = {"Day": "2026-01-12", "Exercise": "Squat", "Weight": 65}
+    said = page.said(page.changing(page.add(squat(62), newer)))
+    assert said.startswith("Saved"), said
+    assert [(row["Day"], row["Weight"]) for row in page.rows() if "Weight" in row] == [
+        ("2026-01-10", 62),
+        ("2026-01-12", 65),
+    ]
+
+
+def test_a_run_changes_no_more_than_rows(page: JobPage) -> None:
+    column = page.column_id("Weight")
+    html = LOG.replace("What I lifted", "Lifts")
+    asked = (
+        page.changing({"do": "remove", "part": column}),
+        page.changing(title="Lifts"),
+        page.changing(look={"accent": "#112233"}),
+        page.changing(
+            {"do": "write", "part": page.world.now().parts[0].part_id, "text": html},
+            artifact_id=ARTIFACT,
+        ),
+        page.changing(artifact_id=ARTIFACT, title="Lifts"),
+    )
+    before = (page.world.now(), page.world.now(SHEET_ID))
+    for each in asked:
+        assert page.said(each) == replies.refused(
+            replies.ROWS_ONLY, replies.NOTHING_CHANGED
+        )
+    assert (page.world.now(), page.world.now(SHEET_ID)) == before
+
+
+def test_a_run_puts_no_earlier_version_back(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    asked = ToolCallPart(
+        "c1", "change_artifact", {"id": SHEET_ID, "version": 2, "back_to": 1}
+    )
+    assert replies.ROWS_ONLY in page.said(asked)
+    assert page.sheet_version() == 2
+
+
+def test_what_you_ask_for_under_a_result_may_change_all_of_it(page: JobPage) -> None:
+    row = page.run(ends(), says("Done."))
+    correct(page, 0, "Weight", 70)
+    asked = page.changing(page.add(squat(80)), title="Lifts")
+    page.ask(row, "Call it Lifts, and it was 80.", asked)
+    assert page.world.now(SHEET_ID).head.title == "Lifts"
+    assert page.rows()[0]["Weight"] == 80
+
+
+def test_what_you_typed_stays_and_the_run_is_told(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    asked = page.changing(page.add({**squat(60.5), "Done": False}))
+    (result,) = page.calls(asked)
+    assert page.rows()[0]["Weight"] == 70
+    assert page.rows()[0]["Done"] is False
+    assert "70, where you would have put 60.5" in plain_text(result)
+    fact = result["artifact"]
+    assert isinstance(fact, dict)
+    assert fact["kept_yours"] == [
+        {
+            "row": page.row_id(0),
+            "column": page.column_id("Weight"),
+            "yours": 70,
+            "found": 60.5,
+        }
+    ]
+
+
+def test_a_change_that_is_all_yours_is_no_refusal(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    (result,) = page.calls(page.changing(page.add(squat(61))))
+    assert result["is_error"] is False
+    assert plain_text(result).startswith(replies.NOTHING_CHANGED)
+    assert page.sheet_version() == 2
+
+
+def test_a_row_whose_name_you_corrected_stays_one_row(page: JobPage) -> None:
+    correct(page, 0, "Exercise", "Front squat")
+    page.said(page.changing(page.add(squat(64))))
+    assert [(row["Exercise"], row.get("Weight")) for row in page.rows()] == [
+        ("Front squat", 64),
+        ("Row", None),
+    ]
+
+
+def test_a_row_you_took_out_stays_out(page: JobPage) -> None:
+    by_hand(page, TakeOutPart(page.row_id(0), 1))
+    said = page.said(page.changing(page.add(squat(64))))
+    assert "a row they took out, not added again" in said
+    assert [row["Exercise"] for row in page.rows()] == ["Row"]
+
+
+def test_the_first_page_a_run_makes_is_the_jobs_own(tmp_path: Path) -> None:
+    page = JobPage(tmp_path, keeps=None)
+    row = page.run(one_call(make_call()), ends(), says("Done."))
+    made = page.results(row)[0]
+    fact = made["artifact"]
+    assert isinstance(fact, dict)
+    assert replies.NOW_THE_JOBS in plain_text(made)
+    assert page.job.keeps == fact["id"]
+    page.said(make_call())
+    assert page.job.keeps == fact["id"], "a second page took the place of the first"
+
+
+def test_the_run_that_made_the_page_may_still_put_it_right(tmp_path: Path) -> None:
+    page = JobPage(tmp_path, keeps=None)
+    title = {"version": 1, "title": "Lifts"}
+
+    def rename(text: str) -> ToolCallPart:
+        made = text.split()[1].strip(",")
+        return ToolCallPart("c1", "change_artifact", {"id": made, **title})
+
+    row = page.run_in_turn(make_call(), rename)
+    assert plain_text(page.results(row)[1]).startswith("Saved")
+    assert page.world.now(str(page.job.keeps)).head.title == "Lifts"
+
+
+def test_a_page_with_no_rows_is_not_kept(tmp_path: Path) -> None:
+    page = JobPage(tmp_path, keeps=None)
+    page.said(make_call("<h1>This week</h1>"))
+    assert page.job.keeps is None
+
+
+def test_a_run_is_told_what_its_job_keeps(page: JobPage) -> None:
+    told = page.before(page.claim())
+    assert told is not None
+    assert f"keeps the page {ARTIFACT}" in told.said
+    assert f"the sheet {SHEET_ID}" in told.said
+
+
+def test_a_deleted_page_is_not_made_again(page: JobPage) -> None:
+    deleted(page.world, ARTIFACT)
+    told = page.before(page.claim())
+    assert told is not None and "was deleted" in told.said
+    page.said(make_call())
+    assert page.job.keeps == ARTIFACT
+
+
+def test_the_page_a_run_made_is_saved_as_the_runs_change(tmp_path: Path) -> None:
+    page = JobPage(tmp_path, keeps=None)
+    row = page.run(one_call(make_call()), ends(), says("Done."))
+    versions = run(page.world.library.versions(str(page.job.keeps)))
+    assert isinstance(versions, tuple)
+    by = versions[0].by
+    assert isinstance(by, ByRun) and by.session_id == row.session_id
+    assert by != YOU
+
+
+def test_a_chat_puts_only_the_layout_of_a_kept_sheet_back(page: JobPage) -> None:
+    row = page.run(ends(), says("Done."))
+    column = page.world.now(SHEET_ID).parts[3]
+    assert (column.kind, column.name) == ("column", "Weight")
+    by_hand(page, ShapePart(column.part_id, 1, "Kilos", column.settings))
+    correct(page, 0, "Kilos", 70)
+    asked = ToolCallPart(
+        "c1", "change_artifact", {"id": SHEET_ID, "version": 3, "back_to": 1}
+    )
+    page.ask(row, "Put it back as it was.", asked)
+    said = plain_text(page.results(row)[-1])
+    assert replies.LAYOUT_BACK.format(to=1) in said
+    assert page.rows()[0]["Weight"] == 70
+
+
+# --- a kill between the save and its result
+
+
+def killed_in(page: JobPage, asked: ToolCallPart, meanwhile: Callable[[], None]) -> str:
+    """Kill the service as the call has saved, start again, and give its result."""
+    parts = page.loop.artifacts
+    assert parts is not None
+    page.loop.artifacts = replace(parts, store=DiesOnce(parts.store))
+    row = page.claim()
+    with pytest.raises(Killed):
+        page.carry_on(row, one_call(asked))
+    meanwhile()
+    page.loop.running.end(row.session_id or "")
+    page.turn(row, job_run_spec(page.spec), ends(), says("Done."))
+    return plain_text(page.results(row)[0])
+
+
+def test_what_was_yours_before_a_kill_is_told_the_same_after(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    asked = page.changing(page.add({**squat(61), "Done": False}))
+    said = killed_in(page, asked, lambda: correct(page, 0, "Weight", 71))
+    assert said.startswith("Saved"), said
+    assert "70, where you would have put 61" in said
+    assert page.rows()[0]["Weight"] == 71
+
+
+def test_a_page_made_before_a_kill_becomes_the_jobs_after_it(tmp_path: Path) -> None:
+    page = JobPage(tmp_path, keeps=None)
+    said = killed_in(page, make_call(), lambda: None)
+    assert replies.NOW_THE_JOBS in said
+    assert page.job.keeps is not None

@@ -2385,8 +2385,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, page: JobProposals(
+            Path(config.store.dir), saved, zone, phone, accounts, skill, page, clock
         ),
         skill_tools=skills,
         clock=clock,

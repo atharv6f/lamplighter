@@ -333,6 +333,7 @@ FULL = ScheduledJob(
     paused_at=NOON,
     paused_until="2026-12-20",
     kept_on="The made-up shop closes.",
+    keeps="a-00000000000a",
 )
 
 

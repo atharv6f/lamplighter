@@ -12,6 +12,7 @@ from lamplighter.ports import (
     LAST,
     ROW,
     AddPart,
+    ArtifactEdit,
     ArtifactHead,
     ArtifactVersion,
     FoundArtifact,
@@ -22,9 +23,11 @@ from lamplighter.ports import (
     SetLook,
     SetTitle,
     TakeBack,
+    TakenOutRow,
     TakeOutPart,
     WriteCells,
     WritePart,
+    YourHand,
 )
 from tests.artifact_forms import CASES, ids_from
 from tests.artifact_kit import (
@@ -409,3 +412,71 @@ def test_words_in_an_artifact_of_each_type_are_found(
     (found,) = find(world, typed)
     assert found.part_id is not None
     assert typed in found.line.lower()
+
+
+def hand(world: World, version: int) -> YourHand:
+    """Give what you did to the list by hand, as it was at a version."""
+    found = run(world.library.your_hand(ARTIFACT, version))
+    assert isinstance(found, YourHand), found
+    return found
+
+
+def by_a_run(world: World, *edits: ArtifactEdit) -> None:
+    """Save edits of a run."""
+    world.changes += 1
+    made = change(*edits, change_id=f"change-{world.changes}")
+    done(run(world.store.save(replace(made, by=RUN))))
+
+
+@pytest.fixture
+def places(world: World) -> World:
+    """Give a list that a run made."""
+    done(run(world.store.make(replace(new(*eating_list()), by=RUN))))
+    return world
+
+
+def test_a_cell_you_wrote_is_yours_with_what_stood_there(places: World) -> None:
+    row = part_id(10)
+    places.saved(WriteCells(row, 1, {TWO: "Cafe Zero"}))
+    places.saved(WriteCells(row, 2, {TWO: "Cafe Nil"}))
+    assert hand(places, 1) == YourHand()
+    # Corrected twice, it still says what the run had written.
+    assert hand(places, 3) == YourHand({row: {TWO: "Cafe 0"}})
+
+
+def test_a_cell_a_run_wrote_after_you_is_yours_no_more(places: World) -> None:
+    row = part_id(10)
+    places.saved(WriteCells(row, 1, {TWO: "Cafe Zero", THREE: "eaten"}))
+    by_a_run(places, WriteCells(row, 2, {TWO: "Cafe One"}))
+    assert hand(places, 3) == YourHand({row: {THREE: "new"}})
+
+
+def test_a_cell_you_emptied_is_yours(places: World) -> None:
+    places.saved(WriteCells(part_id(10), 1, {THREE: None}))
+    assert hand(places, 2) == YourHand({part_id(10): {THREE: "new"}})
+
+
+def test_a_row_you_added_is_yours(places: World) -> None:
+    row = AddPart(part_id(20), ROW, ONE, LAST, {TWO: "Alma"})
+    places.saved(row)
+    assert hand(places, 2) == YourHand({part_id(20): {TWO: None}})
+
+
+def test_a_row_you_took_out_is_told_until_it_is_back(places: World) -> None:
+    gone = TakenOutRow(ONE, {TWO: "Cafe 0", THREE: "new"})
+    places.saved(TakeOutPart(part_id(10), 1))
+    by_a_run(places, TakeOutPart(part_id(11), 2))
+    assert hand(places, 3) == YourHand(taken_out=(gone,))
+    places.saved(TakeBack(2, 2))
+    assert hand(places, 4).taken_out == ()
+
+
+def test_a_row_you_only_moved_was_not_taken_out(places: World) -> None:
+    places.saved(MovePart(part_id(10), 1, ONE, part_id(11)))
+    assert hand(places, 2) == YourHand()
+
+
+def test_going_back_makes_nothing_yours(places: World) -> None:
+    by_a_run(places, WriteCells(part_id(10), 1, {TWO: "Cafe One"}))
+    places.saved(GoBack(1, 2))
+    assert hand(places, 3) == YourHand()

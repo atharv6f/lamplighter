@@ -1390,8 +1390,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: _JobsAsked(
-            world, saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, page: _JobsAsked(
+            world, saved, zone, phone, accounts, skill, page, clock
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)

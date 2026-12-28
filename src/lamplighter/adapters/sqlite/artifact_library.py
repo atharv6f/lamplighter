@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
+from lamplighter.adapters.sqlite.artifact_hand import your_hand
 from lamplighter.adapters.sqlite.artifact_words import questions
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read
@@ -17,6 +18,7 @@ from lamplighter.ports import (
     FoundArtifact,
     JsonObject,
     Look,
+    YourHand,
     by_from_json,
     check_search,
     from_stored,
@@ -164,6 +166,10 @@ class SqliteArtifactLibrary:
                 for row in c.execute(_VERSIONS, (ROW, ROW, artifact_id))
             )
         )
+
+    async def your_hand(self, artifact_id: str, version: int) -> YourHand | Failure:
+        """Give what you wrote and took out yourself, as it was at a version."""
+        return self._read(lambda c: your_hand(c, artifact_id, version))
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""

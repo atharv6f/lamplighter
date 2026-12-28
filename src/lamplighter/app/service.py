@@ -51,6 +51,7 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
+    PageProblem,
     skill_not_in_use,
 )
 from lamplighter.app.joined_tools import JoinedTools
@@ -200,6 +201,7 @@ from lamplighter.core import (
     workspaces_text,
 )
 from lamplighter.core.disk_folders import Places
+from lamplighter.core.kept_artifact import keep_problem
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -340,7 +342,7 @@ async def _no_swap() -> Connectors | None:
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
 # whether a phone is paired, the tools of each account connected now and
-# why no job can work by a skill.
+# why no job can work by a skill, or keep an artifact up to date.
 type JobTools = Callable[
     [
         JobStore,
@@ -348,6 +350,7 @@ type JobTools = Callable[
         Callable[[], bool],
         Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
+        PageProblem,
     ],
     ToolProvider,
 ]
@@ -728,6 +731,7 @@ def store_tools(
         phone_paired,
         on_jobs.account_tools,
         on_jobs.skill_problem,
+        on_jobs.page_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     log, gone = opened.stores.log, opened.stores.deleted
@@ -1049,6 +1053,7 @@ class _Service:
             inbox=stores.inbox,
             outbox=stores.outbox,
             log=stores.log,
+            artifacts=self._opened.artifacts.library,
             clock=self._parts.clock,
             repos=code_repos(self._config),
             local_models=self._active_local_models,
@@ -2144,6 +2149,7 @@ class _Service:
                     self._connectors.sets, private
                 ),
                 skill_problem=self._skill_problem,
+                page_problem=partial(keep_problem, self._opened.artifacts.library),
                 asker="private_run",
             ),
             self._skill_changes(),

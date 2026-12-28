@@ -38,6 +38,7 @@ from lamplighter.ports import (
     told_text,
     utc_text,
 )
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
@@ -129,6 +130,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         lambda: False,
         lambda private: account_tools(sets, private),
         any_skill,
+        any_page,
         chat.clock,
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)

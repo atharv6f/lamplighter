@@ -25,7 +25,6 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Look,
-    NewArtifact,
     SavedVersion,
     SetLook,
     SetTitle,
@@ -44,6 +43,7 @@ from tests.artifact_chat import (
 )
 from tests.artifact_kit import YOU
 from tests.documents.kit import id_of, whole
+from tests.dying_artifact_store import DiesOnce
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
 from tests.run_history import SESSION, SPEC
@@ -710,26 +710,6 @@ def test_after_two_rounds_of_mending_the_model_is_told_to_stop(
 
 
 # --- a kill between the save and its result
-
-
-class DiesOnce:
-    """A store whose process dies right after it saved something, once."""
-
-    def __init__(self, store: Any) -> None:
-        self._store = store
-        self.alive = False
-
-    async def make(self, new: NewArtifact) -> SavedVersion | Failure:
-        return self._after(await self._store.make(new))
-
-    async def save(self, change: ArtifactChange) -> SavedVersion | Failure:
-        return self._after(await self._store.save(change))
-
-    def _after(self, done: SavedVersion | Failure) -> SavedVersion | Failure:
-        if not self.alive:
-            self.alive = True
-            raise Killed
-        return done
 
 
 def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObject:

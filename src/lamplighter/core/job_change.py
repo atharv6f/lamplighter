@@ -41,11 +41,11 @@ def changed_job(
 ) -> ScheduledJob | str:
     """Give the job with what is given changed, or why it can't be so.
 
-    `given` may hold the start's fields, `name`, `skill`, whose empty text
-    takes the job's away, `paused`, and `brief`, which comes in place of all
-    the job was told. A `from_chat` and `message` beside it say which message
-    the brief came from. `connector_tools` are all the tools of the accounts
-    it may use from now on, or None to leave them as they are.
+    `given` may hold the start's fields, `name`, `skill` and
+    `page`, whose empty text takes the job's away, `paused`, and `brief`, which
+    comes in place of all the job was told. A `from_chat` and `message` beside it
+    say which message the brief came from. `connector_tools` are all the tools of
+    the accounts it may use from now on, or None to leave them as they are.
     """
     fields = dict(job_fields(job))
     starts = _starts(job, given)
@@ -60,6 +60,10 @@ def changed_job(
         fields.pop("skill", None)
         if given["skill"]:
             fields["skill"] = given["skill"]
+    if "page" in given:
+        fields.pop("keeps", None)
+        if given["page"]:
+            fields["keeps"] = given["page"]
     if connector_tools is not None:
         fields["connector_tools"] = list(connector_tools)
     changed = job_from_fields(fields)

@@ -80,6 +80,7 @@ _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
 _UNTIL = "until"
+_PAGE = "page"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -186,6 +187,12 @@ _SCHEMA: JsonObject = {
             " when the job is that skill's work or the person names it. Left"
             " out for none.",
         },
+        _PAGE: {
+            "type": "string",
+            "description": "The id of the page or sheet you made for this job, a-"
+            " and 12 letters or digits, that each run keeps up to date. Left out"
+            " when the job has none.",
+        },
         "channel": {
             "type": "string",
             "enum": ["telegram", "terminal"],
@@ -247,6 +254,8 @@ class JobProposals:
     names of the tools of each account connected now, by what a private chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
+    `page_problem(id, private)` says the same of an artifact that a job is to
+    keep up to date.
     """
 
     def __init__(
@@ -257,6 +266,7 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_problem: Callable[[str, bool], Awaitable[str | Failure | None]],
         clock: Clock,
     ) -> None:
         """Save jobs in `saved`, and their scripts under `store`."""
@@ -267,6 +277,7 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
+        self._page_problem = page_problem
         self._clock = clock
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
@@ -322,6 +333,10 @@ class JobProposals:
         job = await self._job_of(arguments)
         if not isinstance(job, ScheduledJob):
             return job
+        if job.keeps is not None:
+            wrong = await self._page_problem(job.keeps, job.private)
+            if wrong is not None:
+                return _refused(wrong) if isinstance(wrong, str) else wrong
         return Plan(
             target=self.target(name, arguments),
             probe={"kind": _PROBE_KIND, "store": str(self._store), "id": job.id},
@@ -411,6 +426,8 @@ class JobProposals:
         fields.update(name=named, zone=zone, starts=starts, told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
+        if arguments.get(_PAGE):
+            fields["keeps"] = arguments[_PAGE]
         if arguments.get(_UNTIL):
             fields[_UNTIL] = {"words": arguments[_UNTIL]}
         if "max_dollars" in arguments:
