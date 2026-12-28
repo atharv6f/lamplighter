@@ -51,3 +51,14 @@ public struct GivesWayRow: Layout {
         }
     }
 }
+
+extension View {
+    /// At least this wide, and wider when what is in it needs more. A frame
+    /// with a least width would hide that need, and cut the rest off.
+    public func needs(width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(width: width, height: 0)
+            self
+        }
+    }
+}
