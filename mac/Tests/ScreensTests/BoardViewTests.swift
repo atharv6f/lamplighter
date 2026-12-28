@@ -124,8 +124,14 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
             return
         }
         #expect(part == "p-000000000003")
-        #expect(abs(x - 80) <= 2)
-        #expect(abs(y - 20) <= 2)
+        // The board is wider than this window, so it is drawn smaller, and the
+        // box goes further in its own measure than the mouse did.
+        let drawnAt = try await ask(
+            view, "return String(document.getElementById('board').getScreenCTM().a)")
+        let scale = try #require(drawnAt.flatMap(Double.init))
+        #expect(scale < 1)
+        #expect(abs(x - 80 / scale) <= 2)
+        #expect(abs(y - 20 / scale) <= 2)
         // The arrow went with it, and its words wait for the new drawing.
         #expect(
             try await ask(view, "return String(document.querySelectorAll('.arrow text').length)")
