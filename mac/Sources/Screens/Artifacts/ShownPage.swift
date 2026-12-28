@@ -55,8 +55,10 @@ import Words
         let opened = await next.opensOutOfSight(size: size)
         // An even newer one is there by now, or the page was closed.
         guard !Task.isCancelled else { return next.walled.close() }
-        // Without its sheet no page can be told to work.
-        if opened, next.breaks.found.isEmpty || next.rows.sheet.isGone { return turn(to: next) }
+        // Without its rows no page can be told to work.
+        if opened, next.breaks.found.isEmpty || next.rows.sheet.trouble != nil {
+            return turn(to: next)
+        }
         next.walled.close()
         failing = next
     }
@@ -67,7 +69,7 @@ import Words
         turn(to: load(failing, of: artifact))
     }
 
-    /// The page's sheet is there again. A page that stopped for want of it is
+    /// The page's rows can be read again. A page that stopped for want of them is
     /// begun anew.
     func openAgain(of artifact: ArtifactId) {
         guard let page else { return }
@@ -114,7 +116,7 @@ struct PageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if shown.page?.rows.sheet.isGone == true {
+            if shown.page?.rows.sheet.trouble != nil {
                 EmptyView()
             } else if shown.failing != nil {
                 PageLine(MadePageWords.newestFails, MadePageWords.openNewest) {
@@ -128,8 +130,8 @@ struct PageView: View {
             if let page = shown.page {
                 // Another version is another view.
                 WalledPageView(html: page.html, page: page.walled)
-                    .onChange(of: page.rows.sheet.isGone) { _, isGone in
-                        if !isGone { shown.openAgain(of: artifact.artifact.id) }
+                    .onChange(of: page.rows.sheet.trouble == nil) { _, hasRows in
+                        if hasRows { shown.openAgain(of: artifact.artifact.id) }
                     }
                     .id(ObjectIdentifier(page))
                     .overlay { CommentCardsView(beside: comments, context: context) }
@@ -138,7 +140,7 @@ struct PageView: View {
                             numbers: page.numbers, session: comments.comments.session,
                             context: context)
                     }
-                    .overlay { NoRowsSheetView(rows: page.rows, zone: context.zone) }
+                    .overlay { NoRowsView(rows: page.rows, zone: context.zone) }
             } else {
                 Color.clear
             }
@@ -147,39 +149,65 @@ struct PageView: View {
     }
 }
 
-/// Over the whole page, while the sheet with its rows isn't there. The page
-/// would show nothing, or a zero that looks like a real one.
-struct NoRowsSheetView: View {
+/// Over the whole page, while its sheet gives no rows. The page would show
+/// nothing, or a zero that looks like a real one.
+struct NoRowsView: View {
     let rows: PageRows
     let zone: DrawingZone
 
     var body: some View {
-        let sheet = rows.sheet
-        if sheet.isGone {
+        if let trouble = rows.sheet.trouble {
             VStack(spacing: Space.inCard) {
-                Phrase(MadePageWords.sheetIsGone, .chatDetailText)
-                if sheet.canComeBack {
-                    let state = sheet.bringingBack?.state ?? .ready
-                    ActButton(
-                        DeletedWords.bringBack, kind: .line, height: .small,
-                        state: state == .sending ? .sending : .ready
-                    ) {
-                        Task {
-                            await sheet.bringBack()
-                            await rows.artifactsChanged()
-                        }
-                    }
-                    .disabled(!state.isAtAnEnd)
-                }
-                if let control = sheet.bringingBack {
-                    PageActAfter(control: control, zone: zone, pressAgain: nil)
+                switch trouble {
+                case .gone:
+                    Phrase(MadePageWords.sheetIsGone, .chatDetailText)
+                    BringSheetBack(rows: rows, zone: zone)
+                case .notWorkedOut(let why):
+                    Phrase(MadePageWords.couldNotRead, .chatDetailText)
+                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
+                    tryAgain
+                case .notRead:
+                    Phrase(MadePageWords.couldNotRead, .chatDetailText)
+                    tryAgain
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg)
             .contentShape(Rectangle())
-            .task { await sheet.look() }
         }
+    }
+
+    private var tryAgain: some View {
+        TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await rows.artifactsChanged() } }
+    }
+}
+
+/// The button that brings a page's deleted sheet back, when it can come back.
+private struct BringSheetBack: View {
+    let rows: PageRows
+    let zone: DrawingZone
+
+    var body: some View {
+        let sheet = rows.sheet
+        VStack(spacing: Space.inCard) {
+            if sheet.canComeBack {
+                let state = sheet.bringingBack?.state ?? .ready
+                ActButton(
+                    DeletedWords.bringBack, kind: .line, height: .small,
+                    state: state == .sending ? .sending : .ready
+                ) {
+                    Task {
+                        await sheet.bringBack()
+                        await rows.artifactsChanged()
+                    }
+                }
+                .disabled(!state.isAtAnEnd)
+            }
+            if let control = sheet.bringingBack {
+                PageActAfter(control: control, zone: zone, pressAgain: nil)
+            }
+        }
+        .task { await sheet.look() }
     }
 }
 

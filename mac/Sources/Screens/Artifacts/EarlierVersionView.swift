@@ -131,7 +131,7 @@ private struct EarlierPageView: View {
         Group {
             if let page = shown.page {
                 WalledPageView(html: page.html, page: page.walled)
-                    .overlay { NoRowsSheetView(rows: page.rows, zone: zone) }
+                    .overlay { NoRowsView(rows: page.rows, zone: zone) }
             } else {
                 Color.clear
             }

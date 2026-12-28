@@ -181,7 +181,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         async let answer = rows.answer(asksForRows)
         await rig.answer("page.rows") { refusalLine($0, kind: "not_found", reason: "no_such") }
         #expect(await answer == .refused("made-up"))
-        #expect(rows.sheet.isGone && !rows.sheet.canComeBack)
+        #expect(rows.sheet.trouble == .gone && !rows.sheet.canComeBack)
 
         async let looked: Void = rows.sheet.look()
         let at = Time(text: "2026-01-12T10:00:00Z")!
@@ -209,7 +209,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         async let seen: Void = rows.artifactsChanged()
         await rig.answer("page.rows") { resultLine($0, piece("{}")) }
         await seen
-        #expect(!rows.sheet.isGone && !rows.sheet.canComeBack)
+        #expect(rows.sheet.trouble == nil && !rows.sheet.canComeBack)
     }
 
     @Test(.timeLimit(.minutes(1))) func anOpenPageHearsThatItsSheetWasDeleted() async {
@@ -225,11 +225,11 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
                 refusalLine($0, kind: "not_found", reason: "no_such")
             }
             await seen
-            #expect(rows.sheet.isGone == isGone)
+            #expect(rows.sheet.trouble == (isGone ? .gone : nil))
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func aSheetThatCanNotBeWorkedOutIsNotGone() async {
+    @Test(.timeLimit(.minutes(1))) func aSheetThatCanNotBeWorkedOutSaysWhyUntilItCan() async {
         let rig = await Rig()
         let rows = PageRows(
             page, in: ArtifactId(rawValue: "a-00000000000b"), loader: rig.acts.link.loader,
@@ -239,7 +239,20 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
             refusalLine($0, kind: "unavailable", reason: "not_worked_out")
         }
         #expect(await answer == .refused("made-up"))
-        #expect(!rows.sheet.isGone)
+        guard case .notWorkedOut(let why) = rows.sheet.trouble else {
+            Issue.record("\(String(describing: rows.sheet.trouble))")
+            return
+        }
+        #expect(why.text == "made-up")
+        // Any other end is no fault of the page either.
+        async let again: Void = rows.artifactsChanged()
+        await rig.answer("page.rows") { refusalLine($0, kind: "internal", reason: "made_up") }
+        await again
+        #expect(rows.sheet.trouble == .notRead)
+        async let last: Void = rows.artifactsChanged()
+        await rig.answer("page.rows") { resultLine($0, piece("{}")) }
+        await last
+        #expect(rows.sheet.trouble == nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func aRowIsAddedBeforeAnyWasAskedFor() async {
