@@ -185,6 +185,34 @@ def test_a_chat_deleted_and_brought_back_is_whole_at_its_own_place_again() -> No
     assert world.all_held()
 
 
+def test_a_chat_with_a_copy_of_a_call_leaves_the_helper_with_its_own_chat() -> None:
+    world = TwoChats()
+    child = world.helper(A, "run-1")
+    world.copy_of_call(B, "run-1", child)
+    world.send()
+    world.name(B, folder="f-1")
+    world.send()
+    travel = at(B, folder="Travel")
+    assert world.places() == {A: at(A), child: at(A), B: travel}
+    assert world.all_held()
+
+
+def test_a_helper_deleted_with_its_chat_and_back_is_whole_with_it() -> None:
+    world = TwoChats()
+    child = world.helper(A, "run-1")
+    world.send()
+    world.delete(A)
+    world.delete(child)
+    world.send()
+    assert world.places() == {B: at(B)}
+
+    world.bring_back(A)
+    world.bring_back(child)
+    world.send()
+    assert world.places() == {A: at(A), child: at(A), B: at(B)}
+    assert world.all_held()
+
+
 def test_a_reset_sends_nothing_of_a_deleted_chat_nor_of_its_helper() -> None:
     world = TwoChats()
     world.helper(A, "run-1")

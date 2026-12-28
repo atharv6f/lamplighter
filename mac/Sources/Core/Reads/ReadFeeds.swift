@@ -60,6 +60,8 @@ public struct ReadFeedRow: Sendable {
 /// store's rows current. `key.list` has none either: the stream reads it
 /// again itself on every notice that a key was added or removed.
 public let readFeedRows: [ReadFeedRow] = [
+    // A chat filed elsewhere or deleted, and a run that may have made one.
+    .marks("artifact.list", ["sessions", "folders"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     .marks("job.get", ["jobs", "job_runs"]),
     .marks("job.day", ["jobs", "job_runs"]),

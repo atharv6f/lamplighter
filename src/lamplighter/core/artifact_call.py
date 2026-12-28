@@ -41,7 +41,7 @@ from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.run_view import CallRecord, OpenCall, RunView
 from lamplighter.core.sheet_from_file import SheetText
 from lamplighter.core.tool_step import tool_payload
 from lamplighter.core.your_words import tainted_at
@@ -246,11 +246,25 @@ async def _make(work: _Call) -> _Did:
         return _Did(_told(form.how_to))
     if title is None:
         return _not_made("Give it a title.")
-    # Without its rules a model draws a chart with signs in place of a chart.
-    # A file is copied by code, which needs no rules.
-    if not any(form.how_to in (call.result or "") for call in work.view.calls):
-        return _not_made(f"{replies.READ_HOW_FIRST}\n\n{form.how_to}")
-    return await _make_of(work, form, title, text)
+    did = await _make_of(work, form, title, text)
+    if replies.was_told(_saving(work.view), form.how_to):
+        return did
+    return _for_untold(did, form)
+
+
+def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
+    """Add to the answer for a model that wrote before it asked how.
+
+    What it wrote is kept if it can be read: writing it all again takes a model
+    on this Mac more than a minute. If it can't be read, the rules come with why.
+    """
+    result = did.result
+    if isinstance(result, Failure) or form.how_to in result.text:
+        return did
+    more = replies.WRITTEN_UNTOLD
+    if result.is_error:
+        more = f"{replies.READ_HOW_FIRST}\n\n{form.how_to}"
+    return replace(did, result=replace(result, text=f"{result.text}\n\n{more}"))
 
 
 async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
@@ -488,6 +502,14 @@ async def _saved(
     return _Did(_told(text, at.head.outside), fact)
 
 
+def _saving(view: RunView) -> list[CallRecord]:
+    """Give the run's calls whose results are the harness's own words.
+
+    A page or a file could repeat those words, and must not pass for them.
+    """
+    return [call for call in view.calls if call.key[0] in _WRITES]
+
+
 def _read_again(
     work: _Call, form: ArtifactForm, at: ArtifactAt, parts: Sequence[str]
 ) -> str:
@@ -496,7 +518,7 @@ def _read_again(
     text = form.written(at, parts)
     if head.type not in replies.READ_TWICE or len(text) < _MUCH:
         return ""
-    if replies.was_read_again(view.calls, head.artifact_id):
+    if replies.was_read_again(_saving(view), head.artifact_id):
         return ""
     given = [words for _, words in view.your_words]
     if view.stamp is not None:
@@ -505,9 +527,7 @@ def _read_again(
     # How to write one is told by the first call, with made-up numbers in it,
     # and what a change answers repeats what the model wrote.
     given += [
-        call.result
-        for call in view.calls
-        if call.result is not None and call.key[0] not in _WRITES
+        replies.result_text(call) for call in view.calls if call.key[0] not in _WRITES
     ]
     return replies.read_again_text(not_given(text, given))
 
@@ -516,7 +536,7 @@ async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
     found = await form.faults(at)
     if isinstance(found, Failure):
         return replies.not_checked_text(found.kind)
-    rounds = replies.rounds_told(work.view.calls, at.head.artifact_id)
+    rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
     return replies.faults_text((*look_faults(at.look), *found), rounds)
 
 

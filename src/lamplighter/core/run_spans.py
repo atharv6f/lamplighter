@@ -29,6 +29,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
+from lamplighter.core.put_aside import is_from_code
 from lamplighter.core.saved_facts import (
     reply_failure,
     saved_cost,
@@ -104,8 +105,12 @@ def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
     steps = _steps(events)
     marks = _context_marks(events, steps)
     whole: list[WholeSpan] = []
-    # The run's own children: its steps, and its check.
-    step_spans: list[WholeSpan] = []
+    # The run's own children: its steps, its check, and the calls that code made
+    # before the first step.
+    by_code = _called_by_code(events)
+    step_spans = [
+        _tool_span(run, by_code, call, run.span_id) for call in _calls(by_code)
+    ]
     for step in steps:
         children = _children(run, step, events)
         whole.extend(children)
@@ -172,7 +177,7 @@ class _RunFacts:
 class _Step:
     """The events of one step: its request, its reply, its intents and results."""
 
-    number: int
+    number: int | None
     request: Event | None = None
     reply: Event | None = None
     entries: list[Event] = field(default_factory=list[Event])
@@ -203,6 +208,17 @@ def _steps(events: Sequence[Event]) -> list[_Step]:
     # results under it give no span.
     kept = [step for step in by_number.values() if step.request is not None]
     return sorted(kept, key=lambda step: _request(step).pos)
+
+
+def _called_by_code(events: Sequence[Event]) -> _Step:
+    """Give the calls a follow-up starts with, as the entries of a step of no model."""
+    replies = (event for event in events if event.type == MODEL_RESPONSE)
+    first = next((reply for reply in replies if is_from_code(reply)), None)
+    if first is None:
+        return _Step(None)
+    kinds = (TOOL_INTENT, TOOL_RESULT)
+    made = [e for e in events if e.step is None and e.type in kinds]
+    return _Step(None, reply=first, entries=made)
 
 
 def _context_marks(
@@ -393,8 +409,8 @@ def _tool_attributes(
         names.OPERATION: names.EXECUTE_TOOL,
         names.TOOL_TYPE: names.FUNCTION,
         names.STARTS: len(call.intents),
-        names.STEP: step.number,
     }
+    _put(attributes, names.STEP, step.number)
     _put(attributes, names.TOOL_NAME, tool)
     if call.intents:
         last = call.intents[-1].payload
@@ -579,7 +595,7 @@ def _run_span(
         names.OPERATION: names.INVOKE_AGENT,
         names.AGENT_NAME: names.AGENT,
         names.SEQ: run.started.seq,
-        **_run_sums(steps),
+        **_run_sums(steps, sum(child.span.kind == "tool" for child in children)),
     }
     _put(attributes, names.RUN_TRIGGER, _text(run.started.payload, "trigger"))
     _put(attributes, names.RUN_END_REASON, reason)
@@ -610,7 +626,7 @@ def _run_name(events: Sequence[Event], started: Event) -> str:
     """Name a run by what started it, and a job's by the job's id too."""
     trigger = _text(started.payload, "trigger")
     name = names.RUN_SPANS.get(trigger or "", names.RUN_SPAN)
-    if trigger != "job":
+    if trigger not in ("job", "follow_up"):
         return name
     brief = next((event for event in events if event.type == USER_MESSAGE), None)
     job_id = None if brief is None else _text(brief.payload, "job_id")
@@ -626,9 +642,10 @@ def _run_error(reason: str | None, detail: str) -> str | None:
     return None
 
 
-def _run_sums(steps: Sequence[_Step]) -> dict[str, JsonValue]:
+def _run_sums(steps: Sequence[_Step], by_code: int) -> dict[str, JsonValue]:
     """Count the run's steps and tool calls, and add up its replies.
 
+    `by_code` is how many calls code made, which are in no step.
     A reply that lacks one of the four token counts is in no token sum, and
     a sum with nothing to add is left out, so an unpriced run has no cost.
     """
@@ -637,7 +654,7 @@ def _run_sums(steps: Sequence[_Step]) -> dict[str, JsonValue]:
     costs = [cost for cost in map(saved_cost, replies) if cost is not None]
     sums: dict[str, JsonValue] = {
         names.RUN_STEPS: len(steps),
-        names.RUN_TOOL_CALLS: sum(len(_calls(step)) for step in steps),
+        names.RUN_TOOL_CALLS: by_code + sum(len(_calls(step)) for step in steps),
         names.RUN_CALLS_WITHOUT_COST: len(replies) - len(costs),
         names.RUN_CALLS_WITHOUT_USAGE: len(replies) - len(whole),
         names.RUN_CALLS_WITHOUT_REPLY: len(steps) - len(replies),

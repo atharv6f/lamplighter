@@ -218,11 +218,9 @@ async def session_delete(
     session = await _session(context, params.session)
     if not isinstance(session, records.Session):
         return session
-    helps = await helps_a_chat(context.log, params.session)
-    if isinstance(helps, Failure):
-        return helps
-    if helps:
-        return refusal("bad_request", A_HELPER)
+    alone = await _alone(context, params.session)
+    if alone is not None:
+        return alone
     parts = context.own.get(ManageSessionsParts)
     unshown = await _unshown_on_mac(context, params.session)
     if isinstance(unshown, Failure):
@@ -230,10 +228,11 @@ async def session_delete(
     helpers = await helpers_of(context.log, params.session)
     if isinstance(helpers, Failure):
         return helpers
-    for session_id in (params.session, *(each.session_id for each in helpers)):
-        kept = _kept_by(parts.delete_refused(session_id, unshown), session)
-        if kept is not None:
-            return kept
+    sessions = (params.session, *(each.session_id for each in helpers))
+    refused = (parts.delete_refused(each, unshown) for each in sessions)
+    kept = _kept_by(next(filter(None, refused), None), session)
+    if kept is not None:
+        return kept
     if session.newest_pos != params.expect:
         return refusal("changed_since_shown", _CHANGED)
     at = utc_text(context.clock.now())
@@ -248,6 +247,14 @@ async def session_delete(
     result = SessionDeleteReturns(events=len(events), at_pos=0)
     clash = refusal("changed_since_shown", _CHANGED)
     return Plan(Saved(delete_change(chat, unshown, at), result, clash=clash), state="")
+
+
+async def _alone(context: LinkContext, session_id: str) -> Refusal | Failure | None:
+    # A helper goes with its chat only.
+    helps = await helps_a_chat(context.log, session_id)
+    if isinstance(helps, Failure):
+        return helps
+    return refusal("bad_request", A_HELPER) if helps else None
 
 
 def _kept_by(

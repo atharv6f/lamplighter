@@ -145,6 +145,7 @@ _HARNESS_STATES: dict[str, records.StepState] = {
     "not_run": "skipped",
     "shadow_skipped": "skipped",
     "late_yes": "skipped",
+    "put_aside": "skipped",
 }
 
 # A call saved before its kind of change was known is shown as the most

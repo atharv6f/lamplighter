@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobStore,
     SqliteOutbox,
 )
 from lamplighter.ports import (
@@ -32,15 +33,20 @@ from lamplighter.ports import (
     DeliveryReceipt,
     Failure,
     FolderRow,
+    JobPut,
     NewEvent,
+    NextStep,
     Outbound,
     Secret,
     SideLogEvents,
+    Standing,
     ThingName,
     out_id_for,
 )
 from tests.deleted_kit import deleted_chat, deleted_folder, session_delete
 from tests.fake_clock import FakeClock
+from tests.memory_kit import YOU
+from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, action, inbound
 
@@ -215,6 +221,28 @@ def test_an_emptied_chat_leaves_only_that_it_was_there(world: World) -> None:
     assert run(world.deleted.blobs_of(CHAT)) == frozenset()
     texts = "".join(world.connection.iterdump())
     assert "Paint colors" not in texts and "blue" not in texts
+
+
+def test_where_a_job_stands_loses_the_words_of_an_emptied_chat(world: World) -> None:
+    jobs = SqliteJobStore(world.connection)
+    own = Standing("Blue it is", "Two are open.", (), AT, "sess-a", False, False)
+    step = (NextStep("Buy paint"),)
+    kept = Standing("Paid", "Blue it is.", step, AT, "sess-b", False, False, "sess-a")
+    other = Standing("Quiet", "", (), AT, "sess-b", False, False)
+    for name, stands in (("own", own), ("kept", kept), ("other", other)):
+        assert run(jobs.put(JobPut(job(name), None, YOU), AT)) is None
+        assert run(jobs.stand(name, stands)) is None
+    full_chat(world, "sess-a")
+    world.save(ActChange(delete=session_delete("sess-a")))
+    world.save(ActChange(empty=(CHAT,)))
+    found = run(jobs.all())
+    assert not isinstance(found, Failure)
+    left = {one.job.id: one.standing for one in found}
+    assert left == {
+        "own": None,
+        "kept": dataclasses.replace(kept, line=""),
+        "other": other,
+    }
 
 
 def test_a_thing_not_kept_is_neither_brought_back_nor_emptied(world: World) -> None:

@@ -10,8 +10,7 @@ import Words
 public func pageBoxPrompt(_ route: Route) -> AppWords? {
     switch route {
     case .home, .chat, .chatAround, .chatDetails, .runStep, .runChanges, .runDetails, .undoPlan,
-        .artifact,
-        .jobs, .job, .memory, .memoryFact, .skills, .skill:
+        .artifact, .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
     case .menuBar, .setUp, .search: nil
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,

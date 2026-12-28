@@ -30,6 +30,7 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     JobEndParams,
+    JobKeepOnParams,
     JobPauseParams,
     JobResumeParams,
     JobRunNowParams,
@@ -52,6 +53,7 @@ _PARAMS: dict[str, Any] = {
     "job.skip": JobSkipParams,
     "job.pause": JobPauseParams,
     "job.end": JobEndParams,
+    "job.keep_on": JobKeepOnParams,
     "job.resume": JobResumeParams,
 }
 

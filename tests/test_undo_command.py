@@ -113,8 +113,8 @@ class Command:
             blobs=loop.blobs,
             memory=InMemoryMemoryStore(),
             deleted=SqliteDeletedStore(sqlite3.connect(":memory:")),
-            disk_folders=self.folders,
             folders=ListedFolders(),
+            disk_folders=self.folders,
             looks_secret=secret_shape,
             close=self.close,
         )

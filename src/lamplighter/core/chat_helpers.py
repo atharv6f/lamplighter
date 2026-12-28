@@ -20,26 +20,42 @@ class SavedSession:
 async def helpers_of(
     log: EventLog, session_id: str
 ) -> tuple[SavedSession, ...] | Failure:
-    """Give every helper the session started, and every one those started.
+    """Give every helper the session started, and every one those started."""
+    read = await with_helpers(log, session_id)
+    if isinstance(read, Failure):
+        return read
+    return tuple(
+        SavedSession(each, events)
+        for each, events in read.items()
+        if each != session_id
+    )
+
+
+async def with_helpers(
+    log: EventLog, session_id: str
+) -> dict[str, Sequence[Event]] | Failure:
+    """Give the events of the session, and of each helper at work for it.
 
     A run made again from a step copies the calls before it, so its session
     names helpers another chat started. Only a helper whose own first event
     names the session as its parent is one of its helpers.
     """
-    found: list[SavedSession] = []
+    own = await log.read(session_id, 0)
+    if isinstance(own, Failure):
+        return own
+    read: dict[str, Sequence[Event]] = {session_id: own}
     waiting = [session_id]
     while waiting:
         parent = waiting.pop()
-        events = await log.read(parent, 0)
-        if isinstance(events, Failure):
-            return events
-        started = [helper_started(each) for each in events if each.type == TOOL_INTENT]
+        started = [
+            helper_started(each) for each in read[parent] if each.type == TOOL_INTENT
+        ]
         for helper in dict.fromkeys(filter(None, started)):
-            own = await log.read(helper, 0)
-            if isinstance(own, Failure):
-                return own
+            events = await log.read(helper, 0)
+            if isinstance(events, Failure):
+                return events
             # One deleted by itself has no event left.
-            if own and parent_of(own[0].payload) == parent:
-                found.append(SavedSession(helper, own))
+            if events and parent_of(events[0].payload) == parent:
+                read[helper] = events
                 waiting.append(helper)
-    return tuple(found)
+    return read

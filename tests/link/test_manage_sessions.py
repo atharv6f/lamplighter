@@ -697,6 +697,13 @@ def test_a_delete_keeps_what_the_chat_had_spent(bench: Bench) -> None:
     ]
 
 
+def test_a_helper_is_not_deleted_alone(bench: Bench) -> None:
+    bench.started(CHAT)
+    bench.helper("sess-help", CHAT)
+    _refused(bench.delete("sess-help"), "bad_request")
+    assert bench.rows_of("sess-help") == {"events": 2}
+
+
 def test_a_chat_s_helpers_are_deleted_with_it(bench: Bench) -> None:
     bench.started(CHAT)
     bench.helper("sess-help", CHAT)
@@ -758,19 +765,6 @@ def test_a_helper_that_moved_on_after_it_was_read_stops_the_delete(
     bench.with_parts(dataclasses.replace(parts, delete_refused=then_changed))
     _refused(bench.delete(CHAT), "changed_since_shown")
     assert bench.rows_of(CHAT) == {"events": 3}
-
-
-def test_a_helper_is_deleted_with_its_chat_and_not_alone(bench: Bench) -> None:
-    bench.started(CHAT)
-    started: JsonObject = {
-        "channel": "sub_run",
-        "conversation": "made-up-helper",
-        "mode": "auto",
-        "parent": {"session_id": CHAT, "run_id": "run-1", "call_id": "c1"},
-    }
-    bench.save("made-up-helper", SESSION_STARTED, started)
-    _refused(bench.delete("made-up-helper"), "bad_request")
-    _deleted(bench.delete(CHAT))
 
 
 def _kept(bench: Bench) -> tuple[DeletedThing, ...]:

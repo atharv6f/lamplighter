@@ -1891,6 +1891,7 @@ class _Service:
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
+            saved_jobs=self._opened.saved_jobs,
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,

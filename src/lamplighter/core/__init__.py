@@ -129,6 +129,7 @@ from lamplighter.core.intake import (
 )
 from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_form import form_job, new_job_id
+from lamplighter.core.job_past import JobStores, came_before, told_before
 from lamplighter.core.job_run_tools import JobRunTools, job_run_tools
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
@@ -774,6 +775,9 @@ __all__ = [
     "job_run_tools",
     "job_ask",
     "job_inbound",
+    "JobStores",
+    "came_before",
+    "told_before",
     "run_is_open",
     "MAX_REPAIRS",
     "NO_CONFIG_REASON",

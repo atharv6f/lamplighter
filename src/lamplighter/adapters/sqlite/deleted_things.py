@@ -21,6 +21,9 @@ from lamplighter.ports import (
     ThingName,
     read_saved_json,
     saved_json,
+    standing_from_json,
+    standing_json,
+    without_words_of,
 )
 
 _SOURCE = "DeletedStore/sqlite"
@@ -168,6 +171,8 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
     if not _is_kept(c, name):
         return _not_kept(name)
     _drop_rows(c, name)
+    if name.kind == "chat":
+        _forget_in_jobs(c, name.id)
     c.execute(
         "UPDATE deleted_things SET title = NULL, emptied_at = ?,"
         " kept = CASE WHEN json_type(kept, '$.helpers') IS NULL THEN '{}'"
@@ -176,6 +181,17 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
         (at, name.kind, name.id),
     )
     return None
+
+
+def _forget_in_jobs(c: sqlite3.Connection, session_id: str) -> None:
+    # Where a job stands is in its run's own words, so they go with the chat.
+    rows = c.execute(
+        "SELECT job_id, standing FROM jobs WHERE instr(standing, ?)", (session_id,)
+    ).fetchall()
+    for job_id, text in rows:
+        left = without_words_of(standing_from_json(text), session_id)
+        saved = None if left is None else standing_json(left)
+        c.execute("UPDATE jobs SET standing = ? WHERE job_id = ?", (saved, job_id))
 
 
 def _keep_rows(

@@ -23,7 +23,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_records import Session
 
-# Its traces are in its chat's session, which no delete of its own reaches.
+# Its traces are in its chat's session, which goes only with the chat.
 A_HELPER = "This is a helper of a chat. Delete the chat, and its traces go with it."
 
 

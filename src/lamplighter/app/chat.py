@@ -184,8 +184,8 @@ class Stores:
     blobs: BlobStore
     memory: MemoryStore
     deleted: DeletedStore
-    disk_folders: DiskFolderStore
     folders: FolderStore
+    disk_folders: DiskFolderStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None

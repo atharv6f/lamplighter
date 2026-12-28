@@ -489,6 +489,7 @@ def _harness_text(
             | "shadow_skipped"
             | "server_asks"
             | "late_yes"
+            | "put_aside"
         ):
             # The effect step writes the first, with the tool's own failure,
             # the approval step the next three, the ask a child may not

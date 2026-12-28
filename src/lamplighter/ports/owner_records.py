@@ -207,6 +207,7 @@ type AttentionKind = Literal[
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -220,6 +221,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -872,11 +874,14 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
+type RunTrigger = Literal[
+    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment"
+]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
+    "follow_up",
     "sub_run",
     "shadow",
     "comment",
@@ -1004,6 +1009,16 @@ REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
     "week",
     "month",
     "year",
+)
+
+# What a search found.
+type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
+FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
+    "chat",
+    "artifact",
+    "fact",
+    "job",
+    "skill",
 )
 
 # What kind of failure a refusal is. These are the code's own kinds.
@@ -1343,6 +1358,20 @@ class Comment:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FolderArtifact:
+    """An artifact made in a chat of a folder."""
+
+    # What it is.
+    artifact: Artifact
+
+    # The chat it was made in.
+    session: SessionId
+
+    # When its newest version was saved.
+    changed_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -1379,7 +1408,8 @@ class AttentionEntry:
     # The run, when it is about one.
     run: RunId | None = None
 
-    # The job, when it is about one.
+    # The job, when it is about one: a job's run, a question a job's run asked, or a job
+    # that may be over.
     job: JobId | None = None
 
     # The question, when it is one.
@@ -2822,6 +2852,9 @@ class JobEnding:
     # What goes wrong if they don't, in the model's words, at most 120 characters. Null
     # when `user_must` is.
     otherwise: MarkedText | None = None
+
+    # The words that end the job, when the run said that they hold now.
+    over: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5215,32 +5248,41 @@ class UndoPlan:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
-    """One place the words were found."""
+    """One thing the words were found in. Each thing is given once, however many
+    places in it hold the words."""
 
-    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
-    # was due and did not run: its state is `skipped` or `refused`, and the words are in
-    # its job's name.
-    what: str
+    # What it is.
+    what: FoundKind
 
-    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    # Its id. For a skill, its name.
     id: str
 
-    # For a session, the item the words are in.
-    item: ItemId | None = None
+    # The title of an artifact, or the name of a job. Null for a chat, which is read by
+    # its id, and for a fact and a skill.
+    name: MarkedText | None = None
 
-    # The words in their surroundings. For an `occurrence`, its job's name and why it
-    # did not run, in the harness's words.
-    line: MarkedText
+    # The words in their surroundings. Null when they are only in its name.
+    line: MarkedText | None = None
 
-    # When it was saved. For an `occurrence`, when it was due.
-    at: Time | None = None
+    # When the words were saved. For a job found by its own words, when it was set up.
+    at: Time
 
-    # Whether it is from a private session or job.
+    # Whether the chat, the job, the fact or the artifact is private.
     private: bool
 
-    # True when the words are in an earlier version of the session: the owner has
-    # changed a message since. Left out otherwise.
+    # The chat an artifact was made in or a fact came from, while that chat is kept, or
+    # the run of a job the words are in.
+    session: SessionId | None = None
+
+    # The item the words are in, in the chat or in the job's run.
+    item: ItemId | None = None
+
+    # True when the words are in an earlier version of the chat: the owner has changed a
+    # message since. Left out otherwise.
     replaced: bool | None = None
+
+    # For an artifact, what kind it is.
+    artifact_type: ArtifactType | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6307,6 +6349,25 @@ class ArtifactCommentDeleteReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListParams:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # Which folder.
+    folder: FolderId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListReturns:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # The artifacts. Deleted ones are left out.
+    artifacts: tuple[FolderArtifact, ...]
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -9159,6 +9220,36 @@ class JobEndReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnParams:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The words that end the job, as its run said that they hold. When the job ends by
+    # other words since, nothing is saved.
+    words: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnReturns:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
     """Turn a job that is paused or has ended back on. It always takes the stronger
     confirmation."""
@@ -11559,22 +11650,27 @@ class RecordBlobReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # What to look for.
+    # What to look for, at most 256 characters.
     words: str
 
-    # How many.
+    # How many of each kind, at most the limit `page`. Left out, 20.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # Best first.
+    # Kind by kind. In each kind those found by name come first, and then the newest
+    # first.
     hits: tuple[SearchHit, ...]
 
     # The place in the event log this answer was read at.
@@ -12503,6 +12599,16 @@ CALLS = {
         returns=ArtifactCommentDeleteReturns,
         confirm="press",
         safe_mode="works",
+        reasons=(),
+    ),
+    "artifact.list": CallRow(
+        name="artifact.list",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactListParams,
+        returns=ArtifactListReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "delivery.shown": CallRow(
@@ -13504,6 +13610,16 @@ CALLS = {
         capability="jobs",
         params=JobEndParams,
         returns=JobEndReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "job.keep_on": CallRow(
+        name="job.keep_on",
+        kind="act",
+        capability="jobs",
+        params=JobKeepOnParams,
+        returns=JobKeepOnReturns,
         confirm="press",
         safe_mode="works",
         reasons=("changed_since_shown",),
@@ -14682,6 +14798,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.list",
             "document.type",
             "page.rows",
             "page.save",
@@ -14910,6 +15027,7 @@ CAPABILITIES = {
             "job.skip",
             "job.pause",
             "job.end",
+            "job.keep_on",
             "job.resume",
         ),
         ("sessions",),

@@ -42,7 +42,6 @@ from lamplighter.ports import (
     LinkStore,
     Mailbox,
     MemoryStore,
-    MissedRunSearch,
     ModelClient,
     ModelList,
     ModelServers,
@@ -153,7 +152,6 @@ POINTS: tuple[Point, ...] = (
     Point(Mailbox, ("GmailMailbox",), ("test_mailbox.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
     Point(ChangesMade, ("SqliteChangesMade",), ("test_changes_made.py",)),
-    Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
     Point(
         ModelClient,
         (
