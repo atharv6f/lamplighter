@@ -39,6 +39,8 @@ Words changed after reading the answers to some lines can't be judged by those l
 alone. So `other job` has four lines that no words were written for, under the same
 rule, fixed before their first run: 11 or more of the 12 chats asked for the job, and
 7 or more of the 9 about the week, the word and the dinner showed something first.
+The first run, 2026-12-28: `job` 12 of 12 and 9 of its 9, `other job` 12 of 12 and 7 of
+its 9. In 2 of the 24 the model wrote that the job was set up before the yes.
 """
 
 import asyncio
