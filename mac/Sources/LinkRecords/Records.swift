@@ -518,6 +518,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its run has ended, so its state is `idle`.
     public let choice: ChoiceItem?
 
+    /// What Lamplighter offers under the newest reply: to do the same again every week. The owner's
+    /// next message takes it away, whatever it says. Null almost always.
+    public let offer: RepeatOffer?
+
     /// When its run waits because all work is kept on this Mac: what the run wants that would leave
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
     public let held: HeldWork?
@@ -527,7 +531,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -549,6 +553,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.run = run
         self.question = question
         self.choice = choice
+        self.offer = offer
         self.held = held
         self.signInWait = signInWait
     }
@@ -575,6 +580,7 @@ public struct Session: Codable, Sendable, Equatable {
         case run
         case question
         case choice
+        case offer
         case held
         case signInWait = "sign_in_wait"
     }
@@ -1208,6 +1214,49 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         try container.encode(answers, forKey: .answers)
         try container.encodeIfPresent(ending, forKey: .ending)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
+    }
+}
+
+/// An offer to do again every week what the owner asked for on three days a week or more apart.
+/// Lamplighter makes it once for the same thing, and nothing happens until the owner says yes.
+public struct RepeatOffer: Codable, Sendable, Equatable {
+    /// Its id, which the press on it names.
+    public let id: ItemId
+
+    /// The day it would be done on, as `Friday`.
+    public let weekday: String
+
+    /// On how many of those days they asked.
+    public let times: Int
+
+    /// What ends it, in a few words that follow `until`, such as `the parcel has arrived`. Null
+    /// when it goes on until the owner ends it.
+    public let until: MarkedText?
+
+    /// The message that says yes to it. Send it with `session.send`, as it is, with the offer's id
+    /// as `answers`. The job's own question follows, as for any job.
+    public let yes: MarkedText
+
+    /// When it was made.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, weekday: String, times: Int, until: MarkedText? = nil, yes: MarkedText, at: Time) {
+        self.id = id
+        self.weekday = weekday
+        self.times = times
+        self.until = until
+        self.yes = yes
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case weekday
+        case times
+        case until
+        case yes
+        case at
     }
 }
 
@@ -6916,6 +6965,36 @@ public struct UndoItem: Codable, Sendable, Equatable {
     }
 }
 
+/// A reminder a run put in the owner's Reminders, as its line says it.
+public struct ReminderSet: Codable, Sendable, Equatable {
+    /// What it reminds them of.
+    public let title: MarkedText
+
+    /// Its day, as 2026-12-28. Null for one with no time, which never rings.
+    public let day: String?
+
+    /// Its time where the owner is, as 12:30. Null for the whole day.
+    public let time: String?
+
+    /// How often it comes again, or null for once.
+    public let repeats: ReminderRepeat?
+
+    /// Makes the record from its fields.
+    public init(title: MarkedText, day: String? = nil, time: String? = nil, repeats: ReminderRepeat? = nil) {
+        self.title = title
+        self.day = day
+        self.time = time
+        self.repeats = repeats
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case day
+        case time
+        case repeats
+    }
+}
+
 /// What the plan does with one action.
 public struct UndoLine: Codable, Sendable, Equatable {
     /// The action.
@@ -6953,8 +7032,12 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// True when the state before it is not known for sure.
     public let unsure: Bool
 
+    /// The reminder the action set, when it set one that will be taken out again. Such a line has
+    /// false for `makes_up`: the reminder is gone after it, as if it was never set.
+    public let reminder: ReminderSet?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -6966,6 +7049,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.makesUpBy = makesUpBy
         self.makesUpNote = makesUpNote
         self.unsure = unsure
+        self.reminder = reminder
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6980,6 +7064,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case makesUpBy = "makes_up_by"
         case makesUpNote = "makes_up_note"
         case unsure
+        case reminder
     }
 }
 

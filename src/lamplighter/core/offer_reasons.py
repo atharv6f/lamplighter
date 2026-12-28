@@ -5,9 +5,9 @@ only a first guess: a model then looks at it (see `offer_look.py`).
 """
 
 import functools
+import itertools
 import re
-from collections.abc import Sequence
-from datetime import date
+from dataclasses import dataclass
 
 from lamplighter.core.offer_moment import KnownJob, Moment, Reason, Typed
 
@@ -48,10 +48,20 @@ _CORRECTS = re.compile(
     r"first|last time|next time|from now on|in future|missing|should)\b",
     re.I,
 )
-# Days of the same request that make a rhythm.
-_RHYTHM_DAYS = 3
+# Days of the same request, all the same day of the week, that make a habit.
+# Five were tried in its place and told a habit apart no better.
+_HABIT_DAYS = 3
 # A saved fact is offered one by one, so a long list is cut to the likeliest.
 _MOST_STALE_FACTS = 10
+
+
+@dataclass(frozen=True, slots=True)
+class WeeklyHabit:
+    """The same request on one day of the week, `times` weeks. The newest three."""
+
+    weekday: str
+    times: int
+    requests: tuple[str, ...]
 
 
 def reasons_of(moment: Moment) -> tuple[Reason, ...]:
@@ -158,32 +168,36 @@ def _is_lasting(sentence: str) -> bool:
     )
 
 
-def _repeats(moment: Moment) -> list[Reason]:
-    """Give the same request on days with a rhythm, when no job does it."""
-    if any(_GOES_ON_OR_ENDS.search(said) for said in moment.said):
-        return []
-    request = moment.said[0]
-    when = _rhythm([*(typed.day for typed in same_requests(moment)), moment.day])
-    if when is None or any(
-        similar(f"{job.name} {job.brief}", request) for job in moment.jobs
-    ):
-        return []
-    return [Reason("repeat", f"Do this {when}", request)]
+def weekly_habit(moment: Moment) -> WeeklyHabit | None:
+    """Give the request they made on the same day of three weeks, when no job does it.
 
-
-def _rhythm(days: Sequence[date]) -> str | None:
-    """Name the rhythm of the last three different days, or None.
-
-    Days in a row are no rhythm: a piece of work that ends can look the same.
+    Days in a row are no habit: a piece of work that ends can look the same.
     """
-    last = sorted(set(days))[-_RHYTHM_DAYS:]
-    if len(last) < _RHYTHM_DAYS:
+    if any(_GOES_ON_OR_ENDS.search(said) for said in moment.said):
         return None
-    if len({day.weekday() for day in last}) == 1:
-        return f"every {last[0]:%A}"
-    if len({day.day for day in last}) == 1:
-        return "every month"
-    return None
+    request = moment.said[0]
+    if any(similar(f"{job.name} {job.brief}", request) for job in moment.jobs):
+        return None
+    # The last of each day, so a day they asked twice counts once.
+    asked = {typed.day: typed.text for typed in same_requests(moment)}
+    asked[moment.day] = request
+    alike = list(
+        itertools.takewhile(
+            lambda day: day.weekday() == moment.day.weekday(),
+            sorted(asked, reverse=True),
+        )
+    )
+    if len(alike) < _HABIT_DAYS:
+        return None
+    newest = tuple(asked[day] for day in reversed(alike[:_HABIT_DAYS]))
+    return WeeklyHabit(f"{moment.day:%A}", len(alike), newest)
+
+
+def _repeats(moment: Moment) -> list[Reason]:
+    habit = weekly_habit(moment)
+    if habit is None:
+        return []
+    return [Reason("repeat", f"Do this every {habit.weekday}", moment.said[0])]
 
 
 def _pages(moment: Moment) -> list[Reason]:
