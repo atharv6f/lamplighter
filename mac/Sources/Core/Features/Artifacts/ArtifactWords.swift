@@ -1,9 +1,10 @@
-// The words in an artifact's place when its page isn't there.
+// The words of an artifact: what it is, and those in its place when its page
+// isn't there.
 
 import LinkRecords
 import Words
 
-/// The words in an artifact's place when its page isn't there.
+/// The words of an artifact.
 public enum ArtifactWords {
     /// The walls round a page can't be put up on this Mac.
     public static let cannotShow: AppWords =
@@ -19,6 +20,20 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// What it is, on its card. Nil for a type this app doesn't know.
+    public static func type(_ type: ArtifactType) -> AppWords? {
+        switch type {
+        case .document: "Document"
+        case .slides: "Slides"
+        case .sheet: "Sheet"
+        case .page: "Page"
+        case .whiteboard: "Whiteboard"
+        default: nil
+        }
+    }
+
+    /// In place of the title, on the card in a chat that isn't private.
+    public static let isPrivate: AppWords = "Something private"
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."

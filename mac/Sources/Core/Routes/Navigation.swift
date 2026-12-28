@@ -87,6 +87,12 @@ import Words
         homeLink = DraftLink(thing)
     }
 
+    /// The same, with words about it for the owner to change or send.
+    public func openHome(linking thing: LinkChoice, writing draft: AppWords) {
+        openHome(linking: thing)
+        homeDraft = draft.text
+    }
+
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
         rememberTheWayOut(to: route)
@@ -172,6 +178,8 @@ import Words
         case (.job(let gone), .job(let shown, result: _)) where shown == gone: openTop(.jobs)
         case (.skill(let gone), .skill(let shown)) where shown == gone: openTop(.skills)
         case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
+        case (.artifact(let gone), .artifact(let session, let shown)) where shown == gone:
+            closeChatPanel(of: session)
         default: break
         }
     }

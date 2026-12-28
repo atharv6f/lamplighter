@@ -50,6 +50,7 @@ from lamplighter.core.policy import (
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
     WRONG_DAY,
+    WRONG_MOMENT,
     Decision,
     PolicyContext,
     decide,
@@ -120,6 +121,7 @@ _REFUSED_TEXTS = {
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
     WRONG_DAY: harness_texts.wrong_day,
+    WRONG_MOMENT: harness_texts.wrong_moment,
 }
 
 

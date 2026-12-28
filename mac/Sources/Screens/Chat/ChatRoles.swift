@@ -55,6 +55,8 @@ extension TextRole {
     /// The title of an artifact, over its page beside the chat.
     static let artifactTitle = TextRole(
         .body.semibold, Palette.ink, oneLine: true, heading: true)
+    /// What an artifact is, beside its title on its card.
+    static let artifactType = TextRole(.small, Palette.ink3, oneLine: true)
     /// When a step ran, and a quiet note in its panel.
     static let chatQuiet = TextRole(.small, Palette.ink3)
     /// What a web page says, in an opened step.

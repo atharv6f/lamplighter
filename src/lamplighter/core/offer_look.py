@@ -131,7 +131,7 @@ def _unread(why: str) -> Failure:
 def _rested_on(moment: Moment, reasons: Sequence[Reason]) -> list[Typed]:
     """Give the earlier messages these offers rest on, oldest first."""
     kinds = {reason.kind for reason in reasons}
-    same = same_requests(moment) if kinds & {"repeat", "skill"} else []
+    same = same_requests(moment) if "skill" in kinds else []
     days = {typed.day for typed in same}
     return [
         typed

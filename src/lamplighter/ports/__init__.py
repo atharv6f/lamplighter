@@ -491,6 +491,13 @@ from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.read_gate import Asker, may_know, run_asker
+from lamplighter.ports.reminder_recipe import (
+    REMINDERS_SERVER,
+    ReminderSet,
+    reminder_of,
+    remove_reminder,
+)
+from lamplighter.ports.reminders import Reminder, Reminders, RepeatEvery
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -777,6 +784,14 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.word_reader import (
+    MOST_WORD_BYTES,
+    MOST_WORD_CHARS,
+    NOT_TEXT,
+    NotText,
+    ReadWordFile,
+    WordReader,
+)
 from lamplighter.ports.workbook_reader import (
     MOST_WORKBOOK_BYTES,
     MOST_WORKBOOK_CELLS,
@@ -972,6 +987,13 @@ __all__ = [
     "author_parts",
     "PullHeads",
     "HostedRepo",
+    "REMINDERS_SERVER",
+    "Reminder",
+    "ReminderSet",
+    "Reminders",
+    "RepeatEvery",
+    "remove_reminder",
+    "reminder_of",
     "RepoHost",
     "MOST_NEW_MAIL",
     "MOST_SENDERS",
@@ -1586,4 +1608,10 @@ __all__ = [
     "ReadTab",
     "ReadWorkbook",
     "WorkbookReader",
+    "WordReader",
+    "ReadWordFile",
+    "NotText",
+    "NOT_TEXT",
+    "MOST_WORD_BYTES",
+    "MOST_WORD_CHARS",
 ]

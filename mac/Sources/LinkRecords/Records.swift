@@ -284,6 +284,46 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// One version of an artifact, without its parts.
+public struct ArtifactVersion: Codable, Sendable, Equatable {
+    /// Its number, from 1.
+    public let version: Int
+
+    /// When it was saved.
+    public let at: Time
+
+    /// Who made it.
+    public let by: VersionMaker
+
+    /// What it did.
+    public let work: VersionWork
+
+    /// A few words of what it changed, on one line. Null when there are none to give.
+    public let line: MarkedText?
+
+    /// For `went_back`: when the version it put back was saved.
+    public let wentBackTo: Time?
+
+    /// Makes the record from its fields.
+    public init(version: Int, at: Time, by: VersionMaker, work: VersionWork, line: MarkedText? = nil, wentBackTo: Time? = nil) {
+        self.version = version
+        self.at = at
+        self.by = by
+        self.work = work
+        self.line = line
+        self.wentBackTo = wentBackTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case at
+        case by
+        case work
+        case line
+        case wentBackTo = "went_back_to"
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -518,6 +558,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its run has ended, so its state is `idle`.
     public let choice: ChoiceItem?
 
+    /// What Lamplighter offers under the newest reply: to do the same again every week. The owner's
+    /// next message takes it away, whatever it says. Null almost always.
+    public let offer: RepeatOffer?
+
     /// When its run waits because all work is kept on this Mac: what the run wants that would leave
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
     public let held: HeldWork?
@@ -527,7 +571,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -549,6 +593,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.run = run
         self.question = question
         self.choice = choice
+        self.offer = offer
         self.held = held
         self.signInWait = signInWait
     }
@@ -575,6 +620,7 @@ public struct Session: Codable, Sendable, Equatable {
         case run
         case question
         case choice
+        case offer
         case held
         case signInWait = "sign_in_wait"
     }
@@ -1208,6 +1254,49 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         try container.encode(answers, forKey: .answers)
         try container.encodeIfPresent(ending, forKey: .ending)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
+    }
+}
+
+/// An offer to do again every week what the owner asked for on three days a week or more apart.
+/// Lamplighter makes it once for the same thing, and nothing happens until the owner says yes.
+public struct RepeatOffer: Codable, Sendable, Equatable {
+    /// Its id, which the press on it names.
+    public let id: ItemId
+
+    /// The day it would be done on, as `Friday`.
+    public let weekday: String
+
+    /// On how many of those days they asked.
+    public let times: Int
+
+    /// What ends it, in a few words that follow `until`, such as `the parcel has arrived`. Null
+    /// when it goes on until the owner ends it.
+    public let until: MarkedText?
+
+    /// The message that says yes to it. Send it with `session.send`, as it is, with the offer's id
+    /// as `answers`. The job's own question follows, as for any job.
+    public let yes: MarkedText
+
+    /// When it was made.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, weekday: String, times: Int, until: MarkedText? = nil, yes: MarkedText, at: Time) {
+        self.id = id
+        self.weekday = weekday
+        self.times = times
+        self.until = until
+        self.yes = yes
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case weekday
+        case times
+        case until
+        case yes
+        case at
     }
 }
 
@@ -4795,6 +4884,51 @@ public struct LinkInUse: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing an artifact is linked with, as it is now.
+public struct ArtifactLink: Codable, Sendable, Equatable {
+    /// How.
+    public let how: ArtifactLinkKind
+
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// Its name now.
+    public let title: String
+
+    /// What an artifact is. Null for anything else.
+    public let artifactType: ArtifactType?
+
+    /// How many rows a sheet has. Null for anything else.
+    public let rows: Int?
+
+    /// When a chat was made or last linked it, or when an artifact last changed.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(how: ArtifactLinkKind, thingKind: LinkedKind, id: String, title: String, artifactType: ArtifactType? = nil, rows: Int? = nil, at: Time) {
+        self.how = how
+        self.thingKind = thingKind
+        self.id = id
+        self.title = title
+        self.artifactType = artifactType
+        self.rows = rows
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case how
+        case thingKind = "thing_kind"
+        case id
+        case title
+        case artifactType = "artifact_type"
+        case rows
+        case at
+    }
+}
+
 /// One fact kept across sessions. It follows the code's `MemoryItem`.
 public struct Fact: Codable, Sendable, Equatable {
     /// Its id.
@@ -6714,8 +6848,11 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// model wrote nothing.
     public let said: MarkedText?
 
+    /// The artifact it made or changed. Null when it saved none.
+    public let artifact: ArtifactId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, artifact: ArtifactId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -6736,6 +6873,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = flagged
         self.helper = helper
         self.said = said
+        self.artifact = artifact
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6760,6 +6898,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case flagged
         case helper
         case said
+        case artifact
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -6785,6 +6924,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = try container.decode(Bool.self, forKey: .flagged)
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
         self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
+        self.artifact = try container.decodeIfPresent(ArtifactId.self, forKey: .artifact)
     }
 
     /// Writes the record with its fixed tag.
@@ -6811,6 +6951,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(flagged, forKey: .flagged)
         try container.encodeIfPresent(helper, forKey: .helper)
         try container.encodeIfPresent(said, forKey: .said)
+        try container.encodeIfPresent(artifact, forKey: .artifact)
     }
 }
 
@@ -6871,6 +7012,36 @@ public struct UndoItem: Codable, Sendable, Equatable {
     }
 }
 
+/// A reminder a run put in the owner's Reminders, as its line says it.
+public struct ReminderSet: Codable, Sendable, Equatable {
+    /// What it reminds them of.
+    public let title: MarkedText
+
+    /// Its day, as 2026-12-28. Null for one with no time, which never rings.
+    public let day: String?
+
+    /// Its time where the owner is, as 12:30. Null for the whole day.
+    public let time: String?
+
+    /// How often it comes again, or null for once.
+    public let repeats: ReminderRepeat?
+
+    /// Makes the record from its fields.
+    public init(title: MarkedText, day: String? = nil, time: String? = nil, repeats: ReminderRepeat? = nil) {
+        self.title = title
+        self.day = day
+        self.time = time
+        self.repeats = repeats
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case day
+        case time
+        case repeats
+    }
+}
+
 /// What the plan does with one action.
 public struct UndoLine: Codable, Sendable, Equatable {
     /// The action.
@@ -6908,8 +7079,12 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// True when the state before it is not known for sure.
     public let unsure: Bool
 
+    /// The reminder the action set, when it set one that will be taken out again. Such a line has
+    /// false for `makes_up`: the reminder is gone after it, as if it was never set.
+    public let reminder: ReminderSet?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -6921,6 +7096,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.makesUpBy = makesUpBy
         self.makesUpNote = makesUpNote
         self.unsure = unsure
+        self.reminder = reminder
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6935,6 +7111,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case makesUpBy = "makes_up_by"
         case makesUpNote = "makes_up_note"
         case unsure
+        case reminder
     }
 }
 

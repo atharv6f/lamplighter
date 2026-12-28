@@ -77,6 +77,7 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
+    .marks("artifact.versions", ["artifacts"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),
@@ -107,6 +108,8 @@ public let readFeedRows: [ReadFeedRow] = [
         case .run, .statusSignal, .notice: return false
         }
     },
+    // Any chat can link it in a message, or let go of it.
+    .marks("artifact.links", ["sessions", "artifacts"]),
     .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in

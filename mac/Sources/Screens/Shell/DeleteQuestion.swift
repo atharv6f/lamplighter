@@ -59,6 +59,12 @@ import Words
         ask(deletion(ofComment: comment, saying: text, acts: acts), acts)
     }
 
+    /// Asks whether to delete an artifact.
+    func askToDelete(artifact: Artifact) {
+        guard let acts else { return }
+        ask(deletion(ofArtifact: artifact.id, named: artifact.title, acts: acts), acts)
+    }
+
     /// Asks whether to empty the list of what was deleted.
     func askToEmpty(deleted: DeletedListReturns) {
         guard let acts else { return }

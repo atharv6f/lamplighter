@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lamplighter.adapters import HELPER
 from lamplighter.app.app_build import APP
 from lamplighter.app.launchd import Ran, run_program
 from lamplighter.app.service_commands import MAIN_SETTINGS, Mac
@@ -77,6 +78,8 @@ class Clones:
     checks: dict[Path, Ran] = field(default_factory=lambda: dict[Path, Ran]())
     make: Ran = Ran(0, "")
     signed: Ran = Ran(0, "Signature=adhoc\n")
+    # Whether a built app holds the small app for Reminders.
+    has_reminders: bool = False
 
     def run(self, line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
         self.lines.append(list(line))
@@ -96,6 +99,8 @@ class Clones:
         if self.make.status == 0:
             given = dict(word.split("=", 1) for word in line[2:])
             write_app(folder / APP, given["APP_REVISION"], given["APP_CHECKOUT"])
+            if self.has_reminders:
+                (folder / APP / HELPER).mkdir(parents=True)
         return self.make
 
     def mac(self) -> Mac:
