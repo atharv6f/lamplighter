@@ -7,7 +7,7 @@ from datetime import date
 
 from lamplighter.app.link.artifacts import artifact_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.sheets import owner_day
+from lamplighter.app.link.sheets import not_worked_out, owner_day
 from lamplighter.ports import ArtifactAt, ArtifactType, Failure
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -38,9 +38,18 @@ class Zipped:
     data: bytes
 
 
+@dataclass(frozen=True, slots=True)
+class StoreFailed:
+    """A maker that reads a store met a failure of it, and not of its own work."""
+
+    failure: Failure
+
+
 # Makes a file from an artifact on a day. The same artifact on the same day
 # gives the same bytes, so its pieces fit together.
-type MakeFile = Callable[[ArtifactAt, date], Awaitable[bytes | Zipped | Failure]]
+type MakeFile = Callable[
+    [ArtifactAt, date], Awaitable[bytes | Zipped | StoreFailed | Failure]
+]
 
 
 @dataclass(frozen=True)
@@ -64,8 +73,10 @@ async def artifact_file(
     if make is None:
         return refusal("no_such", _NO_FILE)
     made = await make(at, owner_day(context))
+    if isinstance(made, StoreFailed):
+        return made.failure
     if isinstance(made, Failure):
-        return made
+        return not_worked_out(made)
     ending = _ENDINGS[params.as_]
     if isinstance(made, Zipped):
         made, ending = made.data, ".zip"

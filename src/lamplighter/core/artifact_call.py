@@ -71,6 +71,7 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
+    is_artifact_id,
     may_know,
     run_asker,
 )
@@ -214,6 +215,8 @@ async def _head(work: _Call) -> ArtifactHead | str | Failure:
     A private one looks to a run that isn't as if it had never been made.
     """
     artifact_id = work.said("id") or ""
+    if not is_artifact_id(artifact_id):
+        return replies.MADE_UP_ID.format(id=artifact_id)
     head = await work.artifacts.library.head(artifact_id)
     if isinstance(head, Failure):
         return head
@@ -250,7 +253,8 @@ async def _make(work: _Call) -> _Did:
         return await _make_from_file(work, form)
     title, text = work.said("title"), work.said("text")
     if text is None:
-        return _Did(_told(replies.HOW.format(how=form.how_to)))
+        how = replies.HOW.format(how=form.how_to)
+        return _Did(_told(f"{how}\n\n{replies.MAKE_IT_NOW}"))
     if title is None:
         return _not_made("Give it a title.")
     did = await _make_of(work, form, title, text)
