@@ -1,9 +1,13 @@
-"""The attention list's source of runs that failed or that no check could judge."""
+"""The attention list's source of runs that failed, asked you, or end their job."""
+
+from collections.abc import Sequence
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.session_shelf import SessionShelf
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.link import SessionFold, run_entries
-from lamplighter.ports import Failure, side_log_id
+from lamplighter.ports import Failure, ScheduledJob, side_log_id
 from lamplighter.ports.owner_records import AttentionEntry
 
 
@@ -46,7 +50,16 @@ async def runs_to_look_at(context: LinkContext) -> tuple[AttentionEntry, ...] | 
     folds = await _shelf(context).folds(parts.log, parts.outside, idle)
     if isinstance(folds, Failure):
         return folds
-    return run_entries((*held.values(), *folds), context.clock.now())
+    jobs = await _jobs(context)
+    if isinstance(jobs, Failure):
+        return jobs
+    return run_entries((*held.values(), *folds), context.clock.now(), jobs)
+
+
+async def _jobs(context: LinkContext) -> Sequence[ScheduledJob] | Failure:
+    # A service with no jobs has no parts of theirs, and no run of one.
+    parts = context.own.find(JobsParts)
+    return () if parts is None else await set_up_jobs(parts.saved)
 
 
 def _shelf(context: LinkContext) -> SessionShelf:

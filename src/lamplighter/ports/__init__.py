@@ -299,7 +299,9 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CameBefore,
     CommentedText,
+    FollowUp,
     Inbound,
     PullAsk,
     RepairOf,
@@ -676,9 +678,11 @@ from lamplighter.ports.slides_layout import (
     TextSpot,
 )
 from lamplighter.ports.standing_fields import (
+    fitting_standing,
     standing_from_json,
     standing_json,
     standing_problem,
+    without_words_of,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -741,6 +745,7 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
+    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -1247,6 +1252,8 @@ __all__ = [
     "told_text",
     "standing_from_json",
     "standing_json",
+    "fitting_standing",
+    "without_words_of",
     "standing_problem",
     "zone_names",
     "job_hash",
@@ -1345,6 +1352,7 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
+    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",
@@ -1429,6 +1437,8 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "CameBefore",
+    "FollowUp",
     "Inbound",
     "COMMENT_CHANNEL",
     "CommentedText",
