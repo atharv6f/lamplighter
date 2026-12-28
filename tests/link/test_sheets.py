@@ -334,6 +334,23 @@ def test_a_sheet_that_can_t_be_worked_out_opens_with_what_was_typed(
     assert values(world)[0]["why_not"] is None
 
 
+def test_a_long_sheet_is_worked_out_once_for_all_its_pieces(world: World) -> None:
+    rows = [{"Where": f"{n} " + "x" * 90, "Amount": n} for n in range(3_000)]
+    make(world, {**RECEIPTS, "rows": rows})
+    calculator = FailingCalculator()
+    heavy = context(world, calculator)
+    for times in (1, 2):
+        text, offset = "", 0
+        while offset is not None:
+            params = SheetValuesParams(artifact=ARTIFACT, offset=offset)
+            found = run(sheet_values(heavy, params))
+            assert isinstance(found, SheetValuesReturns), found
+            text, offset = text + found.tables, found.next_offset
+        assert len(text) > 2 * MOST_PIECE_CHARS and json.loads(text)
+        # Read anew, it is worked out anew: the program may run by then.
+        assert calculator.asked == times
+
+
 def test_a_number_or_file_that_can_t_be_worked_out_is_no_failure(
     world: World,
 ) -> None:

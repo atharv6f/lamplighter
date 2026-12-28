@@ -262,7 +262,9 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         ArtifactGetReturns(
             artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
             nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+    // The screen follows the answer, and so does a change saved from it.
     async let rest: Void = opened.open.follow()
+    async let same: Void = opened.open.follow()
     for (start, text, next) in [
         (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
     ] {
@@ -270,12 +272,14 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         #expect(call["method"] == .string("sheet.values"))
         #expect(params(call)["version"] == .int(3))
         #expect(params(call)["offset"] == .int(start))
+        #expect(opened.open.isWorkingOut)
         await opened.farEnd.write(
             resultLine(
                 callNumber(call),
                 SheetValuesReturns(version: 3, tables: text, nextOffset: next, atPos: 1)))
     }
-    await rest
+    _ = await (rest, same)
+    #expect(!opened.open.isWorkingOut)
     guard case .shown(let shown) = opened.open.state else {
         Issue.record("The sheet is not shown.")
         return

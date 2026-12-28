@@ -1,8 +1,8 @@
 """The reads of a sheet: what it shows, and what is behind a number of it."""
 
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date
 
 from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
@@ -29,11 +29,47 @@ _NO_NUMBER = "The sheet has no such number."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the tables."
 
 
+# How many sheets are kept worked out: the one in the panel, the one in its
+# chat, and an earlier version of either. Each may be a few megabytes.
+_MOST_KEPT = 4
+
+
+@dataclass(frozen=True)
+class SheetRead:
+    """A sheet as it is read: at one version, and on one day, for `TODAY()`."""
+
+    artifact: str
+    version: int
+    today: date
+
+
+@dataclass
+class WorkedOutSheets:
+    """The sheets read last, as the text their pieces are cut from.
+
+    A long sheet comes in several pieces, and working it out may take seconds.
+    """
+
+    _texts: dict[SheetRead, str] = field(default_factory=dict[SheetRead, str])
+
+    def find(self, sheet: SheetRead) -> str | None:
+        """Give the text of this sheet, if it is one of those kept."""
+        return self._texts.get(sheet)
+
+    def keep(self, sheet: SheetRead, text: str) -> None:
+        """Keep the text, and let the oldest go when there are too many."""
+        self._texts.pop(sheet, None)
+        self._texts[sheet] = text
+        if len(self._texts) > _MOST_KEPT:
+            del self._texts[next(iter(self._texts))]
+
+
 @dataclass(frozen=True)
 class SheetParts:
     """What the reads use: the program that works out a sheet's formulas."""
 
     calculator: SheetCalculator
+    kept: WorkedOutSheets = field(default_factory=WorkedOutSheets)
 
 
 def not_worked_out(failure: Failure) -> Refusal:
@@ -63,15 +99,13 @@ async def sheet_values(
     if isinstance(found, Refusal | Failure):
         return found
     at, tables = found
-    calculator = context.own.get(SheetParts).calculator
-    today = owner_day(context)
-    worked = await work_out_or_typed(calculator, tables, today)
-    views: list[JsonValue] = [
-        table_view(table, values, today.year)
-        for table, values in zip(tables, worked, strict=True)
-    ]
-    text = json.dumps(views, ensure_ascii=False, separators=(",", ":"))
-    offset = params.offset or 0
+    parts, today = context.own.get(SheetParts), owner_day(context)
+    sheet, offset = SheetRead(params.artifact, at.version, today), params.offset or 0
+    # The first piece is worked out anew: a program that failed may run by now.
+    text = parts.kept.find(sheet) if offset else None
+    if text is None:
+        text = await _tables_text(parts.calculator, tables, today)
+        parts.kept.keep(sheet, text)
     if not 0 <= offset <= len(text):
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_CHARS
@@ -81,6 +115,17 @@ async def sheet_values(
         next_offset=end if end < len(text) else None,
         at_pos=at_pos,
     )
+
+
+async def _tables_text(
+    calculator: SheetCalculator, tables: Sequence[SheetTable], today: date
+) -> str:
+    worked = await work_out_or_typed(calculator, tables, today)
+    views: list[JsonValue] = [
+        table_view(table, values, today.year)
+        for table, values in zip(tables, worked, strict=True)
+    ]
+    return json.dumps(views, ensure_ascii=False, separators=(",", ":"))
 
 
 async def sheet_behind(
