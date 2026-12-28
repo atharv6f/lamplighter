@@ -39,6 +39,7 @@ _ERRORS = {
     "#NAME?": "Can't be worked out",
     "#VALUE!": "Not a number",
     "#NUM!": "No such number",
+    "not worked out": "Not worked out",
 }
 
 

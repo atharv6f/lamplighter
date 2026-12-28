@@ -53,6 +53,7 @@ public struct ShownTable: Decodable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, name, note, columns, numbers, rows
         case rowsLeft = "rows_left"
+        case whyNot = "why_not"
     }
 
     /// Its id.
@@ -69,4 +70,7 @@ public struct ShownTable: Decodable, Sendable, Equatable {
     public let rows: [Row]
     /// How many rows come after these.
     public let rowsLeft: Int
+    /// Why its formulas couldn't be worked out, in the service's own words.
+    /// It has only what was typed then.
+    public let whyNot: String?
 }

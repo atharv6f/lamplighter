@@ -128,6 +128,7 @@ import WebKit
         // What was made is shown on light paper also in the app's dark look, as
         // whoever it is sent to will see it. A page may ask for the look.
         view.appearance = NSAppearance(named: .aqua)
+        view.keyboardLeft = { [weak self] in self?.scripts.keyboardLeft() }
         self.view = view
         firstLoadToCome = true
         firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: WalledText.url)
@@ -201,6 +202,14 @@ final class WalledWebView: WKWebView {
     ]
 
     let copyWatch = CopyWatch()
+    /// Told each time the keyboard goes to another part of the app.
+    var keyboardLeft: @MainActor () -> Void = {}
+
+    override func resignFirstResponder() -> Bool {
+        let left = super.resignFirstResponder()
+        if left { keyboardLeft() }
+        return left
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

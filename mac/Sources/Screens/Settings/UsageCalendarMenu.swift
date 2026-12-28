@@ -1,6 +1,7 @@
 // The calendar over the usage page: ready choices of days at the left, and
 // two months where the first day pressed starts a range and the second ends
-// it. Each press shows its days on the page at once.
+// it. Each press shows its days on the page at once. In a narrow window it is
+// one month, under the ready choices.
 
 import Core
 import Design
@@ -20,6 +21,15 @@ struct UsageCalendarMenu: View {
     @State private var month: Date?
     /// The first day of a range, once it is pressed.
     @State private var start: Date?
+    @Environment(\.roomForMenu) private var room
+
+    private static let readyWidth: CGFloat = 148
+    private static let narrowWidth: CGFloat = 272
+    /// The whole menu with two months in it: what is in it, and the room
+    /// round that.
+    private static let wideWidth =
+        readyWidth + Space.inCard + 2 * UsageMonthView.width + Space.cards
+        + 2 * (Space.inControl + Space.related)
 
     var body: some View {
         let days = usageCalendarDays(ending: month ?? read.days.last, today: read.today)
@@ -28,42 +38,90 @@ struct UsageCalendarMenu: View {
             days, shown: read.days, today: read.today,
             used: loader.state(Calls.usageView, params).answered)
         PageMenu(width: .fitted, close: close) {
-            HStack(alignment: .top, spacing: Space.inCard) {
-                VStack(alignment: .leading, spacing: Space.inControl) {
-                    ForEach(calendar.ready.indices, id: \.self) { index in
-                        let ready = calendar.ready[index]
-                        MenuEntry(ready.name, mark: ready.isOn ? .chosen : .none) {
-                            show(ready.days)
-                            close()
-                        }
-                    }
-                }
-                .frame(width: 148)
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    HStack(alignment: .top, spacing: Space.cards) {
-                        ForEach(calendar.months.indices, id: \.self) { index in
-                            UsageMonthView(
-                                month: calendar.months[index],
-                                earlier: index == 0 ? { month = calendar.earlier } : nil,
-                                later: index == 1
-                                    ? calendar.later.map { later in { month = later } } : nil,
-                                pickMonth: { show($0) }, pickDay: press)
-                        }
-                    }
-                    HStack(spacing: Space.related) {
-                        end(calendar.from)
-                        Phrase(SetUsageWords.to, .usageAmount)
-                        end(calendar.to)
-                        Spacer(minLength: 0)
-                        Phrase(read.total, .usageRow)
-                        Phrase(read.totalNote, .usageAmount)
-                    }
-                }
+            Group {
+                if room < Self.wideWidth { narrow(calendar) } else { wide(calendar) }
             }
             .fixedSize()
             .padding(Space.inControl)
         }
         .holdingRead(Calls.usageView, params, in: loader)
+    }
+
+    /// The ready choices beside two months.
+    private func wide(_ calendar: UsageCalendar) -> some View {
+        HStack(alignment: .top, spacing: Space.inCard) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                ForEach(calendar.ready.indices, id: \.self) { ready(calendar.ready[$0]) }
+            }
+            .frame(width: Self.readyWidth)
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                HStack(alignment: .top, spacing: Space.cards) {
+                    ForEach(calendar.months.indices, id: \.self) { index in
+                        UsageMonthView(
+                            month: calendar.months[index],
+                            earlier: index == 0 ? { month = calendar.earlier } : nil,
+                            later: index == 1 ? later(calendar) : nil,
+                            pickMonth: { show($0) }, pickDay: press)
+                    }
+                }
+                HStack(spacing: Space.related) {
+                    ends(calendar)
+                    Spacer(minLength: 0)
+                    total
+                }
+            }
+        }
+    }
+
+    /// For a narrow page: the ready choices two to a line over the later
+    /// month alone, which both arrows then move.
+    private func narrow(_ calendar: UsageCalendar) -> some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                ForEach(Array(stride(from: 0, to: calendar.ready.count, by: 2)), id: \.self) {
+                    line in
+                    HStack(spacing: Space.inControl) {
+                        ready(calendar.ready[line])
+                        if line + 1 < calendar.ready.count {
+                            ready(calendar.ready[line + 1])
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
+                    }
+                }
+            }
+            UsageMonthView(
+                month: calendar.months[1], earlier: { month = calendar.earlier },
+                later: later(calendar), pickMonth: { show($0) }, pickDay: press
+            )
+            .frame(maxWidth: .infinity)
+            HStack(spacing: Space.related) { ends(calendar) }
+            HStack(spacing: Space.related) { total }
+        }
+        .frame(width: Self.narrowWidth)
+    }
+
+    private func ready(_ ready: UsageReadyDays) -> some View {
+        MenuEntry(ready.name, mark: ready.isOn ? .chosen : .none) {
+            show(ready.days)
+            close()
+        }
+    }
+
+    private func later(_ calendar: UsageCalendar) -> (() -> Void)? {
+        calendar.later.map { later in { month = later } }
+    }
+
+    /// The first and the last of the days shown.
+    @ViewBuilder private func ends(_ calendar: UsageCalendar) -> some View {
+        end(calendar.from)
+        Phrase(SetUsageWords.to, .usageAmount)
+        end(calendar.to)
+    }
+
+    @ViewBuilder private var total: some View {
+        Phrase(read.total, .usageRow)
+        Phrase(read.totalNote, .usageAmount)
     }
 
     private func end(_ words: AppWords) -> some View {
@@ -97,7 +155,8 @@ private struct UsageMonthView: View {
     let later: (() -> Void)?
     let pickMonth: (UsageDays) -> Void
     let pickDay: (Date) -> Void
-    private let side: CGFloat = 32
+    private static let side: CGFloat = 32
+    static let width = side * 7
 
     var body: some View {
         VStack(spacing: Space.inControl) {
@@ -126,14 +185,14 @@ private struct UsageMonthView: View {
                             if let day = month.weeks[week][place] {
                                 cell(day)
                             } else {
-                                Color.clear.frame(width: side, height: side)
+                                Color.clear.frame(width: Self.side, height: Self.side)
                             }
                         }
                     }
                 }
             }
         }
-        .frame(width: side * 7)
+        .frame(width: Self.width)
     }
 
     @ViewBuilder private func arrow(
@@ -156,7 +215,7 @@ private struct UsageMonthView: View {
                 Capsule().fill(isEnd ? Palette.onStrong : Palette.ink3)
                     .frame(width: day.share > 0 ? max(2, 18 * day.share) : 0, height: 3)
             }
-            .frame(width: side, height: side + Space.inControl)
+            .frame(width: Self.side, height: Self.side + Space.inControl)
             .background {
                 UnevenRoundedRectangle(
                     topLeadingRadius: day.isFirst ? Radius.small : 0,

@@ -17,7 +17,7 @@ from lamplighter.app.connector_approval import (
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.ports import ConnectorRow, ConnectorServer, definition_hash
-from tests.test_connector_file import HTTP_FILE, limits
+from tests.test_connector_file import HTTP_FILE, SENDS, limits
 
 LIST_NOTES: dict[str, Any] = {
     "name": "list_notes",
@@ -737,3 +737,15 @@ def test_a_file_whose_naming_tool_is_not_there_is_refused(tmp_path: Path) -> Non
         "connectors/notes.toml: tool add_note.named_by: the server has no tool"
         " board_name."
     )
+
+
+def test_a_renamed_argument_takes_only_the_sending_by_itself_away(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    text = HTTP_FILE + SENDS
+    note = with_property(CREATE_NOTE, "body", {"type": "string"})
+    now = approved(mapping(tmp_path, text), {**TOOLS, "create_note": note})
+    assert isinstance(now, ConnectorServer) and now.rows[1].sends is not None
+    renamed = approved(mapping(tmp_path, text), TOOLS)
+    assert isinstance(renamed, ConnectorServer) and renamed.rows[1].sends is None
+    assert "notes__add_note" in caplog.text

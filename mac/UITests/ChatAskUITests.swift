@@ -73,11 +73,24 @@ final class ChatAskUITests: XCTestCase {
         change.click()
         let subject = app.textFields["Subject"]
         XCTAssertTrue(subject.waitForExistence(timeout: drawn))
-        let asked = subject.value as? String
+        let asked = try XCTUnwrap(subject.value as? String)
+        scrollItsBox(to: subject, in: app)
         subject.click()
         app.typeKey(.end, modifierFlags: [])
         app.typeText(" and Friday")
-        XCTAssertEqual(subject.value as? String, asked.map { $0 + " and Friday" })
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", asked + " and Friday"), object: subject)
+        let written = XCTWaiter.wait(for: [typed], timeout: 5) == .completed
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "email_changed_on_its_card"
+        picture.lifetime = .keepAlways
+        add(picture)
+        // Words that went to the message box instead mean the click missed the field.
+        XCTAssertTrue(
+            written,
+            "Subject: \(String(describing: subject.value)). Message:"
+                + " \(String(describing: app.textViews["Message"].value))."
+                + " Window: \(app.windows.firstMatch.frame). Field: \(subject.frame)")
 
         // The way back puts the model's words in place again.
         app.buttons["Cancel"].click()
@@ -86,5 +99,19 @@ final class ChatAskUITests: XCTestCase {
         change.click()
         XCTAssertTrue(subject.waitForExistence(timeout: drawn))
         XCTAssertEqual(subject.value as? String, asked)
+    }
+
+    /// Scrolls the question's box until a field in it is whole in sight. In a short
+    /// window the box is low, and a click on a field further down lands beside it.
+    @MainActor private func scrollItsBox(to field: XCUIElement, in app: XCUIApplication) {
+        let box = app.scrollViews.containing(.textField, identifier: "Subject").firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: drawn))
+        for _ in 0..<20 where !box.frame.contains(field.frame) {
+            let down = field.frame.maxY > box.frame.maxY
+            box.scroll(byDeltaX: 0, deltaY: down ? -20 : 20)
+        }
+        XCTAssertTrue(
+            box.frame.contains(field.frame),
+            "The field can't be brought into sight: \(field.frame) in \(box.frame)")
     }
 }

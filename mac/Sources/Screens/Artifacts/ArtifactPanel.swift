@@ -28,6 +28,7 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
+    @State private var rename: ArtifactRename
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -73,6 +74,7 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
+        _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -87,31 +89,39 @@ struct ArtifactPanel: View {
     }
 
     var body: some View {
+        let marks = beside.marks
         VStack(spacing: 0) {
-            // Its menu opens over the page.
-            head.zIndex(1)
-            if let earlier = versions.shown, !isGone {
-                // Another version is another view.
-                EarlierVersionView(versions: versions, earlier: earlier, context: context)
-                    .id(earlier.version.version)
-            } else {
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Its menus open over the page and the chat, so the line at the
+            // left is drawn behind them.
+            head.background(alignment: .leading) { edge }.zIndex(1)
+            VStack(spacing: 0) {
+                ArtifactRenameLines(rename: rename, zone: context.zone)
+                if let earlier = versions.shown, !isGone {
+                    // Another version is another view.
+                    EarlierVersionView(versions: versions, earlier: earlier, context: context)
+                        .id(earlier.version.version)
+                } else {
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { SumsBeingWorkedOut(isOn: open.isWorkingOut) }
+                }
             }
+            .overlay(alignment: .leading) { edge }
         }
         .needs(width: Self.leastWidth)
         .background(Palette.bg)
-        .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
         .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
-        .task(id: Drawn(page: openPage, began: beside.began, text: beside.marks)) {
-            // Many changes close together are marked once.
+        .task(id: Drawn(page: openPage, began: beside.began, text: marks)) {
+            // Many changes close together are marked once. The page is told what
+            // was drawn, not what is so by now: a change that is over before the
+            // next drawing would stay marked, since nothing is drawn after it.
             guard openPage != nil, (try? await Task.sleep(for: .milliseconds(50))) != nil else {
                 return
             }
-            await call("mark", beside.marks)
+            await call("mark", marks)
         }
         .task(id: Drawn(page: openPage, began: 0, text: beside.partToShow ?? "")) {
             guard openPage != nil, let part = beside.partToShow else { return }
@@ -133,8 +143,24 @@ struct ArtifactPanel: View {
             // The owner went to a comment, which stands by the newest version.
             if comment != nil { versions.showNewest() }
         }
-        .onDisappear { beside.comments.closed(beside.read.artifact) }
+        .onChange(of: rename.act?.state) { _, state in
+            // However it was done: at once, or after "Try again".
+            guard let state else { return }
+            Task {
+                await rename.came(to: state) { [open] in
+                    await open.tryAgain()
+                    return if case .shown(let now) = open.state { now.artifact.title } else { nil }
+                }
+            }
+        }
+        .onDisappear {
+            beside.comments.closed(beside.read.artifact)
+            rename.cancel()
+        }
     }
+
+    /// The line between the chat and the artifact.
+    private var edge: some View { Rectangle().fill(Palette.line).frame(width: 1) }
 
     /// Whether it was deleted, with every version of it.
     private var isGone: Bool { open.state == .gone }
@@ -182,7 +208,7 @@ struct ArtifactPanel: View {
         FoldingBar {
             HStack(spacing: Space.inCard) {
                 if case .shown(let shown) = open.state {
-                    RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+                    ArtifactTitle(title: shown.artifact.title, rename: rename)
                     if context.takesLinks {
                         ArtifactLinksButton(
                             artifact: shown.artifact.id, session: beside.comments.session,
@@ -217,7 +243,7 @@ struct ArtifactPanel: View {
             SaveAsMenu(files: files(of: shown))
         }
         EarlierVersionsMenu(versions: versions, context: context)
-        ArtifactMoreMenu(artifact: shown.artifact, context: context)
+        ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {
@@ -227,7 +253,7 @@ struct ArtifactPanel: View {
         if let html = slidesText { return fromService + [slidesFile(html, shown)] }
         guard shown.artifact.type == .document else { return fromService }
         let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
-            let html = DocumentPage.text(
+            let html = DocumentPage.paper(
                 of: shown.parts, look: shown.look, version: shown.version)
             return await PaperFile.pdf(
                 of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
@@ -248,9 +274,6 @@ struct ArtifactPanel: View {
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
-                if let why = open.why {
-                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
-                }
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
@@ -295,7 +318,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    board: BoardOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    },
                     beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }

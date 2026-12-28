@@ -380,6 +380,12 @@ def row_lines(
     lines += _undo_lines(row, definitions)
     if row.named_by is not None:
         lines.append(f"  Its {row.target[0]} is named by: {escaped(row.named_by)}.")
+    if row.sends is not None:
+        lines.append(
+            "  A job may send with it by itself, to a place you agree to with the job:"
+            f" {escaped(row.sends.to)} names the place, {escaped(row.sends.text)} is"
+            f" the text, and {escaped(row.sends.look_up)} looks the place up."
+        )
     return lines
 
 

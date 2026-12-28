@@ -26,10 +26,13 @@ public struct GivesWayRow: Layout {
         in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) {
         var left = bounds.minX
+        // One part that takes more than the row is given makes the row taller. The
+        // others keep to what was given, so they still end at the window's foot.
+        let height = min(bounds.height, proposal.height ?? bounds.height)
         for (part, width) in zip(subviews, widths(of: subviews, in: bounds.width)) {
             part.place(
                 at: CGPoint(x: left, y: bounds.minY), anchor: .topLeading,
-                proposal: ProposedViewSize(width: width, height: bounds.height))
+                proposal: ProposedViewSize(width: width, height: height))
             left += width
         }
     }

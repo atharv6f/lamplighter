@@ -399,6 +399,14 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     assert asked not in plain_text(fourth)
 
 
+def test_what_can_not_stay_is_not_told_that_it_can(chat: ArtifactChat) -> None:
+    drawn = "# Parcels\n\n```\nIn --> Check --> Out\n```"
+    _, early = chat.run(call(PAGE.name), lambda _: make(drawn))
+    said = plain_text(early)
+    assert "is a drawing made of signs." in said
+    assert "It can stay as you wrote it." not in said
+
+
 def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -> None:
     _, early, later = chat.run(
         call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)

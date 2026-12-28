@@ -55,7 +55,7 @@ struct ArtifactCard: View {
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page = ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
+        let page = ArtifactPages.pictured(shown).map { PageFonts.added(to: $0, look: shown.look) }
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
