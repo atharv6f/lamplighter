@@ -207,6 +207,8 @@ type AttentionKind = Literal[
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -219,6 +221,8 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -318,10 +322,11 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
 )
 
 # What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text", "workbook"]
+type AttachedFileKind = Literal["pdf", "text", "word", "workbook"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+    "word",
     "workbook",
 )
 
@@ -401,6 +406,13 @@ DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "folder",
     "job",
     "skill",
+)
+
+# What the file tools may do in a folder of the Mac the owner opened.
+type FolderAccess = Literal["read", "change"]
+FOLDER_ACCESS_VALUES: tuple[FolderAccess, ...] = (
+    "read",
+    "change",
 )
 
 # What was typed into a document.
@@ -538,6 +550,7 @@ type CollectionName = Literal[
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -562,6 +575,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -808,11 +822,14 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
+type RunTrigger = Literal[
+    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment"
+]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
+    "follow_up",
     "sub_run",
     "shadow",
     "comment",
@@ -940,6 +957,16 @@ REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
     "week",
     "month",
     "year",
+)
+
+# What a search found.
+type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
+FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
+    "chat",
+    "artifact",
+    "fact",
+    "job",
+    "skill",
 )
 
 # What kind of failure a refusal is. These are the code's own kinds.
@@ -1253,6 +1280,20 @@ class Comment:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FolderArtifact:
+    """An artifact made in a chat of a folder."""
+
+    # What it is.
+    artifact: Artifact
+
+    # The chat it was made in.
+    session: SessionId
+
+    # When its newest version was saved.
+    changed_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -1269,8 +1310,12 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found. For a held fact, the fact.
+    # harness's sentence, or else what its check found. For something the owner has to
+    # do, what it is. For a held fact, the fact.
     said: MarkedText | None = None
+
+    # What goes wrong if the owner doesn't, when a job's run said so.
+    otherwise: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
     # ends.
@@ -1285,7 +1330,8 @@ class AttentionEntry:
     # The run, when it is about one.
     run: RunId | None = None
 
-    # The job, when it is about one.
+    # The job, when it is about one: a job's run, a question a job's run asked, or a job
+    # that may be over.
     job: JobId | None = None
 
     # The question, when it is one.
@@ -2265,6 +2311,32 @@ class ConnectionPoint:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolder:
+    """A folder of the Mac, beside the work folder, that the owner opened to the file
+    tools."""
+
+    # Its whole path.
+    path: str
+
+    # What the file tools may do there.
+    access: FolderAccess
+
+    # When it was opened, or its access last changed.
+    opened_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderAsked:
+    """The folder of the Mac a question would open."""
+
+    # Its whole path.
+    path: str
+
+    # What was asked for.
+    access: FolderAccess
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentRun:
     """A piece of a document's text with its marks. A line end in the text is a new
     line in the same part."""
@@ -2643,6 +2715,17 @@ class JobEnding:
     # What it did, or what was missing, in one line of at most 120 characters. The model
     # wrote it, so its source is `model`.
     headline: MarkedText
+
+    # What only the owner can do now, in the model's words, at most 120 characters. Null
+    # when the run brought only news.
+    user_must: MarkedText | None = None
+
+    # What goes wrong if they don't, in the model's words, at most 120 characters. Null
+    # when `user_must` is.
+    otherwise: MarkedText | None = None
+
+    # The words that end the job, when the run said that they hold now.
+    over: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4358,6 +4441,16 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`.
+    # Offered only for one plain command of a program on a short list that the service
+    # holds, where no rule but the missing one makes it ask. Null otherwise, and in a
+    # chat that has read text from outside.
+    always: tuple[str, ...] | None = None
+
+    # The folder of the Mac its yes opens to the file tools, in later chats and jobs
+    # too. Null for every other question.
+    opens: DiskFolderAsked | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -4399,6 +4492,10 @@ class Question:
     # Whether it sends something off this Mac.
     outward: bool
 
+    # Whether other people would see it, such as an email that is sent and not one that
+    # is only drafted. Null from a service older than this field.
+    seen_by_others: bool | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4412,6 +4509,15 @@ class Question:
     # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
+    # lists `signature` and `always` is not null. It is another text than `sign`, so a
+    # yes can never be made into an "always".
+    sign_always: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `read_only`, when
+    # `accepts` lists `signature` and `opens` asks for `change`.
+    sign_read_only: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -4495,6 +4601,9 @@ class AlsoAsked:
 
     # Whether it sends something off this Mac.
     outward: bool
+
+    # Whether other people would see it, as in `Question`.
+    seen_by_others: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5010,32 +5119,41 @@ class UndoPlan:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
-    """One place the words were found."""
+    """One thing the words were found in. Each thing is given once, however many
+    places in it hold the words."""
 
-    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
-    # was due and did not run: its state is `skipped` or `refused`, and the words are in
-    # its job's name.
-    what: str
+    # What it is.
+    what: FoundKind
 
-    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    # Its id. For a skill, its name.
     id: str
 
-    # For a session, the item the words are in.
-    item: ItemId | None = None
+    # The title of an artifact, or the name of a job. Null for a chat, which is read by
+    # its id, and for a fact and a skill.
+    name: MarkedText | None = None
 
-    # The words in their surroundings. For an `occurrence`, its job's name and why it
-    # did not run, in the harness's words.
-    line: MarkedText
+    # The words in their surroundings. Null when they are only in its name.
+    line: MarkedText | None = None
 
-    # When it was saved. For an `occurrence`, when it was due.
-    at: Time | None = None
+    # When the words were saved. For a job found by its own words, when it was set up.
+    at: Time
 
-    # Whether it is from a private session or job.
+    # Whether the chat, the job, the fact or the artifact is private.
     private: bool
 
-    # True when the words are in an earlier version of the session: the owner has
-    # changed a message since. Left out otherwise.
+    # The chat an artifact was made in or a fact came from, while that chat is kept, or
+    # the run of a job the words are in.
+    session: SessionId | None = None
+
+    # The item the words are in, in the chat or in the job's run.
+    item: ItemId | None = None
+
+    # True when the words are in an earlier version of the chat: the owner has changed a
+    # message since. Left out otherwise.
     replaced: bool | None = None
+
+    # For an artifact, what kind it is.
+    artifact_type: ArtifactType | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5981,6 +6099,25 @@ class ArtifactCommentDeleteReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListParams:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # Which folder.
+    folder: FolderId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListReturns:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # The artifacts. Deleted ones are left out.
+    artifacts: tuple[FolderArtifact, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DeliveryShownParams:
     """Say that a message to the owner has been shown on this Mac. A client sends it
     for every message it draws that carries an `out_id`. The first receipt marks the
@@ -6013,7 +6150,7 @@ class DeliveryShownReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListParams:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -6021,7 +6158,7 @@ class AttentionListParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListReturns:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # Oldest first.
     entries: tuple[AttentionEntry, ...]
@@ -7649,6 +7786,33 @@ class RecordTraceReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceParams:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # Which chat, or which run of a job.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceReturns:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # The address, always on 127.0.0.1. Null when there is none.
+    address: str | None = None
+
+    # Why there is none: traces are off, the viewer is down, or nothing of the chat is
+    # sent yet, or its newest turn was deleted in the viewer.
+    why_not: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDayParams:
     """The day's report: one UTC day counted from the log."""
 
@@ -7916,6 +8080,57 @@ class SelftestPartReturns:
 
     # The run.
     operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListParams:
+    """The folders opened, by path."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListReturns:
+    """The folders opened, by path."""
+
+    # The folders.
+    folders: tuple[DiskFolder, ...]
+
+    # The mark of the `disk_folders` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseParams:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
+
+    # Its whole path, as the list gives it.
+    path: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseReturns:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -8744,6 +8959,36 @@ class JobEndParams:
 class JobEndReturns:
     """End a job. It starts no more, and its runs and all it made stay. It takes
     power away, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnParams:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The words that end the job, as its run said that they hold. When the job ends by
+    # other words since, nothing is saved.
+    words: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnReturns:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10775,7 +11020,11 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # Which.
     question: QuestionId
@@ -10788,6 +11037,15 @@ class QuestionAnswerParams:
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
+
+    # With a yes to a question whose `always` is not null: also add that rule, in force
+    # from the next run. A `signature` is then over `sign_always`, and a typed code is
+    # not taken.
+    always: bool | None = None
+
+    # With a yes to a question whose `opens` asks for `change`: open the folder only to
+    # read. A `signature` is then over `sign_read_only`.
+    read_only: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -10809,7 +11067,11 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -11134,22 +11396,27 @@ class RecordBlobReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # What to look for.
+    # What to look for, at most 256 characters.
     words: str
 
-    # How many.
+    # How many of each kind, at most the limit `page`. Left out, 20.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # Best first.
+    # Kind by kind. In each kind those found by name come first, and then the newest
+    # first.
     hits: tuple[SearchHit, ...]
 
     # The place in the event log this answer was read at.
@@ -11980,6 +12247,16 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "artifact.list": CallRow(
+        name="artifact.list",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactListParams,
+        returns=ArtifactListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -12548,6 +12825,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "session.trace": CallRow(
+        name="session.trace",
+        kind="read",
+        capability="developer",
+        params=SessionTraceParams,
+        returns=SessionTraceReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "record.day": CallRow(
         name="record.day",
         kind="read",
@@ -12646,6 +12933,26 @@ CALLS = {
         confirm="press",
         safe_mode="refused",
         reasons=("no_trial_copy",),
+    ),
+    "disk_folder.list": CallRow(
+        name="disk_folder.list",
+        kind="read",
+        capability="disk_folders",
+        params=DiskFolderListParams,
+        returns=DiskFolderListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "disk_folder.close": CallRow(
+        name="disk_folder.close",
+        kind="act",
+        capability="disk_folders",
+        params=DiskFolderCloseParams,
+        returns=DiskFolderCloseReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
     ),
     "document.type": CallRow(
         name="document.type",
@@ -12949,6 +13256,16 @@ CALLS = {
         capability="jobs",
         params=JobEndParams,
         returns=JobEndReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "job.keep_on": CallRow(
+        name="job.keep_on",
+        kind="act",
+        capability="jobs",
+        params=JobKeepOnParams,
+        returns=JobKeepOnReturns,
         confirm="press",
         safe_mode="works",
         reasons=("changed_since_shown",),
@@ -13707,6 +14024,7 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "bad_setting",
         ),
     ),
     "question.history": CallRow(
@@ -14096,6 +14414,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.list",
             "document.type",
             "page.rows",
             "page.save",
@@ -14227,6 +14546,7 @@ CAPABILITIES = {
             "record.sent",
             "record.decisions",
             "record.trace",
+            "session.trace",
             "record.day",
             "machinery.get",
         ),
@@ -14257,6 +14577,14 @@ CAPABILITIES = {
             "developer",
             "operations",
         ),
+    ),
+    "disk_folders": CapabilityRow(
+        "disk_folders",
+        (
+            "disk_folder.list",
+            "disk_folder.close",
+        ),
+        ("sessions",),
     ),
     "folders": CapabilityRow(
         "folders",
@@ -14315,6 +14643,7 @@ CAPABILITIES = {
             "job.skip",
             "job.pause",
             "job.end",
+            "job.keep_on",
             "job.resume",
         ),
         ("sessions",),

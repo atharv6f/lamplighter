@@ -1,5 +1,6 @@
-// The side menu in a short window: the chats keep room for their heading and
-// their first rows, however little height the window offers.
+// The side menu in a short window: the lists keep room for the places and the
+// first chats, however little height the window offers and however much needs
+// the owner.
 
 import AppKit
 import SwiftUI
@@ -7,7 +8,7 @@ import Testing
 
 @testable import Design
 
-@MainActor @Test func theChatsKeepTheirRoomInAShortWindow() {
+@MainActor @Test func theListsKeepTheirRoomInAShortWindow() {
     let menu = SideMenu {
         EmptyView()
     } top: {
@@ -23,7 +24,28 @@ import Testing
     let host = NSHostingController(rootView: menu.frame(width: 280))
     // Asked for no height at all, the menu gives its least.
     let least = host.sizeThatFits(in: CGSize(width: 280, height: 0)).height
-    #expect(least >= sideMenuChatsLeastHeight)
+    #expect(least >= sideMenuListLeastHeight)
+}
+
+@MainActor @Test func whatNeedsTheOwnerDoesNotMakeTheLeastWindowTaller() {
+    func least(needs: CGFloat) -> CGFloat {
+        let menu = SideMenu {
+            EmptyView()
+        } top: {
+            EmptyView()
+        } needs: {
+            Color.clear.frame(height: needs)
+        } places: {
+            EmptyView()
+        } chats: {
+            EmptyView()
+        } foot: {
+            EmptyView()
+        }
+        let host = NSHostingController(rootView: menu.frame(width: 280))
+        return host.sizeThatFits(in: CGSize(width: 280, height: 0)).height
+    }
+    #expect(least(needs: 900) == least(needs: 40))
 }
 
 /// How far the menu's chats are scrolled from their top.

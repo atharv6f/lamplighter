@@ -105,18 +105,18 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
                 "ask",
                 TAINTED_STANDING,
                 "this session has read text from outside, and this call sets up"
-                " or changes a job or a skill",
+                " or changes a job, a skill or a folder of this Mac",
             ),
             "This session has read text from outside, and this sets up or changes"
-            " a job or a skill.",
+            " a job, a skill or a folder of this Mac.",
         ),
         (
             Decision(
                 "ask",
                 STANDING_CHANGE,
-                "a job or a skill outlasts this session, so it always asks",
+                "a job, skill or open folder outlasts this session, so it always asks",
             ),
-            "A job or a skill outlasts this session, so it always asks.",
+            "A job, skill or open folder outlasts this session, so it always asks.",
         ),
         (
             Decision(

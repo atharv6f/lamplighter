@@ -60,7 +60,7 @@ public struct Composer<Added: View, Note: View, Controls: View, Send: View>: Vie
         .padding(.leading, Space.inCard)
         .background(
             RoundedRectangle(cornerRadius: Radius.large)
-                .fill(ground == .night ? Palette.night2 : Palette.bg)
+                .fill(ground == .night ? Palette.night2 : Palette.sheet)
                 .dropShadow(.card)
         )
         .overlay(
@@ -147,7 +147,7 @@ public struct MessageBox<Added: View, Note: View, Buttons: View>: View {
         .padding(Space.inCard)
         .background(
             RoundedRectangle(cornerRadius: Radius.large)
-                .fill(ground == .night ? Palette.night2 : Palette.bg)
+                .fill(ground == .night ? Palette.night2 : Palette.sheet)
                 .dropShadow(.card)
         )
         .overlay(

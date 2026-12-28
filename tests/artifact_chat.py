@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters import (
+    FakeWordReader,
     FakeWorkbookReader,
     ScriptedReply,
     ScriptedTool,
@@ -161,6 +162,11 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
     tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
     loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
     loop.artifacts = ArtifactParts(
-        world.store, world.library, world.comments, FORMS, FakeWorkbookReader()
+        world.store,
+        world.library,
+        world.comments,
+        FORMS,
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

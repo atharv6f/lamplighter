@@ -39,15 +39,24 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
         page(
             listed([
                 Secret(name: "anthropic", set: true),
-                Secret(name: "telegram", set: false),
+                Secret(name: "heartbeat", set: false),
             ]), presses: presses))
-    #expect(shown.map(\.secret) == [.known(.anthropic), .known(.telegram)])
+    #expect(shown.map(\.secret) == [.known(.anthropic), .known(.heartbeat)])
     #expect(shown[0].check == .yes)
     #expect(shown[0].put)
     #expect(shown[0].remove == .drawn(.atRest))
     #expect(shown[1].check == .leftOut)
     #expect(shown[1].put)
     #expect(shown[1].remove == .leftOut)
+}
+
+@MainActor @Test func thePhonesTokenIsListedOnlyWhileOneIsSaved() {
+    let presses = SetSecretsPresses(acts: nil, steps: nil, source: .main)
+    func named(set: Bool) -> [SetSecretsName] {
+        rows(page(listed([Secret(name: "telegram", set: set)]), presses: presses)).map(\.secret)
+    }
+    #expect(named(set: false).isEmpty)
+    #expect(named(set: true) == [.known(.telegram)])
 }
 
 @MainActor @Test func aNameThisAppDoesNotKnowIsShownAndOffersNothing() {

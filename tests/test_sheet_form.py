@@ -730,6 +730,16 @@ def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
     assert [number.name for number in tables(done.at)[0].numbers] == ["All", "Most"]
 
 
+def test_a_replace_with_only_a_part_and_its_new_text_writes_it() -> None:
+    at = made(RECEIPTS)
+    changes: list[JsonObject] = [
+        {"do": "replace", "part": row(at, 1), "text": '{"Amount": 5}'}
+    ]
+    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    assert isinstance(done, Edited), done
+    assert cells(done.at)[1][1:3] == ["City Taxi", 5]
+
+
 def test_what_stands_beside_the_tables_is_not_dropped_without_a_word() -> None:
     text = {"tables": [json.loads(RECEIPTS)], "numbers": [{"name": "All"}]}
     said = problems(FORM.read(json.dumps(text), ids_from(1)))

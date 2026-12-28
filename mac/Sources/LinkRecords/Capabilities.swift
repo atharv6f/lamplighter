@@ -16,7 +16,7 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
-    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "document.type", "page.rows", "page.save", "page.broke", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
+    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.list", "document.type", "page.rows", "page.save", "page.broke", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.decline_offer", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
@@ -31,14 +31,15 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.add", "connector.approve", "connector.set_answers", "connector.change", "connector.check", "connector.sign_out", "connector.remove"], after: ["sessions"]),
     CapabilityRow(name: "sites", calls: ["site.list", "site.sign_out", "site.took_sign_in"], after: ["sessions"]),
     CapabilityRow(name: "deleted", calls: ["deleted.list", "deleted.bring_back", "deleted.empty"], after: ["sessions"]),
-    CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "record.day", "machinery.get"], after: ["run_record"]),
+    CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "session.trace", "record.day", "machinery.get"], after: ["run_record"]),
     CapabilityRow(name: "reruns", calls: ["record.compare", "record.first_failure", "rerun.ask_again", "rerun.from_step"], after: ["developer", "operations", "rehearsal"]),
     CapabilityRow(name: "self_tests", calls: ["selftest.kill", "selftest.points", "selftest.part"], after: ["developer", "operations"]),
+    CapabilityRow(name: "disk_folders", calls: ["disk_folder.list", "disk_folder.close"], after: ["sessions"]),
     CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
     CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
     CapabilityRow(name: "experiments", calls: ["experiment.list", "experiment.get"], after: ["sessions"]),
-    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.end", "job.resume"], after: ["sessions"]),
+    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.end", "job.keep_on", "job.resume"], after: ["sessions"]),
     CapabilityRow(name: "job_edit", calls: ["job.remove", "job.draft", "job.save", "job.discard_draft"], after: ["jobs", "operations"]),
     CapabilityRow(name: "checks", calls: ["check.get", "check.try"], after: ["jobs", "operations"]),
     CapabilityRow(name: "audit", calls: ["audit.sample", "audit.label"], after: ["sessions"]),

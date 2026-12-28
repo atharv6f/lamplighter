@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
+from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.ironcalc_calculator import CHILD as FORMULA_CHILD
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.openpyxl_workbooks import CHILD as WORKBOOK_CHILD
@@ -27,9 +29,17 @@ from lamplighter.adapters.seatbelt import opener_wall
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.app.main import image_preparer
-from lamplighter.ports import CellError, Formula, PdfPages, PreparedImage, ReadWorkbook
+from lamplighter.ports import (
+    CellError,
+    Formula,
+    PdfPages,
+    PreparedImage,
+    ReadWordFile,
+    ReadWorkbook,
+)
 from tests.made_pdf import SCAN, drawn_pdf, made_pdf
 from tests.made_up_images import png, two_halves, written
+from tests.made_word_file import word_file
 from tests.made_workbook import flat_costs
 
 pytestmark = pytest.mark.sandbox
@@ -107,10 +117,17 @@ def test_an_excel_file_is_read_behind_the_wall(home_folder: Path) -> None:
     assert walled == asyncio.run(OpenpyxlReader(()).read(data))
 
 
+def test_a_word_file_is_read_behind_the_wall(home_folder: Path) -> None:
+    data = word_file(lambda file: file.add_paragraph("The red boat", "List Bullet"))
+    walled = asyncio.run(DocxReader(wall_for(home_folder, WORD_CHILD)).read(data))
+    assert isinstance(walled, ReadWordFile), walled
+    assert walled == asyncio.run(DocxReader(()).read(data))
+
+
 def test_python_itself_starts_behind_the_wall(home_folder: Path) -> None:
     # Without this, every refusal below could be Python failing to start.
     assert ends_well(
-        wall_for(home_folder), "import PIL.Image, pypdfium2, ironcalc, openpyxl"
+        wall_for(home_folder), "import PIL.Image, pypdfium2, ironcalc, openpyxl, docx"
     )
 
 

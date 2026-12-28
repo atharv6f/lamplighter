@@ -328,6 +328,20 @@
         },
         "connector": "made-up-connector",
         "account": "Made up connector"
+      },
+      {
+        "id": "att_made_up_9",
+        "kind": "sign_in_ending",
+        "since": "2026-12-09T09:00:00Z",
+        "line": {
+          "text": "The sign-in of GitHub ended",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "due": "2026-12-09T09:00:00Z",
+        "connector": "github",
+        "account": "GitHub"
       }
     ]
   },

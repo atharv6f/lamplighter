@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -127,7 +128,12 @@ def answers(request: ModelRequest) -> ScriptedReply:
     parts = [part for message in request.messages for part in message.parts]
     said = sum(isinstance(p, ToolCallPart) and p.name == END_JOB for p in parts)
     if not said and any(tool.name == END_JOB for tool in request.tools):
-        ending: JsonObject = {"ending": "done", "headline": "Notes read"}
+        ending: JsonObject = {
+            "ending": "done",
+            "headline": "Notes read",
+            "user_must": "",
+            "otherwise": "",
+        }
         call = ToolCallPart("end-1", END_JOB, ending)
         return ScriptedReply((call,), "tool_calls", USAGE)
     turn = assistant_turns(request) - said
@@ -313,6 +319,7 @@ def served(
                 NO_SHEETS,
                 PageLayouts(CountingIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
 

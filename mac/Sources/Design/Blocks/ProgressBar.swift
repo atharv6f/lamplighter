@@ -25,7 +25,7 @@ public struct ProgressBar<Trailing: View>: View {
                 .overlay(alignment: .leading) {
                     GeometryReader { space in
                         Capsule()
-                            .fill(Palette.ink)
+                            .fill(Palette.teal)
                             .frame(width: space.size.width * Self.shownPart(part))
                     }
                 }

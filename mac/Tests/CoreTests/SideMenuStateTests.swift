@@ -1,7 +1,7 @@
 // The side menu's state: which chats it lists and in what order, the open
-// folder and the dot a closed one carries, the count and dots of the places,
-// the row shown, the developer's place, the chats read from the reader, and
-// how the read of the chats stands.
+// folder, what needs the owner in place of its row among them, the row shown,
+// the developer's place, the chats read from the reader, and how the read of
+// the chats stands.
 
 import Foundation
 import LinkRecords
@@ -10,20 +10,20 @@ import Testing
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// Midday on Wednesday, December 9, 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_817_600)
-private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
+private let lit = Lamp(light: .lit, line: "Running")
 
 @MainActor private func state(
     _ store: Store, chats: Store? = nil, chatsRead: ReadState<PagedList<InTheStore>> = .notAsked,
     route: Route = .home, showsDeveloper: Bool = false, staying: Set<SessionId> = [],
-    opens: (Route) -> Bool = { _ in true }
+    keepsItsRow: SessionId? = nil, opens: (Route) -> Bool = { _ in true }
 ) -> SideMenuState {
     sideMenuState(
         from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
-        now: now, zone: london, lamp: lit, live: true,
-        route: route, showsDeveloper: showsDeveloper, staying: staying, opens: opens)
+        now: now, lamp: lit, live: true,
+        route: route, showsDeveloper: showsDeveloper, staying: staying,
+        keepsItsRow: keepsItsRow, opens: opens)
 }
 
 @MainActor private func holding(_ sessions: [Session], folders: [Folder] = []) -> Store {
@@ -61,41 +61,77 @@ private func at(_ minute: Int) -> Json {
         ])
 }
 
-@MainActor @Test func anAskingChatHasADotAndAPrivateOneALock() {
+@MainActor @Test func aPrivateChatHasALock() {
     let store = holding([
-        MadeUp.session(
-            "asking", with: ["last_at": at(2), "question": .string("made-up-question")]),
+        MadeUp.session("open", with: ["last_at": at(2)]),
         MadeUp.session("private", with: ["last_at": at(1), "private": .bool(true)]),
     ])
-    let chats = state(store).chats
-    #expect(chats.map(\.asking) == [true, false])
-    #expect(chats.map(\.isPrivate) == [false, true])
+    #expect(state(store).chats.map(\.isPrivate) == [false, true])
 }
 
-@MainActor @Test func aClosedFolderCarriesTheDotOfAnAskingChatInside() {
+/// Two chats, one in a folder, of which the one named asks something.
+@MainActor private func asking(_ chat: String) -> Store {
     let store = holding(
         [
-            MadeUp.session(
-                "filed",
-                with: ["folder": .string("trips"), "question": .string("made-up-question")]),
-            MadeUp.session("loose", with: [:]),
+            MadeUp.session("filed", with: ["folder": .string("trips"), "last_at": at(2)]),
+            MadeUp.session("loose", with: ["last_at": at(1)]),
         ],
         folders: [MadeUp.folder("trips", name: "Trips")])
-    let closed = state(store)
-    #expect(closed.chats.map(\.id.rawValue) == ["loose"])
-    #expect(closed.folders.map(\.isOpen) == [false])
-    #expect(closed.folders.map(\.asking) == [true])
-    #expect(closed.folders.first?.chats == [])
+    store.attention = [MadeUp.attention("asks", with: ["session": .string(chat)])]
+    return store
+}
+
+@MainActor @Test func aChatThatWaitsMovesUpAndIsNotAmongTheChatsAsWell() {
+    let loose = state(asking("loose"))
+    #expect(loose.needsYou.map(\.place) == [.chat(SessionId(rawValue: "loose"))])
+    #expect(loose.chats.isEmpty)
+    // Both can be picked, though one moved up and the folder of the other is
+    // closed.
+    #expect(loose.everyChat.map(\.id.rawValue) == ["filed", "loose"])
+    // Nor in its folder, also while that is open.
+    let trips = Route.folder(FolderId(rawValue: "trips"))
+    let filed = state(asking("filed"), route: trips)
+    #expect(filed.needsYou.map(\.place) == [.chat(SessionId(rawValue: "filed"))])
+    #expect(filed.folders.first?.isOpen == true)
+    #expect(filed.folders.first?.chats == [])
+}
+
+@MainActor @Test func theOpenPageIsMarkedWhereItStands() {
+    let chat = SessionId(rawValue: "loose")
+    let store = asking("loose")
+    #expect(state(store, route: .chat(chat)).here == .needsYou(.chat(chat)))
+    store.attention = [
+        MadeUp.attention("a", with: ["job": .string("morning-notes")]),
+        MadeUp.attention(
+            "b", with: ["kind": .string("connector_held_back"), "connector": .string("gmail")]),
+    ]
+    let job = JobId(rawValue: "morning-notes")
+    #expect(state(store, route: .job(job)).here == .needsYou(.job(job)))
+    #expect(state(store, route: .connector(server: "gmail")).here == .needsYou(.account("gmail")))
+    #expect(state(store, route: .job(JobId(rawValue: "another"))).here == .place(.jobs))
+}
+
+@MainActor @Test func aChatOpenBeforeItAskedKeepsItsRowUntilItIsLeft() {
+    let chat = SessionId(rawValue: "loose")
+    let store = asking("loose")
+    let open = state(store, route: .chat(chat), keepsItsRow: chat)
+    #expect(open.needsYou.isEmpty)
+    #expect(open.here == .chat(chat))
+    #expect(open.chats.map(\.asking) == [true])
+    // Which chat that is, is settled as it opens.
+    #expect(chatThatKeepsItsRow(.chat(chat), store: store, now: now) == nil)
+    store.attention = []
+    #expect(chatThatKeepsItsRow(.chat(chat), store: store, now: now) == chat)
+    #expect(chatThatKeepsItsRow(.home, store: store, now: now) == nil)
 }
 
 @MainActor @Test func theFolderOfTheChatShownIsOpenWithItsChats() {
     let store = holding(
-        [MadeUp.session("filed", with: ["folder": .string("trips"), "question": .string("q")])],
+        [MadeUp.session("filed", with: ["folder": .string("trips")])],
         folders: [MadeUp.folder("trips", name: "Trips")])
     let open = state(store, route: .chat(SessionId(rawValue: "filed")))
     #expect(open.here == .chat(SessionId(rawValue: "filed")))
     #expect(open.folders.first?.isOpen == true)
-    #expect(open.folders.first?.asking == false)
     #expect(open.folders.first?.chats.map(\.id.rawValue) == ["filed"])
     let page = state(store, route: .folder(FolderId(rawValue: "trips")))
     #expect(page.folders.first?.isOpen == true)
@@ -118,20 +154,9 @@ private func at(_ minute: Int) -> Json {
     #expect(state(store).chats.map(\.id.rawValue) == ["filed"])
 }
 
-@MainActor @Test func onlyWhatNeedsTheOwnerTodayIsCountedOnActivity() {
-    let store = Store()
-    store.attention = [
-        MadeUp.attention("a", kind: "question"), MadeUp.attention("b", kind: "held_fact"),
-        MadeUp.attention("c", kind: "sign_in_ending"), MadeUp.attention("d", kind: "failed_run"),
-    ]
-    let menu = state(store)
-    // The fact can wait. The sign-in names no day it ends, so it may be now.
-    #expect(menu.needsYou == 3)
-}
-
 @MainActor @Test func theDevelopersPlaceIsListedOnlyWhileItsSwitchIsOn() {
     #expect(
-        state(Store()).places == [.activity, .dashboard, .jobs, .memory, .skills, .connections])
+        state(Store()).places == [.jobs, .memory, .skills, .connections])
     #expect(state(Store(), showsDeveloper: true).places.last == .developer)
 }
 
@@ -145,7 +170,6 @@ private func at(_ minute: Int) -> Json {
         (.keepHere, .brand), (.leaveSafeMode, .brand), (.settings(.privacy), .settings),
         (.settings(.secretAdd(name: "github_token")), .settings),
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
-        (.activity, .place(.activity)), (.dashboard(.memory), .place(.dashboard)),
         (.audit, .settings), (.questionHistory, .settings),
         (.memoryTest, .settings),
         (.experiments, .place(.developer)), (.improvement, .place(.developer)),
@@ -166,7 +190,7 @@ private func at(_ minute: Int) -> Json {
     let reader = holding([MadeUp.session("saved", with: [:])])
     let menu = state(main, chats: reader)
     #expect(menu.chats.map(\.id.rawValue) == ["saved"])
-    #expect(menu.needsYou == 1)
+    #expect(menu.needsYou.count == 1)
 }
 
 private func encoded(_ text: MarkedText) -> Json {
@@ -180,7 +204,7 @@ private func encoded(_ text: MarkedText) -> Json {
     let menu = state(Store(), showsDeveloper: true) { [.home, .jobs, .developer].contains($0) }
     #expect(
         menu.closed == [
-            .brand, .search, .settings, .place(.activity), .place(.dashboard), .place(.memory),
+            .brand, .search, .settings, .place(.memory),
             .place(.skills), .place(.connections),
         ])
 }

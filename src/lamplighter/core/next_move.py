@@ -23,6 +23,7 @@ from lamplighter.core.harness_texts import (
     CUT_REPLY_LINE,
     EMPTY_REPLY_NOTICE,
     GOES_IN_CIRCLES_NOTICE,
+    NEWER_RUN_ASKS,
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
     SHADOW_BUDGET_NOTICE,
@@ -30,6 +31,8 @@ from lamplighter.core.harness_texts import (
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
     SUMMARY_EMPTY,
+    YOUR_MESSAGE_ALONE,
+    YOUR_MESSAGE_FIRST,
     HarnessKind,
     compaction_failed_notice,
     context_too_large_notice,
@@ -40,6 +43,7 @@ from lamplighter.core.harness_texts import (
     repeated_call_notice,
     reply_cut_notice,
 )
+from lamplighter.core.job_ending import JobQuestion, job_ending
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -52,6 +56,7 @@ from lamplighter.core.limits import (
 )
 from lamplighter.core.model_choice import Signal, has_model_above
 from lamplighter.core.proofs_taken import NO_KEY, ProofsNow, saved_proof_holds
+from lamplighter.core.put_aside import FOLLOW_UP, NEWER_RUN, YOUR_MESSAGE
 from lamplighter.core.repeat_rule import ends_the_run, goes_in_circles
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_places import MAC_CHANNEL
@@ -83,7 +88,7 @@ from lamplighter.core.run_view import (
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
-from lamplighter.core.signed_texts import question_text
+from lamplighter.core.signed_texts import always_text, question_text, read_only_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -207,7 +212,9 @@ class EndRun:
 
     `repair` says a repair of the job's attempt follows this end, and
     `held` that the reply is saved and not sent, since that repair answers
-    instead.
+    instead. `question` is what a job's run asks you, which its end leaves
+    open. `asked_instead` are the calls of a follow-up, by seq, that a newer run
+    of the job asks about.
     """
 
     reason: RunReason
@@ -217,10 +224,15 @@ class EndRun:
     limit: LimitHit | None = None
     repair: bool = False
     held: bool = False
+    question: JobQuestion | None = None
+    asked_instead: tuple[int, ...] = ()
 
 
 # The detail of a run ended for calling the same tool the same way again.
 REPEATED_CALL = "repeated_call"
+_FOR_YOUR_MESSAGE = EndRun("cancelled", YOUR_MESSAGE, "notice", YOUR_MESSAGE_FIRST)
+_LEFT_FOR_YOUR_MESSAGE = replace(_FOR_YOUR_MESSAGE, text=YOUR_MESSAGE_ALONE)
+_FOR_A_NEWER_RUN = EndRun("cancelled", NEWER_RUN, "notice", NEWER_RUN_ASKS)
 # The end of a run you stopped before it wrote you anything.
 STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
@@ -548,11 +560,8 @@ def next_move(
     if view.ending is not None:
         # The end batch decided what follows: a stop that came after it is
         # used up, and a repair it saved still runs.
-        stops = tuple(row for row in rows if is_stop(row.inbound))
-        return CloseRun(view.ending, stops)
-    # A job's brief, or a repair's, waits for a run of its own, so the open
-    # run sees it as no message waiting: it sets no question aside.
-    yours = [row for row in rows if not _is_job_brief(row)]
+        return CloseRun(view.ending, _stops_used_up(view.ending, rows))
+    yours = _seen_by_the_run(view, rows)
     read = caps, out_of_use, proofs, keep_here
     move = _in_open_run(view, yours, spec, entries, now, read)
     move = _after_a_sign_in(move, view, spec, now, sign_ins)
@@ -560,7 +569,74 @@ def next_move(
         move = _kept_here(move, bool(yours), spec, entries, now)
     elif isinstance(move, RunCall):
         move = _with_reads_beside(view, move, yours, spec, entries, (now, proofs))
-    return _in_copy(view, spec, entries, move)
+    return _in_copy(view, spec, entries, _with_you_first(view, move))
+
+
+def _stops_used_up(
+    ending: Ending, rows: Sequence[InboxEntry]
+) -> tuple[InboxEntry, ...]:
+    # A stop that a newer run of the job put is used up only by the follow-up
+    # that it ended, as the end batch says. One that came later waits for the
+    # next follow-up, so that closing a run again after a kill finds the same.
+    return tuple(
+        row
+        for row in rows
+        if is_stop(row.inbound)
+        and (
+            not _is_from_jobs(row)
+            or bool(set(_asked_instead(row)) & set(ending.asked_instead))
+        )
+    )
+
+
+def _stopped_by(view: RunView, rows: Sequence[InboxEntry]) -> EndRun:
+    if not all(_is_from_jobs(row) for row in rows):
+        return _stopped(view.said_before)
+    taken = {seq: None for row in rows for seq in _asked_instead(row)}
+    return replace(_FOR_A_NEWER_RUN, asked_instead=tuple(taken))
+
+
+def _asked_instead(row: InboxEntry) -> tuple[int, ...]:
+    return () if row.inbound.follow_up is None else row.inbound.follow_up.asks
+
+
+def _seen_by_the_run(view: RunView, rows: Sequence[InboxEntry]) -> Sequence[InboxEntry]:
+    # A job's brief, or a repair's, waits for a run of its own, so the open
+    # run sees it as no message waiting: it sets no question aside. A stop that
+    # a newer run of the job put for a follow-up waits for what you said, saved
+    # or not, so no answer of yours is lost.
+    yours = [row for row in rows if not _is_from_jobs(row)]
+    if view.trigger != FOLLOW_UP:
+        return yours
+    if not view.open_calls:
+        # Everything has its answer, so the follow-up goes on to say what was
+        # done, and your message starts the run after it.
+        return [row for row in yours if row.inbound.kind != "message"]
+    # The calls of the first reply are the ones a newer run can ask about.
+    if yours or view.step > 0:
+        return yours
+    if any(each.request and each.request.answer for each in view.open_calls):
+        return ()
+    return [row for row in rows if is_stop(row.inbound)]
+
+
+def _with_you_first(view: RunView, move: Move) -> Move:
+    # Your message starts a chat's run, with your chats' accounts and limits,
+    # while a follow-up has its job's. So the follow-up ends, and you are asked
+    # again after your run.
+    gives_way = isinstance(move, SetAside | MakeWay | TakeMessages) or (
+        # A message that came before any of its cards was put, as while the job
+        # still ran.
+        isinstance(move, RunCall)
+        and move.messages_waiting
+        and move.approved is None
+        and view.step == 0
+    )
+    if view.trigger != FOLLOW_UP or not gives_way:
+        return move
+    # What it called for after its first reply was never put aside, so nothing
+    # asks about that again.
+    return _FOR_YOUR_MESSAGE if view.step == 0 else _LEFT_FOR_YOUR_MESSAGE
 
 
 def _with_reads_beside(
@@ -749,16 +825,21 @@ def _config_end(
     return None
 
 
-def _is_job_brief(row: InboxEntry) -> bool:
+def _is_from_jobs(row: InboxEntry) -> bool:
     return row.inbound.channel == JOBS_CHANNEL
+
+
+def _is_job_brief(row: InboxEntry) -> bool:
+    return _is_from_jobs(row) and not is_stop(row.inbound)
 
 
 def _for_a_brief(view: RunView, row: InboxEntry, spec: RunSpec) -> Move:
     # A job's brief, or a repair's, starts a run of its own.
-    if spec.leaves_job_briefs:
+    if spec.leaves_job_briefs or (row.inbound.follow_up and spec.for_job):
         # Your message that was first when this turn was picked is used up,
         # as when you took it back. The brief waits for a turn on its job's
-        # spec, with the job's limits and check.
+        # spec, with the job's limits and check. So does a follow-up's row,
+        # which starts no run of the job's.
         return Idle()
     wake = _wake_test(view, row, spec)
     if wake is not None:
@@ -804,7 +885,7 @@ def _in_open_run(
     if config_end is not None:
         return config_end
     if stop_pending:
-        return _stopped(view.said_before)
+        return _stopped_by(view, rows)
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
         # No question is open, so the press answers nothing.
         return UseUp(rows[0], None, "closed")
@@ -874,7 +955,9 @@ def _ending_move(
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
-        ending = replace(ending, repair=False, held=False)
+        # What a repair would have asked, or found out, is asked now.
+        asked = _asked_of_you(view, spec) if ending.repair else ending.question
+        ending = replace(ending, repair=False, held=False, question=asked)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
@@ -1098,9 +1181,15 @@ def _for_mac_press(
 
 def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows, and its expiry.
-    text = question_text(request.approval_id, request.shown, request.expires_at)
-    return saved_proof_holds(proofs, proof, text)
+    # shows, and its expiry. "Always allow" signs a text of its own, and so does a
+    # yes that opens a folder only to read. Each says yes to this call as well.
+    asked = (request.approval_id, request.shown, request.expires_at)
+    texts = [question_text(*asked)]
+    if request.opens_folder:
+        texts.append(read_only_text(*asked))
+    if request.always is not None:
+        texts.append(always_text(*asked, request.always))
+    return any(saved_proof_holds(proofs, proof, text) for text in texts)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
@@ -1204,9 +1293,11 @@ def _before_the_call(
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
-    # A comment is held to none either: it isn't counted, as a few of them
-    # would else use up the runs of your chats.
-    if caps.runs is not None and view.step == 0 and spec.kind != "comment":
+    # What you said yes to was done before the first request of a follow-up, and
+    # its reply tells you so. A comment is held to none either: it isn't counted,
+    # as a few of them would else use up the runs of your chats.
+    held = view.trigger != FOLLOW_UP and spec.kind != "comment"
+    if caps.runs is not None and view.step == 0 and held:
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
@@ -1317,7 +1408,19 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
         and view.attempt < spec.max_repairs
     )
     held = repair and not view.took_yours
-    return EndRun("done", "", "reply", text, repair=repair, held=held)
+    # A repair may find the answer by itself, or asks for itself.
+    question = None if repair else _asked_of_you(view, spec)
+    return EndRun(
+        "done", "", "reply", text, repair=repair, held=held, question=question
+    )
+
+
+def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
+    # What a job's own run asks you, and not a run of yours in its session.
+    if not spec.for_job or view.trigger not in ("job", "repair"):
+        return None
+    said = job_ending(view.calls)
+    return None if said is None else said.question
 
 
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:

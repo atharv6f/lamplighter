@@ -50,15 +50,15 @@ private let everyRoute = Set(RouteName.allCases)
 }
 
 @Test func theBodyOfAQuestionsCardGoesOnEveryPage() {
-    let activityLine = RouteLine(route: .activity, screens: ["Activity"], needs: ["watch"])
+    let jobsLine = RouteLine(route: .jobs, screens: ["Jobs"], needs: ["watch"])
     let bodyPart = PartLine(into: .chat, kind: .cardBody, screens: [], needs: "jobs")
     let chipPart = PartLine(into: .chat, kind: .chatComposer, screens: [], needs: "jobs")
-    let all = RouteLines(routes: [activityLine], parts: [bodyPart, chipPart])
+    let all = RouteLines(routes: [jobsLine], parts: [bodyPart, chipPart])
     #expect(
-        gate(.activity, lines: all, offered: ["link", "watch", "jobs"], built: everyRoute)
+        gate(.jobs, lines: all, offered: ["link", "watch", "jobs"], built: everyRoute)
             == .opens(parts: [bodyPart]))
     #expect(
-        gate(.activity, lines: all, offered: ["link", "watch"], built: everyRoute)
+        gate(.jobs, lines: all, offered: ["link", "watch"], built: everyRoute)
             == .opens(parts: []))
 }
 

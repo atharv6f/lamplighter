@@ -19,6 +19,7 @@ from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link_chat import (
     NOT_A_ROOT,
@@ -28,6 +29,7 @@ from lamplighter.app.link_chat import (
 )
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
+from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.app.owner import Owner, day_zone, read_owner, told_zone
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
@@ -80,11 +82,13 @@ from lamplighter.ports import (
     ConfigStore,
     CredentialBroker,
     DeletedStore,
+    DiskFolderStore,
     EffectLedger,
     Event,
     EventLog,
     Executor,
     Failure,
+    FolderStore,
     IdSource,
     Inbox,
     JsonObject,
@@ -167,9 +171,10 @@ class Stores:
     """The stores on one opened store file, and how to close that file.
 
     `looks_secret` is the rule that keeps a secret out of memory: a secret
-    in use, which the stores' scan knows, or the shape of one. `changes_made`
-    reads what was changed in your accounts, and stores with none pick no
-    account by whom you wrote to.
+    in use, which the stores' scan knows, or the shape of one. `disk_folders`
+    says in which folders outside the work folder an undo may put files back.
+    `changes_made` reads what was changed in your accounts, and stores with
+    none pick no account by whom you wrote to.
     """
 
     log: EventLog
@@ -179,6 +184,8 @@ class Stores:
     blobs: BlobStore
     memory: MemoryStore
     deleted: DeletedStore
+    folders: FolderStore
+    disk_folders: DiskFolderStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None
@@ -465,7 +472,9 @@ async def _served(
         terminal.show_line,
     )
     first = runs.start_on(config, tooling)
-    projector = TraceProjector(stores.log, stores.blobs, parts.sink, parts.cursor)
+    projector = TraceProjector(
+        stores.log, stores.blobs, stores.folders, parts.sink, parts.cursor
+    )
     try:
         failed = await _talk(
             session_id, first.deps, runs, terminal, runs.kill_all, projector
@@ -609,7 +618,10 @@ class ChatConfigs:
             daily_cap=self._caps,
             default_mode=self._default_mode,
             keep_here=self._keep_here,
-            undoer=tooling.undoer,
+            undoer=tooling.undoer
+            and UndoInFolders(
+                tooling.undoer, stores.disk_folders, undoer_on(stores.blobs)
+            ),
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(

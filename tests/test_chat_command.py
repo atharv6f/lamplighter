@@ -126,6 +126,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
     TraceCursor,
+    TracePlace,
     TraceSink,
     Usage,
     WorkspaceAsk,
@@ -165,6 +166,7 @@ from tests.tooling_kit import (
     with_connectors,
     with_tool_folders,
 )
+from tests.trace_place_kit import PLACE
 from tests.turn_parts_kit import make_active, same_models, same_tooling
 from tests.workspace_kit import code_request
 
@@ -1170,11 +1172,16 @@ class AnsweringSink:
     def leaves_this_mac(self) -> bool:
         return False
 
-    async def export(self, spans: Sequence[Span]) -> Failure | None:
+    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
         self.exports += 1
         return await self.answer(spans)
 
-    async def forget(self, session_id: str) -> Failure | None:
+    async def clear_other_places(
+        self, trace_ids: Sequence[str], place: TracePlace
+    ) -> Failure | None:
+        return None
+
+    async def forget(self, chat_id: str) -> Failure | None:
         raise AssertionError("a chat never deletes a session")
 
 
@@ -1353,7 +1360,7 @@ def test_the_last_passes_run_with_the_handlers_in_place_and_the_store_open(
         except Exception:
             readable = False
         seen.append((handled, readable))
-        return await kept.export(spans)
+        return await kept.export(spans, PLACE)
 
     def person(screen: Screen) -> None:
         keyboard.type(b"Hello.\n")

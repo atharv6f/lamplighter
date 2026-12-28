@@ -104,6 +104,7 @@ def _also(change: Change) -> JsonObject:
         "action_hash": action.action_hash,
         "action_class": action.action_class,
         "outward": action.outward,
+        "seen_by_others": action.seen_by_others,
         "target": action.target,
         "rule_id": change.decision.rule_id,
         "reason": change.decision.reason,

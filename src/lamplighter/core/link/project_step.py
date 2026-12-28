@@ -70,6 +70,7 @@ LABELS = {
     "run_job": "ran_job",
     "propose_skill": "proposed_skill",
     "change_skill": "changed_skill",
+    "open_folder": "asked_for_folder",
     "browser_press": "pressed_on_page",
     "gmail__search_threads": "searched_mail",
     "gmail__get_thread": "read_email",
@@ -142,6 +143,7 @@ _HARNESS_STATES: dict[str, records.StepState] = {
     "not_run": "skipped",
     "shadow_skipped": "skipped",
     "late_yes": "skipped",
+    "put_aside": "skipped",
 }
 
 # A call saved before its kind of change was known is shown as the most
