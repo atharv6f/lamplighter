@@ -23,6 +23,7 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
+from lamplighter.core.session_answering import how_of
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
@@ -32,6 +33,7 @@ from lamplighter.ports import (
     AboutThing,
     AttachedFile,
     Event,
+    HowToAnswer,
     ImagePart,
     Inbound,
     InboxEntry,
@@ -73,6 +75,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         files = files_of(event.payload)
         links = links_of(event.payload)
         about = about_of(event.payload)
+        how = how_of(event.payload)
     except ValueError:
         return None
     if event.payload.get("job_id") is not None:
@@ -97,14 +100,26 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
     ]
+    run = _answering_so(fold.run, event, how)
+    if run is not None and run is not fold.run:
+        changes.append(records.RunChange(run=run))
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
         words = first_words(text, outside, images, names_added(files, links))
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
-    moved = Folded(replace(fold, session=session), tuple(changes), True)
+    moved = Folded(replace(fold, session=session, run=run), tuple(changes), True)
     return without_offer(after_message(moved, event))
+
+
+def _answering_so(
+    run: records.Run | None, event: Event, how: HowToAnswer | None
+) -> records.Run | None:
+    # The run with the length of its answers, when this message set one.
+    if how is None or run is None or run.id != event.run_id:
+        return run
+    return replace(run, answers=how.answers)
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:

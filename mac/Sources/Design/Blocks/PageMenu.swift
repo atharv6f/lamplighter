@@ -14,6 +14,8 @@ import Words
 public enum PageMenuWidth: Sendable {
     /// A chat's or a folder's own menu.
     case regular
+    /// A menu that holds a row of choices, as the one beside the send button.
+    case medium
     /// A menu whose entries carry a line under their words, such as the
     /// permission modes.
     case wide
@@ -25,6 +27,14 @@ public enum PageMenuWidth: Sendable {
         case .regular: 264
         case .wide: 400
         case .fitted: nil
+        }
+    }
+
+    fileprivate var points: CGFloat {
+        switch self {
+        case .regular: 264
+        case .medium: 304
+        case .wide: 400
         }
     }
 }

@@ -18,7 +18,8 @@ private func settings(zone: String?, stayAwake: Bool? = nil) -> ReadState<Settin
     .loaded(
         SettingsGetReturns(
             settings: OwnerSettings(
-                zone: zone, defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
+                zone: zone, defaultMode: .auto, defaultThinking: .normal, defaultAnswers: .normal,
+                noticesToPhone: true, traceViewerUp: false,
                 dayFollowsZone: false, stayAwake: stayAwake),
             rev: Rev(rawValue: "made-up-rev"), atPos: 3))
 }
@@ -166,7 +167,8 @@ private func working(_ session: String, job: String? = nil) -> Working {
 
 private let settingsSet = SettingsSetReturns(
     settings: OwnerSettings(
-        zone: "Europe/Lisbon", defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
+        zone: "Europe/Lisbon", defaultMode: .auto, defaultThinking: .normal,
+        defaultAnswers: .normal, noticesToPhone: true, traceViewerUp: false,
         dayFollowsZone: false),
     atPos: 4)
 

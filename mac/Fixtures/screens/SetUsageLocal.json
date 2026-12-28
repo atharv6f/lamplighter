@@ -78,6 +78,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
@@ -99,7 +101,12 @@
               "on_this_mac": true,
               "priced": false,
               "up": true,
-              "weights_hash": "made-up-weights"
+              "weights_hash": "made-up-weights",
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             }
           ],
           "choice": "this_mac_only",

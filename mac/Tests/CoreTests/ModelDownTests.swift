@@ -26,10 +26,11 @@ private func models(
     return HeldAnswer(method: "model.list", params: [:], answer: .result(json(answer)))
 }
 
-private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true)
-private let down = Model(name: "local", onThisMac: true, priced: false, up: false, downSince: since)
+private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true, thinking: [])
+private let down = Model(
+    name: "local", onThisMac: true, priced: false, up: false, downSince: since, thinking: [])
 
-private let second = Model(name: "second", onThisMac: true, priced: false, up: true)
+private let second = Model(name: "second", onThisMac: true, priced: false, up: true, thinking: [])
 
 @MainActor private func down(_ answer: HeldAnswer, keptHere: Bool = false) -> ModelDown? {
     let rig = LoaderRig()
@@ -51,7 +52,7 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelAnAppOfTheOwnersRunsIsTheirsToStart() {
     func ownersApp(of app: ModelApp?) -> ModelApp? {
         let away = Model(
-            name: "local", onThisMac: true, priced: false, up: false, downSince: since, app: app)
+            name: "local", onThisMac: true, priced: false, up: false, downSince: since, thinking: [], app: app)
         return down(models([away], main: "local", privately: "local"))?.ownersApp
     }
     #expect(ownersApp(of: .ollama) == .ollama)
@@ -64,10 +65,10 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelThatAnswersOrIsNotOnThisMacIsNotDown() {
     #expect(LoaderRig().loader.modelDown == nil)
     // "up" decides, even beside a time left from before.
-    let up = Model(name: "local", onThisMac: true, priced: false, up: true, downSince: since)
+    let up = Model(name: "local", onThisMac: true, priced: false, up: true, downSince: since, thinking: [])
     #expect(down(models([up], main: "local", privately: "local")) == nil)
     // A paid model has no "up"; only one on this Mac is a server here.
-    let offMac = Model(name: "far", onThisMac: false, priced: true, up: false, downSince: since)
+    let offMac = Model(name: "far", onThisMac: false, priced: true, up: false, downSince: since, thinking: [])
     #expect(down(models([offMac], main: "far")) == nil)
 }
 
@@ -96,7 +97,7 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
     // set to the paid model goes on.
     let paidBackup = models([down, paid], main: "local", backup: "paid", privately: "local")
     #expect(down(paidBackup)?.work == .waitsOnThisMac)
-    let noKey = Model(name: "paid", onThisMac: false, priced: true, keySet: false)
+    let noKey = Model(name: "paid", onThisMac: false, priced: true, keySet: false, thinking: [])
     let keyless = models([down, noKey], main: "local", backup: "paid", privately: "local")
     #expect(down(keyless)?.work == .stops)
 }

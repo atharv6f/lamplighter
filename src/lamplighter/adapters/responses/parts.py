@@ -36,6 +36,8 @@ def render_request(
     # to come back sealed in the reply, so the next request can carry it.
     body["store"] = False
     body["include"] = ["reasoning.encrypted_content"]
+    if request.effort is not None:
+        body["reasoning"] = {"effort": request.effort}
     body.update(provider.extra)
     return to_bytes(body)
 

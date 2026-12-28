@@ -10,20 +10,18 @@ class ChatProvider:
     """One provider of the chat completions format, and what only it asks for.
 
     `name` is the adapter's name in a profile, on reasoning parts and on
-    failures. `label` is the name a person knows it by. The other three are
+    failures. `label` is the name a person knows it by. The other two are
     fields a request carries:
 
     - `unsigned_turn` on a turn with tool calls whose thinking this provider
       did not write, as another model's turn;
-    - `unsigned_call` on the first call of such a turn;
-    - `quiet` when the reply should come with as little thinking as can be.
+    - `unsigned_call` on the first call of such a turn.
     """
 
     name: str
     label: str
     unsigned_turn: JsonObject = field(default_factory=dict[str, JsonValue])
     unsigned_call: JsonObject = field(default_factory=dict[str, JsonValue])
-    quiet: JsonObject = field(default_factory=dict[str, JsonValue])
 
 
 GOOGLE = ChatProvider(
@@ -37,8 +35,6 @@ GOOGLE = ChatProvider(
             "google": {"thought_signature": "skip_thought_signature_validator"}
         }
     },
-    # Its thinking models cannot be told not to think at all.
-    quiet={"reasoning_effort": "low"},
 )
 GOOGLE_ADDRESS = "https://generativelanguage.googleapis.com/v1beta/openai"
 

@@ -20,6 +20,7 @@ from lamplighter.ports import (
     CommentedText,
     Failure,
     FollowUp,
+    HowToAnswer,
     Inbound,
     Inbox,
     InboxEntry,
@@ -274,6 +275,9 @@ BROKEN = {
     "a follow-up about an event with no place": dataclasses.replace(
         inbound(), channel=JOBS_CHANNEL, follow_up=FollowUp((7, 0))
     ),
+    "a command that says how it is answered": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", how=HowToAnswer()
+    ),
 }  # fmt: skip
 
 
@@ -355,6 +359,13 @@ def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
     assert entry.inbound.commented is not None
     assert value not in entry.inbound.commented.shown
     assert hits == ["inbox"]
+
+
+def test_a_message_keeps_how_it_is_answered(inbox: Inbox) -> None:
+    how = HowToAnswer(thinking="deep", answers="short", model="made-up")
+    accepted(run(inbox.accept(dataclasses.replace(inbound("deep"), how=how))))
+    (entry,) = pending(inbox)
+    assert entry.inbound.how == how
 
 
 def test_a_yes_whose_changes_hold_a_secret_is_not_saved() -> None:

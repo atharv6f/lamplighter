@@ -158,6 +158,23 @@ def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> 
     assert config_record_id(with_cap) != config_record_id(without)
 
 
+def test_how_hard_a_model_can_think_is_in_the_record_only_when_it_is_known(
+    tmp_path: Path,
+) -> None:
+    hints = "cache_hints = 4"
+    levels = 'efforts = ["low", "high"]\nusual_effort = "low"'
+    without = made_up_record(tmp_path / "without", GOOD)
+    known = made_up_record(
+        tmp_path / "with", GOOD.replace(hints, f"{hints}\n{levels}", 1)
+    )
+    (model,) = cast(dict[str, Any], without["settings"])["models"]
+    assert "efforts" not in model and "usual_effort" not in model
+    (model,) = cast(dict[str, Any], known["settings"])["models"]
+    assert (model["efforts"], model["usual_effort"]) == (["low", "high"], "low")
+    assert refused_config(without) is None and refused_config(known) is None
+    assert config_record_id(known) != config_record_id(without)
+
+
 @pytest.mark.parametrize("priced", [True, False])
 def test_a_model_at_an_account_you_added_is_kept_with_how_it_is_called(
     tmp_path: Path, priced: bool

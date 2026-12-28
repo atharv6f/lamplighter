@@ -24,7 +24,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),
     CapabilityRow(name: "manage_sessions", calls: ["session.rename", "session.file", "session.export", "session.delete", "search.find"], after: ["sessions"]),
     CapabilityRow(name: "modes", calls: ["session.set_mode"], after: ["sessions"]),
-    CapabilityRow(name: "chat_model", calls: ["session.set_model"], after: ["sessions", "models"]),
+    CapabilityRow(name: "chat_model", calls: ["session.set_model", "session.set_answering"], after: ["sessions", "models"]),
     CapabilityRow(name: "safe_mode_messages", calls: ["session.take_back", "service.resume"], after: ["sessions"]),
     CapabilityRow(name: "coding", calls: ["code.start", "code.review", "code.carry_on", "copy.list", "copy.changes", "copy.discard", "repo.list"], after: ["sessions"]),
     CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.add", "connector.approve", "connector.set_answers", "connector.change", "connector.check", "connector.sign_out", "connector.remove", "job.use_account"], after: ["sessions"]),
