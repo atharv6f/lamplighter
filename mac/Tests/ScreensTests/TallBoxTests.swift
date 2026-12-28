@@ -92,6 +92,9 @@ func aWindowMadeSmallerWhileAQuestionIsOpenStaysSmall(writes: Bool) throws {
     let host = NSHostingView(rootView: page(writes: writes, into: drawn))
     window.contentView = host
     settle(host)
+    // What the page makes its window's least height. A card that asks for all
+    // its room keeps a shown window tall.
+    #expect(window.contentMinSize.height <= 640)
     let tall = drawn.box
     for height in [CGFloat(760), 700, 640] {
         window.setContentSize(CGSize(width: 800, height: height))
