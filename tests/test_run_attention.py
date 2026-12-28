@@ -54,6 +54,7 @@ def fold(
         sample_record(records.Run),
         id=f"run-of-{session_id[:4]}-{started_at[11:19]}",
         session=session_id,
+        trigger="message" if job is None else "job",
         started_at=started_at,
         ended_at=ended_at,
         reason=reason,

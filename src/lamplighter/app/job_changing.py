@@ -46,6 +46,7 @@ from lamplighter.ports import (
 )
 
 CHANGE_JOB = "change_job"
+IS_A_CHECK = "That is a check. Change it with change_check."
 NOTHING_NEW = "That is how the job is already, so nothing was changed."
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 TIME_PASSED = "That time has passed, so the job would never run."
@@ -268,10 +269,9 @@ class JobChanges:
         jobs = await set_up_jobs(self._parts.saved)
         if isinstance(jobs, Failure):
             return jobs
-        job_id = str(arguments.get("job"))
-        before = job_named(self._parts, jobs, job_id)
-        if before is None:
-            return no_such_job(self._parts, jobs, job_id)
+        before = self._named(str(arguments.get("job")), jobs)
+        if isinstance(before, ToolResult):
+            return before
         tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
@@ -293,6 +293,14 @@ class JobChanges:
         if any(key in given for key in START_FIELDS) and _never_runs(after, now):
             return refused(TIME_PASSED)
         return _Change(before, after)
+
+    def _named(
+        self, job_id: str, jobs: Sequence[ScheduledJob]
+    ) -> ScheduledJob | ToolResult:
+        job = job_named(self._parts, jobs, job_id)
+        if job is None:
+            return no_such_job(self._parts, jobs, job_id)
+        return job if job.watch is None else refused(IS_A_CHECK)
 
     def _given_in(
         self, arguments: JsonObject, before: ScheduledJob

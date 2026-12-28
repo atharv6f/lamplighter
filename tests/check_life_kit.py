@@ -23,6 +23,7 @@ from lamplighter.core import (
     run_turn,
 )
 from lamplighter.core.look_ending import END_LOOK
+from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     CameBefore,
     Event,
@@ -84,6 +85,8 @@ class CheckLife(CheckChat):
         self.skills: frozenset[str] | None = frozenset()
         self.mail: dict[MailPlace, MailLook] = {}
         self.rehearsed = 0
+        # Whether your rules ask before the account is read.
+        self.reads_ask = False
         self.ledger = SqliteJobLedger(self.connection)
         inbox = SqliteInbox(self.connection, MOST)
         self.loop = dataclasses.replace(
@@ -186,7 +189,11 @@ class CheckLife(CheckChat):
         )
         # The loop's one made-up model stands for the one the settings name.
         own = self.chat_spec
-        return dataclasses.replace(spec, models=own.models, routes=own.routes)
+        spec = dataclasses.replace(spec, models=own.models, routes=own.routes)
+        if not self.reads_ask:
+            return spec
+        asks = Rule("ask_first", "ask", tool=READ)
+        return dataclasses.replace(spec, rules=(asks, *spec.rules))
 
     def look(self, *replies: ScriptedReply) -> OccurrenceRow:
         """Carry the look that was started to its end, and let the next tick see it."""

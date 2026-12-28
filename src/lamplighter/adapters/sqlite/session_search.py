@@ -82,13 +82,14 @@ _REPLACED = """EXISTS (
 _START = """SELECT 1 FROM events AS s
     WHERE s.session_id = {session} AND s.seq = 1 AND s.type = '{started}'"""
 
-# Not a helper's session, nor a run of a job that is gone. Both outlive what
-# you deleted, and hold its words. A comment's helper has a session you never
-# see: its words are read under the comment.
+# Not a check's look, which is shown nowhere. Not a helper's session, nor a run of
+# a job that is gone: both outlive what you deleted, and hold its words. A comment's
+# helper has a session you never see: its words are read under the comment.
 _NOT_LEFT_OVER = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
     OR json_extract(s.payload, '$.channel') = '{{comments}}'
+    OR json_type(s.payload, '$.look') = 'true'
     OR json_type(s.payload, '$.job') = 'text' AND NOT EXISTS (
       SELECT 1 FROM jobs AS j WHERE j.job_id = json_extract(s.payload, '$.job')
     )
@@ -148,7 +149,8 @@ FROM occurrences AS o CROSS JOIN events AS e ON e.session_id = o.session_id
 WHERE o.job_id = ? AND {_IS_TEXT}
 ORDER BY e.pos DESC LIMIT 1
 """
-_JOBS = "SELECT job_id FROM jobs ORDER BY made_at DESC, job_id"
+_JOBS = """SELECT job_id FROM jobs WHERE json_extract(setup, '$.watch') IS NULL
+ORDER BY made_at DESC, job_id"""
 
 
 class SqliteSessionSearch:

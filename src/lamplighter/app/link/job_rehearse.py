@@ -21,7 +21,7 @@ from lamplighter.app.link.job_rehearsing import (
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.rehearsal_wait import rehearsal_shown
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import (
     JobStores,
     came_before,
@@ -63,7 +63,7 @@ async def job_rehearse(
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
-    found = await saved_job(parts, params.job)
+    found = await job_with_a_page(parts, params.job)
     if not isinstance(found, SavedJob):
         return found
     job = found.job

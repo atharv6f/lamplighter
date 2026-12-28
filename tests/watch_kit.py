@@ -1,11 +1,17 @@
 """Made-up checks for the tests of what they watch, find and tell."""
 
+import asyncio
 import dataclasses
+import sqlite3
 
+from lamplighter.adapters.sqlite import SqliteEventLog
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Finding,
+    NewEvent,
     OnEmail,
     ScheduledJob,
     ToldLine,
@@ -63,3 +69,11 @@ def finding(name: str = "one", **changes: object) -> Finding:
         outside=True,
     )
     return dataclasses.replace(found, **changes)  # pyright: ignore[reportArgumentType]
+
+
+def begin_chat(connection: sqlite3.Connection, chat: str = CHAT) -> None:
+    """Begin the check's chat, since a check is there only as long as its chat."""
+    log = SqliteEventLog(connection, UPCASTERS, 100_000)
+    payload = {"channel": "app", "conversation": chat, "mode": None}
+    began = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, FOUND_AT)
+    assert asyncio.run(log.append(chat, [began], 0)) == 1

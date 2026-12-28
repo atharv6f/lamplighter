@@ -211,12 +211,13 @@ class Inbound:
     says which chats the session's messages linked before have gone on since.
     `before` is set on a job's brief: what came before this run of the job.
     `follow_up` is set on a row about the changes that a job's run put aside, and
-    `commented` on a message to the helper of a comment. A row saved before these
+    `commented` on a message to the helper of a comment. `look` is set on the brief
+    of a check's look, which is shown to you nowhere. A row saved before these
     existed reads as your own words, answering nothing, not private, no child's,
     no coding session's, no images or files, no repair, no proof, no skill, about
     nothing open, not kept on this Mac, replacing nothing, no pressed answer,
-    linking nothing, told nothing of a past, about nothing put aside and to no
-    comment's helper.
+    linking nothing, told nothing of a past, about nothing put aside, to no
+    comment's helper and no look's.
     """
 
     channel: str
@@ -250,4 +251,5 @@ class Inbound:
     before: CameBefore | None = None
     follow_up: FollowUp | None = None
     commented: CommentedText | None = None
+    look: bool = False
     v: int = 1

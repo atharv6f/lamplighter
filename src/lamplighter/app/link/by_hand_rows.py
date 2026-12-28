@@ -9,7 +9,7 @@ from datetime import datetime
 
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import by_hand_row
 from lamplighter.ports import Failure, OccurrenceRow, RowsQuery, SavedJob, utc_text
 from lamplighter.ports.owner_link import PAGE, Refusal
@@ -26,7 +26,7 @@ async def run_by_hand(
     check a scheduled row gets. A job that is not there is `no_such`. The
     caller saves the row in its act's change, with any hold it needs.
     """
-    found = await saved_job(parts, job_id)
+    found = await job_with_a_page(parts, job_id)
     if not isinstance(found, SavedJob):
         return found
     job = found.job

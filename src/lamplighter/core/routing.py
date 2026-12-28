@@ -231,9 +231,6 @@ def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
         # Their servers' own descriptions are in the run's first request,
         # so the start itself brings outside text in, as a load would.
         started["preloaded_sets"] = [name for name in spec.preloaded_sets]
-    if spec.look is not None:
-        # Such a session is shown nowhere, and this alone tells it apart.
-        started["look"] = True
     if any(row.inbound.on_this_mac for row in messages):
         # Saved only when asked, so a run saved before the key existed, or
         # by code that does not know it, reads as an ordinary one.
@@ -359,6 +356,9 @@ def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> N
         # A brief's id is its occurrence's key: the job, an `@` and a time.
         # Named here since the brief may be used up with no run.
         payload["job"] = inbound.native_id.partition("@")[0]
+    if inbound.look:
+        # Such a session is shown nowhere, and this alone tells it apart.
+        payload["look"] = True
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],

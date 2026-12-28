@@ -20,11 +20,13 @@ class Outside:
 
     `job` is the job whose ledger row names the session. `place` is where a
     job's session or a helper's sends: its job's place, or its parent's.
-    Every other session's place follows from the channel it began on.
+    Every other session's place follows from the channel it began on. `look`
+    says that the session is a check's look, which is shown nowhere.
     """
 
     job: records.JobName | None = None
     place: records.Place | None = None
+    look: bool = False
 
 
 @dataclass(frozen=True, slots=True)

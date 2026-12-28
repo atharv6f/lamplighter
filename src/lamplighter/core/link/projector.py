@@ -156,6 +156,10 @@ def fold(state: SessionFold, event: Event) -> Folded:
     """
     if event.session_id not in (state.session_id, state.side_log):
         raise ValueError(f"event {event.event_id} is not of session {state.session_id}")
+    if state.outside.look:
+        # What a look found is told in its check's chat, and nothing else of it
+        # is for you. With no session in its fold, no list and no page has it.
+        return Folded(state, (), True)
     unplaced = Folded(state, (), False)
     if not _fits_its_stream(state, event):
         return unplaced

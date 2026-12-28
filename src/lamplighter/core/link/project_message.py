@@ -260,11 +260,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     is not a message: an answer leaves its session asking. What starts a
     follow-up is a line of the harness for its model, so it is none either. A
     comment waits itself, and is shown so, and not the message its helper gets.
+    A check's look is shown nowhere, so what starts one isn't either.
     """
     inbound = entry.inbound
     is_message = inbound.kind == "message" and inbound.follow_up is None
-    a_comments = inbound.channel == COMMENT_CHANNEL
-    return is_message and not entry.taken_back and not a_comments
+    shown = inbound.channel != COMMENT_CHANNEL and not inbound.look
+    return is_message and not entry.taken_back and shown
 
 
 def waiting_message(

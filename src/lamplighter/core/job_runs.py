@@ -191,6 +191,7 @@ def job_inbound(
         on_this_mac=row.on_this_mac,
         skill=job.skill,
         before=before,
+        look=job.watch is not None,
     )
 
 
