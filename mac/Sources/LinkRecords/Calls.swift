@@ -309,6 +309,18 @@ public enum Calls {
             safeMode: "kept",
             reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
 
+    /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
+    /// offered again.
+    public static let sessionDeclineOffer =
+        Call<SessionDeclineOfferParams, SessionDeclineOfferReturns>(
+        row: CallRow(
+            name: "session.decline_offer",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["not_open"]))
+
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
     /// once a message names it. An image not sent within an hour may have to be added again.
@@ -2462,6 +2474,7 @@ public enum Calls {
         sessionTimeline.row,
         sessionStart.row,
         sessionSend.row,
+        sessionDeclineOffer.row,
         imageAdd.row,
         fileAdd.row,
         sessionStop.row,

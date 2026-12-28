@@ -66,6 +66,7 @@ LABELS = {
     "look_at_jobs": "looked_at_jobs",
     "propose_job": "proposed_job",
     "change_job": "changed_job",
+    "set_reminder": "set_reminder",
     "run_job": "ran_job",
     "propose_skill": "proposed_skill",
     "change_skill": "changed_skill",
