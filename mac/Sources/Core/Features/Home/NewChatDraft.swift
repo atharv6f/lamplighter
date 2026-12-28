@@ -2,7 +2,7 @@
 // chose for the chat. The home page goes when the owner opens another, and
 // is made anew when they come back, so the source's act runner holds this
 // for it. What was chosen stays with the words: a message written for a
-// private chat must not come back with the switch off. It is held in memory
+// model on this Mac must not come back with another. It is held in memory
 // only.
 
 import LinkRecords
@@ -11,8 +11,8 @@ import Observation
 /// A first message the owner has not sent.
 @MainActor @Observable public final class NewChatDraft {
     var text = ""
-    var isPrivate = false
     var model: String?
+    var how = HowPicked()
     var mode: PermissionMode?
     var skill: SkillName?
     var repos: [String] = []
@@ -40,8 +40,8 @@ import Observation
         text = other.text
         attachments = other.attachments
         links = other.links
-        isPrivate = other.isPrivate
         model = other.model
+        how = other.how
         mode = other.mode
         skill = other.skill
         repos = other.repos
@@ -52,8 +52,8 @@ import Observation
         text = ""
         _ = attachments?.take()
         _ = links.take()
-        isPrivate = false
         model = nil
+        how = HowPicked()
         mode = nil
         skill = nil
         repos = []

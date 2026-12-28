@@ -62,7 +62,7 @@
     [
      "private",
      "bool",
-     "Marked for good once a private session has written in it."
+     "Whether it is kept on this Mac: a session on a model on this Mac has written in it, and the owner hasn't sent it to another one."
     ],
     [
      "job",
@@ -189,11 +189,6 @@
      "The branch or commit to start from, for one repository. Left out: the default branch, which several always start from."
     ],
     [
-     "private",
-     "bool",
-     "Whether it is private: only a model on this Mac reads it. One that is not private cannot be made private later."
-    ],
-    [
      "text",
      "string",
      "The first message."
@@ -221,12 +216,27 @@
     [
      "links",
      "[string]?",
-     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs `send_out`."
     ],
     [
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ],
+    [
+     "thinking",
+     "Thinking?",
+     "How much its model thinks. Left out: the owner's default."
+    ],
+    [
+     "answers",
+     "AnswerStyle?",
+     "How long its answers are. Left out: the owner's default."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the message links to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."
     ]
    ],
    "result": [
@@ -249,7 +259,7 @@
     "local_model_down",
     "copy_problem",
     "no_key",
-    "private_thing"
+    "goes_out"
    ]
   },
   "code.review": {
@@ -301,14 +311,14 @@
      "The copy."
     ],
     [
-     "private",
-     "bool",
-     "Whether the session is private. A private copy can be carried on only in a private session."
-    ],
-    [
      "text",
      "string",
      "The first message."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send all that is in the copy to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."
     ]
    ],
    "result": [
@@ -327,7 +337,7 @@
    "safe_mode": "refused",
    "reasons": [
     "copy_held",
-    "private_stays",
+    "goes_out",
     "copy_problem"
    ]
   },
@@ -463,7 +473,7 @@
    ]
   },
   "workspace_marked": {
-   "doc": "A copy was marked as having read outside text, or as private.",
+   "doc": "A copy was marked as having read outside text, or as kept on this Mac.",
    "gives": [
     "item",
     "marker",

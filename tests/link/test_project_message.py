@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core.connect_app import connected_text
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.link import (
     Folded,
@@ -32,7 +33,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     BlobRef,
     ItemChange,
@@ -179,6 +180,16 @@ def test_a_changed_message_names_the_one_it_replaces_as_it_waits_and_after() -> 
         _row(replaces="in_earlier"), new_fold(SESSION, Outside()), "auto"
     )
     assert waiting.message.replaces == "in_earlier"
+
+
+def test_the_message_says_how_long_the_answers_of_its_run_are() -> None:
+    log = Log()
+    folded = fold(_started(log), log.run())
+    assert folded.fold.run is not None and folded.fold.run.answers == "normal"
+    how: JsonObject = {"thinking": "normal", "answers": "short", "model": None}
+    said = fold(folded.fold, _said(log, how=how))
+    assert said.fold.run is not None and said.fold.run.answers == "short"
+    assert RunChange(run=said.fold.run) in said.changes
 
 
 def test_a_forwarded_message_is_marked_outside() -> None:
@@ -354,6 +365,23 @@ def test_a_waiting_message_has_the_id_its_saved_message_will_have() -> None:
     )
     assert message.text.source == "outside"
     assert waiting.session.id == SESSION
+
+
+@pytest.mark.parametrize(
+    ("text", "answers", "whose"),
+    [
+        (connected_text("Slack"), "asked", "harness"),
+        # The same words typed as a message of their own are yours.
+        (connected_text("Slack"), None, "you"),
+        ("Tuesday", "asked", "you"),
+    ],
+)
+def test_a_waiting_message_that_an_app_is_connected_is_not_yours(
+    text: str, answers: str | None, whose: str
+) -> None:
+    row = _row(text=text, answers=answers)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    assert waiting.message.text.source == whose
 
 
 def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:

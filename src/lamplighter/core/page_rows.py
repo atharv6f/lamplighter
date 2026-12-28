@@ -41,8 +41,8 @@ def sheet_named(parts: Sequence[ArtifactPart]) -> str | None:
 def may_hold_rows(page: ArtifactHead, sheet: ArtifactHead | None) -> bool:
     """Say whether the rows of the page can be in this artifact.
 
-    A page that is not private is shown beside chats that are not, and goes to
-    the models of those, so it gets no private rows.
+    A page that is not kept on this Mac may go to a model elsewhere, so it gets
+    no rows of a sheet that is.
     """
     return (
         sheet is not None

@@ -20,10 +20,9 @@
       "jobs",
       "models",
       "undo",
-      "chat_privacy",
+      "chat_model",
       "reply_place",
-      "manage_sessions",
-      "chat_model"
+      "manage_sessions"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -72,6 +71,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -85,6 +86,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -100,6 +103,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -114,6 +119,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -128,6 +135,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -142,6 +151,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -155,6 +166,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -169,6 +182,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -182,6 +197,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -196,6 +213,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -216,7 +235,9 @@
         "state": "idle",
         "folder": "fld_made_up_2",
         "run": "run_made_up_11",
-        "model": "local"
+        "model": "local",
+        "thinking": "normal",
+        "answers": "normal"
       }
     ],
     "folders": [
@@ -346,6 +367,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 0,
         "can_undo": false,
@@ -409,14 +431,25 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true
+              "up": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             }
           ],
           "choice": "paid_only",

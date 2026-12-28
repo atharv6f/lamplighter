@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core.asking import ASKED, Asked, asked_text
+from lamplighter.core.connect_app import app_ask_text, says_connected
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message
@@ -21,6 +22,7 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
+from lamplighter.core.session_answering import how_of
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
@@ -68,6 +70,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         files = files_of(event.payload)
         links = links_of(event.payload)
         about = about_of(event.payload)
+        how = how_of(event.payload)
     except ValueError:
         return None
     if event.payload.get("job_id") is not None:
@@ -76,7 +79,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     message = records.MessageItem(
         id=event.event_id,
         at=event.at,
-        text=marked(text, "outside" if outside else "you"),
+        text=marked(text, _writer_of(text, outside, answers)),
         sent_from=sent_from,
         run=event.run_id,
         kept=False,
@@ -92,13 +95,17 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
     ]
+    run = fold.run
+    if how is not None and run is not None and run.id == event.run_id:
+        run = replace(run, answers=how.answers)
+        changes.append(records.RunChange(run=run))
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
         words = first_words(text, outside, images, names_added(files, links))
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
-    moved = Folded(replace(fold, session=session), tuple(changes), True)
+    moved = Folded(replace(fold, session=session, run=run), tuple(changes), True)
     return without_offer(after_message(moved, event))
 
 
@@ -158,9 +165,19 @@ def model_reply(event: Event) -> records.MarkedText | None:
     return marked(above_footer(text, None if footer is None else str(footer)), "model")
 
 
+def _writer_of(text: str, outside: bool, answers: str | None) -> records.TextSource:
+    # Also when the ask it answers has closed: you never wrote these words.
+    if says_connected(text, answers):
+        return "harness"
+    return "outside" if outside else "you"
+
+
 def _above_question(words: str, choice: records.ChoiceItem) -> str:
     # The question ends the reply's text, for a phone or a terminal. Here it
     # is an item of its own, so it is not shown twice.
+    if choice.app is not None:
+        said = app_ask_text(choice.app.title, choice.question.text)
+        return words.removesuffix(said).rstrip()
     asked = Asked(
         choice.question.text,
         tuple(answer.text for answer in choice.answers),
@@ -265,7 +282,7 @@ def waiting_message(
     message = records.MessageItem(
         id=inbound_event_id(row.channel, row.native_id),
         at=row.received_at,
-        text=marked(typed_text(row), "outside" if row.outside else "you"),
+        text=marked(typed_text(row), _writer_of(row.text, row.outside, row.answers)),
         sent_from=session.began_on,
         kept=False,
         taken_back=False,

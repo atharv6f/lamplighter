@@ -26,7 +26,6 @@ STRONG_FIELDS = (
     "once",
     "zone",
     "reply_place",
-    "private",
     "read_outside",
     "catch_up_hours",
     "wait_hours",

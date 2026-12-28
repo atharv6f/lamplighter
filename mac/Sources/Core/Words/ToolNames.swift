@@ -76,6 +76,7 @@ public enum ToolNames {
         ("review_change", "Review the change"),
         ("run_tests", "Run the tests"),
         ("push_branch", "Push the change to its branch"),
+        ("connect_app", "Ask to connect an app"),
         ("load_skill", "Use a skill"),
         ("remember", "Remember a fact"),
         ("recall", "Look up a fact"),

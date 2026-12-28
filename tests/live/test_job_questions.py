@@ -338,6 +338,11 @@ ASKED = (
 )
 
 
+async def never_here(model: str | None) -> bool:
+    """Say that no job here starts on a model on this Mac."""
+    return False
+
+
 class JobsPlace:
     """The made-up jobs of one chat, with the runs they had."""
 
@@ -367,6 +372,7 @@ class JobsPlace:
             account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
             asker="run",
+            starts_here=never_here,
         )
         proposals = JobProposals(
             self.folder,

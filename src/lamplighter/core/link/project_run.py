@@ -62,8 +62,8 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the run, and make it the session's run.
 
     A session's first run decides between a chat, a coding session and a
-    review, by the copy it works in. A private run makes the session
-    private, until you turn that off.
+    review, by the copy it works in. A run that is kept on this Mac keeps the
+    session here too, until you send it elsewhere.
     """
     payload = event.payload
     session = fold.session
@@ -90,6 +90,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         differs=False,
         private=private,
         mode=session_mode(fold),
+        answers="normal",
         config=config,
         code_revision=code_revision,
         changes=0,
@@ -115,6 +116,19 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
+
+
+def model_request(fold: SessionFold, event: Event) -> Folded | None:
+    """Say how much the run's model thinks, as its newest call was told."""
+    run = _own_run(fold, event)
+    thinking = event.payload.get("thinking")
+    if run is None or (
+        thinking is not None and thinking not in records.THINKING_VALUES
+    ):
+        return None
+    if thinking == run.thinking:
+        return Folded(fold, (), True)
+    return _with_run(fold, replace(run, thinking=thinking))
 
 
 def model_response(fold: SessionFold, event: Event) -> Folded | None:

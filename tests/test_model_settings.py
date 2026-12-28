@@ -372,6 +372,43 @@ def with_cap(text: str, cap: str) -> str:
     return text.replace(CALL_MARKERS, f"{CALL_MARKERS}\nthinking_cap = {cap}", 1)
 
 
+def with_levels(*lines: str) -> str:
+    """Give both models, the hosted one with these lines more."""
+    hints = "cache_hints = 4"
+    return BOTH.replace(hints, "\n".join((hints, *lines)), 1)
+
+
+def test_how_hard_a_model_can_think_is_read(tmp_path: Path) -> None:
+    text = with_levels('efforts = ["low", "high"]', 'usual_effort = "high"')
+    hosted, local = load_config(write(tmp_path, text)).models
+    assert (hosted.profile.efforts, hosted.profile.usual_effort) == (
+        ("low", "high"),
+        "high",
+    )
+    assert (local.profile.efforts, local.profile.usual_effort) == ((), None)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ('efforts = "high"',),
+        ("efforts = []",),
+        ('efforts = ["high"]',),
+        ('efforts = ["high", "low"]',),
+        ('efforts = ["low", "low"]',),
+        ('efforts = ["low", "made-up"]',),
+        ('usual_effort = "low"',),
+        ('efforts = ["low", "high"]', 'usual_effort = "medium"'),
+    ],
+)
+def test_levels_that_break_a_rule_are_refused(
+    tmp_path: Path, lines: tuple[str, ...]
+) -> None:
+    refused(
+        tmp_path, with_levels(*lines), r"models\[0\]\.(usual_effort|efforts) must be"
+    )
+
+
 def test_a_thinking_cap_on_llama_cpp_is_read(tmp_path: Path) -> None:
     local = load_config(write(tmp_path, with_cap(BOTH, "8_192"))).models[1].local
     assert local is not None and local.thinking_cap == 8192
@@ -509,7 +546,9 @@ def test_a_private_route_with_no_model_on_this_mac_is_refused(tmp_path: Path) ->
         'when = "private"\nmodels = ["local"]',
         'when = "private"\nmodels = ["frontier"]',
     ).replace('models = ["frontier"]\n\n[store]', 'models = ["local"]\n\n[store]')
-    refused(tmp_path, text, r"routes 'private' is for private runs and names no model")
+    refused(
+        tmp_path, text, r"routes 'private' is for work kept on this Mac and names no"
+    )
 
 
 def test_a_private_route_that_also_names_the_frontier_model_is_accepted(

@@ -16,7 +16,7 @@ class JobRehearsing:
 
     `caps` gives the caps today has reached. `local_models` gives the
     health of each model of this Mac the config in use has, which a
-    private job's rehearsal runs on, or None when no config is in use.
+    kept job's rehearsal runs on, or None when no config is in use.
     `skills` gives the names of the skills in use there, or None the same way,
     and `profiles` what each model of that config can do.
     `wake` wakes the workers, which carry the rehearsal on as any session.
@@ -60,10 +60,10 @@ async def cap_reached(
 
 
 async def no_local_model(rehearsing: JobRehearsing, down: str) -> Refusal | None:
-    """Refuse a private rehearsal with `down` when no model of this Mac is up.
+    """Refuse a rehearsal kept here with `down` when no model of this Mac is up.
 
-    A private one runs only on a model of this Mac, so it would end
-    before its first step.
+    One kept here runs only on a model of this Mac, so it would end before its
+    first step.
     """
     checks = await rehearsing.local_models()
     if checks is None or isinstance(checks, Failure):

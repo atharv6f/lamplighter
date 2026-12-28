@@ -10,7 +10,7 @@ from lamplighter.ports import Failure, ThingName
 
 @dataclass(frozen=True)
 class AccountReader:
-    """Reads your accounts. One that is only for private chats is private."""
+    """Reads your accounts. One used only with a model on this Mac is kept here."""
 
     own_dir: str
     store_dir: str

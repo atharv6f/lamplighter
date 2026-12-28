@@ -204,9 +204,8 @@ private struct SafetyRecordPlaceView: View {
         case .job(let name):
             Phrase(SafetyRecordWords.forJob, .itemTitle)
             RecordTextView(name, role: .itemTitle)
-        case .chat(let name, let isPrivate):
-            Phrase(
-                isPrivate ? SafetyRecordWords.inPrivateChat : SafetyRecordWords.inChat, .itemTitle)
+        case .chat(let name):
+            Phrase(SafetyRecordWords.inChat, .itemTitle)
             DeveloperChatName(name: name, role: .itemTitle, unnamed: SafetyRecordWords.unnamed)
         }
     }
@@ -224,7 +223,6 @@ private enum SafetyRecordWords {
     static let setTo: AppWords = " set to "
     static let forJob: AppWords = ", for "
     static let inChat: AppWords = ", in the chat "
-    static let inPrivateChat: AppWords = ", in the private chat "
     static let unnamed: AppWords = "with no name yet"
 }
 

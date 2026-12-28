@@ -46,9 +46,11 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
+from lamplighter.core.thinking import effort_for, least_effort, thinking_used
 from lamplighter.ports import (
     BlobHandle,
     Clock,
+    Effort,
     ErrorEvent,
     Event,
     Failure,
@@ -86,20 +88,16 @@ _STOPPED = ErrorEvent(
 
 @dataclass(frozen=True, slots=True)
 class _Kinds:
-    # The event types a call saves before it and after it, whether its
-    # model may reason first, and whether its text is told to the writing
-    # observers as it comes. A summary's is not asked to reason: a model
-    # that reasons on a summary request tends to carry on the task in its
-    # head instead of writing the summary. Nor is its text told, since it
-    # is no reply to the owner. A stop keeps only a text that was told.
+    # The event types a call saves before it and after it, and whether its
+    # text is told to the writing observers as it comes. A summary's is not,
+    # since it is no reply to the owner. A stop keeps only a text that was told.
     asked: str
     answered: str
-    reasoning_allowed: bool
     told_as_written: bool
 
 
-_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True, True)
-_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False)
 
 
 async def call_model(
@@ -120,7 +118,8 @@ async def call_model(
     that is less.
 
     The request is saved with the hash of what its history is shown under,
-    its size, its estimate, the output it asks for, its cache hints and
+    its size, its estimate, the output it asks for, how hard the model is
+    told to think, its cache hints and
     `blobs`, the handles of the blobs it brings into a prompt, which are
     saved already. The first request of a
     session under a hash lists that text's blob there too; later ones name
@@ -155,7 +154,8 @@ async def call_for_summary(
     """Save `compaction_request`, call the run's model for a summary, save `compaction`.
 
     The call is made as a step's is, with its own output limit, and counts
-    as a step. It asks the model for no tool call and no reasoning. Both
+    as a step. It asks the model for no tool call and as little thinking as it
+    can do. Both
     events carry the cut. Tool calls in the reply, if a model makes one
     anyway, are saved as they came and never run.
     """
@@ -189,6 +189,7 @@ async def _exchange(
     if view.route is None:
         raise ValueError("a model is called only after the run chose one")
     named = spec.model(view.route.model)
+    effort = _effort(kinds, named, spec)
     deadline_ms = min(spec.model_deadline_ms, time_left_ms(view, spec))
     # The request and its reply carry the step the request begins.
     asked = replace(view, step=view.step + 1)
@@ -207,6 +208,7 @@ async def _exchange(
         "cache_hints": [to_plain(hint) for hint in built.cache_hints],
         "estimate": built.estimate,
         "blobs": [to_plain(handle) for handle in blobs],
+        **_told_to_think(named, spec, effort),
     }
     request_event = in_run(asked, utc_text(deps.clock.now()), kinds.asked, asking)
     request_seq = await deps.log.append(session_id, (request_event,), view.last_seq)
@@ -214,7 +216,7 @@ async def _exchange(
         return request_seq
     request = replace(
         built.request(max_output, deadline_ms, spec.model_retries),
-        reasoning_allowed=kinds.reasoning_allowed,
+        effort=effort,
     )
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)
@@ -274,6 +276,24 @@ async def _exchange(
     ended = ModelCallEnded(session_id, run_id, step, reply, duration_ms)
     await notify(deps.observers.after_model, ended, deps.clock)
     return None
+
+
+def _effort(kinds: _Kinds, named: NamedModel, spec: RunSpec) -> Effort | None:
+    if kinds is _SUMMARY:
+        # A model that thinks before a summary tends to carry on the task in
+        # its head instead of writing the summary.
+        return least_effort(named.profile)
+    return effort_for(named.profile, spec.thinking)
+
+
+def _told_to_think(
+    named: NamedModel, spec: RunSpec, effort: Effort | None
+) -> JsonObject:
+    # The word is for you to read: which of yours the effort stands for. A model
+    # with no such choice has none, and one told nothing has no effort.
+    word = thinking_used(named.profile, spec.thinking)
+    told: JsonObject = {} if effort is None else {"effort": effort}
+    return told if word is None else {**told, "thinking": word}
 
 
 async def _ask(

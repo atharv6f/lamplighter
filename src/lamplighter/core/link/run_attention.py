@@ -131,14 +131,16 @@ def _entry(
 
 
 def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
-    # The question is not said: a private chat's would reach the menu bar.
+    # The question is not said: a chat's words would reach the menu bar.
+    line = CHOICE_LINE if choice.app is None else f"A chat needs {choice.app.title}."
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
-        kind="choice",
+        kind="choice" if choice.app is None else "connect",
         since=choice.at,
-        line=marked(CHOICE_LINE, "harness"),
+        line=marked(line, "harness"),
         session=choice.session,
         run=choice.run,
+        app=choice.app,
     )
 
 

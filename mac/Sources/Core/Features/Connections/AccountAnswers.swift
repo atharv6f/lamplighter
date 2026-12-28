@@ -17,7 +17,7 @@ public enum AccountChoices {
     public static let use = WordTable<AccountUse>([
         .fits: "When it fits",
         .named: "Only when I name it",
-        .private: "Only in private chats",
+        .private: "Only with a model on this Mac",
     ])
     /// Why a call goes to an account, on the card that asks for it.
     public static let why = WordTable<AccountWhy>([

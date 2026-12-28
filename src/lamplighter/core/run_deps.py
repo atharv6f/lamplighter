@@ -28,6 +28,7 @@ from lamplighter.ports import (
     EffectLedger,
     EventLog,
     Failure,
+    FilesKeptHere,
     HealthCheck,
     IdSource,
     Inbox,
@@ -36,6 +37,7 @@ from lamplighter.ports import (
     ModelClient,
     NameFinder,
     Outbox,
+    PlaceNames,
     Screen,
     TestRunner,
     ToolProvider,
@@ -109,7 +111,12 @@ class Deps:
     models of this Mac or gives way to a chat there. A caller that runs one
     session at a time leaves it out. `artifacts` keeps the artifacts and holds
     the forms they are written in. A caller whose runs make none, such as a
-    trial of the bench, leaves it out.
+    trial of the bench, leaves it out. `files_here` knows which files a run
+    kept on this Mac wrote. A caller that leaves it out lets each run read every
+    file, such as a trial of the bench, or a run in a copy of its own, which is
+    kept or not as a whole. `place_names` tells what a channel a
+    call sends to is called, for its question. A caller with no connectors
+    leaves it out.
     """
 
     log: EventLog
@@ -145,5 +152,7 @@ class Deps:
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
     folder_turns: FolderTurns | None = None
+    files_here: FilesKeptHere | None = None
     way: Way = None
     artifacts: ArtifactParts | None = None
+    place_names: PlaceNames | None = None

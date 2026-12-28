@@ -12,6 +12,7 @@ from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
+from lamplighter.core.session_privacy import private_now
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
@@ -413,7 +414,7 @@ async def _artifact(
 async def _asker_beside(
     context: LinkContext, session_id: str | None
 ) -> Asker | Refusal | Failure:
-    # What you write beside a private chat is as private as the chat.
+    # What you write beside a chat kept on this Mac is kept here too.
     if session_id is None:
         return "you"
     name = thing_name("chat", session_id)
@@ -426,7 +427,13 @@ async def _asker_beside(
         return refusal("no_such", _NO_CHAT)
     if isinstance(chat, Deleted):
         return refusal("session_gone", _CHAT_GONE)
-    return "private_run" if chat.private else "you"
+    events = await context.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    kept = await private_now(session_id, events, context.log)
+    if isinstance(kept, Failure):
+        return kept
+    return "private_run" if kept else "you"
 
 
 def _refused(failed: Failure) -> Refusal | Failure:

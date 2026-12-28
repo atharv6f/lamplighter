@@ -80,7 +80,8 @@ private func outline(_ list: MemoryList) -> [String] {
     let chat = SessionId(rawValue: "ses-mooring")
     store.sessions[chat] = Session(
         id: chat, sessionKind: .chat, name: "Mooring form", beganOn: .mac, replyPlace: .mac,
-        private: false, readOutside: false, mode: .auto, folder: folder,
+        private: false, thinking: .normal, answers: .normal, readOutside: false, mode: .auto,
+        folder: folder,
         startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
     let page = memoryState(
         memoryListRead([
@@ -122,12 +123,12 @@ private func outline(_ list: MemoryList) -> [String] {
             memoryPage(
                 [
                     memoryFact("today", made: memoryDaysAgo(0)),
-                    memoryFact("private", isPrivate: true), old,
+                    memoryFact("kept", isPrivate: true), old,
                 ], lookAgain: ["old"])
         ]), MemoryShown(by: .subject), store: Store(), now: memoryNow, zone: memoryZone)
     let rows = groups(page.list).flatMap(\.rows)
     #expect(rows.map(\.day) == ["Today", "Nov 3", "Dec 12, 2025"])
-    #expect(rows.map(\.note) == [nil, "Private chats only", "Still true?"])
+    #expect(rows.map(\.note) == [nil, nil, "Still true?"])
 }
 
 /// The page in this state, over facts of which one is held.

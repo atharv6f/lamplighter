@@ -110,15 +110,18 @@ def test_a_session_gone_from_the_store_deletes_its_dataset_and_stales_adapters(
     assert sorted(p.name for p in trained.iterdir()) == ["adapter", "manifest.json"]
 
 
-def test_a_session_made_private_deletes_its_dataset(tmp_path: Path) -> None:
+def test_a_session_that_is_kept_here_now_deletes_its_dataset(tmp_path: Path) -> None:
     dataset(tmp_path, DOOMED, ["kitchen"])
     trained = adapter(tmp_path, "a" * 64, DOOMED)
     kitchen = session("kitchen")
     kitchen.end()
-    kitchen.start("A private one.", "m-2", run_id="run-2", private=True)
+    kitchen.start("One kept here.", "m-2", run_id="run-2", private=True)
     assert swept(store(kitchen), tmp_path) is None
     assert list((tmp_path / "datasets").iterdir()) == []
-    assert manifest_of(trained)["stale_why"] == "The session kitchen is private now."
+    assert (
+        manifest_of(trained)["stale_why"]
+        == "The session kitchen is kept on this Mac now."
+    )
 
 
 def test_a_store_that_fails_deletes_nothing(tmp_path: Path) -> None:

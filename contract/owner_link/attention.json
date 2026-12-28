@@ -5,6 +5,7 @@
    "values": {
     "question": "A question is open.",
     "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it.",
+    "connect": "A chat or a job needs an app that it can't use yet. A chat's stays until the owner connects it or says not now, a job's until the job has it or goes on without it.",
     "failed_run": "A run failed, or its check failed.",
     "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
     "yours_to_do": "A job's run ended with something only the owner can do. It stays until the owner marks it as seen or carries on in its session, for 30 days at most.",
@@ -57,7 +58,7 @@
     [
      "said",
      "MarkedText?",
-     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For something the owner has to do, what it is. For a held fact, the fact."
+     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For something the owner has to do, what it is. For a held fact, the fact. For an app a job needs, why, in the model's words."
     ],
     [
      "otherwise",
@@ -118,6 +119,11 @@
      "holds_up",
      "[HeldUp]?",
      "Each chat and job that waits for it and goes on by itself once the owner has done it, the longest wait first. Null when nothing does."
+    ],
+    [
+     "app",
+     "AppNeeded?",
+     "The app, when a chat or a job needs one."
     ]
    ]
   },
@@ -178,6 +184,26 @@
      "to_phone",
      "bool",
      "Whether a copy went to the phone."
+    ]
+   ]
+  },
+  "AppNeeded": {
+   "doc": "An app that a chat or a job needs and can't use yet.",
+   "fields": [
+    [
+     "service",
+     "string",
+     "The app, by its name in the code."
+    ],
+    [
+     "title",
+     "string",
+     "What the app is called, as `Google Calendar`."
+    ],
+    [
+     "server",
+     "string?",
+     "For a job: the account that is connected already, by its connector's name, and that the job was not given. Null when none is."
     ]
    ]
   }

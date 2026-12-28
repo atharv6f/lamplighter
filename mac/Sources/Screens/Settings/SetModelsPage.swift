@@ -198,7 +198,10 @@ struct SetModelsUses: View {
             SettingsGroup(label) {
                 row(.main, SetModelsWords.main, detail: nil, listed.main)
                 if let backup = listed.backup {
-                    row(.backup, SetModelsWords.backup, detail: SetModelsWords.backupDetail, backup)
+                    let detail =
+                        listed.asksBeforeBackup
+                        ? SetModelsWords.backupAsks : SetModelsWords.backupDetail
+                    row(.backup, SetModelsWords.backup, detail: detail, backup)
                 }
             }
             // An open list covers what is said below it.

@@ -20,8 +20,9 @@ private func models(_ models: [Model], choice: RouteChoice?) -> HeldAnswer {
     return HeldAnswer(method: "model.list", params: [:], answer: .result(json(answer)))
 }
 
-private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true)
-private let down = Model(name: "local", onThisMac: true, priced: false, up: false, downSince: since)
+private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true, thinking: [])
+private let down = Model(
+    name: "local", onThisMac: true, priced: false, up: false, downSince: since, thinking: [])
 
 @MainActor @Test func aModelOnThisMacThatDoesNotAnswerIsDownSinceItsTime() {
     let rig = LoaderRig()
@@ -35,7 +36,8 @@ private let down = Model(name: "local", onThisMac: true, priced: false, up: fals
     func ownersApp(of app: ModelApp?) -> ModelApp? {
         let rig = LoaderRig()
         let down = Model(
-            name: "local", onThisMac: true, priced: false, up: false, downSince: since, app: app)
+            name: "local", onThisMac: true, priced: false, up: false, downSince: since,
+            thinking: [], app: app)
         rig.loader.holdAnswers([models([down], choice: .thisMacOnly)])
         return rig.loader.modelDown?.ownersApp
     }
@@ -50,11 +52,13 @@ private let down = Model(name: "local", onThisMac: true, priced: false, up: fals
     let rig = LoaderRig()
     #expect(rig.loader.modelDown == nil)
     // "up" decides, even beside a time left from before.
-    let up = Model(name: "local", onThisMac: true, priced: false, up: true, downSince: since)
+    let up = Model(
+        name: "local", onThisMac: true, priced: false, up: true, downSince: since, thinking: [])
     rig.loader.holdAnswers([models([paid, up], choice: .thisMacFirst)])
     #expect(rig.loader.modelDown == nil)
     // A paid model has no "up"; only one on this Mac is a server here.
-    let offMac = Model(name: "far", onThisMac: false, priced: true, up: false, downSince: since)
+    let offMac = Model(
+        name: "far", onThisMac: false, priced: true, up: false, downSince: since, thinking: [])
     rig.loader.holdAnswers([models([offMac], choice: .paidOnly)])
     #expect(rig.loader.modelDown == nil)
 }

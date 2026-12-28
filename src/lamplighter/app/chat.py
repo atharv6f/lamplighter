@@ -23,7 +23,6 @@ from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link_chat import (
     NOT_A_ROOT,
-    PRIVATE_LINE,
     ChatTalk,
     chat_over_link,
 )
@@ -70,6 +69,7 @@ from lamplighter.core import (
     unsupported,
     with_artifacts,
 )
+from lamplighter.core.session_model import starts_on_this_mac
 from lamplighter.ports import (
     JOBS_CHANNEL,
     BlobStore,
@@ -88,6 +88,7 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    FilesKeptHere,
     IdSource,
     Inbox,
     JsonObject,
@@ -95,6 +96,7 @@ from lamplighter.ports import (
     MemoryStore,
     NameFinder,
     Outbox,
+    PlaceNames,
     RolloutLedger,
     ThingName,
     ToolEntry,
@@ -173,7 +175,8 @@ class Stores:
     in use, which the stores' scan knows, or the shape of one. `disk_folders`
     says in which folders outside the work folder an undo may put files back.
     `changes_made` reads what was changed in your accounts, and stores with
-    none pick no account by whom you wrote to.
+    none pick no account by whom you wrote to. `files_here` knows which files
+    a run kept on this Mac wrote.
     """
 
     log: EventLog
@@ -187,6 +190,7 @@ class Stores:
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None
+    files_here: FilesKeptHere | None = None
 
 
 async def _nothing_to_close() -> None:
@@ -213,7 +217,8 @@ class Connectors:
     `preloaded` names the sets a run starts with loaded, as a job's do.
     `broker` holds the sign-ins of the servers named in `signed_in`.
     `compensator` makes the call that undoes a connector change, over the
-    same sessions as the tools.
+    same sessions as the tools, and `place_names` asks over them what a place
+    a call sends to is called.
     `mailbox` asks the accounts in `mail_accounts` for new email. Those are
     the ones of Gmail itself: no other sign-in is sent there.
     """
@@ -227,6 +232,7 @@ class Connectors:
     broker: CredentialBroker | None = None
     signed_in: frozenset[str] = frozenset()
     compensator: Compensator | None = None
+    place_names: PlaceNames | None = None
     mailbox: Mailbox | None = None
     mail_accounts: frozenset[str] = frozenset()
 
@@ -298,9 +304,7 @@ class ChatParts:
     name_finder: NameFinder
 
 
-def chat(
-    config: Config, session_id: str | None, parts: ChatParts, private: bool = False
-) -> int:
+def chat(config: Config, session_id: str | None, parts: ChatParts) -> int:
     """Talk to one session until the input ends, and give the exit code.
 
     With no session id a new session is started. When the service runs,
@@ -308,9 +312,7 @@ def chat(
     and the service carries the session on. Otherwise a trace store that is not
     on this Mac is refused before anything is made. The store folder is
     made and locked before the store is opened, so a second process is
-    refused before it touches anything. `private` keeps every call of the
-    session on this Mac. A session that was private once stays so, with or
-    without it.
+    refused before it touches anything.
     """
     if session_id is not None and not is_id(session_id):
         return _refused(f"The session id {session_id!r} breaks the id rule.", parts)
@@ -319,9 +321,7 @@ def chat(
     # a session not yet started needs no id of its own.
     terminal = parts.terminal(session_id or "")
     talk = ChatTalk(lambda: terminal, parts.writer, parts.errors, parts.ids.new_id)
-    attached = asyncio.run(
-        chat_over_link(folder / SOCKET_FILE, session_id, private, talk)
-    )
+    attached = asyncio.run(chat_over_link(folder / SOCKET_FILE, session_id, talk))
     if attached is not None:
         return attached
     if parts.sink.leaves_this_mac:
@@ -330,7 +330,7 @@ def chat(
     if held is None:
         return _refused(LOCK_HELD, parts)
     try:
-        return _open_and_serve(config, folder, session_id, private, parts)
+        return _open_and_serve(config, folder, session_id, parts)
     finally:
         # The process ends straight after, which would free the lock too.
         # Freeing it here lets a test hold more than one chat in a process.
@@ -341,7 +341,6 @@ def _open_and_serve(
     config: Config,
     folder: Path,
     session_id: str | None,
-    private: bool,
     parts: ChatParts,
 ) -> int:
     stores = parts.open_stores(folder)
@@ -354,8 +353,6 @@ def _open_and_serve(
         not_carried = asyncio.run(_not_carried_on(stores, session_id))
         if not_carried is not None:
             return _refused(not_carried, parts)
-        # Read before the tools are built, so a private session never gets
-        # the web, even for a moment.
         kind = asyncio.run(_kind_of(stores, session_id))
         if isinstance(kind, Failure):
             return _refused(kind.message, parts)
@@ -363,9 +360,8 @@ def _open_and_serve(
             # A chat of its own has no coding lane, so it would carry the
             # session on outside its copy.
             return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
-        private = private or kind.private
         tooling = parts.tooling(config, stores.blobs)
-        served = _serve(config, stores, tooling, session_id, private, parts)
+        served = _serve(config, stores, tooling, session_id, kind.private, parts)
         return asyncio.run(served)
     finally:
         stores.close()
@@ -453,8 +449,6 @@ async def _served(
         session_id = parts.ids.new_id()
         parts.writer.write(f"Session {session_id}\n")
     terminal = parts.terminal(session_id)
-    if private:
-        terminal.show_line(PRIVATE_LINE)
     if unsettled:
         terminal.show_line(UNSETTLED.format(n=unsettled))
     for other in others:
@@ -480,6 +474,15 @@ async def _served(
     return 0 if failed is None else _refused(failed.message, parts)
 
 
+@dataclass(frozen=True, slots=True)
+class _OnConfig:
+    """What runs take on one config: the spec of any run, and of one kept here."""
+
+    shared: RunSpec
+    kept: RunSpec
+    deps: Deps
+
+
 class ChatConfigs:
     """The spec and parts a chat's runs take on each config, each built once.
 
@@ -489,7 +492,9 @@ class ChatConfigs:
     the local connector servers of the tools of every config built, and
     `close` closes the folders of the tools of each config built after the
     first, and ends their connector sessions. The caller closes the first
-    config's tools. `say` shows what is wrong with your owner file.
+    config's tools. A chat with a run that starts on a model on this Mac is
+    kept here from then on, whichever model you choose. `say` shows what is
+    wrong with your owner file.
     """
 
     def __init__(
@@ -500,7 +505,10 @@ class ChatConfigs:
         observers: Observers,
         say: Callable[[str], None],
     ) -> None:
-        """Build on `stores` and `parts`, for models of this Mac when `private`."""
+        """Build on `stores` and `parts`.
+
+        `private` says that what the session holds is kept on this Mac.
+        """
         self._stores = stores
         self._private = private
         self._parts = parts
@@ -557,15 +565,22 @@ class ChatConfigs:
     def start_on(self, config: Config, tooling: Tooling) -> TurnParts:
         """Keep the parts of the config the chat started on, built on `tooling`."""
         made = self._turn_parts(config, tooling)
-        self._built.keep(made.spec.portable_config_id, made)
-        return made
+        self._built.keep(made.shared.portable_config_id, made)
+        return self._next_turn(made)
 
     async def __call__(self, events: Sequence[Event]) -> TurnParts | Failure:
         """Give the parts of the next turn of the session whose log is `events`."""
         config_id = await run_config_id(self._parts.rollout, events, None)
         if isinstance(config_id, Failure):
             return config_id
-        return await self._built(config_id)
+        made = await self._built(config_id)
+        return made if isinstance(made, Failure) else self._next_turn(made)
+
+    def _next_turn(self, made: _OnConfig) -> TurnParts:
+        self._private = self._private or starts_on_this_mac(made.shared)
+        spec = made.kept if self._private else made.shared
+        # A chat carries on no coding session, so it makes no copy.
+        return TurnParts(spec, made.deps, None)
 
     def kill_all(self) -> None:
         """End the commands and local connector servers of every config's tools."""
@@ -582,7 +597,7 @@ class ChatConfigs:
             tooling.close()
             await tooling.connectors.close()
 
-    def _build(self, config: Config) -> TurnParts | Failure:
+    def _build(self, config: Config) -> _OnConfig | Failure:
         built = self._parts.tooling(config, self._stores.blobs)
         # Closed at the chat's end, even when its rules refuse it now.
         self._built_later.append(built)
@@ -591,7 +606,7 @@ class ChatConfigs:
             return tooling
         return self._turn_parts(config, tooling)
 
-    def _turn_parts(self, config: Config, tooling: Tooling) -> TurnParts:
+    def _turn_parts(self, config: Config, tooling: Tooling) -> _OnConfig:
         self._toolings.append(tooling)
         parts = self._parts
         stores = self._stores
@@ -619,6 +634,7 @@ class ChatConfigs:
                 tooling.undoer, stores.disk_folders, undoer_on(stores.blobs)
             ),
             compensator=tooling.connectors.compensator,
+            place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(
                 session_children(tooling.tools, parts.reader(config))
@@ -630,12 +646,13 @@ class ChatConfigs:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
+            files_here=stores.files_here,
         )
-        spec = asking_run_spec(
-            run_spec(config, tooling, parts.code_revision, self._private)
+        shared, kept = (
+            asking_run_spec(run_spec(config, tooling, parts.code_revision, private))
+            for private in (False, True)
         )
-        # A chat carries on no coding session, so it makes no copy.
-        return TurnParts(spec, deps, None)
+        return _OnConfig(shared, kept, deps)
 
 
 async def _talk(
@@ -896,7 +913,7 @@ def run_spec(
     `check` is the claim check but for a job's run, which names its own,
     and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
-    # An account only for private chats is taken out here, before anything of
+    # An account only for runs kept on this Mac is taken out here, before anything of
     # the spec is made from the sets.
     granted = sets_for(tooling.connectors.sets, private)
     names = {each.name for each in granted}

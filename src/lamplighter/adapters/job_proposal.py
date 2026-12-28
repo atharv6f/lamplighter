@@ -69,9 +69,6 @@ DAYS_UNSAID = (
 )
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 MAIL_STARTS_IT = "New email from {senders} in {account} starts it."
-PRIVATE_STAYS = (
-    "This chat is private, so its job can only reply on this Mac. Leave out channel."
-)
 SAME_NAME = "The check and the wake test need names of their own."
 _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
@@ -360,8 +357,6 @@ class JobProposals:
         # Why the job cannot reply on the phone it asks for, or None.
         if arguments.get("channel") != "telegram":
             return None
-        if arguments.get("private") is True:
-            return PRIVATE_STAYS
         return None if self._phone_paired() else NO_PHONE
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
@@ -428,8 +423,7 @@ class JobProposals:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
         # A job with no channel replies on the phone, so this Mac is written
         # down when the phone cannot get its replies.
-        on_this_mac = arguments.get("private") is True or not self._phone_paired()
-        if on_this_mac and "channel" not in fields:
+        if not self._phone_paired() and "channel" not in fields:
             fields["channel"] = "terminal"
         return fields
 

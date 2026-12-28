@@ -274,7 +274,15 @@ def wrong_day(name: str, reason: str) -> str:
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
 
 
-# Ends the text above, so a run can tell that it was told so once already.
+def unknown_address(name: str, reason: str) -> str:
+    """Tell the model a message would go to an address that nobody gave."""
+    return (
+        f"{name} was not run: {reason} is in nothing you were told or have read."
+        " Look the address up, or ask the person for it. Never guess one."
+    )
+
+
+# Ends the text of `wrong_day`, so a run can tell that it was told so once already.
 WRONG_DAY_AGAIN = (
     "Make the call again with the right day. If the day is right as it is, send the"
     " same call again."
@@ -364,6 +372,22 @@ def late_yes(name: str, hours: int) -> str:
     )
 
 
+def changed_by_you(changes: str) -> str:
+    """Tell the model what you changed in its call before you said yes to it."""
+    return (
+        "The person changed this call before saying yes. These values of theirs took"
+        f" the place of yours: {changes}. Go by what they wrote, and do not change it"
+        " back."
+    )
+
+
+# Ends the text of a late yes to a call you changed.
+LATE_YES_CHANGED = (
+    "Make it with the arguments you wrote the first time: the person's changes are"
+    " put in again."
+)
+
+
 def superseded(name: str) -> str:
     """Tell the model a message of yours came before the call could run."""
     return (
@@ -375,6 +399,7 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+ACCOUNT_IS_GONE = "the account the person moved it to can't be used now"
 SHOWN_HAS_CHANGED = (
     "Nothing was changed. After the person was asked, something else changed what"
     " this call would save, so their yes was for something else. Look at it as it"
@@ -795,10 +820,8 @@ def no_key_notice(models: int) -> str:
 
 
 def private_no_model_notice(models: int) -> str:
-    """Tell you that none of a private run's models on this Mac is answering."""
-    return (
-        f"{_silent(models, ' on this Mac')} Private is on, so no other model was used."
-    )
+    """Tell you that no model on this Mac answers a run that is kept here."""
+    return f"{_silent(models, ' on this Mac')} No other model was asked."
 
 
 def kept_here_no_model_notice(models: int) -> str:
@@ -902,10 +925,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " session has the parts whose tools you have.",
         "- Chats: the user talks to you in a terminal chat or on Telegram. A"
         " service on the Mac answers both all day and runs scheduled jobs.",
-        f"- Models: {MODEL_IN_USE} The user picks one in the app or settings, at a"
-        " provider or on this Mac. A private session uses only this Mac's, but"
-        " still searches the web; `Keep all work on this Mac` in the app stops"
-        " that.",
+        f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
+        " or on this Mac. What one here reads goes to others only by their yes, but"
+        " it may search the web; `Keep all work on this Mac` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -974,6 +996,31 @@ LOAD_SKILL_LINE = (
 def picked_skill(name: str) -> str:
     """Give the line over a message for which you picked a skill by name."""
     return f"[Use the skill {name} for this message: load it before you answer.]"
+
+
+# How long the answers in a chat are to be, said once when you change it and
+# again after a summary, beside your own words. The front never says it, since a
+# front that changed would be read again at the full price.
+ANSWER_STYLES = {
+    "short": (
+        "Answer briefly from here on: the answer first, then only what the user"
+        " needs to act on it. A simple question takes one to three sentences. Keep"
+        " warnings, errors and corrections whole, and work as thoroughly as ever."
+        " What the user asks you to write or to explain in detail gets the length"
+        " it needs."
+    ),
+    "normal": "Answer at your usual length from here on.",
+    "explain": (
+        "Explain from here on: the answer first, then why it is so, in plain words,"
+        " with one concrete example. Say what a term means the first time you use"
+        " it."
+    ),
+}
+
+
+def answer_style_note(style: str) -> str:
+    """Give the note that sets how long the answers are from a message on."""
+    return f"<answer_style>{ANSWER_STYLES[style]}</answer_style>"
 
 
 SUMMARY_NOTE = (
@@ -1446,11 +1493,6 @@ MOVED_WHEN_UNPAIRED = (
 )
 
 
-# A chat's timeline, when you turned Private on or off.
-PRIVATE_ON = "Private turned on. Replies come from a model on this Mac."
-PRIVATE_OFF = "Private turned off."
-
-
 # How a session's timeline names each permission mode.
 _MODE_WORDS = {"read_only": "Read only", "ask": "Ask", "auto": "Auto"}
 
@@ -1506,6 +1548,20 @@ def zone_change_asked(was: str | None, to: str) -> str:
 def default_mode_change_asked(was: str, to: str) -> str:
     """Say in a challenge which change of the mode new chats start in a yes makes."""
     return f"New chats start in {_MODE_WORDS[to]} rather than {_MODE_WORDS[was]}."
+
+
+_THINKING_WORDS = {"quick": "Quick", "normal": "Normal", "deep": "Deep", "max": "Max"}
+_ANSWER_WORDS = {"short": "Short", "normal": "Normal", "explain": "Explain"}
+
+
+def default_thinking_asked(to: str) -> str:
+    """Say in a challenge how much the model of a new chat thinks after a yes."""
+    return f"Thinking in new chats changes to {_THINKING_WORDS[to]}."
+
+
+def default_answers_asked(to: str) -> str:
+    """Say in a challenge how long the answers in a new chat are after a yes."""
+    return f"Answers in new chats change to {_ANSWER_WORDS[to]}."
 
 
 def phone_copies_asked(on: bool) -> str:

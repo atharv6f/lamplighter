@@ -17,6 +17,8 @@ public enum SetModelsWords {
     public static let backup: AppWords = "Backup model"
     /// Under it.
     public static let backupDetail: AppWords = "Used if the main model can't finish"
+    /// The same while the main model is on this Mac and the backup isn't.
+    public static let backupAsks: AppWords = "Lamplighter asks before using it"
     /// A use with no model.
     public static let none: AppWords = "None"
     /// Opens the list for a use that has a model.

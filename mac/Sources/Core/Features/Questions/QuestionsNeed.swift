@@ -29,7 +29,7 @@ public enum QuestionsNeed: Sendable, Equatable {
         return .question(question)
     }
     let putOff = store.attention.contains {
-        $0.kind == .choice && $0.session == session && isPutOff($0, now: now)
+        asksInAChat($0, session) && isPutOff($0, now: now)
     }
     guard !putOff, let choice = store.sessions[session]?.choice else { return nil }
     // A message in the inbox may be its answer, which closes it once read.
@@ -37,6 +37,13 @@ public enum QuestionsNeed: Sendable, Equatable {
         $0.session.id == session && $0.message.answers == choice.id && !$0.message.takenBack
     }
     return waits || isAnswered(choice.id) ? nil : .choice(choice)
+}
+
+/// Whether the entry is what a chat asked and only the owner knows, or the app
+/// it needs. A job's need of an app is the job's own.
+public func asksInAChat(_ entry: AttentionEntry, _ session: SessionId) -> Bool {
+    entry.session == session
+        && (entry.kind == .choice || entry.kind == .connect && entry.job == nil)
 }
 
 /// The open questions, but for those the owner put off.

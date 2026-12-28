@@ -13,9 +13,10 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.free_run import begins_free
 from lamplighter.core.link import money_is_used_up, no_run_may_start
-from lamplighter.ports import Failure, Inbound, Sender
+from lamplighter.ports import Failure, HowToAnswer, Inbound, Sender
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import Session
 
 # The channel of every message and press from the owner link.
 MAC_CHANNEL = "mac"
@@ -28,9 +29,9 @@ CAP_REACHED = (
     " at once with nothing done. Run it again once the limit allows."
 )
 LOCAL_MODEL_DOWN = (
-    "This session is private, so it only uses the model on this Mac, and that"
-    " model is not answering. Your message is saved, and the run it starts ends"
-    " at once with nothing sent off this Mac. Run it again once the model answers."
+    "The model on this Mac isn't answering, and nothing was sent to another one."
+    " Your message is saved, and the run it starts ends at once. Run it again"
+    " once the model answers."
 )
 # The start of the name the service's watch gives each model on this Mac:
 # "Local model", or "Local model <name>" when there is more than one.
@@ -44,12 +45,14 @@ def mac_message(
     text: str,
     skill: str | None,
     now: str,
+    how: HowToAnswer,
     attached: Attached = NOTHING_ATTACHED,
 ) -> Inbound:
     """Give your message to a session as its inbox row on `mac`.
 
     Its native id is the request's, so a repeat names the same row and
-    the same message item. A message to a private session is private too.
+    the same message item. `private` says that only a model on this Mac may read
+    it. `how` is how it is answered.
     """
     return Inbound(
         channel=MAC_CHANNEL,
@@ -62,10 +65,16 @@ def mac_message(
         received_at=now,
         private=private,
         skill=skill,
+        how=how,
         images=attached.images,
         files=attached.files,
         links=attached.links,
     )
+
+
+def as_set(session: Session) -> HowToAnswer:
+    """Give how a message to the session is answered, as you set it for the chat."""
+    return HowToAnswer(thinking=session.thinking, answers=session.answers)
 
 
 def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:
@@ -90,8 +99,8 @@ async def why_it_ends(
 ) -> Refusal | None | Failure:
     """Give why the run a message goes to would end at once, or None.
 
-    `private` is whether the run uses only the model on this Mac, as a
-    private session's runs do. `own_model` is the model you set for the
+    `private` is whether the run is kept on this Mac, so only the models there
+    may answer it. `own_model` is the model you set for the
     chat. A run that begins on a model on this Mac spends no dollars, so it
     is held to the runs cap only. The watch asks only the models every chat
     starts on, so whether `own_model` answers is found by the run.

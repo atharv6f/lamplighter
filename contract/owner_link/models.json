@@ -1,7 +1,7 @@
 {
  "enum": {
   "RouteChoice": {
-   "doc": "Which model does the work that is not private. Private work always uses only the model on this Mac.",
+   "doc": "Which model does the work. Work kept on this Mac always uses only the model there.",
    "values": {
     "this_mac_only": "Only the model on this Mac.",
     "this_mac_first": "The model on this Mac first, moving up to the paid model when it fails.",
@@ -12,8 +12,7 @@
    "doc": "What a model is used for.",
    "values": {
     "main": "Chats and jobs. Each run starts on it.",
-    "backup": "Takes over a run that the main model cannot finish.",
-    "private": "Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use too when it is set."
+    "backup": "Takes over a run that the main model cannot finish. When the main model is on this Mac and this one isn't, the owner is asked first."
    }
   },
   "ModelApp": {
@@ -156,6 +155,11 @@
      "images",
      "bool?",
      "Whether it sees images."
+    ],
+    [
+     "thinking",
+     "[Thinking]",
+     "How much it can be told to think, from the least. Empty for a model with no such choice, or when nothing says which it has."
     ],
     [
      "app",
@@ -611,7 +615,7 @@
     [
      "private",
      "string?",
-     "The name of the model on this Mac that answers private chats, if any."
+     "The name of the model that answers what is kept on this Mac, if any."
     ],
     [
      "moved_up",
@@ -628,7 +632,7 @@
   "model.choose": {
    "kind": "act",
    "needs": "models",
-   "doc": "Choose which model does the work that is not private. It is a change to the config in use.",
+   "doc": "Choose which model does the work. It is a change to the config in use.",
    "params": [
     [
      "choice",

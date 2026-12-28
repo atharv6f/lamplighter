@@ -2,25 +2,37 @@
 
 import asyncio
 import dataclasses
+import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.held_back import HeldBackNotices
-from lamplighter.app.link import LinkWiring, OwnParts, WireSources
+from lamplighter.app.link import LinkContext, LinkWiring, OwnParts, WireSources
+from lamplighter.app.link.mac_rows import mac_message
+from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
+from lamplighter.core.connect_app import connected_text
 from lamplighter.ports import (
     BlobStore,
     Failure,
+    HowToAnswer,
+    Inbound,
     JobStore,
     ToolProvider,
     service_session_id,
+    utc_text,
 )
+from tests.fake_clock import START
+from tests.link.test_connectors import made_bench
 from tests.service_kit import ended, served, stop_politely, until_in_time
 from tests.test_service_jobs import session_events
 
@@ -185,3 +197,54 @@ def test_the_tools_in_use_are_those_of_the_connectors_as_they_are_now(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
+
+
+def test_a_start_carries_on_a_chat_whose_app_was_connected_before_a_kill(
+    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = served(short_tmp)
+    session, text = "c" * 64, connected_text("Slack")
+    row = mac_message(
+        "connected-1", session, False, text, None, utc_text(START), HowToAnswer()
+    )
+    connectors = made_bench(tmp_path).parts
+    looked: list[object] = []
+
+    async def carried_on(context: LinkContext) -> tuple[Inbound, ...]:
+        del context
+        looked.append(None if not heard else heard[0].workers())
+        return (row,)
+
+    heard: list[RunningService] = []
+
+    def wire(sources: WireSources) -> ConnectorParts:
+        assert sources.service is not None
+        heard.append(sources.service)
+        return connectors
+
+    monkeypatch.setattr("lamplighter.app.service.chats_carried_on", carried_on)
+    wiring = LinkWiring(made.folder / "settings.toml", (wire,), OwnParts())
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def answered() -> bool:
+        if not looked:
+            return False
+        with closing(sqlite3.connect(made.folder / "state.db")) as store:
+            counted = "SELECT COUNT(*) FROM events WHERE type = 'reply_ready'"
+            return store.execute(counted).fetchone() == (1,)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(answered, made.clock, "answer in the chat")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # Which accounts a run may use is known only once the tools are built.
+    assert [each is not None for each in looked] == [True]
+    (said,) = [
+        event
+        for event in session_events(made.folder, session)
+        if event.type == "user_message"
+    ]
+    assert said.payload["text"] == text

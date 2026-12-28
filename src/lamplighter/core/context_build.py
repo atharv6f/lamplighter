@@ -18,7 +18,9 @@ from typing import cast
 from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.account_picks import picks_by_reply
+from lamplighter.core.answer_style import StyleNotes, style_notes, with_style
 from lamplighter.core.cache_hints import hints_for, worth_keeping
+from lamplighter.core.changed_call import changed_note
 from lamplighter.core.connector_grant import opening_results
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
@@ -503,6 +505,7 @@ class _Walk:
         # The numbers of the first image and file of each message, by seq.
         # Counted over the whole log, so no reduction gives one a new number.
         self.numbers: Mapping[int, FirstNumbers] = {}
+        self.styles = StyleNotes("", {})
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -518,8 +521,9 @@ class _Walk:
                 )
         try:
             self.numbers = first_numbers(self.whole)
+            self.styles = style_notes(self.whole, self.rules.start)
         except ValueError:
-            return _does_not_fit("An image or a file of a message")
+            return _does_not_fit("What is saved with a message")
         if self.rules.reductions.summary is not None:
             try:
                 self.texts.extend(self._summary_message())
@@ -572,7 +576,10 @@ class _Walk:
             # compaction, so the model never loses what it must fix.
             pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
-        return (*images, TextPart(f"{text}\n{pinned}" if pinned else text))
+        text = f"{text}\n{pinned}" if pinned else text
+        if self.styles.after_summary:
+            text = f"{text}\n\n{self.styles.after_summary}"
+        return (*images, TextPart(text))
 
     def _add(self, event: Event) -> None:
         # A place for a cut is a whole reply, or the first message of a run,
@@ -661,7 +668,7 @@ class _Walk:
         if trimmed and self._stubbed(event, name, part.text):
             named = self._name(part.text)
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
-            return replace(part, text=text)
+            return replace(part, text=_with_your_changes(text, event))
         tainted = event.payload.get("tainted") is True
         text = part.text
         if event.seq not in self.openings:
@@ -670,7 +677,7 @@ class _Walk:
             # After the wrapper, the repeat warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
-        return replace(part, text=text)
+        return replace(part, text=_with_your_changes(text, event))
 
     def _images(self, event: Event, trimmed: bool) -> tuple[TextPart | ImagePart, ...]:
         # An image that is not shown keeps its label, so its number stays
@@ -702,7 +709,8 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        yours, payload = self._yours(event), event.payload
+        yours = with_style(self.styles.by_seq.get(event.seq), self._yours(event))
+        payload = event.payload
         if self.rules.cut_yours:
             payload = with_links_left_out(with_files_left_out(payload))
         parts: list[Part] = [*shown_message(payload, yours, self.numbers[event.seq])]
@@ -749,6 +757,13 @@ class _Walk:
             self.messages.append(Message("user", (*self.results, *self.texts)))
             self.results.clear()
             self.texts.clear()
+
+
+def _with_your_changes(text: str, event: Event) -> str:
+    # Said for as long as the call is shown, a stub's too, since the call is
+    # shown as the model wrote it.
+    note = changed_note(event.payload)
+    return text if note is None else f"{text}\n\n{note}"
 
 
 def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:

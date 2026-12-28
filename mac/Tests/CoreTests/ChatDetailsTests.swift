@@ -33,8 +33,8 @@ private func totals(steps: Int = 3, models: String = #"["local"]"#, cost: String
 }
 
 private let localModel = #"""
-    {"models": [{"name": "local", "on_this_mac": true, "priced": false, "up": true},
-                {"name": "made-up-paid", "on_this_mac": false, "priced": true}],
+    {"models": [{"name": "local", "on_this_mac": true, "priced": false, "thinking": [], "up": true},
+                {"name": "made-up-paid", "on_this_mac": false, "priced": true, "thinking": []}],
      "choice": "this_mac_only", "routes": {}, "moved_up": 0, "rev": "v", "at_pos": 1}
     """#
 
@@ -174,7 +174,7 @@ private let invoiceSteps = [
         let settings = try held(
             "settings.get",
             #"""
-            {"settings": {"default_mode": "auto", "notices_to_phone": true,
+            {"settings": {"default_mode": "auto", "default_thinking": "normal", "default_answers": "normal", "notices_to_phone": true,
                           "trace_port": \#(tracePort), "trace_viewer_up": false,
                           "day_follows_zone": false}, "rev": "v", "at_pos": 1}
             """#)

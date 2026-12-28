@@ -72,6 +72,7 @@ WRITES: tuple[Write, ...] = (
     # through the act store, and no run says yet where its
     # job stands.
     Write("JobStore", "put", "saved_jobs"),
+    Write("JobStore", "keep_here", "saved_jobs"),
     Write("JobStore", "stand", "saved_jobs", on_service_path=False),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
@@ -97,7 +98,16 @@ WRITES: tuple[Write, ...] = (
     Write("Workspace", "discard", "workspace"),
     Write("Workspace", "mark_tainted", "workspace"),
     Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "send_out", "workspace"),
     Write("Workspace", "end_processes", "workspace"),
+    # Kept apart from the kills of the service's stories: `test_files_here.py`
+    # and the port's contract cut a run off after a write and in a command. A
+    # kill before `drop` or `let_go` leaves a file kept that need not be.
+    Write("FilesKeptHere", "keep", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "drop", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "begin", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "settle", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "let_go", "files_here", on_service_path=False),
     # Each fetch moves refs in the stage, and a push moves a branch of the
     # remote; a kill part way leaves the refs some fetch or push would.
     Write("RepoRemote", "fetch_pull", "remote"),
@@ -164,7 +174,7 @@ WRITES: tuple[Write, ...] = (
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
-    "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
+    "EffectLedger": frozenset({"unresolved", "effects_of", "effect", "went_out"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
     "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(
@@ -227,11 +237,13 @@ READS: Mapping[str, frozenset[str]] = {
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     # A folder is opened and closed in the service's own transactions.
     "DiskFolderStore": frozenset({"all"}),
+    "FilesKeptHere": frozenset({"at", "gone"}),
+    "PlaceNames": frozenset({"name_of"}),
     "LinkStore": frozenset({"linked_to", "linked_from"}),
     "ChangeStore": frozenset({"of"}),
     "ChangesMade": frozenset({"newest"}),
     "PutOffStore": frozenset({"after"}),
-    "SessionSearch": frozenset({"names", "texts", "chats", "runs"}),
+    "SessionSearch": frozenset({"names", "texts", "open_texts", "chats", "runs"}),
     "WebSearch": frozenset({"search"}),
     "NameFinder": frozenset({"people_in"}),
     "OperationStore": frozenset({"get", "all"}),
@@ -333,7 +345,9 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "session_moved",
         "mode_changed",
         "privacy_changed",
+        "chat_sent_out",
         "chat_model_set",
+        "chat_answering_set",
         "run_seen",
         "message_taken_back",
         "answer_saved",
@@ -358,7 +372,9 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "session_moved",
         "mode_changed",
         "privacy_changed",
+        "chat_sent_out",
         "chat_model_set",
+        "chat_answering_set",
         "run_seen",
         "message_taken_back",
         "answer_saved",

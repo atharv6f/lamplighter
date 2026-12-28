@@ -95,6 +95,8 @@ public enum WorkNote: Sendable, Equatable {
     case flagged(ItemId)
     /// Read only refused a change.
     case readOnly
+    /// A search passed over things kept on this Mac.
+    case leftOut(LeftOut)
 }
 
 /// The id the service gives the rule that refuses every change in Read only.
@@ -159,6 +161,7 @@ func workRow(
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
+    if let left = LeftOut(shown) { notes.append(.leftOut(left)) }
     return WorkRow(
         run: first.run, groups: groups, folded: folded,
         summary: workSummary(Array(groups.prefix(folded))), notes: notes)
@@ -249,15 +252,13 @@ private func asked(by step: StepItem, chats: [String: MarkedText]) -> MarkedText
 
 private let readChatLabel = "read_chat"
 
-/// The names of the chats these items say the model read, by their ids. A
-/// private chat is not named in one that isn't.
+/// The names of the chats these items say the model read, by their ids.
 @MainActor func chatsRead(in items: [Item], of session: Session, store: Store)
     -> [String: MarkedText]
 {
     var names: [String: MarkedText] = [:]
     for case .step(let step) in items where step.label == readChatLabel {
-        guard let id = step.askedFor?.text, let chat = store.sessions[SessionId(rawValue: id)],
-            session.private || !chat.private
+        guard let id = step.askedFor?.text, let chat = store.sessions[SessionId(rawValue: id)]
         else { continue }
         if let name = chat.name {
             names[id] = markedText(ofPlain: name, source: .you)

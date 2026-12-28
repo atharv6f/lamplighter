@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     account_acts,
+    app_asks,
     app_models,
     artifact_change,
     artifact_files,
@@ -17,9 +18,9 @@ from lamplighter.app.link import (
     candidate_moves,
     candidate_try,
     candidates,
+    chat_answering,
     chat_links,
     chat_model,
-    chat_privacy,
     checks,
     coding,
     comments,
@@ -39,6 +40,7 @@ from lamplighter.app.link import (
     images,
     improvement,
     job_acts,
+    job_apps,
     job_day,
     job_draft,
     job_edit,
@@ -156,7 +158,7 @@ ACTS: Mapping[str, ActRow] = {
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,
-    **chat_privacy.ACTS,
+    **chat_answering.ACTS,
     **checks.ACTS,
     **candidate_moves.ACTS,
     **candidate_try.ACTS,
@@ -172,6 +174,7 @@ ACTS: Mapping[str, ActRow] = {
     **disk_folders.ACTS,
     **improvement.ACTS,
     **job_acts.ACTS,
+    **job_apps.ACTS,
     **job_draft.ACTS,
     **job_edit.ACTS,
     **job_pause.ACTS,
@@ -243,6 +246,7 @@ ATTENTION: tuple[AttentionSource, ...] = (
     *candidates.ATTENTION,
     *connector_attention.ATTENTION,
     run_attention.runs_to_look_at,
+    app_asks.apps_jobs_need,
 )
 
 # The link service answers `link.hello` itself, and each connection opens

@@ -1,0 +1,982 @@
+{
+  "screen": "Job",
+  "route": {
+    "job": {
+      "job": "release-watch"
+    }
+  },
+  "now": "2026-12-09T14:16:00Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "checks",
+      "folders",
+      "job_edit",
+      "jobs",
+      "link",
+      "models",
+      "sessions",
+      "settings",
+      "watch",
+      "connectors"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:16:00Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": true,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "thinking": "normal",
+        "answers": "normal",
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_made_up_1",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Larkspur release asks to push to main",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "att_made_up_2",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Fix the failing date test asks to run the tests",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "att_made_up_3",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "flat-rota asks to send to your phone",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "flat-rota",
+        "question": "qst_made_up_3"
+      },
+      {
+        "id": "att_made_up_5",
+        "kind": "unchecked_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A run could not be checked",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_made_up_2"
+      },
+      {
+        "id": "att_made_up_6",
+        "kind": "candidate_ready",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A skill finished its trial",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_made_up_1"
+      },
+      {
+        "id": "att_made_up_7",
+        "kind": "held_fact",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_made_up_8",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector"
+      },
+      {
+        "id": "connect:release-watch:github",
+        "kind": "connect",
+        "since": "2026-12-09T09:04:00Z",
+        "line": {
+          "text": "A job needs an app.",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "said": {
+          "text": "I need GitHub to see the new releases.",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        },
+        "job": "release-watch",
+        "app": {
+          "service": "github",
+          "title": "GitHub"
+        }
+      }
+    ],
+    "timelines": {
+      "ses_release_9": [
+        {
+          "kind": "reply",
+          "id": "item_release_1",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Larkspur 4.2 is out.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_release_2",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "## What changed\n\n- **Sign-in no longer loops.** Some people were sent back to the sign-in page for ever.\n- **The old config file is gone.** Version 4.2 reads only `larkspur.toml`.\n\n## What you may need to do\n\n| File | Now |\n|---|---|\n| `larkspur.conf` | Not read any more |\n| `larkspur.toml` | The only one |\n\nThe other two pages have not changed since yesterday.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_release_9",
+        "session": "ses_release_9",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T09:00:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "answers": "normal",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:01:10Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "pass",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": []
+        },
+        "job": {
+          "job": "release-watch",
+          "private": false,
+          "rehearsal": false
+        },
+        "job_ending": {
+          "ending": "done",
+          "headline": {
+            "source": "model",
+            "text": "Larkspur 4.2 is out, with a sign-in fix",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      }
+    ]
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.get",
+      "params": {
+        "job": "release-watch"
+      },
+      "answer": {
+        "result": {
+          "job": {
+            "id": "release-watch",
+            "job_hash": "hash-release-watch",
+            "brief": {
+              "source": "you",
+              "text": "Look at the three Larkspur release pages. If one changed, say which release is new and what changed in it.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "private": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "check-release-watch",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "every_minutes": 120,
+            "first_look": {
+              "addresses": [
+                "https://larkspur.example.org/releases",
+                "https://larkspur.example.org/news",
+                "https://larkspur.example.org/changelog"
+              ]
+            },
+            "next_due": "2026-12-09T15:00:00Z"
+          },
+          "upcoming": [],
+          "if_resumed": null,
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
+        "job": "release-watch"
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "release-watch@2026-12-09T13:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T13:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T13:00:00Z",
+              "reason": "nothing_new"
+            },
+            {
+              "key": "release-watch@2026-12-09T11:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T11:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T11:00:00Z",
+              "reason": "nothing_new"
+            },
+            {
+              "key": "release-watch@2026-12-09T09:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T09:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T09:00:00Z",
+              "run": "run_release_9",
+              "session": "ses_release_9"
+            },
+            {
+              "key": "release-watch@2026-12-09T07:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T07:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T07:00:00Z",
+              "reason": "nothing_new"
+            },
+            {
+              "key": "release-watch@2026-12-09T05:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T05:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T05:00:00Z",
+              "reason": "nothing_new"
+            },
+            {
+              "key": "release-watch@2026-12-09T03:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T03:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T03:00:00Z",
+              "reason": "collapsed"
+            },
+            {
+              "key": "release-watch@2026-12-09T01:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T01:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T01:00:00Z",
+              "reason": "collapsed"
+            },
+            {
+              "key": "release-watch@2026-12-08T21:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-08T21:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-08T21:00:00Z",
+              "run": "run_release_8",
+              "session": "ses_release_8"
+            },
+            {
+              "key": "release-watch@2026-12-07T15:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-07T15:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 2,
+              "claimed_at": "2026-12-07T15:00:00Z",
+              "run": "run_release_7",
+              "session": "ses_release_7"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_release_9",
+              "session": "ses_release_9",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T09:01:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Larkspur 4.2 is out, with a sign-in fix",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            },
+            {
+              "id": "run_release_8",
+              "session": "ses_release_8",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T21:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T21:01:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "unknown",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "could_not_finish",
+                "headline": {
+                  "source": "model",
+                  "text": "The changelog page did not answer",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            },
+            {
+              "id": "run_release_7",
+              "session": "ses_release_7",
+              "trigger": "job",
+              "attempt": 2,
+              "state": "ended",
+              "started_at": "2026-12-07T15:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-07T15:02:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Larkspur 4.1.3 is out",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.list",
+      "answer": {
+        "result": {
+          "jobs": [
+            {
+              "id": "release-watch",
+              "job_hash": "hash-release-watch",
+              "brief": {
+                "source": "you",
+                "text": "Look at the three Larkspur release pages. If one changed, say which release is new and what changed in it.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-release-watch",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "every_minutes": 120,
+              "first_look": {
+                "addresses": [
+                  "https://larkspur.example.org/releases",
+                  "https://larkspur.example.org/news",
+                  "https://larkspur.example.org/changelog"
+                ]
+              },
+              "next_due": "2026-12-09T15:00:00Z"
+            }
+          ],
+          "drafts": [],
+          "rev": "made-up-jobs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "connector.list",
+      "answer": {
+        "result": {
+          "connectors": [],
+          "offered": [
+            {
+              "service": "gmail",
+              "title": "Gmail",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "service": "calendar",
+              "title": "Google Calendar",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "service": "notion",
+              "title": "Notion",
+              "keys_of": [],
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
+            },
+            {
+              "service": "slack",
+              "title": "Slack",
+              "keys_of": [],
+              "needs": "client_id",
+              "steps": [
+                {
+                  "title": "Create a Slack app",
+                  "say": "The form is filled in. Pick your workspace, then click Next and Create.",
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                },
+                {
+                  "title": "Paste its Client ID here",
+                  "say": "It's under Basic Information, in App Credentials."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Some workspaces need an admin to approve your app first."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in"
+                }
+              ]
+            },
+            {
+              "service": "github",
+              "title": "GitHub",
+              "keys_of": [],
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ],
+              "again": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
+            }
+          ],
+          "rev": "connectors-1",
+          "at_pos": 3
+        }
+      }
+    }
+  ]
+}

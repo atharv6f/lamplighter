@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Failure,
     IdSource,
     JsonObject,
+    no_closed_paths,
     refused_command,
 )
 
@@ -106,6 +107,8 @@ class ContainerExecutor:
         refused = refused_command(command, self._work, _SOURCE)
         if refused is not None:
             return refused
+        if command.closed:
+            return no_closed_paths(_SOURCE)
         if any(name == "" or "=" in name for name in command.env):
             return _invalid("A variable's name is empty or holds an equals sign.")
         token = self._ids.new_id()

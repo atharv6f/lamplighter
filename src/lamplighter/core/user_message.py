@@ -108,6 +108,8 @@ def _beside_the_text(inbound: Inbound) -> JsonObject:
         payload["about"] = to_plain(inbound.about)
     if inbound.commented is not None:
         payload["commented"] = to_plain(inbound.commented)
+    if inbound.how is not None:
+        payload["how"] = to_plain(inbound.how)
     return payload
 
 

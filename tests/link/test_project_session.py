@@ -217,27 +217,26 @@ def test_a_new_sessions_first_mode_makes_no_mark() -> None:
     assert _markers(folded) == []
 
 
-@pytest.mark.parametrize(
-    ("to", "text"),
-    [(True, harness_texts.PRIVATE_ON), (False, harness_texts.PRIVATE_OFF)],
-)
-def test_private_turned_on_or_off_is_shown_and_marked(to: bool, text: str) -> None:
+def test_the_old_switch_turned_on_keeps_the_chat_here_and_leaves_no_mark() -> None:
     log = Log()
-    folded = fold(_start(log).fold, log.private(to))
-    session = _session(folded)
-    assert session.private is to
-    assert folded.changes[0] == SessionChange(session=session)
-    [mark] = _markers(folded)
-    assert (mark.id, mark.marker, mark.at, mark.run) == (
-        "e2",
-        "privacy_changed",
-        at(2),
-        None,
-    )
-    assert (mark.line.text, mark.line.source) == (text, "harness")
+    on = fold(_start(log).fold, log.private(True))
+    assert _session(on).private is True and _markers(on) == []
+    assert on.changes == (SessionChange(session=_session(on)),)
+    # Turning it off was no yes to send the chat anywhere.
+    off = fold(on.fold, log.private(False))
+    assert off.placed and off.changes == ()
+    assert off.fold.session == on.fold.session
 
 
-def test_private_set_before_the_session_began_cannot_be_placed() -> None:
+def test_your_yes_to_send_the_chat_out_ends_it() -> None:
+    log = Log()
+    on = fold(_start(log).fold, log.private(True))
+    out = fold(on.fold, log.sent_out())
+    assert _session(out).private is False and _markers(out) == []
+    assert out.changes == (SessionChange(session=_session(out)),)
+
+
+def test_the_old_switch_before_the_session_began_cannot_be_placed() -> None:
     folded = fold(new_fold(SESSION, Outside()), Log().private(True))
     assert not folded.placed
 
@@ -257,6 +256,32 @@ def test_a_chat_begins_with_the_model_set_before_its_first_event() -> None:
     begun = fold(before.fold, log.started())
     assert _session(begun).model == "other"
     assert _session(fold(begun.fold, log.model(None))).model is None
+
+
+def test_a_chat_shows_how_it_was_last_set_to_answer_also_from_before_it_began() -> None:
+    log = Log()
+    before = fold(new_fold(SESSION, Outside()), log.answering("deep", None))
+    assert before.placed and before.changes == ()
+    begun = fold(before.fold, log.started())
+    assert (_session(begun).thinking, _session(begun).answers) == ("deep", "normal")
+    later = fold(begun.fold, log.answering(None, "short"))
+    assert (_session(later).thinking, _session(later).answers) == ("deep", "short")
+    assert later.changes == (SessionChange(session=_session(later)),)
+
+
+@pytest.mark.parametrize("bad", [("made-up", None), (None, "made-up"), (1, None)])
+def test_an_answering_that_does_not_fit_is_not_placed(
+    bad: tuple[JsonValue, JsonValue],
+) -> None:
+    log = Log()
+    assert not fold(_start(log).fold, log.answering(*bad)).placed
+
+
+def test_an_answering_of_another_session_is_not_placed() -> None:
+    log = Log()
+    begun, said = _start(log).fold, log.answering("deep", None)
+    other = replace(said, payload={**said.payload, "session": "sess-other"})
+    assert not fold(begun, other).placed
 
 
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:

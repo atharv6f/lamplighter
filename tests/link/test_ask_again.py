@@ -308,8 +308,8 @@ def test_a_reply_that_asks_for_other_calls_is_not_the_same(tmp_path: Path) -> No
 
 
 def test_a_private_run_or_keeping_work_here_asks_no_paid_model(tmp_path: Path) -> None:
-    refused(bench(tmp_path / "a", saved=private).plan(), "private_stays")
-    refused(bench(tmp_path / "b", keep_here=True).plan(), "private_stays")
+    refused(bench(tmp_path / "a", saved=private).plan(), "goes_out")
+    refused(bench(tmp_path / "b", keep_here=True).plan(), "goes_out")
     # A private run's step is asked again on this Mac.
     assert isinstance(bench(tmp_path / "c", HERE, saved=private).plan(), Plan)
 
@@ -404,7 +404,7 @@ def test_an_entry_that_now_names_another_model_is_no_such(tmp_path: Path) -> Non
 
 
 def test_a_run_asked_to_stay_on_this_mac_asks_no_paid_model(tmp_path: Path) -> None:
-    refused(bench(tmp_path, saved=only_here).plan(), "private_stays")
+    refused(bench(tmp_path, saved=only_here).plan(), "goes_out")
 
 
 def test_a_step_saved_before_requests_were_kept_whole_is_not_sent(
@@ -477,17 +477,20 @@ def test_a_request_marked_for_the_cache_is_sent_again_with_its_marks(
     assert _sent_again(b).cache_hints == sent.cache_hints
 
 
-def test_a_summary_step_is_asked_again_as_a_summary_with_no_reasoning(
+def test_a_summary_step_is_asked_again_with_as_little_thinking(
     tmp_path: Path,
 ) -> None:
     # A run that reads many pages sums up on the way: its summary request
-    # has no tools, and asked no reasoning.
-    b = bench(tmp_path, HERE, pages=24)
+    # has no tools, and asks for as little thinking as there is.
+    thinks = dataclasses.replace(
+        PROFILE, efforts=("low", "medium", "high"), usual_effort="medium"
+    )
+    b = bench(tmp_path, HERE, profile=thinks, pages=24)
     step = next(
         n for n, request in enumerate(b.sent.requests, start=1) if not request.tools
     )
     sent = b.sent.requests[step - 1]
-    assert not sent.reasoning_allowed
+    assert sent.effort == "low"
     asked_again(worked(b.plan(step)))
     request = _sent_again(b)
     assert dataclasses.replace(request, retries=sent.retries) == sent
@@ -511,7 +514,7 @@ def test_a_step_is_private_as_its_own_run_was_whatever_runs_came_after(
     appended = asyncio.run(b.loop.log.append(SESSION, [later], len(events)))
     assert not isinstance(appended, Failure), appended
     if was_private:
-        refused(b.plan(), "private_stays")
+        refused(b.plan(), "goes_out")
     else:
         assert isinstance(b.plan(), Plan)
 

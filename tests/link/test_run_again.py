@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import OwnParts
@@ -28,6 +29,7 @@ from lamplighter.ports import (
     AboutThing,
     Event,
     Failure,
+    HowToAnswer,
     Inbound,
     OccurrenceRow,
     ScheduledJob,
@@ -155,6 +157,13 @@ def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
     assert row.answers == "s/1/0/asked"
 
 
+def test_it_is_answered_as_the_chat_is_set_now(bench: ChatBench) -> None:
+    set_now = Log().answering("deep", "short")
+    bench.save(set_now.session_id, set_now.type, set_now.payload)
+    _again(bench)
+    assert [row.how for row in _waiting(bench)] == [HowToAnswer("deep", "short")]
+
+
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:
     first = _again(bench)
     assert _again(bench) == first
@@ -252,7 +261,8 @@ def test_a_private_chat_s_run_needs_its_model_and_stays_private(
 def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> None:
     # The bound may have been lowered since the message was first saved.
     parts = dataclasses.replace(bench.parts, max_record_bytes=50)
-    context = dataclasses.replace(bench.context, own=OwnParts([parts]))
+    version = bench.context.own.get(VersionStores)
+    context = dataclasses.replace(bench.context, own=OwnParts([parts, version]))
     found = _again(dataclasses.replace(bench, context=context))
     assert isinstance(found, Refusal) and found.reason == "too_large", found
     assert _waiting(bench) == []

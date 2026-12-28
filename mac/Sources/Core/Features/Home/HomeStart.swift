@@ -1,5 +1,4 @@
-// Starting a chat from the home page: the owner's first message, private or
-// not, goes as `session.start`, or as `code.start` with the repositories the
+// Starting a chat from the home page: the owner's first message goes as `session.start`, or as `code.start` with the repositories the
 // owner picked, and the new chat opens once it is saved, also when the
 // service asked for a confirmation first or no answer came at once. A start
 // of another kind may first do its own work with the new chat, such as
@@ -9,25 +8,24 @@ import LinkRecords
 import Observation
 import Words
 
-/// The home page's composer: its draft, its private switch, and the act that
-/// starts the chat.
+/// The home page's composer: its draft, and the act that starts the chat.
 @MainActor @Observable public final class HomeStart {
     /// What the owner typed.
     public var draft: String {
         get { unsent.text }
         set { unsent.text = newValue }
     }
-    /// Whether the chat starts private. One that links something private
-    /// does, whatever the switch was set to.
-    public var isPrivate: Bool {
-        get { unsent.isPrivate || links.holdsPrivate }
-        set { unsent.isPrivate = newValue }
-    }
     /// The model the chat starts on, by its name in the settings, as the
-    /// line under the composer set it. Nil: the main model.
+    /// menu beside the send button set it. Nil: the main model.
     public var model: String? {
         get { unsent.model }
         set { unsent.model = newValue }
+    }
+    /// How much its model thinks and how long it answers, as the same menu set
+    /// them. What the owner left is their default, which the service picks.
+    public var how: HowPicked {
+        get { unsent.how }
+        set { unsent.how = newValue }
     }
     /// Whether a picked model is not in the settings yet. A chat started now
     /// would go to the main model.
@@ -140,8 +138,10 @@ import Words
     }
 
     /// Sends the draft as the chat's first message, and opens the chat once
-    /// the service saved it. Returns once the act has its answer, or none.
-    public func send() async {
+    /// the service saved it. `sendOut` says that the page told the owner which
+    /// linked things go to a paid model. Returns once the act has its answer,
+    /// or none.
+    public func send(sendOut: Bool) async {
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
         let added = attachments?.all ?? []
@@ -151,13 +151,16 @@ import Words
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
-                    repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
-                    images: images, files: files, links: linked, model: model))
+                    repos: repos, text: draft, mode: mode, skill: pickedSkill,
+                    images: images, files: files, links: linked, model: model,
+                    thinking: how.thinking, answers: how.answers,
+                    sendOut: sendOut ? true : nil))
         } else {
             await control?.press(
                 SessionStartParams(
-                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: images,
-                    files: files, links: linked, model: model))
+                    text: draft, mode: mode, skill: pickedSkill, images: images,
+                    files: files, links: linked, model: model, thinking: how.thinking,
+                    answers: how.answers, sendOut: sendOut ? true : nil))
         }
         unsent.isGoing = false
         await openIfStarted()

@@ -82,6 +82,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
@@ -130,9 +132,9 @@
               }
             },
             {
-              "id": "private-chat",
+              "id": "stays-here",
               "line": {
-                "text": "Nothing leaves this Mac in a private chat.",
+                "text": "What a model on this Mac reads and writes goes to no other model without your yes.",
                 "source": "harness",
                 "unseen": [],
                 "cut": false

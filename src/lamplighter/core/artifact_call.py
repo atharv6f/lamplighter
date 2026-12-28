@@ -21,6 +21,7 @@ from lamplighter.core.artifact_changes import (
     since,
 )
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_known import ArtifactReader, may_know_artifact
 from lamplighter.core.artifact_looks import (
     PLAIN,
     look_changed,
@@ -50,9 +51,11 @@ from lamplighter.ports import (
     ArtifactHead,
     BlobStore,
     ByRun,
+    EventLog,
     Failure,
     JsonObject,
     JsonValue,
+    LeftOut,
     Look,
     NewArtifact,
     SavedVersion,
@@ -64,7 +67,6 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
-    may_know,
     run_asker,
 )
 
@@ -89,9 +91,11 @@ class _Call:
     arguments: JsonObject
     private: bool
     outside: bool
+    session_id: str
     view: RunView
     artifacts: ArtifactParts
     blobs: BlobStore
+    log: EventLog
 
     def said(self, name: str) -> str | None:
         """Give one of the call's texts, or None when it was left out."""
@@ -140,9 +144,11 @@ async def run_artifact_call(
         arguments=arguments,
         private=spec.private or view.private,
         outside=tainted_at(view.tainted_from, call.reply_seq),
+        session_id=session_id,
         view=view,
         artifacts=artifacts,
         blobs=deps.blobs,
+        log=deps.log,
     )
     kept = await _kept(call, work)
     if isinstance(kept, Failure):
@@ -170,10 +176,10 @@ async def _kept(call: OpenCall, work: _Call) -> JsonObject | Failure:
         first = call.intents[0].payload
         return {name: first[name] for name in (_VERSION, _TITLE) if name in first}
     head = await _head(work)
-    if isinstance(head, str):
-        return {}
     if isinstance(head, Failure):
         return head
+    if not isinstance(head, ArtifactHead):
+        return {}
     return {_VERSION: head.version, _TITLE: head.title}
 
 
@@ -191,38 +197,60 @@ def _told(text: str, outside: bool = False) -> ToolResult:
     return ToolResult(text, is_error=False, effect="none", clean=not outside)
 
 
+def _hidden(head: ArtifactHead) -> ToolResult:
+    # The model is told what it would be told of one that never was. The name
+    # is for you.
+    told = _no(replies.NO_SUCH.format(id=head.artifact_id))
+    return replace(told, left_out=_named([head]))
+
+
+def _named(heads: Sequence[ArtifactHead]) -> tuple[LeftOut, ...]:
+    return tuple(LeftOut("artifact", each.artifact_id, each.title) for each in heads)
+
+
 def _no(text: str) -> ToolResult:
     # Every such text is the harness's own, but for words the model itself
     # just sent and the ids it asked for.
     return ToolResult(text, is_error=True, effect="none", clean=True)
 
 
-async def _head(work: _Call) -> ArtifactHead | str | Failure:
-    """Give what the call's artifact is, or the words for one it can't have.
+async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
+    """Give what the call's artifact is, or the answer for one it can't have.
 
-    A private one looks to a run that isn't as if it had never been made.
+    One kept on this Mac looks to a run on another model as if it had never
+    been made.
     """
     artifact_id = work.said("id") or ""
     head = await work.artifacts.library.head(artifact_id)
     if isinstance(head, Failure):
         return head
-    if head is None or not may_know(run_asker(work.private), head.private):
-        return replies.NO_SUCH.format(id=artifact_id)
+    if head is None:
+        return _no(replies.NO_SUCH.format(id=artifact_id))
+    known = await _may_read(work, head)
+    if isinstance(known, Failure):
+        return known
     if head.deleted_at is not None:
-        return replies.DELETED.format(id=artifact_id)
-    return head
+        # The name of a deleted one is not shown, so it is not left out by name.
+        gone = replies.DELETED if known else replies.NO_SUCH
+        return _no(gone.format(id=artifact_id))
+    return head if known else _hidden(head)
+
+
+async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
+    reader = ArtifactReader(work.session_id, work.private, work.view.sent_out)
+    return await may_know_artifact(work.artifacts, head, reader, work.log)
 
 
 async def _opened(
     work: _Call,
-) -> tuple[ArtifactHead, ArtifactForm] | str | Failure:
+) -> tuple[ArtifactHead, ArtifactForm] | ToolResult | Failure:
     """Give the call's artifact with its form, or why it can't be opened."""
     head = await _head(work)
-    if isinstance(head, str | Failure):
+    if not isinstance(head, ArtifactHead):
         return head
     form = work.artifacts.forms.get(head.type)
     if form is None:
-        return replies.NO_FORM.format(type=head.type)
+        return _no(replies.NO_FORM.format(type=head.type))
     return head, form
 
 
@@ -315,8 +343,9 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
     opened = await _opened(work)
     if isinstance(opened, Failure):
         return _Did(opened)
-    if isinstance(opened, str):
-        return _not_changed(opened)
+    if isinstance(opened, ToolResult):
+        text = replies.refused(opened.text, replies.NOTHING_CHANGED)
+        return _Did(replace(opened, text=text))
     head, form = opened
     read = await _versions(work, head, kept)
     if isinstance(read, Failure):
@@ -338,7 +367,8 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
             change_id=work.key,
             edits=edited.edits,
             by=work.by,
-            asker=run_asker(work.private),
+            # A kept one that this run may read stays kept, whoever writes in it.
+            asker=run_asker(work.private or head.private),
             outside=work.outside,
             line=replies.version_line(edited.at, form, changed),
         )
@@ -509,10 +539,8 @@ async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
 
 async def _read(work: _Call) -> ToolResult | Failure:
     opened = await _opened(work)
-    if isinstance(opened, Failure):
+    if not isinstance(opened, tuple):
         return opened
-    if isinstance(opened, str):
-        return _no(opened)
     head, form = opened
     at = await work.artifacts.library.get(head.artifact_id)
     if isinstance(at, Failure):
@@ -529,15 +557,53 @@ async def _read(work: _Call) -> ToolResult | Failure:
 
 
 async def _find(work: _Call) -> ToolResult | Failure:
-    words, library = work.said("words"), work.artifacts.library
+    words = work.said("words")
     if words is None or not words.strip():
-        heads = await library.all(work.private)
-        if isinstance(heads, Failure):
-            return heads
-        heads = heads[:_MOST_FOUND]
-        return _told(replies.heads_text(heads), any(each.outside for each in heads))
+        return await _newest(work)
+    return await _holding(work, words)
+
+
+async def _newest(work: _Call) -> ToolResult | Failure:
+    """List the newest artifacts."""
+    every = await work.artifacts.library.all(private=True)
+    if isinstance(every, Failure):
+        return every
+    hidden = await _hidden_among(work, every)
+    if isinstance(hidden, Failure):
+        return hidden
+    shown = [each for each in every if each not in hidden][:_MOST_FOUND]
+    told = _told(replies.heads_text(shown), any(each.outside for each in shown))
+    return replace(told, left_out=_named(hidden[:_MOST_FOUND]))
+
+
+async def _holding(work: _Call, words: str) -> ToolResult | Failure:
+    """List the artifacts that hold the words."""
+    library = work.artifacts.library
     found = await library.find(words, _MOST_FOUND, work.private)
+    # Asked apart, so that those kept on this Mac take no other's place.
+    every = await library.find(words, _MOST_FOUND, private=True)
     if isinstance(found, Failure):
         return found
-    outside = any(each.head.outside for each in found)
-    return _told(replies.found_text(found), outside)
+    if isinstance(every, Failure):
+        return every
+    hidden = await _hidden_among(work, [each.head for each in every])
+    if isinstance(hidden, Failure):
+        return hidden
+    own = [e for e in every if e not in found and e.head.private]
+    hits = (*found, *(each for each in own if each.head not in hidden))[:_MOST_FOUND]
+    told = _told(replies.found_text(hits), any(each.head.outside for each in hits))
+    return replace(told, left_out=_named(hidden))
+
+
+async def _hidden_among(
+    work: _Call, heads: Sequence[ArtifactHead]
+) -> list[ArtifactHead] | Failure:
+    """Give those of `heads` that the call's run may not know of."""
+    hidden = list[ArtifactHead]()
+    for head in heads:
+        known = await _may_read(work, head)
+        if isinstance(known, Failure):
+            return known
+        if not known:
+            hidden.append(head)
+    return hidden

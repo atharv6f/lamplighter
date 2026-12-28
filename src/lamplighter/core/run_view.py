@@ -58,6 +58,7 @@ from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_reads import reads_of
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
+from lamplighter.core.sent_out_things import sent_out_things
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
@@ -73,6 +74,7 @@ from lamplighter.ports import (
     WAKE_CHECKED,
     AttachedFile,
     BlobHandle,
+    ChangedCall,
     ChangedFile,
     CheckRef,
     CheckVerdict,
@@ -143,7 +145,8 @@ class Request:
 
     `at` and `seq` are the time and the seq of the event. `answer` is your
     yes or no once it is saved, and `closed` is True once any event that
-    ends a question names it.
+    ends a question names it. `changed` is what you changed in the call as
+    you said yes, or None.
     """
 
     payload: JsonObject
@@ -151,6 +154,7 @@ class Request:
     seq: int
     answer: Answer | None
     closed: bool
+    changed: ChangedCall | None = None
 
     @property
     def approval_id(self) -> str:
@@ -211,6 +215,11 @@ class Request:
     def whole(self) -> JsonValue:
         """Give what the question showed whole of the change, or None for nothing."""
         return self.payload.get("whole")
+
+    @property
+    def may_change(self) -> JsonValue:
+        """Give what was saved of how the call may be changed, or None if it may not."""
+        return self.payload.get("may_change")
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -375,7 +384,7 @@ class RunView:
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
     `images` and `files` are the session's, in the order of their numbers. They, the
-    `session_size` and `your_words` leave out what a message you changed
+    `sent_out`, `session_size` and `your_words` leave out what a message you changed
     replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
@@ -488,6 +497,9 @@ class RunView:
     private: bool = False
     images: tuple[ImagePart, ...] = ()
     files: tuple[AttachedFile, ...] = ()
+    sent_out: Mapping[tuple[str, str], JsonObject] = dataclasses.field(
+        default_factory=dict[tuple[str, str], JsonObject]
+    )
     tainted: bool = False
     tainted_from: int | None = None
     others_skill: bool = False
@@ -616,6 +628,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             server_questions=server_questions(events),
             images=session_images(live),
             files=session_files(live),
+            sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             others_skill=any(holds_others_skill(event) for event in events),
@@ -744,6 +757,7 @@ def _run_view(
         private=first.payload.get("private") is True,
         images=base.images,
         files=base.files,
+        sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         others_skill=base.others_skill,
@@ -1154,11 +1168,24 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
+            changed = _changes_of(event)
             for place in places:
                 by_place[place] = dataclasses.replace(
-                    by_place[place], answer=answer, closed=True
+                    by_place[place],
+                    answer=answer,
+                    closed=True,
+                    changed=changed.get(place[1]),
                 )
     return by_place
+
+
+def _changes_of(event: Event) -> dict[int, ChangedCall]:
+    # What you changed as you said yes, by the call's place in its reply.
+    saved = event.payload.get("changes", [])
+    if not isinstance(saved, list):
+        raise ValueError(f"{event.type} has a list of changes that is no list")
+    changes = [from_stored(ChangedCall, each) for each in saved]
+    return {each.call_index: each for each in changes}
 
 
 def _requests_put(event: Event) -> dict[tuple[int, int], Request]:

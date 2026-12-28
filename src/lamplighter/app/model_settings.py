@@ -13,7 +13,16 @@ from lamplighter.app.weights_source import (
     read_weights_source,
 )
 from lamplighter.core import NamedModel, Prices, Route, RouteWhen
-from lamplighter.ports import NAME_PATTERN, ModelProfile, from_plain
+from lamplighter.ports import (
+    EFFORTS,
+    NAME_PATTERN,
+    EffortRange,
+    JsonValue,
+    ModelProfile,
+    as_effort,
+    from_plain,
+    in_order,
+)
 from lamplighter.ports import ServerKind as YourServerKind
 
 type Hosted = Literal["anthropic", "openai", "google", "openrouter", "chatgpt"]
@@ -93,6 +102,10 @@ _OPTIONAL: dict[Adapter, frozenset[str]] = {
     "ollama": frozenset({"images"}),
     "openai_chat": frozenset({"thinking_cap", "images"}),
 }
+# How hard a model can be told to think. Any entry may have the two.
+EFFORTS_KEY = "efforts"
+USUAL_EFFORT = "usual_effort"
+_THINKING = frozenset({EFFORTS_KEY, USUAL_EFFORT})
 # Where every model sees images. The others offer some that do and some that do
 # not, so there an entry has to say so.
 _ALL_SEE = frozenset({"anthropic", "openai"})
@@ -417,7 +430,7 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
     for route in private:
         if not any(by_name[name].profile.stays_on_mac for name in route.models):
             raise ValueError(
-                f"routes {route.id!r} is for private runs and names no model"
+                f"routes {route.id!r} is for work kept on this Mac and names no model"
                 " that stays on this Mac"
             )
 
@@ -545,11 +558,11 @@ def _fields_of(
 ) -> tuple[frozenset[str], frozenset[str]]:
     """Give the fields the entry needs, and those it may have."""
     if adapter == "openai_chat" and APP in fields:
-        return _COMMON | {APP}, frozenset({"images"})
+        return _COMMON | {APP}, _THINKING | {"images"}
     for known, only in _ONLY_FOR.items():
         if adapter == known:
-            return _COMMON | only, _OPTIONAL[known]
-    return _COMMON | {API}, frozenset({"prices", "images"})
+            return _COMMON | only, _THINKING | _OPTIONAL[known]
+    return _COMMON | {API}, _THINKING | {"prices", "images"}
 
 
 def _table(where: str, table: object) -> dict[str, Any]:
@@ -587,6 +600,7 @@ def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfil
     hints = _whole(
         f"{where}.cache_hints", fields["cache_hints"], 0, most_cache_hints(adapter)
     )
+    thinking = _thinking(where, fields)
     return ModelProfile(
         adapter=adapter,
         model=model,
@@ -604,7 +618,39 @@ def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfil
         images=_flag(
             f"{where}.images", fields.get("images", sees_unless_said(adapter))
         ),
+        efforts=thinking.efforts,
+        usual_effort=thinking.usual,
     )
+
+
+def _thinking(where: str, fields: Mapping[str, Any]) -> EffortRange:
+    given: object = fields.get(EFFORTS_KEY, [])
+    if not isinstance(given, list):
+        raise ValueError(f"{where}.{EFFORTS_KEY} must be a list")
+    listed = cast(list[object], given)
+    efforts = in_order([e for e in map(as_effort, listed) if e is not None])
+    if list(efforts) != listed or (EFFORTS_KEY in fields and len(efforts) < 2):
+        raise ValueError(
+            f"{where}.{EFFORTS_KEY} must be two or more of {', '.join(EFFORTS)},"
+            " each once and in that order"
+        )
+    if USUAL_EFFORT not in fields:
+        return EffortRange(efforts)
+    usual = as_effort(fields[USUAL_EFFORT])
+    if usual not in efforts:
+        raise ValueError(f"{where}.{USUAL_EFFORT} must be one of {where}.{EFFORTS_KEY}")
+    return EffortRange(efforts, usual)
+
+
+def thinking_fields(thinking: EffortRange) -> dict[str, JsonValue]:
+    """Give the fields of an entry for how hard its model can be told to think.
+
+    There are none for a model with no such choice.
+    """
+    if not thinking.efforts:
+        return {}
+    usual = {} if thinking.usual is None else {USUAL_EFFORT: thinking.usual}
+    return {EFFORTS_KEY: list(thinking.efforts), **usual}
 
 
 def sees_unless_said(adapter: str) -> bool:

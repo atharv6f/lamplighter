@@ -245,7 +245,10 @@ class AskingInbox:
         if inbound.kind != "message":
             return await self._inner.accept(inbound)
         asked = WorkspaceAsk(ONE, self._request, self._review)
-        return await self._inner.accept(dataclasses.replace(inbound, workspace=asked))
+        kept = inbound.private or self._request.private
+        return await self._inner.accept(
+            dataclasses.replace(inbound, workspace=asked, private=kept)
+        )
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:
         return await self._inner.pending()
@@ -620,7 +623,7 @@ def runs_started(folder: Path) -> list[Event]:
     return [event for event in found if event.type == RUN_STARTED]
 
 
-def test_a_private_copy_has_every_tool_but_the_one_that_proposes_a_skill(
+def test_a_copy_kept_here_has_the_tools_every_copy_has(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     request = dataclasses.replace(code_request(), private=True)
@@ -630,8 +633,6 @@ def test_a_private_copy_has_every_tool_but_the_one_that_proposes_a_skill(
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
-        # A private session's replies are held from Telegram, so its run is
-        # seen by the tools it was given.
         await until(lambda: bool(made.model.requests), "ask the model")
         stop_politely()
         return await ended(running)
@@ -639,7 +640,7 @@ def test_a_private_copy_has_every_tool_but_the_one_that_proposes_a_skill(
     assert asyncio.run(scene()) == 0
     assert len(coded.built.made) == 1
     names = {tool.name for tool in made.model.requests[0].tools}
-    assert "propose_job" in names and "propose_skill" not in names
+    assert {"propose_job", "propose_skill"} <= names
 
 
 def test_a_git_without_the_fix_refuses_every_coding_session(

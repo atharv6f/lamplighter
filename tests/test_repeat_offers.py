@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters.sqlite import SqliteDeletedStore, SqliteJobStore
+from lamplighter.app import service
 from lamplighter.app.link import ACTS
 from lamplighter.app.link.session_now import SessionNow, session_now
 from lamplighter.app.offer_marks import LookedAt, offer_book
@@ -50,7 +51,8 @@ from scripts.made_up_jobs import jobs_in, set_jobs
 from tests.link.act_kit import refused
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import StillClock
-from tests.link.test_set_private import RUN_DONE, RUN_START
+from tests.link.test_set_model import RUN_DONE, RUN_START
+from tests.service_kit import ended, served, stop_politely, until
 
 # A Friday.
 FRIDAY = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
@@ -415,3 +417,27 @@ def test_a_yes_is_the_offers_own_message_and_nothing_else(desk: Desk) -> None:
     desk.message("chat-3", offer.yes.text, answers=offer.id)
     assert desk.offer() is None
     assert refused(send(offer.yes.text, "d"), "not_open")
+
+
+def test_the_service_asks_for_the_model_on_this_mac_of_the_version_in_use(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[RepeatParts] = []
+
+    def noted(parts: RepeatParts) -> RepeatOffers:
+        given.append(parts)
+        return RepeatOffers(parts)
+
+    monkeypatch.setattr(service, "RepeatOffers", noted)
+    made = served(short_tmp)
+
+    async def scene() -> object:
+        running = asyncio.ensure_future(service.run_service(made.config, made.parts))
+        await until(lambda: bool(given), "start its look for offers")
+        found = await given[0].model()
+        stop_politely()
+        assert await ended(running) == 0
+        return found
+
+    # A way to ask it, and no failure.
+    assert callable(asyncio.run(scene()))

@@ -162,6 +162,8 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
         "cache_hints": 0,
         "count_error_permille": 50,
         "concurrent_requests": 4,
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "usual_effort": "medium",
         # OpenAI has no price for an hour, and the settings leave it out.
         "prices": {
             kind: price
@@ -274,13 +276,6 @@ def test_a_backup_that_is_the_main_model_is_refused(tmp_path: Path) -> None:
     link = link_on(tmp_path)
     assign(link)
     refused(assign(link, use="backup"), "bad_request")
-
-
-def test_a_paid_model_never_answers_private_chats(tmp_path: Path) -> None:
-    link = link_on(tmp_path, with_local())
-    before = link.stores.settings.read_text()
-    refused(assign(link, use="private"), "bad_request")
-    assert link.stores.settings.read_text() == before
 
 
 # The accounts you added.

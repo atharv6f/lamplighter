@@ -104,10 +104,11 @@ def test_an_empty_system_and_no_tools_are_left_out() -> None:
     assert "tools" not in bare
 
 
-def test_a_request_that_allows_no_reasoning_is_sent_as_it_is() -> None:
-    # The model this adapter calls always reasons, so there is no setting
-    # to send, and the body is the same.
-    assert body(dataclasses.replace(REQUEST, reasoning_allowed=False)) == body(REQUEST)
+def test_an_effort_is_sent_with_the_output_settings() -> None:
+    assert body(dataclasses.replace(REQUEST, effort="xhigh")) == {
+        **body(REQUEST),
+        "output_config": {"effort": "xhigh"},
+    }
 
 
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:

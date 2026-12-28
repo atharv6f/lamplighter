@@ -31,8 +31,9 @@ import Observation
     /// again.
     let skill: SkillName?
 
-    /// Opens the message with its own words, images, files and skill.
-    init(_ message: MessageItem, since: ChangesSince?) {
+    /// Opens the message with its own words, images, files and skill. `linked`
+    /// is what the service says of the things the chat links.
+    init(_ message: MessageItem, since: ChangesSince?, linked: LinkListReturns? = nil) {
         self.message = message.id
         self.since = since
         text = message.text.text
@@ -45,7 +46,7 @@ import Observation
                 id: $0.blob.id, name: RecordText($0.name), kind: .file, state: .file($0))
         }
         attachments = images + files
-        links = (message.links ?? []).map(DraftLink.init(sent:))
+        links = (message.links ?? []).map { DraftLink(sent: $0, now: linked) }
         skill = message.skill
     }
 

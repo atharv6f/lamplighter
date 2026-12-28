@@ -16,10 +16,11 @@ from lamplighter.app.link.act_runner import Plan
 from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_model import refused_model
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.kept_here import Reach, reach_of_new
 from lamplighter.app.link.link_coding import Copies, LinkCoding
-from lamplighter.app.link.linked import PRIVATE_THING
+from lamplighter.app.link.linked import GOES_OUT
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
-from lamplighter.app.link.session_start import Beside, new_session_plan
+from lamplighter.app.link.session_start import Beside, how_to_start, new_session_plan
 from lamplighter.core import NoCoding
 from lamplighter.ports import (
     MOST_TOGETHER,
@@ -54,10 +55,9 @@ NO_COPY = "No copy has that id."
 DISCARDED = "The copy was discarded."
 UNFINISHED = "A stop cut the copy's making off, so no session can carry on in it."
 NOT_READ = "The copy could not be read: {message}"
-PRIVATE = "The copy is private, so only a private session may work in it."
-NOT_PRIVATE = (
-    "The copy is not private. A private session would mark it private for good,"
-    " and every session that works in it with it."
+FROM_ANOTHER_MODEL = (
+    "Another model works in this copy, and what your main model does stays on"
+    " this Mac. Start a new session on the repository instead."
 )
 HELD = "The open run of another session works in the copy. Try again once it ends."
 HOLDERS_UNKNOWN = (
@@ -85,11 +85,12 @@ async def code_start(
     unusable = await refused_model(context, params.model)
     if unusable is not None:
         return unusable
-    added = await attached(context, params.images, params.files, params.links)
+    reach = await reach_of_new(context, params.model, params.send_out)
+    if isinstance(reach, Failure):
+        return reach
+    added = await attached(context, params.images, params.files, params.links, reach)
     if isinstance(added, Refusal | Failure):
         return added
-    if added.private and not params.private:
-        return refusal("private_thing", PRIVATE_THING)
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     request = WorkspaceRequest(
         repo=repo,
@@ -97,14 +98,16 @@ async def code_start(
         head=None,
         mode="code",
         pull=None,
-        private=params.private,
+        private=reach.kept,
         head_is_own=True,
         job=None,
     )
     ask = WorkspaceAsk(session_workspace_id(session_id), request)
     row = _first_row(
-        context, params.request_id, params.private, params.text, ask, params.skill
+        context, params.request_id, reach.kept, params.text, ask, params.skill
     )
+    how = how_to_start(context, params.thinking, params.answers)
+    row = replace(row, how=how)
     row = replace(row, images=added.images, files=added.files, links=added.links)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
@@ -147,8 +150,9 @@ async def code_carry_on(
 ) -> Plan | Refusal | Failure:
     """Plan a new coding session in a copy from before, with your first message.
 
-    The copy must be ready, held by no open run, and private just when the
-    session is. The new session works in it as its last run left it.
+    The copy must be ready and held by no open run. One kept on this Mac needs
+    your yes when your main model is elsewhere. The new session
+    works in it as its last run left it.
     """
     parts = context.own.get(LinkCoding)
     copies = parts.copies()
@@ -157,7 +161,10 @@ async def code_carry_on(
     info = await info_of(copies.workspace, params.workspace)
     if isinstance(info, Failure):
         return refusal("copy_problem", NOT_READ.format(message=info.message))
-    request = _request_of(info, params.private)
+    reach = await reach_of_new(context, None, params.send_out)
+    if isinstance(reach, Failure):
+        return reach
+    request = _request_of(info, reach)
     if isinstance(request, Refusal):
         return request
     holders = parts.holders()
@@ -166,7 +173,8 @@ async def code_carry_on(
     if params.workspace in holders:
         return refusal("copy_held", HELD)
     ask = WorkspaceAsk(params.workspace, request)
-    row = _first_row(context, params.request_id, params.private, params.text, ask)
+    row = _first_row(context, params.request_id, reach.kept, params.text, ask)
+    beside = Beside(sent_out=info is not None and info.private and not reach.kept)
 
     def answer(session: records.Session, kept: bool) -> records.CodeCarryOnReturns:
         del kept
@@ -174,7 +182,7 @@ async def code_carry_on(
         return records.CodeCarryOnReturns(session=session, message=message, at_pos=0)
 
     return await new_session_plan(
-        context, row, context.default_mode(), Beside(), client, answer
+        context, row, context.default_mode(), beside, client, answer
     )
 
 
@@ -189,8 +197,8 @@ def _first_row(
     # The first message of a session made from the request, as
     # `session.start`'s, with the ask for its copy.
     session_id = session_id_for(MAC_CHANNEL, request_id)
-    now = utc_text(context.clock.now())
-    row = mac_message(request_id, session_id, private, text, skill, now)
+    now, how = utc_text(context.clock.now()), how_to_start(context, None, None)
+    row = mac_message(request_id, session_id, private, text, skill, now, how)
     return replace(row, workspace=ask)
 
 
@@ -232,9 +240,7 @@ async def _default_branch(
     return next(found, None) or refusal("no_such_repo", NO_REPO.format(repo=repo))
 
 
-def _request_of(
-    info: WorkspaceInfo | None, private: bool
-) -> WorkspaceRequest | Refusal:
+def _request_of(info: WorkspaceInfo | None, reach: Reach) -> WorkspaceRequest | Refusal:
     # The request the copy was made from, which the new session asks with,
     # or why the copy cannot be carried on in that session.
     if info is None:
@@ -243,8 +249,8 @@ def _request_of(
         return refusal("no_such", DISCARDED)
     if info.request is None:
         return refusal("copy_problem", UNFINISHED)
-    if info.private and not private:
-        return refusal("private_stays", PRIVATE)
-    if private and not info.private:
-        return refusal("private_stays", NOT_PRIVATE)
+    if info.private and not reach.kept and not reach.send_out:
+        return refusal("goes_out", GOES_OUT)
+    if reach.kept and not info.private:
+        return refusal("copy_problem", FROM_ANOTHER_MODEL)
     return info.request
