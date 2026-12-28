@@ -117,6 +117,18 @@ private func pieces(of text: String, by count: Int) -> [String] {
     #expect(forms.blocks(of: other) == formattedReply(other))
 }
 
+@Test func aMarkThatLiesAcrossACutIsReadWhole() {
+    // The mark holds the blank line and the first letter after it.
+    let text = "One.\n\nTwo.\nMore.\n"
+    let mark = [Unseen(start: 4, end: 7, name: "MADE-UP MARK")]
+    var forms = GrowingForms()
+    for count in [8, 12, 18] {
+        let piece = reply(String(text.prefix(count)), unseen: mark)
+        forms.take(piece)
+        #expect(forms.blocks(of: piece) == formattedReply(piece))
+    }
+}
+
 @Test func anotherTextIsReadFromItsStart() {
     var forms = GrowingForms()
     forms.take(reply("One.\n\nTwo.\n\nThree.\n"))
