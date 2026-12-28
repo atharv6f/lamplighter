@@ -21,9 +21,9 @@ import WebKit
         return isOn(found, in: preferences) == false
     }
 
-    /// Ends the program a view's page runs in, at once. If WebKit no longer
+    /// Ends the program that a web view's page runs in, at once. If WebKit no longer
     /// has this, the program ends when WebKit ends it.
-    static func endProgram(of view: WKWebView) {
+    static func endProgram(of view: NSObject) {
         let end = NSSelectorFromString("_killWebContentProcessAndResetState")
         guard view.responds(to: end) else { return }
         view.perform(end)
