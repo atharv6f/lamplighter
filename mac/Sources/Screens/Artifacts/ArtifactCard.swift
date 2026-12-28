@@ -36,7 +36,13 @@ struct ArtifactCard: View {
         case .reading:
             // As high as the card's last line, so the chat moves little.
             Color.clear.frame(height: 44)
-        case .gone: Phrase(ArtifactWords.gone, .chatStepAside)
+        case .gone:
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                if let title = row.madeAs {
+                    RecordTextView(RecordText(title), role: .chatStepAside)
+                }
+                Phrase(ArtifactWords.gone, .chatStepAside)
+            }
         case .couldNotRead:
             HStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatStepAside)

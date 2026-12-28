@@ -21,6 +21,8 @@ struct ChatBeside {
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
     static let chatWidth: CGFloat = 420
+    /// Narrower than this, too little of a page shows, and none of its title.
+    private static let leastWidth: CGFloat = 400
 
     let close: () -> Void
     @State private var open: OpenArtifact
@@ -96,6 +98,7 @@ struct ArtifactPanel: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(minWidth: Self.leastWidth)
         .background(Palette.bg)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
@@ -182,14 +185,18 @@ struct ArtifactPanel: View {
                 if context.takesLinks {
                     ArtifactLinksButton(
                         artifact: shown.artifact.id, session: beside.comments.session,
-                        context: context)
+                        context: context
+                    )
+                    .keepsItsLine()
                 }
             }
             Spacer(minLength: 0)
             if case .shown(let shown) = open.state {
                 if versions.shown == nil {
                     // They are about the newest version.
-                    if let html = slidesText { SlidesHead(html: html, shown: slides) }
+                    if let html = slidesText {
+                        SlidesHead(html: html, shown: slides).keepsItsLine()
+                    }
                     if let acts, LookMenu.isFor(shown.artifact.type) {
                         LookMenu(
                             shown: shown, acts: acts,
@@ -292,6 +299,11 @@ struct ArtifactPanel: View {
             }
         }
     }
+}
+
+extension View {
+    /// Its words stay on one line, and the title beside it gives way first.
+    fileprivate func keepsItsLine() -> some View { lineLimit(1).layoutPriority(1) }
 }
 
 /// What the page is told, once it is there: a page drawn anew is told anew.
