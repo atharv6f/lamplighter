@@ -165,12 +165,6 @@ private func isGreen(_ color: NSColor?) -> Bool {
     return false
 }
 
-/// Pictures with a far longer limit than the app's: another test may hold the
-/// main thread for some seconds, and a picture waits for it all that time.
-@MainActor private func patientPictures() -> PagePictures {
-    PagePictures(timeLimit: .seconds(50))
-}
-
 @Suite(.serialized) @MainActor struct ArtifactPanelTests {
     @Test(.timeLimit(.minutes(2)))
     func aPageOpensBesideItsChatAndKeepsWhatWasTyped() async throws {
@@ -214,7 +208,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(1))) func aPictureIsTheStartOfThePageMadeSmall() async throws {
         let picture = try #require(
-            await patientPictures().picture(
+            await PagePictures().picture(
                 of: "<body style='margin:0'><p style='margin:0;height:390px;background:#00aa55'>"
                     + "<p style='margin:0;height:900px;background:#fff'>"))
         #expect(picture.size.width == PagePictures.size.width)
@@ -227,7 +221,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(1))) func aPictureOfSlidesShowsTheWholeWidthOfOne() async throws {
         let picture = try #require(
-            await patientPictures().picture(
+            await PagePictures().picture(
                 of: "<body style='margin:0'><div style='width:1900px;height:900px'></div>"
                     + "<div style='position:absolute;left:1800px;top:0;width:120px;height:900px;"
                     + "background:#00aa55'></div>",
@@ -240,7 +234,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(1))) func aPageRunsNoCodeForItsPicture() async throws {
         let picture = try #require(
-            await patientPictures().picture(
+            await PagePictures().picture(
                 of: "<body bgcolor=#00aa55><script>document.body.bgColor = 'white'</script>"))
         let data = try #require(picture.tiffRepresentation)
         #expect(isGreen(try #require(NSBitmapImageRep(data: data)).colorAt(x: 4, y: 4)))
@@ -270,7 +264,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
     }
 
     @Test(.timeLimit(.minutes(1))) func aCardThatIsGoneHasNoPictureTaken() async {
-        let pictures = patientPictures()
+        let pictures = PagePictures()
         let gone = Task { _ = await pictures.picture(of: "<p>Rent or buy") }
         gone.cancel()
         await gone.value

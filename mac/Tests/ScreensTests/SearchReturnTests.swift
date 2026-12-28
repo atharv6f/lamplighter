@@ -90,11 +90,11 @@ func returnOpensTheFirstRowWhenTheAnswerCameAfterTheWords() async throws {
     ).openings.first
     #expect(first != nil)
     // The rows are no views of AppKit's to look for, and before they are drawn
-    // Return finds nothing to open. So it is pressed again until it does.
-    var opens = false
-    for _ in 1...100 where !opens {
-        opens = try await draws(within: .milliseconds(500)) { frame.navigation.current == first }
-        if !opens { try pressReturn(in: window) }
+    // Return has nothing to open. A busy Mac draws late, so Return is pressed again.
+    for _ in 1...40 where frame.navigation.current == .home {
+        _ = try await draws(within: .milliseconds(500)) { false }
+        try pressReturn(in: window)
+        _ = try await draws(within: .milliseconds(500)) { frame.navigation.current != .home }
     }
-    #expect(opens)
+    #expect(frame.navigation.current == first)
 }
