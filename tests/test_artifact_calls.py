@@ -11,7 +11,7 @@ import pytest
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.core import ArtifactParts
 from lamplighter.core.arguments_check import unsupported
-from lamplighter.core.artifact_looks import PLAIN
+from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -24,11 +24,13 @@ from lamplighter.ports import (
     ByRun,
     Failure,
     JsonObject,
+    Look,
     NewArtifact,
     SavedVersion,
     SetLook,
     SetTitle,
     WritePart,
+    look_problem,
 )
 from tests.artifact_chat import (
     DOCUMENTS,
@@ -185,6 +187,53 @@ def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     at = now(chat, saved(result)[0])
     assert (at.look.text, at.look.heading_size) == ("#eeeeee", 30)
     assert "The look's text color #eeeeee is hard to read" in str(result["text"])
+
+
+def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    dark = {"page": "#123524", "heading_size": 40}
+    (result,) = chat.run(change(artifact_id, 1, look=dark))
+    assert result["is_error"] is True
+    said = str(result["text"])
+    assert said.startswith("Nothing was changed. The look's text color #1e1c19 is hard")
+    assert "#123524" in said and "The look stays as it was." in said
+    assert now(chat, artifact_id).version == 1
+    light = {**dark, "text": "#f5f1e6", "quiet": "#c9d3c4", "accent": "#e7b85c"}
+    chat.run(change(artifact_id, 1, look=light))
+    assert now(chat, artifact_id).look.page == "#123524"
+
+
+def test_a_look_asked_for_after_your_own_is_read_again_and_given(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    chosen = SetLook(1, LETTER)
+    asyncio.run(
+        chat.world.store.save(
+            ArtifactChange(artifact_id, "yours", (chosen,), YOU, "you", False, "")
+        )
+    )
+    dark = {"accent": "#123524"}
+    (told,) = chat.run(change(artifact_id, 1, look=dark))
+    assert "read it again and give the look then" in str(told["text"])
+    chat.run(change(artifact_id, 2, look=dark))
+    assert now(chat, artifact_id).look == replace(LETTER, accent="#123524")
+
+
+def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
+    chat: ArtifactChat,
+) -> None:
+    pale = {"text": "#eeeeee"}
+    asked = call("make_artifact", type="document", title="Picnic", text=PLAN, look=pale)
+    artifact_id = saved(chat.run(asked)[0])[0]
+    chat.run(change(artifact_id, 1, look={"heading_size": 40}))
+    assert now(chat, artifact_id).look.heading_size == 40
+
+
+@pytest.mark.parametrize("look", [PLAIN, LETTER, REPORT])
+def test_every_look_that_is_offered_can_be_read_and_saved(look: Look) -> None:
+    assert look_faults(look) == ()
+    assert look_problem(look) is None
 
 
 # --- read and find

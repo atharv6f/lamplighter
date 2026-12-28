@@ -150,6 +150,7 @@ public enum SheetScript {
         const edit = (cell, typed) => {
             if (field) return
             close()
+            lamplighter.comments?.letGo()
             const kind = cell.dataset.edit
             const input = made(kind === 'choice' ? 'select' : 'input')
             if (kind === 'choice') {
@@ -198,6 +199,8 @@ public enum SheetScript {
             pressed = button
             button.setAttribute('aria-expanded', 'true')
             say(JSON.stringify({ part: button.dataset.part }))
+            // What is behind it shows, and what you write next is about it.
+            lamplighter.comments?.press(button)
         })
         addEventListener('dblclick', event => {
             const cell = event.target.closest?.('td[data-edit]')

@@ -8,7 +8,7 @@ from typing import get_args
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
@@ -66,7 +66,12 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 def context(world: World) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
-        world.store, world.library, world.comments, {}, FakeWorkbookReader()
+        world.store,
+        world.library,
+        world.comments,
+        {},
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])

@@ -90,8 +90,10 @@ import Observation
         whole = nil
     }
 
-    /// The owner pressed "Try again".
+    /// Reads it again: the owner pressed "Try again", or a change was saved
+    /// from here. Once this is back, `state` has what was read.
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
+        await follow()
     }
 }

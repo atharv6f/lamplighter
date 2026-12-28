@@ -30,11 +30,15 @@ public enum ArtifactWords {
     /// A box dragged on a whiteboard couldn't be saved in its new place.
     static func boxNotSaved(_ state: ActState) -> String {
         let back: AppWords = "The box went back."
-        return switch state {
+        return whyNotSaved(state) + " " + back.text
+    }
+    /// Why something the owner did to an artifact isn't saved.
+    static func whyNotSaved(_ state: ActState) -> String {
+        switch state {
         case .refused(let refused):
-            (refused.refusal?.message.text ?? ActWords.didNotWork.text + ".") + " " + back.text
-        case .ended(.notSent): ActWords.notRunning.text + " " + back.text
-        default: ActWords.notConfirmed.text + ". " + back.text
+            refused.refusal?.message.text ?? ActWords.didNotWork.text + "."
+        case .ended(.notSent): ActWords.notRunning.text
+        default: ActWords.notConfirmed.text + "."
         }
     }
     /// The button and the menu of the files an artifact can be saved as.

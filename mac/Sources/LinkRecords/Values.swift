@@ -56,6 +56,29 @@ public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
 }
 
+/// A look that every artifact is offered.
+public struct OfferedLook: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The one an artifact starts with.
+    public static let plain = OfferedLook(rawValue: "plain")
+
+    /// Warm, in one typeface with serifs, with a lot of room.
+    public static let letter = OfferedLook(rawValue: "letter")
+
+    /// Blue and close together, in one typeface without serifs.
+    public static let report = OfferedLook(rawValue: "report")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [OfferedLook] = [OfferedLook.plain, OfferedLook.letter, OfferedLook.report]
+}
+
 /// What a change does to an artifact.
 public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

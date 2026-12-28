@@ -65,11 +65,12 @@ struct EarlierVersionView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 
+    /// The text of the page, when the artifact is slides.
     private var slidesText: String? {
         guard case .shown(let shown) = earlier.open.state, shown.artifact.type == .slides else {
             return nil
         }
-        return ArtifactPages.text(of: shown)
+        return ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
     }
 
     @ViewBuilder private var content: some View {
@@ -95,8 +96,10 @@ struct EarlierVersionView: View {
                 shown: shown, onPage: SheetOnPage(shown, loader: loader, acts: nil) {})
         } else if shown.artifact.type == .whiteboard {
             BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) {})
-        } else if let html = slidesText {
-            SlidesView(html: html, shown: slides)
+        } else if slidesText != nil {
+            ScriptedPageView(
+                shown: shown, onPage: SlidesOnPage(shown, acts: nil) { nil },
+                beside: slides.scripts, appears: { slides.page = $0 })
         } else if let html = ArtifactPages.text(of: shown) {
             if shown.artifact.type == .page {
                 EarlierPageView(artifact: shown, loader: loader)

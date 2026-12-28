@@ -32,6 +32,14 @@
     "airy": "A lot."
    }
   },
+  "OfferedLook": {
+   "doc": "A look that every artifact is offered.",
+   "values": {
+    "plain": "The one an artifact starts with.",
+    "letter": "Warm, in one typeface with serifs, with a lot of room.",
+    "report": "Blue and close together, in one typeface without serifs."
+   }
+  },
   "ArtifactChangeKind": {
    "doc": "What a change does to an artifact.",
    "values": {
@@ -456,6 +464,41 @@
      "version",
      "int",
      "The version that holds the changes. The one shown, when they change nothing."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  },
+  "artifact.look": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Give an artifact one of the looks that all are offered, as its next version. Its words stay as they are.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner was shown."
+    ],
+    [
+     "look",
+     "OfferedLook",
+     "The look."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that has the look. The one shown, when it had it already."
     ]
    ],
    "confirm": "none",

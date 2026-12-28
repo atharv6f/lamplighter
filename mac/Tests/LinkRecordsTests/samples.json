@@ -646,6 +646,15 @@
   "text_font": "made-up text",
   "text_size": 7
  },
+ "ArtifactLookParams": {
+  "artifact": "made-up ArtifactId",
+  "look": "report",
+  "version": 7
+ },
+ "ArtifactLookReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
   "by": "lamplighter",

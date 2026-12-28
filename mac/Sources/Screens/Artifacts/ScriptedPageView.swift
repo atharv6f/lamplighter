@@ -20,28 +20,22 @@ struct ScriptedPageView: View {
 
     private let appears: (WalledPage) -> Void
 
-    /// `beside` is another script of the app's own for the same page, and
+    /// `beside` are other scripts of the app's own for the same page, and
     /// `appears` is told of the page, so that its functions can be called.
     init(
-        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript? = nil,
+        shown: ShownArtifact, onPage: some ArtifactOnPage, beside others: [PageScript] = [],
         appears: @escaping (WalledPage) -> Void = { _ in }
     ) {
         self.shown = shown
         self.appears = appears
-        _page = State(initialValue: ScriptedPage(onPage, beside: other))
-        _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown), look: shown.look))
+        let page = ScriptedPage(onPage, beside: others)
+        _page = State(initialValue: page)
+        // A look that comes later may ask for the app's font.
+        _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown)))
     }
 
     var body: some View {
         WalledPageView(html: html, page: page.walled)
-            // A look is written into the page's style, so a new one loads anew.
-            // What was typed is saved before.
-            .onChange(of: shown.look) {
-                Task {
-                    await page.artifact.leaves()
-                    html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
-                }
-            }
             .task(id: Moment(version: shown.version, isOpen: page.walled.state == .open)) {
                 await page.show(shown)
             }
@@ -56,7 +50,7 @@ struct ScriptedPageView: View {
     let artifact: any ArtifactOnPage
     private let script: String
 
-    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside other: PageScript? = nil) {
+    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside others: [PageScript] = []) {
         self.artifact = artifact
         script = OnPage.scriptName
         // The script lives as long as the page, and the page's keeper is not
@@ -65,7 +59,8 @@ struct ScriptedPageView: View {
         let own = PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
             keeper.page?.hear(text)
         }
-        walled = WalledPage(scripts: [own] + (other.map { [$0] } ?? []))
+        walled = WalledPage(
+            scripts: [own, PageScript(name: LookScript.name, source: LookScript.source)] + others)
         keeper.page = self
     }
 
@@ -73,6 +68,9 @@ struct ScriptedPageView: View {
     func show(_ shown: ShownArtifact) async {
         artifact.shows(shown)
         guard walled.state == .open else { return }
+        if let style = artifact.style {
+            _ = try? await walled.call("wear", of: LookScript.name, with: style)
+        }
         await tell(artifact.filled)
     }
 

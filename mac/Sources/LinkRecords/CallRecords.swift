@@ -128,6 +128,54 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown.
+    public let version: Int
+
+    /// The look.
+    public let look: OfferedLook
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, look: OfferedLook) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+    }
+}
+
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookReturns: Codable, Sendable, Equatable {
+    /// The version that has the look. The one shown, when it had it already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {

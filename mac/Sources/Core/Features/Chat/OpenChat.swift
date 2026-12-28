@@ -65,6 +65,8 @@ import Words
     public private(set) var turnedTo: ItemId?
 
     private let unsent: ChatDraft
+    /// The start that `begin` put into the draft last.
+    @ObservationIgnored private var begun: String?
     @ObservationIgnored private let source: Source
     @ObservationIgnored private let acts: ActRunner?
 
@@ -194,6 +196,17 @@ import Words
     public func ask(_ words: AppWords) async {
         await sends?.send(words.text)
         takeBack()
+    }
+
+    /// Starts the owner's next message with `start`, before what they typed
+    /// already. It goes to the chat, not to a part they had pressed.
+    public func begin(_ start: String) {
+        comments.letGo()
+        var typed = unsent.text
+        // Two starts in one message would ask for two things.
+        if let begun, typed.hasPrefix(begun) { typed.removeFirst(begun.count) }
+        begun = start
+        unsent.text = start + typed
     }
 
     /// The owner pressed "Change" beside the line that says the mode blocked

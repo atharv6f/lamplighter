@@ -67,6 +67,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["bad_change", "changed_since_shown"]))
 
+    /// Give an artifact one of the looks that all are offered, as its next version. Its words stay
+    /// as they are.
+    public static let artifactLook =
+        Call<ArtifactLookParams, ArtifactLookReturns>(
+        row: CallRow(
+            name: "artifact.look",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// The comments on an artifact. When they are too many for one answer, the oldest that were
     /// kept or undone are left out first. A deleted artifact is `no_such`.
     public static let artifactComments =
@@ -2454,6 +2466,7 @@ public enum Calls {
     public static let all: [CallRow] = [
         artifactGet.row,
         artifactChange.row,
+        artifactLook.row,
         artifactComments.row,
         sessionComments.row,
         artifactComment.row,
