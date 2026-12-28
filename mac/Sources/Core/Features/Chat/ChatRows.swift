@@ -31,6 +31,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case asked(AskedRow)
     /// Something the owner alone can finish, such as a payment.
     case handed(HandedItem)
+    /// A count of the owner's own use, as a card.
+    case use(UseItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
     /// The offer to do the same again every week.
@@ -49,6 +51,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
         case .asked(let row): "asked:" + row.id.rawValue
         case .handed(let item): "handed:" + item.id.rawValue
+        case .use(let item): "use:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
         }
@@ -63,6 +66,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .divider(let id, _), .undone(let id, _): id == item
         case .asked(let row): row.id == item
         case .handed(let shown): shown.id == item
+        case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
         case .runLine, .working, .comment, .keepGoing: false
@@ -400,6 +404,8 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return choice.ending == nil ? [] : [.reply(ReplyRow(asked: choice))]
     case .handed(let handed):
         return [.handed(handed)]
+    case .use(let use):
+        return [.use(use)]
     case .step, .unknown:
         return []
     }
@@ -425,6 +431,7 @@ extension Item {
         case .marker(let item): item.run
         case .choice(let item): item.run
         case .handed(let item): item.run
+        case .use(let item): item.run
         case .undo, .unknown: nil
         }
     }

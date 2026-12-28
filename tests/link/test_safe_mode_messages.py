@@ -34,6 +34,7 @@ from lamplighter.ports import (
     USER_MESSAGE,
     Accepted,
     Failure,
+    FollowUp,
     Inbound,
     InboxEntry,
     NewEvent,
@@ -465,3 +466,10 @@ def test_a_link_with_no_parts_of_its_own_keeps_none(bench: Bench) -> None:
     bench.keep(FIRST)
     context = dataclasses.replace(bench.context(), own=OwnParts())
     assert run(kept_messages(context)) == ()
+
+
+def test_the_line_that_starts_a_job_s_follow_up_is_no_message_kept(
+    bench: Bench,
+) -> None:
+    bench.keep(dataclasses.replace(FIRST, channel="jobs", follow_up=FollowUp((3,))))
+    assert run(kept_messages(bench.context())) == ()

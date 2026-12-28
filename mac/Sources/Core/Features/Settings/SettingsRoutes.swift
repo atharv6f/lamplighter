@@ -23,6 +23,7 @@ private func screens(_ page: SettingsPage) -> [String] {
     case .instructions: ["SetInstructions"]
     case .notifications: ["SetNotifications"]
     case .usage: ["SetUsage", "SetUsageLocal"]
+    case .usageLimits: ["SetUsageLimits"]
     case .limits: ["Limits"]
     case .privacy: ["SetPrivacy"]
     case .privacyLeft: ["PrivacyLeft"]
@@ -45,7 +46,7 @@ private func needs(_ page: SettingsPage) -> Set<String> {
     case .deleted: ["deleted"]
     case .models, .modelTest: ["models"]
     case .permissions, .instructions: ["rules"]
-    case .usage: ["usage"]
+    case .usage, .usageLimits: ["usage"]
     case .limits: ["protections"]
     // These read nothing: their words and switches are the app's own.
     case .shortcuts, .notifications, .protections: []

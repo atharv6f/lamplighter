@@ -32,13 +32,14 @@ async def tell_not_run(
     same notices again, which the outbox keeps once. A stop or a press
     gets none, as there is no run for it, a message you took back none,
     as you asked that it be left unread, and a job's brief none, as its
-    job's own notice tells it.
+    job's own notice tells it. What a job's run put aside is no brief: its
+    reply is out, and the job did run.
     """
     for row in rows:
         inbound = row.inbound
         if inbound.kind != "message" or row.taken_back:
             continue
-        if inbound.channel == JOBS_CHANNEL:
+        if inbound.channel == JOBS_CHANNEL and inbound.follow_up is None:
             continue
         notice = Outbound(
             out_id=not_run_out_id(session_id, inbound.channel, inbound.native_id),

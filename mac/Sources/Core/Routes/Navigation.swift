@@ -202,7 +202,8 @@ extension Route {
     /// The session a route shows, if it shows one.
     public var session: SessionId? {
         switch self {
-        case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
+        case .chat(let session), .chatAround(let session, _, _), .chatDetails(let session),
+            .runStep(let session, _, _),
             .runChanges(let session, _),
             .runDetails(let session, _), .undoPlan(let session, _),
             .artifact(let session, _):

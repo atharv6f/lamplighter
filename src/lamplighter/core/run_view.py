@@ -79,6 +79,7 @@ from lamplighter.ports import (
     CodeReason,
     Event,
     Failure,
+    FollowUp,
     ImagePart,
     JsonObject,
     JsonValue,
@@ -317,6 +318,8 @@ class Ending:
     run_detail: str
     held: bool = False
     footer: str | None = None
+    # The calls, by seq, that a newer run of the job asks about instead.
+    asked_instead: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,7 +476,8 @@ class RunView:
     accounts the open run's newest results asked you to sign in to again, or
     is None. `late_yeses` holds the questions of the open run you said yes to
     so late that the model looks first, each with the looks made since, until
-    a call has used the yes, by the hash each yes is bound to.
+    a call has used the yes, by the hash each yes is bound to. `put_aside`
+    holds the seqs of the open run's results that put a change aside for you.
     """
 
     last_seq: int
@@ -541,6 +545,7 @@ class RunView:
     late_yeses: Mapping[str, tuple[Request, LateYes]] = dataclasses.field(
         default_factory=dict[str, tuple[Request, LateYes]]
     )
+    put_aside: tuple[int, ...] = ()
 
     @property
     def counted_steps(self) -> int:
@@ -579,6 +584,7 @@ class _Tally:
     saved_copy: SavedCopy | None = None
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
+    put_aside: list[int] = dataclasses.field(default_factory=list[int])
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -780,6 +786,7 @@ def _run_view(
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
         memory_count=tally.memory_count,
+        put_aside=tuple(tally.put_aside),
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         copy_saved=tally.copy_saved,
@@ -919,6 +926,8 @@ def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
     # for each open call, after the save, which needs no second save.
     if event.payload.get("harness") != "not_run":
         tally.copy_saved = False
+    if event.payload.get("harness") == "put_aside":
+        tally.put_aside.append(event.seq)
     _count_child(tally, event)
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
@@ -976,6 +985,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             run_detail=_text(event, "run_detail"),
             held=event.payload.get("held") is True,
             footer=_footer(event),
+            asked_instead=_asked_instead(event),
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
@@ -986,6 +996,11 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
         tally.sent_back = event.seq
+
+
+def _asked_instead(event: Event) -> tuple[int, ...]:
+    saved = event.payload.get("asked_instead")
+    return () if saved is None else from_stored(FollowUp, {"asks": saved}).asks
 
 
 def _footer(event: Event) -> str | None:

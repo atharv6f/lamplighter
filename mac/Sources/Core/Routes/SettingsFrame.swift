@@ -44,7 +44,7 @@ extension SettingsPage {
         case .models: .models
         case .permissions: .permissions
         case .notifications: .notifications
-        case .usage: .usage
+        case .usage, .usageLimits: .usage
         case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
             .secretAdd:
             .privacy
@@ -58,6 +58,7 @@ extension SettingsPage {
         switch self {
         case .deleted, .shortcuts, .instructions: (.general, SettingsEntry.general.words)
         case .modelTest: (.developer, SettingsEntry.developer.words)
+        case .usageLimits: (.usage, SettingsEntry.usage.words)
         case .privacyLeft, .protections, .secrets, .signedConfirmation:
             (.privacy, SettingsEntry.privacy.words)
         case .limits: (.protections, ProtectionsWords.title)

@@ -118,6 +118,31 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func whatAChatTookIsCountedAgainAsItsRunsGoOn()
+    async throws
+{
+    let rig = LoaderRig(capabilities: ["link", "sessions", "usage"])
+    let farEnd = await rig.connect()
+    let answer = UsageChatReturns(
+        created: [], sources: [],
+        totals: UseTotals(cost: 0, unpricedCalls: 0, workMs: 0, waitedMs: 0, models: []),
+        answers: [], more: 0, atPos: 1)
+    let params = UsageChatParams(session: SessionId(rawValue: "s1"))
+    async let opened: Void = rig.loader.open(Calls.usageChat, params)
+    let call = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(call), answer))
+    await opened
+    // A run of another chat changes nothing here.
+    rig.loaderClock.advance(by: 1)
+    await rig.loader.arrived([.run(MadeUp.run("r2", session: "s2"))])
+    #expect(await rig.nextIsOnlyARead(farEnd))
+    async let arrived: Void = rig.loader.arrived([.run(MadeUp.run("r1", session: "s1"))])
+    let again = await sentCall(farEnd)
+    #expect(again["method"] == .string("usage.chat"))
+    await farEnd.write(resultLine(callNumber(again), answer))
+    await arrived
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aStepIsFedByAnItemWithItsId() async {
     let rig = LoaderRig()
     let farEnd = await rig.connect()
@@ -169,5 +194,5 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
     #expect(Set(names).isDisjoint(with: collectionRows.map(\.read)))
-    #expect(names.count == 30)
+    #expect(names.count == 33)
 }
