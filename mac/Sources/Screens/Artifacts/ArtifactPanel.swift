@@ -292,7 +292,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    board: BoardOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    },
                     beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }
