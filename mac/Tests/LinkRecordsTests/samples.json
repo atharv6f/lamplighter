@@ -11175,9 +11175,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
