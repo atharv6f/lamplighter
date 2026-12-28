@@ -44,7 +44,7 @@ from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.skill_adding import FoundSkills
-from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.undo_parts import UndoParts, nothing_put_back
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
@@ -336,7 +336,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
     # No work folder either, so no undo can be worked out.
     lambda loop: UndoParts(
-        service=lambda: None, own=None, shown=ShownPlans(loop.clock)
+        service=lambda: None,
+        own=None,
+        shown=ShownPlans(loop.clock),
+        own_page_takes=nothing_put_back,
     ),
     # No coding sessions on the tests' link, so no copy.
     lambda loop: LinkCoding(
