@@ -135,6 +135,17 @@ def service_parts(
 # The list.
 
 
+def test_a_model_is_listed_with_the_words_for_how_much_it_can_think(
+    tmp_path: Path,
+) -> None:
+    levels = 'cache_hints = 4\nefforts = ["low", "high"]\nusual_effort = "low"'
+    text = with_local().replace("cache_hints = 4", levels, 1)
+    found = listed(link_on(tmp_path, text))
+    words = {model.name: model.thinking for model in found.models}
+    # Nothing is known of the one on this Mac, so it has no choice.
+    assert words == {"frontier": ("normal", "deep"), "local": ()}
+
+
 def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> None:
     found = listed(link_on(tmp_path))
     (model,) = found.models

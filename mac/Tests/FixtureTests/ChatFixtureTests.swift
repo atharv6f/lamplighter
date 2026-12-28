@@ -462,15 +462,15 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aChatWithAModelOfItsOwnShowsItInItsMenu() throws {
     let (source, session) = try chatSource("Chat.ownModel")
-    let menu = try #require(source.chatModelMenu(of: session))
-    #expect(menu.standard == RecordText("Claude Opus 5.6"))
-    #expect(menu.own == RecordText("Qwen4 35B") && menu.canChange)
-    let list = try #require(source.chatModels(of: session, typed: ""))
-    #expect(list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
+    let menu = try #require(source.answerMenu(of: session, picked: HowPicked(), typed: ""))
+    #expect(menu.model == RecordText("Qwen4 35B") && menu.canPick)
+    let groups = try #require(menu.list?.groups)
+    #expect(groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
     // A chat on this Mac may be given a paid one too, and names whose it is.
     let (here, chat) = try chatSource("ChatOnThisMac")
-    #expect(here.chatModelMenu(of: chat)?.own == RecordText("Qwen4 35B"))
-    #expect((here.chatModels(of: chat, typed: "")?.groups.count ?? 0) > 1)
+    let kept = try #require(here.answerMenu(of: chat, picked: HowPicked(), typed: "claude"))
+    #expect(kept.model == RecordText("Qwen4 35B"))
+    #expect(kept.list?.groups.isEmpty == false)
     let failed = try #require(try offers("ChatFailed.ownModel"))
     #expect(failed.other?.model == RecordText("Claude Opus 5.6") && failed.changeModel == nil)
 }

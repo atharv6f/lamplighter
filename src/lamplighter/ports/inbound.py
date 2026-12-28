@@ -5,7 +5,7 @@ from typing import Literal
 
 from lamplighter.ports.attached_file import SentFile
 from lamplighter.ports.model import ImagePart
-from lamplighter.ports.owner_records import ProofKind
+from lamplighter.ports.owner_records import AnswerStyle, ProofKind, Thinking
 from lamplighter.ports.sent_link import NewerTurns, SentLink
 from lamplighter.ports.workspace import WorkspaceRequest
 
@@ -152,6 +152,20 @@ class CommentedText:
 
 
 @dataclass(frozen=True, slots=True)
+class HowToAnswer:
+    """How a message is answered, as you had it set when you sent it.
+
+    `thinking` is how much the model thinks, and `answers` how long the answer
+    is. `model` is the one you picked for this message alone, and None when its
+    chat's model answers.
+    """
+
+    thinking: Thinking = "normal"
+    answers: AnswerStyle = "normal"
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -182,11 +196,13 @@ class Inbound:
     are the model's, which you chose. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
-    `commented` is set on a message to the helper of a comment. A row saved
+    `commented` is set on a message to the helper of a comment. `how` says how
+    a message you sent in the app is answered. A row saved
     before these existed reads as your own words, answering nothing, not
     private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer, linking nothing and to no comment's helper.
+    nothing, no pressed answer, linking nothing, to no comment's helper and
+    answered as the ones before it.
     """
 
     channel: str
@@ -218,4 +234,5 @@ class Inbound:
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     commented: CommentedText | None = None
+    how: HowToAnswer | None = None
     v: int = 1

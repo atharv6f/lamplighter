@@ -20,6 +20,7 @@ from lamplighter.ports import (
     WorkspaceAsk,
     WorkspaceHandle,
 )
+from lamplighter.ports.owner_records import Thinking
 
 type RunKind = Literal["chat", "trial", "shadow", "comment"]
 
@@ -195,6 +196,9 @@ class RunSpec:
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
 
+    `thinking` is how much the run's model thinks. It is not in the config id,
+    as each message says it for the run it starts.
+
     `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
     and your accounts, as one you asked for does. It is not in the config id,
     as a rehearsal is of the config the real runs have.
@@ -250,6 +254,7 @@ class RunSpec:
     screen: ScreenSettings | None = None
     hold_lapses_at: str | None = None
     reads_off_mac: bool = False
+    thinking: Thinking = "normal"
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

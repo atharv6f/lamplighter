@@ -417,6 +417,16 @@
      "The permission mode it ran under."
     ],
     [
+     "thinking",
+     "Thinking?",
+     "How much its model thought. Null for a model with no such choice, and until it is first asked."
+    ],
+    [
+     "answers",
+     "AnswerStyle",
+     "How long its answer was to be."
+    ],
+    [
      "config",
      "ConfigId",
      "The config it ran with."

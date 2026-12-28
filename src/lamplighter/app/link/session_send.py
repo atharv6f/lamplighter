@@ -11,7 +11,13 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.kept_here import reach_in
 from lamplighter.app.link.linked import links_itself, newer_turns
-from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
+from lamplighter.app.link.mac_rows import (
+    MAC_CHANNEL,
+    as_set,
+    mac_message,
+    unfit,
+    why_it_ends,
+)
 from lamplighter.app.link.pressed_answer import why_not_pressed
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.live_path import live_path
@@ -32,6 +38,7 @@ _NOT_YOURS = {
     "service": "No run ever starts in the service's own session.",
     "helper": "A helper takes no messages. Send to the session that started it.",
 }
+ONLY_AGAIN = "Only a message sent again can be answered in another way."
 
 
 async def session_send(
@@ -50,7 +57,6 @@ async def session_send(
     A pressed answer is refused as `not_open` once its question is closed.
     A message you changed is planned by `send_changed`, with its refusals.
     """
-    del client
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
@@ -67,8 +73,10 @@ async def session_send(
         refused = await why_not_pressed(context, params, choice)
         if refused is not None:
             return refused
+    if params.once is not None and params.replaces is None:
+        return refusal("bad_request", ONLY_AGAIN)
     if params.replaces is not None:
-        return await send_changed(context, params, session, params.replaces)
+        return await send_changed(context, params, session, params.replaces, client)
     return await _send_new(context, params, session, head)
 
 
@@ -101,6 +109,7 @@ async def _send_new(
         params.text,
         params.skill,
         now,
+        as_set(session),
         added,
     )
     row = replace(row, answers=params.answers, newer=newer)

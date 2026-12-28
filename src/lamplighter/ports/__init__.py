@@ -208,6 +208,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -292,6 +293,7 @@ from lamplighter.ports.inbound import (
     AboutKind,
     AboutThing,
     CommentedText,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -820,6 +822,9 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "page_error_name",
     "PageErrorName",
     "PageFault",
@@ -1352,6 +1357,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1360,6 +1367,7 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
     "Inbound",
     "COMMENT_CHANNEL",
     "CommentedText",

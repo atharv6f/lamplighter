@@ -24,6 +24,7 @@ from lamplighter.core.connect_app import connected_text
 from lamplighter.ports import (
     BlobStore,
     Failure,
+    HowToAnswer,
     Inbound,
     JobStore,
     ToolProvider,
@@ -203,7 +204,9 @@ def test_a_start_carries_on_a_chat_whose_app_was_connected_before_a_kill(
 ) -> None:
     made = served(short_tmp)
     session, text = "c" * 64, connected_text("Slack")
-    row = mac_message("connected-1", session, False, text, None, utc_text(START))
+    row = mac_message(
+        "connected-1", session, False, text, None, utc_text(START), HowToAnswer()
+    )
     connectors = made_bench(tmp_path).parts
     looked: list[object] = []
 
