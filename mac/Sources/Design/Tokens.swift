@@ -100,6 +100,10 @@ public enum Palette {
     /// Over the window while a sheet waits for an answer.
     public static let scrim = rgb(0x2B2D2E, opacity: 0.18, dark: 0x000000, darkOpacity: 0.45)
 
+    /// Over the window while an image is shown large.
+    public static let imageScrim = rgb(
+        0x2B2D2E, opacity: 0.38, dark: 0x000000, darkOpacity: 0.60)
+
     /// Every second row of a table in a reply.
     public static let rowTint = rgb(0xF7F5F2, dark: 0x1D1C1A)
     /// Every second row of a table on the dark ground.

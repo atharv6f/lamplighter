@@ -1,5 +1,5 @@
-// The port for the app's own few switches and its look. Another program running as the
-// owner can change them, so each may only change how the app looks.
+// The port for the app's own few switches and its look. Another program running
+// as the owner can change them, so each may only change how the app looks.
 
 /// One of the app's own switches.
 public enum AppSetting: Sendable, CaseIterable {

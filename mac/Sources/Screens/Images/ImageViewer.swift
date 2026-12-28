@@ -69,7 +69,7 @@ struct ImageViewer: View {
                 height: max(space.size.height - 2 * Space.page - Self.headHeight, 1))
             let size = wholeSize(of: image, within: room)
             ZStack {
-                Palette.ink.opacity(0.38)
+                Palette.imageScrim
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {

@@ -280,4 +280,15 @@ private func isGreen(_ color: NSColor?) -> Bool {
         #expect(page.view !== first)
         #expect(page.view != nil)
     }
+
+    @Test(.timeLimit(.minutes(1))) func aMadePageStaysOnLightPaperInTheDarkLook() async throws {
+        let app = NSApplication.shared
+        let before = app.appearance
+        defer { app.appearance = before }
+        app.appearance = NSAppearance(named: .darkAqua)
+        let page = WalledPage()
+        await page.open("<p>Rent or buy")
+        let view = try #require(page.view)
+        #expect(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+    }
 }

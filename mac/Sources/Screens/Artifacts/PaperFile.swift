@@ -81,6 +81,8 @@ import WebKit
         window.isReleasedWhenClosed = false
         self.info = info
         super.init()
+        // Paper is light, whatever look the app draws in.
+        window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.navigationDelegate = self
     }
