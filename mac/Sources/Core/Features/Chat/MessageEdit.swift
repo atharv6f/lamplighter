@@ -11,6 +11,8 @@ import Observation
     public let message: ItemId
     /// Its words.
     public var text: String
+    /// The words as they were sent, which tells the new ones.
+    private let sent: String
     /// What goes with it: the message's own images and files, less those taken
     /// out.
     public private(set) var attachments: [Attachment]
@@ -34,6 +36,7 @@ import Observation
         self.message = message.id
         self.since = since
         text = message.text.text
+        sent = message.text.text
         let images = (message.images ?? []).map {
             Attachment(id: $0.blob.id, name: nil, kind: .image, state: .image($0))
         }
@@ -45,6 +48,9 @@ import Observation
         links = (message.links ?? []).map(DraftLink.init(sent:))
         skill = message.skill
     }
+
+    /// The words that were not in the message before, as ranges of UTF-16 units.
+    public var added: [Range<Int>] { addedWords(in: text, since: sent) }
 
     /// Whether it holds anything to send, and is not on its way already.
     public var canSend: Bool {

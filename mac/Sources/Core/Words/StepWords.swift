@@ -95,21 +95,11 @@ public enum StepWords {
             ? phrase.manyVerb + " " + counted(calls, phrase.manyCalls) : phrase.doneOne
     }
 
-    /// Steps left out of a line that names the others: "8 more steps".
-    static func moreSteps(_ steps: Int) -> AppWords {
-        counted(steps, ("more step", "more steps"))
-    }
-
     /// Acts counted before a word on how they went: "3 edits", or "3 steps"
     /// for labels that differ or that this app does not know.
     static func several(_ count: Int, labels: Set<String>) -> AppWords {
         let one = labels.count == 1 ? labels.first.flatMap { stepPhrases[$0]?.act } : nil
         return counted(count, one ?? ("step", "steps"))
-    }
-
-    /// Calls of tools the app has no words for: "Made 3 tool calls".
-    public static func toolCalls(_ calls: Int) -> AppWords {
-        "Made " + counted(calls, ("tool call", "tool calls"))
     }
 
     /// What a call at work is called, before its target: "Editing".

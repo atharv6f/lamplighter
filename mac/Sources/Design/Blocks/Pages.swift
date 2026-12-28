@@ -13,9 +13,8 @@ import Words
 public enum PageWidth: CGFloat, Sendable {
     /// The column of nearly every page.
     case regular = 720
-    /// The chat's column: about 75 characters of a reply's reading text to
-    /// a line, which reads more easily than a longer line.
-    case reading = 680
+    /// The chat's column, for the talk and the message box under it.
+    case reading = 760
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
     /// The widest column, for a board that sets its columns side by side.

@@ -21,9 +21,17 @@ public struct WritingCall: Sendable, Equatable {
 /// What one session's model has written so far in its newest call.
 @MainActor @Observable public final class LiveText {
     /// The whole text so far, empty while the model thinks.
-    public internal(set) var text: MarkedText
+    public private(set) var text: MarkedText
+    /// The text in its forms. Not watched by itself: it changes with the text.
+    @ObservationIgnored public private(set) var forms = GrowingForms()
 
     init(_ text: MarkedText) {
+        self.text = text
+        forms.take(text)
+    }
+
+    func take(_ text: MarkedText) {
+        forms.take(text)
         self.text = text
     }
 }
@@ -57,7 +65,7 @@ public struct WritingCall: Sendable, Equatable {
             return
         }
         if held.text != text {
-            held.text = text
+            held.take(text)
         }
     }
 

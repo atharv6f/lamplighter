@@ -1,8 +1,8 @@
 // The work a run did between two things the owner reads in a chat, as one row
 // of short lines: "Searched for invoice", "Read 12 files", "Ran pytest". While
 // the run works, the newest lines are in view; once it ends, they fold to how
-// many were completed and what they came to. Every word is made from the saved call
-// and the app's own names for it, never from what the model said it did.
+// many were completed. Every word is made from the saved call and the app's
+// own names for it, never from what the model said it did.
 
 import Foundation
 import LinkRecords
@@ -30,33 +30,12 @@ public struct WorkRow: Sendable, Equatable {
     }
 }
 
-/// What a row's folded lines came to: how many were completed, then what they
-/// did.
+/// How many of a row's folded lines were completed.
 public struct WorkSummary: Sendable, Equatable {
     /// "Completed 4 steps", or "Completed 3 of 4 steps".
     public let completed: AppWords
     /// Whether every one of them was.
     public let all: Bool
-    /// "Searched files", "Read 12 files", each with its own icon.
-    public let parts: [WorkPart]
-}
-
-/// One thing the steps came to, by what its icon says.
-public struct WorkPart: Sendable, Equatable {
-    /// What the icon says of the words.
-    public let mark: WorkMark
-    /// "Read 12 files", "1 edit failed".
-    public let words: AppWords
-}
-
-/// What the icon beside a part says.
-public enum WorkMark: Sendable, Equatable {
-    /// The kind of work that was done.
-    case did(StepKind)
-    /// Work that did not plainly happen.
-    case notDone
-    /// More kinds of work than are named.
-    case more
 }
 
 /// One line of the row: a step, or several of one kind in a row.
@@ -171,15 +150,12 @@ func workRow(
     // A single line is its own summary. What is still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
-    let foldedSteps = groups.prefix(folded).reduce(0) { $0 + $1.steps.count }
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
     return WorkRow(
         run: first.run, groups: groups, folded: groups.count == 1 ? 0 : folded,
-        summary: workSummary(
-            Array(shown.prefix(foldedSteps)), lines: Array(groups.prefix(folded))),
-        notes: notes)
+        summary: workSummary(Array(groups.prefix(folded))), notes: notes)
 }
 
 /// The steps as lines: those beside each other of one label that ended the
@@ -336,56 +312,13 @@ private func answerWords(_ ending: QuestionEnding) -> AppWords {
     }
 }
 
-/// How many kinds of work a summary names before it counts the rest.
-private let kindsNamed = 3
-
-/// What the steps came to. The count is of the lines that open under it, so
-/// the owner finds as many as it says.
-private func workSummary(_ steps: [StepItem], lines: [StepGroup]) -> WorkSummary {
+/// How many of the lines that open under it were completed, so the owner finds
+/// as many as it says.
+private func workSummary(_ lines: [StepGroup]) -> WorkSummary {
     let completed = lines.filter(\.happened).count
     return WorkSummary(
         completed: WorkWords.completed(completed, of: lines.count),
-        all: completed == lines.count, parts: workParts(steps))
-}
-
-/// "Searched files", "Read 12 files", "1 edit failed". A step at work has no
-/// part: it is not done, and has not failed.
-private func workParts(_ steps: [StepItem]) -> [WorkPart] {
-    var labels: [String] = []
-    var done: [String: Int] = [:]
-    var others = 0
-    var notDone: [(how: AppWords, labels: Set<String>, count: Int)] = []
-    for step in steps where step.state != .running {
-        if let how = howItWent(step.state) {
-            if let at = notDone.firstIndex(where: { $0.how == how }) {
-                notDone[at].labels.insert(step.label)
-                notDone[at].count += 1
-            } else {
-                notDone.append((how, [step.label], 1))
-            }
-        } else if StepWords.verb(label: step.label) == nil {
-            others += 1
-        } else {
-            if done[step.label] == nil { labels.append(step.label) }
-            done[step.label, default: 0] += 1
-        }
-    }
-    var parts = labels.prefix(kindsNamed).compactMap { label in
-        StepWords.doneWords(label: label, calls: done[label] ?? 0).map {
-            WorkPart(mark: .did(StepWords.kind(label: label)), words: $0)
-        }
-    }
-    if others > 0 {
-        parts.append(WorkPart(mark: .did(.other), words: StepWords.toolCalls(others)))
-    }
-    let rest = labels.dropFirst(kindsNamed).reduce(0) { $0 + (done[$1] ?? 0) }
-    if rest > 0 { parts.append(WorkPart(mark: .more, words: StepWords.moreSteps(rest))) }
-    return parts
-        + notDone.map {
-            WorkPart(
-                mark: .notDone,
-                words: StepWords.several($0.count, labels: $0.labels) + " " + $0.how)
-        }
+        all: completed == lines.count)
 }
 
 /// The words of a row's notes.
