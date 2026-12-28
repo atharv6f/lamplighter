@@ -58,7 +58,7 @@ public struct PageMenu<Entries: View>: View {
             }
             .padding(Space.related)
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
-            .background(shape.fill(Palette.bg).dropShadow(.menu))
+            .background(shape.fill(Palette.sheet).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
             .liesOverThePage()
             .focusable()

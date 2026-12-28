@@ -25,6 +25,7 @@ from lamplighter.ports import (
     Conversations,
     CredentialBroker,
     DeletedStore,
+    DiskFolderStore,
     DocumentWriter,
     EffectLedger,
     EventLog,
@@ -41,7 +42,6 @@ from lamplighter.ports import (
     LinkStore,
     Mailbox,
     MemoryStore,
-    MissedRunSearch,
     ModelClient,
     ModelList,
     ModelServers,
@@ -134,6 +134,7 @@ POINTS: tuple[Point, ...] = (
     Point(EventLog, ("SqliteEventLog",), ("test_event_log.py",)),
     Point(Executor, ("SeatbeltExecutor",), ("test_executor.py",)),
     Point(ExperimentLedger, ("FileLedger",), ("test_experiment_ledger.py",)),
+    Point(DiskFolderStore, ("SqliteDiskFolderStore",), ("test_disk_folder_store.py",)),
     Point(FolderStore, ("SqliteFolderStore",), ("test_folder_store.py",)),
     Point(IdSource, ("SystemIds",), ("test_id_source.py",)),
     Point(ImagePreparer, ("PillowImagePreparer",), ("test_image_preparer.py",)),
@@ -150,7 +151,6 @@ POINTS: tuple[Point, ...] = (
     Point(Mailbox, ("GmailMailbox",), ("test_mailbox.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
     Point(ChangesMade, ("SqliteChangesMade",), ("test_changes_made.py",)),
-    Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
     Point(
         ModelClient,
         (

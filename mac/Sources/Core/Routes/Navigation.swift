@@ -15,6 +15,10 @@ import Words
     /// Whether the last move was out of a chat the service deleted, so the
     /// page says so.
     public private(set) var leftADeletedChat = false
+    /// Whether the search is open, over the page shown. It is no page of the
+    /// trail: closing it shows the page as it was, and what is opened from it
+    /// takes its place.
+    public private(set) var isSearching = false
     /// Counts every move, also one to the route already shown, such as
     /// "New chat" pressed on the home page. A page that must start afresh
     /// when the owner picks it again is drawn anew when this changes.
@@ -33,7 +37,8 @@ import Words
 
     /// A shell at its top route.
     public init(top: Route = .home) {
-        trail = [top]
+        isSearching = top == .search
+        trail = [top == .search ? .home : top]
     }
 
     /// The route shown now.
@@ -59,8 +64,12 @@ import Words
     }
 
     /// Shows a top route, as the side menu picks one, and forgets the pages
-    /// opened before.
+    /// opened before. The search opens over the page shown.
     public func openTop(_ route: Route) {
+        if route == .search {
+            isSearching = true
+            return
+        }
         rememberTheWayOut(to: route)
         trail = [route]
         moved()
@@ -87,11 +96,22 @@ import Words
         homeLink = DraftLink(thing)
     }
 
-    /// Opens a page from the one shown, so "Back" comes back to it.
+    /// Opens a page from the one shown, so "Back" comes back to it. What the
+    /// search finds is no page of the settings it was opened over, so it is
+    /// opened from the page under those.
     public func open(_ route: Route) {
+        if isSearching, !route.isSettings, trail.contains(where: \.isSettings) {
+            trail = beforeSettings ?? [.home]
+            beforeSettings = nil
+        }
         rememberTheWayOut(to: route)
         trail.append(route)
         moved()
+    }
+
+    /// Closes the search, which leaves the page under it as it was.
+    public func closeSearch() {
+        isSearching = false
     }
 
     /// Shows a page in place of the one shown, which has done its work, so
@@ -148,6 +168,7 @@ import Words
         homeDraft = ""
         homeLink = nil
         moves += 1
+        isSearching = false
     }
 
     /// The service deleted a session. If any page of the trail shows it, the
@@ -179,7 +200,7 @@ import Words
 
 extension Route {
     /// The session a route shows, if it shows one.
-    var session: SessionId? {
+    public var session: SessionId? {
         switch self {
         case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
             .runChanges(let session, _),

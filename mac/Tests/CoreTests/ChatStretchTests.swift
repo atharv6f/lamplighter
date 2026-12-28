@@ -104,7 +104,7 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
     navigation.open(.chatAround(chat, found))
     navigation.openChatPanel(.runDetails(chat, RunId(rawValue: "r2")))
     navigation.closeChatPanel(of: chat)
-    #expect(navigation.trail == [.search, .chatAround(chat, found)])
+    #expect(navigation.trail == [.home, .chatAround(chat, found)])
 }
 
 /// The chat's newest page, as the store holds it.

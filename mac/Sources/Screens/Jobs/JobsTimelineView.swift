@@ -85,7 +85,7 @@ private struct JobsRailRow<Words: View>: View {
             Phrase(at, .jobsTime).frame(width: JobsRail.time, alignment: .trailing)
             JobsDotView(dot: dot)
                 // The line down the page stops short of the dot.
-                .background { Circle().fill(Palette.bg).padding(-Space.inControl) }
+                .background { Circle().fill(Palette.sheet).padding(-Space.inControl) }
                 .alignmentGuide(.firstTextBaseline) {
                     $0[VerticalAlignment.center] + Space.inControl
                 }
