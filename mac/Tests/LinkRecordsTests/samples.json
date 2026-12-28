@@ -5235,6 +5235,141 @@
   "private": true,
   "rehearsal": true
  },
+ "JobNewestParams": {},
+ "JobNewestReturns": {
+  "at_pos": 7,
+  "occurrences": [
+   {
+    "claimed_at": "2026-12-09T22:15:04Z",
+    "due_at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "key": "made-up OccurrenceKey",
+    "late": true,
+    "reason": "made-up text",
+    "run": "made-up RunId",
+    "session": "made-up SessionId",
+    "state": "expired",
+    "tries": 7
+   }
+  ],
+  "runs": [
+   {
+    "attempt": 7,
+    "can_undo": true,
+    "changes": 7,
+    "check": "made-up text",
+    "code_revision": "made-up text",
+    "config": "made-up ConfigId",
+    "detail": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "differs": true,
+    "ended_at": "2026-12-09T22:15:04Z",
+    "id": "made-up RunId",
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "job_ending": {
+     "ending": "could_not_finish",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "otherwise": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "over": "made-up text",
+     "user_must": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "label": "made-up text",
+    "limit": {
+     "allowed": 7,
+     "limit": "made-up text",
+     "resets_at": "2026-12-09T22:15:04Z",
+     "used": 7
+    },
+    "mode": "auto",
+    "model_chosen_at": "2026-12-09T22:15:04Z",
+    "private": true,
+    "reason": "failed",
+    "second_look": [
+     {
+      "line": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "reason": "unlike_usual"
+     }
+    ],
+    "seen": true,
+    "session": "made-up SessionId",
+    "started_at": "2026-12-09T22:15:04Z",
+    "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "totals": {
+     "cache_saved": 7,
+     "cost": 7,
+     "cost_at_least": 7,
+     "models": [],
+     "moved_up": true,
+     "skills": [],
+     "steps": 7,
+     "tokens_cache_written": 7,
+     "tokens_cached": 7,
+     "tokens_in": 7,
+     "tokens_out": 7,
+     "took_over": "made-up text",
+     "tool_calls": 7
+    },
+    "trace": "made-up text",
+    "trigger": "comment",
+    "trouble": "model_failed",
+    "verdict": {
+     "check": "made-up text",
+     "check_hash": "made-up Hash",
+     "evidence": [],
+     "measured": "none",
+     "outcome": "unknown",
+     "read_outside": true,
+     "strength": "necessary_only"
+    }
+   }
+  ]
+ },
  "JobNextStep": {
   "date": "made-up text",
   "text": {

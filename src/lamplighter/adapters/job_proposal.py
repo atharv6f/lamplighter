@@ -199,8 +199,8 @@ _SCHEMA: JsonObject = {
         "channel": {
             "type": "string",
             "enum": ["telegram", "terminal"],
-            "description": "Where its replies go: telegram is their phone,"
-            " terminal this Mac. Left out, the phone if it can get them.",
+            "description": "Where its replies go: terminal is this Mac, telegram"
+            " their phone. Left out, this Mac.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -240,9 +240,10 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that runs on its own at the times given, or when new email"
-    " comes, with this brief."
-    " The person is asked for a yes first.",
+    "Set up a job that goes on by itself at the times given, or when new email"
+    " comes, with this brief. Do its work once in this chat first, unless it was"
+    " just done here, so the person sees what they would get. They are asked for"
+    " a yes.",
     _SCHEMA,
 )
 
@@ -450,10 +451,9 @@ class JobProposals:
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
-        # A job with no channel replies on the phone, so this Mac is written
-        # down when the phone cannot get its replies.
-        if not self._phone_paired() and "channel" not in fields:
-            fields["channel"] = "terminal"
+        # A saved job with no channel replies on the phone, so this Mac is
+        # written down.
+        fields.setdefault("channel", "terminal")
         return fields
 
     async def apply(
