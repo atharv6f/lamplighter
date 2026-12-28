@@ -187,6 +187,7 @@ def approved(
     used = sorted(
         {row.server_tool for row in rows}
         | {row.undo.tool for row in rows if row.undo is not None}
+        | {row.named_by for row in rows if row.named_by is not None}
     )
     return ConnectorServer(
         name=mapping.server,
@@ -230,6 +231,8 @@ def _row(
     if row.undo is not None:
         sent = {*_properties(narrowed), *row.fixed}
         _check_undo(row.undo, sent, definitions, f"{where}.undo")
+    if row.named_by is not None:
+        _check_named_by(row.named_by, row.target, definitions, f"{where}.named_by")
     return ConnectorRow(
         model_name=row.model_name,
         server_tool=row.server_tool,
@@ -242,6 +245,7 @@ def _row(
         output_cap=row.output_cap,
         target=row.target,
         undo=row.undo,
+        named_by=row.named_by,
     )
 
 
@@ -392,6 +396,21 @@ def _check_undo(
                 f"{where}.from_arguments.{name}", f"no call sends {original}"
             )
     _check_fixed(undo.fixed, properties, f"{where}.fixed")
+
+
+def _check_named_by(
+    tool: str,
+    target: tuple[str, ...],
+    definitions: Mapping[str, JsonObject],
+    where: str,
+) -> None:
+    # It is sent the target alone, under the name the row's own call gives it.
+    schema = _schema_of(tool, definitions, where)
+    if target[0] not in _properties(schema):
+        raise _Refused(where, f"{target[0]} is not an argument of {tool}")
+    for name in _required(schema):
+        if name not in target:
+            raise _Refused(where, f"nothing gives {tool} its {name}")
 
 
 def _description(server: str, tool: str, definition: JsonObject) -> str:

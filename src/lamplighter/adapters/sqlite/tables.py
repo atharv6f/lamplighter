@@ -188,7 +188,7 @@ TABLES = (
     # the due time never run, and run it again.
     Table(
         "occurrences",
-        json=("job_json",),
+        json=("job_json", "mail"),
         plain=(
             "key",
             "job_id",
@@ -214,6 +214,7 @@ TABLES = (
         rows_of={"job": "job_id = :id"},
     ),
     Table("horizons", json=(), plain=("job_id", "at")),
+    Table("mail_marks", json=(), plain=("job_id", "account", "at", "place")),
     Table(
         "folders",
         json=(),
@@ -286,4 +287,6 @@ TABLES = (
         json=(),
         plain=("path", "access", "opened_at"),
     ),
+    Table("files_kept_here", json=(), plain=("path", "writer")),
+    Table("commands_kept_here", json=(), plain=("writer",)),
 )

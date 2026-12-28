@@ -76,6 +76,20 @@ A job can name one skill for its runs. Each of them is then told to load that sk
 
 A job's runs may call only the connector tools it was given, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call.
 
+### New email
+
+A job can start when new email comes into a Gmail account that it uses. The service asks Gmail every five minutes, and no model runs while there is nothing new. It asks Google's own address, and only for an account that signs in at Google itself.
+
+- All the mail that is new at a look starts one run. The run's first line names each message by its id, and holds no sender, subject or word of it: the run reads the mail with the job's own tools, as text from outside. A look names at most 40 messages, and says about how many more there were.
+- Each job has a mark for each account, up to where its mail was looked at. The mark moves in the write that starts the run, so a crash at any point loses no mail and starts no second run for it.
+- Each account starts at most one run of a job every five minutes. Several jobs on one account each have their own run, so a daily limit is what bounds the cost of a busy inbox.
+- Mail that comes while a run of the job is open, while the job is paused, while it could not run, or after one of the day's limits is reached, waits. It starts the next run. Mail from before the job was set up never counts.
+- What you sent, drafts, spam and the trash are not new mail, so a job that writes a draft does not start itself.
+- A run that new email started asks you before each read of the web, in the mode Auto too. A stranger chose that it runs and what it reads, so an address must not carry your mail out.
+- When it can't look, you are told: at once when only you can mend it, such as a Gmail API that is off, and after a day for a network that is down. An ended sign-in is told as for any job.
+- A list of senders says what you want to hear of, and not whom to trust. Anyone can write any name in an email's From line.
+- A job that new email starts has no wake test and no pages to watch, since either could use the mail up with no run to read it.
+
 ### Asking for a job
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and the yes is given in the app on the Mac. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
@@ -91,6 +105,20 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 - The bench never says yes to a job.
 
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
+
+### When a chat offers to keep going
+
+When you ask a chat much the same on the same weekday in three weeks, the chat can offer to do it every week. The offer is one line under the last reply, with **Keep going with this** and **Not now**. A yes is a message of yours, and the job it leads to asks on its own card, as any job does.
+
+A model on this Mac writes what next week's request would be, what it would need from you, and what would end it. Code decides from that. Nothing is offered when it would need something new from you each time. What ends gets an offer with its end, such as "until your parcel has arrived". With no model on this Mac nothing is offered, and no words of a chat leave the Mac for it.
+
+There is at most one offer a day, never the same one twice, and none for four weeks after three noes. No offer shows at all until you've marked four repeats in `lamplighter offers` and wanted three in four of them. That command shows what your chats would have offered.
+
+## Reminders
+
+A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, in your usual list. It asks nothing first, unless the chat's mode asks before each change or the chat uses a skill someone else wrote, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
+
+macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. Without the Mac app the tool isn't there.
 
 ## Limits
 

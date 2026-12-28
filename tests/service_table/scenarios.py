@@ -8,7 +8,8 @@ a polite stop of the service in the run after it, a job at its time, a
 job's repair after its check failed, and one that meets the day's cap, a
 coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
-by its page that runs one time and skips the next, a private job
+by its page that runs one time and skips the next, a job that new
+email starts, a private job
 refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
@@ -24,6 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import MadeUpMail
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
@@ -39,16 +41,20 @@ from lamplighter.ports import (
     CheckOutcome,
     Failure,
     ModelRequest,
+    ScheduledJob,
     TextPart,
+    ToldLine,
     ToolCallPart,
     Usage,
     WakeResult,
 )
+from scripts.made_up_jobs import jobs_in
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
 from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, TOLD_TIME, answers, last_said
 from tests.kill_scenarios import calls, text
+from tests.mail_start_kit import mail_job
 from tests.model_by_request import Choose, check_request
 from tests.service_table.jobs_by_link import (
     DRAFT_SAVED,
@@ -178,7 +184,9 @@ class ServiceScenario:
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
     check or the wake test the job names, if any, and `pages` the made-up pages
-    `web_fetch` gives, by address, beside the other tools. `in_share` puts
+    `web_fetch` gives, by address, beside the other tools. `mail` is what comes
+    into your made-up account of email, each at its time, which starts the one
+    job there is. `in_share` puts
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with
     your presence.
@@ -225,12 +233,20 @@ class ServiceScenario:
     undoes: bool = False
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    mail: tuple[MadeUpMail, ...] = ()
     app_jobs: AppJobs | None = None
     asks_for_job: str | None = None
     in_share: InShare | None = None
     signs: bool = False
     asks_again: bool = False
     re_runs_from: int | None = None
+
+    @property
+    def your_jobs(self) -> tuple[ScheduledJob, ...]:
+        """The jobs in the store before the first process."""
+        if not self.mail:
+            return jobs_in(self.jobs)
+        return (dataclasses.replace(mail_job(), told=(ToldLine(BRIEF),)),)
 
     @property
     def stops(self) -> int:
@@ -561,6 +577,21 @@ WOKEN_BY_A_PAGE = ServiceScenario(
     reaches=frozenset({"log.append:wake_checked"}),
 )
 
+# The first two come between the same looks, and start one run. They come long
+# after the start, so the job is marked before them after an early kill too.
+STARTED_BY_MAIL = ServiceScenario(
+    name="a job started by new email, twice, each message once",
+    action_class=None,
+    said=(Said("Hi.", after_s=1500.0),),
+    choose=_job_or_hi,
+    mail=(
+        MadeUpMail("m1", "jo@larkspur.example", "2026-11-26T07:47:10.000Z"),
+        MadeUpMail("m2", "sam@rowan.example", "2026-11-26T07:47:20.000Z"),
+        MadeUpMail("m3", "jo@larkspur.example", "2026-11-26T07:53:00.000Z"),
+    ),
+    reaches=frozenset({"jobs.record_tick", "jobs.move"}),
+)
+
 COOL = "Cool the pot."
 TWO_FILES = "Fill the pot and the cup."
 
@@ -625,6 +656,21 @@ def _run_capped(config: Config) -> Config:
     service = dataclasses.replace(config.service, run_dollars=CENT)
     return dataclasses.replace(config, service=service)
 
+
+def _costly_job_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    reply = _job_or_hi(request)
+    assert isinstance(reply, ScriptedReply)
+    return dataclasses.replace(reply, usage=COSTLY)
+
+
+# The run of the first two spends past the day's cap. A run for the third would
+# end at once and use it up unread, so it waits for the next day.
+MAIL_PAST_THE_CAP = dataclasses.replace(
+    STARTED_BY_MAIL,
+    name="new email that comes after the day's cap is reached, which waits",
+    choose=_costly_job_or_hi,
+    settings=_day_capped,
+)
 
 # A daily cap ends the run as a limit, but it is the day's limit, not the
 # run's, so no `limit_hit` is saved: the end state is what is new here.
@@ -964,6 +1010,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     REPAIR_CAPPED,
     WAKE_TESTED,
     WOKEN_BY_A_PAGE,
+    STARTED_BY_MAIL,
     PRIVATE_JOB_REFUSED,
     UNDONE_AT_THE_TERMINAL,
     TYPED_YES,

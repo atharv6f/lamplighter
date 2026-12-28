@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 16
+LAYOUT_VERSION = 19
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -458,7 +458,20 @@ DELETED_LAYOUT = (
     "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
 )
 
-# What layout version 16 added to version 15: the folders of this Mac you
+# What layout version 16 added to version 15: up to where each job's mail was
+# looked at, and the new email that started a run.
+MAIL_LAYOUT = (
+    """CREATE TABLE mail_marks (
+  job_id   TEXT NOT NULL,
+  account  TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  place    TEXT,
+  PRIMARY KEY (job_id, account)
+) STRICT, WITHOUT ROWID""",
+    "ALTER TABLE occurrences ADD COLUMN mail TEXT",
+)
+
+# What layout version 17 added to version 16: the folders of this Mac you
 # opened to the file tools.
 DISK_FOLDERS_LAYOUT = (
     """CREATE TABLE disk_folders (
@@ -467,6 +480,32 @@ DISK_FOLDERS_LAYOUT = (
   opened_at  TEXT    NOT NULL,
   v          INTEGER NOT NULL CHECK (v >= 1)
 ) STRICT""",
+)
+
+# What layout version 18 added to version 17: the names you gave chats and your
+# turns of Private, each found without going through the whole log. A search
+# reads both, and there are few of them among many events.
+SEARCH_LAYOUT = (
+    "CREATE INDEX events_named ON events (pos) WHERE type = 'session_named'",
+    "CREATE INDEX events_privacy ON events (session_id) WHERE type = 'privacy_changed'",
+)
+
+# What layout version 19 added to version 18: the files a model on this Mac
+# wrote, a note of each of its commands that has not ended, and your yeses to
+# send a chat out, which a search reads as it does your turns of Private.
+FILES_KEPT_HERE_LAYOUT = (
+    """CREATE TABLE files_kept_here (
+  path    TEXT    PRIMARY KEY,
+  inode   INTEGER,
+  writer  TEXT,
+  other   INTEGER
+) STRICT""",
+    """CREATE TABLE commands_kept_here (
+  number    INTEGER PRIMARY KEY,
+  writer    TEXT    NOT NULL,
+  since_ns  INTEGER NOT NULL
+) STRICT""",
+    "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -720,7 +759,10 @@ _STEPS = (
     ARTIFACTS_LAYOUT,
     SAVED_JOBS_LAYOUT,
     DELETED_LAYOUT,
+    MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
+    SEARCH_LAYOUT,
+    FILES_KEPT_HERE_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

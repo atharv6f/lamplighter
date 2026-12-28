@@ -17,7 +17,7 @@ import Testing
         navigation: { navigation }, bringForward: { broughtForward += 1 },
         textScale: .constant(1))
     commands.open(.search)
-    #expect(navigation.current == .search)
+    #expect(navigation.isSearching)
     #expect(broughtForward == 1)
 }
 

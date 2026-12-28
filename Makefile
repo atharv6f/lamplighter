@@ -24,7 +24,7 @@ records:
 # Swift gets it first, which takes about a minute, once.
 mac-core-check:
 	cd mac && PATH="$$(scripts/get_swift.sh):$$PATH" \
-		&& swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests SweepTests \
+		&& swift format lint --strict --recursive Package.swift Sources Tests App RemindersApp TrialApp UITests SweepTests \
 		&& swift build --explicit-target-dependency-import-check error \
 		&& swift test --explicit-target-dependency-import-check error
 

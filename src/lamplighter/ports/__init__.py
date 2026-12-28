@@ -20,6 +20,7 @@ from lamplighter.ports.act_store import (
     SideLogEvents,
 )
 from lamplighter.ports.artifact_check import (
+    LONGEST_SEARCH,
     check_artifact_change,
     check_comment,
     check_comment_line,
@@ -192,10 +193,12 @@ from lamplighter.ports.disk_folder_store import (
 )
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
+    UNDO_TOOL,
     check_begin,
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -232,6 +235,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    no_closed_paths,
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
@@ -264,6 +268,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
@@ -292,6 +297,7 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    ChangedCall,
     CommentedText,
     HowToAnswer,
     Inbound,
@@ -338,17 +344,22 @@ from lamplighter.ports.job_ledger import (
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.job_starts import (
+    CLOCK_FIELDS,
+    MOST_STARTS,
     START_FIELDS,
     WEEKDAYS,
     AtTimes,
     Every,
     Once,
+    OnEmail,
     Start,
     Weekday,
     is_date,
-    start_asked,
+    mail_accounts_named,
+    name_of_account,
     start_fields,
     start_from_fields,
+    starts_asked,
 )
 from lamplighter.ports.job_store import (
     JobPut,
@@ -378,6 +389,20 @@ from lamplighter.ports.ledger_check import (
     refused_row,
     row_text,
 )
+from lamplighter.ports.mailbox import (
+    MOST_NEW_MAIL,
+    MOST_SENDERS,
+    ArrivedMail,
+    Mailbox,
+    MailMark,
+    NewMail,
+    SavedMailMark,
+    is_arrived,
+    is_from,
+    is_mail_account,
+    is_message_id,
+    is_sender,
+)
 from lamplighter.ports.memory_store import (
     KEPT_STATUSES,
     MEMORY_STATUSES,
@@ -401,7 +426,6 @@ from lamplighter.ports.memory_store import (
     visible,
     with_change,
 )
-from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -475,10 +499,18 @@ from lamplighter.ports.pdf_reader import (
     PdfPages,
     PdfReader,
 )
+from lamplighter.ports.place_names import PlaceNamed, PlaceNames
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.read_gate import Asker, may_know, run_asker
+from lamplighter.ports.reminder_recipe import (
+    REMINDERS_SERVER,
+    ReminderSet,
+    reminder_of,
+    remove_reminder,
+)
+from lamplighter.ports.reminders import Reminder, Reminders, RepeatEvery
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -606,6 +638,7 @@ from lamplighter.ports.sent_link import (
     SentLink,
 )
 from lamplighter.ports.session_search import (
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -691,6 +724,7 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    CLOSED_PATHS,
     LeftOut,
     Plan,
     ServerQuestion,
@@ -822,6 +856,9 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "CLOSED_PATHS",
+    "UNDO_TOOL",
+    "left_this_mac",
     "EFFORTS",
     "as_effort",
     "in_order",
@@ -847,6 +884,7 @@ __all__ = [
     "check_nesting",
     "check_new_artifact",
     "look_problem",
+    "LONGEST_SEARCH",
     "check_search",
     "ArtifactComment",
     "ArtifactComments",
@@ -903,6 +941,8 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "DiskFolder",
     "DiskFolderStore",
+    "FileKeptHere",
+    "FilesKeptHere",
     "FolderAccess",
     "FolderRow",
     "FolderStore",
@@ -931,10 +971,9 @@ __all__ = [
     "ServiceEvents",
     "SessionDelete",
     "SessionSearch",
-    "MissedRunSearch",
-    "FoundMissed",
     "FoundName",
     "FoundSource",
+    "FoundInRun",
     "FoundText",
     "SideLogEvents",
     "check_act",
@@ -968,7 +1007,26 @@ __all__ = [
     "author_parts",
     "PullHeads",
     "HostedRepo",
+    "REMINDERS_SERVER",
+    "Reminder",
+    "ReminderSet",
+    "Reminders",
+    "RepeatEvery",
+    "remove_reminder",
+    "reminder_of",
     "RepoHost",
+    "MOST_NEW_MAIL",
+    "MOST_SENDERS",
+    "ArrivedMail",
+    "MailMark",
+    "Mailbox",
+    "NewMail",
+    "SavedMailMark",
+    "is_arrived",
+    "is_from",
+    "is_mail_account",
+    "is_message_id",
+    "is_sender",
     "RepoRemote",
     "PartSave",
     "MOST_TOGETHER",
@@ -1025,6 +1083,8 @@ __all__ = [
     "ConnectorSet",
     "Compensated",
     "Compensator",
+    "PlaceNamed",
+    "PlaceNames",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",
@@ -1167,7 +1227,12 @@ __all__ = [
     "Once",
     "Start",
     "is_date",
-    "start_asked",
+    "starts_asked",
+    "mail_accounts_named",
+    "name_of_account",
+    "CLOCK_FIELDS",
+    "MOST_STARTS",
+    "OnEmail",
     "start_fields",
     "start_from_fields",
     "JobPut",
@@ -1369,6 +1434,7 @@ __all__ = [
     "AboutThing",
     "HowToAnswer",
     "Inbound",
+    "ChangedCall",
     "COMMENT_CHANNEL",
     "CommentedText",
     "SavedProof",
@@ -1451,6 +1517,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "no_closed_paths",
     "refused_command",
     "saved_json",
     "saved_size",

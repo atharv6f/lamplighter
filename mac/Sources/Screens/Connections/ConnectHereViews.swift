@@ -59,9 +59,20 @@ struct ConnectHereView: View {
         case .failed: MemoryReadFailed(tryAgain: readAgain)
         case .notOffered: Phrase(AccountWords.notOffered, .note)
         case .signIn(let head, let ways):
-            NewAccountForm(app: head, ways: ways, acts: adding, context: context, cancel: cancel)
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                TallBox { _, _ in
+                } content: {
+                    VStack(alignment: .leading, spacing: Space.inCard) {
+                        NewAccountForm(app: head, ways: ways, acts: adding, context: context)
+                    }
+                }
+                NewAccountCancel(acts: adding, cancel: cancel)
+            }
+            // Each step by itself, since a later one can be the taller.
+            .comesClearOfTheFoot()
         case .choose(let page):
             ConnectHereChoose(page: page, job: job, context: context, cancel: cancel)
+                .comesClearOfTheFoot()
                 .id(page.head.server)
         case .look(let server):
             Button {
@@ -158,10 +169,7 @@ struct ChatConnectCard<Later: View>: View {
             MemoryLineText(ConnectHereWords.notConnected(app), role: .askTitle)
         } exact: {
             if isOpen {
-                TallBox { _, _ in
-                } content: {
-                    ConnectHereView(app: app, job: nil, context: context) { isOpen = false }
-                }
+                ConnectHereView(app: app, job: nil, context: context) { isOpen = false }
             }
         } why: {
             if !isOpen {

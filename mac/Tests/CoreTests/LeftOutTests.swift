@@ -27,12 +27,32 @@ private func search(_ id: String, _ left: [LeftOutThing]?) -> StepItem {
         leftOut: left)
 }
 
+/// A chat whose next message can be written, with no service to send it to.
+@MainActor private func openChat() -> OpenChat {
+    let clock = HandClock(startingAt: .distantPast)
+    let source = Source(
+        role: LinkRole(rawValue: "service"), transport: PipeTransport(listeningOn: []),
+        clock: clock, log: LogList(), appVersion: "0.0.1")
+    let acts = ActRunner(
+        client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+        presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
+    return OpenChat(session: SessionId(rawValue: "s1"), source: source, acts: acts)
+}
+
 @Test func whatSearchesLeftOutIsCountedOnceByItsKind() throws {
     let left = try #require(LeftOut([search("a", [papers, tea]), search("b", [papers, notes])]))
     #expect(left.words == "Left out: 2 chats and 1 memory on this Mac")
     #expect(left.things == [papers, tea, notes])
     #expect(LeftOut([search("a", [tea])])?.words == "Left out: 1 memory on this Mac")
     #expect(LeftOut([search("a", nil), search("b", [])]) == nil)
+}
+
+@Test func thatThereAreMoreFilesThanAreNamedIsSaid() {
+    let files = (1...100).map { thing(.file, "/made-up/\($0).txt", "\($0).txt") }
+    #expect(LeftOut([search("a", files)])?.words == "Left out: 100 or more files on this Mac")
+    let few = Array(files.prefix(99))
+    #expect(LeftOut([search("a", few)])?.words == "Left out: 99 files on this Mac")
+    #expect(LeftOut([search("a", [files[0]])])?.words == "Left out: 1 file on this Mac")
 }
 
 @Test func theLineStandsUnderTheStepsThatLeftThemOut() throws {
@@ -46,6 +66,33 @@ private func search(_ id: String, _ left: [LeftOutThing]?) -> StepItem {
     #expect(link?.id == "lamplighter://fact/m-0123456789ab" && link?.isKept == true)
     #expect(DraftLink(papers)?.id == "lamplighter://chat/papers")
     #expect(DraftLink(thing(.artifact, "a-1", "Picnic plan"))?.id == "lamplighter://artifact/a-1")
+}
+
+@MainActor @Test(arguments: [
+    ("", "shop/list.txt", "shop/list.txt "),
+    ("Sum up", "list.txt", "Sum up list.txt "),
+    ("Look in ", "shop/.git/", "Look in shop/.git/ "),
+    ("Read", "draft", "Read the file draft "),
+    ("Improve my draft.", "draft", "Improve my draft. the file draft "),
+    ("", ".env", ".env "),
+])
+func aFileLeftOutIsLetInByItsNameInTheBox(typed: String, name: String, becomes: String) {
+    let chat = openChat()
+    chat.draft = typed
+    let file = thing(.file, "/made-up/\(name)", name)
+    #expect(chat.canUse(file))
+    chat.use(file)
+    #expect(chat.draft == becomes && chat.links.all.isEmpty)
+    #expect(!chat.canUse(file))
+}
+
+@MainActor @Test func aThingLeftOutThatCanBeLinkedIsLinkedOnce() {
+    let chat = openChat()
+    #expect(chat.canUse(papers))
+    chat.use(papers)
+    #expect(chat.links.all.map(\.id) == ["lamplighter://chat/papers"])
+    #expect(!chat.canUse(papers) && chat.draft.isEmpty)
+    #expect(!chat.canUse(thing(LeftOutKind(rawValue: "made-up"), "x", "X")))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])

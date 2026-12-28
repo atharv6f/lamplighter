@@ -95,7 +95,7 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
     case .ready:
         // Back at rest after the Mac's check could not give the proof.
         return proofNotPossible ? ActAfter(lead: ActWords.proofNotPossible) : nil
-    case .sending, .confirming, .proving, .done:
+    case .sending, .confirming, .proving, .held, .done:
         return nil
     }
 }

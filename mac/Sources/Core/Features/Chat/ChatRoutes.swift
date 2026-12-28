@@ -32,6 +32,7 @@ public enum ChatRoutes {
         // Its page is what an agent wrote, not a screen of the app's.
         RouteLine(
             route: .artifact, screens: [], needs: ["link", "watch", "sessions", "artifacts"]),
+        RouteLine(route: .artifactAlone, screens: [], needs: ["link", "artifacts"]),
     ]
     /// Its part lines. Under the message box, that a ChatGPT plan is in use.
     /// Above it, what came of asking again and the note on a model that is

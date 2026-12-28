@@ -69,8 +69,7 @@ async def session_send(
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
     if params.answers is not None:
-        choice = found.choice
-        refused = await why_not_pressed(context, params, choice)
+        refused = await why_not_pressed(context, params, session)
         if refused is not None:
             return refused
     if params.once is not None and params.replaces is None:

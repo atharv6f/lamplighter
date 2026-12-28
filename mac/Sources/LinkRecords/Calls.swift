@@ -152,6 +152,17 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The artifacts made in the chats filed in a folder, the newest change first.
+    public static let artifactList =
+        Call<ArtifactListParams, ArtifactListReturns>(
+        row: CallRow(
+            name: "artifact.list",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -271,6 +282,18 @@ public enum Calls {
             confirm: "none",
             safeMode: "kept",
             reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "goes_out"]))
+
+    /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
+    /// offered again.
+    public static let sessionDeclineOffer =
+        Call<SessionDeclineOfferParams, SessionDeclineOfferReturns>(
+        row: CallRow(
+            name: "session.decline_offer",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["not_open"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -2062,7 +2085,8 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// answer means no. A yes may carry the owner's own changes, and then what runs is the call
+    /// with those in it. With `always`, the rule is in force before the answer is saved. A kill in
     /// between leaves the rule and the open question, and the same answer sent again ends it. The
     /// rule stays when the question closes another way right after, as when a message set it aside.
     /// After the question's time no rule is added.
@@ -2074,7 +2098,19 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting", "changes_do_not_fit"]))
+
+    /// Check what the owner changed in an open question, and give what a yes to their version is a
+    /// yes to. It saves nothing.
+    public static let questionWithChanges =
+        Call<QuestionWithChangesParams, QuestionWithChangesReturns>(
+        row: CallRow(
+            name: "question.with_changes",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_open", "changed_since_shown", "changes_do_not_fit"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2192,8 +2228,33 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
-    /// skills. Nothing about a search leaves the Mac or is saved.
+    /// What left this Mac, from every chat and job, newest first: what was made, sent or changed in
+    /// an account or on a site. A change that failed, and so changed nothing, is left out. One that
+    /// was put back stays.
+    public static let sentList =
+        Call<SentListParams, SentListReturns>(
+        row: CallRow(
+            name: "sent.list",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One change that left this Mac.
+    public static let sentGet =
+        Call<SentGetParams, SentGetReturns>(
+        row: CallRow(
+            name: "sent.get",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in
+    /// one name or one text, whatever its case. In an artifact it stands at the start of a word.
+    /// Nothing deleted is found, and nothing about a search leaves the Mac or is saved.
     public static let searchFind =
         Call<SearchFindParams, SearchFindReturns>(
         row: CallRow(
@@ -2474,6 +2535,7 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactList.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2484,6 +2546,7 @@ public enum Calls {
         sessionTimeline.row,
         sessionStart.row,
         sessionSend.row,
+        sessionDeclineOffer.row,
         imageAdd.row,
         fileAdd.row,
         sessionStop.row,
@@ -2636,6 +2699,7 @@ public enum Calls {
         protectionList.row,
         protectionDrill.row,
         questionAnswer.row,
+        questionWithChanges.row,
         questionHistory.row,
         runGet.row,
         runStep.row,
@@ -2646,6 +2710,8 @@ public enum Calls {
         undoPlan.row,
         undoApply.row,
         recordBlob.row,
+        sentList.row,
+        sentGet.row,
         searchFind.row,
         settingsGet.row,
         settingsSet.row,

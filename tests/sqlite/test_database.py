@@ -579,6 +579,39 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
     assert any("USING INDEX events_run" in row[-1] for row in plan), plan
 
 
+def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    for index in ("events_named", "events_privacy", "events_sent_out"):
+        connection.execute(f"DROP INDEX {index}")
+    for table in ("files_kept_here", "commands_kept_here"):
+        connection.execute(f"DROP TABLE {table}")
+    connection.execute("PRAGMA user_version = 17")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    # A search reads these few events by their index, not every event saved.
+    for index, asked in (
+        (
+            "events_named",
+            "SELECT payload FROM events WHERE type = 'session_named' ORDER BY pos DESC",
+        ),
+        (
+            "events_privacy",
+            "SELECT payload, max(pos) FROM events"
+            " WHERE type = 'privacy_changed' GROUP BY session_id",
+        ),
+        (
+            "events_sent_out",
+            "SELECT payload, max(pos) FROM events"
+            " WHERE type = 'chat_sent_out' GROUP BY session_id",
+        ),
+    ):
+        plan = moved.execute(f"EXPLAIN QUERY PLAN {asked}").fetchall()
+        assert any(f"USING INDEX {index}" in row[-1] for row in plan), (index, plan)
+
+
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(
     tmp_path: Path,
 ) -> None:
@@ -693,6 +726,9 @@ def test_a_version_13_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
     assert not isinstance(rows, Failure), rows
     assert [(row.job_id, row.job_hash) for row in rows] == [("notes", "b" * 64)]
     assert moved.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
+    # It has no mark of any mail yet, and its runs were started by none.
+    assert asyncio.run(SqliteJobLedger(moved).mail_marks()) == {}
+    assert [row.mail for row in rows] == [()]
     # A new row gives no hash of a jobs file, so a column for it must be gone.
     columns = moved.execute("PRAGMA table_info(occurrences)").fetchall()
     assert "jobs_hash" not in [column[1] for column in columns]

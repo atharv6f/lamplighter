@@ -76,6 +76,7 @@ struct NeedCard: View {
             }
             // As over a helper's card: never narrower than its words can take,
             // and never squeezed into the short space over the composer.
+            .coordinateSpace(.askedCard)
             .environment(\.mostBoxHeight, Self.mostBoxHeight)
             .frame(minWidth: QuestionsChatHelpers.leastWidth, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)

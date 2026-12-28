@@ -24,6 +24,8 @@ public enum Route: Sendable, Hashable {
     case undoPlan(SessionId, RunId)
     /// An artifact, beside the chat it was opened from.
     case artifact(SessionId, ArtifactId)
+    /// An artifact whose chat is deleted, on a page of its own.
+    case artifactAlone(ArtifactId)
     case folder(FolderId)
     case leaveSafeMode
     // What is past.
@@ -52,6 +54,9 @@ public enum Route: Sendable, Hashable {
     /// pick.
     case addAccount(service: String?)
     case copyChanges(WorkspaceId)
+    /// What was sent and changed, and one thing of it.
+    case sentAndChanged
+    case sentOne(EffectId)
     // Skills and improvement.
     case skills
     case skill(SkillName)
@@ -116,11 +121,13 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact,
+        artifactAlone
     case folder, leaveSafeMode
     case questionHistory, audit
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
+    case sentAndChanged, sentOne
     case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
@@ -173,6 +180,7 @@ extension Route {
         case .runDetails: .runDetails
         case .undoPlan: .undoPlan
         case .artifact: .artifact
+        case .artifactAlone: .artifactAlone
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .questionHistory: .questionHistory
@@ -190,6 +198,8 @@ extension Route {
         case .connector: .connector
         case .addAccount: .addAccount
         case .copyChanges: .copyChanges
+        case .sentAndChanged: .sentAndChanged
+        case .sentOne: .sentOne
         case .skills: .skills
         case .skill: .skill
         case .addSkill: .addSkill

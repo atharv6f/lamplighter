@@ -7,7 +7,7 @@ keeps once, and settling reads only what is saved.
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -23,6 +23,8 @@ from lamplighter.core import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
+    MailLook,
+    MailPlace,
     Repair,
     RunLimits,
     RunSpec,
@@ -33,6 +35,7 @@ from lamplighter.core import (
     job_inbound,
     job_of,
     job_run_spec,
+    mail_plan,
     named_account,
     narrowed_sets,
     refusal_notice,
@@ -47,6 +50,7 @@ from lamplighter.core import (
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
+from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.core.session_model import with_chat_model
 from lamplighter.ports import (
     CLAIMS,
@@ -121,6 +125,11 @@ def _never_paused() -> bool:
     return False
 
 
+async def _no_mail(could_start: Set[str]) -> Mapping[MailPlace, MailLook]:
+    del could_start
+    return {}
+
+
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -137,7 +146,9 @@ class JobParts:
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for. `paused()`
-    says whether you have all work paused, read at each tick.
+    says whether you have all work paused, read at each tick. `mail(could_start)`
+    gives what the watch of your email found in each account since its mark. The
+    mail of a job among `could_start` is given only when a run of it would start.
     `starts_here(model)` says whether a job with this model of its own, or
     None for your main one, starts on a model on this Mac now.
     """
@@ -161,6 +172,9 @@ class JobParts:
         _no_workspaces
     )
     paused: Callable[[], bool] = _never_paused
+    mail: Callable[[Set[str]], Awaitable[Mapping[MailPlace, MailLook] | Failure]] = (
+        _no_mail
+    )
 
 
 class JobTicker:
@@ -223,26 +237,38 @@ class JobTicker:
         skips = await ledger.skips()
         if isinstance(skips, Failure):
             return skips
-        plan = tick(
-            jobs,
-            horizons,
-            newest,
-            self._parts.clock.now(),
-            open_jobs,
-            # A check that cannot be read is logged once while it lasts.
-            check_hashes(self._parts.folder, jobs, self._read),
-            {(skip.job_id, skip.due_at) for skip in skips},
-        )
-        rows = [await self._kept_or_not(row) for row in plan.rows]
+        marks = await ledger.mail_marks()
+        if isinstance(marks, Failure):
+            return marks
+        now = self._parts.clock.now()
+        # A check that cannot be read is logged once while it lasts.
+        hashes = check_hashes(self._parts.folder, jobs, self._read)
+        skipped = {(skip.job_id, skip.due_at) for skip in skips}
+        plan = tick(jobs, horizons, newest, now, open_jobs, hashes, skipped)
+        # A job that a time starts now takes its new email up after that run.
+        busy = open_jobs | {row.job_id for row in plan.rows if row.state == "running"}
+        newest = {**newest, **{row.job_id: row.due_at for row in plan.rows}}
+        looks = await self._parts.mail({job.id for job in jobs} - busy)
+        if isinstance(looks, Failure):
+            return looks
+        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes)
+        rows = [await self._kept_or_not(row) for row in (*plan.rows, *mail.rows)]
         failed = next((row for row in rows if isinstance(row, Failure)), None)
         if failed is not None:
             return failed
         kept = [row for row in rows if isinstance(row, OccurrenceRow)]
-        return await ledger.record_tick(kept, plan.horizons, plan.removed)
+        return await ledger.record_tick(kept, plan.horizons, plan.removed, mail.marks)
 
     async def _kept_or_not(self, row: OccurrenceRow) -> OccurrenceRow | Failure:
         here = await self._parts.starts_here(job_of(row).model)
         return here if isinstance(here, Failure) else row_kept_here(row, here)
+
+    async def why_not_now(self, job: ScheduledJob) -> tuple[str, str] | None | Failure:
+        """Give why a run of the job could not start now, as a reason and its words."""
+        hashes = check_hashes(self._parts.folder, (job,), file_bytes)
+        now = self._parts.clock.now()
+        row = facts_of(job, hashes, now).claimed(now, "on_time")
+        return await self._refusal(row, job)
 
     async def rehearsal_row(self, key: str) -> OccurrenceRow | None | Failure:
         """Give the row of a rehearsal you asked for, of the job as it is now.
@@ -745,6 +771,7 @@ def job_spec(
         hold_lapses_at=lapses_at,
         go_without=job.without,
         own_job_sent_out=None if job.sent_out_at is None else (job.id, job.sent_out_at),
+        started_by_mail=bool(row.mail),
     )
 
 

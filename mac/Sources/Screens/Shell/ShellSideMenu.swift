@@ -1,10 +1,11 @@
 // The window's side menu, drawn from its state: the app's name with the lamp,
 // a new chat and search, what needs the owner, the places, the chats in their
 // folders, and the settings. Under "Chats" it says when there are none, that
-// they could not be read, or that they are loading while none is in yet. A row
-// picks a top route; a row whose route the gate refuses is drawn disabled.
-// While the service is not up, what needs the owner is what was saved when it
-// stopped, its dots in grey.
+// they could not be read, or that they are loading while none is in yet. While
+// several are being picked, every chat has a tick box there. A row picks a top
+// route; a row whose route the gate refuses is drawn disabled. While the
+// service is not up, what needs the owner is what was saved when it stopped,
+// its dots in grey.
 
 import Core
 import Design
@@ -36,7 +37,9 @@ struct ShellSideMenu: View {
             fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
         } needs: {
-            if !state.needsYou.isEmpty { needs }
+            // While chats are picked they are all in one list below, which has
+            // the room.
+            if !state.needsYou.isEmpty, !isPicking { needs }
         } places: {
             ForEach(state.places, id: \.self) { place in
                 fixedRow(
@@ -46,17 +49,32 @@ struct ShellSideMenu: View {
             if state.showsChats || state.showsFolders {
                 SideHeading(ShellWords.chats) {
                     PartsHost(kind: .sideChatsHeading, plugged: parts, context: context)
+                    if context.managesChats, !state.everyChat.isEmpty {
+                        ChatPickMark(picking: picking)
+                    }
                 }
                 // Rows another area plugs in above the chats, such as the
                 // naming field of a new folder.
                 PartsHost(kind: .sideFolders, plugged: parts, context: context)
-                chatRows
+                if isPicking {
+                    ChatPickRows(chats: state.everyChat, picking: picking)
+                } else {
+                    chatRows
+                }
                 PartsHost(kind: .sideChats, plugged: parts, context: context)
             }
         } foot: {
+            if isPicking {
+                ChatPickActs(chats: state.everyChat, picking: picking, context: context)
+                    .id(ObjectIdentifier(context.source))
+            }
             fixedRow(ShellWords.settings, icon: .settings, row: .settings, to: .settings(.general))
         }
     }
+
+    private var picking: ChatPicking { context.chatsInOrder.picking }
+
+    private var isPicking: Bool { context.managesChats && picking.isOn && state.showsChats }
 
     /// What needs the owner: the first few rows, and the rest once asked for.
     /// The row of the open page is always among those shown.

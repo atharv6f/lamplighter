@@ -630,15 +630,15 @@
             {
               "name": "calendar__add_event",
               "server_tool": "create_event",
-              "action_class": "irreversible",
+              "action_class": "compensable",
               "seen_by_others": false,
-              "can_undo": false,
+              "can_undo": true,
               "answer": "ask",
-              "may_allow": false,
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
-                "text": "With it on, a run may call calendar__add_event: a change that cannot be undone, not seen by others; nothing puts it back.",
+                "text": "With it on, a run may call calendar__add_event: a change that can be made up for, not seen by others; your file gives a way to put it back.",
                 "cut": false,
                 "unseen": []
               },

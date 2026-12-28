@@ -21,6 +21,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
+    SqliteFilesKeptHere,
     SqliteJobLedger,
     SqliteJobStore,
     open_database,
@@ -226,9 +227,40 @@ def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
     # Both change the one work folder, so both take their turns in it.
     job, chat = given
     assert job.folder_turns is not None and job.folder_turns is chat.folder_turns
+    # Both know which files a model on this Mac wrote.
+    assert job.files_here is not None and job.files_here is chat.files_here
     # Both share the models of this Mac, where the chat goes first.
     assert isinstance(job.way, GivesWay) and isinstance(chat.way, GoesFirst)
     assert job.way.way is chat.way.way
+
+
+def test_the_service_starts_by_noting_what_a_killed_command_had_changed(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    tools = made.config.tools
+    make_tool_folders(tools)
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    before = SqliteFilesKeptHere(connection, tools.work_dir, tools.scratch_dir)
+    assert isinstance(asyncio.run(before.begin("sess-kept")), int)
+    (Path(tools.work_dir) / "half.md").write_text("made up")
+    connection.close()
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    kept = open_read_only(made.folder / "state.db", 5.0)
+    assert not isinstance(kept, Failure)
+    assert kept.execute("SELECT * FROM commands_kept_here").fetchall() == []
+    (path,) = kept.execute("SELECT path FROM files_kept_here").fetchone()
+    assert path.endswith("/half.md")
+    kept.close()
 
 
 def test_a_job_waits_for_the_undos_a_kill_cut_off(

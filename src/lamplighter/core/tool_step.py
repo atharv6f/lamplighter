@@ -15,6 +15,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.accounts import is_account_of, is_connector_name, server_of
 from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.changed_call import CHANGED_BY_YOU, read_may_change
 from lamplighter.core.connector_grant import app_it_opens, open_name, opens_account
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import (
@@ -309,7 +310,11 @@ async def tool_payload(
         is_error = True
     else:
         text, is_error = outcome.text, outcome.is_error
-    payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
+    payload: dict[str, JsonValue] = {
+        "call_id": call.call.id,
+        "is_error": is_error,
+        **_your_changes(call),
+    }
     if isinstance(outcome, Failure):
         payload.update(_failure_fields(name, outcome))
     clean = isinstance(outcome, ToolResult) and outcome.clean
@@ -435,7 +440,21 @@ def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObjec
     }
     if call.request is not None:
         payload = {**payload, **call.request.named}
-    return payload
+    return {**payload, **_your_changes(call)}
+
+
+def _your_changes(call: OpenCall) -> JsonObject:
+    # Kept beside the text and not in it, which other code reads as the tool
+    # gave it. The model is told of it as its next request is built.
+    changed = None if call.request is None else call.request.changed
+    if call.request is None or changed is None:
+        return {}
+    may = read_may_change(call.request.may_change)
+    names = {} if may is None else {each.id: each.name for each in may.accounts}
+    moved: JsonObject = (
+        {} if changed.account is None else {"account": names.get(changed.account)}
+    )
+    return {CHANGED_BY_YOU: {"arguments": changed.arguments, **moved}}
 
 
 # The texts that need nothing of the call but the tool's name.

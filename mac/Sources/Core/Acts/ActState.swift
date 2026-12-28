@@ -13,6 +13,9 @@ public enum ActState: Sendable, Equatable {
     /// The Mac's check asks the owner for a proof: Touch ID, the Mac's
     /// password, or a touch for this Mac's key.
     case proving
+    /// The owner said yes, and it waits a few seconds in which they can take
+    /// it back. Nothing has left the app.
+    case held
     /// No answer came: the link dropped, or 30 seconds passed. Whether the
     /// service saved the act is not known.
     case notConfirmed
@@ -35,7 +38,7 @@ public enum ActState: Sendable, Equatable {
                 true
             case .message, .messageAndTryAgain, .startAgain, .workGoingOn, .didNotWork: false
             }
-        case .ready, .sending, .confirming, .proving, .notConfirmed, .done, .ended: false
+        case .ready, .sending, .confirming, .proving, .held, .notConfirmed, .done, .ended: false
         }
     }
 
@@ -43,7 +46,7 @@ public enum ActState: Sendable, Equatable {
     public var isAtAnEnd: Bool {
         switch self {
         case .ready, .done, .refused, .ended: true
-        case .sending, .confirming, .proving, .notConfirmed: false
+        case .sending, .confirming, .proving, .held, .notConfirmed: false
         }
     }
 }
@@ -52,16 +55,18 @@ public enum ActState: Sendable, Equatable {
 public enum ActEnd: Sendable, Equatable {
     /// Nothing was sent: the act may not be sent now.
     case notSent
-    /// The owner cancelled the challenge.
+    /// The owner cancelled the challenge, or took a yes back in the seconds
+    /// it waited.
     case cancelled
     /// The owner left the page.
     case left
     /// The challenge, or the strong question, ran out by the app's clock.
     case ranOut
-    /// The link dropped while the Mac's check asked for a proof.
+    /// The link dropped while the Mac's check asked for a proof, or while
+    /// the yes waited.
     case linkDropped
     /// The record under the card changed while the Mac's check asked for a
-    /// proof.
+    /// proof, or while the yes waited.
     case recordChanged
     /// The act was forgotten with no answer: the owner pressed "See what was
     /// saved", or "Try again" was offered for its whole time. The screen

@@ -691,21 +691,43 @@
             {
               "name": "gmail2__create_draft",
               "server_tool": "create_draft",
-              "action_class": "irreversible",
+              "action_class": "compensable",
               "seen_by_others": false,
-              "can_undo": false,
+              "can_undo": true,
               "answer": "ask",
-              "may_allow": false,
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
-                "text": "With it on, a run may call gmail2__create_draft: a change that cannot be undone, not seen by others; nothing puts it back.",
+                "text": "With it on, a run may call gmail2__create_draft: a change that can be made up for, not seen by others; your file gives a way to put it back.",
                 "cut": false,
                 "unseen": []
               },
               "description": {
                 "source": "outside",
                 "text": "Creates a draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail2__send_email",
+              "server_tool": "google_api/send_email",
+              "action_class": "external_message",
+              "seen_by_others": true,
+              "can_undo": false,
+              "answer": "ask",
+              "may_allow": false,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail2__send_email: a message to someone, seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Send an email from this account.",
                 "cut": false,
                 "unseen": []
               }

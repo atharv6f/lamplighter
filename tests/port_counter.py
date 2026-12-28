@@ -45,7 +45,7 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     FolderStore,
-    FoundMissed,
+    FoundInRun,
     FoundName,
     FoundText,
     Inbound,
@@ -58,7 +58,7 @@ from lamplighter.ports import (
     JobStore,
     JsonObject,
     KeyFile,
-    MissedRunSearch,
+    MailMark,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -83,6 +83,7 @@ from lamplighter.ports import (
     RowsQuery,
     SavedAct,
     SavedJob,
+    SavedMailMark,
     SentRow,
     ServerQuestion,
     SessionInfo,
@@ -437,6 +438,13 @@ class CountedLedger:
             "effects.effect", lambda: self.inner.effect(effect_id)
         )
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self.counter.around(
+            "effects.went_out", lambda: self.inner.went_out(before, limit)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:
@@ -568,15 +576,19 @@ class CountedJobs:
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
         # A tick with no job in force writes nothing, so a kill on either
         # side of it leaves what a kill after the write before it leaves.
         # It is counted as a read, or every quiet tick would be two more kills.
-        idle = not rows and not horizons and not removed
+        idle = not rows and not horizons and not removed and not marks
         return await self.counter.around(
             "jobs.idle_tick" if idle else "jobs.record_tick",
-            lambda: self.inner.record_tick(rows, horizons, removed),
+            lambda: self.inner.record_tick(rows, horizons, removed, marks),
         )
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        return await self.counter.around("jobs.mail_marks", self.inner.mail_marks)
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
         return await self.counter.around("jobs.unsettled", self.inner.unsettled)
@@ -851,17 +863,18 @@ class CountedSessionSearch:
             "search.open_texts", lambda: self.inner.open_texts(words, limit)
         )
 
-
-class CountedMissedRunSearch:
-    # A read, counted so a process that has died dies at it too.
-    def __init__(self, inner: MissedRunSearch, counter: Counter) -> None:
-        self.inner, self.counter = inner, counter
-
-    async def missed(
+    async def chats(
         self, words: Sequence[str], limit: int
-    ) -> tuple[FoundMissed, ...] | Failure:
+    ) -> tuple[FoundText, ...] | Failure:
         return await self.counter.around(
-            "missed.missed", lambda: self.inner.missed(words, limit)
+            "search.chats", lambda: self.inner.chats(words, limit)
+        )
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        return await self.counter.around(
+            "search.runs", lambda: self.inner.runs(words, limit)
         )
 
 

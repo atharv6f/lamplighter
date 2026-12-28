@@ -1,9 +1,10 @@
 """`lamplighter offers`: what your chats would have offered by themselves, to mark.
 
-No chat offers anything by itself yet. This command reads your saved chats
-back, finds what one would have offered after each reply, and asks whether
-you'd have wanted it. So the idea is judged on your own chats before a chat
-ever shows an offer.
+This command reads your saved chats back, finds what one would have offered
+after each reply, and asks whether you'd have wanted it. So the idea is judged
+on your own chats before a chat ever shows an offer. The offer to keep going is
+shown once your marks say you want it (see `repeat_offers.py`). No chat shows
+any of the others yet.
 
 It runs beside the service: it reads the store only, and writes only the
 book of marks. The model that looks at a chat is always one on this Mac.
@@ -18,12 +19,15 @@ from lamplighter.adapters import shown
 from lamplighter.app.check_drafting import first_up
 from lamplighter.app.config import Config
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.offer_marks import LookedAt, OfferBook, mark_lines
+from lamplighter.app.offer_marks import LookedAt, OfferBook, mark_lines, shown_yet
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import (
     Around,
     Chosen,
+    KeepGoing,
     KnownJob,
+    Line,
+    Moment,
     OfferKind,
     Reason,
     Replied,
@@ -32,14 +36,18 @@ from lamplighter.core import (
     fold_reply,
     look_at,
     look_request,
+    next_request,
     read_look,
+    read_next,
     reasons_of,
     route_for,
+    same_requests,
+    weekly_habit,
 )
+from lamplighter.core.harness_texts import every_week
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     Clock,
-    ErrorEvent,
     EventLog,
     Failure,
     JobStore,
@@ -59,6 +67,9 @@ _QUESTION = "Would you have wanted that? [y/n/s to skip]"
 _OF_ONE_LOOK = frozenset({"timeout", "too_large", "invalid_input"})
 _ANSWERS: dict[str, bool | None] = {"y": True, "n": False, "s": None}
 
+# Sends one request to a model, and gives its whole reply.
+type AskModel = Callable[[ModelRequest], Awaitable[Reply]]
+
 
 @dataclass(frozen=True, slots=True)
 class OfferParts:
@@ -73,7 +84,7 @@ class OfferParts:
     around: Around
     zone: tzinfo
     clock: Clock
-    model: Callable[[ModelRequest], Awaitable[Reply]]
+    model: AskModel
     ask: Callable[[], str]
     out: TextIO
     errors: TextIO
@@ -119,6 +130,7 @@ async def mark_offers(parts: OfferParts) -> int:
         return parts.refuse(rows)
     for line in mark_lines(rows) or ["Nothing would have been offered so far."]:
         print(line, file=parts.out)
+    print(shown_yet(rows), file=parts.out)
     return 0
 
 
@@ -165,13 +177,11 @@ async def _look_at_each(
         chat_day = (replied.session_id, replied.moment.day.isoformat())
         if chat_day in found:
             continue
-        look = look_at(replied.moment, reasons_of(replied.moment))
-        reply = await parts.model(look_request(look))
-        stopped = _failure_of_the_model(reply)
+        chosen = await find_offer(parts.model, replied.moment)
+        stopped = _of_every_look(chosen)
         if stopped is not None:
             break
         print(".", end="", file=parts.out, flush=True)
-        chosen = read_look(look, reply)
         if isinstance(chosen, Chosen):
             found[chat_day] = _Found(replied, chosen)
             continue
@@ -188,17 +198,43 @@ async def _look_at_each(
     return list(found.values()), stopped
 
 
-def _failure_of_the_model(reply: Reply) -> Failure | None:
+async def find_offer(model: AskModel, moment: Moment) -> Chosen | None | Failure:
+    """Give the one offer that fits after this reply, or None. A repeat comes first."""
+    if "repeat" not in moment.done:
+        repeat = await _repeat_of(model, moment)
+        if repeat is not None:
+            return repeat
+    reasons = [each for each in reasons_of(moment) if each.kind != "repeat"]
+    if not reasons:
+        return None
+    look = look_at(moment, reasons)
+    return read_look(look, await model(look_request(look)))
+
+
+async def _repeat_of(model: AskModel, moment: Moment) -> Chosen | None | Failure:
+    # The offer to keep going, when next week's request needs nothing of you.
+    habit = weekly_habit(moment)
+    if habit is None:
+        return None
+    going = read_next(await model(next_request(habit.weekday, habit.requests)))
+    if not isinstance(going, KeepGoing):
+        return going
+    text = f"Do this {every_week(habit.weekday, going.until)}"
+    # The asking before this one is what shows that you keep asking.
+    before = same_requests(moment)[-1]
+    return Chosen(Reason("repeat", text), Line(before.text, before.day))
+
+
+def _of_every_look(chosen: Chosen | None | Failure) -> Failure | None:
     """Give why no other look would work either, or None when one may.
 
     A look that took too long, or was too large, fails for its own chat
     alone. It would fail again next time, so it counts as one that chose
     nothing.
     """
-    if not isinstance(reply.end, ErrorEvent):
+    if not isinstance(chosen, Failure) or chosen.kind in _OF_ONE_LOOK:
         return None
-    failure = reply.end.failure
-    return None if failure.kind in _OF_ONE_LOOK else failure
+    return chosen
 
 
 def _ask_about_each(parts: OfferParts, found: Sequence[_Found]) -> Failure | None:
@@ -290,7 +326,7 @@ async def known_jobs(saved: JobStore) -> tuple[KnownJob, ...] | Failure:
 
 async def model_on_this_mac(
     config: Config, models: ModelSet, service_runs: bool
-) -> Callable[[ModelRequest], Awaitable[Reply]] | Failure:
+) -> AskModel | Failure:
     """Give the way to ask the first model on this Mac that answers.
 
     It is one a private chat may use, so nothing it is sent leaves this Mac.

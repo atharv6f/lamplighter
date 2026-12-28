@@ -2,6 +2,7 @@
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
 from lamplighter.adapters.apple_names import AppleNameFinder
+from lamplighter.adapters.apple_reminders import HELPER, AppleReminders
 from lamplighter.adapters.chat_search import ChatSearch
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
@@ -16,7 +17,9 @@ from lamplighter.adapters.fake_model_list import FakeModelList
 from lamplighter.adapters.fake_model_servers import FakeModelServers
 from lamplighter.adapters.fake_name_finder import FakeNameFinder
 from lamplighter.adapters.fake_pdf_reader import FakePdfReader
+from lamplighter.adapters.fake_place_names import FakePlaceNames
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
+from lamplighter.adapters.fake_reminders import FakeReminders
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_skill_source import FakeSkillSource
@@ -31,7 +34,7 @@ from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
-from lamplighter.adapters.job_proposal import JobProposals
+from lamplighter.adapters.job_proposal import MORE_TIMES, ON_EMAIL, JobProposals
 from lamplighter.adapters.json_key_file import KEY_FILE, JsonKeyFile
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
@@ -40,6 +43,7 @@ from lamplighter.adapters.notifying_inbox import NotifyingInbox
 from lamplighter.adapters.notifying_log import NotifyingLog
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.recorded_model import RecordingModel, ReplayedModel
+from lamplighter.adapters.reminder_tool import ReminderTool
 from lamplighter.adapters.scripted_channel import ScriptedChannel
 from lamplighter.adapters.scripted_model import (
     ScriptedBreak,
@@ -71,12 +75,18 @@ from lamplighter.adapters.xlsx_workbooks import XlsxWorkbooks
 
 __all__ = [
     "AppleNameFinder",
+    "AppleReminders",
+    "HELPER",
+    "FakeReminders",
+    "ReminderTool",
     "AIMED_MARKER",
     "flush_folder",
     "replace_flushed",
     "write_flushed",
     "shown",
     "JobProposals",
+    "MORE_TIMES",
+    "ON_EMAIL",
     "ChatSearch",
     "CountingIds",
     "ADMIN_KEY_FOLDER",
@@ -107,6 +117,7 @@ __all__ = [
     "FakeBroker",
     "FakeCompensator",
     "FakePdfReader",
+    "FakePlaceNames",
     "FakeProofs",
     "made_up_signature",
     "NotifyingInbox",

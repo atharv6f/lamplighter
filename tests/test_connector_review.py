@@ -34,7 +34,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.fake_clock import START, FakeClock
-from tests.test_connector_approval import TOOLS
+from tests.test_connector_approval import BOARD_NAME, NAMED_FILE, TOOLS
 from tests.test_connector_file import HTTP_FILE, URL, limits, with_confirm
 from tests.test_mcp_provider import NotesServer
 
@@ -431,6 +431,15 @@ def test_a_tool_with_no_hints_says_so(tmp_path: Path) -> None:
     review.server.tools[1] = created
     review.run()
     assert "  Its hints: none stated." in review.said
+
+
+def test_the_review_says_which_tool_names_a_target(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    review.server.tools.append(BOARD_NAME)
+    review.write(NAMED_FILE)
+    review.run()
+    assert "  Its title is named by: board_name." in review.said
 
 
 def test_an_undo_says_where_each_of_its_values_comes_from(tmp_path: Path) -> None:

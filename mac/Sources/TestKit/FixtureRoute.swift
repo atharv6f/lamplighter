@@ -72,6 +72,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
             return .artifact(
                 SessionId(rawValue: try field["session"]),
                 ArtifactId(rawValue: try field["artifact"]))
+        case .artifactAlone:
+            return .artifactAlone(ArtifactId(rawValue: try field["artifact"]))
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
         case .leaveSafeMode: return .leaveSafeMode
         case .questionHistory: return .questionHistory
@@ -89,6 +91,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .connector: return .connector(server: try field["server"])
         case .addAccount: return .addAccount(service: field.fields["service"])
         case .copyChanges: return .copyChanges(WorkspaceId(rawValue: try field["workspace"]))
+        case .sentAndChanged: return .sentAndChanged
+        case .sentOne: return .sentOne(EffectId(rawValue: try field.effect()))
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))
         case .addSkill: return .addSkill
@@ -172,6 +176,14 @@ private struct Fields {
             throw problem("A step is a number from 1, not \(fields["step"] ?? "")")
         }
         return step
+    }
+
+    /// A change's row in the ledger.
+    func effect() throws -> Int {
+        guard let effect = Int(try self["effect"]) else {
+            throw problem("A change is named by its number, not \(fields["effect"] ?? "")")
+        }
+        return effect
     }
 
     func problem(_ words: String) -> DecodingError {

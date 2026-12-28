@@ -74,7 +74,7 @@ public enum ChatRenamePlace: Sendable {
     var didNotGo: Bool {
         switch control.state {
         case .refused, .notConfirmed, .confirming, .ended, .done: !isOver
-        case .ready, .sending, .proving: false
+        case .ready, .sending, .proving, .held: false
         }
     }
 

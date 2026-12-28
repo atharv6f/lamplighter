@@ -19,7 +19,8 @@
       "folders",
       "jobs",
       "models",
-      "memory"
+      "memory",
+      "artifacts"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -464,6 +465,43 @@
           "looked_up": [],
           "unreadable": [],
           "rev": "memory-1",
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "artifact.list",
+      "params": {
+        "folder": "fld_made_up_1"
+      },
+      "answer": {
+        "result": {
+          "artifacts": [
+            {
+              "artifact": {
+                "id": "a-00000000000a",
+                "type": "document",
+                "title": "What is new in Larkspur 2",
+                "private": false,
+                "outside": false,
+                "version": 3
+              },
+              "session": "ses_made_up_2",
+              "changed_at": "2026-12-09T11:30:00Z"
+            },
+            {
+              "artifact": {
+                "id": "a-00000000000b",
+                "type": "sheet",
+                "title": "Larkspur launch, day by day",
+                "private": false,
+                "outside": false,
+                "version": 1
+              },
+              "session": "ses_made_up_2",
+              "changed_at": "2026-12-08T11:30:00Z"
+            }
+          ],
           "at_pos": 3
         }
       }

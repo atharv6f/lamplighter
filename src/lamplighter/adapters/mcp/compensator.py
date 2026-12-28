@@ -6,11 +6,10 @@ from dataclasses import replace
 from lamplighter.adapters.mcp.call_answer import (
     SOURCE,
     compensation,
-    sign_in_missing,
     unsent,
 )
 from lamplighter.adapters.mcp.server_link import ServerLink
-from lamplighter.adapters.mcp.server_send import Attempt, Sent, ServerSend, Unsent
+from lamplighter.adapters.mcp.server_send import Sent, ServerSend, Unsent
 from lamplighter.ports import (
     Clock,
     Compensated,
@@ -64,38 +63,13 @@ class McpCompensator:
     async def _answer(
         self, server: ConnectorServer, tool: str, arguments: JsonObject
     ) -> Compensated | Failure:
-        got = await self._sent(server, tool, arguments)
+        deadline = self._send.deadline(server)
+        got = await self._send.once(server, tool, arguments, deadline)
         if isinstance(got, Failure):
             return got
         if isinstance(got, Unsent):
             return unsent(server.name, got.failure)
         return compensation(server.name, got.failure if isinstance(got, Sent) else got)
-
-    async def _sent(
-        self, server: ConnectorServer, tool: str, arguments: JsonObject
-    ) -> Attempt:
-        """Send the call, and once more with a renewed token if the first was refused.
-
-        A refused token ran nothing, so the second send is the only one
-        that reaches the tool.
-        """
-        send = self._send
-        token = await send.first_token(server)
-        if isinstance(token, Failure):
-            return token
-        deadline = send.deadline(server)
-        got = await send.attempt(server, tool, arguments, token, deadline)
-        refused = (
-            isinstance(got, Unsent | Sent) and got.failure.kind == "sign_in_needed"
-        )
-        if not refused:
-            return got
-        if token is None:
-            return sign_in_missing(server.name)
-        token = await send.renewed(server, token)
-        if isinstance(token, Failure):
-            return token
-        return await send.attempt(server, tool, arguments, token, deadline)
 
 
 def _parts(recipe: JsonObject) -> tuple[str, str, JsonObject]:

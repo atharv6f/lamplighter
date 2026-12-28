@@ -245,7 +245,10 @@ class AskingInbox:
         if inbound.kind != "message":
             return await self._inner.accept(inbound)
         asked = WorkspaceAsk(ONE, self._request, self._review)
-        return await self._inner.accept(dataclasses.replace(inbound, workspace=asked))
+        kept = inbound.private or self._request.private
+        return await self._inner.accept(
+            dataclasses.replace(inbound, workspace=asked, private=kept)
+        )
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:
         return await self._inner.pending()

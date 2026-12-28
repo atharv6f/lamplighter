@@ -274,10 +274,29 @@ def wrong_day(name: str, reason: str) -> str:
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
 
 
-# Ends the text above, so a run can tell that it was told so once already.
+def unknown_address(name: str, reason: str) -> str:
+    """Tell the model a message would go to an address that nobody gave."""
+    return (
+        f"{name} was not run: {reason} is in nothing you were told or have read."
+        " Look the address up, or ask the person for it. Never guess one."
+    )
+
+
+# Ends the text of `wrong_day`, so a run can tell that it was told so once already.
 WRONG_DAY_AGAIN = (
     "Make the call again with the right day. If the day is right as it is, send the"
     " same call again."
+)
+
+
+def wrong_moment(name: str, reason: str) -> str:
+    """Tell the model a reminder's day does not fit the words that say when."""
+    return f"{name} was not run: {reason} {WRONG_MOMENT_AGAIN}"
+
+
+WRONG_MOMENT_AGAIN = (
+    "Make the call again with that put right. If it is right as it is, send the same"
+    " call again."
 )
 
 
@@ -353,6 +372,22 @@ def late_yes(name: str, hours: int) -> str:
     )
 
 
+def changed_by_you(changes: str) -> str:
+    """Tell the model what you changed in its call before you said yes to it."""
+    return (
+        "The person changed this call before saying yes. These values of theirs took"
+        f" the place of yours: {changes}. Go by what they wrote, and do not change it"
+        " back."
+    )
+
+
+# Ends the text of a late yes to a call you changed.
+LATE_YES_CHANGED = (
+    "Make it with the arguments you wrote the first time: the person's changes are"
+    " put in again."
+)
+
+
 def superseded(name: str) -> str:
     """Tell the model a message of yours came before the call could run."""
     return (
@@ -364,6 +399,7 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+ACCOUNT_IS_GONE = "the account the person moved it to can't be used now"
 SHOWN_HAS_CHANGED = (
     "Nothing was changed. After the person was asked, something else changed what"
     " this call would save, so their yes was for something else. Look at it as it"
@@ -468,7 +504,7 @@ def linked_artifact() -> str:
 def linked_job() -> str:
     """Give the note beside a job you linked, whose name follows it."""
     return (
-        "The user linked this job of theirs, which runs on its own at set times."
+        "The user linked this job of theirs, which runs on its own."
         " look_at_jobs gives its setup and its results."
     )
 
@@ -890,9 +926,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Chats: the user talks to you in a terminal chat or on Telegram. A"
         " service on the Mac answers both all day and runs scheduled jobs.",
         f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
-        " or on this Mac. What one on this Mac reads goes to no other model without"
-        " their yes, but it may search the web; `Keep all work on this Mac` in the"
-        " app stops that.",
+        " or on this Mac. What one here reads goes to others only by their yes, but"
+        " it may search the web; `Keep all work on this Mac` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -910,8 +945,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
-        " watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule or on new"
+        " email, with nobody watching. look_at_jobs tells what they are and"
+        " what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
@@ -1147,13 +1183,49 @@ OFFER_LOOK_SYSTEM = (
     "Answer only by calling choose_offer, once."
 )
 
+
+def next_request_system(weekday: str) -> str:
+    """Ask what the request of next `weekday` would be, after three alike."""
+    return (
+        "A person typed the requests below to an assistant app, each on another"
+        f" {weekday}, oldest first. Think ahead to next {weekday}, when the app would"
+        " do the same for them without hearing from them first.\n\n"
+        f'"next": the full request the app would carry out next {weekday}, with the'
+        " exact subject in it: which person, place, book, file, thing.\n"
+        '"needs": what the person would have to tell, choose or hand over before the'
+        ' app could write "next", in a few words. Look at what changes from one'
+        " request to the next. A new name, place, topic or thing each time is their"
+        " choice and nobody can guess it, so it goes here. So does anything they"
+        ' attach or paste, which is what "this" and "these" mean. Leave it empty when'
+        " the subject is the same each time and the app can look up the rest by"
+        " itself, such as this week's news, their mail, their calendar, their"
+        " accounts, their files. Different words for the same thing are not a"
+        " change.\n"
+        '"over_when": the event after which asking makes no sense any more, in at'
+        ' most six words, said to the person as "you", such as "your parcel has'
+        ' arrived". Leave it empty when it could go on for years. A list that empties'
+        " and fills again, such as unpaid invoices or unread mail, isn't over when it"
+        " is empty.\n\n"
+        "Answer with JSON only:"
+        ' {"next": "...", "needs": "...", "over_when": "..."}'
+    )
+
+
+def every_week(weekday: str, until: str | None) -> str:
+    """Say how long an offered request goes on: every Friday, until its end."""
+    return f"every {weekday}" + ("" if until is None else f" until {until}")
+
+
+def yes_to_every_week(weekday: str, until: str | None) -> str:
+    """Give the message that says yes to a chat's offer, as yours."""
+    if until is None:
+        return f"Yes, do this every {weekday} from now on."
+    return f"Yes, do this {every_week(weekday, until)}."
+
+
 # What must be true for each kind of offer, shown beside an offer of that kind.
+# A repeat has none: it has a question of its own, `next_request_system`.
 OFFER_CONDITIONS: Mapping[OfferKind, str] = {
-    "repeat": (
-        "they will need the same answer, brought up to date, again and again."
-        " Not a piece of work that ends one day, such as a fix, a text, a"
-        " delivery or an illness, and not a new subject each time"
-    ),
     "watch": (
         "they keep asking whether one thing on the page has changed. Not if"
         " they look up something else each time"

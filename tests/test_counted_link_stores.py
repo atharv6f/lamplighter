@@ -11,7 +11,6 @@ from lamplighter.adapters.in_memory import InMemoryKeyFile
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteFolderStore,
-    SqliteMissedRunSearch,
     SqliteOperationStore,
     SqlitePutOffStore,
     SqliteSessionSearch,
@@ -22,7 +21,6 @@ from lamplighter.ports import (
     Anchor,
     FolderStore,
     KeyFile,
-    MissedRunSearch,
     OperationEnd,
     OperationStart,
     OperationStore,
@@ -38,7 +36,6 @@ from tests.port_counter import (
     CountedAnchor,
     CountedFolders,
     CountedKeyFile,
-    CountedMissedRunSearch,
     CountedOperations,
     CountedProofs,
     CountedPutOff,
@@ -67,9 +64,6 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     search: SessionSearch = CountedSessionSearch(
         SqliteSessionSearch(connection), counter
     )
-    missed: MissedRunSearch = CountedMissedRunSearch(
-        SqliteMissedRunSearch(connection), counter
-    )
     anchor: Anchor = CountedAnchor(StoreKeyFolder(tmp_path), counter)
     key_file: KeyFile = CountedKeyFile(InMemoryKeyFile(), counter)
     act = SavedAct("req-1", "memory.test", "a" * 64, {}, AT)
@@ -94,7 +88,8 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert run(search.names(["trip"], 1)) == ()
     assert run(search.texts(["trip"], 1)) == ()
     assert run(search.open_texts(["trip"], 1)) == ()
-    assert run(missed.missed(["trip"], 1)) == ()
+    assert run(search.chats(["trip"], 1)) == ()
+    assert run(search.runs(["trip"], 1)) == ()
     assert anchor.kind == "store"
     assert run(anchor.read()).keys == ()
     assert run(key_file.write(())) is None
@@ -117,7 +112,8 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "search.names": (),
         "search.texts": (),
         "search.open_texts": (),
-        "missed.missed": (),
+        "search.chats": (),
+        "search.runs": (),
         "anchor.read": (),
         "keys.write": ("keys.write",),
         "keys.read": (),

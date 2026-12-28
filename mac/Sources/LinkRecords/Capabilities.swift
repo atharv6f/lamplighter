@@ -16,9 +16,9 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
-    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "document.type", "page.rows", "page.save", "page.broke", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
+    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.list", "document.type", "page.rows", "page.save", "page.broke", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
-    CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
+    CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.decline_offer", "session.stop", "session.waiting", "question.answer", "question.with_changes", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "files", calls: ["file.add"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),
@@ -57,7 +57,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
     CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),
-    CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob"], after: ["sessions"]),
+    CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob", "sent.list", "sent.get"], after: ["sessions"]),
     CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
     CapabilityRow(name: "rules", calls: ["rule.list", "rule.try", "rule.put", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),

@@ -196,6 +196,8 @@ def _refused_before_running(server: str, got: SessionFailure) -> Failure | None:
             retry_after_ms=wait,
             detail=detail,
         )
+    if got.kind == "left_alone":
+        return _failure("conflict", "none", got.message, detail)
     if got.kind == "unreachable":
         return _failure(
             "unavailable", "none", f"{server} could not be reached.", detail

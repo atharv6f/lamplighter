@@ -426,7 +426,8 @@ def _short(seqs: Sequence[int]) -> str:
 def jobs_once(saved: Saved, seen: Seen, jobs: Sequence[ScheduledJob]) -> list[str]:
     """Each time a job was due has one row in an end state, and no row another time.
 
-    A row of a run asked for by hand must end too, but is held to no time.
+    A row of a run asked for by hand, or that new email started, must end too,
+    but is held to no time.
 
     The range of each job is read from the scheduler's own writes: from the
     first horizon it saved to the last. No saved horizon is later than the
@@ -438,8 +439,9 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Sequence[ScheduledJob]) -> list[st
     for row in saved.occurrences:
         if row.state not in END_STATES:
             wrong.append(f"{row.key} is still {row.state}")
-        # A run you asked for by hand is at no time of the job's schedule.
-        if row.mode != "by_hand":
+        # A run you asked for by hand, or that new email started, is at no time
+        # of the job's schedule.
+        if row.mode != "by_hand" and not row.mail:
             by_job.setdefault(row.job_id, []).append(row)
     for job in jobs:
         horizons = [
@@ -1122,7 +1124,8 @@ def _late_answers(events: Sequence[Event], came: Mapping[str, str]) -> list[str]
     return wrong
 
 
-# What only a session's side log holds: the owner's own acts on it.
+# What only a session's side log holds: the owner's own acts on it, and the
+# one offer the service makes beside it.
 SIDE_LOG_TYPES = frozenset(
     {
         "session_named",
@@ -1133,6 +1136,8 @@ SIDE_LOG_TYPES = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
     }
 )
 

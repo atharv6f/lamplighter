@@ -1,16 +1,20 @@
 """What a chat or a job shows when it needs an app, and how it goes on after."""
 
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.sqlite import SqliteJobLedger
 from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.chat_answering import answering_set
 from lamplighter.core.asking import SKIPPED
+from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.connect_app import connected_text
 from lamplighter.core.link import Timeline, run_entries
 from lamplighter.ports import (
+    ArrivedMail,
     Failure,
     HowToAnswer,
     Inbound,
@@ -262,6 +266,34 @@ def test_approving_for_a_job_gives_it_the_account_and_runs_it(
     assert bench.job().connector_tools == ("slack__list_notes",)
     assert [row.job_id for row in bench.runs()] == ["digest"]
     assert bench.needs() == ()
+
+
+def test_a_run_that_new_email_started_goes_on_with_that_email(
+    bench: ConnectBench,
+) -> None:
+    ledger = SqliteJobLedger(bench.chats.connection)
+    mail = (ArrivedMail("gmail", ("m1", "m2")),)
+    now = bench.chats.clock.now()
+    started = replace(by_hand_row(DIGEST, {}, now, set()), mode="on_time", mail=mail)
+    skipped = replace(
+        started,
+        key="digest@later",
+        due_at=utc_text(now + timedelta(seconds=30)),
+        state="skipped",
+        reason="overlap",
+        mode=None,
+        session_id=None,
+        ended_at=started.claimed_at,
+        mail=(),
+    )
+    assert run(ledger.record_tick((started, skipped), {}, ())) is None
+    a_job_asks(bench)
+    assert run(ledger.move(started.key, "ok", None, started.claimed_at)) is None
+    bench.later()
+    bench.usable()
+    assert isinstance(bench.approve(job="digest"), dict)
+    (again,) = bench.runs()
+    assert (again.mode, again.mail) == ("by_hand", mail)
 
 
 def test_approving_for_no_job_leaves_the_jobs_as_they_are(

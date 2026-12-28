@@ -10,7 +10,7 @@ import Words
 public func pageBoxPrompt(_ route: Route) -> AppWords? {
     switch route {
     case .home, .chat, .chatAround, .runStep, .runChanges, .runDetails, .undoPlan, .artifact,
-        .jobs, .job, .memory, .memoryFact, .skills, .skill:
+        .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
     case .menuBar, .setUp, .search: nil
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,
@@ -21,7 +21,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
     case .connections, .connector: PageBoxWords.accounts
     case .questionHistory, .memoryTest, .improvement, .configs, .experiments, .status, .notices,
         .developer, .developerTrial, .recordSent, .recordCompare, .killTests, .parts, .machinery,
-        .safetyRecord:
+        .safetyRecord, .sentAndChanged, .sentOne:
         PageBoxWords.anything
     }
 }

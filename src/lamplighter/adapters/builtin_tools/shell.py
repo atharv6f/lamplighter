@@ -7,7 +7,11 @@ under the profile that can write nothing, so it is a read.
 import asyncio
 from dataclasses import replace
 
-from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
+from lamplighter.adapters.builtin_tools.settings import (
+    ToolSettings,
+    closed_paths,
+    command_env,
+)
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.ports import (
     Command,
@@ -164,6 +168,7 @@ def _command(
         profile=profile,
         wall_ms=seconds * 1000,
         capture_bytes=CAPTURE_BYTES,
+        closed=closed_paths(arguments),
     )
 
 

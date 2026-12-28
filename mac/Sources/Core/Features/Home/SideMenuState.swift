@@ -81,6 +81,9 @@ public struct SideMenuState: Sendable, Equatable {
     public let folders: [SideFolder]
     /// The chats in no folder, the most recent first.
     public let chats: [SideChat]
+    /// Every chat, in a folder or not, the most recent first: what is picked
+    /// from.
+    public let everyChat: [SideChat]
     /// Whether the chats are listed: the store they come from lists
     /// `sessions`.
     public let showsChats: Bool
@@ -137,11 +140,10 @@ public struct SideMenuSources {
     let needsYou = waiting.filter { $0.place != keepsItsRow.map { .chat($0) } }
     let above = Set(needsYou.map(\.place))
     let asking = Set(waiting.map(\.place)).subtracting(above)
-    let listed = sources.chats.sessions.values.filter {
-        listedKinds.contains($0.sessionKind) && !above.contains(.chat($0.id))
-    }
+    let every = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
+    let listed = every.filter { !above.contains(.chat($0.id)) }
     let open = openFolder(route, sessions: sources.chats.sessions)
-    let folders = sources.main.folders.values.sorted(by: inMenuOrder).map { folder in
+    let folders = foldersInOrder(sources.main).map { folder in
         let inside = listed.filter { $0.folder == folder.id }
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
@@ -159,6 +161,7 @@ public struct SideMenuSources {
         folders: folders,
         chats: sideChats(
             listed.filter { $0.folder.map { !filed.contains($0) } ?? true }, asking: asking),
+        everyChat: sideChats(every, asking: Set(waiting.map(\.place))),
         showsChats: sources.chats.facts?.offers("sessions") == true,
         chatsRead: chatsRead(sources.chatsRead),
         showsFolders: sources.main.facts?.offers("folders") == true,
@@ -207,7 +210,7 @@ private func pageRoute(of row: SideRow) -> Route {
     }
 }
 
-private func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
+func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
     (left.name, left.id.rawValue) < (right.name, right.id.rawValue)
 }
 
@@ -294,7 +297,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact: .memory
     case .skills, .skill, .addSkill, .newSkill, .candidate: .skills
-    case .connections, .connector, .addAccount: .connections
+    case .connections, .connector, .addAccount, .sentAndChanged, .sentOne: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord, .improvement, .configs, .experiments:
         .developer

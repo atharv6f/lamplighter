@@ -27,11 +27,14 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.link import job_app_entries
 from lamplighter.ports import (
     ActChange,
+    ArrivedMail,
     ByYou,
     Failure,
     Inbound,
     JobPut,
     JsonObject,
+    OccurrenceState,
+    RowsQuery,
     SavedJob,
     ScheduledJob,
     job_hash,
@@ -42,6 +45,15 @@ from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import AttentionEntry
 
 _EITHER = (False, True)
+# Every state of a job's row but those of one that never ran.
+_HAD_A_RUN: tuple[OccurrenceState, ...] = (
+    "running",
+    "waiting",
+    "ok",
+    "failed",
+    "delivery_failed",
+    "expired",
+)
 JOB_CHANGED = "The job changed since you saw it. Look again."
 
 
@@ -131,7 +143,10 @@ async def account_given(
     row = await row_by_hand(context, after, now)
     if isinstance(row, Failure):
         return row
-    return ActChange(put_job=put, ledger_row=row)
+    mail = await _mail_of_the_last_run(jobs, job_id)
+    if isinstance(mail, Failure):
+        return mail
+    return ActChange(put_job=put, ledger_row=replace(row, mail=mail))
 
 
 async def wake_the_work(
@@ -160,6 +175,17 @@ def tools_for_job(
         if each.server == server
         for tool in each.tools
     )
+
+
+async def _mail_of_the_last_run(
+    jobs: JobsParts, job_id: str
+) -> tuple[ArrivedMail, ...] | Failure:
+    # A run that new email started asked for the app because of that email, so the
+    # run that carries on has it too, and asks before web reads as that one did.
+    rows = await jobs.ledger.page(RowsQuery(job_id=job_id, states=_HAD_A_RUN, limit=1))
+    if isinstance(rows, Failure):
+        return rows
+    return rows[0].mail if rows else ()
 
 
 def _with_account(

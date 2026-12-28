@@ -88,12 +88,15 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    FilesKeptHere,
     IdSource,
     Inbox,
     JsonObject,
+    Mailbox,
     MemoryStore,
     NameFinder,
     Outbox,
+    PlaceNames,
     RolloutLedger,
     ThingName,
     ToolEntry,
@@ -172,7 +175,8 @@ class Stores:
     in use, which the stores' scan knows, or the shape of one. `disk_folders`
     says in which folders outside the work folder an undo may put files back.
     `changes_made` reads what was changed in your accounts, and stores with
-    none pick no account by whom you wrote to.
+    none pick no account by whom you wrote to. `files_here` knows which files
+    a run kept on this Mac wrote.
     """
 
     log: EventLog
@@ -186,6 +190,7 @@ class Stores:
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None
+    files_here: FilesKeptHere | None = None
 
 
 async def _nothing_to_close() -> None:
@@ -212,7 +217,10 @@ class Connectors:
     `preloaded` names the sets a run starts with loaded, as a job's do.
     `broker` holds the sign-ins of the servers named in `signed_in`.
     `compensator` makes the call that undoes a connector change, over the
-    same sessions as the tools.
+    same sessions as the tools, and `place_names` asks over them what a place
+    a call sends to is called.
+    `mailbox` asks the accounts in `mail_accounts` for new email. Those are
+    the ones of Gmail itself: no other sign-in is sent there.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -224,6 +232,9 @@ class Connectors:
     broker: CredentialBroker | None = None
     signed_in: frozenset[str] = frozenset()
     compensator: Compensator | None = None
+    place_names: PlaceNames | None = None
+    mailbox: Mailbox | None = None
+    mail_accounts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -623,6 +634,7 @@ class ChatConfigs:
                 tooling.undoer, stores.disk_folders, undoer_on(stores.blobs)
             ),
             compensator=tooling.connectors.compensator,
+            place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(
                 session_children(tooling.tools, parts.reader(config))
@@ -634,6 +646,7 @@ class ChatConfigs:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
+            files_here=stores.files_here,
         )
         shared, kept = (
             asking_run_spec(run_spec(config, tooling, parts.code_revision, private))

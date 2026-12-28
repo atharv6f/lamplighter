@@ -148,6 +148,7 @@ def test_a_task_s_servers_get_their_own_data_and_an_empty_state(
         "slack_search_channels",
         "slack_send_message_draft",
         "slack_send_message",
+        "slack_api/channel_name",
     }
 
 

@@ -11,6 +11,7 @@ from lamplighter.adapters.chat_search import KEPT_ALREADY, LEFT_OUT
 from lamplighter.ports import (
     Asker,
     Failure,
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -51,6 +52,16 @@ class Saved:
     ) -> tuple[FoundText, ...] | Failure:
         shown = [each for each in self.messages if not each.once_private]
         return await Saved(shown, self.failure).texts(words, limit)
+
+    async def chats(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        raise AssertionError("the tool looks for more than one text of a chat")
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        raise AssertionError("the tool looks for no job")
 
 
 async def title_of(session_id: str) -> str | Failure:

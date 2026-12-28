@@ -37,11 +37,14 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lamplighter.adapters import (
+    HELPER,
     AdminKeyFolder,
     AppleNameFinder,
+    AppleReminders,
     ChatSearch,
     EcdsaProofs,
     FakeBroker,
+    FakeReminders,
     FileBlobStore,
     FileConfigStore,
     FileLedger,
@@ -52,6 +55,7 @@ from lamplighter.adapters import (
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    ReminderTool,
     ScriptedModel,
     ScriptedReply,
     SearchInTurn,
@@ -103,10 +107,16 @@ from lamplighter.adapters.chatgpt import (
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_tools import (
+    CalendarTools,
+    GmailTools,
+)
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -116,6 +126,7 @@ from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
     WallPrefix,
@@ -192,6 +203,7 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slack_tools import SlackTools
 from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
@@ -204,6 +216,7 @@ from lamplighter.adapters.sqlite import (
     SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFilesKeptHere,
     SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
@@ -226,6 +239,7 @@ from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
+from lamplighter.app.app_build import built_app
 from lamplighter.app.app_models import (
     AppModelsParts,
     file_called,
@@ -330,6 +344,7 @@ from lamplighter.app.connector_review import LinkFor, ReviewParts, review_comman
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_server import (
@@ -344,6 +359,7 @@ from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.jobs_commands import jobs_list
+from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
@@ -445,6 +461,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.readers import ChatReader
+from lamplighter.app.reminder_undo import ReminderUndo
 from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import any_sees, offers_of
@@ -482,7 +499,12 @@ from lamplighter.app.secrets import (
     scan_store,
 )
 from lamplighter.app.served_screens import Screens, served_screens
-from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
+from lamplighter.app.service import (
+    EXIT_STORE,
+    ServiceParts,
+    ServiceStores,
+    serve,
+)
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
     Mac,
@@ -576,7 +598,10 @@ from lamplighter.ports import (
     KeepImage,
     ModelClient,
     ModelProfile,
+    OAuthSignIn,
     OperationStore,
+    PlaceNames,
+    Reminders,
     Screen,
     Secret,
     SecretStore,
@@ -1473,7 +1498,8 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                opened = HttpTransport(transport.url)
+                extra = EXTRA_TOOLS.get(transport.url)
+                opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
             launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
@@ -1545,7 +1571,8 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded_keys(keys, secrets)
     clock = SystemClock()
-    connectors = ProcessConnectors(secrets, redaction.add)
+    reminders = _reminders(config, clock)
+    connectors = ProcessConnectors(secrets, redaction.add, reminders)
     # Every config's tools work in the place's one folder, through one handle.
     work = SharedWorkFolder(config.tools.work_dir)
     browsers = _reader_place(config, secrets, clock)
@@ -2310,7 +2337,8 @@ def service_parts(
         keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
-    connectors = ProcessConnectors(secrets, redaction.add)
+    reminders = _reminders(config, clock)
+    connectors = ProcessConnectors(secrets, redaction.add, reminders)
     # Every config's tools work in the place's one folder, through one
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
@@ -2362,8 +2390,25 @@ def service_parts(
         folder_tools=lambda each, blobs: tools_in_folders(
             each, clock, open_web(), blobs
         ),
+        reminder_tools=lambda zone: (
+            () if reminders is None else (ReminderTool(reminders, zone, clock, ids),)
+        ),
         page_layouts=pages,
     )
+
+
+def _reminders(config: Config, clock: Clock) -> Reminders | None:
+    """Give your Reminders, or None where Lamplighter's app for them is not built.
+
+    A trial service keeps its reminders in memory, so nothing you or a test
+    tries there reaches your own lists.
+    """
+    if config.service.instance != "main":
+        return FakeReminders()
+    app = built_app(REPO_ROOT)
+    if app is None or not (app / HELPER).is_dir():
+        return None
+    return AppleReminders(app / HELPER, clock)
 
 
 def _signing_keys(config: Config) -> KeySources:
@@ -3068,6 +3113,17 @@ def copy_tooling(
 
 # The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
+# What Gmail's shipped file gives: Google's own address, and who signs you in.
+GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+GOOGLE_SIGN_IN = "https://accounts.google.com"
+# Google's and Slack's own addresses, and no other: the tools beside each use
+# its sign-in on that company's web API, so no other server's token may ever
+# get there.
+EXTRA_TOOLS: Mapping[str, ExtraTools] = {
+    GMAIL_SERVER: GmailTools(),
+    "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
+    "https://mcp.slack.com/mcp": SlackTools(),
+}
 
 
 class ProcessConnectors:
@@ -3088,14 +3144,19 @@ class ProcessConnectors:
     one again opens it again, and the end closes it with the rest.
 
     The broker reads each sign-in from the Keychain when a call needs it,
-    and `on_new_secret` hears of each before it is sent.
+    and `on_new_secret` hears of each before it is sent. An undo of a reminder
+    goes to `reminders`, which no swap changes.
     """
 
     def __init__(
-        self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+        self,
+        secrets: SecretStore,
+        on_new_secret: Callable[[Secret], None],
+        reminders: Reminders | None = None,
     ) -> None:
         self._secrets = secrets
         self._on_new_secret = on_new_secret
+        self._reminders = None if reminders is None else ReminderUndo(reminders)
         # The config the first tools were built on, whose limits a swap
         # reads your files under too.
         self._built_on: tuple[Config, BlobStore] | None = None
@@ -3103,6 +3164,7 @@ class ProcessConnectors:
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
+        self._place_names = CurrentPlaceNames(self._place_names_now)
 
     def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks.
@@ -3181,10 +3243,19 @@ class ProcessConnectors:
         self._first_given = True
         # Undo goes to the generation of the time it runs, as a run that
         # began before a swap undoes over the links of now.
-        compensator = None if now.compensator is None else self._compensator
-        return dataclasses.replace(
-            now, close=close, kill=self._kill_all, compensator=compensator
+        compensator = _undone_by(
+            self._reminders, None if now.compensator is None else self._compensator
         )
+        return dataclasses.replace(
+            now,
+            close=close,
+            kill=self._kill_all,
+            compensator=compensator,
+            place_names=self._place_names,
+        )
+
+    def _place_names_now(self) -> PlaceNames | None:
+        return None if self._now is None else self._now.connectors.place_names
 
     def _compensator_now(self) -> Compensator | None:
         return None if self._now is None else self._now.connectors.compensator
@@ -3207,6 +3278,14 @@ class ProcessConnectors:
         if not ready.servers:
             return _Generation(None, Connectors(left_out=ready.left_out), _no_links)
         return _connectors_of(config, self._secrets, self._on_new_secret, ready, keep)
+
+
+def _undone_by(
+    reminders: Compensator | None, connectors: Compensator | None
+) -> Compensator | None:
+    if reminders is None:
+        return connectors
+    return JoinedCompensator(reminders, connectors)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -3253,6 +3332,18 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
             source="connectors",
         )
     return await connectors.broker.token(server)
+
+
+def is_gmail(server: ConnectorServer) -> bool:
+    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+
+    A file of yours that signs in elsewhere is not, whatever its name.
+    """
+    return (
+        server.transport == HttpServer("http", GMAIL_SERVER)
+        and isinstance(server.sign_in, OAuthSignIn)
+        and server.sign_in.issuer == GOOGLE_SIGN_IN
+    )
 
 
 def _connectors_of(
@@ -3310,6 +3401,9 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        place_names=McpPlaceNames(ready.servers, links, broker, clock),
+        mailbox=GmailMailbox(broker.token, broker.renew, clock),
+        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3350,12 +3444,19 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         ready = ready_servers(
             config.context.own_dir, config.store.dir, connector_limits(config)
         )
+        found = _reminders(config, clock)
+        reminders = None if found is None else ReminderUndo(found)
         if not ready.servers:
-            return Connectors(left_out=ready.left_out)
+            return Connectors(
+                left_out=ready.left_out, compensator=_undone_by(reminders, None)
+            )
         # The undo makes no tool call, so the provider is left unused.
-        return _connectors_of(
+        built = _connectors_of(
             config, secrets, redaction.add, ready, _keep_none
         ).connectors
+        return dataclasses.replace(
+            built, compensator=_undone_by(reminders, built.compensator)
+        )
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
@@ -3681,6 +3782,9 @@ def stores_on(
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
+        files_here=SqliteFilesKeptHere(
+            connection, config.tools.work_dir, config.tools.scratch_dir
+        ),
     )
 
 

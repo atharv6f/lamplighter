@@ -932,8 +932,11 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     /// One time.
     public static let once = JobStartKind(rawValue: "once")
 
+    /// New email.
+    public static let email = JobStartKind(rawValue: "email")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once]
+    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
@@ -1711,6 +1714,32 @@ public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
 }
 
+/// How the owner writes a new value for an argument.
+public struct ArgumentForm: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// As a text.
+    public static let text = ArgumentForm(rawValue: "text")
+
+    /// One text on each line. An empty line is left out.
+    public static let lines = ArgumentForm(rawValue: "lines")
+
+    /// As a number.
+    public static let number = ArgumentForm(rawValue: "number")
+
+    /// As `true` or `false`.
+    public static let yesNo = ArgumentForm(rawValue: "yes_no")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArgumentForm] = [ArgumentForm.text, ArgumentForm.lines, ArgumentForm.number, ArgumentForm.yesNo]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1843,8 +1872,11 @@ public struct LeftOutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// An artifact, such as a document.
     public static let artifact = LeftOutKind(rawValue: "artifact")
 
+    /// A file in a folder, by its path, or a whole folder.
+    public static let file = LeftOutKind(rawValue: "file")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact]
+    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact, LeftOutKind.file]
 }
 
 /// A check's answer.
@@ -2053,6 +2085,85 @@ public struct UndoHeading: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [UndoHeading] = [UndoHeading.willUndo, UndoHeading.changedSince, UndoHeading.cannotUndo]
+}
+
+/// Who said yes to a change.
+public struct YesGiven: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Nobody was asked: the rules let it run.
+    public static let notAsked = YesGiven(rawValue: "not_asked")
+
+    /// The owner, with a press or in words.
+    public static let press = YesGiven(rawValue: "press")
+
+    /// The owner, with their finger.
+    public static let touch = YesGiven(rawValue: "touch")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [YesGiven] = [YesGiven.notAsked, YesGiven.press, YesGiven.touch]
+}
+
+/// How often a reminder comes again.
+public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Every day.
+    public static let day = ReminderRepeat(rawValue: "day")
+
+    /// Every week, on its weekday.
+    public static let week = ReminderRepeat(rawValue: "week")
+
+    /// Every month, on its day.
+    public static let month = ReminderRepeat(rawValue: "month")
+
+    /// Every year, on its date.
+    public static let year = ReminderRepeat(rawValue: "year")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
+}
+
+/// What a search found.
+public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, by its name or by a message or a reply in it.
+    public static let chat = FoundKind(rawValue: "chat")
+
+    /// An artifact, by its title or by one of its parts.
+    public static let artifact = FoundKind(rawValue: "artifact")
+
+    /// A saved fact.
+    public static let fact = FoundKind(rawValue: "fact")
+
+    /// A job, by its name, what it was told, where it stands, or a message or a reply in one of its
+    /// runs.
+    public static let job = FoundKind(rawValue: "job")
+
+    /// A skill, by its name or its text.
+    public static let skill = FoundKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

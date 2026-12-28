@@ -17,6 +17,7 @@ from typing import Any, cast
 from lamplighter.ports.job_starts import (
     MOST_STARTS,
     WEEKDAYS,
+    OnEmail,
     Start,
     cannot_be_so,
     is_date,
@@ -280,6 +281,22 @@ def _between_fields(job: ScheduledJob) -> str | None:
         return "paused_until is only allowed with paused_at"
     if job.ended_at is not None and job.paused_at is not None:
         return "a job that ended is not paused too"
+    return _wrong_mail_starts(job)
+
+
+def _wrong_mail_starts(job: ScheduledJob) -> str | None:
+    accounts = [start.account for start in job.starts if isinstance(start, OnEmail)]
+    if not accounts:
+        return None
+    if len(set(accounts)) != len(accounts):
+        return "one account's new email may start it once, with all its senders in one"
+    # The run reads the mail with the job's own tools, and has no others.
+    its_own = {tool.partition("__")[0] for tool in job.connector_tools}
+    if not its_own.issuperset(accounts):
+        return "a job that new email starts must use that email's account"
+    if job.wake_test is not None or job.wake_on_change is not None:
+        # One that found nothing new would use the email up, unread.
+        return "a job that new email starts may not have wake_test or wake_on_change"
     return None
 
 
