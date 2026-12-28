@@ -23,6 +23,14 @@ import Words
         ask(ChatDelete(of: shown, in: source.store, acts: acts), acts)
     }
 
+    /// Asks once whether to delete all the chats picked.
+    func askToDelete(chats: [SessionId]) {
+        let shown = chats.compactMap { source.store.sessions[$0] }
+        guard let acts, let picked = PickedDelete(of: shown, in: source.store, acts: acts)
+        else { return }
+        ask(picked, acts)
+    }
+
     /// Asks whether to delete a job.
     func askToDelete(job: JobId) {
         guard let acts else { return }
@@ -86,7 +94,10 @@ import Words
     func cancelDelete() { deletions.cancel() }
 
     /// The act of the deletion asked about came to this state.
-    func deleteCame(to state: ActState) { deletions.came(to: state, navigation: navigation) }
+    func deleteCame(to state: ActState) {
+        if state == .done, case .chats = deletionAsked?.thing { chatsInOrder.picking.end() }
+        deletions.came(to: state, navigation: navigation)
+    }
 
     private func ask(_ deletion: any Deletion, _ acts: ActRunner) {
         deletions.ask(deletion, acts: acts)
@@ -129,10 +140,10 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             Phrase(deletion.thing.question, .askTitle)
         } line: {
             VStack(alignment: .leading, spacing: Space.related) {
-                DeletedName(name: deletion.name)
+                if let name = deletion.name { DeletedName(name: name) }
                 consequence
                 PageActAfter(control: deletion.control, zone: context.zone, pressAgain: nil)
-                if deletion.control.state == .ended(.notSent) {
+                if deletion.state == .ended(.notSent) {
                     Phrase(DeletingWords.notSent, .askWhy)
                 }
             }
@@ -148,11 +159,11 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             )
             // Not at an end without being on its way: no answer came, and the
             // lines above offer to try again.
-            .disabled(deletion.notYet != nil || !deletion.control.state.isAtAnEnd)
+            .disabled(deletion.notYet != nil || !deletion.state.isAtAnEnd)
         }
         .ignoresSafeArea()
         // However it was done: at once, or after "Try again".
-        .onChange(of: deletion.control.state) { _, state in context.deleteCame(to: state) }
+        .onChange(of: deletion.state) { _, state in context.deleteCame(to: state) }
     }
 
     /// What happens with it, or why it can't go yet. For a skill also the
@@ -171,7 +182,7 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         }
     }
 
-    private var isSending: Bool { deletion.control.state == .sending }
+    private var isSending: Bool { deletion.state == .sending }
 
     private func press() {
         Task { await deletion.delete() }

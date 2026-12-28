@@ -21,19 +21,20 @@ import Observation
     }
 
     /// The deletion to ask about now. None while the window shows another
-    /// source, such as the trial copy, or once the chat was deleted elsewhere.
+    /// source, such as the trial copy, or once what it is about was deleted elsewhere.
     public func shown(acts: ActRunner?, in store: Store) -> (any Deletion)? {
         guard let asked, asked.acts === acts else { return nil }
         if case .chat(let chat) = asked.deletion.thing, store.sessions[chat] == nil {
             return nil
         }
+        if let picked = asked.deletion as? PickedDelete, picked.isPointless { return nil }
         return asked.deletion
     }
 
     /// The owner took the question back. Once the yes is on its way that is
     /// too late, so the question stays until it can say how that went.
     public func cancel() {
-        guard let asked, !isOnItsWay(asked.deletion) else { return }
+        guard let asked, asked.deletion.state != .sending else { return }
         end()
     }
 
@@ -66,6 +67,10 @@ import Observation
         case .chat(let chat):
             guard let shown = store.sessions[chat] else { return }
             ask(ChatDelete(of: shown, in: store, acts: acts), acts: acts)
+        case .chats(let chats):
+            let shown = chats.compactMap { store.sessions[$0] }
+            guard let picked = PickedDelete(of: shown, in: store, acts: acts) else { return }
+            ask(picked, acts: acts)
         case .job(let job):
             ask(deletion(ofJob: job, acts: acts), acts: acts)
         case .skill(let skill):
@@ -80,6 +85,8 @@ import Observation
             let window = DeletionAsked()
             if case .string(let chat) = local["deleting.chat"] {
                 window.seeded = .chat(SessionId(rawValue: chat))
+            } else if let chats = seededSessions(local["deleting.chats"]) {
+                window.seeded = .chats(chats)
             } else if case .string(let job) = local["deleting.job"] {
                 window.seeded = .job(JobId(rawValue: job))
             } else if case .string(let skill) = local["deleting.skill"] {
@@ -96,14 +103,10 @@ import Observation
 
     private enum Seeded {
         case chat(SessionId)
+        case chats([SessionId])
         case job(JobId)
         case skill(SkillName)
     }
-}
-
-/// Whether the yes was sent and has no answer yet.
-@MainActor private func isOnItsWay(_ deletion: some Deletion) -> Bool {
-    deletion.control.state == .sending
 }
 
 /// Lets go of the act of a question that closed, so nothing more of it is

@@ -23,6 +23,7 @@ from lamplighter.ports import (
     WriteCells,
     WritePart,
 )
+from tests.artifact_forms import CASES, ids_from
 from tests.artifact_kit import (
     ARTIFACT,
     RUN,
@@ -332,3 +333,26 @@ def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:
     left = run(world.library.deleted())
     assert isinstance(left, tuple)
     assert [each.artifact_id for each in left] == [THIRD]
+
+
+@pytest.mark.parametrize(
+    ("kind", "typed"),
+    [
+        ("document", "rye"),
+        ("slides", "9 of 10"),
+        ("whiteboard", "no parcels"),
+        ("sheet", "city taxi"),
+        ("page", "bill"),
+    ],
+)
+def test_words_in_an_artifact_of_each_type_are_found(
+    world: World, kind: str, typed: str
+) -> None:
+    case = CASES[kind]()
+    parts = case.form.read(case.text, ids_from(1))
+    assert isinstance(parts, tuple)
+    made = replace(new(*parts), type=case.form.type, title="Untold")
+    done(run(world.store.make(made)))
+    (found,) = find(world, typed)
+    assert found.part_id is not None
+    assert typed in found.line.lower()
