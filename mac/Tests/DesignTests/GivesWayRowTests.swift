@@ -36,32 +36,24 @@ import Testing
 }
 
 @MainActor
-@Test(arguments: [
-    // All there is room for.
-    (CGFloat(1_200), [CGFloat(420), 780]),
-    // The first gives way.
-    (800, [300, 500]),
-    // As narrow as both can be.
-    (700, [200, 500]),
-])
+@Test(
+    arguments: [
+        // All there is room for.
+        (1_200, [420, 780]),
+        // The first gives way.
+        (800, [300, 500]),
+        // As narrow as both can be.
+        (700, [200, 500]),
+    ] as [(CGFloat, [CGFloat])])
 func theFirstPartGivesWaySoTheLastHasWhatItNeeds(room: CGFloat, wanted: [CGFloat]) {
     #expect(widths(in: room) == wanted)
 }
 
 @MainActor @Test func aRowIsNoNarrowerThanItsPartsCanBe() {
-    let host = NSHostingView(
+    let host = NSHostingController(
         rootView: GivesWayRow {
             Color.clear.frame(minWidth: 200, maxWidth: 420)
             Color.clear.frame(minWidth: 500, maxWidth: .infinity)
         })
-    #expect(host.minimumWidth == 700)
-}
-
-extension NSHostingView {
-    /// What a window with this in it can be made no narrower than.
-    fileprivate var minimumWidth: CGFloat {
-        sizingOptions = [.minSize]
-        layoutSubtreeIfNeeded()
-        return fittingSize.width
-    }
+    #expect(host.sizeThatFits(in: CGSize(width: 0, height: 100)).width == 700)
 }
