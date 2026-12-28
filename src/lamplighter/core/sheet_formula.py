@@ -25,6 +25,11 @@ _TOKEN = re.compile(
     )""",
     re.VERBOSE,
 )
+# A model that was not told this made a second table, and typed the sums in it.
+_OWN_TABLE = (
+    "A formula reaches no other table: put a sum of a table's rows in that table's own"
+    " `numbers`."
+)
 _BETWEEN = frozenset(["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="])
 
 
@@ -101,7 +106,9 @@ def read_formula(
         found = ids.get(plain_name(name))
         if found is None:
             there = ", ".join(f"[{each}]" for each in columns)
-            raise _Wrong(f"There is no column [{name}]. The columns are {there}.")
+            raise _Wrong(
+                f"There is no column [{name}]. The columns are {there}. {_OWN_TABLE}"
+            )
         return found
 
     return _read(text, id_of, in_row)
@@ -229,7 +236,9 @@ def _tokens(body: str) -> list[str]:
         token = _TOKEN.match(body, at)
         if token is None:
             left = body[at:].strip()[:20]
-            raise _Wrong(f"{left} can't be read. A column's name goes in [ ].")
+            raise _Wrong(
+                f"{left} can't be read. A column's name goes in [ ]. {_OWN_TABLE}"
+            )
         found.append(token[token.lastgroup or 0])
         at = token.end()
     return found
@@ -298,7 +307,9 @@ class _Reader:
 
     def _call(self, name: str, depth: int) -> Call:
         if self.now() != "(":
-            raise _Wrong(f"{name} is no column. A column's name goes in [ ].")
+            raise _Wrong(
+                f"{name} is no column. A column's name goes in [ ]. {_OWN_TABLE}"
+            )
         self._take()
         inputs: list[Node] = []
         if self.now() != ")":
