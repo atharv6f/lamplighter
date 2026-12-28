@@ -87,7 +87,7 @@ def test_a_tool_that_hangs_finds_nothing(monkeypatch: pytest.MonkeyPatch) -> Non
     assert listener_on(1234, 1.0) is None
 
 
-def test_connections_that_cannot_be_read_count_as_calling_out(
+def test_connections_that_cannot_be_read_in_time_are_not_known(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -97,4 +97,4 @@ def test_connections_that_cannot_be_read_count_as_calling_out(
         return subprocess.CompletedProcess(command, 0, printed, "")
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert listener_on(1234, 1.0) == Listener(PROGRAM, calls_out=True)
+    assert listener_on(1234, 1.0) == Listener(PROGRAM, calls_out=None)

@@ -4,7 +4,7 @@ import json
 import re
 from typing import cast
 
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 
 WINDOW_CHARS = 2_000
 OVERLAP_CHARS = 500
@@ -41,10 +41,10 @@ def screened_text(text: str, outside: bool) -> str:
     from outside. A result that is one `outside_text` wrapper gives the
     wrapper's text alone, not the JSON around it. Any other, such as a
     recall that lists a tainted memory among its lines, gives its text as
-    saved, as the request's builder shows it. The repeat warning and the
+    saved, as the request's builder shows it. The harness's warnings and the
     cut note are the harness's own words, and are left out of both kinds.
     """
-    bare = without_repeat_warning(text)
+    bare = without_warnings(text)
     if outside:
         bare = _outside_text(bare)
     return _CUT_NOTE.sub("", bare)

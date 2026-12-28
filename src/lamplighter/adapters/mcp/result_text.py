@@ -3,7 +3,7 @@
 from collections.abc import Collection, Mapping
 from typing import Any, cast
 
-from lamplighter.ports import saved_json
+from lamplighter.ports import json_in_order
 
 NO_TEXT = "[No text.]"
 SHOWN_BELOW = "[An image, shown below.]"
@@ -20,7 +20,7 @@ def result_text(result: Mapping[str, Any], shown: Collection[int] = ()) -> str:
     holds text, which is how GitHub gives a file. Each other block gives one
     line that names its type and size. They are in the result's order, with
     a blank line between. A result with no text block shows its `structuredContent`
-    first, as saved JSON, so a server that answers only in structure is
+    first, as JSON in the server's order, so a server that answers only in structure is
     still read. `shown` holds the places of the blocks whose image the model
     is shown after the text. An empty result gives `[No text.]`. A text longer than
     `MOST_TEXT_BYTES` is cut, at a whole character, with a line that says so.
@@ -32,7 +32,7 @@ def result_text(result: Mapping[str, Any], shown: Collection[int] = ()) -> str:
     ]
     has_text = any(block["type"] == "text" for block in blocks)
     if not has_text and "structuredContent" in result:
-        parts.insert(0, saved_json(result["structuredContent"]))
+        parts.insert(0, json_in_order(result["structuredContent"]))
     return _within_cap("\n\n".join(parts) or NO_TEXT)
 
 

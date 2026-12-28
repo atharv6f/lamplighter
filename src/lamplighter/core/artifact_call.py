@@ -206,6 +206,11 @@ def _told(text: str, outside: bool = False) -> ToolResult:
 def _no(text: str) -> ToolResult:
     # Every such text is the harness's own, but for words the model itself
     # just sent and the ids it asked for.
+    return ToolResult(text, is_error=True, effect="none", clean=True, refused=True)
+
+
+def _not_there(text: str) -> ToolResult:
+    # Not a refusal: what the next read asks for may be there.
     return ToolResult(text, is_error=True, effect="none", clean=True)
 
 
@@ -594,16 +599,16 @@ async def _read(work: _Call) -> ToolResult | Failure:
     if isinstance(opened, Failure):
         return opened
     if isinstance(opened, str):
-        return _no(opened)
+        return _not_there(opened)
     head, form = opened
     at = await work.artifacts.library.get(head.artifact_id)
     if isinstance(at, Failure):
         return at
     part = work.said("part")
     if at is None:
-        return _no(replies.DELETED.format(id=head.artifact_id))
+        return _not_there(replies.DELETED.format(id=head.artifact_id))
     if part is not None and all(each.part_id != part for each in at.parts):
-        return _no(replies.NO_PART.format(id=head.artifact_id, part=part))
+        return _not_there(replies.NO_PART.format(id=head.artifact_id, part=part))
     shown = await form.shown(at, part)
     if isinstance(shown, Failure):
         return shown

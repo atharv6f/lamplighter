@@ -575,6 +575,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
@@ -2355,6 +2356,8 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            SqliteFolderStore(connection),
+            OwnUse(log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 SheetForm(
@@ -5112,10 +5115,13 @@ async def _delete(
     name = thing_name("chat", session_id)
     if name is None:
         return _failed(_no_session(session_id))
+    events = await log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return _failed(events)
     found = await ChatReader(log, SqliteDeletedStore(connection))(name)
     if isinstance(found, Failure):
         return _failed(found)
-    if not isinstance(found, Thing) or found.version is None:
+    if not isinstance(found, Thing):
         return _failed(_no_session(session_id))
     helps = await helps_a_chat(log, session_id)
     if isinstance(helps, Failure):
@@ -5133,7 +5139,7 @@ async def _delete(
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
-        events=int(found.version),
+        events=events,
         helpers=helpers,
     )
     clock = SystemClock()

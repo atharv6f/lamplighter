@@ -7,6 +7,7 @@ whoever keeps something of a session needs to know nothing of helpers.
 from collections.abc import Sequence
 
 from lamplighter.core.chat_helpers import SavedSession
+from lamplighter.core.deleted_use import spent_by, spent_payload
 from lamplighter.core.event_types import (
     READ_VERSION,
     SESSION_BROUGHT_BACK,
@@ -44,13 +45,20 @@ def service_session_started(at: str) -> NewEvent:
 
 
 def sessions_deleted(sessions: Sequence[SavedSession], at: str) -> ServiceEvents:
-    """Say that sessions were deleted, with how many events each held.
+    """Say that sessions were deleted, with how much each held and had spent.
 
     It never holds a name or a word of a session.
     """
     return _saved(
         SESSION_DELETED,
-        [{"session": each.session_id, "events": each.events} for each in sessions],
+        [
+            {
+                "session": each.session_id,
+                "events": len(each.events),
+                "spent": [*spent_payload(spent_by(each.events))],
+            }
+            for each in sessions
+        ],
         at,
     )
 
