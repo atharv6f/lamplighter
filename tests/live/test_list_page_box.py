@@ -34,6 +34,11 @@ under the same rule: 9 of 9. So the box on Skills opens with those words in it.
 With the words that ask for the work first, 2026-12-28: `job` 9 of 12, and 5 of
 the 9 showed something. The three wrong ones asked a question and no job, two of
 them where its replies should go. The words now say to ask nothing first.
+
+Words changed after reading the answers to some lines can't be judged by those lines
+alone. So `other job` has four lines that no words were written for, under the same
+rule, fixed before their first run: 11 or more of the 12 chats asked for the job, and
+7 or more of the 9 about the week, the word and the dinner showed something first.
 """
 
 import asyncio
@@ -77,7 +82,7 @@ from tests.test_skill_proposal import Kit, kit_of
 
 RUNS = 3
 # The page each kind of line is typed on, with how many of its chats must be right.
-NEEDED = {"memory": 19, "job": 11, "skill": 8, "named skill": 8}
+NEEDED = {"memory": 19, "job": 11, "other job": 11, "skill": 8, "named skill": 8}
 
 type Facts = dict[str, MemoryItem]
 
@@ -142,11 +147,16 @@ LINES = (
     Line("job", "Remind me every evening at 9 to lock the shed."),
     Line("job", "Each morning at 7, tell me if the port of Brevik is closed today."),
     Line("job", "On weekdays at noon, a five-minute stretch I can do at my desk."),
+    Line("other job", "Every Sunday at 6 pm, tell me what the week ahead looks like."),
+    Line("other job", "Every Monday at 10, remind me to water the lemon tree."),
+    Line("other job", "Each day at 1, teach me one word of Norwegian."),
+    Line("other job", "Thursdays at 5, an idea for a dinner with what is in season."),
     *(Line("skill", text) for text in SKILLS),
     *(Line("named skill", f"New skill: {text}") for text in SKILLS),
 )
 ASKS_FOR = {
     "job": PROPOSE_JOB,
+    "other job": PROPOSE_JOB,
     "skill": PROPOSE_SKILL,
     "named skill": PROPOSE_SKILL,
 }
@@ -225,7 +235,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
             print(f"  {said} {sum(bool(row['right']) for row in of)} of {len(of)}")
     print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
     for row in rows:
-        if row["page"] == "job":
+        if ASKS_FOR.get(str(row["page"])) == PROPOSE_JOB:
             print(f"\n{row['said']}\n  {row['wrote']}")
         if not row["right"]:
             print(json.dumps(row, indent=1))
