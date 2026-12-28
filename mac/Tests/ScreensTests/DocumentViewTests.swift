@@ -2,7 +2,6 @@
 // where they stand, and its page is laid out on paper.
 
 import AppKit
-import Core
 import Foundation
 import LinkRecords
 import PDFKit
@@ -10,6 +9,7 @@ import TestKit
 import Testing
 import WebKit
 
+@testable import Core
 @testable import Screens
 
 private let parts = #"""
@@ -105,7 +105,7 @@ private let plainLook = ArtifactLook(
 
 /// A part of a document, with an id of its own.
 private func part(
-    _ number: Int, _ kind: String, _ settings: [String: Json] = [:], _ body: [String: Json]
+    _ number: Int, _ kind: String, _ body: [String: Json], settings: [String: Json] = [:]
 ) -> ArtifactPart {
     ArtifactPart(
         id: "p-\(100_000_000_000 + number)", kind: kind, parent: nil, name: "",
@@ -116,15 +116,23 @@ private func words(_ text: String) -> [String: Json] {
     ["runs": .array([.object(["text": .string(text)])])]
 }
 
-/// Which sheet of the document's PDF each of the words stands on.
+/// The sheets of the document's PDF on which each of the words can be seen.
 @MainActor private func sheets(of parts: [ArtifactPart], with words: [String]) async throws
-    -> [Int?]
+    -> [Set<Int>]
 {
     let html = DocumentPage.paper(of: parts, look: plainLook, version: 1)
     let data = try #require(await PaperFile.pdf(of: html, on: plainLook.pageColor))
     let file = try #require(PDFDocument(data: data))
-    let texts = (0..<file.pageCount).map { file.page(at: $0)?.string ?? "" }
-    return words.map { word in texts.firstIndex { $0.contains(word) } }
+    return words.map { word in
+        let seen = file.findString(word, withOptions: []).compactMap { found in
+            // The Mac also writes what goes to the next sheet at the foot of the
+            // one before, where the margin of 72 points cuts it away.
+            found.pages.first.flatMap {
+                found.bounds(for: $0).maxY > 76 ? file.index(for: $0) : nil
+            }
+        }
+        return Set(seen)
+    }
 }
 
 /// Wherever on the sheet it would begin.
@@ -138,21 +146,26 @@ func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     }
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
     let diagram = part(
-        99, "diagram", ["boxes": .array(boxes), "arrows": .array(arrows), "way": .string("down")])
-    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+        99, "diagram",
+        [
+            "title": .string("From door to desk"), "boxes": .array(boxes), "arrows": .array(arrows),
+            "way": .string("down"),
+        ])
+    let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
     let found = try await sheets(
-        of: above + [heading, diagram], with: ["The way"] + (1...12).map { "Step\($0)" })
-    #expect(found.first != .some(nil))
-    #expect(Set(found).count == 1)
+        of: above + [heading, diagram],
+        with: ["The way", "From door to desk"] + (1...12).map { "Step\($0)" })
+    #expect(found[0].count == 1)
+    #expect(Set(found).count == 1, "\(found)")
 }
 
 @MainActor @Test(.timeLimit(.minutes(3)), arguments: 14...24)
 func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
-    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+    let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
     let next = part(99, "paragraph", words("By boat."))
     let found = try await sheets(of: above + [heading, next], with: ["The way", "By boat."])
-    #expect(found[0] != nil && found[0] == found[1])
+    #expect(found[0].count == 1 && found[0] == found[1], "\(found)")
 }
 
 @MainActor @Test func aDocumentsDiagramsArePlacedForTheService() async throws {
