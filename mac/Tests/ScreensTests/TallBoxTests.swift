@@ -15,11 +15,10 @@ import Testing
     var foot: CGFloat = 0
 }
 
-/// A chat's page of a height, with a question whose box holds 500 points and
-/// whose other parts take 300, once it is laid out and still.
-@MainActor private func drawn(in height: CGFloat, writes: Bool) -> Drawn {
-    let drawn = Drawn()
-    let page = ChatPage(toEndWords: "Jump to latest") {
+/// A chat's page with a question whose box holds 500 points and whose other
+/// parts take 300.
+@MainActor private func page(writes: Bool, into drawn: Drawn) -> some View {
+    ChatPage(toEndWords: "Jump to latest") {
         Text(verbatim: "Made-up chat")
     } controls: {
         EmptyView()
@@ -47,14 +46,24 @@ import Testing
             drawn.foot = $0
         }
     }
-    let host = NSHostingView(rootView: page.frame(width: 800, height: height))
-    host.frame = CGRect(x: 0, y: 0, width: 800, height: height)
-    // The box settles over a few turns, since it is told of the room once the page
-    // is laid out.
+}
+
+/// Lays a view out until it is still. The box settles over a few turns, since it
+/// is told of the room once the page is laid out.
+@MainActor private func settle(_ view: NSView) {
     for _ in 0..<20 {
-        host.layoutSubtreeIfNeeded()
+        view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
+}
+
+/// The made-up page at a height.
+@MainActor private func drawn(in height: CGFloat, writes: Bool) -> Drawn {
+    let drawn = Drawn()
+    let host = NSHostingView(
+        rootView: page(writes: writes, into: drawn).frame(width: 800, height: height))
+    host.frame = CGRect(x: 0, y: 0, width: 800, height: height)
+    settle(host)
     return drawn
 }
 
@@ -69,4 +78,29 @@ func theFootOfThePageStaysInTheWindow(height: CGFloat, writes: Bool) {
     #expect(drawn.box >= 96)
     #expect(drawn.foot > 0)
     #expect(drawn.foot <= height)
+}
+
+/// The window is never shown. It lays its page out as a shown one does, and grows
+/// when the page asks for more height than it has.
+@MainActor @Test(arguments: [false, true])
+func aWindowMadeSmallerWhileAQuestionIsOpenStaysSmall(writes: Bool) throws {
+    let drawn = Drawn()
+    let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 800, height: 900), styleMask: [.borderless],
+        backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: page(writes: writes, into: drawn))
+    window.contentView = host
+    settle(host)
+    let tall = drawn.box
+    for height in [CGFloat(760), 700, 640] {
+        window.setContentSize(CGSize(width: 800, height: height))
+        settle(host)
+        #expect(host.frame.height == height)
+        #expect(drawn.foot <= height)
+    }
+    #expect(drawn.box < tall)
+    window.setContentSize(CGSize(width: 800, height: 900))
+    settle(host)
+    #expect(drawn.box == tall)
 }

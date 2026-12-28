@@ -62,7 +62,9 @@ struct TallBox<Content: View>: View {
 
     /// The most height the box takes, so that the page still fits its window.
     private func tallest(_ usual: CGFloat) -> CGFloat {
-        guard let mostFoot, let beside else { return usual }
+        guard let mostFoot else { return usual }
+        // Not measured yet: small first, so that it only ever grows into free room.
+        guard let beside else { return least }
         return max(least, min(mostFoot - beside, takesFreeRoom ? mostWithRoom : usual))
     }
 }

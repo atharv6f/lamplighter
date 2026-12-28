@@ -299,14 +299,17 @@ public struct ChatPage<
 
     /// The band, then the chat's column beside the panel.
     public var body: some View {
-        ZStack(alignment: .top) {
-            // As tall as the page is given, also when its parts take more.
-            Color.clear.onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                given = $0
+        KeepsToItsHeight(least: leastHeight) {
+            ZStack(alignment: .top) {
+                // As tall as the page is given, also when its parts take more.
+                Color.clear.onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    given = $0
+                }
+                // Until the height is known the foot takes the least it can.
+                parts.environment(\.mostChatFoot, (given ?? 0) - bandHeight - headHeight)
             }
-            parts.environment(\.mostChatFoot, given.map { $0 - bandHeight - headHeight })
         }
         .background(ground == .night ? Palette.night : Palette.bg)
     }
@@ -387,6 +390,32 @@ public struct ChatPage<
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
         .coordinateSpace(.chatFoot)
+    }
+}
+
+/// The least height a chat's page asks its window for. It holds the head, a few
+/// lines of the talk and the message box.
+private let leastHeight: CGFloat = 320
+
+/// Takes the height it is offered, even when what it holds needs more, which then
+/// runs out at the foot. SwiftUI makes a window as tall as its content needs, so a
+/// card that was tall for a moment made the window grow, and with the new room the
+/// card stayed tall.
+private struct KeepsToItsHeight: Layout {
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let part = subviews.first else { return .zero }
+        let needed = part.sizeThatFits(proposal)
+        guard let offered = proposal.height else { return needed }
+        return CGSize(width: needed.width, height: min(needed.height, max(offered, least)))
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
     }
 }
 
