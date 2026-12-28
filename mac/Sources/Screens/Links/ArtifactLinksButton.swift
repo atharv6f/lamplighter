@@ -80,3 +80,21 @@ struct ArtifactLinksButton: View {
         }
     }
 }
+
+/// Before a sheet is deleted: the pages that won't work without it.
+struct PagesStopWithoutLine: View {
+    let sheet: ArtifactId
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        let read = ArtifactLinksParams(artifact: sheet)
+        // A stack holds the read, since a line with nothing to say is no view.
+        VStack(alignment: .leading, spacing: 0) {
+            if let stops = pagesStopWithout(sheet: loader.state(Calls.artifactLinks, read)) {
+                JobsLineView(stops, role: .askWhy)
+            }
+        }
+        .holdingRead(Calls.artifactLinks, read, in: loader)
+    }
+}

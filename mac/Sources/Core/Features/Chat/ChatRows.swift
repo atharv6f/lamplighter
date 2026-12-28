@@ -119,6 +119,9 @@ public struct ArtifactRow: Sendable, Equatable {
     public let id: ArtifactId
     /// Whether the chat the card stands in is private.
     public let chatIsPrivate: Bool
+    /// The title it was made with, when this chat made it. It names one that
+    /// is gone.
+    public let madeAs: MarkedText?
 
     /// Whether the card may show what the artifact is about. A private chat
     /// may have changed one that this chat made, and its words don't belong
@@ -310,10 +313,15 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             // An artifact has one card in a chat, under the first run that
             // saved it. The card shows it as it is now, so a second one under
             // each later change would show the same.
-            for artifact in (ofRuns.steps[id] ?? []).compactMap(\.artifact)
-            where carded.insert(artifact).inserted {
+            for step in ofRuns.steps[id] ?? [] {
+                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
+                    continue
+                }
                 rows.append(
-                    .artifact(ArtifactRow(id: artifact, chatIsPrivate: input.session.private)))
+                    .artifact(
+                        ArtifactRow(
+                            id: artifact, chatIsPrivate: input.session.private,
+                            madeAs: step.askedFor)))
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
