@@ -1,7 +1,7 @@
 // The parts of a chat's talk: the owner's message on the right in a soft
 // bubble, Lamplighter's reply as plain paragraphs, and the quiet line under a
-// reply that says what the owner should know of it. Each holds views the screen hands in,
-// since every word of them comes from the service.
+// reply that says what the owner should know of it. Each holds views the screen
+// hands in, since every word of them comes from the service.
 
 import SwiftUI
 import Words

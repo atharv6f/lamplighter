@@ -35,7 +35,9 @@ public func addedWords(in text: String, since before: String) -> [Range<Int>] {
     return ranges
 }
 
-private let mostCompared = 1_000_000
+/// Five hundred words and spaces against as many, which takes no time a typist
+/// would notice.
+private let mostCompared = 250_000
 
 /// The text cut into words, and each character between them by itself.
 private func words(of text: String) -> [Substring] {

@@ -47,8 +47,7 @@ public struct CanvasButtonStyle: ButtonStyle {
 
     /// The button's label in its kind's colours.
     public func makeBody(configuration: Configuration) -> some View {
-        let colours =
-            isEnabled ? kindColours : offColours
+        let colours = isEnabled ? kindColours : offColours
         return CanvasButtonFace(shade: shade, held: configuration.isPressed) {
             face(configuration, colours)
         }
