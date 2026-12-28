@@ -509,7 +509,9 @@ def test_a_private_route_with_no_model_on_this_mac_is_refused(tmp_path: Path) ->
         'when = "private"\nmodels = ["local"]',
         'when = "private"\nmodels = ["frontier"]',
     ).replace('models = ["frontier"]\n\n[store]', 'models = ["local"]\n\n[store]')
-    refused(tmp_path, text, r"routes 'private' is for private runs and names no model")
+    refused(
+        tmp_path, text, r"routes 'private' is for work kept on this Mac and names no"
+    )
 
 
 def test_a_private_route_that_also_names_the_frontier_model_is_accepted(

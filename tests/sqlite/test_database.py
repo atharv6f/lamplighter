@@ -582,8 +582,10 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
 def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
-    for index in ("events_named", "events_privacy"):
+    for index in ("events_named", "events_privacy", "events_sent_out"):
         connection.execute(f"DROP INDEX {index}")
+    for table in ("files_kept_here", "commands_kept_here"):
+        connection.execute(f"DROP TABLE {table}")
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
@@ -600,9 +602,14 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
             "SELECT payload, max(pos) FROM events"
             " WHERE type = 'privacy_changed' GROUP BY session_id",
         ),
+        (
+            "events_sent_out",
+            "SELECT payload, max(pos) FROM events"
+            " WHERE type = 'chat_sent_out' GROUP BY session_id",
+        ),
     ):
         plan = moved.execute(f"EXPLAIN QUERY PLAN {asked}").fetchall()
-        assert any(f"USING INDEX {index}" in row[-1] for row in plan), plan
+        assert any(f"USING INDEX {index}" in row[-1] for row in plan), (index, plan)
 
 
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(

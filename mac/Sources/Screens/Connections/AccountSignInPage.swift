@@ -15,11 +15,15 @@ struct AccountSignInPage: View {
     let page: SignInPage
     let acts: ConnectorActs
     let context: ScreenContext
+    @State private var disconnecting = false
 
     var body: some View {
         AccountFrame(context: context) {
             AccountHeading(head: head)
+        } action: {
+            DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
+            MemoryAfter(control: acts.remove, zone: context.zone)
             if let ended = page.ended, acts.signIn.pictured(context) == .asking {
                 AccountNotice(ended)
             }
@@ -27,6 +31,9 @@ struct AccountSignInPage: View {
                 await acts.connect(typed: $0, listed: context.listedAccountIds)
             }
         }
+        .asksToDisconnect(
+            head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context
+        )
         .onAppear { acts.signIn.pageAsks() }
     }
 }
@@ -240,7 +247,7 @@ struct OpenPageButton: View {
 /// being read after either.
 struct AccountWaitCard: View {
     let standing: SignInStanding
-    let page: SignInPage?
+    let page: SignInPage
     let signIn: AccountSignIn
     let now: @MainActor () -> Date
 
@@ -250,7 +257,10 @@ struct AccountWaitCard: View {
                 Spinner(now: now)
                 VStack(spacing: Space.inControl) {
                     Phrase(title, .partTitle)
-                    if isInBrowser { Phrase(AccountWords.comeBack, .askWhy) }
+                    if isInBrowser {
+                        Phrase(AccountWords.comeBack, .askWhy)
+                        if let blocked = page.blocked { Phrase(blocked, .askWhy) }
+                    }
                 }
                 .multilineTextAlignment(.center)
                 if standing == .waiting {
@@ -267,7 +277,7 @@ struct AccountWaitCard: View {
         }
     }
 
-    private var isInBrowser: Bool { standing == .waiting && page?.typed != .token }
+    private var isInBrowser: Bool { standing == .waiting && page.typed != .token }
 
     private var title: AppWords {
         if standing == .reading { return AccountWords.readingTools }

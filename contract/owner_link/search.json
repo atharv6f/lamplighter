@@ -43,7 +43,7 @@
     [
      "private",
      "bool",
-     "Whether the chat, the job, the fact or the artifact is private."
+     "Whether the chat, the job, the fact or the artifact is kept on this Mac."
     ],
     [
      "session",

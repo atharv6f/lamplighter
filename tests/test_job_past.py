@@ -350,7 +350,7 @@ def test_nothing_told_of_the_past_counts_as_words_you_typed() -> None:
     assert "4711" in str(words.private) and "Ada" in str(words.private)
 
 
-def test_a_job_that_is_no_longer_private_is_told_nothing_a_private_run_wrote() -> None:
+def test_a_job_no_longer_kept_here_is_told_nothing_a_kept_run_wrote() -> None:
     life = JobLife(dataclasses.replace(VENUE, private=True, channel="terminal"))
     life.run(ends("The doctor said yes", stands="All is well."), REPLY)
     assert "doctor" in told(life)
@@ -361,19 +361,30 @@ def test_a_job_that_is_no_longer_private_is_told_nothing_a_private_run_wrote() -
     assert (life.standing.headline, life.standing.line) == ("One", "")
 
 
-def test_where_a_private_run_said_the_job_stands_stays_private() -> None:
+def test_where_a_kept_run_said_the_job_stands_stays_here() -> None:
     life = JobLife(dataclasses.replace(VENUE, private=True, channel="terminal"))
     row = life.run(
         ends("The doctor said yes", stands="All is well.", question=WHICH), REPLY
     )
     life.write(row, "Yes, my mother agrees.")
-    # What was said in it stays private after you turn Private off.
+    # An old switch turned off for its chat was no yes to send anything.
     _set_private(life, row.session_id or "", False)
     life.change(private=False)
     assert life.before(life.claim()) is None
 
 
-def test_a_chat_you_made_private_since_is_left_out() -> None:
+def test_a_job_you_sent_out_is_told_what_its_kept_runs_wrote_before_your_yes() -> None:
+    life = JobLife(dataclasses.replace(VENUE, private=True, channel="terminal"))
+    row = life.run(ends("The doctor said yes", stands="All is well."), REPLY)
+    ended = max(event.at for event in life.events(row))
+    life.change(private=False, sent_out_at=ended)
+    assert "The doctor said yes" in told(life) and "All is well." in told(life)
+    # Whatever was written after your yes stays here.
+    life.change(sent_out_at="2020-01-01T00:00:00.000Z")
+    assert life.before(life.claim()) is None
+
+
+def test_a_chat_kept_here_since_is_left_out() -> None:
     life = JobLife()
     row = life.run(ends("The doctor said yes", stands="All is well."), REPLY)
     session = row.session_id or ""
@@ -584,6 +595,10 @@ def test_a_run_is_told_that_you_kept_the_job_going_on_those_words() -> None:
     life = JobLife()
     life.change(until=Until(words=UNTIL), kept_on=UNTIL)
     assert "chose to keep it going" in said(life)
+    # So nothing asks a run to look for them, and one that says it is over isn't heard.
+    row = life.claim()
+    assert UNTIL not in job_inbound(row, None, life.before(row)).text
+    assert _over(life, life.run(ends(over=True), REPLY)) is None
     life.change(until=Until(words="It is spring."))
     assert said(life) == ""
 

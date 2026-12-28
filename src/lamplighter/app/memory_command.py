@@ -1,8 +1,8 @@
 """The `lamplighter memory` commands that list, show, add and forget items.
 
-Each command runs at your terminal and sees every item, private ones
-too, as a private session would. Every change is a compare-and-set on the
-item as it was read, and the item's own list says you made it.
+Each command runs at your terminal and sees every item, those kept on this
+Mac too, as a chat on its own model would. Every change is a compare-and-set on
+the item as it was read, and the item's own list says you made it.
 """
 
 import argparse
@@ -58,7 +58,9 @@ def add_memory_parts(memory: argparse.ArgumentParser) -> None:
     which = listing.add_mutually_exclusive_group()
     which.add_argument("--all", action="store_true", help="every item of every status")
     which.add_argument(
-        "--not-private", action="store_true", help="leave out every private item"
+        "--every-chat",
+        action="store_true",
+        help="only the items that every chat may use",
     )
     shown = actions.add_parser("show", help="show one item and where it came from")
     shown.add_argument("id")
@@ -111,7 +113,7 @@ async def _run(
 ) -> int:
     match args.action:
         case "list":
-            return _list(parts, stored.items, args.all, args.not_private)
+            return _list(parts, stored.items, args.all, args.every_chat)
         case "show":
             return await _show(parts, stored.items, args.id)
         case "review":
@@ -154,7 +156,7 @@ async def _show(parts: MemoryParts, items: Sequence[MemoryItem], item_id: str) -
 
 
 async def _add(parts: MemoryParts, stored: StoredItems, kind: str, text: str) -> int:
-    made = your_fact(text, kind, False, parts.now())
+    made = your_fact(text, kind, parts.now())
     decision = gate(made, stored.items, parts.looks_secret)
     item = new_item(decision)
     if item is not None:

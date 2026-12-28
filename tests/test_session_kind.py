@@ -1,11 +1,11 @@
-"""Whether a session is coding and private, read from its lines and its events."""
+"""Whether a session is coding and kept here, read from its lines and its events."""
 
 import asyncio
 import dataclasses
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.app.session_kind import SessionKind, session_kind
-from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
+from lamplighter.core.event_types import CHAT_SENT_OUT, READ_VERSION
 from lamplighter.ports import (
     RUN_STARTED,
     Failure,
@@ -75,7 +75,7 @@ def test_a_first_line_routed_during_the_read_is_found_in_the_events() -> None:
     assert kind_of_a_first_line(True) == SessionKind(coding=True, private=True)
 
 
-def test_a_chat_is_private_as_you_last_set_it() -> None:
+def test_a_chat_you_sent_out_is_not_kept_here() -> None:
     log = InMemoryEventLog({}, MAX_RECORD_BYTES)
     inbox = InMemoryInbox(MAX_RECORD_BYTES)
 
@@ -84,9 +84,9 @@ def test_a_chat_is_private_as_you_last_set_it() -> None:
             type=RUN_STARTED, v=1, payload={"private": True}, at=AT, run_id="r-1"
         )
         assert await log.append("sess-chat", [ran], 0) == 1
-        payload: JsonObject = {"session": "sess-chat", "to": False, "client": "Made-up"}
-        off = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
-        assert await log.append(side_log_id("sess-chat"), [off], 0) == 1
+        payload: JsonObject = {"session": "sess-chat", "client": "Made-up"}
+        sent = NewEvent(CHAT_SENT_OUT, READ_VERSION[CHAT_SENT_OUT], payload, AT)
+        assert await log.append(side_log_id("sess-chat"), [sent], 0) == 1
         return await session_kind(log, inbox, "sess-chat")
 
     assert asyncio.run(read()) == SessionKind(coding=False, private=False)

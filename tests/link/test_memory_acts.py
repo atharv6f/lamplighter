@@ -18,6 +18,7 @@ from lamplighter.ports.owner_records import (
     MemoryConfirmParams,
     MemoryDecideParams,
     MemoryForgetParams,
+    MemoryUseInEveryChatParams,
 )
 from tests.link.memory_link import (
     MemoryBench,
@@ -86,13 +87,12 @@ def _refused(found: object, reason: str) -> Refusal:
     return found
 
 
-def _add(desk: Desk, text: str, private: bool = False) -> object:
+def _add(desk: Desk, text: str) -> object:
     return desk.act(
         "memory.add",
         MemoryAddParams,
         text=text,
         memory_type="user",
-        private=private,
     )
 
 
@@ -113,12 +113,6 @@ def test_a_fact_you_add_is_in_use_at_once_and_recorded(tmp_path: Path) -> None:
     assert moves_of(desk.bench.store) == [(saved.id, None, "active")]
     (change,) = changes_of(run(desk.bench.store.changes(saved.id)))
     assert change.by == ByYou(CLIENT)
-
-
-def test_a_private_fact_is_saved_private(tmp_path: Path) -> None:
-    desk = _desk(tmp_path)
-    fact = _fact(_add(desk, "Sam's made-up pin is in the blue drawer.", True))
-    assert desk.saved(str(fact["id"])).private and fact["private"] is True
 
 
 def test_a_fact_in_use_already_is_given_back_confirmed_and_not_saved_twice(
@@ -145,9 +139,7 @@ def test_an_empty_long_or_secret_looking_fact_is_refused_and_not_saved(
 
 
 def _add_again(desk: "Desk", text: str) -> object:
-    return desk.again(
-        "memory.add", MemoryAddParams, text=text, memory_type="user", private=False
-    )
+    return desk.again("memory.add", MemoryAddParams, text=text, memory_type="user")
 
 
 def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
@@ -191,7 +183,6 @@ def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
         MemoryAddParams,
         text="Sam's made-up car is green.",
         memory_type="user",
-        private=False,
     )
     assert _fact(again) == first and len(moves_of(desk.bench.store)) == 1
 
@@ -205,7 +196,6 @@ def _change(desk: Desk, fact: MemoryItem, text: str) -> object:
         MemoryAddParams,
         text=text,
         memory_type=fact.type,
-        private=fact.private,
         replaces=fact.id,
     )
 
@@ -273,7 +263,6 @@ def test_a_change_cut_off_before_it_was_noted_gives_the_same_fact_again(
             MemoryAddParams,
             text="My made-up sister is Ines.",
             memory_type=old.type,
-            private=False,
             replaces=old.id,
         )
     )
@@ -298,7 +287,6 @@ def test_a_change_to_another_fact_s_words_cut_off_gives_that_fact_again(
             MemoryAddParams,
             text=text,
             memory_type=old.type,
-            private=False,
             replaces=old.id,
         )
     )
@@ -316,6 +304,65 @@ def test_new_capitals_for_a_fact_changed_since_are_refused_not_dropped(
     _refused(
         _change(desk, old, "Sam's made-up dog is called PIP."), "changed_since_shown"
     )
+
+
+# Letting every chat use a fact kept on this Mac.
+
+
+def _let_out(desk: Desk, fact: MemoryItem) -> object:
+    return desk.act(
+        "memory.use_in_every_chat",
+        MemoryUseInEveryChatParams,
+        memory=fact.id,
+        fact_rev=fact_of(fact).fact_rev,
+    )
+
+
+def _told(desk: Desk) -> list[str]:
+    """Give the facts that a chat on a paid model goes by."""
+    items = tuple(desk.bench.store.by_id.values())
+    return [each.text for each in items if in_use(each, items, private=False)]
+
+
+def test_a_fact_kept_here_is_told_to_every_chat_once_you_say_so(
+    tmp_path: Path,
+) -> None:
+    kept = _numbered(1, private=True)
+    desk = _desk(tmp_path, kept)
+    assert _told(desk) == []
+    assert _fact(_let_out(desk, kept))["private"] is False
+    assert _told(desk) == [kept.text]
+
+
+def test_a_correction_let_out_takes_the_place_of_the_shared_fact(
+    tmp_path: Path,
+) -> None:
+    old = _numbered(1)
+    correction = _numbered(2, private=True, replaces=old.id)
+    desk = _desk(tmp_path, old, correction)
+    assert _told(desk) == [old.text]
+    _fact(_let_out(desk, correction))
+    assert _told(desk) == [correction.text]
+    assert desk.saved(old.id).replaced_by == correction.id
+
+
+def test_a_fact_every_chat_has_already_is_not_there_twice_once_let_out(
+    tmp_path: Path,
+) -> None:
+    old, shared = _numbered(1), _numbered(3)
+    kept = dataclasses.replace(
+        _numbered(2, private=True, replaces=old.id), text=shared.text
+    )
+    desk = _desk(tmp_path, old, shared, kept)
+    assert _fact(_let_out(desk, kept))["id"] == shared.id
+    assert _told(desk) == [shared.text]
+
+
+def test_a_fact_changed_since_you_saw_it_is_not_let_out(tmp_path: Path) -> None:
+    kept = _numbered(1, private=True)
+    desk = _desk(tmp_path, dataclasses.replace(kept, text="Sam's made-up secret."))
+    _refused(_let_out(desk, kept), "changed_since_shown")
+    assert _told(desk) == []
 
 
 # Keeping or discarding a held fact.
@@ -530,11 +577,13 @@ def test_a_fact_said_again_since_you_forgot_it_is_not_brought_back_twice(
     assert _in_use(desk) == [fact.text]
 
 
-def test_a_private_fact_never_stands_in_for_a_shared_one(tmp_path: Path) -> None:
+def test_a_fact_kept_here_never_stands_in_for_a_shared_one(tmp_path: Path) -> None:
     fact = _numbered(1)
     desk = _desk(tmp_path, fact)
     _forget(desk, fact)
-    _add(desk, fact.text, private=True)
+    # The same words, kept on this Mac, are a fact of their own.
+    kept = item("m-0000000000ee", fact.text, private=True)
+    desk.bench.store.by_id[kept.id] = kept
     assert _fact(_bring_back(desk, fact))["id"] == fact.id
 
 

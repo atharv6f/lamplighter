@@ -1,13 +1,14 @@
 """The model you set for one chat, in place of your main model."""
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from lamplighter.core.event_types import CHAT_MODEL_SET
+from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.route_step import profiles
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.ports import EventLog, Failure, side_log_id
+from lamplighter.ports import EventLog, Failure, ModelProfile, side_log_id
 from lamplighter.ports.json_value import JsonObject
 
 
@@ -46,20 +47,66 @@ def with_chat_model(spec: RunSpec, name: str | None) -> RunSpec:
     calls there, is passed over, so the main model answers. A private run
     takes it only when it is on this Mac.
     """
-    known = profiles(spec)
+    routes = _routes_with(spec.routes, profiles(spec), name)
+    return dataclasses.replace(spec, routes=routes)
+
+
+def kept_ladder(
+    routes: Sequence[Route], known: Mapping[str, ModelProfile], name: str | None
+) -> tuple[str, ...]:
+    """Give the models a run kept on this Mac may call, the one it starts on first.
+
+    `routes` and `known` are a config's, and `name` is the chat's or the
+    job's own model, or None for your main one.
+    """
+    route = route_for(_routes_with(routes, known, name), private=True)
+    return tuple(model for _, model in allowed(route, known, stays_on_mac=True))
+
+
+def starts_on_this_mac(spec: RunSpec) -> bool:
+    """Say whether a run on `spec` is set to start on a model on this Mac.
+
+    What such a run reads and writes is kept from the models elsewhere. It
+    goes by what is set, not by what answers: a chat on a paid model that is
+    down is that model's already, also while one on this Mac answers for it.
+    """
+    # The last route is the one that every run can take.
+    first = spec.routes[-1].models[0]
+    return profiles(spec)[first].stays_on_mac
+
+
+def _routes_with(
+    routes: Sequence[Route], known: Mapping[str, ModelProfile], name: str | None
+) -> tuple[Route, ...]:
     if name is None or name not in known or not known[name].tool_calls:
-        return spec
+        return _kept_on_main(routes, known)
     # The last route is the one every run can take: your main model, and then
     # its backups.
-    backups = [model for model in spec.routes[-1].models[1:] if model != name]
+    backups = [model for model in routes[-1].models[1:] if model != name]
     here = [model for model in backups if known[model].stays_on_mac]
-    routes = tuple(
+    return tuple(
         _starting_on(name, route, here if route.when == "private" else backups)
         if route.when == "always" or known[name].stays_on_mac
         else route
-        for route in spec.routes
+        for route in routes
     )
-    return dataclasses.replace(spec, routes=routes)
+
+
+def _kept_on_main(
+    routes: Sequence[Route], known: Mapping[str, ModelProfile]
+) -> tuple[Route, ...]:
+    # Kept runs have a route of their own. A main model on this Mac answers
+    # them as well, so the same model answers whether a chat is kept or not.
+    main, *backups = routes[-1].models
+    if not known[main].stays_on_mac:
+        return tuple(routes)
+    here = [model for model in backups if known[model].stays_on_mac]
+    return tuple(
+        _starting_on(main, route, here)
+        if route.when == "private" and route.models[0] != main
+        else route
+        for route in routes
+    )
 
 
 def _starting_on(name: str, route: Route, backups: Sequence[str]) -> Route:

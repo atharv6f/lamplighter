@@ -15,7 +15,6 @@ import pytest
 from lamplighter.adapters import CountingIds, TerminalChannel
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import main as main_module
-from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.app.code_commands import (
     NO_SERVICE,
     CodeParts,
@@ -62,14 +61,14 @@ def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(short_tmp / SOCKET_FILE, keyboard, screen, errs)
     try:
-        assert asyncio.run(start_coding("shop", None, False, parts)) == 1
+        assert asyncio.run(start_coding("shop", None, parts)) == 1
     finally:
         keyboard.done()
     assert errs.getvalue() == f"{NO_SERVICE}\n"
     assert screen.getvalue() == ""
 
 
-def test_the_command_asks_for_its_base_and_a_private_session(
+def test_the_command_asks_for_its_base(
     short_tmp: Path,
 ) -> None:
     link = ScriptedLink()
@@ -77,7 +76,7 @@ def test_the_command_asks_for_its_base_and_a_private_session(
 
     async def scene(path: Path) -> None:
         parts = parts_on(path, keyboard, screen, errs)
-        coding = asyncio.ensure_future(start_coding("shop", "main", True, parts))
+        coding = asyncio.ensure_future(start_coding("shop", "main", parts))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Add a discount.\n")
         await until(lambda: link.calls() == ["code.start"], "start")
@@ -90,13 +89,12 @@ def test_the_command_asks_for_its_base_and_a_private_session(
         keyboard.done()
     (start,) = params_of(link, "code.start")
     session = session_id_for(MAC_CHANNEL, str(start["request_id"]))
-    assert {key: start[key] for key in ("repos", "base", "private", "text")} == {
+    assert {key: start[key] for key in ("repos", "base", "text")} == {
         "repos": ["shop"],
         "base": "main",
-        "private": True,
         "text": "Add a discount.",
     }
-    assert screen.getvalue() == f"{PRIVATE_LINE}\n> Session {session}\n"
+    assert screen.getvalue() == f"> Session {session}\n"
 
 
 def test_a_start_the_service_refuses_is_said_and_the_next_line_tries_again(
@@ -108,7 +106,7 @@ def test_a_start_the_service_refuses_is_said_and_the_next_line_tries_again(
 
     async def scene(path: Path) -> None:
         parts = parts_on(path, keyboard, screen, errs)
-        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        coding = asyncio.ensure_future(start_coding("shop", None, parts))
         keyboard.type(b"Add a discount.\n")
         await until(lambda: screen.getvalue().endswith("set up.]\n> "), "refuse")
         keyboard.type(b"Add it again.\n")
@@ -124,25 +122,23 @@ def test_a_start_the_service_refuses_is_said_and_the_next_line_tries_again(
     assert "Session " not in screen.getvalue()
 
 
-def test_main_hands_the_repository_base_and_privacy_to_the_command(
+def test_main_hands_the_repository_and_base_to_the_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = settings_for(tmp_path)
     put_in_use(settings)
-    asked: list[tuple[str, str | None, bool, Path]] = []
+    asked: list[tuple[str, str | None, Path]] = []
 
-    async def coding(
-        repo: str, base: str | None, private: bool, parts: CodeParts
-    ) -> int:
-        asked.append((repo, base, private, parts.socket))
+    async def coding(repo: str, base: str | None, parts: CodeParts) -> int:
+        asked.append((repo, base, parts.socket))
         return 0
 
     monkeypatch.setattr(main_module, "start_coding", coding)
     argv = ["--config", str(settings), "code", "shop"]
-    assert main([*argv, "--base", "main", "--private"]) == 0
+    assert main([*argv, "--base", "main"]) == 0
     assert main(argv) == 0
     socket = tmp_path / "store" / SOCKET_FILE
-    assert asked == [("shop", "main", True, socket), ("shop", None, False, socket)]
+    assert asked == [("shop", "main", socket), ("shop", None, socket)]
 
 
 def test_main_refuses_the_code_command_with_no_service(
@@ -166,7 +162,7 @@ def test_the_code_command_works_in_a_copy_through_the_running_service(
     async def play() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(parts.socket.exists, "open its socket")
-        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        coding = asyncio.ensure_future(start_coding("shop", None, parts))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Add a discount.\n")
         shown = "this snapshot.]\n> "
@@ -216,7 +212,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     async def play() -> int | None:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(parts.socket.exists, "open its socket")
-        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        coding = asyncio.ensure_future(start_coding("shop", None, parts))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Add a discount.\n")
         # The first chat leaves once its line is saved, with the run held.
@@ -228,7 +224,6 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
             chat_over_link(
                 parts.socket,
                 session,
-                False,
                 ChatTalk(
                     partial(terminal, session),
                     later,
@@ -266,9 +261,8 @@ def test_main_refuses_code_list_with_a_base_or_with_no_code_settings(
     settings.write_text(without_coding(settings.read_text()))
     put_in_use(settings)
     argv = ["--config", str(settings), "code", "list"]
-    assert main([*argv, "--private"]) == 2
     assert main([*argv, "--base", "main"]) == 2
-    said = "lamplighter code list takes no --base or --private.\n"
-    assert capsys.readouterr().err == said * 2
+    said = "lamplighter code list takes no --base.\n"
+    assert capsys.readouterr().err == said
     assert main(argv) == 1
     assert capsys.readouterr().err == f"{NO_CODE_SETTINGS}\n"

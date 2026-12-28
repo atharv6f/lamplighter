@@ -38,6 +38,7 @@ type FailureKind = Literal[
     "sign_in_needed",
     "throttled",
     "input_required",
+    "left_alone",
 ]
 
 
@@ -51,7 +52,8 @@ class SessionFailure:
     server's standard error. `exit_status` is a local server's, when it
     ended and gave one. `retry_after_s` is the wait a `throttled` answer
     asked for, when it gave one in seconds. `supported` holds the versions
-    an unsupported-version error names.
+    an unsupported-version error names. A `left_alone` call looked first and
+    changed nothing, and its `message` says why, in words you can read.
     """
 
     kind: FailureKind

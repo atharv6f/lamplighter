@@ -1,33 +1,47 @@
-"""Which sessions are private, as parts of a query over the events table."""
+"""Which sessions are kept on this Mac, as parts of a query over the events table."""
 
-# What you last set Private to for each chat you set it for. In a query with
-# one `max`, SQLite takes the other columns from the row that has it.
-SET = """
-WITH set_private AS MATERIALIZED (
-  SELECT json_extract(payload, '$.session') AS session,
-    json_extract(payload, '$.to') AS private, max(pos) AS pos
-  FROM events WHERE type = '{changed}' GROUP BY session_id
+from lamplighter.core.event_types import CHAT_SENT_OUT, PRIVACY_CHANGED
+from lamplighter.ports import RUN_STARTED
+
+# What the condition of `private_now` reads: your last yes to send each chat to
+# a model that isn't on this Mac, and the last time the old switch for private
+# chats was turned on in it. Both are in a chat's side log, whose id can't be
+# worked out in SQL, so they are found by the session they name.
+YOUR_ACTS = f"""
+WITH sent_out AS MATERIALIZED (
+  SELECT json_extract(payload, '$.session') AS session, max(pos) AS pos
+  FROM events WHERE type = '{CHAT_SENT_OUT}' GROUP BY session_id
+), switched_on AS MATERIALIZED (
+  SELECT json_extract(payload, '$.session') AS session, max(pos) AS pos
+  FROM events WHERE type = '{PRIVACY_CHANGED}'
+    AND json_extract(payload, '$.to') = 1 GROUP BY session_id
 )
 """
 
-# Whether the session is private now, as the fold says: you last set it to
-# private, or a run of it was private since, or ever if you never set it.
-PRIVATE_NOW = """(
+
+def private_now(session: str) -> str:
+    """Give the condition for a session that is kept now, by the core's own rule.
+
+    A run of it was kept since your last yes to send it out, or the switch was
+    turned on since. `session` is the SQL of its id, and the query starts with
+    `YOUR_ACTS`.
+    """
+    sent = f"coalesce((SELECT s.pos FROM sent_out AS s WHERE s.session = {session}), 0)"
+    return f"""(
   EXISTS (
-    SELECT 1 FROM set_private AS p WHERE p.session = {session} AND p.private = 1
+    SELECT 1 FROM switched_on AS o WHERE o.session = {session} AND o.pos > {sent}
   ) OR EXISTS (
     SELECT 1 FROM events AS r
-    WHERE r.session_id = {session} AND r.type = '{run}'
-      AND json_extract(r.payload, '$.private') = 1
-      AND r.pos > coalesce(
-        (SELECT p.pos FROM set_private AS p WHERE p.session = {session}), 0
-      )
+    WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
+      AND json_extract(r.payload, '$.private') = 1 AND r.pos > {sent}
   )
 )"""
 
-# Whether any run of the session was private.
-EVER_PRIVATE = """EXISTS (
+
+def ever_private(session: str) -> str:
+    """Give the condition for a session with any run that was kept."""
+    return f"""EXISTS (
   SELECT 1 FROM events AS r
-  WHERE r.session_id = {session} AND r.type = '{run}'
+  WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
     AND json_extract(r.payload, '$.private') = 1
 )"""

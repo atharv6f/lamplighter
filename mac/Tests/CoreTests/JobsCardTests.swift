@@ -49,7 +49,7 @@ private func plain(_ line: JobsLine) -> String {
         shown(jobsCardLines(draft, zone: london)) == [
             "Does: Made-up words of a job.",
             "When: Sundays at 6:00 PM, up to 12 hours late",
-            "Replies to: This Mac. Private",
+            "Replies to: This Mac",
             "Mode: Auto",
             "Check: It caught 2 of 3 planted wrong answers and passed 1 of 1 right ones.",
         ])
@@ -66,6 +66,46 @@ private func plain(_ line: JobsLine) -> String {
     #expect(
         shown(jobsCardLines(changed, zone: london)) == [
             "Works in: No repository", "Becomes: made-up/shed, from main",
+        ])
+}
+
+private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
+    .object([
+        "tool": .string("slack__send_message"), "to": .string(to), "name": .string(name),
+        "most": .int(most),
+    ])
+}
+
+@Test func aPlaceAJobSendsToByItselfIsSaidWithItsIdAndThatNothingIsShownFirst() {
+    let sends: [String: Json] = [
+        "sends": .array([place("#book-club", "C0123ABC"), place("#garden", "C777", most: 3)])
+    ]
+    let one = "#book-club (C0123ABC) in Slack, at most 1 message each time. You won't see it first."
+    let three = "#garden (C777) in Slack, at most 3 messages each time. You won't see them first."
+    let new = JobsMadeUp.draft(
+        "draft_1", job: "book-club", checkDrafted: true, jobFields: sends)
+    let lines = shown(jobsCardLines(new, zone: london))
+    #expect(lines.contains("Sends to: \(one)") && lines.contains("Sends to: \(three)"))
+    let more = JobsMadeUp.draft(
+        "draft_2", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["sends"],
+        before: [:])
+    #expect(
+        shown(jobsCardLines(more, zone: london)) == [
+            "Sends to: Nowhere without asking", "Becomes: \(one)", "Becomes: \(three)",
+        ])
+    let none = JobsMadeUp.draft(
+        "draft_3", job: "book-club", checkDrafted: false, changed: ["sends"], before: sends)
+    #expect(
+        shown(jobsCardLines(none, zone: london)) == [
+            "Sends to: \(one)", "Sends to: \(three)", "Becomes: Nowhere without asking",
+        ])
+    // Another change may change what those people are told, so the card says it too.
+    let same = JobsMadeUp.draft(
+        "draft_4", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["skill"],
+        before: sends)
+    #expect(
+        shown(jobsCardLines(same, zone: london)).suffix(2) == [
+            "Sends to: \(one)", "Sends to: \(three)",
         ])
 }
 

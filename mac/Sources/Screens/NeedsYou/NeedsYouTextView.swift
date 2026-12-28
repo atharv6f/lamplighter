@@ -21,6 +21,7 @@ struct NeedsYouTextView: View {
         case .marked(let words):
             MarkedTextView(words, role: role, outsideLabel: ShellWords.fromOutside)
         case .words(let words): Phrase(words, role)
+        case .pieces(let pieces): MemoryLineText(pieces, role: role)
         }
     }
 }

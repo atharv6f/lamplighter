@@ -102,21 +102,10 @@ public struct ModelDown: Sendable, Equatable {
 public enum WorkWithoutIt: Sendable, Equatable {
     /// No other model may do it, so nothing runs until the model is back.
     case stops
-    /// Private chats and private jobs run on a second model on this Mac.
-    /// The rest stops.
-    case onlyPrivateRuns
-    /// Private chats and private jobs wait. The rest runs on another model.
-    case privateWaits(restOn: OtherModel)
-    /// Another model does what the main model would.
-    case goesTo(OtherModel)
-}
-
-/// The model that works while another does not answer.
-public enum OtherModel: Sendable, Equatable {
-    /// The paid one.
-    case paid
-    /// A second one on this Mac.
-    case onThisMac
+    /// Chats and jobs on this Mac wait. The rest runs on the paid model.
+    case waitsOnThisMac
+    /// Another model on this Mac does what the main model would.
+    case goesToAnother
 }
 
 extension ReadLoader {
@@ -129,20 +118,22 @@ extension ReadLoader {
         guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()) else {
             return nil
         }
-        // While all work is kept on this Mac, it runs as private work does.
+        // While all work is kept on this Mac, it starts where a kept chat does.
         let keptHere = store.status?.keepHere == true
         let startsOn = keptHere ? answer.private : answer.main
         let missed = answer.away(startsOn)
-        let missedByPrivate = answer.away(answer.private)
+        let missedHere = answer.away(answer.private)
         guard let working = answer.listed(keptHere ? answer.privateNow : answer.answersNow) else {
-            return answer.privateNow == nil
-                ? (missed ?? missedByPrivate)?.down(.stops) : missed?.down(.onlyPrivateRuns)
+            // What starts on this Mac never moves to a paid model by itself.
+            // A chat or a job set to one goes on.
+            let paidWorks =
+                !keptHere && answer.models.contains { !$0.onThisMac && $0.keySet == true }
+            return (missed ?? missedHere)?.down(paidWorks ? .waitsOnThisMac : .stops)
         }
-        let other: OtherModel = working.onThisMac ? .onThisMac : .paid
-        if answer.privateNow == nil, let missedByPrivate {
-            return missedByPrivate.down(.privateWaits(restOn: other))
+        if answer.privateNow == nil, let missedHere {
+            return missedHere.down(.waitsOnThisMac)
         }
-        return working.name == startsOn ? nil : missed?.down(.goesTo(other))
+        return working.name == startsOn ? nil : missed?.down(.goesToAnother)
     }
 }
 

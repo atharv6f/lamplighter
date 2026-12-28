@@ -1,4 +1,4 @@
-"""The readings of whether a session is private: any run of it, and its next run."""
+"""Whether a session is kept on this Mac: by any run of it, and for its next run."""
 
 import asyncio
 from typing import Any
@@ -7,18 +7,28 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import private_now, session_is_private
-from lamplighter.core.event_types import MODE_CHANGED, PRIVACY_CHANGED, READ_VERSION
+from lamplighter.core.event_types import (
+    CHAT_SENT_OUT,
+    MODE_CHANGED,
+    PRIVACY_CHANGED,
+    READ_VERSION,
+)
 from lamplighter.ports import RUN_STARTED, Event, Failure, NewEvent, side_log_id
 from tests.run_history import AT, History
 
 CHAT = "sess-chat"
 
 
-def after(*steps: bool | dict[str, Any]) -> bool | Failure:
-    """Say whether a chat is private after these, in order.
+# Your yes to send this chat to a model elsewhere.
+SENT = "sent"
 
-    A True or False is one run, private or not, and a payload is one
-    `privacy_changed`.
+
+def after(*steps: bool | str | dict[str, Any]) -> bool | Failure:
+    """Say whether a chat is kept here after these, in order.
+
+    A True or False is one run, kept here or not, a payload is one
+    `privacy_changed`, and a text is your yes for the session it names, with
+    `SENT` for this one.
     """
     log = InMemoryEventLog({}, 100_000)
     side = side_log_id(CHAT)
@@ -34,6 +44,9 @@ def after(*steps: bool | dict[str, Any]) -> bool | Failure:
             if isinstance(step, bool):
                 start = NewEvent(RUN_STARTED, 1, {"private": step}, AT, run_id="r")
                 await add(CHAT, start)
+            elif isinstance(step, str):
+                named: dict[str, Any] = {"session": CHAT if step == SENT else step}
+                await add(side, NewEvent(CHAT_SENT_OUT, 1, named, AT))
             else:
                 version = READ_VERSION[PRIVACY_CHANGED]
                 await add(side, NewEvent(PRIVACY_CHANGED, version, step, AT))
@@ -53,11 +66,11 @@ def to(private: object, session: str = CHAT) -> dict[str, Any]:
     return {"session": session, "to": private, "client": "Made-up Mac app"}
 
 
-def test_a_session_with_no_events_is_not_private() -> None:
+def test_a_session_with_no_events_is_not_kept() -> None:
     assert not session_is_private(())
 
 
-def test_a_session_had_a_private_run_whatever_runs_came_after() -> None:
+def test_a_session_had_a_run_kept_here_whatever_runs_came_after() -> None:
     history = History().start(private=True)
     assert session_is_private(history.events)
     history.answered()
@@ -68,7 +81,7 @@ def test_a_session_had_a_private_run_whatever_runs_came_after() -> None:
 
 
 @pytest.mark.parametrize("value", [False, "true", 1, None, "missing"])
-def test_only_a_json_true_on_run_started_makes_a_run_private(value: Any) -> None:
+def test_only_a_json_true_on_run_started_keeps_a_run_here(value: Any) -> None:
     history = History()
     payload: dict[str, Any] = {"config_id": "c" * 64, "trigger": "message"}
     if value != "missing":
@@ -77,34 +90,45 @@ def test_only_a_json_true_on_run_started_makes_a_run_private(value: Any) -> None
     assert not session_is_private(history.events)
 
 
-def test_a_private_flag_on_another_event_does_not_count() -> None:
+def test_the_mark_on_another_event_does_not_count() -> None:
     history = History().start()
     history.add("user_message", {"text": "Hello.", "private": True})
     history.chose()
     assert not session_is_private(history.events)
 
 
-@pytest.mark.parametrize("private_run", [True, False])
-def test_a_chat_you_never_set_is_private_once_a_run_of_it_was(
-    private_run: bool,
-) -> None:
-    assert after(private_run) is private_run
+@pytest.mark.parametrize("kept_run", [True, False])
+def test_a_chat_is_kept_here_once_a_run_of_it_was(kept_run: bool) -> None:
+    assert after(kept_run) is kept_run
+    # One on a paid model after it changes nothing: it read the same chat.
+    assert after(kept_run, False) is kept_run
 
 
-def test_a_run_started_private_after_you_turned_it_off_makes_it_private_again() -> None:
-    assert after(True, to(False), False) is False
-    assert after(True, to(False), True, False) is True
+def test_your_yes_holds_until_a_run_is_kept_here_again() -> None:
+    assert after(True, SENT) is False
+    assert after(True, SENT, False) is False
+    assert after(True, SENT, True) is True
+    assert after(True, SENT, True, SENT) is False
 
 
-@pytest.mark.parametrize("private_run", [True, False])
-def test_what_you_set_last_holds_over_every_run_before_it(private_run: bool) -> None:
-    assert after(private_run, to(True), to(False)) is False
-    assert after(private_run, to(False), to(True)) is True
+def test_a_yes_for_another_chat_is_not_one_for_this() -> None:
+    assert after(True, "sess-other") is True
+
+
+def test_turning_the_old_switch_off_sends_nothing_out() -> None:
+    # It was no yes to send anything, so what was kept stays kept.
+    assert after(True, to(False)) is True
+    assert after(False, to(True), to(False)) is True
+
+
+def test_turning_the_old_switch_on_kept_the_chat_here_from_then_on() -> None:
+    assert after(False, to(True)) is True
+    assert after(False, to(True), SENT) is False
+    assert after(True, SENT, to(True)) is True
 
 
 def test_a_change_that_is_not_one_of_this_chat_is_passed_over() -> None:
-    assert after(False, to(True), to("no"), to(False, "sess-other")) is True
-    assert after(True, to("no"), to(False, "sess-other")) is True
+    assert after(False, to("yes"), to(True, "sess-other")) is False
 
 
 def test_a_side_log_that_cannot_be_read_is_a_failure_and_never_a_no() -> None:

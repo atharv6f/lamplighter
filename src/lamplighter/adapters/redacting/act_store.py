@@ -4,12 +4,14 @@ import dataclasses
 from typing import cast
 
 from lamplighter.adapters.redacting.changed_by import scrubbed_by
+from lamplighter.adapters.redacting.changed_calls import secret_in_changes
 from lamplighter.adapters.redacting.forms import Redaction
 from lamplighter.ports import (
     ActChange,
     ActStore,
     DeletedThing,
     Failure,
+    Inbound,
     JobPut,
     JobRemoval,
     JsonObject,
@@ -31,7 +33,8 @@ class RedactingActStore:
     event's payload and each message's text. It scrubs a folder's name, a
     deleted thing's title, what changed of a thing and long work's arguments
     too, which no other store holds. The outbox rows are the harness's own
-    words, which the outbox does not scrub either.
+    words, which the outbox does not scrub either. A yes whose changes hold a
+    secret is refused, not scrubbed.
     """
 
     def __init__(self, inner: ActStore, redaction: Redaction) -> None:
@@ -86,12 +89,9 @@ class RedactingActStore:
             if isinstance(events, Failure):
                 return events
             service = dataclasses.replace(service, started=events[0], events=events[1:])
-        accept = tuple(
-            dataclasses.replace(
-                inbound, text=self._redaction.text(_STORE, inbound.text)
-            )
-            for inbound in change.accept
-        )
+        accept = self._messages(change.accept)
+        if isinstance(accept, Failure):
+            return accept
         folders = tuple(
             dataclasses.replace(f, name=self._redaction.text(_STORE, f.name))
             for f in change.folders
@@ -121,6 +121,16 @@ class RedactingActStore:
             remove_job=self._remove_job(change.remove_job),
             operations=tuple(operations),
         )
+
+    def _messages(self, accept: tuple[Inbound, ...]) -> tuple[Inbound, ...] | Failure:
+        clean: list[Inbound] = []
+        for inbound in accept:
+            held = secret_in_changes(self._redaction, _STORE, inbound)
+            if held is not None:
+                return held
+            text = self._redaction.text(_STORE, inbound.text)
+            clean.append(dataclasses.replace(inbound, text=text))
+        return tuple(clean)
 
     def _deleted(self, thing: DeletedThing) -> DeletedThing:
         # What is kept beside the title is ids alone.

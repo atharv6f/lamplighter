@@ -18,6 +18,8 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
+    /// What VoiceOver calls the field an artifact is renamed in.
+    public static let title: AppWords = "Title"
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
     /// What it is, on its card. Nil for a type this app doesn't know.
@@ -32,8 +34,6 @@ public enum ArtifactWords {
         }
     }
 
-    /// In place of the title, on the card in a chat that isn't private.
-    public static let isPrivate: AppWords = "Something private"
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."

@@ -188,7 +188,7 @@ class Replies:
         past = (
             Typed(message.day, message.text, tuple(message.pages), message.chat)
             for message in self._typed
-            # What they typed in a private chat is used in private chats only.
+            # What they typed to a model on this Mac is used only for one here.
             if message.day < today.day and may_know(asker, message.private)
         )
         opened = [page for message in today.messages for page in message.pages]

@@ -176,6 +176,32 @@ private func answers() -> [HeldAnswer] {
         #expect(heard.said == [asked, asked])
     }
 
+    @Test(.timeLimit(.minutes(2))) func whatIsTypedIsSavedWhenTheKeyboardLeaves() async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let sheet = SheetPage.content(
+            of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+            canWrite: true)
+        await page.show("<main>\(sheet)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        let cell = "p-000000000021.p-00000000000b"
+        _ = await ask(view, "document.querySelector('[data-part=\"\(cell)\"]').focus()")
+        try key(21, "4", in: window)
+        let typed = "return document.querySelector('td input')?.value"
+        #expect(try await comesTrue { await ask(view, typed) == "4" })
+        _ = try await page.call("keyboardLeft", of: SheetScript.name)
+        #expect(
+            try await comesTrue { heard.said == ["{\"part\":\"\(cell)\",\"typed\":\"4\"}"] })
+    }
+
     @Test(.timeLimit(.minutes(2))) func whatIsTypedAfterTabGoesInTheNextCell() async throws {
         let heard = Heard()
         let page = WalledPage(scripts: [

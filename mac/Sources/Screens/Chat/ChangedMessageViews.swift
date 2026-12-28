@@ -94,7 +94,9 @@ struct MessageEditBox: View {
     var body: some View {
         MessageBox(ChatWords.yourMessage, text: $edit.text, onReturn: send) {
             if !edit.links.isEmpty {
-                LinkChipsRow(links: edit.links, remove: edit.remove(link:))
+                LinkChipsRow(
+                    links: edit.links, loader: context.source.loader,
+                    remove: edit.remove(link:))
             }
             if !edit.attachments.isEmpty {
                 AttachmentsView(
@@ -102,6 +104,7 @@ struct MessageEditBox: View {
                     remove: edit.remove(_:))
             }
         } note: {
+            SentOutLine(line: chat.changeSendsOut)
             if let since = edit.since { ChangesSinceList(since: since, isOpen: opened) }
             if let refusal = edit.refusal {
                 HStack(alignment: .firstTextBaseline, spacing: Space.related) {

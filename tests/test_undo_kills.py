@@ -148,6 +148,11 @@ class KilledLedger:
     async def effect(self, effect_id: int) -> Effect | None | Failure:
         return await self.inner.effect(effect_id)
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self.inner.went_out(before, limit)
+
 
 def _folders(work: Path) -> list[Path]:
     return [work, *(path for path in work.rglob("*") if _is_folder(path))]

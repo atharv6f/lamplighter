@@ -250,6 +250,9 @@ public struct ChatPage<
     let follows: Bool
     let toEndWords: AppWords
     let columnWidth: CGFloat?
+    /// The height the page is given, and what the band takes of it.
+    @State private var given: CGFloat? = nil
+    @State private var bandHeight: CGFloat = 0
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -295,8 +298,28 @@ public struct ChatPage<
 
     /// The band, then the chat's column beside the panel.
     public var body: some View {
+        KeepsToItsHeight(least: leastHeight) {
+            ZStack(alignment: .top) {
+                // As tall as the page is given, also when its parts take more.
+                Color.clear.onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    given = $0
+                }
+                // Until the height is known the foot takes the least it can.
+                parts.environment(\.mostChatFoot, (given ?? 0) - bandHeight - headHeight)
+            }
+        }
+        .background(ground == .night ? Palette.night : Palette.bg)
+    }
+
+    private var parts: some View {
         VStack(spacing: 0) {
-            banner
+            banner.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                bandHeight = $0
+            }
             GivesWayRow {
                 VStack(spacing: 0) {
                     // Above the talk, so a menu opened from the head's
@@ -309,7 +332,6 @@ public struct ChatPage<
                 panel
             }
         }
-        .background(ground == .night ? Palette.night : Palette.bg)
     }
 
     private var head: some View {
@@ -366,7 +388,48 @@ public struct ChatPage<
         .padding(.top, roomUnderTheTalk)
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
+        .coordinateSpace(.chatFoot)
     }
+}
+
+/// The least height a chat's page asks its window for. It holds the head, a few
+/// lines of the talk and the message box.
+private let leastHeight: CGFloat = 320
+
+/// Takes the height it is offered, even when what it holds needs more, which then
+/// runs out at the foot. SwiftUI makes a window as tall as its content needs, so a
+/// card that was tall for a moment made the window grow, and with the new room the
+/// card stayed tall.
+private struct KeepsToItsHeight: Layout {
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let part = subviews.first else { return .zero }
+        let needed = part.sizeThatFits(proposal)
+        guard let offered = proposal.height else { return needed }
+        return CGSize(width: needed.width, height: min(needed.height, max(offered, least)))
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// The head of a chat's page, and a sliver of the talk under it.
+private let headHeight: CGFloat = 64
+
+extension EnvironmentValues {
+    /// The most height the foot of a chat's page can take: the message box and
+    /// what stands over it. Nil outside such a page.
+    @Entry public var mostChatFoot: CGFloat? = nil
+}
+
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// The foot of a chat's page: the message box and what stands over it.
+    public static var chatFoot: Self { .named("chatFoot") }
 }
 
 /// How far the composer stands under the talk.

@@ -1,7 +1,7 @@
 {
  "enum": {
   "RouteChoice": {
-   "doc": "Which model does the work that is not private. Private work always uses only the model on this Mac.",
+   "doc": "Which model does the work. Work kept on this Mac always uses only the model there.",
    "values": {
     "this_mac_only": "Only the model on this Mac.",
     "this_mac_first": "The model on this Mac first, moving up to the paid model when it fails.",
@@ -12,8 +12,7 @@
    "doc": "What a model is used for.",
    "values": {
     "main": "Chats and jobs. Each run starts on it.",
-    "backup": "Takes over a run that the main model cannot finish.",
-    "private": "Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use too when it is set."
+    "backup": "Takes over a run that the main model cannot finish. When the main model is on this Mac and this one isn't, the owner is asked first."
    }
   },
   "ModelApp": {
@@ -611,17 +610,17 @@
     [
      "private",
      "string?",
-     "The name of the model on this Mac that answers private chats, if any."
+     "The name of the model that answers what is kept on this Mac, if any."
     ],
     [
      "answers_now",
      "string?",
-     "The name of the model that work starts on now: the first that can answer, in the order the runs try them. It is `main` unless that one is away. Null when none can. It leaves out private work, and a chat or a job with a model of its own."
+     "The name of the model that work starts on now: the first that can answer, in the order the runs try them. While `main` is on this Mac, only models on this Mac are tried, since what starts here never moves to a paid one by itself. Null when none can. It leaves out a chat or a job with a model of its own."
     ],
     [
      "private_now",
      "string?",
-     "The name of the model on this Mac that private work starts on now, and all work while \"Keep all work on this Mac\" is on. Null when none can answer."
+     "The name of the model on this Mac that what is kept here starts on now, and all work while \"Keep all work on this Mac\" is on. Null when none can answer."
     ],
     [
      "moved_up",
@@ -638,7 +637,7 @@
   "model.choose": {
    "kind": "act",
    "needs": "models",
-   "doc": "Choose which model does the work that is not private. It is a change to the config in use.",
+   "doc": "Choose which model does the work. It is a change to the config in use.",
    "params": [
     [
      "choice",

@@ -40,6 +40,25 @@ private func answers() -> [HeldAnswer] {
     return [HeldAnswer(method: "artifact.get", params: [:], answer: .result(document))]
 }
 
+/// The same document as the panel shows it.
+private func shownDocument() throws -> ShownArtifact {
+    ShownArtifact(
+        artifact: Artifact(
+            id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Boat trip",
+            private: false, outside: false, version: 1),
+        version: 1,
+        look: ArtifactLook(
+            name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
+            accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
+            headingSize: 22, textSize: 12, spacing: .normal, corners: 6),
+        parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)))
+}
+
+/// Keeps all other work of the app waiting, as a busy Mac does.
+@MainActor private func holdTheMainThread(for seconds: Double) {
+    Thread.sleep(forTimeInterval: seconds)
+}
+
 @Suite(.serialized) @MainActor struct DocumentViewTests {
     @Test(.timeLimit(.minutes(2))) func wordsAreTypedInAndItSaysWhenTheyAreNotSaved()
         async throws
@@ -76,6 +95,49 @@ private func answers() -> [HeldAnswer] {
         #expect(await asked(page, words) == "Bring a rope. And a map.")
         // Who types in it says nothing about it.
         #expect(try await comesTrue { await asked(page, marked) == "" })
+    }
+
+    /// The page is told its marks a little after they change. What is pressed
+    /// and let go in that time is never drawn, so it must not be told either:
+    /// nothing would tell the page that it is over.
+    @Test(.timeLimit(.minutes(2))) func aPartPressedAndLetGoAtOnceIsNotLeftMarked() async throws {
+        let context = ShellWindow.picture(of: try artifactFrame(answers())).context
+        let shown = try shownDocument()
+        let comments = ChatComments(
+            session: SessionId(rawValue: "made-up"), acts: context.acts,
+            loader: context.source.loader)
+        let window = window(
+            of: ArtifactPanel(
+                artifact: shown.artifact.id, comments: comments, context: context,
+                chat: ChatBeside(ask: { _ in }, begin: { _ in }, write: { _, _ in }), close: {}))
+        defer { window.close() }
+        let press = SaidPress(
+            part: "p-000000000002", label: "Bring a rope.", words: "", before: "", after: "")
+        let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? 'none'"
+        // Whether a drawing falls in between is luck, so it is tried five times.
+        for _ in 1...5 {
+            comments.press(press, in: shown)
+            #expect(
+                try await comesTrue {
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    return await asked(artifactPage(in: window.contentView), marked)
+                        == "Bring a rope."
+                })
+            comments.letGo()
+            // The view is drawn, and waits before it tells the page.
+            try await Task.sleep(for: .milliseconds(20))
+            // The wait ends while the main thread is held, so the press, the
+            // word to the page and the letting go come one right after another,
+            // with no drawing between them.
+            Task { comments.press(press, in: shown) }
+            holdTheMainThread(for: 0.1)
+            await Task.yield()
+            comments.letGo()
+            #expect(
+                try await comesTrue {
+                    await asked(artifactPage(in: window.contentView), marked) == "none"
+                })
+        }
     }
 
     @Test(.timeLimit(.minutes(2))) func aLongPageIsLaidOutOnSheetsOfPaper() async throws {
