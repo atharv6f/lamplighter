@@ -263,6 +263,32 @@ def test_a_column_of_a_new_type_takes_the_cells_that_fit() -> None:
     )
 
 
+def test_what_a_change_of_a_column_or_number_leaves_out_stays() -> None:
+    at = made(RECEIPTS)
+    before = read_sheet(at.parts)[0]
+    now = after(at, rewritten(at, the(at, "Amount"), {"name": "Cost"}))
+    now = after(now, rewritten(now, the(now, "Most"), {"name": "Dearest"}))
+    now = after(now, rewritten(now, the(now, "Share"), {"decimals": 1}))
+    table = read_sheet(now.parts)[0]
+    amount, share = before.columns[2:]
+    assert table.columns[2] == replace(amount, name="Cost")
+    assert table.columns[3] == replace(share, form=replace(share.form, decimals=1))
+    assert table.numbers == (replace(before.numbers[0], name="Dearest"),)
+    assert cells(now) == cells(at)
+    results = run(FORM.results(now))
+    assert results == ("Dearest: $1,022.50", "the total of Cost: $1,116.50")
+    bare = after(now, rewritten(now, the(now, "Cost"), {"total": None}))
+    assert run(FORM.results(bare)) == ("Dearest: $1,022.50",)
+
+
+@pytest.mark.parametrize("kind", ["text", "choice"])
+def test_a_column_that_is_added_up_never_becomes_one_of_texts(kind: str) -> None:
+    at = made(RECEIPTS)
+    change = {"type": kind, "choices": ["a"]}
+    said = problems(rewritten(at, the(at, "Amount"), change))
+    assert "adds up Amount, so its type stays number" in said
+
+
 def test_a_whole_table_written_anew_makes_its_cells_fit_too() -> None:
     text = {"name": "T", "columns": ["Cost"], "rows": [{"Cost": "$12"}]}
     at = made(json.dumps(text))

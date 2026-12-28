@@ -18,6 +18,7 @@ from lamplighter.adapters.sheet_form.reading import (
 )
 from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
 from lamplighter.adapters.sheet_form.showing import (
+    number_written,
     part_written,
     results_shown,
     row_label,
@@ -299,7 +300,10 @@ def _part_again(
             return again, read_rule(again, column.part_id, given, reader.problems)
     for number in table.numbers:
         if number.part_id == part_id:
-            again = replace(reader.number(table, value), part_id=part_id)
+            # What the text leaves out stays, as for a column.
+            kept = number_written(number, table.names())
+            given = {**kept, **as_object(value, "A number")}
+            again = replace(reader.number(table, given), part_id=part_id)
             numbers = tuple(
                 again if each.part_id == part_id else each for each in table.numbers
             )

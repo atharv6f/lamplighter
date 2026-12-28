@@ -47,5 +47,8 @@ change only some of them add "where": "=[What for]=\\"Meals\\"".
 the same key as a row that is there changes that row.
 - A new column or number: add {"columns": [{ ... }]} or {"numbers": [{ ... }]} after \
 its table, or after the column or number it goes beside.
+- A column or number: write only what changes, such as {"name": "Cost"}. What you \
+leave out stays, and null takes a formula or total out. Every formula that uses a \
+column goes on working when it gets a new name.
 - A table: what you leave out stays, so leave out "rows" to keep the rows.
 """
