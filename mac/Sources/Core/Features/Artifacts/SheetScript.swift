@@ -196,6 +196,8 @@ public enum SheetScript {
             // Half a day has no value, and must not empty the cell.
             const { input, first, asDay } = field
             if (input.value === first || input.validity.badInput) return stop()
+            // Why it was refused before is not true of what is sent now.
+            close()
             field.sent = true
             field.input.disabled = true
             const typed = asDay ? dayOf(input.value) : input.value
@@ -293,7 +295,7 @@ public enum SheetScript {
         const typeKey = (key, back) => {
             const tick = document.activeElement?.closest('.tick')
             if (!field && tick) {
-                const next = key === 'Tab' && onward(tick, back)
+                const next = ['Tab', 'Enter'].includes(key) && onward(tick, back)
                 if (next) goTo(next)
                 if (key === ' ') turn(tick)
             } else if (!field) {
@@ -405,9 +407,12 @@ public enum SheetScript {
             }
             if (event.key === 'Escape') return close()
             const tick = event.target.closest?.('.tick')
-            if (tick && event.key === 'Tab' && onward(tick, event.shiftKey)) {
+            // Return goes on as it does from a cell. A button would be pressed by it.
+            const goes = event.key === 'Tab' ? tick && onward(tick, event.shiftKey)
+                : event.key === 'Enter' && tick
+            if (goes) {
                 event.preventDefault()
-                return typeKey('Tab', event.shiftKey)
+                return typeKey(event.key, event.key === 'Tab' && event.shiftKey)
             }
             const cell = event.target.closest?.('td[data-edit]')
             if (!cell || event.metaKey || event.ctrlKey || event.altKey) return
