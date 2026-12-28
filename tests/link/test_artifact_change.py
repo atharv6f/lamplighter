@@ -45,7 +45,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.artifact_kit import ARTIFACT, World, new, open_world, part_id
 from tests.link.test_notices import context_of
-from tests.sheet_kit import TODAY
+from tests.sheet_kit import TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -129,6 +129,19 @@ def test_a_typed_cell_is_saved_as_yours_and_leaves_the_rest(world: World) -> Non
         world, cell(row(world, 0), "Amount", "46.5"), version=3, request="request-2"
     )
     assert isinstance(again, ArtifactChangeReturns) and again.version == 3
+
+
+def test_a_change_that_can_t_be_worked_out_saves_nothing_and_says_why(
+    world: World,
+) -> None:
+    # A Failure of an act ends the service, and no store has failed here.
+    amount = read_sheet(world.now().parts)[0].columns[1].part_id
+    rule = ArtifactChangeAsked(kind="write", part=amount, text='{"set": "=[Amount]*2"}')
+    heavy = SheetForm(FailingCalculator(), lambda: TODAY)
+    found = pressed(world, rule, forms=(heavy,))
+    assert isinstance(found, Refusal) and found.reason == "bad_change"
+    assert found.message.text == "This sheet takes too long."
+    assert world.now().version == 1
 
 
 def test_a_press_sent_twice_saves_once(world: World) -> None:

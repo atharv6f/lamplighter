@@ -4,6 +4,7 @@ import base64
 import dataclasses
 import json
 from collections.abc import Iterator
+from datetime import date
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts
-from lamplighter.app.link.artifact_files import FileMakers, artifact_file
+from lamplighter.app.link.artifact_files import FileMakers, StoreFailed, artifact_file
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.handlers import ACTS, READS
@@ -25,7 +26,14 @@ from lamplighter.app.link.sheets import SheetParts
 from lamplighter.app.page_files import PageFiles
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.core import artifact_parts
-from lamplighter.ports import ByYou, Failure, PageFault, ShapePart
+from lamplighter.ports import (
+    ArtifactAt,
+    ByYou,
+    Failure,
+    PageFault,
+    ShapePart,
+    SheetCalculator,
+)
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ArtifactFileParams,
@@ -49,7 +57,7 @@ from tests.page_kit import (
     make_page,
     make_sheet,
 )
-from tests.sheet_kit import TODAY
+from tests.sheet_kit import TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -73,7 +81,7 @@ def empty(tmp_path: Path) -> Iterator[World]:
     opened.connection.close()
 
 
-def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkContext:
+def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
@@ -219,9 +227,37 @@ def test_an_open_page_gets_and_changes_no_private_rows(empty: World) -> None:
     assert empty.now(SHEET_ID).version == 1
 
 
-def test_a_calculator_that_can_t_run_is_a_failure(world: World) -> None:
-    broken = context(world, IronCalcCalculator(("/no/such/wall",)))
-    assert isinstance(run(page_rows(broken, PageRowsParams(page=ARTIFACT))), Failure)
+def test_a_page_whose_sheet_can_t_be_worked_out_is_told_why(world: World) -> None:
+    # A Failure of a read ends the service, and the page would ask again.
+    heavy = context(world, FailingCalculator())
+    behind = PageBehindParams(page=ARTIFACT, table="Training", rows=(squat(world),))
+    for found in (
+        run(page_rows(heavy, PageRowsParams(page=ARTIFACT))),
+        run(page_behind(heavy, behind)),
+        run(
+            artifact_file(heavy, ArtifactFileParams(artifact=ARTIFACT, as_="web_page"))
+        ),
+    ):
+        assert reason(found) == "not_worked_out"
+        assert isinstance(found, Refusal)
+        assert found.message.text == "This sheet takes too long."
+
+
+def test_a_store_that_fails_while_a_page_s_file_is_made_is_a_failure(
+    world: World,
+) -> None:
+    failed = Failure("unavailable", "none", "The store failed.", "made_up")
+
+    async def make(at: ArtifactAt, today: date) -> StoreFailed:
+        return StoreFailed(failed)
+
+    base = context(world)
+    things = things_with({"artifact": ArtifactReader(world.library)})
+    makers = FileMakers({("page", "web_page"): make})
+    own = OwnParts([things, ArtifactParts(world.library), makers])
+    params = ArtifactFileParams(artifact=ARTIFACT, as_="web_page")
+    parts = dataclasses.replace(base, own=own)
+    assert run(artifact_file(parts, params)) == failed
 
 
 # --- saves

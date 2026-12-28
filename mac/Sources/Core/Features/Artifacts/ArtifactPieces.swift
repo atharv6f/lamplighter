@@ -9,13 +9,15 @@ enum Pieces<Whole> {
     case joined(Whole)
     /// The artifact was deleted meanwhile.
     case gone
-    case failed
+    /// It couldn't be read. The service's own words say why, when its sums
+    /// couldn't be worked out.
+    case failed(MarkedText?)
 
     func map<Other>(_ change: (Whole) -> Other) -> Pieces<Other> {
         switch self {
         case .joined(let whole): .joined(change(whole))
         case .gone: .gone
-        case .failed: .failed
+        case .failed(let why): .failed(why)
         }
     }
 }
@@ -28,6 +30,8 @@ enum ArtifactPieces {
 
     /// What the service says of an artifact that is not there.
     static let goneReason = "no_such"
+    /// What it says of a sheet that takes too long, or whose program failed.
+    static let notWorkedOutReason = "not_worked_out"
 
     /// Reads all that is shown at the first piece's version, since the
     /// artifact may be changed meanwhile. A sheet shows its tables with their
@@ -70,17 +74,19 @@ enum ArtifactPieces {
         var next = next
         var pieces = 1
         while let start = next {
-            guard pieces < most else { return .failed }
+            guard pieces < most else { return .failed(nil) }
             switch await piece(start) {
             case .answered(let (more, after)):
                 text += more
                 next = after
                 pieces += 1
             case .refused(let error) where error.reason == goneReason: return .gone
-            default: return .failed
+            case .refused(let error) where error.reason == notWorkedOutReason:
+                return .failed(error.message)
+            default: return .failed(nil)
             }
         }
         return (try? JSONDecoder().decode(Whole.self, from: Data(text.utf8))).map(Pieces.joined)
-            ?? .failed
+            ?? .failed(nil)
     }
 }
