@@ -105,7 +105,7 @@ private let plainLook = ArtifactLook(
 
 /// A part of a document, with an id of its own.
 private func part(
-    _ number: Int, _ kind: String, _ settings: [String: Json] = [:], _ body: [String: Json]
+    _ number: Int, _ kind: String, _ body: [String: Json], settings: [String: Json] = [:]
 ) -> ArtifactPart {
     ArtifactPart(
         id: "p-\(100_000_000_000 + number)", kind: kind, parent: nil, name: "",
@@ -138,10 +138,15 @@ func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     }
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
     let diagram = part(
-        99, "diagram", ["boxes": .array(boxes), "arrows": .array(arrows), "way": .string("down")])
-    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+        99, "diagram",
+        [
+            "title": .string("From door to desk"), "boxes": .array(boxes), "arrows": .array(arrows),
+            "way": .string("down"),
+        ])
+    let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
     let found = try await sheets(
-        of: above + [heading, diagram], with: ["The way"] + (1...12).map { "Step\($0)" })
+        of: above + [heading, diagram],
+        with: ["The way", "From door to desk"] + (1...12).map { "Step\($0)" })
     #expect(found.first != .some(nil))
     #expect(Set(found).count == 1)
 }
@@ -149,7 +154,7 @@ func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
 @MainActor @Test(.timeLimit(.minutes(3)), arguments: 14...24)
 func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
-    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+    let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
     let next = part(99, "paragraph", words("By boat."))
     let found = try await sheets(of: above + [heading, next], with: ["The way", "By boat."])
     #expect(found[0] != nil && found[0] == found[1])

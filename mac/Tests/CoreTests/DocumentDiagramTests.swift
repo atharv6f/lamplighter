@@ -93,4 +93,5 @@ private func shown() -> ShownArtifact {
     #expect(first.top == 0 && second.top == first.height.rounded(.up))
     let height = BoardDrawing.short(second.top)
     #expect(placed.page.contains("<div style=\"height: \(height)px\"><svg"))
+    #expect(placed.page.contains("background: \(shown.look.pageColor) }"))
 }

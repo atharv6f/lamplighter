@@ -19,7 +19,10 @@ enum DocumentStyle {
         let third = Double(look.textSize) + above * 0.15
         // On paper a heading takes up a few lines more than it shows, or it could
         // be the last thing on a sheet: WebKit doesn't know `break-after:avoid`.
-        // A sheet has 9 inches, and a tall diagram leaves two for its headings.
+        // A picture's own block is laid out as a word is, since that is what WebKit
+        // never parts. A sheet has 9 inches: a tall diagram leaves two for one
+        // heading and three for more.
+        let more = "section>:is(h1,h2,h3,h4)+:is(h1,h2,h3,h4)"
         return """
             :root{--page:\(look.pageColor);--text:\(look.textColor);--quiet:\(look.quietColor);\
             --accent:\(look.accentColor);--corners:\(look.corners)pt;\
@@ -88,10 +91,12 @@ enum DocumentStyle {
             .s2.line,.s3.line{stroke-dasharray:2 5}
             .dot{fill:var(--c);stroke:var(--page);stroke-width:2}
             @media print{.why{display:none}main{max-width:none;padding:0}\
-            section,figure,tr,.note,li,h1,h2,h3,h4{break-inside:avoid}\
+            section{display:inline-block;width:100%;vertical-align:top}\
+            figure,tr,.note,li,h1,h2,h3,h4{break-inside:avoid}\
             section:first-child>:first-child{margin-top:0}\
             :is(h1,h2,h3,h4)::after{content:"";display:block;height:4em;margin-bottom:-4em}\
             .diagram svg{max-height:7in}\
+            \(more)~.diagram svg{max-height:6in}\
             thead{display:table-header-group}}
             """
     }

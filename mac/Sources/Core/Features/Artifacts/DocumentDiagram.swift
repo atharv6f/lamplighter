@@ -81,7 +81,7 @@ public enum DocumentDiagram {
                 drawings.append((part.id, drawing(board, shown.look)))
             }
         }
-        return PlacedDiagrams(drawings: drawings)
+        return PlacedDiagrams(drawings: drawings, ground: shown.look.pageColor)
     }
 }
 
@@ -101,6 +101,8 @@ public struct PlacedDiagrams: Sendable {
     }
 
     let drawings: [(part: String, drawing: BoardDrawing)]
+    /// The color of the document's page, which a picture would else be white on.
+    let ground: String
 
     /// Where each diagram stands, from the top.
     public var places: [Place] {
@@ -119,7 +121,8 @@ public struct PlacedDiagrams: Sendable {
             let height = BoardDrawing.short(drawing.layout.frame.height.rounded(.up))
             return "<div style=\"height: \(height)px\">\(drawing.svg)</div>"
         }
-        return "<title></title><style>body { margin: 0 } \(rules)</style>\(shown.joined())"
+        return "<title></title><style>body { margin: 0; background: \(ground) } \(rules)</style>"
+            + shown.joined()
     }
 
     /// Where everything in each diagram stands, as JSON by the diagram's part,

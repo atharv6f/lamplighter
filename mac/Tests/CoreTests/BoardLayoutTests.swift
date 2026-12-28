@@ -60,16 +60,26 @@ private struct Numbers: RandomNumberGenerator {
 
     /// Two arrows on one line look like one. The "no" would then seem to come
     /// from the box before the question.
-    @Test(arguments: [600.0, 860.0], [Board.Way.down, .right])
-    func anArrowKeepsOffTheLineOfAnother(_ width: Double, _ way: Board.Way) {
+    @Test(
+        arguments: [
+            ["In > Paid?", "Paid? > Refund: yes", "Paid? > Ask: no", "Refund > Post"],
+            [
+                "Parcel comes in > Is it damaged?",
+                "Is it damaged? > Send a photo to the carrier: yes",
+                "Is it damaged? > Put it on the shelf: no",
+                "Send a photo to the carrier > Pay the money back",
+                "Put it on the shelf > Pay the money back",
+            ],
+        ], [Board.Way.down, .right])
+    func anArrowKeepsOffTheLineOfAnother(_ arrows: [String], _ way: Board.Way) {
+        let boxes = Set(
+            arrows.flatMap { $0.split(separator: ":")[0].components(separatedBy: " > ") })
+        let desk = arrows[0].components(separatedBy: " > ")
+        let groups = boxes.map { ($0, desk.contains($0) ? "Front desk" : "Office") }
         let layout = laid(
             board(
-                ["In > Paid?", "Paid? > Refund: yes", "Paid? > Ask: no", "Refund > Post"],
-                way: way, shapes: ["Paid?": .question],
-                groups: [
-                    "In": "Front desk", "Paid?": "Front desk", "Refund": "Office",
-                    "Ask": "Office", "Post": "Office",
-                ]), width: width)
+                arrows, way: way, shapes: [desk[1]: .question],
+                groups: Dictionary(uniqueKeysWithValues: groups)), width: 600)
         for (at, one) in layout.arrows.enumerated() {
             for other in layout.arrows[(at + 1)...] {
                 #expect(!shareALine(one.points, other.points), "\(one.arrow), \(other.arrow)")
