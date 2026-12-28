@@ -50,6 +50,8 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
     let view: WalledWebView
     private let window: NSWindow
     private let heard: Heard
+    /// How often the mouse was let go.
+    private var lets = 0
 
     @MainActor private final class Heard {
         var said: [SlidesSaid] = []
@@ -78,6 +80,8 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
         let page = page
         #expect(try await comesTrue { page.state == .open })
         window.makeFirstResponder(view)
+        _ = try await ask(
+            "window.lets = 0; addEventListener('mouseup', () => { window.lets += 1 }, true)")
         try await fill(1)
     }
 
@@ -143,19 +147,28 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
             try mouse(.leftMouseDown, at: place, clicks: click)
             try mouse(.leftMouseUp, at: place, clicks: click)
         }
+        try await pageHeard(clicks)
     }
 
-    func drag(_ selector: String, by step: NSPoint, letsGo: Bool = true) async throws {
+    /// Waits until the page heard the mouse let go so many times more. It
+    /// hears of the mouse one event at a time, and a script that is called
+    /// meanwhile runs before those that still wait.
+    private func pageHeard(_ more: Int) async throws {
+        lets += more
+        let all = String(lets)
+        try #require(try await comesTrue { try await ask("return String(window.lets)") == all })
+    }
+
+    func drag(_ selector: String, by step: NSPoint) async throws {
         let from = try await middle(selector)
         try mouse(.leftMouseDown, at: from)
         for share in [0.5, 1] {
             let place = NSPoint(x: from.x + step.x * share, y: from.y + step.y * share)
             try mouse(.leftMouseDragged, at: place)
         }
-        if letsGo { try letGo(at: NSPoint(x: from.x + step.x, y: from.y + step.y)) }
+        try mouse(.leftMouseUp, at: NSPoint(x: from.x + step.x, y: from.y + step.y))
+        try await pageHeard(1)
     }
-
-    func letGo(at place: NSPoint) throws { try mouse(.leftMouseUp, at: place) }
 
     private func mouse(_ kind: NSEvent.EventType, at place: NSPoint, clicks: Int = 1) throws {
         let y = view.isFlipped ? place.y : view.bounds.height - place.y
