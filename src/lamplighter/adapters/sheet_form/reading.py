@@ -368,6 +368,9 @@ class TableReader:
     ) -> SheetTable:
         """Give the table with rows added after a row, or last.
 
+        What is put after a column or a number has no row to follow, so it goes last:
+        a model that adds a sale to a log often names a column.
+
         One whose key is there already is written over that row instead.
         """
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
@@ -385,9 +388,7 @@ class TableReader:
                 holds = rows if part_id in rows else more
                 holds[part_id] = _joined(holds[part_id], said)
         ordered = list(rows.values())
-        place = place_after(
-            [row.part_id for row in ordered], after, (*table.columns, *table.numbers)
-        )
+        place = place_after([row.part_id for row in ordered], after)
         ordered[place:place] = more.values()
         if len(ordered) > MOST_ROWS:
             raise Unfit(f"A table has at most {MOST_ROWS} rows.")

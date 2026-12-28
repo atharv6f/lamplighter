@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
-from lamplighter.core.artifact_changes import Edited, edits_for, since
+from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.ports import (
@@ -689,6 +689,14 @@ def test_a_number_goes_where_it_is_put() -> None:
         assert names == (order or ["Most", "Least"])
 
 
+@pytest.mark.parametrize("beside", ["Amount", "Most"])
+def test_a_row_put_after_a_column_or_a_number_goes_last(beside: str) -> None:
+    at = made(RECEIPTS)
+    place = Place(tables(at)[0].part_id, the(at, beside))
+    now = after(at, inserted(at, place, {"rows": [["", "Bar", 4]]}))
+    assert [line[1] for line in cells(now)] == ["Alma", "City Taxi", "Rail", "Bar"]
+
+
 def test_what_is_no_table_and_goes_beside_one_goes_into_it() -> None:
     # A change names a part to put things after, and none to put them in.
     at = made(RECEIPTS)
@@ -738,6 +746,32 @@ def test_a_replace_with_only_a_part_and_its_new_text_writes_it() -> None:
     done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
     assert isinstance(done, Edited), done
     assert cells(done.at)[1][1:3] == ["City Taxi", 5]
+
+
+def replaced(at: ArtifactAt, part: str, old: str, new: str) -> Edited | Refused:
+    changes: list[JsonObject] = [
+        {"do": "replace", "part": part, "old": old, "new": new}
+    ]
+    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    assert not isinstance(done, Failure), done
+    return done
+
+
+def test_a_replace_of_a_column_s_name_reaches_its_own_total() -> None:
+    at = made(RECEIPTS)
+    amount = next(c for c in tables(at)[0].columns if c.name == "Amount")
+    done = replaced(at, amount.part_id, "Amount", "Cost")
+    assert isinstance(done, Edited), done
+    (now,) = tables(done.at)
+    after = next(c for c in now.columns if c.part_id == amount.part_id)
+    assert (after.name, after.total, after.form) == ("Cost", amount.total, amount.form)
+
+
+def test_a_replace_of_words_a_column_says_twice_outside_its_formulas_asks() -> None:
+    choices = '{"name": "Kind", "type": "choice", "choices": ["Kind", "Other"]}'
+    at = made(f'{{"name": "T", "columns": [{choices}], "rows": [{{"Kind": "Kind"}}]}}')
+    done = replaced(at, tables(at)[0].columns[0].part_id, "Kind", "Sort")
+    assert isinstance(done, Refused) and "2 times" in done.why
 
 
 def test_what_stands_beside_the_tables_is_not_dropped_without_a_word() -> None:

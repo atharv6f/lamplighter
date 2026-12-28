@@ -1,6 +1,7 @@
 """A sheet made from a file you added to a chat."""
 
 import asyncio
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from lamplighter.core.kept_file import keep_file
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_from_file import NO_TABLE
 from lamplighter.ports import ArtifactAt, AttachedFile, JsonValue, ToolCallPart
-from tests.artifact_chat import ArtifactChat, call, open_chat, plain_text
+from tests.artifact_chat import FORMS, ArtifactChat, call, open_chat, plain_text
 from tests.file_readers import FAKE_READERS
 from tests.made_pdf import made_pdf
 
@@ -76,6 +77,23 @@ def test_an_excel_file_becomes_a_sheet_with_its_formulas(chat: ArtifactChat) -> 
     assert "Tell the user" not in said
     # The file is still what it was.
     assert asyncio.run(chat.loop.blobs.get(file.original)) == COSTS
+
+
+def test_the_rules_come_once_with_a_sheet_from_a_file_and_when_one_is_read(
+    chat: ArtifactChat,
+) -> None:
+    def read(saved: str) -> ToolCallPart:
+        named = re.search(r"a-[0-9a-f]{12}", saved)
+        assert named is not None
+        return call("read_artifact", id=named[0])
+
+    file = added(chat, COSTS, "Costs.xlsx")
+    made, again = chat.run(from_file(), read, files=[file])
+    rules = FORMS["sheet"].how_to
+    assert rules in plain_text(made) and rules not in plain_text(again)
+    # Another run doesn't see that result, so it is told again.
+    (later,) = chat.run(read(plain_text(made)))
+    assert rules in plain_text(later)
 
 
 def test_what_a_file_says_is_text_from_outside(chat: ArtifactChat) -> None:

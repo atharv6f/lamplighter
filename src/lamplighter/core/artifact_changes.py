@@ -12,6 +12,7 @@ from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
+    COLUMN,
     FIRST,
     LAST,
     ROW,
@@ -208,6 +209,10 @@ async def _replace(asked: _Asked) -> _Done:
             f"The words {_quoted(old)} aren't there. Copy them exactly, with their"
             " marks."
         )
+    if count > 1 and _is_its_name(asked, text, old):
+        # Its formulas follow a new name by themselves.
+        renamed = json.dumps({"name": new}, ensure_ascii=False)
+        return await asked.form.rewrite(asked.at, scope, renamed, asked.new_id)
     if count > 1:
         return Refused(
             f"The words {_quoted(old)} are there {count} times. Give more of the words"
@@ -218,6 +223,20 @@ async def _replace(asked: _Asked) -> _Done:
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
     )
+
+
+def _is_its_name(asked: _Asked, text: str, old: str) -> bool:
+    """Say whether `old` is the name of a sheet's column, and else only in formulas.
+
+    A column that is added up says its own name twice: once as its name, and once in
+    its total, such as =SUM([Amount]).
+    """
+    part = asked.said("part")
+    if all(p.part_id != part or p.kind != COLUMN for p in asked.at.parts):
+        return False
+    elsewhere = text.replace(f"[{old}]", "").replace(f"[@{old}]", "")
+    named = f'"name": {json.dumps(old, ensure_ascii=False)}'
+    return named in elsewhere and elsewhere.count(old) == 1
 
 
 def _says_around(text: str, old: str, new: str) -> bool:

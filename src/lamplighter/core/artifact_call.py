@@ -291,6 +291,7 @@ async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
         return _not_made(made)
     title = work.said("title") or file_title(file)
     told = replies.from_file_text(form.type, file.name, made.left_out)
+    told += _rules(work, form)
     return await _make_of(work, form, title, made.text, told)
 
 
@@ -602,7 +603,8 @@ async def _read(work: _Call) -> ToolResult | Failure:
     earlier = "" if part is not None else await _earlier(work, at)
     if isinstance(earlier, Failure):
         return earlier
-    return _told(f"{replies.headed(at)}{earlier}\n\n{shown}", at.head.outside)
+    text = f"{replies.headed(at)}{earlier}\n\n{shown}{_rules(work, form)}"
+    return _told(text, at.head.outside)
 
 
 async def _earlier(work: _Call, at: ArtifactAt) -> str | Failure:
@@ -612,6 +614,15 @@ async def _earlier(work: _Call, at: ArtifactAt) -> str | Failure:
         return versions
     before = [each for each in history(versions) if each.version < at.version]
     return replies.earlier_text(before, work.zone)
+
+
+def _rules(work: _Call, form: ArtifactForm) -> str:
+    """Give the rules for a type that needs them, once in a run."""
+    if form.type not in replies.TOLD_WITH_READING:
+        return ""
+    if replies.was_told(work.view.calls, form.how_to):
+        return ""
+    return f"\n\n{replies.HOW_IT_IS_WRITTEN}\n{form.how_to}"
 
 
 async def _find(work: _Call) -> ToolResult | Failure:
