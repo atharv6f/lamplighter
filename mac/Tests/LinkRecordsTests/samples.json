@@ -105,6 +105,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -988,6 +989,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -4468,6 +4470,7 @@
     "id": "made-up text"
    }
   },
+  "over": "made-up text",
   "user_must": {
    "cut": true,
    "source": "outside",
@@ -4685,6 +4688,13 @@
     "skipped": true
    }
   ]
+ },
+ "JobKeepOnParams": {
+  "job": "made-up JobId",
+  "words": "made-up text"
+ },
+ "JobKeepOnReturns": {
+  "at_pos": 7
  },
  "JobLimits": {
   "cost": 7,
@@ -5152,6 +5162,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -8717,6 +8728,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -9036,6 +9048,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -9670,6 +9683,7 @@
      "id": "made-up text"
     }
    },
+   "over": "made-up text",
    "user_must": {
     "cut": true,
     "source": "outside",
@@ -9843,6 +9857,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10126,6 +10141,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -12343,6 +12359,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -12414,6 +12431,29 @@
     }
    }
   ]
+ },
+ "SessionTraceParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionTraceReturns": {
+  "address": "made-up text",
+  "at_pos": 7,
+  "why_not": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "SessionWaitingParams": {},
  "SessionWaitingReturns": {

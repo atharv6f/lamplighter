@@ -52,6 +52,8 @@ NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
 TOO_LONG_TO_SHOW = "too_long_to_show"
+# A change that a job's run put aside for your yes, called again by its follow-up.
+PUT_ASIDE = "put_aside"
 # A call whose server asked you to confirm it always asks, with the
 # server's question, whatever the table says. Only a refusal stands.
 SERVER_ASKS = "server_asks"

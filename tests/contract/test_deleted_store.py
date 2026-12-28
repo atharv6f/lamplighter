@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobStore,
     SqliteOutbox,
 )
 from lamplighter.ports import (
@@ -32,15 +33,20 @@ from lamplighter.ports import (
     DeliveryReceipt,
     Failure,
     FolderRow,
+    JobPut,
     NewEvent,
+    NextStep,
     Outbound,
     Secret,
     SideLogEvents,
+    Standing,
     ThingName,
     out_id_for,
 )
 from tests.deleted_kit import deleted_chat, deleted_folder, session_delete
 from tests.fake_clock import FakeClock
+from tests.memory_kit import YOU
+from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, action, inbound
 
@@ -136,6 +142,46 @@ def test_a_chat_brought_back_has_every_row_it_had(world: World) -> None:
     assert (run(world.deleted.get(CHAT)), world.kept()) == (None, ())
 
 
+def test_a_chat_s_helper_goes_and_comes_back_with_it(world: World) -> None:
+    for session_id in ("sess-a", "sess-help", "sess-b"):
+        full_chat(world, session_id)
+    before = world.rows()
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    left = repr(world.rows())
+    assert "sess-b" in left and "sess-help" not in left
+    # The list shows the chat alone, and its helper comes back only with it.
+    assert [each.name for each in world.kept()] == [CHAT]
+    helper = ThingName("chat", "sess-help")
+    assert world.refused(ActChange(restore=(helper,))).kind == "conflict"
+    world.save(ActChange(restore=(CHAT,)))
+    assert world.rows() == before
+
+
+def test_a_chat_s_helper_is_emptied_with_it(world: World) -> None:
+    full_chat(world, "sess-a")
+    full_chat(world, "sess-help")
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    world.save(ActChange(empty=(CHAT,)))
+    assert "sess-help" not in repr(world.rows())
+    assert "blue" not in "".join(world.connection.iterdump())
+
+
+@pytest.mark.parametrize("emptied", [False, True])
+def test_nothing_is_saved_for_a_deleted_chat_s_helper(
+    world: World, emptied: bool
+) -> None:
+    full_chat(world, "sess-a")
+    full_chat(world, "sess-help")
+    again, log = note("three"), SqliteEventLog(world.connection, {}, LIMIT)
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    if emptied:
+        world.save(ActChange(empty=(CHAT,)))
+    late = failure_of(run(log.append("sess-help", (again,), 0)))
+    assert late.detail == {"check": "deleted"}
+    beside = ActChange(side_logs=(SideLogEvents("sess-help", (again,)),))
+    assert world.refused(beside).detail == {"check": "deleted"}
+
+
 def test_a_folder_brought_back_is_as_it_was(world: World) -> None:
     rows = (FolderRow("fold-1", "Garden", AT), FolderRow("fold-2", "Trips", LATER))
     world.save(ActChange(folders=rows))
@@ -175,6 +221,28 @@ def test_an_emptied_chat_leaves_only_that_it_was_there(world: World) -> None:
     assert run(world.deleted.blobs_of(CHAT)) == frozenset()
     texts = "".join(world.connection.iterdump())
     assert "Paint colors" not in texts and "blue" not in texts
+
+
+def test_where_a_job_stands_loses_the_words_of_an_emptied_chat(world: World) -> None:
+    jobs = SqliteJobStore(world.connection)
+    own = Standing("Blue it is", "Two are open.", (), AT, "sess-a", False, False)
+    step = (NextStep("Buy paint"),)
+    kept = Standing("Paid", "Blue it is.", step, AT, "sess-b", False, False, "sess-a")
+    other = Standing("Quiet", "", (), AT, "sess-b", False, False)
+    for name, stands in (("own", own), ("kept", kept), ("other", other)):
+        assert run(jobs.put(JobPut(job(name), None, YOU), AT)) is None
+        assert run(jobs.stand(name, stands)) is None
+    full_chat(world, "sess-a")
+    world.save(ActChange(delete=session_delete("sess-a")))
+    world.save(ActChange(empty=(CHAT,)))
+    found = run(jobs.all())
+    assert not isinstance(found, Failure)
+    left = {one.job.id: one.standing for one in found}
+    assert left == {
+        "own": None,
+        "kept": dataclasses.replace(kept, line=""),
+        "other": other,
+    }
 
 
 def test_a_thing_not_kept_is_neither_brought_back_nor_emptied(world: World) -> None:
