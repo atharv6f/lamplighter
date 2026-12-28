@@ -106,8 +106,8 @@ public enum PageAnswer: Sendable, Equatable {
         _ = await saving?.value
         // The page's first rows may be on their way, from before the change.
         _ = await reading?.value
-        // A page whose sheet wasn't there waits for it to come back.
-        guard let shown = known ?? (sheet.isGone ? 0 : nil) else { return }
+        // A page that got no rows waits for them.
+        guard let shown = known ?? (sheet.trouble == nil ? nil : 0) else { return }
         let newest = await loader.readOnce(
             Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
         if case .refused(let error) = newest { return sheet.wasRefused(error) }
@@ -210,7 +210,9 @@ public enum PageAnswer: Sendable, Equatable {
             case .refused(let error):
                 sheet.wasRefused(error)
                 return .failure(Unanswered(why: error.message.text))
-            default: return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
+            default:
+                sheet.wasRefused(nil)
+                return .failure(Unanswered(why: MadePageWords.couldNotRead.text))
             }
             guard offset != nil else {
                 known = max(known ?? 0, version ?? 0)

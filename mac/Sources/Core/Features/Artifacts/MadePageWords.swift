@@ -21,7 +21,7 @@ public enum MadePageWords {
     /// In the place of a page whose sheet was deleted.
     public static let sheetIsGone: AppWords = "The sheet with this page's rows isn't there."
     /// The rows couldn't be read.
-    static let couldNotRead: AppWords = "Couldn't read the rows just now."
+    public static let couldNotRead: AppWords = "Couldn't read the rows just now."
     /// The page asked for something there is not, or too much at once.
     static let cannotAsk: AppWords = "The page can't ask for that."
     /// Something went wrong while the page was used.
