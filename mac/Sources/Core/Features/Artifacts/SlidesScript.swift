@@ -567,7 +567,7 @@ enum SlidesScript {
             // Not put off by the next key, so what is kept is never old.
             typed.draft ??= setTimeout(keepDraft, 200)
           })
-          // WebKit says only this when the keyboard goes to another part of the app.
+          // WebKit says this when the keyboard goes to another part of the app.
           deck.addEventListener('blur', finish, true)
           new ResizeObserver(place).observe(stage)
           lamplighter.stage.follow(() => {
@@ -578,6 +578,7 @@ enum SlidesScript {
         }
 
         return {
+          keyboardLeft: finish,
           // Takes in a version of the slides, and shows it as soon as it can.
           fill: text => {
             const given = JSON.parse(text)

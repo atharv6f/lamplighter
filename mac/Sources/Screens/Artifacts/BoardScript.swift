@@ -234,12 +234,16 @@ enum BoardScript {
         }, true)
         // The keyboard went to something else, such as another app. An empty
         // field is then one you weren't done with, and it takes no box out.
+        const keyboardLeft = () => {
+            if (typed) finish(wordsIn(typed.field) !== '')
+        }
         addEventListener('blur', event => {
-            if (typed && event.target === typed.field) finish(wordsIn(typed.field) !== '')
+            if (event.target === typed?.field) keyboardLeft()
         }, true)
         addEventListener('resize', () => { if (typed) lay() })
 
         return {
+            keyboardLeft,
             // Puts another drawing in place, and keeps where the page is
             // scrolled to. The text is the app's own, with every word of the
             // board escaped, as the page's first text was.
