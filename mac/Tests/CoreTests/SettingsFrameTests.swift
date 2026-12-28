@@ -9,7 +9,7 @@ import Testing
 @Test func eachPageIsUnderItsEntryAndAnEntrysPageIsItsOwn() {
     #expect(
         SettingsEntry.allCases.map(\.words) == [
-            "General", "Models", "Permissions", "Usage", "Privacy", "Phone", "Developer",
+            "General", "Models", "Permissions", "Usage", "Privacy", "Developer",
         ])
     for entry in SettingsEntry.allCases {
         #expect(entry.page.entry == entry)
@@ -49,10 +49,10 @@ import Testing
 }
 
 @Test func theMenuMarksThePagesEntryAndDisablesWhatTheGateRefuses() {
-    let menu = settingsMenuState(page: .secrets) { $0 != .settings(.phone) }
+    let menu = settingsMenuState(page: .secrets) { $0 != .settings(.usage) }
     #expect(menu.entries == SettingsEntry.allCases)
     #expect(menu.here == .privacy)
-    #expect(menu.closed == [.phone])
+    #expect(menu.closed == [.usage])
     #expect(settingsMenuState(page: .developer) { _ in true }.closed.isEmpty)
 }
 
@@ -78,7 +78,6 @@ private func capability(_ page: SettingsPage) -> String {
     case .limits, .protections: "protections"
     case .privacy, .privacyLeft: "privacy"
     case .secrets, .secretAdd: "secrets"
-    case .phone: "phone"
     }
 }
 

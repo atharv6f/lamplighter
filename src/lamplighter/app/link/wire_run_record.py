@@ -5,10 +5,12 @@ import logging
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
-from lamplighter.adapters.sqlite import SqliteEffectLedger
+from lamplighter.adapters.sqlite import SqliteDiskFolderStore, SqliteEffectLedger
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
+from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.ports import BlobStore, Undoer
 
 _log = logging.getLogger(__name__)
@@ -42,7 +44,7 @@ def wire_idle_folds(sources: WireSources) -> IdleFolds:
 
 
 def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:
-    """Give an undoer on the work folder, or None when it cannot be opened.
+    """Give an undoer on the work folder and those you opened, or None without it.
 
     The folder's handle is held for as long as the process runs. A folder
     that cannot be opened is logged, and what needs it says it is not known.
@@ -53,4 +55,5 @@ def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:
     except OSError as error:
         _log.warning("The work folder %s could not be opened: %s", work_dir, error)
         return None
-    return BuiltinUndoer(folder, blobs)
+    opened = SqliteDiskFolderStore(sources.stores.connection)
+    return UndoInFolders(BuiltinUndoer(folder, blobs), opened, undoer_on(blobs))

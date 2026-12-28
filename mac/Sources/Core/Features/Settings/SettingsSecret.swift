@@ -15,7 +15,8 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
     case google
     /// The key of an OpenRouter account.
     case openrouter
-    /// The bot's token, to reach the paired phone.
+    /// The token of the owner's Telegram bot. Nothing in the app asks for one:
+    /// it is listed only while one is saved, so that it can be removed.
     case telegram
     /// The outside heartbeat service's address.
     case heartbeat
@@ -49,6 +50,9 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
 }
 
 extension SettingsSecret {
+    /// The secrets the app asks for.
+    public static let askedFor = allCases.filter { $0 != .telegram }
+
     /// The keys of the companies whose models can be used, in the order the
     /// app offers them.
     public static let modelKeys: [SettingsSecret] = [

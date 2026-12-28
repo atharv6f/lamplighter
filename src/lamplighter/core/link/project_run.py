@@ -7,7 +7,7 @@ from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_ending import JobEnding, is_yours_to_do
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -299,8 +299,12 @@ def _job_ending(saved: JsonValue) -> records.JobEnding | None:
     if saved is None:
         return None
     said = from_stored(JobEnding, saved)
+    yours = is_yours_to_do(said)
     return records.JobEnding(
-        ending=said.ending, headline=marked(said.headline, "model")
+        ending=said.ending,
+        headline=marked(said.headline, "model"),
+        user_must=marked(said.user_must, "model") if yours else None,
+        otherwise=marked(said.otherwise, "model") if yours else None,
     )
 
 

@@ -1,6 +1,5 @@
-// A search hit's detail is one text: what is said before the words, and the
-// words on one line inside their quotation marks, so it wraps as a whole
-// instead of in columns side by side.
+// A search hit's second line is one text: what is said of the thing, then the
+// words found on one line, with those looked for in bold.
 
 import Core
 import LinkRecords
@@ -12,22 +11,26 @@ import Testing
 private let reply = MarkedText(
     text: "It printed:\n\n```\nhello\n```", source: .model, unseen: [], cut: true)
 
-@MainActor @Test func aChatHitsDetailIsOneTextWithTheQuoteInsideIt() {
+private func plain(_ text: AttributedString) -> String { String(text.characters) }
+
+@MainActor @Test func aChatHitsDetailIsWhatIsSaidOfItThenTheWordsOnOneLine() {
     let detail = searchHitDetail(
-        before: ChatsInOrderWords.startedOnPhone, found: reply, quoted: true)
-    #expect(String(detail.characters) == "Started on your phone. \"It printed: hello\"")
+        about: .words(ChatsInOrderWords.startedOnPhone), found: reply, words: ["hello"])
+    #expect(plain(detail) == "Started on your phone. It printed: hello")
+    let bold = detail.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }
+    #expect(bold.map { plain(AttributedString(detail[$0.range])) } == ["hello"])
 }
 
-@MainActor @Test func aJobsLineStandsWithoutQuotationMarks() {
-    let line = MarkedText(text: "Sends the\nmorning news", source: .you, unseen: [], cut: false)
+@MainActor @Test func aFactsDetailNamesItsChat() {
+    let from = SearchAbout.from(.named(RecordText("Lisbon trip")))
     #expect(
-        String(searchHitDetail(before: nil, found: line, quoted: false).characters)
-            == "Sends the morning news")
+        plain(searchHitDetail(about: from, found: nil, words: ["tram"])) == "From Lisbon trip")
 }
 
-@MainActor @Test func wordsFromOutsideAreLedByWhereTheyCameFromBeforeTheQuote() {
+@MainActor @Test func wordsFromOutsideAreLedByWhereTheyCameFrom() {
     let page = MarkedText(text: "made-up page", source: .outside, unseen: [], cut: false)
     #expect(
-        String(searchHitDetail(before: nil, found: page, quoted: true).characters)
-            == "From outside: \"made-up page\"")
+        plain(searchHitDetail(about: nil, found: page, words: ["page"]))
+            == "From outside: made-up page")
+    #expect(plain(searchHitTitle(.text(page), words: ["page"])) == "From outside: made-up page")
 }

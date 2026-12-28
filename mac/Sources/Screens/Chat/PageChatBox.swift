@@ -1,6 +1,6 @@
 // The box at the foot of a page, where the owner types without opening a chat
-// first: on the page of a job, a fact or a skill, and on the pages that list
-// them.
+// first. The pages of jobs, facts and skills have one of their own, and the
+// router gives one to every other page that takes it.
 
 import Core
 import Design
@@ -80,8 +80,8 @@ struct PageChatStartAfter: View {
     }
 }
 
-/// The box of a page that lists things. Left out while the service has no chats
-/// to start, since the list itself needs none.
+/// The box of a page that is on no one thing. Left out while the service has no
+/// chats to start, since the list itself needs none.
 struct ListPageChatBox: View {
     let prompt: AppWords
     /// The thing open in its place in the list, which the chat is then about.
@@ -90,7 +90,8 @@ struct ListPageChatBox: View {
     @State private var start: PageChatStart
 
     init(
-        _ prompt: AppWords, beginning: AppWords = "", about: PageThing? = nil,
+        _ prompt: AppWords, in folder: FolderId? = nil, beginning: AppWords = "",
+        about: PageThing? = nil,
         context: ScreenContext
     ) {
         self.prompt = prompt
@@ -98,7 +99,7 @@ struct ListPageChatBox: View {
         self.context = context
         _start = State(
             initialValue: PageChatStart(
-                on: about, beginning: beginning.text, acts: context.acts,
+                on: about, in: folder, beginning: beginning.text, acts: context.acts,
                 navigation: context.navigation))
     }
 

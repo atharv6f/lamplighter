@@ -1,10 +1,10 @@
-// One job: its name with the switch that turns it on or off, Edit and Delete,
-// what it does, when and in which mode, its skill and the chat it was set up
-// in, "Run now" while no run works, its run with Stop while one does, its
-// results, one at a time, and the box that asks about the one shown or about
-// the job. Turning it back on takes the service's stronger confirmation, whose
-// card is drawn under the head; a job that changes while that card is up takes
-// the prompt back.
+// One job: what it needs the owner for, its name with the switch that turns it
+// on or off, Edit and Delete, what it does, when and in which mode, its skill
+// and the chat it was set up in, "Run now" while no run works, its run with
+// Stop while one does, its results, one at a time, and the box that asks about
+// the one shown or about the job. Turning it back on takes the service's
+// stronger confirmation, whose card is drawn under the head; a job that changes
+// while that card is up takes the prompt back.
 
 import Core
 import Design
@@ -19,6 +19,7 @@ struct JobScreen: View {
     let plugged: [PartLine]
     @State private var controls: JobControls
     @State private var chat: JobPageChat
+    @State private var needsYou: NeedsYouPresses
     /// The result picked, by its time's key, or nil for the newest.
     @State private var picked: OccurrenceKey?
 
@@ -43,6 +44,7 @@ struct JobScreen: View {
         _chat = State(
             initialValue: JobPageChat(
                 job: job, acts: context.acts, navigation: context.navigation))
+        _needsYou = State(initialValue: NeedsYouPresses(acts: context.acts))
     }
 
     private var runs: JobRunsParams { JobRunsParams(job: job) }
@@ -59,6 +61,8 @@ struct JobScreen: View {
                 PlainPage { EmptyView() }
             case .failed(let failure):
                 PlainPage {
+                    // A job deleted since still says what its last run left.
+                    JobNeedsYou(job: job, plugged: plugged, context: context)
                     JobsReadFailedView(failure) {
                         Task { await loader.tryAgain(Calls.jobGet, JobGetParams(job: job)) }
                     }
@@ -67,6 +71,7 @@ struct JobScreen: View {
                 page(facts, results: results)
             }
         }
+        .environment(\.needsYouPresses, needsYou)
         .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
         .holdingList(Calls.jobRuns, runs, in: loader)
         .holdingRead(Calls.jobList, JobListParams(), in: loader)
@@ -76,6 +81,7 @@ struct JobScreen: View {
             controls.pausing?.leave()
             controls.runningNow?.leave()
             chat.leave()
+            needsYou.leave()
         }
     }
 
@@ -112,6 +118,7 @@ struct JobScreen: View {
                     chat: chat, result: results.shown(picked)?.chat, context: context)
             }
         ) {
+            JobNeedsYou(job: job, plugged: plugged, context: context)
             VStack(alignment: .leading, spacing: Space.blocks) {
                 WrittenText(
                     facts.brief, roles: .written(body: .jobsBrief),
@@ -142,7 +149,7 @@ struct JobScreen: View {
                     .id(live.working.session)
             }
             JobResultsView(
-                results: results, context: context, job: job, plugged: plugged, picked: $picked,
+                results: results, context: context, job: job, picked: $picked,
                 readMore: {
                     Task { await context.source.loader.readMore(Calls.jobRuns, self.runs) }
                 },

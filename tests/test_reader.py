@@ -26,8 +26,8 @@ from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
     SqliteFolderStore,
-    SqliteMissedRunSearch,
     SqlitePutOffStore,
     SqliteSessionSearch,
 )
@@ -684,7 +684,7 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     # A search only reads, so the reader has its parts too.
     search = context.own.get(SearchParts)
     assert isinstance(search.sessions, SqliteSessionSearch)
-    assert isinstance(search.missed, SqliteMissedRunSearch)
+    assert isinstance(search.artifacts, SqliteArtifactLibrary)
     # The reader moves, exports and takes back nothing, so it has no parts
     # for any of them.
     assert context.own.find(ReplyPlaceParts) is None

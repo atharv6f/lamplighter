@@ -7,8 +7,6 @@
 public enum Icon: CaseIterable, Sendable {
     case newChat
     case search
-    case activity
-    case dashboard
     case clock
     case settings
     case send
@@ -41,6 +39,7 @@ public enum Icon: CaseIterable, Sendable {
     case delete
     case edit
     case key
+    case touchID
     case talk
     case readText
     case command
@@ -69,8 +68,6 @@ extension Icon {
         switch self {
         case .newChat: "square.and.pencil"
         case .search: "magnifyingglass"
-        case .activity: "waveform.path.ecg"
-        case .dashboard: "square.grid.2x2"
         case .clock: "clock"
         case .settings: "gearshape"
         case .send: "arrow.up"
@@ -103,6 +100,7 @@ extension Icon {
         case .delete: "trash"
         case .edit: "pencil"
         case .key: "key"
+        case .touchID: "touchid"
         case .talk: "bubble.left"
         case .readText: "doc.text"
         case .command: "terminal"

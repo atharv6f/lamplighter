@@ -14,7 +14,7 @@ private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 private func sampled(_ id: String, label: String? = nil, fields: String = "") -> String {
-    let run = ActivityMadeUp.run(
+    let run = MadeUpWork.run(
         id, session: "ses_\(id)", outcome: "pass",
         fields: fields + (label.map { #""label": "\#($0)","# } ?? ""))
     let labelled = label.map { #", "label": "\#($0)""# } ?? ""
@@ -26,7 +26,7 @@ private func sampled(_ id: String, label: String? = nil, fields: String = "") ->
 }
 
 private func sample(_ runs: [String], rates: [String] = []) -> AuditSampleReturns {
-    ActivityMadeUp.decoded(
+    MadeUpWork.decoded(
         #"""
         {"week_of": "2026-12-07", "runs": [\#(runs.joined(separator: ","))],
          "rates": [\#(rates.joined(separator: ","))], "second_look": [], "at_pos": 1}
@@ -69,7 +69,7 @@ private func shownRun(_ state: AuditState) -> String? {
     let answer = sample([
         sampled("run_one", label: "right"), sampled("run_two"), sampled("run_three"),
     ])
-    let lead = ActivityWords.auditLead
+    let lead = LookingBackWords.auditLead
     #expect(shownRun(state(answer)) == "run_two")
     #expect(state(answer).lead == lead + " " + "This is run 2 of 3.")
     #expect(shownRun(state(answer, skipped: ["run_two"])) == "run_three")
@@ -87,7 +87,7 @@ private func shownRun(_ state: AuditState) -> String? {
     #expect(shownRun(state(answer, labelled: ["run_one"])) == "run_two")
     #expect(
         state(answer, labelled: ["run_one"]).lead
-            == ActivityWords.auditLead + " " + "This is run 2 of 2.")
+            == LookingBackWords.auditLead + " " + "This is run 2 of 2.")
     // A labelled run is not left over, so skipping the rest leaves one.
     #expect(state(answer, skipped: ["run_two"], labelled: ["run_one"]).shown == .skippedLeft(1))
     #expect(state(answer, labelled: ["run_one", "run_two"]).shown == .allLabelled)
@@ -99,7 +99,7 @@ private func shownRun(_ state: AuditState) -> String? {
         else { return nil }
         return facts
     }
-    let job = #""job": \#(ActivityMadeUp.jobName("morning-notes")), "#
+    let job = #""job": \#(MadeUpWork.jobName("morning-notes")), "#
     let ownCheck = facts(
         job + verdict(check: "notes-open", strength: "verifies", evidence: ["one", "two"])
             + #""started_at": "2026-12-08T07:30:00Z", "changes": 3,"#)
@@ -120,7 +120,7 @@ private func shownRun(_ state: AuditState) -> String? {
     #expect(weak?.evidence == [])
 
     let builtIn = facts(verdict(check: "claims", strength: "necessary_only") + #""changes": 1,"#)
-    #expect(builtIn?.verdict == JobsLine(ActivityWords.passedBuiltIn))
+    #expect(builtIn?.verdict == JobsLine(LookingBackWords.passedBuiltIn))
     #expect(builtIn?.changed == "1 change")
 
     let chats = facts(verdict(check: "tests-pass", strength: "verifies"))
@@ -176,7 +176,7 @@ private func shownRun(_ state: AuditState) -> String? {
 }
 
 @Test func theAuditHasARouteLineThatNeedsTheAudit() {
-    let line = ActivityRoutes.lines.first { $0.route == .audit }
+    let line = LookingBackRoutes.lines.first { $0.route == .audit }
     #expect(line == RouteLine(route: .audit, screens: ["Audit"], needs: ["watch", "audit"]))
 }
 

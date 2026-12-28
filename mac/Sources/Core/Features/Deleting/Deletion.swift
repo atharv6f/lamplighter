@@ -10,6 +10,8 @@ import Words
 public enum Deletable: Sendable, Hashable {
     /// A chat.
     case chat(SessionId)
+    /// Several chats picked together, by how many.
+    case chats(Int)
     /// A job.
     case job(JobId)
     /// A new job that is not saved, or a change to one.
@@ -44,14 +46,23 @@ public enum DeletableName: Sendable, Equatable {
     associatedtype Returns: Codable & Sendable
     /// What is deleted.
     var thing: Deletable { get }
-    /// Its name when the owner was asked.
-    var name: DeletableName { get }
+    /// Its name when the owner was asked. Nil for several things that have none
+    /// together.
+    var name: DeletableName? { get }
     /// The act that deletes it.
     var control: ActControl<Params, Returns> { get }
+    /// Where the deletion stands: its act's own state, unless it takes more
+    /// than one.
+    var state: ActState { get }
     /// Why it can't be deleted yet. Nil when it can.
     var notYet: AppWords? { get }
     /// The owner said yes. Returns once the act has its answer, or none.
     func delete() async
+}
+
+extension Deletion {
+    /// Its one act's state.
+    public var state: ActState { control.state }
 }
 
 /// A deletion whose act needs nothing but what it deletes.
@@ -62,7 +73,7 @@ public final class PlainDeletion<
     /// What is deleted.
     public let thing: Deletable
     /// Its name when the owner was asked.
-    public let name: DeletableName
+    public let name: DeletableName?
     /// The act that deletes it.
     public let control: ActControl<Params, Returns>
     /// Nil: nothing has to be filled in first.

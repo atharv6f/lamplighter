@@ -97,6 +97,19 @@ def harness_of(events: Sequence[Event]) -> list[object]:
     return [each.get("harness") for each in results(events)]
 
 
+def test_each_change_of_a_question_keeps_that_others_see_it() -> None:
+    box = Mail(refused=None)
+    chat = Morning(mail_loop(box, asks(mail("One.", "c1"), mail("Two.", "c2"))), box)
+
+    async def scenario() -> Sequence[Event]:
+        await chat.asked()
+        return await chat.events()
+
+    (asked,) = of_type(asyncio.run(scenario()), "approval_asked")
+    [other] = cast(list[dict[str, bool]], asked.payload["also"])
+    assert (asked.payload["seen_by_others"], other["seen_by_others"]) == (True, True)
+
+
 def test_changes_that_would_each_ask_share_one_question() -> None:
     asked = only_asked(scene_of(asks(*THREE)))
     also = cast(list[dict[str, str]], asked["also"])

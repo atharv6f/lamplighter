@@ -25,7 +25,7 @@ private func fixture(_ name: String) throws -> Fixture {
         from: SideMenuSources(
             main: frame.main.store, chats: frame.source.store,
             chatsRead: frame.source.loader.list(Calls.sessionList, SessionListParams())),
-        now: frame.now(), zone: frame.zone, lamp: frame.lamp, live: frame.live,
+        now: frame.now(), lamp: frame.lamp, live: frame.live,
         route: frame.navigation.current,
         showsDeveloper: false, opens: { _ in true })
 }
