@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from lamplighter.adapters import FakeWorkbookReader, ScriptedReply
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader, ScriptedReply
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.right_of_way import RightOfWay
@@ -237,6 +237,7 @@ class Desk:
                     self.world.comments,
                     {"document": PlainForm()},
                     FakeWorkbookReader(),
+                    FakeWordReader(),
                 ),
                 way=self.way,
                 changed=changed,

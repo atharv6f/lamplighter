@@ -17,6 +17,7 @@ from lamplighter.adapters.markdown_documents.charts import BrokenChart, read_cha
 from lamplighter.adapters.markdown_documents.runs import (
     Run,
     joined,
+    joined_pieces,
     plain,
     runs_of,
     tidy,
@@ -288,7 +289,7 @@ def _without_second_head(
 
 
 def _in_one_line(run: Run) -> str:
-    return re.sub(r" *\n *", " ", str(run["text"]))
+    return joined_pieces(str(run["text"]).split("\n"), " ", " ")
 
 
 def _unmarked_start(runs: Sequence[Run]) -> str:
