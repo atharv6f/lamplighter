@@ -320,10 +320,11 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
 )
 
 # What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text", "workbook"]
+type AttachedFileKind = Literal["pdf", "text", "word", "workbook"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+    "word",
     "workbook",
 )
 

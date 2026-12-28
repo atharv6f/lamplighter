@@ -38,14 +38,14 @@ class AttachedFile:
     """A file as it was read once, when it was added.
 
     `original` is the file as it came, and `text` all the text in it, of
-    `characters`. A `workbook` is an Excel file. The rest is for a PDF
-    only: how many `pages` it has, where some of them start in the text, evenly
-    spread over a long one, and `pictures` of those that show something but
-    hold next to no text.
+    `characters`. A `workbook` is an Excel file, and a `word` a Word file. The
+    rest is for a PDF only: how many `pages` it has, where some of them start
+    in the text, evenly spread over a long one, and `pictures` of those that
+    show something but hold next to no text.
     """
 
     name: str
-    kind: Literal["pdf", "text", "workbook"]
+    kind: Literal["pdf", "text", "workbook", "word"]
     original: BlobHandle
     text: BlobHandle
     characters: int
