@@ -24,6 +24,15 @@ public struct UsageChoice: Sendable, Equatable {
     /// The page as it opens: all of the last seven days.
     public init() {}
 
+    /// The page on the days a card in a chat counted. A day alone is picked
+    /// among the bars of the week that ends with it.
+    init(on days: UsageDays, list: UsageList) {
+        let isOneDay = days.count == 1
+        span = isOneDay ? .week(to: days.last) : days
+        picked = isOneDay ? days.first : nil
+        self.list = list
+    }
+
     /// The choice a picture's fixture holds: the days as `usage.first` and
     /// `usage.last`, one day as `usage.picked`, what the list is of as
     /// `usage.list`, and the folders counted, each name by its id, as

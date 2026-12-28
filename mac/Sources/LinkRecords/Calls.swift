@@ -2394,7 +2394,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: ["not_worked_out"]))
+            reasons: []))
 
     /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
     /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.

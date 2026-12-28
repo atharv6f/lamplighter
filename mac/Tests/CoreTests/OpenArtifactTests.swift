@@ -134,26 +134,6 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     #expect(shownText(opened.open) == "<p>Lunch</p>")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aSheetThatCannotBeWorkedOutSaysWhy() async {
-    let opened = await Opened()
-    let first = ArtifactGetReturns(
-        artifact: artifact(.sheet), version: 1, look: look, parts: "[]", nextOffset: nil,
-        rev: Rev(rawValue: "r1"), atPos: 1)
-    await opened.answerFirst(first)
-    async let rest: Void = opened.open.follow()
-    await opened.refuseNext("not_worked_out", kind: "unavailable")
-    await rest
-    #expect(opened.open.state == .couldNotRead)
-    #expect(opened.open.why?.text == "made-up")
-    // Another trouble has no such words, and those of the last one are gone.
-    await opened.readAgain {
-        _ = await opened.answerNext(first)
-        await opened.refuseNext("made_up")
-    }
-    #expect(opened.open.state == .couldNotRead)
-    #expect(opened.open.why == nil)
-}
-
 @MainActor @Test(.timeLimit(.minutes(1))) func anArtifactThatNeverEndsIsNotFollowed() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[", next: 1))
@@ -292,7 +272,9 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         ArtifactGetReturns(
             artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
             nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+    // The screen follows the answer, and so does a change saved from it.
     async let rest: Void = opened.open.follow()
+    async let same: Void = opened.open.follow()
     for (start, text, next) in [
         (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
     ] {
@@ -300,12 +282,14 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         #expect(call["method"] == .string("sheet.values"))
         #expect(params(call)["version"] == .int(3))
         #expect(params(call)["offset"] == .int(start))
+        #expect(opened.open.isWorkingOut)
         await opened.farEnd.write(
             resultLine(
                 callNumber(call),
                 SheetValuesReturns(version: 3, tables: text, nextOffset: next, atPos: 1)))
     }
-    await rest
+    _ = await (rest, same)
+    #expect(!opened.open.isWorkingOut)
     guard case .shown(let shown) = opened.open.state else {
         Issue.record("The sheet is not shown.")
         return

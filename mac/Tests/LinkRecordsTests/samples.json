@@ -7391,6 +7391,9 @@
   "version": 7
  },
  "PartOfNumber": {
+  "columns": [
+   "made-up text"
+  ],
   "count": 7,
   "rows": [
    {
@@ -12757,6 +12760,9 @@
   "name": "made-up text",
   "parts": [
    {
+    "columns": [
+     "made-up text"
+    ],
     "count": 7,
     "rows": [
      {

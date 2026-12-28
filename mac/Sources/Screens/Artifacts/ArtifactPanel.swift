@@ -98,6 +98,7 @@ struct ArtifactPanel: View {
                         .id(earlier.version.version)
                 } else {
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { SumsBeingWorkedOut(isOn: open.isWorkingOut) }
                 }
             }
             .overlay(alignment: .leading) { edge }
@@ -233,7 +234,7 @@ struct ArtifactPanel: View {
         if let html = slidesText { return fromService + [slidesFile(html, shown)] }
         guard shown.artifact.type == .document else { return fromService }
         let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
-            let html = DocumentPage.text(
+            let html = DocumentPage.paper(
                 of: shown.parts, look: shown.look, version: shown.version)
             return await PaperFile.pdf(
                 of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
@@ -254,9 +255,6 @@ struct ArtifactPanel: View {
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
-                if let why = open.why {
-                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
-                }
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
@@ -301,7 +299,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    board: BoardOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    },
                     beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }

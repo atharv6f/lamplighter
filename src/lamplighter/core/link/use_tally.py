@@ -132,6 +132,19 @@ class UseTally:
             yield from (PlacedSpend(DELETED, spent) for spent in rows)
         yield from (PlacedSpend(OTHER, spent) for spent in self._noted)
 
+    def model_labels(self) -> dict[str, str]:
+        """Give what each model is called now, by its name in the settings.
+
+        A model can be given another label, and each call keeps the one it was
+        made under. The newest call's counts for all, so a model is one row.
+        """
+        calls = [call for placed in self.runs() for call in placed.run.models]
+        named = [*calls, *(each.spent for each in self.spends())]
+        return {
+            each.model.name: each.model.label
+            for each in sorted(named, key=lambda each: each.at)
+        }
+
     def chat(self, session_id: str) -> ChatFacts | None:
         """Give what a chat is called, or None for one the log doesn't have."""
         found = self._sessions.get(session_id)
