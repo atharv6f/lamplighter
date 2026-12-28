@@ -52,11 +52,26 @@ def questions(typed: str) -> Iterator[str]:
     Every word is quoted, so nothing typed is read as the index's own
     language. Nothing is given when no word was typed.
     """
-    # An accent typed as a mark of its own is no letter, and would cut its
-    # word in two.
-    composed = unicodedata.normalize("NFC", typed)
-    words = [f'"{word}"' for word in _WORD.findall(composed)]
+    words = _quoted(typed)
     if words:
         whole = " ".join(words)
         yield whole
         yield f"{whole} *"
+
+
+def questions_apart(typed: str) -> tuple[str, ...]:
+    """Give one question for each word typed, the last of them for its beginning.
+
+    Nothing is given for fewer than two words, which can't stand apart.
+    """
+    words = _quoted(typed)
+    if len(words) < 2:
+        return ()
+    return (*dict.fromkeys(words[:-1]), f"{words[-1]} *")
+
+
+def _quoted(typed: str) -> list[str]:
+    # An accent typed as a mark of its own is no letter, and would cut its
+    # word in two.
+    composed = unicodedata.normalize("NFC", typed)
+    return [f'"{word}"' for word in _WORD.findall(composed)]
