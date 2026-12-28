@@ -419,7 +419,10 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
     [
         ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
         ({"do": "replace", "old": "e", "new": "x"}, "times"),
-        ({"do": "replace", "old": "noon"}, "needs old and new"),
+        (
+            {"do": "replace", "old": "noon"},
+            "replace needs old, the words in it now, and new",
+        ),
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
@@ -450,6 +453,15 @@ def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> 
     both: JsonObject = {"do": "replace", "old": "one", "new": "two", "text": "ten"}
     chat.run(change(artifact_id, 2, both))
     assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "two")
+
+
+def test_a_replace_without_the_old_words_is_told_of_write(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    part = now(chat, artifact_id).parts[-1].part_id
+    bare: JsonObject = {"do": "replace", "part": part, "text": "$750"}
+    said = chat.one(change(artifact_id, 1, bare))
+    assert "replace needs old" in said and "use write with part and text" in said
+    assert whole(now(chat, artifact_id)) == PLAN
 
 
 def test_a_change_never_leaves_an_artifact_with_no_part(chat: ArtifactChat) -> None:

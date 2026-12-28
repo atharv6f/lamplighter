@@ -180,6 +180,12 @@ def _not_there(asked: _Asked, named: str) -> str:
 _READ_AGAIN = "Read the artifact again."
 
 
+_NEEDS_OLD = (
+    "replace needs old, the words in it now, and new, the words in their place. To"
+    " give a part a whole new text, use write with part and text."
+)
+
+
 async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
@@ -188,7 +194,9 @@ async def _replace(asked: _Asked) -> _Done:
         # A model often gives the new words as `text`, as the other changes take them.
         new = asked.said("text")
     if old is None or new is None:
-        return Refused("replace needs old and new.")
+        # Never guessed to be the whole part anew: "$750" for a sentence with a
+        # price in it would take the sentence out.
+        return Refused(_NEEDS_OLD)
     scope = asked.form.scope(asked.at, asked.said("part"))
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
