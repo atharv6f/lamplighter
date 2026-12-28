@@ -501,6 +501,15 @@ def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> 
     assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "two")
 
 
+def test_a_replace_without_the_old_words_is_told_of_write(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    part = now(chat, artifact_id).parts[-1].part_id
+    bare: JsonObject = {"do": "replace", "part": part, "text": "$750"}
+    said = chat.one(change(artifact_id, 1, bare))
+    assert "replace needs old" in said and "use write with part and text" in said
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
 def test_a_change_never_leaves_an_artifact_with_no_part(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat, "Bring cups.")
     only = now(chat, artifact_id).parts[0].part_id
