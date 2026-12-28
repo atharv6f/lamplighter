@@ -666,7 +666,7 @@ public struct DeliveryShownReturns: Codable, Sendable, Equatable {
 }
 
 /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-/// bar, the side menu and Activity always agree.
+/// bar, the side menu and each page always agree.
 public struct AttentionListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
@@ -674,7 +674,7 @@ public struct AttentionListParams: Codable, Sendable, Equatable {
 }
 
 /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-/// bar, the side menu and Activity always agree.
+/// bar, the side menu and each page always agree.
 public struct AttentionListReturns: Codable, Sendable, Equatable {
     /// Oldest first.
     public let entries: [AttentionEntry]
@@ -3408,6 +3408,73 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case operation
+        case atPos = "at_pos"
+    }
+}
+
+/// The folders opened, by path.
+public struct DiskFolderListParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The folders opened, by path.
+public struct DiskFolderListReturns: Codable, Sendable, Equatable {
+    /// The folders.
+    public let folders: [DiskFolder]
+
+    /// The mark of the `disk_folders` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(folders: [DiskFolder], rev: Rev, atPos: Pos) {
+        self.folders = folders
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case folders
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
+/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseParams: Codable, Sendable, Equatable {
+    /// Its whole path, as the list gives it.
+    public let path: String
+
+    /// Makes the record from its fields.
+    public init(path: String) {
+        self.path = path
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+    }
+}
+
+/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
+/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
@@ -7544,7 +7611,11 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -7558,12 +7629,22 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// For a yes to a `strong` question.
     public let proof: Proof?
 
+    /// With a yes to a question whose `always` is not null: also add that rule, in force from the
+    /// next run. A `signature` is then over `sign_always`, and a typed code is not taken.
+    public let always: Bool?
+
+    /// With a yes to a question whose `opens` asks for `change`: open the folder only to read. A
+    /// `signature` is then over `sign_read_only`.
+    public let readOnly: Bool?
+
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
         self.proof = proof
+        self.always = always
+        self.readOnly = readOnly
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7571,6 +7652,8 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case answer
         case shown
         case proof
+        case always
+        case readOnly = "read_only"
     }
 }
 
@@ -7582,7 +7665,11 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.

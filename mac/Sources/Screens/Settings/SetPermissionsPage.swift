@@ -41,14 +41,14 @@ struct SetPermissionsPage: View {
             SetPermissionsModeGroup(
                 mode: state.mode, settings: settings, presses: presses, context: context)
             SetPermissionsRulesGroups(rules: state.rules, presses: presses, context: context)
-            SetPermissionsStronger(note: state.strongerNote)
+            SetPermissionsStronger(note: SetPermissionsWords.strongerNote)
             SetPermissionsInstructionsGroup(
                 instructions: state.instructions, presses: presses, context: context)
             if context.opens(.questionHistory) {
                 SettingsGroup {
                     SettingsLinkRow(
-                        title: { Phrase(ActivityWords.pastQuestionsTitle, .itemTitle) },
-                        detail: { Phrase(ActivityWords.pastQuestionsLink, .itemDetail) },
+                        title: { Phrase(LookingBackWords.pastQuestionsTitle, .itemTitle) },
+                        detail: { Phrase(LookingBackWords.pastQuestionsLink, .itemDetail) },
                         action: { context.navigation.open(.questionHistory) })
                 }
             }

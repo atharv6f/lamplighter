@@ -10,7 +10,7 @@ import Words
 
 /// What the panel draws.
 public struct PanelState: Sendable, Equatable {
-    /// How many things need the owner today.
+    /// How many chats, jobs and accounts need the owner.
     public let needsYouCount: Int
     /// The first two of them, those that close soonest first.
     public let needsYou: [PanelNeed]
@@ -49,7 +49,7 @@ public struct PanelNextJob: Sendable, Equatable {
 public struct PanelNeed: Sendable, Equatable {
     /// What it is, in the service's words.
     public let line: MarkedText
-    /// The chat it is in, when it is in one.
+    /// The chat, the job or the account it is about.
     public let chat: SideChatName?
     /// "Closes at 2:38 PM", for a question.
     public let closes: AppWords?
@@ -89,15 +89,14 @@ private let needsShown = 2
     _ store: Store, state: WatcherState, now: Date, zone: DrawingZone
 ) -> PanelState {
     let status = store.status
-    let entries = soonestFirst(
-        activityToday(store.attention, now: now, zone: zone), asking: status?.asking ?? [])
+    let rows = soonestFirst(needsYouRows(store, now: now), asking: status?.asking ?? [])
     return PanelState(
-        needsYouCount: entries.count,
-        needsYou: entries.prefix(needsShown).map {
-            panelNeed($0, store: store, asking: status?.asking ?? [], now: now, zone: zone)
+        needsYouCount: rows.count,
+        needsYou: rows.prefix(needsShown).map {
+            panelNeed($0, asking: status?.asking ?? [], now: now, zone: zone)
         },
-        more: entries.count > needsShown
-            ? "and " + countWords(entries.count - needsShown) + " more" : nil,
+        more: rows.count > needsShown
+            ? "and " + countWords(rows.count - needsShown) + " more" : nil,
         working: (status?.working ?? []).map {
             panelWorking($0, store: store, now: now, zone: zone)
         },
@@ -109,13 +108,13 @@ private let needsShown = 2
 
 /// The questions with a closing time first, soonest first; then the rest in
 /// the service's order.
-private func soonestFirst(_ entries: [AttentionEntry], asking: [Asking]) -> [AttentionEntry] {
-    let closing = entries.compactMap { entry in
-        closesAt(entry, asking: asking).map { (entry: entry, at: $0) }
+private func soonestFirst(_ rows: [NeedsYouRow], asking: [Asking]) -> [NeedsYouRow] {
+    let closing = rows.compactMap { row in
+        closesAt(row.entry, asking: asking).map { (row: row, at: $0) }
     }
     // Sorted by time and then by id, so two closing together keep one order.
-    let timed = closing.sorted { ($0.at, $0.entry.id) < ($1.at, $1.entry.id) }.map(\.entry)
-    return timed + entries.filter { closesAt($0, asking: asking) == nil }
+    let timed = closing.sorted { ($0.at, $0.row.entry.id) < ($1.at, $1.row.entry.id) }.map(\.row)
+    return timed + rows.filter { closesAt($0.entry, asking: asking) == nil }
 }
 
 /// When a question closes, from the status's list of questions asking.
@@ -124,23 +123,15 @@ private func closesAt(_ entry: AttentionEntry, asking: [Asking]) -> Time? {
     return asking.first { $0.question == question }?.closesAt
 }
 
-@MainActor private func panelNeed(
-    _ entry: AttentionEntry, store: Store, asking: [Asking], now: Date, zone: DrawingZone
+private func panelNeed(
+    _ row: NeedsYouRow, asking: [Asking], now: Date, zone: DrawingZone
 ) -> PanelNeed {
     PanelNeed(
-        line: entry.line, chat: entry.session.flatMap { store.sessions[$0] }.map(chatName),
-        closes: closesAt(entry, asking: asking).map {
+        line: row.entry.line, chat: row.place == .status ? nil : row.name,
+        closes: closesAt(row.entry, asking: asking).map {
             "Closes at " + StatusTimes.short($0.date, now: now, zone: zone)
         },
-        opens: route(of: entry))
-}
-
-/// The page a thing that needs the owner is on: its chat, its job, its
-/// connection's place, or the list of all of them.
-private func route(of entry: AttentionEntry) -> Route {
-    if let session = entry.session { return .chat(session) }
-    if let job = entry.job { return .job(job) }
-    return entry.connector == nil ? .activity : .connections
+        opens: row.place.page)
 }
 
 @MainActor private func panelWorking(

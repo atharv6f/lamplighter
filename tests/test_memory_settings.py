@@ -91,19 +91,19 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
 
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
-    # At 50 permille one result's share of the room is about 4,550 tokens
-    # with memory off, and 4,400 with the index's 2,000 and memory's three
-    # tool specs in the front, the explorer's in both. A body of
-    # 8,750 bytes is a result of 4,477 tokens with its wrapper and the
-    # repeat warning, at 2 bytes a token, so it fits only the first. Each
-    # tool text moves both shares a little, so the second is not spelt out.
+    # At 50 permille one result's share of the room is about 150 tokens less
+    # with the index's 2,000 and memory's three tool specs in the front. A body
+    # of 8,750 bytes is a result of 4,477 tokens with its wrapper and the
+    # repeat warning, at 2 bytes a token, so it fits only without them. Each
+    # tool text moves both shares a little, so neither is spelt out.
     write_skill(tmp_path / "own", "long", body="x" * 8_750)
     fifty = ("result_permille = 250", "result_permille = 50")
     off = load_config(written(tmp_path, fifty))
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert re.search(r"about 4477 tokens, over the 4[34]\d\d that", on.own.refused[0])
+    over = re.search(r"about 4477 tokens, over the (\d+) that", on.own.refused[0])
+    assert over is not None and int(over[1]) < 4_477
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:

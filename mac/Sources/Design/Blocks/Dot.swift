@@ -92,7 +92,7 @@ public struct Dot: View {
                 Circle().fill(Palette.amber)
             }
         case .idle: Circle().fill(Palette.soft)
-        case .work, .now: Circle().fill(Palette.ink)
+        case .work, .now: Circle().fill(Palette.teal)
         case .nightLight: Circle().strokeBorder(Palette.ntext2, lineWidth: 2)
         }
     }

@@ -95,6 +95,7 @@ public enum ToolNames {
         ("run_job", "Run a job now"),
         ("propose_skill", "Suggest a new skill"),
         ("change_skill", "Change a skill"),
+        ("open_folder", "Open a folder"),
         ("browser_open", "Open a page"),
         ("browser_follow", "Follow a link"),
         ("browser_back", "Go back a page"),

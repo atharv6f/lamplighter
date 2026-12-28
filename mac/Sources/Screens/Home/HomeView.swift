@@ -1,11 +1,10 @@
-// The home page: the lamp and the greeting, the line of what needs the owner
-// with the place of each, and the composer that starts a chat, private or
-// not, with the card of a challenge and the lines after its act under it.
-// Other areas plug in lines under the greeting, controls in the composer,
-// and starts of their own kind and the folders under it. "Main",
+// The home page: the lamp and its heading, and the composer that starts a chat,
+// private or not, with the card of a challenge and the lines after its act
+// under it. Other areas plug in lines under the heading, controls in the
+// composer, and starts of their own kind and the folders under it. "Main",
 // "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown" and
-// "ModelDownLocal" are this page under the bands the shell draws; under
-// "Not running" its composer waits for the service.
+// "ModelDownLocal" are this page under the bands the shell draws; under "Not
+// running" its composer waits for the service.
 
 import Core
 import Design
@@ -52,8 +51,8 @@ struct HomeView: View {
 
     var body: some View {
         let home = homeState(
-            state: context.state, store: context.source.store, now: context.now(),
-            zone: context.zone, modelDown: context.source.loader.modelDown)
+            state: context.state, store: context.source.store,
+            modelDown: context.source.loader.modelDown)
         HomeCentre {
             if start.chosen != nil,
                 !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
@@ -78,13 +77,10 @@ struct HomeView: View {
         .onDisappear { start.leave() }
     }
 
-    /// The page's own centre: the greeting and its lines, the composer that
+    /// The page's own centre: the heading and its lines, the composer that
     /// starts a plain chat, the starts of other kinds, and the folders.
     @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
-        Greeting(home.greeting, lamp: context.lamp.light.dot) {
-            if let pieces = home.needsYou {
-                NeedsYouLine(pieces.map(linePart))
-            }
+        Greeting(HomeWords.heading, lamp: context.lamp.light.dot) {
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
             // The shell came home because the chat it showed was deleted.
             if context.navigation.leftADeletedChat {
@@ -131,14 +127,6 @@ struct HomeView: View {
         }
     }
 
-    private func linePart(_ piece: NeedsYouPiece) -> LinePart {
-        switch piece {
-        case .words(let words): .words(words)
-        case .place(let place):
-            // A place is a top page, as its row in the side menu opens it.
-            .place(ShellWords.place(place), open: { context.navigation.openTop(place.route) })
-        }
-    }
 }
 
 /// What makes the home page a page of its own: the source it is drawn from,
@@ -239,6 +227,7 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
 
 /// The home page's words.
 private enum HomeWords {
+    static let heading: AppWords = "What should I take care of?"
     /// What VoiceOver calls the composer's field.
     static let message: AppWords = "Message"
     static let send: AppWords = "Send"

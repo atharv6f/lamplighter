@@ -58,6 +58,25 @@ private final class PresencePromptBook: Sendable {
     }
 }
 
+/// A prompt that never answers, not when it is taken back either.
+private final class SilentPresencePrompt: PresencePrompt {
+    let book: PresencePromptBook
+
+    init(book: PresencePromptBook) {
+        self.book = book
+    }
+
+    func show(
+        _ step: PresenceStep, reason: String, reply: @escaping @Sendable (PresencePromptEnd) -> Void
+    ) {
+        _ = book.show(step, reason: reason)
+    }
+
+    func takeBack() {
+        book.noteTakenBack()
+    }
+}
+
 /// A prompt the book answers. One taken back while it is up ends cancelled.
 private final class ScriptedPresencePrompt: PresencePrompt {
     let book: PresencePromptBook
@@ -102,6 +121,16 @@ private func check(_ book: PresencePromptBook) -> TouchPresence {
         }
         await book.untilShown(count)
     }
+}
+
+@Test(.timeLimit(.minutes(1))) func anAskTakenBackEndsAlsoWhenMacOSNeverAnswers() async {
+    let book = PresencePromptBook()
+    let presence = TouchPresence { SilentPresencePrompt(book: book) }
+    async let answer = presence.ask(reason: "Push to site-tools")
+    await book.untilShown(1)
+    await presence.stopAsking()
+    #expect(await answer == .cancelled)
+    #expect(book.takenBack == 1)
 }
 
 @Test(.timeLimit(.minutes(1))) func aTouchIsConfirmedByTouchID() async {

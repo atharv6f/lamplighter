@@ -30,13 +30,14 @@ from lamplighter.adapters import (
 from lamplighter.app.config_record import Draft, refused_config
 from lamplighter.app.draft_in_use import VersionNow, version_now
 from lamplighter.app.folder_writes import write_own_file
-from lamplighter.app.link.act_runner import ActRow, Plan
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_mark, draft_plan, loaded
 from lamplighter.app.link.settings_edit import settings_edit
 from lamplighter.app.own_files import INSTRUCTIONS
 from lamplighter.app.policy_settings import SHIPPED_RULES, read_policy
+from lamplighter.core.kept_yes import rule_for
 from lamplighter.core.link import marked
 from lamplighter.core.link.past_questions import PastQuestion, past_questions
 from lamplighter.core.link.rule_suggestions import suggested_rules
@@ -48,7 +49,13 @@ from lamplighter.core.policy import (
     PolicySettings,
 )
 from lamplighter.core.policy import Rule as TableRule
-from lamplighter.ports import EventLog, Failure, JsonObject, JsonValue
+from lamplighter.ports import (
+    EventLog,
+    Failure,
+    JsonObject,
+    JsonValue,
+    config_record_id,
+)
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     FixedRule,
@@ -103,6 +110,10 @@ MOST_TRIAL_QUESTIONS = 1_000
 # The questions the offers of rules are worked out from.
 OFFER_QUESTIONS = 200
 _RULES = ("policy", "rules")
+_MORE_NOT_IN_USE = (
+    "Your settings hold other changes that are not in use yet, so this rule was"
+    " not added and nothing ran. You can still say yes to this one time."
+)
 
 
 async def rule_list(
@@ -196,6 +207,65 @@ async def rule_put(
         lines=(_rule_line(params.rule, _is_new(now, params.rule.id)),),
     )
     return draft_plan(context, now, draft, params.draft_hash, change)
+
+
+async def always_allow(
+    context: LinkContext, command: Sequence[str], answer: Saved, session_id: str
+) -> Plan | Refusal | Failure:
+    """Plan a rule that allows the command, put in use before `answer` is saved.
+
+    Your touch was for this one rule, and the draft goes in use whole. So a
+    draft that holds anything else not in use is refused, and so is one while a
+    new version is tried on part of the runs, which this would end.
+    """
+    stores = version_stores(context)
+    now = await version_now(stores)
+    if isinstance(now, Failure):
+        return now
+    draft = loaded(now)
+    if isinstance(draft, Refusal):
+        return draft
+    if now.state.rollout is not None or _holds_more(now, draft.record, command):
+        return refusal("bad_setting", _MORE_NOT_IN_USE)
+    rules = _rules_of(draft.record)
+    rule = rule_for(command, _parsed(rules))
+    after, write = draft.record, _nothing_to_write
+    if rule is not None:
+        table, last = _rule_table(_record(rule)), len(rules)
+        after = _with_rules(draft.record, [*rules, table])
+        edit = _edit_put(rules, last, table)
+        write = settings_edit(stores.settings, _RULES, rules, edit)
+    refused = refused_config(after)
+    if refused is not None:
+        return refusal("bad_setting", refused.message)
+    change = DraftChange(after=after, write=write, result=answer)
+    plan = draft_plan(context, now, draft, None, change)
+    return dataclasses.replace(plan, session_id=session_id)
+
+
+def _holds_more(now: VersionNow, draft: JsonObject, command: Sequence[str]) -> bool:
+    # Whether the draft differs from the version in use by more than this one
+    # rule, which a try before a kill may have written already. A question comes
+    # from a run, and a run needs a version in use.
+    if now.active is None:
+        raise ValueError("a question was asked with no version in use")
+    without = [_without_command(record, command) for record in (now.active, draft)]
+    return config_record_id(without[0]) != config_record_id(without[1])
+
+
+def _without_command(record: JsonObject, command: Sequence[str]) -> JsonObject:
+    rules = _rules_of(record)
+    kept = [
+        table
+        for table, rule in zip(rules, _parsed(rules), strict=True)
+        if rule_for(command, [rule]) is not None
+    ]
+    return _with_rules(record, kept)
+
+
+def _parsed(rules: Sequence[JsonObject]) -> tuple[TableRule, ...]:
+    # The policy reader wants the whole table, of which only the rules are read.
+    return read_policy({"approval_minutes": 30, "rules": list(rules)}).rules
 
 
 async def rule_remove(
@@ -488,9 +558,8 @@ def _rule_line(rule: Rule, new: bool) -> MarkedText:
 
 def _removed_line(table: JsonObject) -> MarkedText:
     # The rule as your draft or the version in use holds it; each read as a
-    # table of rules when it was stored or read. The policy reader wants the
-    # whole table, of which only the rule is read here.
-    (rule,) = read_policy({"approval_minutes": 30, "rules": [table]}).rules
+    # table of rules when it was stored or read.
+    (rule,) = _parsed([table])
     return marked(f"A rule is removed: {_rule_words(_record(rule))}.", "harness")
 
 

@@ -25,7 +25,6 @@ private func screens(_ page: SettingsPage) -> [String] {
     case .privacy: ["SetPrivacy"]
     case .privacyLeft: ["PrivacyLeft"]
     case .protections: ["Protections"]
-    case .phone: ["SetPhone"]
     case .general: ["SetGeneral"]
     case .deleted: ["Deleted"]
     case .permissions: ["SetPermissions"]
@@ -48,6 +47,5 @@ private func needs(_ page: SettingsPage) -> Set<String> {
     case .limits, .protections: ["protections"]
     case .privacy, .privacyLeft: ["privacy"]
     case .secrets, .secretAdd: ["secrets"]
-    case .phone: ["phone"]
     }
 }
