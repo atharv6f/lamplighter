@@ -61,9 +61,9 @@ READ_HOW_FIRST = (
 # Measured with a model on this Mac: given all the rules here, it went over a good
 # text again for a minute or two and made it worse.
 WRITTEN_UNTOLD = (
-    "It can stay as you wrote it. Only if you drew a chart or a diagram with signs,"
-    " call make_artifact with the type alone, which says how to write one, and put"
-    " it right with change_artifact."
+    "It can stay as you wrote it. Only if you drew a chart with signs, call"
+    " make_artifact with the type alone, which says how to write one, and put it"
+    " right with change_artifact."
 )
 # The types whose rules come with the first reading in a run, and with one made from a
 # file. A model writes a document's text as it reads it. A sheet has a form of its own,
@@ -236,6 +236,11 @@ def faults_text(faults: Sequence[str], rounds: int) -> str:
         return ""
     todo = _MEND if rounds < _MOST_ROUNDS else _LEAVE
     return "\n".join([_FAULTS, *(f"- {fault}" for fault in faults), todo])
+
+
+def names_faults(text: str) -> bool:
+    """Say whether an answer names what is wrong in what was saved."""
+    return f"{_FAULTS}\n- " in text
 
 
 def read_again_text(strange: Sequence[str]) -> str:
