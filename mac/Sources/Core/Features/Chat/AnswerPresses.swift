@@ -56,7 +56,8 @@ public struct HowPicked: Sendable, Equatable {
         // The press that is on its way sends this one after it.
         guard let set, set.state.isAtAnEnd else { return }
         var sent: HowPicked?
-        while sent != picked {
+        // The chat's record may have let the press go before its answer came.
+        while sent != picked, picked != HowPicked() {
             let next = picked
             sent = next
             await set.press(

@@ -171,6 +171,19 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(rig.answering.set?.state == .done)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aRecordThatComesBeforeTheAnswerSendsNothingMore() async
+{
+    let rig = AnsweringRig()
+    let farEnd = await rig.acts.link.connect()
+    async let pressed: Void = rig.answering.think(.deep)
+    let line = await sentCall(farEnd)
+    rig.answering.recorded(HowAnswered(thinking: .deep, answers: .normal))
+    await farEnd.write(resultLine(callNumber(line), isSet))
+    // Another call would wait here for an answer.
+    await pressed
+    #expect(rig.answering.set?.state == .done)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedLevelIsTakenBack() async {
     let rig = AnsweringRig()
     let farEnd = await rig.acts.link.connect()

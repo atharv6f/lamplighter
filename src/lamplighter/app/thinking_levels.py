@@ -12,7 +12,7 @@ from importlib import resources
 from pathlib import Path
 from typing import cast
 
-from lamplighter.ports import EffortRange, FoundModel, JsonValue, from_plain
+from lamplighter.ports import EffortRange, FoundModel, JsonValue, ServerKind, from_plain
 
 _FILE = "thinking_levels.json"
 # Whose models each account offers, as the list writes the makers.
@@ -38,6 +38,11 @@ _USUALLY_MEDIUM = frozenset(
     {"claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"}
 )
 
+# What runs these passes over a level that the model has no use for. Ollama and
+# LM Studio say nothing of a model that cannot think, and Ollama refuses to have
+# one asked to.
+_READS_ANY_LEVEL: frozenset[ServerKind] = frozenset({"llama_cpp", "lamplighter"})
+
 
 def hosted_levels(account: str, model_id: str) -> EffortRange:
     """Give how hard a model can be told to think when it is called at `account`."""
@@ -54,18 +59,18 @@ def hosted_levels(account: str, model_id: str) -> EffortRange:
     return found if account in _TAKES_NONE else _without_none(found)
 
 
-def levels_here(model: FoundModel) -> EffortRange:
+def levels_here(kind: ServerKind, model: FoundModel) -> EffortRange:
     """Give how hard a model on this Mac can be told to think.
 
-    What its app says comes first. A model file says nothing, and nor do some
-    apps, so then it goes by the name of the open model it was made from.
+    What its app says comes first. Where llama.cpp runs a model file and says
+    nothing, it goes by the name of the open model the file was made from.
     """
     said = model.thinking
     if said.usual is not None:
         return said
     known = _open_model(model)
     if not said.efforts:
-        return known
+        return known if kind in _READS_ANY_LEVEL else EffortRange()
     usual = known.usual if known.usual in said.efforts else None
     return EffortRange(said.efforts, usual)
 

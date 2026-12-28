@@ -45,6 +45,8 @@ _PORTS: tuple[tuple[ServerKind, int], ...] = (
 )
 _LOOKUP_S = 3.0
 _ANSWER_S = 3.0
+# Less than that, so the models are listed when some say nothing in time.
+_THINKING_S = 1.5
 _OK, _LOADING = 200, 503
 _REFUSED = (401, 403)
 
@@ -143,8 +145,9 @@ class LocalServers:
             asked = self._http.build_request(
                 "POST", f"{base}/api/show", json={"model": model.name}, timeout=None
             )
-            return ollama_thinking(await self._answer(asked))
-        except (_OtherAnswer, Unreadable):
+            async with asyncio.timeout(_THINKING_S):
+                return ollama_thinking(await self._answer(asked))
+        except (_OtherAnswer, Unreadable, TimeoutError, httpx.HTTPError):
             # The model still works without the choice.
             return EffortRange()
 

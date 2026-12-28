@@ -85,7 +85,18 @@ def test_ollama_is_asked_how_hard_each_model_here_can_think(
     assert mac.asked.count(f"POST {OLLAMA}/api/show") == len(here)
 
 
-@pytest.mark.parametrize("page", [404, 500, b"not json", "http://made-up.example/"])
+@pytest.mark.parametrize(
+    "page",
+    [
+        404,
+        500,
+        b"not json",
+        "http://made-up.example/",
+        httpx.ReadError("made-up: the line was cut"),
+        # Longer than the whole look at an app may take.
+        60.0,
+    ],
+)
 def test_an_ollama_that_cannot_say_still_has_its_models(page: object) -> None:
     mac = MadeUpMac()
     mac.pages[f"{OLLAMA}/api/show"] = page

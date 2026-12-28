@@ -154,7 +154,7 @@ def entry_fields(
         # One at a time: each more needs a window's memory of its own.
         "concurrent_requests": 1,
         **sees,
-        **thinking_fields(levels_here(model)),
+        **thinking_fields(levels_here(kind, model)),
     }
 
 

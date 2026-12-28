@@ -147,8 +147,12 @@ struct AnswerMenuList: View {
                 choices: values.compactMap { value in
                     words.words[value].map { (value, $0) }
                 }, picked: picked,
-                inset: Space.inControl, pick: pick
-            )
+                inset: Space.inControl
+            ) { value in
+                // One that is so already changes no record, which would let
+                // the press go.
+                if value != picked { pick(value) }
+            }
             .padding(.horizontal, Space.inControl)
         }
     }

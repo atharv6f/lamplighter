@@ -138,7 +138,9 @@ extension Source {
 
     /// The models that chats have of their own, the newest chat's first.
     private var recentModels: [String] {
-        store.sessions.values.sorted { $0.lastAt > $1.lastAt }.compactMap(\.model)
+        // Few have one, so only those are put in order.
+        store.sessions.values.filter { $0.model != nil }
+            .sorted { $0.lastAt > $1.lastAt }.compactMap(\.model)
     }
 }
 

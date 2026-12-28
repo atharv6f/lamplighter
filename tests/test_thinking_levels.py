@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from lamplighter.app.thinking_levels import hosted_levels, levels_here
-from lamplighter.ports import EffortRange, FoundModel
+from lamplighter.ports import EffortRange, FoundModel, ServerKind
 from scripts import thinking_levels as script
 
 FIVE = ("low", "medium", "high", "xhigh", "max")
@@ -68,36 +68,43 @@ def test_another_way_to_run_a_model_has_the_model_s_levels() -> None:
 
 
 @pytest.mark.parametrize(
-    "model",
+    ("kind", "model"),
     [
-        here("/made-up/Qwen4-35B-A3B-UD-Q4_K_M.gguf"),
-        here("qwen4", "Qwen4 35B A3B"),
+        ("lamplighter", here("/made-up/Qwen4-35B-A3B-UD-Q4_K_M.gguf")),
+        ("llama_cpp", here("qwen4", "Qwen4 35B A3B")),
         # Its app gives the levels but not the usual one.
-        here("Qwen4-35B-A3B", thinking=EffortRange(QWEN4.efforts)),
+        ("lm_studio", here("Qwen4-35B-A3B", thinking=EffortRange(QWEN4.efforts))),
     ],
 )
 def test_a_model_here_goes_by_the_open_model_it_was_made_from(
-    model: FoundModel,
+    kind: ServerKind, model: FoundModel
 ) -> None:
-    assert levels_here(model) == QWEN4
+    assert levels_here(kind, model) == QWEN4
+
+
+@pytest.mark.parametrize("kind", ["ollama", "lm_studio"])
+def test_a_model_whose_app_says_it_cannot_think_is_never_asked_to(
+    kind: ServerKind,
+) -> None:
+    assert levels_here(kind, here("qwen4", "Qwen4 35B A3B")) == EffortRange()
 
 
 def test_a_model_here_goes_by_the_longest_name_that_fits() -> None:
     newer = hosted_levels("openrouter", "z-ai/glm-5.3-flash")
     assert newer != hosted_levels("openrouter", "z-ai/glm-5")
-    assert levels_here(here("GLM-5.3-Flash-Q4_K_M.gguf")) == newer
+    assert levels_here("llama_cpp", here("GLM-5.3-Flash-Q4_K_M.gguf")) == newer
 
 
 def test_what_the_app_of_a_model_here_says_comes_first() -> None:
     said = EffortRange(("low", "high"), "low")
-    assert levels_here(here("Qwen4-35B-A3B", thinking=said)) == said
+    assert levels_here("llama_cpp", here("Qwen4-35B-A3B", thinking=said)) == said
     # The usual level of the open model is none of these.
     fewer = EffortRange(("low", "xhigh"))
-    assert levels_here(here("Qwen4-35B-A3B", thinking=fewer)) == fewer
+    assert levels_here("llama_cpp", here("Qwen4-35B-A3B", thinking=fewer)) == fewer
 
 
 def test_a_name_that_only_begins_like_a_model_s_is_not_it() -> None:
-    assert levels_here(here("Qwen4-35B-A3Bigger")) == EffortRange()
+    assert levels_here("llama_cpp", here("Qwen4-35B-A3Bigger")) == EffortRange()
 
 
 def test_the_script_keeps_what_can_be_chosen_and_leaves_out_the_rest() -> None:
