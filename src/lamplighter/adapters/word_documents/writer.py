@@ -12,12 +12,18 @@ from docx.document import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from docx.shared import Emu, Pt
+from docx.text.paragraph import Paragraph
 
 from lamplighter.adapters.word_documents import styles
 from lamplighter.adapters.word_documents.charts import add_chart
 from lamplighter.adapters.word_documents.lists import WordLists
 from lamplighter.adapters.word_documents.tables import add_table
-from lamplighter.adapters.word_documents.words import clean, tick_box, write_words
+from lamplighter.adapters.word_documents.words import (
+    clean,
+    name_part,
+    tick_box,
+    write_words,
+)
 from lamplighter.ports import ArtifactAt, ArtifactPart, Failure, JsonValue
 
 # The files inside a Word file each carry a time, and this is the first one
@@ -76,6 +82,7 @@ class _Body:
         self._parts = at.parts
         self._lists = WordLists(file)
         self._charts = 0
+        self._named = 0
         self._room = Pt(styles.room(at.look))
         section = file.sections[0]
         sides = (section.left_margin or 0) + (section.right_margin or 0)
@@ -102,11 +109,12 @@ class _Body:
             case "quote":
                 self._words(part, styles.QUOTE)
             case "code":
-                self._write_code(str(part.body["text"]))
+                self._write_code(part, str(part.body["text"]))
             case "rule":
-                self._write_rule()
+                self._write_rule(part)
             case "table":
-                add_table(self._file, part, self._look, self._wide)
+                table = add_table(self._file, part, self._look, self._wide)
+                self._name(table.rows[0].cells[0].paragraphs[0], part)
                 self._add_space()
             case "chart":
                 self._write_chart(part)
@@ -114,7 +122,13 @@ class _Body:
                 self._words(part, "Normal")
 
     def _words(self, part: ArtifactPart, style: str) -> None:
-        write_words(self._file.add_paragraph(style=style), part.body["runs"])
+        paragraph = self._file.add_paragraph(style=style)
+        write_words(paragraph, part.body["runs"])
+        self._name(paragraph, part)
+
+    def _name(self, paragraph: Paragraph, part: ArtifactPart) -> None:
+        name_part(paragraph, part.part_id, self._named)
+        self._named += 1
 
     def _write_item(self, part: ArtifactPart) -> None:
         paragraph = self._file.add_paragraph(style=styles.ITEM)
@@ -126,11 +140,12 @@ class _Body:
         if mark == "box":
             tick_box(paragraph, part.body.get("done") is True)
         write_words(paragraph, part.body["runs"])
+        self._name(paragraph, part)
 
-    def _write_code(self, text: str) -> None:
-        self._file.add_paragraph(clean(text), style=styles.CODE)
+    def _write_code(self, part: ArtifactPart, text: str) -> None:
+        self._name(self._file.add_paragraph(clean(text), style=styles.CODE), part)
 
-    def _write_rule(self) -> None:
+    def _write_rule(self, part: ArtifactPart) -> None:
         paragraph = self._file.add_paragraph()
         color = styles.line_color(self._look)[1:]
         paragraph._element.get_or_add_pPr().insert_element_before(
@@ -140,13 +155,15 @@ class _Body:
             ),
             "w:spacing",
         )
+        self._name(paragraph, part)
 
     def _write_chart(self, part: ArtifactPart) -> None:
         if "broken" in part.body:
-            self._write_code(str(part.body["broken"]))
+            self._write_code(part, str(part.body["broken"]))
             return
         if part.body.get("title"):
-            self._file.add_paragraph(clean(str(part.body["title"])), styles.CAPTION)
+            title = clean(str(part.body["title"]))
+            self._name(self._file.add_paragraph(title, styles.CAPTION), part)
         self._charts += 1
         paragraph = self._file.add_paragraph()
         add_chart(paragraph, part.body, self._look, self._charts, self._wide)
