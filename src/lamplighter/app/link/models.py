@@ -53,7 +53,7 @@ from lamplighter.app.model_settings import (
     may_be_shown,
     read_model_behaviour,
 )
-from lamplighter.core import ask_health
+from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
 from lamplighter.core.link.route_choice import route_choice
@@ -114,7 +114,7 @@ async def model_list(
         return moved
     health = parts.health()
     watched = [entry.name for entry in entries if entry.name in health]
-    answers = await ask_health(health, watched)
+    answers = await ask_health(health, watched, QUICK_HEALTH_SECONDS)
     down = {name: utc_text(at) for name, at in parts.down().items()}
     absent = parts.not_fetched() | parts.without_file()
     models = tuple(

@@ -16,7 +16,14 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import OpenAIChatModel, held_from, port_owner
-from lamplighter.ports import ErrorEvent, Failure, Message, ModelRequest, TextPart
+from lamplighter.ports import (
+    MODEL_HEALTH_SECONDS,
+    ErrorEvent,
+    Failure,
+    Message,
+    ModelRequest,
+    TextPart,
+)
 from tests.fake_clock import FakeClock
 from tests.model_samples import TOOL
 from tests.openai_chat.fake_server import (
@@ -237,10 +244,19 @@ def test_the_owner_is_asked_for_the_port_of_the_address_within_the_bound() -> No
     assert health_of(client_for(serve, "llama_cpp", port_owner=owner)) is None
     [(port, seconds)] = asked
     assert port == PORT
-    assert 0 < seconds <= 2.0
+    assert 0 < seconds <= MODEL_HEALTH_SECONDS
 
 
-def test_a_server_that_never_answers_is_unavailable_within_two_seconds() -> None:
+@pytest.fixture
+def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wait half a second for a server, so a test of one that hangs is short."""
+    monkeypatch.setattr(
+        "lamplighter.adapters.openai_chat.client.MODEL_HEALTH_SECONDS", 0.5
+    )
+
+
+@pytest.mark.usefixtures("short_wait")
+def test_a_server_that_never_answers_is_unavailable_in_time() -> None:
     async def serve(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(30)
         return httpx.Response(200)
@@ -250,20 +266,46 @@ def test_a_server_that_never_answers_is_unavailable_within_two_seconds() -> None
     took = time.monotonic() - began
     assert isinstance(answer, Failure)
     assert answer.kind == "unavailable"
-    assert 1.9 <= took < 3.0
+    assert answer.detail["waited_for"] == "/health"
+    assert 0.4 <= took < 1.5
 
 
-def test_an_owner_that_hangs_is_unavailable_within_two_seconds() -> None:
+@pytest.mark.usefixtures("short_wait")
+def test_an_owner_that_hangs_is_unavailable_in_time() -> None:
     def owner(port: int, seconds: float) -> str:
         time.sleep(min(seconds + 0.5, 3.0))
         return OWNER_LINE
 
     serve, _ = health_server()
-    began = time.monotonic()
     answer = health_of(client_for(serve, "llama_cpp", port_owner=owner))
     assert isinstance(answer, Failure)
     assert answer.kind == "unavailable"
-    assert time.monotonic() - began < 3.0
+    assert answer.detail["waited_for"] == "the port's program"
+
+
+def test_a_server_whose_owner_is_found_slowly_on_a_busy_mac_is_healthy() -> None:
+    given: list[float] = []
+
+    def owner(port: int, seconds: float) -> str:
+        given.append(seconds)
+        time.sleep(2.2)
+        return OWNER_LINE
+
+    serve, _ = health_server()
+    assert health_of(client_for(serve, "llama_cpp", port_owner=owner)) is None
+    # `lsof` and `ps` share what is left, and each alone may need seconds.
+    assert given[0] > 10
+
+
+def test_a_server_that_is_gone_is_told_at_once() -> None:
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        port = taken.getsockname()[1]
+    began = time.monotonic()
+    answer = health_of(real_client(port, "llama.cpp"))
+    assert isinstance(answer, Failure)
+    assert answer.kind == "unavailable"
+    assert time.monotonic() - began < 1.0
 
 
 # The client the adapter builds for itself.

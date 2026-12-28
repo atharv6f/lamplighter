@@ -1,6 +1,7 @@
 """Chooses the run's model when it has none or a signal stands, and saves the choice."""
 
 import asyncio
+import logging
 from collections.abc import Mapping, Sequence
 
 from lamplighter.core.event_types import ROUTE_DECIDED
@@ -21,17 +22,19 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RouteFact, RunView
-from lamplighter.ports import Failure, HealthCheck, JsonObject, ModelProfile, utc_text
-
-# The loop's own bound on all the health checks of one step. Each check
-# promises an answer within two seconds; this is the backstop behind that.
-_HEALTH_SECONDS = 2.0
-_LATE = Failure(
-    kind="unavailable",
-    effect="none",
-    message="The health check did not answer within two seconds.",
-    source="route_step",
+from lamplighter.ports import (
+    MODEL_HEALTH_SECONDS,
+    Failure,
+    HealthCheck,
+    JsonObject,
+    ModelProfile,
+    utc_text,
 )
+
+# How long a look at the models waits when nothing is lost by a wrong "down",
+# such as a list you look at.
+QUICK_HEALTH_SECONDS = 2.0
+_log = logging.getLogger(__name__)
 
 
 def is_private(view: RunView, spec: RunSpec) -> bool:
@@ -127,9 +130,10 @@ async def route_step(
         return Keep()
     names = [name for _, name in allowed(route, known, stays)]
     asked = [name for name in names if name in deps.health]
+    told = await ask_health(deps.health, asked, MODEL_HEALTH_SECONDS)
+    _log_down(told)
     answers = {
-        name: "up" if answer is None else answer.kind
-        for name, answer in (await ask_health(deps.health, asked)).items()
+        name: "up" if answer is None else answer.kind for name, answer in told.items()
     }
     # A model this process built no client for, such as one on the API
     # when no key was read at its start, cannot answer this run.
@@ -167,21 +171,37 @@ async def route_step(
     return saved if isinstance(saved, Failure) else answer
 
 
+def _log_down(told: Mapping[str, Failure | None]) -> None:
+    # The run saves only the kind. Which part of the check failed is said
+    # here, to tell a Mac that was busy from a model that is gone.
+    for name, answer in told.items():
+        if answer is not None:
+            text = "The model %s counts as down: %s %s"
+            _log.warning(text, name, answer.message, answer.detail)
+
+
 async def ask_health(
-    checks: Mapping[str, HealthCheck], names: Sequence[str]
+    checks: Mapping[str, HealthCheck], names: Sequence[str], seconds: float
 ) -> dict[str, Failure | None]:
     """Ask each named check at once, and give each one's answer.
 
-    A check that has not answered within two seconds is stopped, and its
+    A check that has not answered within `seconds` is stopped, and its
     answer is `unavailable`. No check is left running after this returns.
     """
     tasks = {name: asyncio.create_task(checks[name].health()) for name in names}
     if tasks:
-        await asyncio.wait(tasks.values(), timeout=_HEALTH_SECONDS)
+        await asyncio.wait(tasks.values(), timeout=seconds)
+    too_late = Failure(
+        kind="unavailable",
+        effect="none",
+        message=f"The health check did not answer within {seconds:g} seconds.",
+        source="route_step",
+    )
     late = [task for task in tasks.values() if not task.done()]
     for task in late:
         task.cancel()
     await asyncio.gather(*late, return_exceptions=True)
     return {
-        name: _LATE if task in late else task.result() for name, task in tasks.items()
+        name: too_late if task in late else task.result()
+        for name, task in tasks.items()
     }

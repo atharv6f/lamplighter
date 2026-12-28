@@ -309,7 +309,7 @@ from lamplighter.core.review_start import (
 from lamplighter.core.review_tools import review_tools
 from lamplighter.core.right_of_way import GaveWay, GivesWay, GoesFirst, RightOfWay
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
-from lamplighter.core.route_step import ask_health
+from lamplighter.core.route_step import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
@@ -881,6 +881,7 @@ __all__ = [
     "TokenCounts",
     "saved_cost",
     "ask_health",
+    "QUICK_HEALTH_SECONDS",
     "project_while_open",
     "rebuild_messages",
     "private_now",

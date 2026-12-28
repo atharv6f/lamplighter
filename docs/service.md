@@ -70,7 +70,7 @@ A chat can start on a job or on a saved fact. The app sends only which one it is
 
 When the Mac was off or asleep through several occurrences, only the newest runs, as a catch-up, and only when it is at most `catch_up_hours` late. The others are written to the ledger as skipped, with the reason. A job never runs twice at once: an occurrence that comes due while the last one is still open is skipped as `overlap`.
 
-A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
+A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so. A model that is gone is told at once. One that is only slow to say it is up, as on a Mac that builds something beside it, gets 15 seconds, before a chat's run and a private job's start alike.
 
 A job can name one skill for its runs. Each of them is then told to load that skill first, as a message is when you pick a skill for it. A repair is told again, since a long first attempt may have been summed up without the skill's text. When no skill of that name is in use, the occurrence is refused and the notice names the skill, since a run without it would do the work another way and not say so. A rehearsal you ask for is refused the same way.
 
@@ -156,7 +156,7 @@ To leave safe mode, read the log, fix the cause, and run `lamplighter service re
 
 ## The log
 
-`~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. What Python itself writes when it crashes goes to `service.out.log` beside it.
+`~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. When a run finds the model on this Mac down, the line says which part of the check failed. What Python itself writes when it crashes goes to `service.out.log` beside it.
 
 ## Traces
 

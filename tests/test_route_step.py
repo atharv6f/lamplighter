@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import logging
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
-from lamplighter.core import ROUTE_DECIDED, Deps
+from lamplighter.core import QUICK_HEALTH_SECONDS, ROUTE_DECIDED, Deps
 from lamplighter.core.model_choice import Choice, Keep, LastChoice, NoModel, Signal
 from lamplighter.core.route_step import next_call_is_free, route_step
 from lamplighter.core.run_spec import RunSpec
@@ -324,6 +325,46 @@ def test_the_run_after_one_kept_on_this_mac_may_leave_it_again() -> None:
     assert answer == Choice("default", FRONTIER, 1, "skipped")
 
 
+class BusyHealth:
+    """The check of a model that is up, on a Mac too busy to say so quickly."""
+
+    def __init__(self, seconds: float) -> None:
+        self._seconds = seconds
+
+    async def health(self) -> Failure | None:
+        await asyncio.sleep(self._seconds)
+        return None
+
+
+def test_a_model_that_is_slow_to_say_it_is_up_is_called_all_the_same() -> None:
+    saved = Saved(started())
+    # Longer than a look at the models waits.
+    slow = BusyHealth(QUICK_HEALTH_SECONDS + 0.2)
+    answer = saved.step(spec=private(), health={LOCAL: slow})
+    assert isinstance(answer, Choice)
+    assert answer.model == LOCAL
+    assert saved.choices()[-1]["health"] == {LOCAL: "up"}
+
+
+def test_a_model_that_is_gone_is_told_at_once_with_the_reason_in_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    saved = Saved(started())
+    began = time.monotonic()
+    with caplog.at_level(logging.WARNING):
+        answer = saved.step(spec=private(), health={LOCAL: SteeredHealth(DOWN)})
+    assert answer == NoModel("private", (LOCAL,))
+    assert time.monotonic() - began < 1.0
+    assert caplog.messages == [f"The model {LOCAL} counts as down: Refused. {{}}"]
+
+
+@pytest.fixture
+def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wait half a second for a model, so a test of one that hangs is short."""
+    monkeypatch.setattr("lamplighter.core.route_step.MODEL_HEALTH_SECONDS", 0.5)
+
+
+@pytest.mark.usefixtures("short_wait")
 def test_a_check_that_does_not_answer_counts_as_unavailable_and_is_stopped() -> None:
     saved = Saved(started())
     hung = SteeredHealth(hang=True)
@@ -333,9 +374,10 @@ def test_a_check_that_does_not_answer_counts_as_unavailable_and_is_stopped() -> 
     assert answer == Choice("default", FRONTIER, 1, "skipped")
     assert saved.choices()[-1]["health"][LOCAL] == "unavailable"
     assert hung.cancelled == 1
-    assert 1.9 <= took < 3.0
+    assert 0.4 <= took < 1.5
 
 
+@pytest.mark.usefixtures("short_wait")
 def test_the_checks_are_asked_at_once_and_not_one_after_another() -> None:
     history = started()
     history.chose(LOCAL, 0)
@@ -347,7 +389,7 @@ def test_the_checks_are_asked_at_once_and_not_one_after_another() -> None:
     # Both hung, so both count as down, inside one bound and not two.
     assert answer == Keep()
     assert (first.cancelled, second.cancelled) == (1, 1)
-    assert took < 3.0
+    assert took < 0.95
 
 
 def test_a_choice_the_log_refuses_is_given_as_the_failure() -> None:

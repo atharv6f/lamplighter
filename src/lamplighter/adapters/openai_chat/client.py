@@ -31,6 +31,7 @@ from lamplighter.adapters.wire_json import (
     whole_in,
 )
 from lamplighter.ports import (
+    MODEL_HEALTH_SECONDS,
     BlobStore,
     Clock,
     ErrorEvent,
@@ -52,8 +53,6 @@ _COUNT_CALLS: dict[str, tuple[str, str]] = {
     "llama_cpp": ("/v1/chat/completions/input_tokens", "input_tokens"),
     "vllm": ("/tokenize", "count"),
 }
-# The HealthCheck port's bound on one answer.
-_HEALTH_SECONDS = 2.0
 
 
 class OpenAIChatModel:
@@ -171,10 +170,14 @@ class OpenAIChatModel:
 
     async def health(self) -> Failure | None:
         """Say whether the server is up, serves this model, and is the right program."""
+        begun: list[str] = []
         try:
-            return await asyncio.wait_for(self._health_checks(), _HEALTH_SECONDS)
+            return await asyncio.wait_for(
+                self._health_checks(begun), MODEL_HEALTH_SECONDS
+            )
         except TimeoutError:
-            return failure("unavailable", {"health": "no answer within two seconds"})
+            detail: dict[str, JsonValue] = {"waited_for": begun[-1]}
+            return failure("unavailable", {"health": "no answer in time", **detail})
 
     async def _room(
         self,
@@ -214,21 +217,25 @@ class OpenAIChatModel:
             self._base + path, body, count, retries, deadline
         )
 
-    async def _health_checks(self) -> Failure | None:
+    async def _health_checks(self, begun: list[str]) -> Failure | None:
+        """Ask each part in turn, and note each in `begun` before it is asked."""
         started = self._clock.monotonic()
+        begun.append("/health")
         answer = await self._get("/health")
         if isinstance(answer, Failure):
             return answer
         if self._server_kind != "mlx-lm":
             # mlx_lm.server lists a folder and not the name it serves, and
             # sends an empty body when it has no Hugging Face cache folder.
+            begun.append("/v1/models")
             listed = await self._get("/v1/models")
             if isinstance(listed, Failure):
                 return listed
             wrong = self._wrong_list(listed)
             if wrong is not None:
                 return wrong
-        left = _HEALTH_SECONDS - (self._clock.monotonic() - started)
+        left = MODEL_HEALTH_SECONDS - (self._clock.monotonic() - started)
+        begun.append("the port's program")
         wrong = await wrong_holder(self._holds_port, self._port, left)
         return None if wrong is None else failure(*wrong)
 
