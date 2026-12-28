@@ -135,8 +135,9 @@ private func words(_ text: String) -> [String: Json] {
     }
 }
 
-/// Wherever on the sheet it would begin.
-@MainActor @Test(.timeLimit(.minutes(3)), arguments: [0, 6, 12, 15, 18, 21])
+/// Wherever on the sheet it would begin. One after another, since a slow Mac
+/// can't lay out many files at once within the time one has.
+@MainActor @Test(.serialized, .timeLimit(.minutes(3)), arguments: [0, 6, 12, 15, 18, 21])
 func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     let boxes: [Json] = (1...12).map {
         .object(["id": .string("b\($0)"), "text": .string("Step\($0)")])
@@ -159,7 +160,7 @@ func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     #expect(Set(found).count == 1, "\(found)")
 }
 
-@MainActor @Test(.timeLimit(.minutes(3)), arguments: 14...24)
+@MainActor @Test(.serialized, .timeLimit(.minutes(3)), arguments: 14...24)
 func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
     let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
