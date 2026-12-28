@@ -44,6 +44,14 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
             == "Safe mode. Lamplighter takes your messages but does no work.")
 }
 
+@Test func keepingNothingIsSaidWithoutAFigure() {
+    let facts = SafeModeFacts(
+        since: Time(Date(timeIntervalSince1970: 1_796_825_520)), keptMessages: 0)
+    #expect(
+        ShellBand.safeMode(facts).words(in: london).text
+            .hasSuffix("Since 2:12 PM it has kept no messages."))
+}
+
 @Test func theBandsNobodyDrewSayTheAppsOwnWords() {
     #expect(
         ShellBand.reconnecting.words(in: london)
