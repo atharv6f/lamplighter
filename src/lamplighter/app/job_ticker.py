@@ -29,6 +29,7 @@ from lamplighter.core import (
     RunLimits,
     RunSpec,
     WakePages,
+    ask_health,
     catch_up_ends,
     held_to,
     job_ask,
@@ -55,6 +56,7 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
     CheckRef,
     Clock,
@@ -195,10 +197,13 @@ class JobTicker:
         self.awaited_accounts: frozenset[str] = frozenset()
         # When the sign-in was made that did not hold for this long, by its
         # server, so its provider is not asked again at each tick.
+        # Whether a model on this Mac answered in this tick, once one was asked.
+        self._model_is_up: bool | None = None
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def tick(self) -> Failure | None:
         """Write the tick's rows, then start and settle each open row."""
+        self._model_is_up = None
         failed = None if self._parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -564,10 +569,13 @@ class JobTicker:
         checks = await self._parts.local_models()
         if checks is None or isinstance(checks, Failure):
             return checks
-        for check in checks.values():
-            if await check.health() is None:
-                return True
-        return False
+        if self._model_is_up is not None:
+            return self._model_is_up
+        # Asked at once. A tick that takes too long is taken for the Mac
+        # waking up, so jobs that start in one tick share one long wait.
+        told = await ask_health(checks, list(checks), MODEL_HEALTH_SECONDS)
+        self._model_is_up = None in told.values()
+        return self._model_is_up
 
     async def _refusal_told(self, row: OccurrenceRow) -> str | None | Failure:
         # The reason of the refusal already told for this row, if one was.

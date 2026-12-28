@@ -3,9 +3,12 @@
 import asyncio
 import dataclasses
 import json
+import time
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog
 from lamplighter.app.link import LongWork, OwnParts, Plan, Progress, SignalHub, Started
@@ -25,6 +28,7 @@ from lamplighter.core import DailyCaps, DayCaps, Held
 from lamplighter.core.event_types import SPEND_NOTED
 from lamplighter.ports import (
     Failure,
+    HealthCheck,
     JsonObject,
     NewEvent,
     owner_wire,
@@ -40,6 +44,7 @@ from lamplighter.ports.owner_records import (
     MemoryTestResult,
 )
 from tests.fake_clock import FakeClock
+from tests.ladder_kit import SteeredHealth
 from tests.link.memory_link import LIMIT, memory_bench
 from tests.link.no_operations import NoOperations
 from tests.sqlite.helpers import opened
@@ -246,8 +251,9 @@ def test_a_cancelled_test_keeps_no_result(tmp_path: Path) -> None:
     assert not test.tester.scratch.exists()
 
 
+@pytest.mark.parametrize("silent", [Down(), SteeredHealth(hang=True)])
 def test_a_test_on_a_local_model_that_does_not_answer_is_refused(
-    tmp_path: Path,
+    tmp_path: Path, silent: HealthCheck
 ) -> None:
     test = desk_for(tmp_path)
     config = test.probing.config
@@ -262,7 +268,7 @@ def test_a_test_on_a_local_model_that_does_not_answer_is_refused(
 
     def models(settings: object) -> ModelSet:
         del settings
-        return ModelSet({}, {"local": Down()}, close)
+        return ModelSet({}, {"local": silent}, close)
 
     test = dataclasses.replace(
         test,
@@ -275,9 +281,12 @@ def test_a_test_on_a_local_model_that_does_not_answer_is_refused(
             ),
         ),
     )
+    began = time.monotonic()
     refused = test.start()
     assert isinstance(refused, Refusal)
     assert (refused.reason, refused.message.text) == ("local_model_down", LOCAL_DOWN)
+    # Your other acts, a stop among them, wait while this one is planned.
+    assert time.monotonic() - began < 3.0
 
 
 def test_a_throwaway_store_that_fails_ends_the_test_not_the_service(

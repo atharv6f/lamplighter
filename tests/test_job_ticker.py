@@ -1203,6 +1203,24 @@ def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     assert entry.inbound.private
 
 
+def test_private_jobs_that_start_in_one_tick_share_one_look_at_the_model(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    model = Health(False)
+    jobs.local = {"local": model}
+    jobs.write(HEAD + PRIVATE + PRIVATE.replace("diary", "letters"))
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # A model that hangs takes seconds to be called down. Two such waits in
+    # one tick would be taken for the Mac waking up.
+    assert model.asked == 1
+    jobs.at(10)
+    jobs.tick()
+    assert model.asked == 2
+
+
 def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
     tmp_path: Path,
 ) -> None:

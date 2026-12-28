@@ -244,7 +244,10 @@ class OpenAIChatModel:
         try:
             response = await self._http.get(self._base + path, timeout=None)
         except httpx.RequestError as problem:
-            detail: dict[str, JsonValue] = {"transport_message": str(problem)}
+            detail: dict[str, JsonValue] = {
+                "transport": type(problem).__name__,
+                "transport_message": str(problem),
+            }
             return failure("unavailable", {"path": path, **detail})
         if response.status_code != 200:
             status = response.status_code

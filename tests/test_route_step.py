@@ -7,6 +7,7 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
+import httpx
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
@@ -29,6 +30,7 @@ from tests.ladder_kit import (
 )
 from tests.loop_kit import MAX_RECORD_BYTES, in_memory
 from tests.model_by_request import ModelByRequest
+from tests.openai_chat.fake_server import client_for
 from tests.run_history import SESSION, History, call, inbound
 from tests.store_samples import PHOTO
 
@@ -101,7 +103,7 @@ class Saved:
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
         kept_here: bool = False,
         free_only: bool = False,
-    ) -> Choice | Keep | NoModel | Failure:
+    ) -> Choice | Keep | NoModel | Failure | None:
         deps = self.deps(health or {}, clients, kept_here)
         step = route_step(SESSION, self.view(), spec, deps, given, free_only)
         return asyncio.run(step)
@@ -355,13 +357,55 @@ def test_a_model_that_is_gone_is_told_at_once_with_the_reason_in_the_log(
         answer = saved.step(spec=private(), health={LOCAL: SteeredHealth(DOWN)})
     assert answer == NoModel("private", (LOCAL,))
     assert time.monotonic() - began < 1.0
-    assert caplog.messages == [f"The model {LOCAL} counts as down: Refused. {{}}"]
+    assert caplog.messages == [f"The model {LOCAL} counts as down: unavailable {{}}"]
 
 
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Wait half a second for a model, so a test of one that hangs is short."""
-    monkeypatch.setattr("lamplighter.core.route_step.MODEL_HEALTH_SECONDS", 0.5)
+    monkeypatch.setattr("lamplighter.core.route_step._BACKSTOP_SECONDS", 0.5)
+
+
+def test_your_stop_does_not_wait_for_a_model_that_is_slow_to_answer() -> None:
+    saved = Saved(started())
+    hung = SteeredHealth(hang=True)
+    deps = saved.deps({LOCAL: hung})
+
+    view = saved.view()
+
+    async def stopped() -> object:
+        step = asyncio.ensure_future(route_step(SESSION, view, LADDER, deps, None))
+        while hung.asked == 0:
+            await asyncio.sleep(0)
+        deps.running.ask_stop(SESSION)
+        return await asyncio.wait_for(step, 1.0)
+
+    assert asyncio.run(stopped()) is None
+    assert hung.cancelled == 1
+    assert saved.choices() == []
+
+
+def test_the_log_names_the_part_that_hung_and_nothing_a_stranger_sent(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "lamplighter.adapters.openai_chat.client.MODEL_HEALTH_SECONDS", 0.2
+    )
+
+    async def silent(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(30)
+        return httpx.Response(200)
+
+    async def stranger(request: httpx.Request) -> httpx.Response:
+        raise httpx.RemoteProtocolError("illegal status line: MADE UP TEXT")
+
+    with caplog.at_level(logging.WARNING):
+        for server in (silent, stranger):
+            Saved(started()).step(health={LOCAL: client_for(server, "llama_cpp")})
+    hung, broken = caplog.messages
+    assert "'waited_for': '/health'" in hung
+    assert "'path': '/health', 'transport': 'RemoteProtocolError'" in broken
+    assert "MADE UP" not in broken
 
 
 @pytest.mark.usefixtures("short_wait")

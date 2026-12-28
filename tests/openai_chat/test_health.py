@@ -276,10 +276,16 @@ def test_an_owner_that_hangs_is_unavailable_in_time() -> None:
         time.sleep(min(seconds + 0.5, 3.0))
         return OWNER_LINE
 
+    async def timed() -> tuple[Failure | None, float]:
+        began = time.monotonic()
+        client = client_for(serve, "llama_cpp", port_owner=owner)
+        return await client.health(), time.monotonic() - began
+
     serve, _ = health_server()
-    answer = health_of(client_for(serve, "llama_cpp", port_owner=owner))
+    answer, took = asyncio.run(timed())
     assert isinstance(answer, Failure)
     assert answer.kind == "unavailable"
+    assert took < 0.9
     assert answer.detail["waited_for"] == "the port's program"
 
 
