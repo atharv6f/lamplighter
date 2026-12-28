@@ -79,7 +79,7 @@ enum SlidesPage {
         html,body{height:100%;margin:0}\
         body:has(main){display:flex;flex-direction:column;overflow:hidden}\
         main{flex:1;min-height:0;position:relative;margin:28px 28px 0}\
-        main>div{position:absolute;left:50%;top:50%;width:1920px;height:1080px;contain:strict;\
+        main>:first-child{position:absolute;left:50%;top:50%;width:1920px;height:1080px;contain:strict;\
         border-radius:20px;box-shadow:0 4px 56px rgba(33,31,28,.12)}\
         nav{display:flex;flex:none;gap:10px;justify-content:safe center;overflow-x:auto;\
         padding:28px}\
@@ -90,7 +90,7 @@ enum SlidesPage {
         transform-origin:0 0;pointer-events:none}\
         [data-presents] body{background:#000}[data-presents] nav{display:none}\
         [data-presents] main{margin:0}\
-        [data-presents] main>div{border-radius:0;box-shadow:none}
+        [data-presents] main>:first-child{border-radius:0;box-shadow:none}
         """
 }
 

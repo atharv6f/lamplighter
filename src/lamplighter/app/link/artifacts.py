@@ -35,7 +35,7 @@ from lamplighter.ports.owner_records import (
 # the whole artifact again, so there should be few.
 MOST_PIECE_CHARS = 250_000
 
-_NONE_THERE = "No artifact has that id."
+NONE_THERE = "No artifact has that id."
 _NO_VERSION = "The artifact has no such version."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the parts."
 
@@ -54,9 +54,9 @@ async def artifact_get(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    unseen = await _unseen(context, params.artifact)
-    if unseen is not None:
-        return unseen
+    refused = await unseen(context, params.artifact)
+    if refused is not None:
+        return refused
     library = context.own.get(ArtifactParts).library
     # Taken before the artifact is read, so a change in between is read again.
     rev = await library.mark()
@@ -85,22 +85,22 @@ async def artifact_at(
     context: LinkContext, artifact: str, version: int | None
 ) -> ArtifactAt | Refusal | Failure:
     """Give an artifact you may see at a version, or the refusal to answer with."""
-    unseen = await _unseen(context, artifact)
-    if unseen is not None:
-        return unseen
+    refused = await unseen(context, artifact)
+    if refused is not None:
+        return refused
     return await _read(context.own.get(ArtifactParts).library, artifact, version)
 
 
-async def _unseen(context: LinkContext, artifact: str) -> Refusal | Failure | None:
-    # The refusal for an artifact you may not see, or None when you may.
+async def unseen(context: LinkContext, artifact: str) -> Refusal | Failure | None:
+    """Give the refusal for an artifact you may not see, or None when you may."""
     name = thing_name("artifact", artifact)
     if name is None:
-        return refusal("no_such", _NONE_THERE)
+        return refusal("no_such", NONE_THERE)
     thing = await context.own.get(Things).look(name, "you")
     if isinstance(thing, Failure):
         return thing
     if thing is None or isinstance(thing, Deleted):
-        return refusal("no_such", _NONE_THERE)
+        return refusal("no_such", NONE_THERE)
     return None
 
 

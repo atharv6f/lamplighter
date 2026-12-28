@@ -35,6 +35,35 @@ def test_no_program_found_is_not_known(kind: ServerKind) -> None:
     assert answer(kind, None) is None
 
 
+def test_a_llama_cpp_whose_calls_are_not_known_is_not_another_program() -> None:
+    assert answer("llama_cpp", Listener(LLAMA_CPP, None)) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "program", "shares"),
+    [
+        ("ollama", OLLAMA, [12.0]),
+        ("llama_cpp", LLAMA_CPP, [12.0]),
+        ("lm_studio", LM_STUDIO, [9.0, 3.0]),
+    ],
+)
+def test_the_lookups_use_all_of_the_time_they_are_given(
+    kind: ServerKind, program: str, shares: list[float]
+) -> None:
+    given: list[float] = []
+
+    def find(port: int, seconds: float) -> Listener:
+        given.append(seconds)
+        return Listener(program, False)
+
+    def linked(seconds: float) -> dict[str, bool]:
+        given.append(seconds)
+        return {MODEL: False}
+
+    assert works_here(kind, MODEL, find, linked)(9931, 12.0) is True
+    assert given == shares
+
+
 def test_a_llama_cpp_that_calls_another_computer_does_not_work_here() -> None:
     assert answer("llama_cpp", Listener(LLAMA_CPP, True)) is False
 

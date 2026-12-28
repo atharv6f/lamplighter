@@ -37,7 +37,7 @@ import WebKit
         let night: Bool
     }
 
-    /// The diagram of the code as a PDF, on a private chat's ground when
+    /// The diagram of the code as a PDF, on the dark ground when
     /// night is true, or nil when it could not be drawn.
     ///
     /// A draw no longer wanted when its turn comes, such as one for code a

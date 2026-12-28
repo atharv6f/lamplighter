@@ -119,6 +119,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             paused_until=job.paused_until,
             ended_at=job.ended_at,
             sent_out_at=job.sent_out_at,
+            kept_on=job.kept_on,
         )
     )
     return fields
@@ -266,6 +267,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         ended_at=values.get("ended_at"),
         sent_out_at=values.get("sent_out_at"),
         without=tuple(sorted(values.get("without", ()))),
+        kept_on=values.get("kept_on"),
     )
 
 
@@ -542,6 +544,13 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
         _where(
             _is_set_of(_MOST_APPS, is_job_id),
             f"without must be a list of 0 to {_MOST_APPS} different apps",
+        ),
+    ),
+    (
+        "kept_on",
+        _where(
+            _is_until_words,
+            f"kept_on must be words of 1 to {MOST_UNTIL_CHARS} characters on a line",
         ),
     ),
 )

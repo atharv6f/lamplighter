@@ -8,6 +8,7 @@ import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -59,6 +60,7 @@ from lamplighter.ports import (
     NewEvent,
     OccurrenceRow,
     Plan,
+    SavedJob,
     TextPart,
     ToolProvider,
     ToolResult,
@@ -105,6 +107,17 @@ def ledger_rows(folder: Path) -> tuple[OccurrenceRow, ...]:
         found = asyncio.run(
             SqliteJobLedger(connection).rows("2000-01-01T00:00:00.000Z", 10)
         )
+    finally:
+        connection.close()
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def saved_jobs(folder: Path) -> tuple[SavedJob, ...]:
+    connection = open_database(folder / "state.db", 5.0)
+    assert isinstance(connection, sqlite3.Connection)
+    try:
+        found = asyncio.run(SqliteJobStore(connection).all())
     finally:
         connection.close()
     assert not isinstance(found, Failure), found
@@ -198,6 +211,11 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
         "user_must": "",
         "otherwise": "",
     }
+    # The job stands as that run said, for its next run and its page.
+    (saved,) = saved_jobs(made.folder)
+    assert saved.standing is not None
+    stands = saved.standing.headline, saved.standing.session_id
+    assert stands == ("Notes read", row.session_id)
 
 
 def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
@@ -626,7 +644,13 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(
-        made.parts, stores, lambda: "UTC", lambda: True, on_jobs, (changes,)
+        made.parts,
+        stores,
+        lambda: "UTC",
+        lambda: True,
+        on_jobs,
+        (changes,),
+        lambda: ZoneInfo("UTC"),
     )
     blobs = stores.stores.blobs
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)

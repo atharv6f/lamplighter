@@ -111,9 +111,12 @@ def test_llama_cpp_shows_a_model_by_its_file_and_asks_for_it_by_its_own_word(
     assert (model.name, model.label) == (called, shown)
 
 
-def test_llama_cpp_that_sends_its_work_away_is_not_on_this_mac() -> None:
+@pytest.mark.parametrize("calls_out", [True, None])
+def test_llama_cpp_that_may_send_its_work_away_is_not_on_this_mac(
+    calls_out: bool | None,
+) -> None:
     mac = MadeUpMac()
-    mac.programs[9931] = Listener(PROGRAMS[9931].program, calls_out=True)
+    mac.programs[9931] = Listener(PROGRAMS[9931].program, calls_out)
     (model,) = look(mac)[LLAMA_CPP].models
     assert not model.on_this_mac
 

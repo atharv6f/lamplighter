@@ -909,7 +909,7 @@
                 {
                   "title": "Create a Slack app",
                   "say": "The form is filled in. Pick your workspace, then click Next and Create.",
-                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%2C%20%22channels%3Aread%22%2C%20%22groups%3Aread%22%2C%20%22im%3Aread%22%2C%20%22mpim%3Aread%22%2C%20%22users%3Aread%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
                 },
                 {
                   "title": "Paste its Client ID here",

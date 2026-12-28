@@ -72,3 +72,13 @@ private func piece(_ text: String, size: Int, next: Int?) -> ArtifactFileReturns
     #expect(ArtifactFileKind.fromService(shown(.document), loader: rig.loader).count == 1)
     #expect(ArtifactFileKind.fromService(shown(.whiteboard), loader: rig.loader).isEmpty)
 }
+
+@MainActor @Test func onlyAFileThatRunsAPagesScriptComesWithANote() {
+    let loader = LoaderRig().loader
+    let page = ArtifactFileKind.fromService(shown(.page), loader: loader)
+    #expect(page.map(\.note) == [MadePageWords.leavesTheWalls])
+    let others = [ArtifactType.document, .sheet, .slides].flatMap {
+        ArtifactFileKind.fromService(shown($0), loader: loader)
+    }
+    #expect(others.count == 4 && others.allSatisfy { $0.note == nil })
+}

@@ -38,6 +38,10 @@ JOB = "bake-marzipan"
 ASKED: dict[str, tuple[JsonObject, ...]] = {
     "search_chats": ({"words": SECRET},),
     "read_chat": ({"chat": CHAT}, {"chat": CHAT, "find": SECRET}),
+    "look_at_use": (
+        {"count": "messages", "by": "chat"},
+        {"count": "messages", "by": "chat", "only": {"about": SECRET}},
+    ),
     "look_at_jobs": ({"show": "all"}, {"show": "setup", "job": JOB}),
 }
 # These name a job to act on. `test_job_changing.py` and `test_job_starting.py`
@@ -62,11 +66,12 @@ async def _save_kept(stores: ServiceStores) -> None:
         NewEvent(kind, READ_VERSION[kind], payload, AT)
         for kind, payload in (
             (SESSION_STARTED, place),
-            (RUN_STARTED, {"private": True}),
+            (RUN_STARTED, {"private": True, "trigger": "message"}),
             (USER_MESSAGE, said),
             (REPLY_READY, reply),
         )
     )
+    run = dataclasses.replace(run, run_id="run-kept")
     told = dataclasses.replace(told, event_id=inbound_event_id("mac", "n-1"))
     begun = (began, run, told, answered)
     saved = await stores.stores.log.append(CHAT, begun, 0)
@@ -112,3 +117,4 @@ def test_no_tool_gives_a_paid_run_a_word_that_is_kept_here(short_tmp: Path) -> N
     assert not [name for name in ASKED if to_paid[name] == to_here[name]]
     assert f"The {SECRET}" in "".join(to_here["search_chats"] + to_here["read_chat"])
     assert f"Bake the {SECRET}" in "".join(to_here["look_at_jobs"])
+    assert f"My {SECRET}" in "".join(to_here["look_at_use"])
