@@ -90,7 +90,7 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     let start = PageChatStart(
         on: nil, in: folder, acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up release"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["folder"] == .string("fld_made_up_1"))
