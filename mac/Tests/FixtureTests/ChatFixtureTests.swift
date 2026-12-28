@@ -437,6 +437,17 @@ private struct FixtureNotAChat: Error {}
     #expect(lines.map(\.listsUndo) == [true])
 }
 
+@MainActor @Test func theOfferAndTheReminderAreInTheirPictures() throws {
+    let offers = try chat("Chat.offer").rows.compactMap { row in
+        if case .keepGoing(let offer) = row { offer } else { nil }
+    }
+    #expect(offers.map(\.title.text) == ["Keep doing this every Wednesday until "])
+    let lines = try chat("Chat.reminder").rows.compactMap { row in
+        if case .runLine(let line) = row { line } else { nil }
+    }
+    #expect(lines.map(\.listsUndo) == [true])
+}
+
 /// The source a fixture's screen is drawn from, and its chat.
 @MainActor private func chatSource(_ screen: String) throws -> (source: Source, chat: SessionId) {
     let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
