@@ -278,6 +278,35 @@ def test_a_day_or_month_written_short_was_read_as_the_whole_one() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("theirs", "private", "text", "word"),
+    [
+        ("Shipped, 4 Mar.", "Marcus is out.", "Shipped. Marcus is out.", "marcus"),
+        ("Shipped, Fri.", "The fridge broke.", "Shipped. My fridge.", "fridge"),
+        ("Shipped, Fri.", "Your review: Fri.", "Shipped. My review.", "review"),
+    ],
+)
+def test_another_account_s_word_holds_each_text(
+    theirs: str, private: str, text: str, word: str
+) -> None:
+    given = ToSend(
+        text,
+        JOB,
+        "the team",
+        (ReadText(theirs, "slack"), ReadText(private, "gmail")),
+        only_from="slack",
+    )
+    for first_try in (True, False):
+        held = held_for(given, FINE, first_try=first_try)
+        reason = f'the word "{word}" was read only outside the account it goes to'
+        assert reason in held.reasons
+
+
+def test_a_filling_word_sends_no_text_back() -> None:
+    given = sending("A quick review: The next book is Dune.")
+    assert held_for(given, FINE, first_try=True) == Held()
+
+
 def test_at_most_six_reasons_are_given() -> None:
     text = " ".join(f"{n}" for n in range(200, 220))
     assert len(by_code(sending(text))) == 6

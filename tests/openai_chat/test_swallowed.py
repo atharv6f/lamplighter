@@ -94,6 +94,8 @@ def test_one_the_model_wrote_once_more_is_there_once(
         {"new_text": swallowed("colour", "red")},
         # The markup is further on in a text about it.
         {"new_text": "It ends with " + swallowed("old_text", "- tea")},
+        # Its name is followed by more on the same line.
+        {"new_text": "</parameter>\n<parameter=old_text>- tea"},
         {"new_text": "", "old_text": "- tea"},
         {"times": 2},
     ],
