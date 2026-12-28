@@ -59,16 +59,16 @@ struct ArtifactCard: View {
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
-            VStack(spacing: 0) {
-                if page != nil { top }
-                caption(shown.artifact)
+            AnswerCard {
+                VStack(spacing: 0) {
+                    if page != nil { top }
+                    caption(shown.artifact)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.large))
             }
-            .background(Palette.bg)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.press(.card(radius: Radius.card)))
+        .buttonStyle(.press(.card(radius: Radius.large)))
         .disabled(!context.opens(route))
         .task(id: page) {
             guard let page else { return picture = nil }

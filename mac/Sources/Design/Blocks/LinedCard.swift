@@ -36,7 +36,7 @@ public struct LinedCard<Rows: View>: View {
 }
 
 /// A white card that stands under an answer in a chat, for one thing it made
-/// or changed. It holds one tile row.
+/// or changed: a tile row, or a picture of the thing over its name.
 public struct AnswerCard<Row: View>: View {
     let row: Row
 

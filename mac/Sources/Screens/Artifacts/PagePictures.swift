@@ -11,7 +11,7 @@ import WebKit
     static let shared = PagePictures()
 
     /// A picture's size on a card.
-    static let size = CGSize(width: 364, height: 148)
+    static let size = CGSize(width: 320, height: 112)
     /// How wide a page is laid out, before it is made small: as beside a chat,
     /// or a whole slide.
     static func pageWidth(of type: ArtifactType) -> CGFloat { type == .slides ? 1920 : 960 }
