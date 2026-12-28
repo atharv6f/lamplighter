@@ -5,7 +5,14 @@ call and just after it has taken effect. The kill tests raise there, and
 the arrival sweeps make a message or a stop arrive there.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Collection,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, cast
@@ -43,6 +50,8 @@ from lamplighter.ports import (
     ExecResult,
     Executor,
     Failure,
+    Finding,
+    FindingStore,
     FolderRow,
     FolderStore,
     FoundInRun,
@@ -82,6 +91,7 @@ from lamplighter.ports import (
     RolloutRow,
     RowsQuery,
     SavedAct,
+    SavedFinding,
     SavedJob,
     SavedMailMark,
     SentRow,
@@ -660,6 +670,43 @@ class CountedJobStore:
 
     async def used_ids(self) -> frozenset[str] | Failure:
         return await self.counter.around("saved_jobs.used_ids", self.inner.used_ids)
+
+
+class CountedFindingStore:
+    def __init__(self, inner: FindingStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def save(self, findings: Sequence[Finding]) -> None | Failure:
+        return await self.counter.around(
+            "findings.save", lambda: self.inner.save(findings)
+        )
+
+    async def waiting(self) -> tuple[SavedFinding, ...] | Failure:
+        return await self.counter.around("findings.waiting", self.inner.waiting)
+
+    async def of_job(
+        self, job_id: str, limit: int
+    ) -> tuple[SavedFinding, ...] | Failure:
+        return await self.counter.around(
+            "findings.of_job", lambda: self.inner.of_job(job_id, limit)
+        )
+
+    async def make_due(
+        self, ids: Collection[str], at: str, counted: bool
+    ) -> None | Failure:
+        return await self.counter.around(
+            "findings.make_due", lambda: self.inner.make_due(ids, at, counted)
+        )
+
+    async def mark_told(self, ids: Collection[str], at: str) -> None | Failure:
+        return await self.counter.around(
+            "findings.mark_told", lambda: self.inner.mark_told(ids, at)
+        )
+
+    async def drop(self, ids: Collection[str], at: str) -> None | Failure:
+        return await self.counter.around(
+            "findings.drop", lambda: self.inner.drop(ids, at)
+        )
 
 
 class CountedCheck:

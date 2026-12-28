@@ -7,6 +7,7 @@ from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.found_run import FOUND
 from lamplighter.core.job_ending import JobEnding, is_yours_to_do
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.link.marked_text import marked
@@ -113,6 +114,8 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         said=(),
         older_undoable=_with_older(fold),
         once_private=fold.once_private or private,
+        # What you go on from, you have read.
+        found_runs=fold.found_runs if trigger == FOUND else (),
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
@@ -285,7 +288,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         verdict=None if detail == ASKED else run.verdict,
     )
     job_run = run if run.trigger in JOB_TRIGGERS else fold.job_run
-    ended = replace(fold, run=run, job_run=job_run)
+    ended = _with_found(replace(fold, run=run, job_run=job_run), run)
     changes: list[records.Change] = [records.RunChange(run=run)]
     if ended.question is not None:
         closed = end_question(ended, "run_ended", event.at)
@@ -294,6 +297,16 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _with_found(fold: SessionFold, run: records.Run) -> SessionFold:
+    # What a check found comes into the chat by itself, so it never hides how the
+    # chat's own run ended, nor what an earlier finding left you to do.
+    if run.trigger != FOUND:
+        return replace(fold, own_run=run)
+    if run.job_ending is None or run.job_ending.user_must is None:
+        return fold
+    return replace(fold, found_runs=(*fold.found_runs, run))
 
 
 def _job_ending(saved: JsonValue) -> records.JobEnding | None:
@@ -363,21 +376,29 @@ def run_seen(fold: SessionFold, event: Event) -> Folded | None:
     names is marked by the timeline, which holds every run of the session.
     An older run the fold keeps to send again is marked here too, so it is
     sent as it now is. So is the job's newest run, which stays in the list of
-    what needs you while a follow-up of it is the newest.
+    what needs you while a follow-up of it is the newest, and the chat's own
+    before a check told what it found.
     """
     named = seen_runs(event)
     older = {
         run_id: replace(run, seen=True) if run_id in named else run
         for run_id, run in fold.older_undoable.items()
     }
-    job_run = fold.job_run
-    if job_run is not None and job_run.id in named:
-        job_run = replace(job_run, seen=True)
-    marked_older = replace(fold, older_undoable=older, job_run=job_run)
+    marked_older = replace(
+        fold,
+        older_undoable=older,
+        job_run=_seen_in(named, fold.job_run),
+        own_run=_seen_in(named, fold.own_run),
+        found_runs=tuple(run for run in fold.found_runs if run.id not in named),
+    )
     run = fold.run
     if run is None or run.seen or run.id not in named:
         return None if marked_older == fold else Folded(marked_older, (), True)
     return _with_run(marked_older, replace(run, seen=True))
+
+
+def _seen_in(named: frozenset[str], run: records.Run | None) -> records.Run | None:
+    return replace(run, seen=True) if run is not None and run.id in named else run
 
 
 def seen_runs(event: Event) -> frozenset[str]:

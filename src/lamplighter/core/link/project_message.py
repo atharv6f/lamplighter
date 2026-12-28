@@ -48,10 +48,11 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     A message saved before messages named their channel came in where its
     session began, since no session moved before then. The session's first
     message also gives it the time it began: when that message arrived, as
-    a session that still waits shows it. What starts a follow-up is a line of
-    the harness for its model, so it makes no item.
+    a session that still waits shows it. What starts a follow-up, and what stands
+    over what a check found, are lines of the harness for the model, so neither
+    makes an item.
     """
-    if event.payload.get("follow_up") is not None:
+    if any(event.payload.get(name) is not None for name in ("follow_up", "found")):
         return Folded(fold, (), True)
     session = fold.session
     text, outside = event.payload.get("text"), event.payload.get("outside")

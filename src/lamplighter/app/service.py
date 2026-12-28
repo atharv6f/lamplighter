@@ -41,6 +41,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.finding_teller import FindingTeller, FindingTellerParts
 from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
@@ -219,6 +220,7 @@ from lamplighter.ports import (
     DiskFolderStore,
     Event,
     Failure,
+    FindingStore,
     HealthCheck,
     IdSource,
     JobLedger,
@@ -287,6 +289,7 @@ class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
     `jobs` is the run ledger, and `saved_jobs` how each job is set up.
+    `findings` holds what the looks of your checks found.
     `acts` saves the owner link's acts, each with the change it makes.
     `operations` holds the rows of long work the link's acts start, and
     `artifacts` what changes and reads the artifacts.
@@ -306,6 +309,7 @@ class ServiceStores:
     conversations: Conversations
     jobs: JobLedger
     saved_jobs: JobStore
+    findings: FindingStore
     acts: ActStore
     operations: OperationStore
     artifact_stores: ArtifactStores
@@ -1022,6 +1026,7 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._findings = FindingTeller(self._finding_parts())
         self._mail = MailWatch(
             MailWatchParts(
                 saved=self._opened.saved_jobs,
@@ -1046,6 +1051,7 @@ class _Service:
             folder=self._folder,
             saved=self._opened.saved_jobs,
             ledger=self._opened.jobs,
+            findings=self._opened.findings,
             inbox=stores.inbox,
             outbox=stores.outbox,
             log=stores.log,
@@ -1061,6 +1067,27 @@ class _Service:
             paused=self._paused,
             mail=lambda could_start: self._mail.ready(could_start),
         )
+
+    def _finding_parts(self) -> FindingTellerParts:
+        stores = self._opened.stores
+        return FindingTellerParts(
+            saved=self._opened.saved_jobs,
+            findings=self._opened.findings,
+            log=stores.log,
+            outbox=stores.outbox,
+            clock=self._parts.clock,
+            ids=self._parts.ids,
+            zone=self._told_zone,
+            if_idle=self._if_chats_idle,
+            wake=lambda: self._sender.wake.wake(),
+        )
+
+    async def _if_chats_idle(
+        self, work: Callable[[], Awaitable[Failure | None]]
+    ) -> Failure | None:
+        # With no workers yet, or none in safe mode, no chat is written to.
+        workers = self._workers
+        return None if workers is None else await workers.chat.if_idle(work)
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
@@ -2031,8 +2058,12 @@ class _Service:
         moved = await self._rollout.tick()
         if moved is not None:
             return moved
-        failed = await self._jobs.tick()
-        return await self._sign_ins_told() if failed is None else failed
+        # What a look found is kept as the jobs' tick settles it, and told after.
+        return (
+            await self._jobs.tick()
+            or await self._findings.tick()
+            or await self._sign_ins_told()
+        )
 
     async def _sign_ins_told(self) -> Failure | None:
         # After the jobs' tick, so a job that has just begun to wait is told

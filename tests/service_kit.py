@@ -38,6 +38,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -306,6 +307,7 @@ def served(
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             SqliteJobStore(connection),
+            SqliteFindingStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             artifact_stores_on(connection, config, clock, redaction),

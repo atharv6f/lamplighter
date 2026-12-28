@@ -79,6 +79,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -224,6 +225,7 @@ from tests.port_counter import (
     CountedConversations,
     CountedCursor,
     CountedExecutor,
+    CountedFindingStore,
     CountedInbox,
     CountedJobs,
     CountedJobStore,
@@ -1318,6 +1320,7 @@ def _parts(
             conversations,
             jobs,
             saved_jobs,
+            CountedFindingStore(SqliteFindingStore(connection), counter),
             acts,
             operations,
             artifact_stores_on(connection, config, clock, world.redaction),

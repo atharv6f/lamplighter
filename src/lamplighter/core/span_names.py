@@ -18,6 +18,7 @@ RUN_SPANS = {
     "job": "job",
     "repair": "repair",
     "follow_up": "job's follow-up",
+    "found": "what a check found",
     "sub_run": "sub-run",
     "shadow": "rehearsal",
     "comment": "comment",

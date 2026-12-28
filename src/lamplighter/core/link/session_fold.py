@@ -84,6 +84,9 @@ class SessionFold:
     a run of yours came after it. `job_asked_at` is when a run its job started
     here last asked you something, also once it is answered.
 
+    `own_run` is its newest run that isn't one telling what a check found, and
+    `found_runs` are those that came since, and left you something to do.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -119,6 +122,8 @@ class SessionFold:
     once_private: bool = False
     job_run: records.Run | None = None
     job_asked_at: str | None = None
+    own_run: records.Run | None = None
+    found_runs: tuple[records.Run, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

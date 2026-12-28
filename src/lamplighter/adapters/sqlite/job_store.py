@@ -51,6 +51,13 @@ _USED_IDS = (
     " UNION SELECT thing_id FROM changes WHERE kind = 'job'"
 )
 
+# A check lives in its chat, so without that chat it is not there either. Nothing
+# is written for it: the check is back as soon as its chat is.
+_IS_THERE = (
+    "setup ->> '$.watch' IS NULL OR EXISTS ("
+    " SELECT 1 FROM events WHERE events.session_id = setup ->> '$.from_chat')"
+)
+
 
 class SqliteJobStore:
     """Keeps your jobs in the `jobs` table. Satisfies JobStore.
@@ -70,7 +77,7 @@ class SqliteJobStore:
             _SOURCE,
             lambda c: c.execute(
                 "SELECT job_id, made_at, setup, standing FROM jobs"
-                " ORDER BY made_at, job_id"
+                f" WHERE {_IS_THERE} ORDER BY made_at, job_id"
             ).fetchall(),
         )
         if isinstance(rows, Failure):

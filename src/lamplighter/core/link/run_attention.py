@@ -6,9 +6,10 @@ never an entry, and neither is a rehearsal's, which does nothing in the
 world, nor a helper's, whose end its parent run takes up. Pure.
 """
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from datetime import datetime, timedelta
 
+from lamplighter.core.found_run import FOUND
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
@@ -19,6 +20,7 @@ from lamplighter.ports import owner_records as records
 
 CHOICE_LINE = "Lamplighter asked you something."
 JOB_CHOICE_LINE = "A job asked you something."
+FOUND_LINE = "A check found something for you to do."
 OVER_LINE = "A job says it is finished."
 # How long a run that failed, or left you something to do, stays in the list when
 # you do not mark it seen.
@@ -62,14 +64,31 @@ def run_entries(
         kind = _kind(run, since, _run_again(run, job, newest_of_job))
         if kind == "failed_run" or (kind is not None and run.id not in asking):
             entries.append(_entry(kind, session, run))
+    entries.extend(_found_entries(folds, since, asking))
     return tuple(entries)
+
+
+def _found_entries(
+    folds: Sequence[SessionFold], since: str, asking: Set[str | None]
+) -> list[records.AttentionEntry]:
+    # Each thing a check left you to do, however many came since you last wrote.
+    return [
+        _entry("yours_to_do", fold.session, run)
+        for fold in folds
+        for run in fold.found_runs
+        if fold.session is not None
+        and run.id not in asking
+        and (run.ended_at or "") >= since
+    ]
 
 
 def _run_told(fold: SessionFold) -> records.Run | None:
     # What a job's run put aside is asked about by a run that follows it. That
     # one says nothing of how the job went, so the job's run still tells it,
-    # unless the later one failed.
+    # unless the later one failed. What a check found is told apart, below.
     run = fold.run
+    if run is not None and run.trigger == FOUND:
+        return fold.own_run
     if run is None or run.trigger != FOLLOW_UP or _failed(run):
         return run
     return fold.job_run or run
@@ -210,7 +229,9 @@ def _entry(
         id=f"{kind}:{run.id}",
         kind=kind,
         since=run.ended_at,
-        line=marked(_line(kind, session), "harness"),
+        line=marked(
+            FOUND_LINE if run.trigger == FOUND else _line(kind, session), "harness"
+        ),
         said=_said(run),
         otherwise=None if _failed(run) or said is None else said.otherwise,
         session=session.id,

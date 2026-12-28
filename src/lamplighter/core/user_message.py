@@ -292,9 +292,14 @@ def is_outside(payload: JsonObject) -> bool:
 
 
 def is_typed(payload: JsonObject) -> bool:
-    """Say whether you wrote a message's text: a press or a follow-up has code's."""
-    yours = payload.get("answers") is None and payload.get("follow_up") is None
-    return yours and not is_outside(payload)
+    """Say whether you wrote a message's text.
+
+    A press, a follow-up and the note over what a check found have code's.
+    """
+    by_code = ("answers", "follow_up", "found")
+    return all(payload.get(name) is None for name in by_code) and not is_outside(
+        payload
+    )
 
 
 def is_forwarded(payload: JsonObject) -> bool:
@@ -303,6 +308,8 @@ def is_forwarded(payload: JsonObject) -> bool:
     A job's brief never is. One written in a chat that had read outside text
     may repeat some of it, so `is_outside` says so and the run's rules are
     the strict ones. But you read the brief and approved it, and a model told
-    that it is not from you would rightly do none of it.
+    that it is not from you would rightly do none of it. The note over what a check
+    found says itself whose words follow it.
     """
-    return is_outside(payload) and payload.get("job_id") is None
+    by_code = payload.get("job_id") is not None or payload.get("found") is not None
+    return is_outside(payload) and not by_code

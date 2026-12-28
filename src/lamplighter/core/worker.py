@@ -197,7 +197,8 @@ class Worker:
       brief used up, with no run. A rehearsal you asked for has no job's
       session: it waits for none, and its brief is used up, with no run,
       once its job is gone.
-    - `between_turns` runs its work while no session of its lane is carried on.
+    - `between_turns` runs its work while no session of its lane is carried on, and
+      `if_idle` does so only when none is right now.
     - The sender is woken after every turn.
     - A `needs_user` from choosing the config of a chat with no run open,
       as with no config in use, is told under each of its messages, whose
@@ -366,6 +367,11 @@ class Worker:
         """Do `work` once the turn going on, if any, ends, with no turn begun in it."""
         async with self._turn:
             return await work()
+
+    async def if_idle[T](self, work: Callable[[], Awaitable[T]]) -> T | None:
+        """Do `work` with no turn begun in it, or nothing and None while one goes on."""
+        # Nothing waits between the look and the taking, so no turn slips in.
+        return None if self._turn.locked() else await self.between_turns(work)
 
     async def run(self) -> Failure:
         """Carry its lane's sessions on, one at a time, until a store fails."""

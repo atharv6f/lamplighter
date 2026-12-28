@@ -19,6 +19,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.job_ending import END_JOB
+from lamplighter.core.look_ending import END_LOOK, look_said, why_failed
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_view import view_of
@@ -251,9 +252,10 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
     over = ""
     if job.until is not None and job.until.words is not None:
         # Only the person ends the job, so its run says that it is time.
+        says_it = END_JOB if job.watch is None else END_LOOK
         over = (
             f" The job is over when this holds: {job.until.words}. If it holds now,"
-            f" set over in {END_JOB}, and the person is asked to end it."
+            f" set over in {says_it}, and the person is asked to end it."
         )
     waits = ""
     if ask is not None:
@@ -437,6 +439,10 @@ def _after_end(
     if not all(out.state == "sent" or _stays_on_the_mac(row, out) for out in ours):
         # Delivery is still going on.
         return None
+    if job.watch is not None:
+        # Nobody reads a look's reply, so only what it said it found counts.
+        why = why_failed(look_said(run))
+        return Settled("ok", None) if why is None else Settled("failed", why)
     verdict = _verdict_of(run)
     if verdict is not None and verdict.payload.get("outcome") == "fail":
         # The last attempt's reply reached you, and its check failed.

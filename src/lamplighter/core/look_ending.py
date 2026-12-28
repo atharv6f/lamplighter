@@ -22,6 +22,8 @@ from lamplighter.core.policy import WEB_READS
 from lamplighter.core.run_spec import LookRules, RunSpec
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
+    RUN_END,
+    Event,
     JsonObject,
     ToolEntry,
     ToolResult,
@@ -213,6 +215,8 @@ def look_run_spec(spec: RunSpec, look: LookRules) -> RunSpec:
         sub_runs=(),
         artifact_types=(),
         asks_you=False,
+        # Nobody reads its reply, so there is nothing in it to put right.
+        max_repairs=0,
     )
 
 
@@ -275,6 +279,20 @@ def how_it_went(
         headline=said.headline[:MOST_LINE_CHARS],
         over=until if said.over else None,
     )
+
+
+def look_said(events: Sequence[Event]) -> LookEnding | None:
+    """Give what a look said it found, from its session, or None when it never did."""
+    ends = [event.payload for event in events if event.type == RUN_END]
+    said = ends[-1].get("look_ending") if ends else None
+    return None if said is None else from_stored(LookEnding, said)
+
+
+def why_failed(said: LookEnding | None) -> str | None:
+    """Give why a look that ended has failed all the same, or None for a good one."""
+    if said is None:
+        return "look:unsaid"
+    return "look:could_not_finish" if said.ending == "could_not_finish" else None
 
 
 def acted_by(text: str, zone: tzinfo) -> str:

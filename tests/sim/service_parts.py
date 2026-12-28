@@ -34,6 +34,7 @@ from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -86,6 +87,7 @@ from tests.port_counter import (
     CountedConversations,
     CountedCursor,
     CountedExecutor,
+    CountedFindingStore,
     CountedInbox,
     CountedJobs,
     CountedJobStore,
@@ -188,6 +190,7 @@ def service_parts(
             conversations,
             jobs,
             saved_jobs,
+            CountedFindingStore(SqliteFindingStore(connection), counter),
             acts,
             operations,
             artifact_stores_on(connection, config, clock, NO_SECRETS),

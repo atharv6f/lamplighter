@@ -114,6 +114,14 @@ def watch_words(
     return WatchWords(tuple(sentence), tuple(rows))
 
 
+def looks_at_words(watch: Watch) -> str:
+    """Give what a check looks at as a few words, such as "email from Rosa"."""
+    if watch.is_wide:
+        return "your new email"
+    names = "".join(piece.text for piece in _names(watch.looks_at))
+    return names if watch.account is None else f"email from {names}"
+
+
 def _looks(
     watch: Watch, starts: Sequence[Start], connected: Mapping[str, Sequence[str]]
 ) -> list[WatchPiece]:
