@@ -36,6 +36,14 @@ public enum PageScripting {
                 })).catch(() => {})
             }
             const lamplighter = Object.freeze({
+                // The owner's own day, as a sheet writes it. A script that asks
+                // a date for its text gets the day in UTC.
+                get today() {
+                    const now = new Date()
+                    const two = number => String(number).padStart(2, '0')
+                    return [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())]
+                        .join('-')
+                },
                 rows: async table => {
                     const tables = await ask({ what: 'rows' })
                     if (Object.hasOwn(tables, table)) return tables[table]

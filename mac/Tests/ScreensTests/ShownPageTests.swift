@@ -214,6 +214,15 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(try await comesTrue { written == ["Plan my week"] })
     }
 
+    @Test(.timeLimit(.minutes(1))) func todayIsTheDayOnThisMac() async throws {
+        let loaded = try await Rig().load("<p>One</p>")
+        #expect(await loaded.opensOutOfSight(size: CGSize(width: 600, height: 400)))
+        let said = await ask(loaded.walled.view, "return lamplighter.today")
+        let parts = Calendar(identifier: .gregorian).dateComponents(
+            [.year, .month, .day], from: .now)
+        #expect(said == String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!))
+    }
+
     @Test(.timeLimit(.minutes(1))) func aFrameInThePageHasNoWayToTheRows() async throws {
         let rig = try await Rig()
         let html =
