@@ -5,7 +5,11 @@ from typing import Literal
 
 from lamplighter.core.artifact_edits import edited_parts, with_edits
 from lamplighter.core.artifact_replies import version_line
-from lamplighter.core.comment_answer import PlainAnswer, plain_answer
+from lamplighter.core.comment_answer import (
+    PlainAnswer,
+    could_be_all_of,
+    plain_answer,
+)
 from lamplighter.core.comment_change import CommentChange
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_texts import (
@@ -63,10 +67,11 @@ async def land(
         if end.again and landing.attempt < MOST_ATTEMPTS:
             return "try_again"
         return await _answer(landing, comments, "asks", end.words)
-    answer = plain_answer(end.words, change.form.type)
+    now = change.form.written(change.at, change.scope)
+    answer = plain_answer(end.words, change.form.type, now)
     words, new_text = answer.words, end.new_text
     if new_text is None and answer.texts:
-        new_text = _written_to_you(change, answer)
+        new_text = _written_to_you(answer, now)
         if new_text is None:
             # What it says is most likely that it made the change.
             return await _answer(landing, comments, "asks", NOTHING_WAS_CHANGED)
@@ -86,18 +91,17 @@ async def land(
     return await _save(landing, edits, words, store, comments)
 
 
-def _written_to_you(change: CommentChange, answer: PlainAnswer) -> str | None:
+def _written_to_you(answer: PlainAnswer, now: str) -> str | None:
     """Give the new text a helper wrote in its answer in place of calling `change`.
 
     A small model may do so again after it was told. Undo is there for this one as
-    for any other. A question back, two texts, or one much shorter than the part, such
-    as a line it only quotes, is not taken for a change.
+    for any other. A question back, two texts, or one that is only a piece of the part,
+    such as a line it quotes, is not taken for a change. `now` is the part as it is.
     """
     if len(answer.texts) != 1 or answer.words.endswith("?"):
         return None
     (text,) = answer.texts
-    now = change.form.written(change.at, change.scope)
-    return text if len(text) * 2 >= len(now) else None
+    return text if could_be_all_of(text, now) else None
 
 
 async def _save(

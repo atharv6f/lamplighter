@@ -126,7 +126,42 @@ private func answers() -> [HeldAnswer] {
     return found
 }
 
+/// What the page's script said, and the page, which nobody else keeps.
+@MainActor private final class Heard {
+    var said: [String] = []
+    var page: WalledPage?
+}
+
 @Suite(.serialized) @MainActor struct SheetViewTests {
+    @Test(.timeLimit(.minutes(2))) func aPressedNumberIsAskedAboutAnewWhenTheSheetIsFilled()
+        async throws
+    {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let number = "<button data-part=\"p-00000000000c\">$46.50</button>"
+        await page.show("<main>\(number)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        try await press("button", in: view)
+        let asked = "{\"part\":\"p-00000000000c\"}"
+        #expect(try await comesTrue { heard.said == [asked] })
+        // The answer to the first asking may come before this or after it.
+        _ = try await page.call("fill", of: SheetScript.name, with: number)
+        #expect(try await comesTrue { heard.said == [asked, asked] })
+        // One that is gone is not.
+        _ = try await page.call("fill", of: SheetScript.name, with: "<p>Nothing yet</p>")
+        _ = try await page.call("fill", of: SheetScript.name, with: number)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(heard.said == [asked, asked])
+    }
+
     @Test(.timeLimit(.minutes(2))) func aPressedNumberShowsWhatIsBehindIt() async throws {
         let window = try windowShown()
         defer { window.close() }
@@ -167,7 +202,8 @@ private func answers() -> [HeldAnswer] {
         #expect(try await shows("p-00000000000c"))
         #expect(
             try await comesTrue {
-                await ask(page, "return document.querySelector('.card h2')?.textContent")
+                window.contentView?.layoutSubtreeIfNeeded()
+                return await ask(page, "return document.querySelector('.card h2')?.textContent")
                     == "Meals, $46.50"
             })
         // Who types in a cell writes about nothing.
