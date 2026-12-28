@@ -81,6 +81,12 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         or inbound.repair.verdict_seq < 1
     ):
         return "Only a job's brief repairs, and its attempt and seq are 1 or more."
+    if inbound.follow_up is not None and (
+        inbound.channel != JOBS_CHANNEL
+        or not inbound.follow_up.asks
+        or min(inbound.follow_up.asks) < 1
+    ):
+        return "Only the jobs channel names changes put aside, by a seq of 1 or more."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None

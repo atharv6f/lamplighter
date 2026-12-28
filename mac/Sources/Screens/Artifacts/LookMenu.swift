@@ -11,14 +11,14 @@ struct LookMenu: View {
     let shown: ShownArtifact
     /// Called once the artifact has the look.
     let changed: () async -> Void
-    /// Starts the owner's next message in the chat beside it.
-    let begin: (String) -> Void
+    /// Starts the owner's next message in the chat beside it. Nil with no chat.
+    let begin: ((String) -> Void)?
     @State private var open = false
     @State private var change: LookChange
 
     init(
         shown: ShownArtifact, acts: ActRunner, changed: @escaping () async -> Void,
-        begin: @escaping (String) -> Void
+        begin: ((String) -> Void)?
     ) {
         self.shown = shown
         self.changed = changed
@@ -62,11 +62,13 @@ struct LookMenu: View {
                     .padding(.horizontal, Space.blocks)
                     .padding(.bottom, Space.related)
             }
-            MenuRule()
-            MenuEntry(LookWords.describe) {
-                open = false
-                begin(LookWords.start(for: shown.artifact))
-                typeInTheComposer()
+            if let begin {
+                MenuRule()
+                MenuEntry(LookWords.describe) {
+                    open = false
+                    begin(LookWords.start(for: shown.artifact))
+                    typeInTheComposer()
+                }
             }
         }
     }

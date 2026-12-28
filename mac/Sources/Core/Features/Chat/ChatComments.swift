@@ -41,6 +41,13 @@ import Observation
         self.loader = loader
     }
 
+    /// For an artifact whose chat is deleted. Its cards can be read, and no
+    /// press is taken, since there is no chat to answer in. The session has no
+    /// name, and nothing asks for it: only a chat's page holds `read`.
+    public convenience init(ofNoChat loader: ReadLoader) {
+        self.init(session: SessionId(rawValue: ""), acts: nil, loader: loader)
+    }
+
     /// The read of the chat's comments, which its page holds.
     public var read: SessionCommentsParams { SessionCommentsParams(session: session) }
 

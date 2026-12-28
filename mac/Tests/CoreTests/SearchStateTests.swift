@@ -1,4 +1,4 @@
-// The search page: the app's own pages found by name, the service's hits in
+// The search: the app's own pages found by name, the service's hits in
 // groups by what they are, each hit naming where it opens, and a page or a
 // hit the gate refuses left out.
 
@@ -19,12 +19,14 @@ private func line(_ text: String) -> MarkedText {
 }
 
 private func hit(
-    _ what: String, _ id: String, item: String? = nil, at: String? = nil, isPrivate: Bool = false,
-    replaced: Bool? = nil
+    _ what: FoundKind, _ id: String, name: String? = nil, item: String? = nil,
+    session: String? = nil, inItsName: Bool = false, at: String = "2026-12-09T09:00:00Z",
+    replaced: Bool? = nil, type: ArtifactType? = nil
 ) -> SearchHit {
     SearchHit(
-        what: what, id: id, item: item.map(ItemId.init(rawValue:)), line: line("made-up words"),
-        at: at.flatMap { Time(text: $0) }, private: isPrivate, replaced: replaced)
+        what: what, id: id, name: name.map(line), line: inItsName ? nil : line("made-up words"),
+        at: Time(text: at)!, private: false, session: session.map(SessionId.init(rawValue:)),
+        item: item.map(ItemId.init(rawValue:)), replaced: replaced, artifactType: type)
 }
 
 private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
@@ -43,6 +45,11 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     #expect(searchParams("  Lisbon   Trip ") == SearchFindParams(words: "lisbon trip"))
     #expect(searchParams("   ") == nil)
     #expect(searchParams("") == nil)
+}
+
+@Test func aLongPasteIsCutToWhatTheServiceTakes() {
+    let pasted = String(repeating: "word ", count: 100)
+    #expect(searchParams(pasted)?.words.unicodeScalars.count == 256)
 }
 
 @MainActor @Test func noWordsAsksNothingAndListsNoPage() {
@@ -67,59 +74,97 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 
 @MainActor @Test func theHitsComeInGroupsInTheCanvasOrderKeepingTheServicesOrderInside() {
     let state = search(
-        "made-up",
+        "keys",
         answer([
-            hit("skill", "release-notes"), hit("job", "morning-notes"), hit("session", "ses_b"),
-            hit("fact", "mem_a"), hit("session", "ses_a"), hit("a kind not known", "x"),
+            hit(.skill, "release-notes"), hit(.job, "morning-notes"), hit(.chat, "ses_b"),
+            hit(.artifact, "a-00000000000a", session: "ses_a"),
+            hit(.fact, "mem_a"), hit(.chat, "ses_a"),
+            hit(FoundKind(rawValue: "a kind not known"), "x"),
         ]))
     guard case .groups(let groups) = state.found else {
         Issue.record("no groups: \(state.found)")
         return
     }
-    #expect(groups.map(\.kind) == [.chat, .job, .fact, .skill])
+    #expect(groups.map(\.kind) == [.chat, .artifact, .fact, .job, .skill])
     #expect(
         groups[0].hits.map(\.opens) == [
-            .chat(SessionId(rawValue: "ses_b"), around: nil),
-            .chat(SessionId(rawValue: "ses_a"), around: nil),
+            .chat(SessionId(rawValue: "ses_b")), .chat(SessionId(rawValue: "ses_a")),
         ])
+    // The rows from the top, as the arrows go along them.
+    let pages: [Route] = [.settings(.models)]
+    #expect(state.openings == pages + groups.flatMap(\.hits).map(\.opens))
 }
 
 @MainActor @Test func aChatHitNamesTheStretchAroundItsItem() {
-    let state = search("Made-up words", answer([hit("session", "ses_a", item: "itm_7")]))
+    let state = search("Made-up words", answer([hit(.chat, "ses_a", item: "itm_7")]))
     guard case .groups(let groups) = state.found else {
         Issue.record("no groups: \(state.found)")
         return
     }
-    let opening = groups[0].hits[0].opens
     // The word is the one the service looked for in the item: the first typed.
     #expect(
-        opening
-            == .chat(
-                SessionId(rawValue: "ses_a"), around: ItemId(rawValue: "itm_7"), word: "made-up"))
-    #expect(
-        opening.route
+        groups[0].hits[0].opens
             == .chatAround(SessionId(rawValue: "ses_a"), ItemId(rawValue: "itm_7"), word: "made-up")
     )
-    #expect(
-        SearchOpening.chat(SessionId(rawValue: "ses_a"), around: nil).route
-            == .chat(SessionId(rawValue: "ses_a")))
 }
 
 @MainActor @Test func eachOtherKindOpensItsOwnPage() {
     let state = search(
         "made-up",
-        answer([hit("job", "morning-notes"), hit("fact", "mem_a"), hit("skill", "release-notes")]))
+        answer([hit(.job, "morning-notes"), hit(.fact, "mem_a"), hit(.skill, "release-notes")]))
     guard case .groups(let groups) = state.found else {
         Issue.record("no groups: \(state.found)")
         return
     }
     #expect(
-        groups.flatMap(\.hits).map(\.opens.route) == [
-            .job(JobId(rawValue: "morning-notes")), .memoryFact(MemoryId(rawValue: "mem_a")),
+        groups.flatMap(\.hits).map(\.opens) == [
+            .memoryFact(MemoryId(rawValue: "mem_a")), .job(JobId(rawValue: "morning-notes")),
             .skill(SkillName(rawValue: "release-notes")),
         ])
-    #expect(groups[1].hits[0].title == .found(line("made-up words")))
-    #expect(groups[1].hits[0].line == nil)
+    #expect(groups[0].hits[0].title == .text(line("made-up words")))
+    #expect(groups[0].hits[0].line == nil)
+}
+
+/// The rows found of one kind.
+@MainActor private func rows(_ hits: [SearchHit], store: Store = Store()) -> [SearchHitRow] {
+    guard case .groups(let groups) = search("made-up", answer(hits), store: store).found else {
+        return []
+    }
+    return groups.flatMap(\.hits)
+}
+
+@MainActor @Test func anArtifactOpensBesideItsChatOrAloneOnceThatIsDeleted() {
+    let id = ArtifactId(rawValue: "a-00000000000a")
+    let found = rows([
+        hit(
+            .artifact, id.rawValue, name: "Notes", session: "ses_a", inItsName: true,
+            type: .document),
+        hit(.artifact, id.rawValue, name: "Notes", type: .document),
+    ])
+    #expect(
+        found.map(\.opens) == [.artifact(SessionId(rawValue: "ses_a"), id), .artifactAlone(id)])
+    #expect(found.map(\.title) == [.text(line("Notes")), .text(line("Notes"))])
+    // What it is, or the words found in it.
+    #expect(found.map(\.about) == [.words("Document"), nil])
+    #expect(found.map(\.line) == [nil, line("made-up words")])
+}
+
+@MainActor @Test func wordsInAJobsRunOpenTheRunWhereTheyAre() {
+    let found = rows([hit(.job, "bins", name: "Bins", item: "itm_7", session: "ses_run")])
+    #expect(
+        found.map(\.opens) == [
+            .chatAround(
+                SessionId(rawValue: "ses_run"), ItemId(rawValue: "itm_7"), word: "made-up")
+        ])
+    #expect(found.map(\.title) == [.text(line("Bins"))])
+}
+
+@MainActor @Test func aFactNamesTheChatItCameFrom() {
+    let store = Store()
+    let lisbon = MadeUp.session("ses_a", with: ["name": .string("Lisbon trip")])
+    store.sessions = [lisbon.id: lisbon]
+    let found = rows([hit(.fact, "mem_a", session: "ses_a"), hit(.fact, "mem_b")], store: store)
+    #expect(found.map(\.about) == [.from(.named(RecordText("Lisbon trip"))), nil])
 }
 
 @MainActor @Test func aChatHitIsNamedAsTheSideMenuNamesItAndSaysItBeganOnThePhone() {
@@ -134,8 +179,8 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     let state = search(
         "made-up",
         answer([
-            hit("session", "ses_a", at: "2026-12-07T09:00:00Z"),
-            hit("session", "ses_not_held", isPrivate: true),
+            hit(.chat, "ses_a", at: "2026-12-07T09:00:00Z"),
+            hit(.chat, "ses_not_held"),
         ]),
         store: store)
     guard case .groups(let groups) = state.found else {
@@ -144,13 +189,12 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     }
     let rows = groups[0].hits
     #expect(rows.map(\.title) == [.chat(.named(RecordText("Lisbon trip"))), .chat(.unnamed)])
-    #expect(rows.map(\.before) == ["Started on your phone.", nil])
-    #expect(rows.map(\.day) == ["Monday", nil])
-    #expect(rows.map(\.isPrivate) == [false, true])
+    #expect(rows.map(\.about) == [.words("Started on your phone."), nil])
+    #expect(rows.map(\.day) == ["Monday", "Today"])
 }
 
 @MainActor @Test func aHitTheGateRefusesIsLeftOutAndAnEmptyGroupWithIt() {
-    let state = search("made-up", answer([hit("job", "morning-notes"), hit("session", "ses_a")])) {
+    let state = search("made-up", answer([hit(.job, "morning-notes"), hit(.chat, "ses_a")])) {
         $0.name != .job
     }
     guard case .groups(let groups) = state.found else {
@@ -172,11 +216,13 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     let held = MadeUp.session("ses_a", with: ["name": .string("Lisbon trip")])
     store.sessions = [held.id: held]
     let found = answer([
-        hit("session", "ses_a"),
-        hit("session", "ses_in_a_folder", item: "m1"),
-        hit("job", "j1"),
-        hit("session", "ses_in_a_folder", item: "m2"),
-        hit("session", "ses_other"),
+        hit(.chat, "ses_a"),
+        hit(.chat, "ses_in_a_folder", item: "m1"),
+        hit(.job, "j1"),
+        hit(.chat, "ses_in_a_folder", item: "m2"),
+        hit(.fact, "mem_a", session: "ses_other"),
+        // It is opened by its session, whose name is not shown.
+        hit(.artifact, "a-00000000000a", session: "ses_not_named"),
     ])
     #expect(
         searchChatsToRead(found, store: store)
@@ -190,11 +236,14 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
         "ses_a", with: ["began_on": .string("phone"), "reply_place": .string("phone")])
     store.sessions = [lisbon.id: lisbon]
     let state = search(
-        "made-up", answer([hit("session", "ses_a", replaced: true), hit("session", "ses_a")]),
+        "made-up", answer([hit(.chat, "ses_a", replaced: true), hit(.chat, "ses_a")]),
         store: store)
     guard case .groups(let groups) = state.found else {
         Issue.record("no groups: \(state.found)")
         return
     }
-    #expect(groups[0].hits.map(\.before) == ["Earlier version.", "Started on your phone."])
+    #expect(
+        groups[0].hits.map(\.about) == [
+            .words("Earlier version."), .words("Started on your phone."),
+        ])
 }

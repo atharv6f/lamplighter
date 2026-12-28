@@ -146,9 +146,10 @@ def test_a_pause_up_to_no_day_to_come_is_refused(
     assert bench.job("water") == WATER
 
 
-@pytest.mark.parametrize("call", ["job.pause", "job.end"])
+@pytest.mark.parametrize("call", ["job.pause", "job.end", "job.keep_on"])
 def test_a_job_that_is_not_there_is_refused(bench: Bench, call: str) -> None:
-    refused = bench.refused(call, job="tea")
+    words = {"words": "when I drink enough"} if call == "job.keep_on" else {}
+    refused = bench.refused(call, job="tea", **words)
     assert (refused.reason, refused.message.text) == ("no_such", NO_SUCH_JOB)
     # Refused, the request is not remembered, so it may be sent again.
     assert asyncio.run(bench.acts.find("req-1")) is None
@@ -166,6 +167,32 @@ def test_an_ended_job_stays_and_says_when_it_ended(bench: Bench) -> None:
     bench.answered("job.pause", "req-3", job="water")
     assert bench.job("water").ended_at == at
     assert bench.job("water").paused_at is None
+
+
+def test_a_job_you_keep_going_saves_the_words_it_was_over_by(bench: Bench) -> None:
+    words = "when I drink enough"
+    going = dataclasses.replace(WATER, until=Until("2027-01-04", words))
+    bench.save(NOTES, going)
+    answer = bench.answered("job.keep_on", job="water", words=words)
+    assert isinstance(answer["at_pos"], int)
+    kept = dataclasses.replace(going, kept_on=words)
+    assert bench.job("water") == kept
+    # Pressed once more, it changes nothing.
+    bench.answered("job.keep_on", "req-2", job="water", words=words)
+    assert bench.job("water") == kept
+
+
+@pytest.mark.parametrize(
+    "until", [None, Until("2027-01-04"), Until(words="when it is spring")]
+)
+def test_a_job_is_kept_going_only_on_the_words_you_saw(
+    bench: Bench, until: Until | None
+) -> None:
+    now = dataclasses.replace(WATER, until=until)
+    bench.save(NOTES, now)
+    refused = bench.refused("job.keep_on", job="water", words="when I drink enough")
+    assert (refused.reason, refused.message.text) == ("changed_since_shown", CHANGED)
+    assert bench.job("water") == now
 
 
 def test_an_ended_job_turned_back_on_has_no_last_day_that_passed(bench: Bench) -> None:

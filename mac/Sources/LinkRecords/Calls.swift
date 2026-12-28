@@ -164,6 +164,17 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The artifacts made in the chats filed in a folder, the newest change first.
+    public static let artifactList =
+        Call<ArtifactListParams, ArtifactListReturns>(
+        row: CallRow(
+            name: "artifact.list",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The versions of an artifact, the newest first. What the owner changed by hand within ten
     /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
     /// and the first version. A deleted artifact is `no_such`.
@@ -810,6 +821,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn
+    /// of it, with its helpers' work. The app opens it; it draws no trace itself.
+    public static let sessionTrace =
+        Call<SessionTraceParams, SessionTraceReturns>(
+        row: CallRow(
+            name: "session.trace",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The day's report: one UTC day counted from the log.
     public static let recordDay =
         Call<RecordDayParams, RecordDayReturns>(
@@ -1253,6 +1276,18 @@ public enum Calls {
         Call<JobEndParams, JobEndReturns>(
         row: CallRow(
             name: "job.end",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Keep a job going after a run said that it is over. The same words are not brought up again.
+    /// It gives the job no power, so it is a press.
+    public static let jobKeepOn =
+        Call<JobKeepOnParams, JobKeepOnReturns>(
+        row: CallRow(
+            name: "job.keep_on",
             kind: CallKind.act,
             capability: "jobs",
             confirm: "press",
@@ -2245,8 +2280,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
-    /// skills. Nothing about a search leaves the Mac or is saved.
+    /// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in
+    /// one name or one text, whatever its case. In an artifact it stands at the start of a word.
+    /// Nothing deleted is found, and nothing about a search leaves the Mac or is saved.
     public static let searchFind =
         Call<SearchFindParams, SearchFindReturns>(
         row: CallRow(
@@ -2528,6 +2564,7 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactList.row,
         artifactVersions.row,
         artifactGoBack.row,
         artifactDelete.row,
@@ -2582,6 +2619,7 @@ public enum Calls {
         recordSent.row,
         recordDecisions.row,
         recordTrace.row,
+        sessionTrace.row,
         recordDay.row,
         machineryGet.row,
         recordCompare.row,
@@ -2621,6 +2659,7 @@ public enum Calls {
         jobSkip.row,
         jobPause.row,
         jobEnd.row,
+        jobKeepOn.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,

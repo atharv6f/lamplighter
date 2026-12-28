@@ -287,15 +287,16 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    ask: { await chat.ask($0) },
-                    begin: {
-                        showMessageBox(state)
-                        chat.begin($0)
-                    },
-                    write: {
-                        showMessageBox(state)
-                        chat.write($0, fromAPage: $1)
-                    }
+                    chat: ChatBeside(
+                        ask: { await chat.ask($0) },
+                        begin: {
+                            showMessageBox(state)
+                            chat.begin($0)
+                        },
+                        write: {
+                            showMessageBox(state)
+                            chat.write($0, fromAPage: $1)
+                        })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }

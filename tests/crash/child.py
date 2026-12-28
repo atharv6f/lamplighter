@@ -30,8 +30,9 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.core.deleted_session import (
-    session_brought_back,
-    session_deleted,
+    SavedSession,
+    sessions_brought_back,
+    sessions_deleted,
     sessions_emptied,
 )
 from lamplighter.ports import (
@@ -59,10 +60,11 @@ _CHAT = DeletedThing(ThingName("chat", "crash-a"), "Paint colors", False, AT)
 # The change of each planted mode about a deleted chat.
 OF_DELETED = {
     "delete_before_commit": ActChange(
-        delete=SessionDelete(_CHAT), service=session_deleted("crash-a", 3, AT)
+        delete=SessionDelete(_CHAT),
+        service=sessions_deleted([SavedSession("crash-a", 3)], AT),
     ),
     "bring_back_before_commit": ActChange(
-        restore=(_CHAT.name,), service=session_brought_back("crash-a", AT)
+        restore=(_CHAT.name,), service=sessions_brought_back(["crash-a"], AT)
     ),
     "empty_before_commit": ActChange(
         empty=(_CHAT.name,), service=sessions_emptied(["crash-a"], AT)

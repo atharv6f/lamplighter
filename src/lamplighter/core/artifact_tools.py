@@ -125,7 +125,8 @@ def _make(types: Sequence[ArtifactType]) -> ToolSpec:
             " document from a Word file, that the user added, give file and no text:"
             " code copies every row and formula, or every word."
             " Do so too when they want more in it, such as a new row or a sum for"
-            " each kind, and add that next with change_artifact. It"
+            " each kind, and add that next with change_artifact. A sheet works its sums"
+            " out itself, so never add a file up with another tool first. It"
             " asks nothing and sends nothing. Afterwards say in one line what you"
             " made, and don't repeat its text in the chat."
         ),
