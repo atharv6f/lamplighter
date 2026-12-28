@@ -52,7 +52,8 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelAnAppOfTheOwnersRunsIsTheirsToStart() {
     func ownersApp(of app: ModelApp?) -> ModelApp? {
         let away = Model(
-            name: "local", onThisMac: true, priced: false, up: false, downSince: since, thinking: [], app: app)
+            name: "local", onThisMac: true, priced: false, up: false, downSince: since,
+            thinking: [], app: app)
         return down(models([away], main: "local", privately: "local"))?.ownersApp
     }
     #expect(ownersApp(of: .ollama) == .ollama)
@@ -65,10 +66,12 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelThatAnswersOrIsNotOnThisMacIsNotDown() {
     #expect(LoaderRig().loader.modelDown == nil)
     // "up" decides, even beside a time left from before.
-    let up = Model(name: "local", onThisMac: true, priced: false, up: true, downSince: since, thinking: [])
+    let up = Model(
+        name: "local", onThisMac: true, priced: false, up: true, downSince: since, thinking: [])
     #expect(down(models([up], main: "local", privately: "local")) == nil)
     // A paid model has no "up"; only one on this Mac is a server here.
-    let offMac = Model(name: "far", onThisMac: false, priced: true, up: false, downSince: since, thinking: [])
+    let offMac = Model(
+        name: "far", onThisMac: false, priced: true, up: false, downSince: since, thinking: [])
     #expect(down(models([offMac], main: "far")) == nil)
 }
 

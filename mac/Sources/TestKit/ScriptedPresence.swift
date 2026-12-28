@@ -35,6 +35,11 @@ public actor ScriptedPresence: PresenceCheck {
         return answer ?? .cancelled
     }
 
+    /// Takes the next scripted answer, or waits for one, as `ask` does.
+    public func askForPassword(reason: String) async -> PresenceAnswer {
+        await ask(reason: reason)
+    }
+
     /// Gives the waiting ask its answer. With none waiting, it does nothing.
     public func answer(_ answer: PresenceAnswer) async {
         await current?.put(answer)

@@ -202,6 +202,7 @@ struct ShellSideMenu: View {
             navigation.openTop(route)
         }
         .disabled(state.closed.contains(row))
+        .tourSpot(.sideRow, when: state.here == row)
     }
 
     /// The dot of something asking, with what VoiceOver says for it.

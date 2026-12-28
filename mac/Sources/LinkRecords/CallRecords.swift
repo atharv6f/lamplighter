@@ -6847,6 +6847,44 @@ public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+public struct ModelSuggestParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+public struct ModelSuggestReturns: Codable, Sendable, Equatable {
+    /// This Mac's memory.
+    public let memoryBytes: Int
+
+    /// The least memory that any model to suggest runs well in.
+    public let leastMemoryBytes: Int
+
+    /// The model. Null when this Mac has less memory than that, and from a service that downloads
+    /// no models.
+    public let suggested: SuggestedModel?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(memoryBytes: Int, leastMemoryBytes: Int, suggested: SuggestedModel? = nil, atPos: Pos) {
+        self.memoryBytes = memoryBytes
+        self.leastMemoryBytes = leastMemoryBytes
+        self.suggested = suggested
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memoryBytes = "memory_bytes"
+        case leastMemoryBytes = "least_memory_bytes"
+        case suggested
+        case atPos = "at_pos"
+    }
+}
+
 /// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
 public struct ModelSearchParams: Codable, Sendable, Equatable {
     /// What to look for, or a link to a model or to someone's models there. Empty gives a short

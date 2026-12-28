@@ -82,7 +82,9 @@
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
-            "day_follows_zone": false
+            "day_follows_zone": false,
+            "default_thinking": "normal",
+            "default_answers": "normal"
           },
           "rev": "made-up-settings-rev",
           "at_pos": 120
@@ -100,14 +102,16 @@
               "on_this_mac": true,
               "priced": false,
               "up": true,
-              "weights_hash": "made-up-weights"
+              "weights_hash": "made-up-weights",
+              "thinking": []
             },
             {
               "name": "claude",
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": []
             }
           ],
           "choice": "this_mac_first",

@@ -1,0 +1,695 @@
+{
+  "now": "2026-12-09T14:15:04Z",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "chat_model",
+      "audit",
+      "memory",
+      "skills",
+      "improvement"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "example"
+  },
+  "status": {
+    "state": "serving",
+    "now": "2026-12-09T14:15:04Z",
+    "up_since": "2026-12-09T08:02:11Z",
+    "working": [],
+    "asking": [],
+    "today": {
+      "day": "2026-12-09",
+      "runs": 14,
+      "spent": 400000,
+      "cap": 5000000,
+      "cap_runs": 400,
+      "unpriced_calls": 0,
+      "resets_at": "2026-12-09T23:59:59Z"
+    },
+    "phone": {
+      "set_up": false,
+      "from_others": 0
+    },
+    "heartbeat": {
+      "set_up": false
+    },
+    "programs": [],
+    "next_jobs": [],
+    "results_waiting": 0,
+    "keep_here": false
+  },
+  "sessions": [
+    {
+      "id": "example_chat_1",
+      "session_kind": "chat",
+      "name": "Notes for Brightwater",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-09T13:59:00Z",
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_2",
+      "session_kind": "chat",
+      "name": "Boiler warranty",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-09T13:40:00Z",
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_3",
+      "session_kind": "chat",
+      "name": "Lunch receipt",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-09T12:31:00Z",
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_4",
+      "session_kind": "chat",
+      "name": "Lisbon in May",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-09T10:20:00Z",
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_5",
+      "session_kind": "chat",
+      "name": "The report",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-09T09:05:00Z",
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_6",
+      "session_kind": "chat",
+      "name": "Cover letter",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-08T15:00:00Z",
+      "state": "idle",
+      "folder": "example_folder_1",
+      "thinking": "normal",
+      "answers": "normal"
+    },
+    {
+      "id": "example_chat_7",
+      "session_kind": "chat",
+      "name": "Paint colors",
+      "began_on": "mac",
+      "reply_place": "mac",
+      "private": false,
+      "read_outside": false,
+      "mode": "auto",
+      "started_at": "2026-12-08T09:00:00Z",
+      "last_at": "2026-12-08T11:00:00Z",
+      "state": "idle",
+      "folder": "example_folder_2",
+      "thinking": "normal",
+      "answers": "normal"
+    }
+  ],
+  "folders": [
+    {
+      "id": "example_folder_1",
+      "name": "Finding a job",
+      "sessions": 1
+    },
+    {
+      "id": "example_folder_2",
+      "name": "House",
+      "sessions": 1
+    }
+  ],
+  "reads": [
+    {
+      "method": "settings.get",
+      "result": {
+        "settings": {
+          "zone": "Europe/London",
+          "default_mode": "auto",
+          "notices_to_phone": true,
+          "trace_port": null,
+          "trace_viewer_up": false,
+          "day_follows_zone": false,
+          "default_thinking": "normal",
+          "default_answers": "normal"
+        },
+        "rev": "made-up-settings",
+        "at_pos": 1
+      }
+    },
+    {
+      "method": "model.list",
+      "result": {
+        "models": [
+          {
+            "name": "example",
+            "label": "Qwen4 35B",
+            "on_this_mac": true,
+            "priced": false,
+            "here": true,
+            "up": true,
+            "thinking": []
+          }
+        ],
+        "choice": "this_mac_only",
+        "routes": {
+          "default": [
+            "example"
+          ],
+          "private": [
+            "example"
+          ]
+        },
+        "main": "example",
+        "moved_up": 0,
+        "rev": "example",
+        "at_pos": 1
+      }
+    },
+    {
+      "method": "model.providers",
+      "result": {
+        "providers": [],
+        "rev": "example",
+        "at_pos": 1
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "result": {
+        "apps": [],
+        "rev": "example",
+        "at_pos": 1
+      }
+    },
+    {
+      "method": "model.downloads",
+      "result": {
+        "downloads": [],
+        "rev": "example",
+        "at_pos": 1
+      }
+    },
+    {
+      "method": "job.list",
+      "result": {
+        "drafts": [],
+        "rev": "made-up-jobs",
+        "at_pos": 1,
+        "jobs": [
+          {
+            "id": "flights-to-lisbon",
+            "job_hash": "example-flights-to-lisbon",
+            "brief": {
+              "source": "you",
+              "text": "Watch flights to Lisbon in May and tell me when one is under $240.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "private": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "example-check",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "times": [
+              "08:00"
+            ],
+            "next_due": "2026-12-10T08:00:00Z"
+          },
+          {
+            "id": "ai-news",
+            "job_hash": "example-ai-news",
+            "brief": {
+              "source": "you",
+              "text": "Tell me the AI news worth reading. Less about funding.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "private": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "example-check",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "times": [
+              "07:30"
+            ],
+            "next_due": "2026-12-10T07:30:00Z"
+          },
+          {
+            "id": "tax-papers",
+            "job_hash": "example-tax-papers",
+            "brief": {
+              "source": "you",
+              "text": "Collect what I need for my taxes and tell me what is still missing.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "private": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "example-check",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "times": [
+              "09:00"
+            ],
+            "next_due": "2026-12-14T09:00:00Z",
+            "days": [
+              "mon"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "memory.list",
+      "result": {
+        "facts": [
+          {
+            "id": "example_fact_1",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "You're looking for platform work, not management.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-01T10:00:00Z",
+            "confirmed_at": "2026-12-01T10:00:00Z",
+            "fact_rev": "example-1",
+            "subject": "Finding a job"
+          },
+          {
+            "id": "example_fact_2",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "Brightwater is your first choice.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-02T10:00:00Z",
+            "confirmed_at": "2026-12-02T10:00:00Z",
+            "fact_rev": "example-2",
+            "subject": "Finding a job"
+          },
+          {
+            "id": "example_fact_3",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "Priya is on your team and prefers Slack.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-03T10:00:00Z",
+            "confirmed_at": "2026-12-03T10:00:00Z",
+            "fact_rev": "example-3",
+            "subject": "People"
+          },
+          {
+            "id": "example_fact_4",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "Sam runs reports.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-04T10:00:00Z",
+            "confirmed_at": "2026-12-04T10:00:00Z",
+            "fact_rev": "example-4",
+            "subject": "People"
+          },
+          {
+            "id": "example_fact_5",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "One suggestion first, then the others.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-05T10:00:00Z",
+            "confirmed_at": "2026-12-05T10:00:00Z",
+            "fact_rev": "example-5",
+            "subject": "How you like things"
+          },
+          {
+            "id": "example_fact_6",
+            "memory_type": "user",
+            "status": "active",
+            "text": {
+              "source": "you",
+              "text": "Times like 3:00 PM, not 15:00.",
+              "cut": false,
+              "unseen": []
+            },
+            "said_by": "you",
+            "read_outside": false,
+            "private": false,
+            "created_at": "2026-12-06T10:00:00Z",
+            "confirmed_at": "2026-12-06T10:00:00Z",
+            "fact_rev": "example-6",
+            "subject": "How you like things"
+          }
+        ],
+        "look_again": [],
+        "looked_up": [],
+        "unreadable": [],
+        "rev": "example",
+        "at_pos": 3
+      }
+    },
+    {
+      "method": "skill.list",
+      "result": {
+        "skills": [
+          {
+            "name": "weekly-update",
+            "description": {
+              "source": "model",
+              "text": "Writes what you finished, short enough to read in a minute.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "you",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "example-weekly-update",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "on": true
+          },
+          {
+            "name": "receipts",
+            "description": {
+              "source": "model",
+              "text": "Reads a receipt, names the file, and adds a row to the sheet.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "you",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "example-receipts",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "on": true
+          },
+          {
+            "name": "meeting-notes",
+            "description": {
+              "source": "model",
+              "text": "Turns notes or a call into what was decided and who does what.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "you",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "example-meeting-notes",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "on": true
+          },
+          {
+            "name": "trip-plan",
+            "description": {
+              "source": "model",
+              "text": "Plans a trip day by day, with walking times and places to eat.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "you",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "example-trip-plan",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "on": true
+          },
+          {
+            "name": "commit-messages",
+            "description": {
+              "source": "model",
+              "text": "Writes them the way your team does.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "you",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "example-commit-messages",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "on": true
+          }
+        ],
+        "rev": "rev_made_up_skills",
+        "at_pos": 40
+      },
+      "params": {}
+    },
+    {
+      "method": "candidate.list",
+      "result": {
+        "candidates": [],
+        "rev": "rev_made_up_candidates",
+        "at_pos": 40
+      },
+      "params": {}
+    },
+    {
+      "method": "job.newest",
+      "result": {
+        "occurrences": [
+          {
+            "key": "flights-to-lisbon@2026-12-09T08:00:00Z",
+            "job": {
+              "job": "flights-to-lisbon",
+              "private": false,
+              "rehearsal": false
+            },
+            "due_at": "2026-12-09T08:00:00Z",
+            "state": "ok",
+            "late": false,
+            "tries": 1,
+            "claimed_at": "2026-12-09T08:00:00Z",
+            "run": "example_run_flights-to-lisbon"
+          },
+          {
+            "key": "ai-news@2026-12-09T07:30:00Z",
+            "job": {
+              "job": "ai-news",
+              "private": false,
+              "rehearsal": false
+            },
+            "due_at": "2026-12-09T07:30:00Z",
+            "state": "ok",
+            "late": false,
+            "tries": 1,
+            "claimed_at": "2026-12-09T07:30:00Z",
+            "run": "example_run_ai-news"
+          }
+        ],
+        "runs": [
+          {
+            "id": "example_run_flights-to-lisbon",
+            "session": "example_job_chat_flights-to-lisbon",
+            "trigger": "job",
+            "attempt": 1,
+            "state": "ended",
+            "started_at": "2026-12-09T08:00:00Z",
+            "differs": false,
+            "private": false,
+            "mode": "auto",
+            "config": "example",
+            "code_revision": "example",
+            "changes": 0,
+            "can_undo": false,
+            "second_look": [],
+            "seen": true,
+            "ended_at": "2026-12-09T08:02:10Z",
+            "reason": "done",
+            "verdict": {
+              "outcome": "pass",
+              "strength": "verifies",
+              "measured": "clean",
+              "check": "example-check",
+              "check_hash": "example",
+              "read_outside": false,
+              "evidence": []
+            },
+            "job": {
+              "job": "flights-to-lisbon",
+              "private": false,
+              "rehearsal": false
+            },
+            "job_ending": {
+              "ending": "done",
+              "headline": {
+                "source": "model",
+                "text": "$286 to Lisbon, $14 less than yesterday",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          },
+          {
+            "id": "example_run_ai-news",
+            "session": "example_job_chat_ai-news",
+            "trigger": "job",
+            "attempt": 1,
+            "state": "ended",
+            "started_at": "2026-12-09T07:30:00Z",
+            "differs": false,
+            "private": false,
+            "mode": "auto",
+            "config": "example",
+            "code_revision": "example",
+            "changes": 0,
+            "can_undo": false,
+            "second_look": [],
+            "seen": true,
+            "ended_at": "2026-12-09T07:32:10Z",
+            "reason": "done",
+            "verdict": {
+              "outcome": "pass",
+              "strength": "verifies",
+              "measured": "clean",
+              "check": "example-check",
+              "check_hash": "example",
+              "read_outside": false,
+              "evidence": []
+            },
+            "job": {
+              "job": "ai-news",
+              "private": false,
+              "rehearsal": false
+            },
+            "job_ending": {
+              "ending": "done",
+              "headline": {
+                "source": "model",
+                "text": "Four stories this morning",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          }
+        ],
+        "at_pos": 1
+      }
+    }
+  ]
+}

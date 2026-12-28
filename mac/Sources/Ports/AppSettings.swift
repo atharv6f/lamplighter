@@ -24,6 +24,20 @@ public enum AppSetting: Sendable, CaseIterable {
     case sawPlanWelcome
     /// Whether the memory page lists the facts by date in place of by subject.
     case memoryByDate
+    /// Whether the first-time set-up is under way: begun, and not yet at its
+    /// end.
+    case settingUp
+    /// Whether the set-up is past looking for a model on this Mac.
+    case setUpPastCheck
+    /// Whether the set-up is past choosing a model.
+    case setUpPastModel
+    /// Whether the set-up is past connecting apps.
+    case setUpPastApps
+    /// Whether the set-up is past the first try of Touch ID.
+    case setUpPastTouch
+    /// Whether the owner said "Skip" when asked for a model, so the app does
+    /// not ask again by itself.
+    case skippedModel
 
     /// The value before the owner sets it. Notifications start off, so macOS
     /// asks its permission only when the owner turns them on; what they are
@@ -33,7 +47,10 @@ public enum AppSetting: Sendable, CaseIterable {
         case .showInMenuBar, .openFromAnyApp, .tellQuestions, .tellJobTrouble, .tellJobNews,
             .tellLongAnswers:
             true
-        case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate: false
+        case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate,
+            .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .setUpPastTouch,
+            .skippedModel:
+            false
         }
     }
 }

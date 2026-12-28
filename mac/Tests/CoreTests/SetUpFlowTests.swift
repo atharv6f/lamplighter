@@ -25,6 +25,7 @@ private let failedOutput = Array(
     let tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
     let commands: ScriptedCommands
     let navigation = Navigation(top: .setUp(.welcome))
+    let switches = AppSwitches(settings: SettingsTable())
     var notSetUp = true
     /// How many times the flow told the watcher the set-up is done.
     var setUpDoneCount = 0
@@ -32,7 +33,8 @@ private let failedOutput = Array(
         steps: StepRunner(
             commandPath: commandPath, checkoutFolder: checkout, commands: commands, files: tree,
             log: LogList(), notSetUp: { [unowned self] in self.notSetUp }),
-        navigation: navigation, clock: clock,
+        way: SetUpWay(navigation: navigation, switches: switches),
+        touch: .asksNothing(.finger), clock: clock,
         setUpDone: { [unowned self] in self.setUpDoneCount += 1 })
 
     convenience init(answering output: [UInt8] = okOutput) {
@@ -69,7 +71,9 @@ func theOnePressWritesTheFirstSettingsThenInstallsTheService() async {
     // Nothing leaves this Mac until the owner picks a model.
     #expect(await rig.ran == [write, install])
     #expect(rig.setUpDoneCount == 1)
-    #expect(rig.navigation.current == .setUp(.model))
+    #expect(rig.navigation.current == .setUp(.checkMac))
+    // Closed now, the set-up goes on from here at the next start.
+    #expect(rig.switches.value(of: .settingUp))
     #expect(rig.flow.failure == nil)
     #expect(!rig.flow.working)
 }
@@ -80,6 +84,7 @@ func theOnePressWritesTheFirstSettingsThenInstallsTheService() async {
     #expect(await rig.ran == [write])
     #expect(rig.setUpDoneCount == 0)
     #expect(rig.navigation.current == .setUp(.welcome))
+    #expect(!rig.switches.value(of: .settingUp))
     guard case .failed(let failure) = rig.flow.failure else {
         Issue.record("The failure was not kept")
         return

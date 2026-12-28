@@ -75,7 +75,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:59:00Z",
         "state": "idle",
-        "run": "run_made_up_1"
+        "run": "run_made_up_1",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_2",
@@ -90,7 +92,9 @@
         "last_at": "2026-12-09T13:55:00Z",
         "state": "asking",
         "folder": "fld_made_up_1",
-        "question": "qst_made_up_1"
+        "question": "qst_made_up_1",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_3",
@@ -104,7 +108,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:51:00Z",
         "state": "asking",
-        "question": "qst_made_up_2"
+        "question": "qst_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_4",
@@ -118,7 +124,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:47:00Z",
         "state": "idle",
-        "folder": "fld_made_up_2"
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_5",
@@ -132,7 +140,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:43:00Z",
         "state": "idle",
-        "folder": "fld_made_up_2"
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_6",
@@ -145,7 +155,9 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:39:00Z",
-        "state": "idle"
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_7",
@@ -159,7 +171,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:35:00Z",
         "state": "idle",
-        "folder": "fld_made_up_1"
+        "folder": "fld_made_up_1",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_8",
@@ -172,7 +186,9 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:31:00Z",
-        "state": "idle"
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_9",
@@ -186,7 +202,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:27:00Z",
         "state": "idle",
-        "folder": "fld_made_up_2"
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_10",
@@ -199,7 +217,9 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:23:00Z",
-        "state": "idle"
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
       },
       {
         "id": "ses_made_up_11",
@@ -213,7 +233,9 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:19:00Z",
         "state": "idle",
-        "folder": "fld_made_up_2"
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
       }
     ],
     "folders": [
@@ -1074,14 +1096,16 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": []
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true
+              "up": true,
+              "thinking": []
             }
           ],
           "choice": "paid_only",
