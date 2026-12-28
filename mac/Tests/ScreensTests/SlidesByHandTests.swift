@@ -343,6 +343,19 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(try await comesTrue { try await page.ask(shown) == "1" })
     }
 
+    @Test(.timeLimit(.minutes(2))) func theButtonStaysInSightBesideManySlides() async throws {
+        let page = try await HandledPage()
+        defer { page.close() }
+        try await page.fill(2, slides: 14)
+        let inSight = """
+            const {left, right} = document.querySelector('.plus').getBoundingClientRect()
+            return String(left > 0 && right <= innerWidth)
+            """
+        let count = "return String(document.querySelectorAll('nav button').length)"
+        #expect(try await comesTrue { try await page.ask(count) == "15" })
+        #expect(try await page.ask(inSight) == "true")
+    }
+
     @Test(.timeLimit(.minutes(2))) func aPressTheKeysAndTheBarChangeOnlyWhatTheySay() async throws {
         let page = try await HandledPage()
         defer { page.close() }
