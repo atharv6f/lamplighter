@@ -17,6 +17,7 @@ RUN_SPANS = {
     "message": "chat message",
     "job": "job",
     "repair": "repair",
+    "follow_up": "job's follow-up",
     "sub_run": "sub-run",
     "shadow": "rehearsal",
     "comment": "comment",

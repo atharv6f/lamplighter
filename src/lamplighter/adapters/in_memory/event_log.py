@@ -20,8 +20,8 @@ from lamplighter.ports import (
     check_read,
     check_tail,
     event_id_for,
+    json_in_order,
     read_saved_json,
-    saved_json,
     upcast,
 )
 
@@ -119,7 +119,7 @@ class InMemoryEventLog:
 def _saved(session_id: str, seq: int, pos: int, new: NewEvent) -> Event:
     # The payload goes through its saved text, so a reader gets the same plain
     # values from this log as from one on the drive.
-    payload = cast(JsonObject, read_saved_json(saved_json(new.payload)))
+    payload = cast(JsonObject, read_saved_json(json_in_order(new.payload)))
     return Event(
         session_id=session_id,
         seq=seq,

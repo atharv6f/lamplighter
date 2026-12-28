@@ -8,6 +8,7 @@ public enum Icon: CaseIterable, Sendable {
     case newChat
     case search
     case clock
+    case history
     case settings
     case send
     case back
@@ -59,6 +60,8 @@ public enum Icon: CaseIterable, Sendable {
     case look
     case star
     case sendOut
+    case filter
+    case model
     case other
 }
 
@@ -69,6 +72,7 @@ extension Icon {
         case .newChat: "square.and.pencil"
         case .search: "magnifyingglass"
         case .clock: "clock"
+        case .history: "clock.arrow.circlepath"
         case .settings: "gearshape"
         case .send: "arrow.up"
         case .back: "chevron.left"
@@ -120,6 +124,8 @@ extension Icon {
         case .look: "eye"
         case .star: "star"
         case .sendOut: "paperplane"
+        case .filter: "line.3.horizontal.decrease"
+        case .model: "cpu"
         case .other: "puzzlepiece.extension"
         }
     }

@@ -40,6 +40,8 @@ from lamplighter.core.call_spans import (
     model_call_span,
     tool_call_span,
 )
+from lamplighter.core.chat_helpers import SavedSession, helpers_of
+from lamplighter.core.chat_runs import runs_of_chat
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -85,8 +87,8 @@ from lamplighter.core.day_tally import (
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
-    session_brought_back,
-    session_deleted,
+    sessions_brought_back,
+    sessions_deleted,
     sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
@@ -127,6 +129,7 @@ from lamplighter.core.intake import (
 )
 from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_form import form_job, new_job_id
+from lamplighter.core.job_past import JobStores, came_before, told_before
 from lamplighter.core.job_run_tools import JobRunTools, job_run_tools
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
@@ -309,7 +312,7 @@ from lamplighter.core.review_start import (
 from lamplighter.core.review_tools import review_tools
 from lamplighter.core.right_of_way import GaveWay, GivesWay, GoesFirst, RightOfWay
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
-from lamplighter.core.route_step import ask_health
+from lamplighter.core.route_step import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
@@ -544,8 +547,10 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "session_brought_back",
-    "session_deleted",
+    "sessions_brought_back",
+    "sessions_deleted",
+    "SavedSession",
+    "helpers_of",
     "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
@@ -770,6 +775,9 @@ __all__ = [
     "job_run_tools",
     "job_ask",
     "job_inbound",
+    "JobStores",
+    "came_before",
+    "told_before",
     "run_is_open",
     "MAX_REPAIRS",
     "NO_CONFIG_REASON",
@@ -864,6 +872,7 @@ __all__ = [
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",
+    "runs_of_chat",
     "TurnEnd",
     "Waiting",
     "Wake",
@@ -881,6 +890,7 @@ __all__ = [
     "TokenCounts",
     "saved_cost",
     "ask_health",
+    "QUICK_HEALTH_SECONDS",
     "project_while_open",
     "rebuild_messages",
     "private_now",

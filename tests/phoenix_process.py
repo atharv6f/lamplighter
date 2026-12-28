@@ -11,7 +11,7 @@ import os
 import socket
 import subprocess
 import time
-import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -52,9 +52,22 @@ class Phoenix:
         """Give every span Phoenix lists in `project`."""
         return listed_spans(self.url, project)
 
-    def names(self, project: str = "lamplighter") -> dict[str, str]:
-        """Give the name of each span in `project`, by its id."""
-        return {row["context"]["span_id"]: row["name"] for row in self.spans(project)}
+    def names(self) -> dict[str, str]:
+        """Give the name of each span in every project, by its id."""
+        return {row["context"]["span_id"]: row["name"] for row in self._all_spans()}
+
+    def filed(self) -> dict[str, tuple[str, str]]:
+        """Give the project and the session of each trace held, by its id."""
+        filed: dict[str, tuple[str, str]] = {}
+        for project in listed_projects(self.url):
+            path = f"{_path_of(self.url, project)}/sessions?limit=1000"
+            for session in json.loads(asked(self.url, path))["data"]:
+                for trace in session["traces"]:
+                    filed[trace["trace_id"]] = (project, session["session_id"])
+        return filed
+
+    def _all_spans(self) -> list[dict[str, Any]]:
+        return [row for each in listed_projects(self.url) for row in self.spans(each)]
 
     def stop(self) -> None:
         kill_group(self.process)
@@ -66,19 +79,32 @@ def asked(url: str, path: str) -> bytes:
         return cast(bytes, answer.read())
 
 
+def listed_projects(url: str) -> list[str]:
+    """Give the name of every project the Phoenix at `url` has."""
+    return list(_project_ids(url))
+
+
+def _project_ids(url: str) -> dict[str, str]:
+    """Give Phoenix's own id of each project, by the project's name."""
+    found = json.loads(asked(url, "/v1/projects?limit=1000"))
+    return {str(project["name"]): str(project["id"]) for project in found["data"]}
+
+
+def _path_of(url: str, project: str) -> str:
+    # By its id, since Phoenix finds no project by a name with a slash in it.
+    return f"/v1/projects/{urllib.parse.quote(_project_ids(url)[project])}"
+
+
 def listed_spans(url: str, project: str) -> list[dict[str, Any]]:
     """Give every span the Phoenix at `url` lists in `project`, page by page."""
+    # Phoenix makes a project as it stores its first span.
+    if project not in listed_projects(url):
+        return []
+    path = f"{_path_of(url, project)}/spans?limit=1000"
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
     while True:
-        query = "limit=1000" + (f"&cursor={cursor}" if cursor else "")
-        try:
-            page = json.loads(asked(url, f"/v1/projects/{project}/spans?{query}"))
-        except urllib.error.HTTPError as error:
-            # Phoenix makes a project as it stores its first span.
-            if error.code == 404:
-                return rows
-            raise
+        page = json.loads(asked(url, path + (f"&cursor={cursor}" if cursor else "")))
         rows += cast(list[dict[str, Any]], page["data"])
         cursor = page.get("next_cursor")
         if not cursor:

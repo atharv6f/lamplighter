@@ -24,7 +24,7 @@ from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, is_typed
+from lamplighter.core.user_message import about_of, before_of, is_typed
 from lamplighter.ports import (
     Event,
     Failure,
@@ -152,6 +152,10 @@ class SessionWords:
         for sent in files_of(payload):
             # What more a tool reads of it is a result of its own.
             self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+        before = before_of(payload)
+        if before is not None:
+            # Your words in it were typed in another chat.
+            self._put(False, {"text": f"{before.told}\n{before.said}"})
         for link in links_of(payload):
             self._put(False, {"text": f"{link.title}\n{link.shown}"})
 
@@ -206,7 +210,7 @@ def shown_words(payload: JsonObject) -> str:
     # characters `\n`: read as it is, the n would join the next line's word.
     try:
         wrapped = cast(JsonValue, json.JSONDecoder().raw_decode(text)[0])
-    except ValueError:
+    except (ValueError, RecursionError):
         return text
     inner = wrapped.get("outside_text") if isinstance(wrapped, dict) else None
     return inner if isinstance(inner, str) else text

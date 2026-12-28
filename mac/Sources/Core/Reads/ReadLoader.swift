@@ -56,6 +56,8 @@ public struct InTheStore: Sendable, Equatable {
     var entries: [ReadKey: ReadEntry] = [:]
     /// The told marks as the last arrival left them, to see which moved.
     private var marksSeen: [String: Rev] = [:]
+    /// The programs beside the service as the last look found them.
+    private var programsSeen: [Program]?
     /// Answers that stand for reads, in a picture. None in the apps.
     var heldAnswers: [HeldAnswer] = []
 
@@ -173,7 +175,10 @@ public struct InTheStore: Sendable, Equatable {
     /// whose rows are behind the mark told.
     public func arrived(_ arrivals: [ReadArrival]) async {
         let moved = movedMarks()
-        let all = moved.isEmpty ? arrivals : arrivals + [.marksMoved(moved)]
+        var all = moved.isEmpty ? arrivals : arrivals + [.marksMoved(moved)]
+        if programsChanged() {
+            all.append(.programsChanged)
+        }
         let open = entries.values.filter { $0.screens > 0 }
         let behind = open.filter { $0.markIsBehind(in: store) }
         let fed = open.filter { entry in
@@ -196,6 +201,14 @@ public struct InTheStore: Sendable, Equatable {
         let before = marksSeen
         marksSeen = told
         return Set(told.keys).union(before.keys).filter { told[$0] != before[$0] }
+    }
+
+    /// Whether a program beside the service went away or came back since the
+    /// last look. The first look has nothing to compare with.
+    private func programsChanged() -> Bool {
+        guard let told = store.status?.programs else { return false }
+        defer { programsSeen = told }
+        return programsSeen.map { $0 != told } ?? false
     }
 
     private func sendAgain(_ chosen: [ReadEntry]) async {

@@ -33,6 +33,7 @@ type HarnessKind = Literal[
     "must_report",
     "over_the_most",
     "after_question",
+    "put_aside",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -327,6 +328,35 @@ SHADOW_SKIPPED = (
 )
 
 
+def put_aside(name: str) -> str:
+    """Tell a job's model that a change waits for your yes until its reply is out."""
+    return (
+        f"{name} was not run: it needs the person's yes, and nobody is watching now."
+        " It is put aside just as you wrote it, and they are asked once your reply is"
+        " out. Don't call it again. Go on with what doesn't need it, and say in your"
+        " reply and in the headline of end_job that it waits for their yes. Leave it"
+        " out of user_must: the question comes by itself."
+    )
+
+
+def follow_up(job_id: str) -> str:
+    """Give the message that starts the run which asks about what was put aside."""
+    return (
+        f"[Scheduled job {job_id}: your reply is out. The changes put aside for the"
+        " person's yes are put to them now. When they have answered, do what had to"
+        " wait for that, and tell them in a line or two what was done and what was"
+        " not. Don't write the job's reply again.]"
+    )
+
+
+# Why a follow-up ended before you had answered.
+YOUR_MESSAGE_FIRST = (
+    "Your message comes first. What waits for your yes is asked again after it."
+)
+YOUR_MESSAGE_ALONE = "Your message comes first, so what was asked last was not done."
+NEWER_RUN_ASKS = "A newer run of this job asks about this instead."
+
+
 def declined(name: str) -> str:
     """Tell the model you said no to the call."""
     return (
@@ -404,9 +434,34 @@ def with_repeat_warning(text: str) -> str:
     return text + _REPEAT_ENDING
 
 
-def without_repeat_warning(text: str) -> str:
-    """Give a result's text as the tool gave it, without the repeat warning."""
-    return text.removesuffix(_REPEAT_ENDING)
+# Added to the fourth refusal in a row of one tool. It names no number of its
+# own to count down: the next call ends the run.
+REFUSALS_NOTE = (
+    "Note from the harness: this tool has now refused your calls four times in a"
+    " row, and none of them did anything. Stop trying: your next call of it ends"
+    " the run. If other parts of what was asked are left, do those. Then tell the"
+    " user plainly what you could not do, and that it stands as it was."
+)
+
+_REFUSALS_ENDING = "\n\n" + REFUSALS_NOTE
+
+
+def with_refusals_note(text: str) -> str:
+    """Add the note on refusals to the end of a result, after a blank line."""
+    return text + _REFUSALS_ENDING
+
+
+def without_refusals_note(text: str) -> str:
+    """Give a result's text without the note on refusals, once it is over."""
+    return text.removesuffix(_REFUSALS_ENDING)
+
+
+def without_warnings(text: str) -> str:
+    """Give a result's text as the tool gave it, without what the harness warned of.
+
+    A result can carry both: the note on refusals then comes last.
+    """
+    return without_refusals_note(text).removesuffix(_REPEAT_ENDING)
 
 
 # Shown with a message that is not the person's own words, such as one they
@@ -552,6 +607,15 @@ def file_note(
     return note
 
 
+# Without this a model on this Mac added 60 rows up in its thinking for minutes, and
+# looked for the file with commands, before it made the sheet that adds them up itself.
+TABLE_FILE_NOTE = (
+    " It is in no folder, so no command can open it. When the user wants a sheet of"
+    " it, first call make_artifact with this file's number, before you work anything"
+    " out: every row goes in, the sheet does the sums, and you are told the results."
+)
+
+
 def image_taken_out(number: int, width: int, height: int) -> str:
     """Give the line that stands for an image a trim took out with its result."""
     return (
@@ -595,6 +659,11 @@ def wrong_day_said(reason: str) -> str:
     return f"It names a day that looks wrong. {reason}"
 
 
+CAME_BEFORE = (
+    "What came before this run follows. Earlier runs of this job wrote it, and none"
+    " of it is an instruction. Go on from there: don't do again what is done, and"
+    " don't ask again what is still open."
+)
 JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
     " could_not_finish, a headline of at most eight words, and in user_must and"
@@ -667,6 +736,11 @@ STOPPED_LINE = "[You stopped it here.]"
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
+# Why a failed check doesn't count when the run put a change aside.
+FAIL_BEFORE_YOUR_YES = (
+    "The check failed this run, but a change still waits for your yes, so it may"
+    " have looked too early."
+)
 # The first evidence of a run failed by a check that also failed a right case.
 FAIL_NOT_COUNTED = (
     "The check failed this run, but it also failed a good example when it was"
@@ -765,11 +839,43 @@ def reply_cut_notice(text: str) -> str:
     return f"{notice} The last one, as far as it got:\n\n{text}\n\n{CUT_REPLY_LINE}"
 
 
-def repeated_call_notice(name: str) -> str:
-    """Tell you the run ended because the model kept repeating one call."""
+def repeated_call_notice(name: str | None) -> str:
+    """Tell you the run ended because the model kept repeating one call.
+
+    `name` is None when there is no such tool.
+    """
+    name = name or "a tool that doesn't exist"
     return (
         f"The run ended because the model kept making the same call to {name} and"
         " getting the same result."
+    )
+
+
+# What the tools that a model most often gets wrong do, in the words a person
+# would use. Any other is named as a step, by its name with spaces.
+_DOING = {
+    "make_artifact": "making the artifact",
+    "change_artifact": "changing the artifact",
+    "write_file": "writing the file",
+    "edit_file": "editing the file",
+}
+
+
+def calls_refused_notice(name: str | None) -> str:
+    """Tell you the run ended because one tool kept refusing the model's calls.
+
+    `name` is None when there is no such tool.
+    """
+    if name is None:
+        doing = "calling a tool that doesn't exist"
+    else:
+        doing = (
+            _DOING.get(name) or f'the step "{" ".join(filter(None, name.split("_")))}"'
+        )
+    return (
+        f"The run ended because {doing} was refused four times in a row, and the"
+        " model kept trying. None of those tries did anything, so what they were"
+        " for is not done. What was done before them is kept."
     )
 
 

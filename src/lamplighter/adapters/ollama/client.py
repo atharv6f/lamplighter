@@ -25,6 +25,7 @@ from lamplighter.adapters.wire_json import (
 )
 from lamplighter.adapters.wire_lines import LineReader
 from lamplighter.ports import (
+    MODEL_HEALTH_SECONDS,
     BlobStore,
     Clock,
     ErrorEvent,
@@ -34,9 +35,6 @@ from lamplighter.ports import (
     ModelRequest,
     check_request,
 )
-
-# The HealthCheck port's bound on one answer.
-_HEALTH_SECONDS = 2.0
 
 
 class OllamaModel:
@@ -135,9 +133,9 @@ class OllamaModel:
     async def health(self) -> Failure | None:
         """Say whether Ollama is up and has this model on this Mac."""
         try:
-            return await asyncio.wait_for(self._health_checks(), _HEALTH_SECONDS)
+            return await asyncio.wait_for(self._health_checks(), MODEL_HEALTH_SECONDS)
         except TimeoutError:
-            return failure("unavailable", {"health": "no answer within two seconds"})
+            return failure("unavailable", {"health": "no answer in time"})
 
     async def _health_checks(self) -> Failure | None:
         started = self._clock.monotonic()
@@ -150,7 +148,7 @@ class OllamaModel:
         missing = self._missing(answer.content)
         if missing is not None:
             return missing
-        left = _HEALTH_SECONDS - (self._clock.monotonic() - started)
+        left = MODEL_HEALTH_SECONDS - (self._clock.monotonic() - started)
         wrong = await wrong_holder(self._holds_port, self._port, left)
         return None if wrong is None else failure(*wrong)
 

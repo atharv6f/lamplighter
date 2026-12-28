@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.sqlite import SqliteDeletedStore
 from lamplighter.app.link.comments import (
     CommentsLink,
@@ -24,6 +24,7 @@ from lamplighter.ports import (
     CommentLine,
     CommentState,
     Failure,
+    GoBack,
     NewCommentLine,
     TakeOutPart,
     ThingName,
@@ -47,6 +48,7 @@ from tests.artifact_kit import (
     YOU,
     World,
     change,
+    done,
     ids,
     new,
     open_world,
@@ -202,6 +204,7 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
         world.comments,
         {"document": PlainForm()},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library), "chat": chats})
     link = linked(
@@ -371,6 +374,29 @@ def test_a_comment_names_the_parts_that_read_as_it_left_them(bench: Bench) -> No
     assert on.comments[0].parts == ()
 
 
+def test_going_back_leaves_a_comment_nothing_to_undo(bench: Bench) -> None:
+    def changed() -> bool:
+        asked = ArtifactCommentsParams(artifact=ARTIFACT)
+        on = run(artifact_comments(bench.link.context, asked))
+        assert isinstance(on, ArtifactCommentsReturns)
+        return on.comments[0].changed
+
+    def go_back(to: int) -> None:
+        at = bench.world.now().version
+        edit = GoBack(to, at)
+        done(run(bench.world.store.save(change(edit, change_id=f"back-{at}"))))
+
+    before = bench.world.now().version
+    bench.said()
+    landed = bench.helper_changes("Rolls.")
+    bench.type(THREE, "When, and where")
+    assert changed()
+    go_back(before)
+    assert not changed()
+    go_back(landed)
+    assert changed()
+
+
 def test_a_press_sent_twice_is_one_press(bench: Bench) -> None:
     bench.said()
     bench.helper_changes("Rolls.")
@@ -438,6 +464,16 @@ def test_a_part_that_is_gone_keeps_its_name(bench: Bench) -> None:
     on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
     assert isinstance(on, ArtifactCommentsReturns)
     assert on.comments[0].label == "What to bring"
+
+
+def test_a_part_keeps_the_name_it_had_when_you_wrote(bench: Bench) -> None:
+    bench.said(part=ONE)
+    bench.type(ONE, "What to pack")
+    bench.said(comment=SECOND, part=ONE)
+    context = bench.link.context
+    on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
+    assert isinstance(on, ArtifactCommentsReturns)
+    assert [each.label for each in on.comments] == ["What to bring", "What to pack"]
 
 
 def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:

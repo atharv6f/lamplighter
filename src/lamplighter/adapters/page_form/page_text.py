@@ -27,8 +27,16 @@ _MISSING = re.compile(
     r"|(localStorage|sessionStorage|indexedDB)\s*[.\[])"
 )
 _ASKED = re.compile(
-    r"\blamplighter\s*\.\s*(rows|save|add|remove)\s*\(\s*(?:([\"'`])([^\"'`$\n]*)\2)?"
+    r"\blamplighter\s*\.\s*(rows|save|add|remove|behind)\s*\("
+    # An element comes first in `behind`, which may be found right there.
+    r"\s*(?:(?<=behind\()(?:[^,()\n]|\([^()\n]*\))*,\s*)?"
+    r"(?:([\"'`])([^\"'`$\n]*)\2)?"
 )
+# The time now, whose text gives the day in UTC and not the user's.
+_NOW = r"new Date\(\s*(?:Date\.now\(\)\s*)?\)"
+_NOW_AS_TEXT = re.compile(_NOW + r"\s*\.\s*toISOString\b")
+_AS_TEXT = re.compile(r"(?<![\w$.])([\w$]+)\s*\.\s*toISOString\b")
+_DATE_NAMED = re.compile(rf"(?<![\w$.])([\w$]+)\s*=\s*(?:({_NOW})(?!\s*\.)|new Date\()")
 _COMMENT = re.compile(r"\s*(?://|/?\*)")
 _NOT_READ = frozenset({"script", "style", "template", "title"})
 
@@ -38,7 +46,10 @@ _ANSWERS = {
     "prompt": "asks nothing here. Put a field on the page.",
 }
 _REACHES = "reaches nothing here. A page works with what is in it and its rows."
-_KEEPS = "keeps nothing here. Keep it as rows in a sheet."
+_OTHER_DAY = "toISOString() gives the day in UTC. Use lamplighter.today."
+_KEEPS = (
+    "keeps nothing here. Make a sheet for the rows, then change this page to use it."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,11 +159,16 @@ class _Reader(HTMLParser, _Found):
             self._add(line, _OPENS_NOTHING if tag in ("a", "area") else _FROM_ADDRESS)
 
     def _look_at_script(self, script: str, first: int) -> None:
+        now = _names_of_now(script)
         after = 0
         for number, text in enumerate(script.split("\n"), start=first):
             before, after = after, after + len(text) + 1
             if _COMMENT.match(text):
                 continue
+            if _NOW_AS_TEXT.search(text) or any(
+                name in now for name in _AS_TEXT.findall(text)
+            ):
+                self._add(number, _OTHER_DAY)
             for found in _MISSING.finditer(text):
                 self._add(number, _missing(found))
             for found in _ASKED.finditer(text):
@@ -169,6 +185,13 @@ class _Reader(HTMLParser, _Found):
 
 _FROM_ADDRESS = "loads something from an address, and a page can't. Put it in the page."
 _OPENS_NOTHING = "a pressed link opens nothing here. Write the address as text."
+
+
+def _names_of_now(script: str) -> frozenset[str]:
+    """Give the names that hold the time now wherever they are given a date."""
+    named = _DATE_NAMED.findall(script)
+    others = {name for name, now in named if not now}
+    return frozenset(name for name, now in named if now) - others
 
 
 def _missing(found: re.Match[str]) -> str:

@@ -22,6 +22,12 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
         isPrivate = choice.private
     }
 
+    /// An artifact beside the chat.
+    init(_ artifact: Artifact) {
+        thing = MessageLink(thingKind: .artifact, id: artifact.id.rawValue, title: artifact.title)
+        isPrivate = artifact.private
+    }
+
     /// One a sent message links, which the owner is changing. The service
     /// took it in this chat, so nothing is asked about it again.
     init(sent thing: MessageLink) {
