@@ -61,8 +61,10 @@ public func useCard(_ item: UseItem) -> UseCard {
 private func usageChoice(_ item: UseItem) -> UsageChoice {
     guard let last = dayStart(item.last) else { return UsageChoice() }
     // A count of every day doesn't say which was the first, so the page then
-    // shows the year up to the last.
-    let first = item.first.flatMap(dayStart) ?? last.moved(-1, .year).moved(1, .day)
+    // shows the year up to the last. A model picked the days, and a first day
+    // ages ago would have the page draw a bar for each month since.
+    let ofYear = last.moved(-1, .year).moved(1, .day)
+    let first = item.first.flatMap(dayStart).map { max($0, last.moved(-10, .year)) } ?? ofYear
     let list: UsageList =
         switch item.by {
         case .model: .models

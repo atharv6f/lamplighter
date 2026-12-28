@@ -125,6 +125,8 @@ private func row(_ label: String, _ amount: Int, opens: String? = nil) -> String
     let every = try opened(by: "chat", first: nil, last: "2026-12-09")
     #expect(every.span == days("2025-12-10", "2026-12-09"))
     #expect(every.picked == nil)
+    let ages = try opened(by: "chat", first: "0001-01-01", last: "2026-12-09")
+    #expect(ages.span == days("2016-12-09", "2026-12-09"))
 }
 
 private func opened(by rows: String, first: String?, last: String) throws -> UsageChoice {
