@@ -59,15 +59,20 @@ struct ConnectHereView: View {
         case .failed: MemoryReadFailed(tryAgain: readAgain)
         case .notOffered: Phrase(AccountWords.notOffered, .note)
         case .signIn(let head, let ways):
-            TallBox { _, _ in
-            } content: {
-                VStack(alignment: .leading, spacing: Space.inCard) {
-                    NewAccountForm(app: head, ways: ways, acts: adding, context: context)
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                TallBox { _, _ in
+                } content: {
+                    VStack(alignment: .leading, spacing: Space.inCard) {
+                        NewAccountForm(app: head, ways: ways, acts: adding, context: context)
+                    }
                 }
+                NewAccountCancel(acts: adding, cancel: cancel)
             }
-            NewAccountCancel(acts: adding, cancel: cancel)
+            // Each step by itself, since a later one can be the taller.
+            .comesClearOfTheFoot()
         case .choose(let page):
             ConnectHereChoose(page: page, job: job, context: context, cancel: cancel)
+                .comesClearOfTheFoot()
                 .id(page.head.server)
         case .look(let server):
             Button {
@@ -223,7 +228,6 @@ struct JobConnectCard: View {
         } exact: {
             if isOpen {
                 ConnectHereView(app: app, job: entry.job, context: context) { isOpen = false }
-                    .comesClearOfTheFoot()
             }
         } why: {
             if !isOpen, let why = entry.said {
