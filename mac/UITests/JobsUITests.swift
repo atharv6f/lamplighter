@@ -153,6 +153,8 @@ final class JobsUITests: XCTestCase {
         let frame = page.frame
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
+            // macOS's own help text, under a button where the pointer was left.
+            if element.elementType == .helpTag { return true }
             let acrossThePageOnly =
                 frame.minX <= element.frame.minX && element.frame.maxX <= frame.maxX
             let elsewhere =
