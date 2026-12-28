@@ -195,10 +195,10 @@ class JobTicker:
         # The accounts whose sign-in the last tick found ended, for a job
         # that is due and waits to start.
         self.awaited_accounts: frozenset[str] = frozenset()
-        # When the sign-in was made that did not hold for this long, by its
-        # server, so its provider is not asked again at each tick.
         # Whether a model on this Mac answered in this tick, once one was asked.
         self._model_is_up: bool | None = None
+        # When the sign-in was made that did not hold for this long, by its
+        # server, so its provider is not asked again at each tick.
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def tick(self) -> Failure | None:
