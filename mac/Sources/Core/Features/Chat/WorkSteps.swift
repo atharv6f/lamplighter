@@ -153,16 +153,14 @@ func workRow(
     guard let first = shown.first else { return nil }
     let groups = grouped(
         shown, endings: endings, thought: thought, chats: chats, inTheTalk: inTheTalk)
-    // A single line is its own summary, unless words stand over it. What is
-    // still running stays in view.
+    // What is still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
     return WorkRow(
-        run: first.run, groups: groups,
-        folded: groups.count == 1 && groups[0].said == nil ? 0 : folded,
+        run: first.run, groups: groups, folded: folded,
         summary: workSummary(Array(groups.prefix(folded))), notes: notes)
 }
 

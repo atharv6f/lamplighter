@@ -170,8 +170,9 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(work?.folded == work?.groups.count)
     #expect(work?.summary.completed == "Completed 7 of 8 steps")
     #expect(work?.summary.all == false)
-    // One line is its own summary, so it is not folded.
-    #expect(row([step("a", "read_file"), step("b", "read_file")])?.folded == 0)
+    let one = row([step("a", "read_file")])
+    #expect(one?.folded == 1)
+    #expect(one?.summary.completed == "Completed 1 step")
 }
 
 @Test func aRunAtWorkKeepsItsNewestLinesInView() {
