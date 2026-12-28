@@ -1,4 +1,4 @@
-// "Keep all work on this Mac": the page's state from `privacy.keep_here`,
+// "Work offline": the page's state from `privacy.keep_here`,
 // and the switch's act. Switching it on is one press. Switching it off lets
 // every held piece of work go on, so it passes back the mark of the held
 // work as the page showed it, and the service asks for its stronger

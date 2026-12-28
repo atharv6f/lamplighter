@@ -10,7 +10,7 @@ import Words
 public struct SetSecretsState: Sendable, Equatable {
     /// The secrets' rows.
     public let rows: SetSecretsRows
-    /// Whether "Add a secret" is drawn: the source may put one.
+    /// Whether "Add a key" is drawn: the source may put one.
     public let add: Bool
     /// "Look for a secret in saved data", and what the last look found.
     public let scan: SetSecretsScan
