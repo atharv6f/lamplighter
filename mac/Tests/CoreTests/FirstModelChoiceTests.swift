@@ -164,7 +164,7 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     #expect(rig.goneOn == 1)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anAccountAddedBesideAMainModelChangesNoModel() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountBesideAMainModelChangesNoModel() async {
     let rig = ChoiceRig()
     let farEnd = await rig.acts.link.connect()
     let now = ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid")

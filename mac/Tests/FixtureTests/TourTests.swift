@@ -37,10 +37,10 @@ private let example = URL(fileURLWithPath: #filePath)
 
 @MainActor @Test func theMemoryAndSkillsStopsHaveSomethingOnThem() throws {
     let frame = try tourFrame(at: .memory)
+    let page = MemoryPage(loader: frame.source.loader, acts: nil)
     let state = memoryState(
         frame.source.loader.list(Calls.memoryList, MemoryPage.list),
-        MemoryPage(loader: frame.source.loader, acts: nil).shown(by: .subject), store: frame.source.store, now: frame.now(),
-        zone: frame.zone)
+        page.shown(by: .subject), store: frame.source.store, now: frame.now(), zone: frame.zone)
     guard case .groups(let groups, _) = state.list else {
         Issue.record("The facts were not read: \(state.list)")
         return

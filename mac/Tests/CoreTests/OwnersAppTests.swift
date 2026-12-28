@@ -514,6 +514,8 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let hello = await sentCall(farEnd)
     #expect(rig.app.navigation.current == .home, "the service has not answered")
     await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
     await waitUntil { rig.app.navigation.current != .home }
     #expect(rig.app.navigation.current == .setUp(.connectApps))
     #expect(rig.app.isSettingUp)

@@ -101,6 +101,7 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
 
     /// "Continue with ChatGPT", and what follows once the owner is signed in.
     public func signInToPlan() async {
+        account = nil
         await plan.signIn()
         await planAdded()
     }
