@@ -1096,6 +1096,23 @@
     ]
    ]
   },
+  "job.newest": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "What each job last came to: the newest of its times whose run has ended, for a page that shows every job once. A job with no such run has none here. A run the owner marked seen says so in its `seen`.",
+   "result": [
+    [
+     "occurrences",
+     "[Occurrence]",
+     "One for each job that has run, in the order of `job.list`."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The last run of each of them."
+    ]
+   ]
+  },
   "job.runs": {
    "kind": "read",
    "needs": "jobs",

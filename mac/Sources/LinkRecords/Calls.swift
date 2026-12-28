@@ -1129,6 +1129,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What each job last came to: the newest of its times whose run has ended, for a page that
+    /// shows every job once. A job with no such run has none here. A run the owner marked seen says
+    /// so in its `seen`.
+    public static let jobNewest =
+        Call<JobNewestParams, JobNewestReturns>(
+        row: CallRow(
+            name: "job.newest",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Occurrences from the run ledger, newest first: one row for every time a job was due, whether
     /// or not it ran.
     public static let jobRuns =
@@ -2535,6 +2548,7 @@ public enum Calls {
         activityBoard.row,
         jobList.row,
         jobGet.row,
+        jobNewest.row,
         jobRuns.row,
         jobDay.row,
         jobUse.row,

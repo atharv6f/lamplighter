@@ -4222,6 +4222,42 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What each job last came to: the newest of its times whose run has ended, for a page that shows
+/// every job once. A job with no such run has none here. A run the owner marked seen says so in its
+/// `seen`.
+public struct JobNewestParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// What each job last came to: the newest of its times whose run has ended, for a page that shows
+/// every job once. A job with no such run has none here. A run the owner marked seen says so in its
+/// `seen`.
+public struct JobNewestReturns: Codable, Sendable, Equatable {
+    /// One for each job that has run, in the order of `job.list`.
+    public let occurrences: [Occurrence]
+
+    /// The last run of each of them.
+    public let runs: [Run]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(occurrences: [Occurrence], runs: [Run], atPos: Pos) {
+        self.occurrences = occurrences
+        self.runs = runs
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case occurrences
+        case runs
+        case atPos = "at_pos"
+    }
+}
+
 /// Occurrences from the run ledger, newest first: one row for every time a job was due, whether or
 /// not it ran.
 public struct JobRunsParams: Codable, Sendable, Equatable {

@@ -48,6 +48,8 @@ from lamplighter.ports.owner_records import (
     JobGetReturns,
     JobListParams,
     JobListReturns,
+    JobNewestParams,
+    JobNewestReturns,
     JobPauseParams,
     JobPauseReturns,
     JobResumeParams,
@@ -107,6 +109,7 @@ class _Jobs:
             "job.list": self.list,
             "job.get": self.get,
             "job.runs": self.runs,
+            "job.newest": self.newest,
             "job.day": self.day,
             "activity.board": self.board,
             "job.use": self.use,
@@ -177,6 +180,11 @@ class _Jobs:
             rev=job_runs_mark(len(self.rows), [(row, None) for row in self.rows]),
             at_pos=self.at_pos(),
         )
+
+    async def newest(self, params: JobNewestParams) -> JobNewestReturns:
+        # Its only runs are those you start by hand, and none of them ends.
+        del params
+        return JobNewestReturns(occurrences=(), runs=(), at_pos=self.at_pos())
 
     async def day(self, params: JobDayParams) -> JobDayReturns:
         start = datetime.fromisoformat(params.day).replace(tzinfo=UTC)

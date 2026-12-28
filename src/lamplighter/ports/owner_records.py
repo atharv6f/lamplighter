@@ -8661,6 +8661,31 @@ class JobGetReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobNewestParams:
+    """What each job last came to: the newest of its times whose run has ended, for a
+    page that shows every job once. A job with no such run has none here. A run the
+    owner marked seen says so in its `seen`."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobNewestReturns:
+    """What each job last came to: the newest of its times whose run has ended, for a
+    page that shows every job once. A job with no such run has none here. A run the
+    owner marked seen says so in its `seen`."""
+
+    # One for each job that has run, in the order of `job.list`.
+    occurrences: tuple[Occurrence, ...]
+
+    # The last run of each of them.
+    runs: tuple[Run, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobRunsParams:
     """Occurrences from the run ledger, newest first: one row for every time a job
     was due, whether or not it ran."""
@@ -13039,6 +13064,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "job.newest": CallRow(
+        name="job.newest",
+        kind="read",
+        capability="jobs",
+        params=JobNewestParams,
+        returns=JobNewestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "job.runs": CallRow(
         name="job.runs",
         kind="read",
@@ -14480,6 +14515,7 @@ CAPABILITIES = {
             "activity.board",
             "job.list",
             "job.get",
+            "job.newest",
             "job.runs",
             "job.day",
             "job.use",
