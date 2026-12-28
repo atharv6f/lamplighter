@@ -2017,6 +2017,36 @@ public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
 }
 
+/// What a search found.
+public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, by its name or by a message or a reply in it.
+    public static let chat = FoundKind(rawValue: "chat")
+
+    /// An artifact, by its title or by one of its parts.
+    public static let artifact = FoundKind(rawValue: "artifact")
+
+    /// A saved fact.
+    public static let fact = FoundKind(rawValue: "fact")
+
+    /// A job, by its name, what it was told, where it stands, or a message or a reply in one of its
+    /// runs.
+    public static let job = FoundKind(rawValue: "job")
+
+    /// A skill, by its name or its text.
+    public static let skill = FoundKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
+}
+
 /// What kind of failure a refusal is. These are the code's own kinds.
 public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

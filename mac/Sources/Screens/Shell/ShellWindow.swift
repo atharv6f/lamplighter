@@ -107,6 +107,12 @@ public struct ShellWindow: View {
                 shell
             }
         }
+        .windowSheet(search) { $0 }
+        // Asked for where it can't be drawn, it would open by itself later,
+        // over whatever the owner is doing then.
+        .onChange(of: frame.navigation.isSearching && search == nil) { _, hasNoPlace in
+            if hasNoPlace { frame.navigation.closeSearch() }
+        }
         .windowSheet(context.deletionAsked) { context.question($0) }
         .environment(\.isUnderASheet, isUnderASheet)
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
@@ -131,6 +137,15 @@ public struct ShellWindow: View {
         .environment(\.filePreviews, frame.services.copies.map(FilePreviews.init))
     }
 
+    /// The search, over the page, while it is open and the gate opens it.
+    private var search: AnyView? {
+        guard frame.navigation.isSearching, !drawsPageAlone,
+            let (line, parts) = Router.drawing(
+                .search, lines: lines, views: views, offered: offered, built: built)
+        else { return nil }
+        return line.draw(.search, parts, context)
+    }
+
     /// Whether the page fills the window with no side menu or bands: a
     /// set-up page, or the menu bar's panel, which has no side menu where
     /// the owner sees it. A window shows the panel's route only from a
@@ -143,9 +158,8 @@ public struct ShellWindow: View {
 
     /// The side menu, then the bands over the routed page.
     private var shell: some View {
-        let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
-        return HStack(alignment: .top, spacing: 0) {
-            sideMenu(offered: offered)
+        HStack(alignment: .top, spacing: 0) {
+            sideMenu
             VStack(spacing: 0) {
                 ShellBands(
                     bands: shellBands(
@@ -161,7 +175,7 @@ public struct ShellWindow: View {
 
     /// The settings' own side menu while a settings page is shown, or a
     /// page opened from one, and the main one otherwise.
-    @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
+    @ViewBuilder private var sideMenu: some View {
         if let page = settingsPage {
             SettingsSideMenu(
                 state: settingsMenuState(page: page, opens: opens),
@@ -182,6 +196,11 @@ public struct ShellWindow: View {
                     Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
                 })
         }
+    }
+
+    /// What the source shown offers.
+    private var offered: Set<String> {
+        Set(frame.source.store.facts?.hello.capabilities ?? [])
     }
 
     /// The settings page the side menu stands for: the one shown, or the

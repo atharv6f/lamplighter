@@ -46,6 +46,14 @@ class FoundText:
     replaced: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class FoundInRun:
+    """A text found in a run of a job, and the job."""
+
+    job_id: str
+    text: FoundText
+
+
 class SessionSearch(Protocol):
     """Finds words in what the sessions saved. It saves nothing.
 
@@ -66,7 +74,12 @@ class SessionSearch(Protocol):
       of its session before it.
     - A text is replaced when a later message of its session replaces it, or
       one before it.
-    - A deleted session's rows are gone, so it is never found.
+    - `chats` gives one text of each chat, its newest that holds every word.
+      A run of a job is no chat. `runs` does the same for each job that is
+      saved now, over the sessions of its runs.
+    - Nothing deleted is found. That covers what a deleted thing leaves behind:
+      the runs of a deleted job. A helper's session outlives its chat too, so no
+      helper's words are found at all.
     - An expected failure is returned, never raised.
     """
 
@@ -80,4 +93,16 @@ class SessionSearch(Protocol):
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
+        ...
+
+    async def chats(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Give the newest text that holds every word in each chat, newest first."""
+        ...
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        """Give the newest text that holds every word in each job's runs."""
         ...
