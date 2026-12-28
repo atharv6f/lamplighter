@@ -1241,7 +1241,8 @@ class Artifact:
 class ArtifactChangeAsked:
     """One change to an artifact. A part's text is written as its type is written in
     a chat: a row of a sheet is a JSON object of its cells by their columns' names,
-    with only the cells that change."""
+    with only the cells that change. A row to add is written over the one with its
+    key, unless it has `_new`, which is true."""
 
     # What it does.
     kind: ArtifactChangeKind
@@ -14644,7 +14645,7 @@ CALLS = {
         returns=PageRowsReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "page.save": CallRow(
         name="page.save",
@@ -14677,7 +14678,7 @@ CALLS = {
         returns=PageBehindReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "work.pause": CallRow(
         name="work.pause",
@@ -15055,7 +15056,7 @@ CALLS = {
         returns=SheetValuesReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "sheet.behind": CallRow(
         name="sheet.behind",
@@ -15065,7 +15066,7 @@ CALLS = {
         returns=SheetBehindReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "artifact.file": CallRow(
         name="artifact.file",
@@ -15075,7 +15076,7 @@ CALLS = {
         returns=ArtifactFileReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "skill.list": CallRow(
         name="skill.list",
@@ -15796,6 +15797,7 @@ REASONS = {
     "run_open": ReasonRow("run_open", "conflict", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
+    "not_worked_out": ReasonRow("not_worked_out", "unavailable", False),
     "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
     "no_skill_there": ReasonRow("no_skill_there", "invalid_input", False),
 }

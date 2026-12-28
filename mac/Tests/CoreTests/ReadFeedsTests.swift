@@ -62,6 +62,44 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aModelThatGoesOrComesBackReadsTheModelsAgain() async
+{
+    let rig = LoaderRig(capabilities: ["link", "models", "folders"])
+    let farEnd = await rig.connect()
+    func status(downSince: String?) -> Status {
+        let since = downSince.map(Json.string) ?? .null
+        let program: Json = .object(["name": .string("Local model"), "down_since": since])
+        return MadeUp.status(with: ["state": .string("serving"), "programs": .array([program])])
+    }
+    func models(_ call: [String: Json]) -> [UInt8] {
+        resultLine(
+            callNumber(call),
+            ModelListReturns(
+                models: [], routes: [:], movedUp: 0, rev: Rev(rawValue: "a"), atPos: 1))
+    }
+    async let opened: Void = rig.loader.open(Calls.modelList, ModelListParams())
+    let first = await sentCall(farEnd)
+    await farEnd.write(models(first))
+    await opened
+    // The first status only says how the programs are.
+    rig.store.applySignal(.status(StatusSignal(status: status(downSince: nil))))
+    await rig.loader.arrived([.statusSignal])
+    #expect(await rig.nextIsOnlyARead(farEnd))
+    for downSince in ["2026-12-09T13:52:00Z", nil] {
+        rig.loaderClock.advance(by: 1)
+        rig.store.applySignal(.status(StatusSignal(status: status(downSince: downSince))))
+        async let arrived: Void = rig.loader.arrived([.statusSignal])
+        let again = await sentCall(farEnd)
+        #expect(again["method"] == .string("model.list"))
+        await farEnd.write(models(again))
+        await arrived
+    }
+    // A status with the same programs, as at each step of a run, asks nothing.
+    rig.loaderClock.advance(by: 1)
+    await rig.loader.arrived([.statusSignal])
+    #expect(await rig.nextIsOnlyARead(farEnd))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aFedReadGoesAgainAtMostOnceASecond() async {
     let rig = LoaderRig()
     let farEnd = await rig.connect()
@@ -163,11 +201,11 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     await arrived
 }
 
-@Test func everyFedReadIsAReadThatIsNoCollectionsOwn() {
+@Test func everyFedReadIsAReadAndOnlyTheModelsAreACollectionsOwn() {
     let names = readFeedRows.map(\.read)
     let reads = Set(Calls.all.filter { $0.kind == .read }.map(\.name))
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
-    #expect(Set(names).isDisjoint(with: collectionRows.map(\.read)))
-    #expect(names.count == 32)
+    #expect(Set(names).intersection(collectionRows.map(\.read)) == ["model.list"])
+    #expect(names.count == 33)
 }

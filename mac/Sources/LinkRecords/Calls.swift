@@ -2005,7 +2005,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
     /// never a column or a formula.
@@ -2043,7 +2043,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
@@ -2453,7 +2453,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
     /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
@@ -2465,7 +2465,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
     /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
@@ -2478,7 +2478,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
+            reasons: ["not_worked_out"]))
 
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =

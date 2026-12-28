@@ -6,7 +6,11 @@ from datetime import UTC, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryJobLedger,
+)
 from lamplighter.app.service_status import (
     StatusParts,
     facts_of,
@@ -14,6 +18,7 @@ from lamplighter.app.service_status import (
     status_of,
 )
 from lamplighter.core import (
+    Asking,
     DailyCaps,
     DayCaps,
     Held,
@@ -25,13 +30,24 @@ from lamplighter.core import (
 )
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
-from lamplighter.ports import Channel, EventLog, Failure, NewEvent, Outbound, out_id_for
+from lamplighter.ports import (
+    USER_MESSAGE,
+    ApprovalAsk,
+    Channel,
+    Event,
+    EventLog,
+    Failure,
+    NewEvent,
+    Outbound,
+    out_id_for,
+)
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.run_history import History
+from tests.run_history import SESSION, History
 from tests.saved_jobs_kit import NoJobs
 from tests.store_samples import inbound
 from tests.test_day_tally import FailingTail
+from tests.test_request_moves import UNTIL, closed, waiting
 from tests.test_taken_back_lanes import TakingBack
 from tests.undo_kit import seed
 
@@ -211,3 +227,74 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
         return status.results_waiting
 
     assert asyncio.run(scene()) == 3
+
+
+class WholeReads(InMemoryEventLog):
+    """A log that keeps the id of each session read from its start."""
+
+    def __init__(self) -> None:
+        """Start with none read."""
+        super().__init__({}, 200_000)
+        self.whole: list[str] = []
+
+    async def read(
+        self, session_id: str, after_seq: int
+    ) -> tuple[Event, ...] | Failure:
+        """Note a read of the whole session, and pass each read on."""
+        if after_seq == 0:
+            self.whole.append(session_id)
+        return await super().read(session_id, after_seq)
+
+
+def test_a_question_that_waits_is_read_whole_once_until_something_is_saved() -> None:
+    history, log = waiting(), WholeReads()
+    parts = dataclasses.replace(_parts(), log=log)
+    parts.questions.put(SESSION, "mac", question_of(SESSION))
+
+    async def asking() -> tuple[Asking, ...]:
+        facts = await facts_of(parts, safe_mode=False, leaves_mac=False)
+        assert isinstance(facts, StatusFacts)
+        return facts.asking
+
+    async def scene() -> None:
+        assert not isinstance(await log.append(SESSION, saved(history), 0), Failure)
+        asked = (Asking("wait", SESSION, UNTIL, "ap-1"),)
+        assert await asking() == asked
+        assert await asking() == asked
+        assert log.whole == [SESSION]
+        # Your answer is saved before the workers let go of the question.
+        before = len(history.events)
+        closed(history, "approval_expired")
+        newer = saved(history)[before:]
+        assert not isinstance(await log.append(SESSION, newer, before), Failure)
+        assert await asking() == ()
+        parts.questions.remove(SESSION)
+        assert await asking() == ()
+
+    asyncio.run(scene())
+
+
+def question_of(session_id: str) -> Outbound:
+    ask = ApprovalAsk("ap-1", "wait 1", None, UNTIL)
+    return Outbound(
+        out_id=out_id_for(session_id, 1),
+        session_id=session_id,
+        kind="approval_request",
+        text="May it wait?",
+        approval=ask,
+    )
+
+
+def saved(history: History) -> list[NewEvent]:
+    return [
+        NewEvent(
+            type=event.type,
+            v=event.v,
+            payload=event.payload,
+            at=event.at,
+            run_id=event.run_id,
+            # Only a message of yours comes with an id of its own.
+            event_id=event.event_id if event.type == USER_MESSAGE else None,
+        )
+        for event in history.events
+    ]

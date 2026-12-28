@@ -105,9 +105,11 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
 /// the bottom left. Nothing else in the app has that color.
 @MainActor private func greenPlace(in window: NSWindow) -> NSPoint? {
     guard let view = window.contentView,
-        let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+        let cached = view.bitmapImageRepForCachingDisplay(in: view.bounds)
     else { return nil }
-    view.cacheDisplay(in: view.bounds, to: drawn)
+    view.cacheDisplay(in: view.bounds, to: cached)
+    // The bitmap has the colors of this Mac's own screen, and `colorAt` doesn't say so.
+    guard let drawn = cached.converting(to: .sRGB, renderingIntent: .default) else { return nil }
     let scale = CGFloat(drawn.pixelsWide) / view.bounds.width
     for y in stride(from: 0, to: drawn.pixelsHigh, by: 20) {
         for x in stride(from: 0, to: drawn.pixelsWide, by: 20) {

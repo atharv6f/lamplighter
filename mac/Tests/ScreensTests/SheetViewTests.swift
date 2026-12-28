@@ -206,6 +206,12 @@ private func answers() -> [HeldAnswer] {
                 return await ask(page, "return document.querySelector('.card h2')?.textContent")
                     == "Meals, $46.50"
             })
+        // The card stands over the cells below it until a press beside it closes it.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.querySelector('.card') === null)") == "true"
+            })
         // Who types in a cell writes about nothing.
         try await press("td[data-part=\"p-000000000022.p-00000000000a\"]", in: page, clicks: 2)
         #expect(
@@ -234,5 +240,26 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await ask(page, field) == "48")
+    }
+
+    @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        try await press("td[data-words]", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
+                    == "true"
+            })
+        _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
+        // The made-up service takes no act, and what was typed stays.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card')?.innerText")
+                    == ActWords.notRunning.text
+            })
+        #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
     }
 }

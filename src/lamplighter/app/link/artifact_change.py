@@ -86,7 +86,9 @@ async def artifact_change(
         if isinstance(edited, Refused):
             return refusal("bad_change", edited.why)
         if isinstance(edited, Failure):
-            return edited
+            # No store is asked to work a change out, so none has failed. A
+            # sheet's program did, or took too long.
+            return refusal("bad_change", edited.message)
         if not edited.edits:
             return ArtifactChangeReturns(version=at.version, at_pos=0)
         version = await save_yours(artifacts, edited, params.request_id, client)

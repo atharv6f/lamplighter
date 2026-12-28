@@ -109,7 +109,7 @@ private func modelChoice(answers name: String?, _ sources: ModelSources) -> Mode
 
 /// The model that a chat not yet started will use, under its message box.
 public struct StartModel: Sendable, Equatable {
-    /// The model.
+    /// The model that would answer now.
     public let model: RecordText
     /// Whether it is on this Mac.
     public let onThisMac: Bool
@@ -120,11 +120,18 @@ public struct StartModel: Sendable, Equatable {
 }
 
 /// The model of a chat to be started, with `own` picked for it. None where
-/// there is nothing to choose.
-func startModel(own: String?, typed: String, _ sources: ModelSources) -> StartModel? {
+/// there is nothing to choose. `keptHere` says that all work is kept on this
+/// Mac.
+func startModel(own: String?, keptHere: Bool, typed: String, _ sources: ModelSources)
+    -> StartModel?
+{
     let used = sources.used(own: own)
     guard let choice = modelChoice(answers: used.models.main, sources) else { return nil }
-    let model = choice.own ?? choice.standard
+    let now = keptHere ? sources.models.privateNow : sources.models.answersNow
+    // While the standard one is away, the line names the one that answers in
+    // its place.
+    let standIn = choice.standard.isAway ? sources.models.listed(now) : nil
+    let model = choice.own ?? standIn ?? choice.standard
     return StartModel(
         model: modelShown(model), onThisMac: model.onThisMac, standardName: choice.standard.name,
         list: modelPickList(for: .main, from: used, typed: typed))
@@ -133,7 +140,10 @@ func startModel(own: String?, typed: String, _ sources: ModelSources) -> StartMo
 extension ReadLoader {
     /// The model of a chat to be started, as the models stand now.
     public func startModel(own: String?, typed: String) -> StartModel? {
-        modelSources.flatMap { Core.startModel(own: own, typed: typed, $0) }
+        modelSources.flatMap {
+            Core.startModel(
+                own: own, keptHere: store.status?.keepHere == true, typed: typed, $0)
+        }
     }
 }
 

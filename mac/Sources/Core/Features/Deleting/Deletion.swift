@@ -25,8 +25,8 @@ public enum Deletable: Sendable, Hashable {
     case fact(MemoryId)
     /// A comment on an artifact.
     case comment(CommentId)
-    /// An artifact.
-    case artifact(ArtifactId)
+    /// An artifact, with its kind.
+    case artifact(ArtifactId, ArtifactType)
     /// Everything deleted that could still come back.
     case everythingDeleted
 }
@@ -151,9 +151,9 @@ public final class PlainDeletion<
 
 /// The deletion of an artifact. Its comments go and come back with it.
 @MainActor public func deletion(
-    ofArtifact artifact: ArtifactId, named title: String, acts: ActRunner
+    ofArtifact artifact: Artifact, acts: ActRunner
 ) -> any Deletion {
     PlainDeletion(
-        of: .artifact(artifact), named: .record(RecordText(title)), by: Calls.artifactDelete,
-        ArtifactDeleteParams(artifact: artifact), acts: acts)
+        of: .artifact(artifact.id, artifact.type), named: .record(RecordText(artifact.title)),
+        by: Calls.artifactDelete, ArtifactDeleteParams(artifact: artifact.id), acts: acts)
 }

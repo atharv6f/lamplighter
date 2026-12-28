@@ -1,6 +1,7 @@
 // A model of its own for one chat: what the chat's menu shows, what the rest
 // of its page then says of models, and the acts each press sends.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -68,13 +69,33 @@ private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isKept: fa
 }
 
 @Test func aNewChatNamesTheModelItWillUse() throws {
-    let main = try #require(startModel(own: nil, typed: "", sources))
+    let main = try #require(startModel(own: nil, keptHere: false, typed: "", sources))
     #expect(main.model == RecordText("Made-Up Paid 2") && !main.onThisMac)
     #expect(main.standardName == "paid")
-    let picked = try #require(startModel(own: "other", typed: "", sources))
+    let picked = try #require(startModel(own: "other", keptHere: false, typed: "", sources))
     #expect(picked.model == RecordText("Made-Up Other 4B") && picked.onThisMac)
     #expect(picked.standardName == "paid")
     #expect(ticked(picked) == [.named("other")])
+}
+
+@Test func aNewChatNamesTheModelThatStandsInForOneAway() throws {
+    let away = Model(
+        name: "away", onThisMac: true, priced: false, up: false,
+        downSince: Time(Date(timeIntervalSince1970: 1_796_824_320)))
+    func start(own: String? = nil, keptHere: Bool = false) -> StartModel? {
+        let models = ModelListReturns(
+            models: [paid, away, other], routes: [:], main: "away", backup: "paid",
+            private: "away", answersNow: "other", privateNow: "other", movedUp: 0,
+            rev: Rev(rawValue: "a"), atPos: 3)
+        return startModel(
+            own: own, keptHere: keptHere, typed: "", ModelsMadeUp.sources(models))
+    }
+    let plain = try #require(start())
+    #expect(plain.model == RecordText("Made-Up Other 4B") && plain.onThisMac)
+    // The settings are as they were: the main model answers once it is back.
+    #expect(plain.standardName == "away" && ticked(plain) == [.named("away")])
+    #expect(start(keptHere: true)?.model == RecordText("Made-Up Other 4B"))
+    #expect(start(own: "paid")?.model == RecordText("Made-Up Paid 2"))
 }
 
 private func ticked(_ start: StartModel) -> [ModelPick] {
@@ -83,7 +104,7 @@ private func ticked(_ start: StartModel) -> [ModelPick] {
 
 @Test func aNewChatWithOneModelNamesNone() {
     let one = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
-    #expect(startModel(own: nil, typed: "", one) == nil)
+    #expect(startModel(own: nil, keptHere: false, typed: "", one) == nil)
 }
 
 @Test func aChatOnItsOwnPlanModelHasThePageOfItsUsage() {

@@ -35,6 +35,20 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
     #expect(rows[4].tie(to: rows[3]) == .sameAnswer)
 }
 
+@MainActor @Test func aCardKnowsTheTitleItsArtifactWasMadeWith() throws {
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            stepJSON("t1", step: 1, label: "made_page", asked: "Rent or buy", artifact: made),
+            stepJSON("t2", step: 2, label: "changed_page", artifact: "a-00000000000b"),
+        ],
+        runs: [runJSON(fields: endedDone)])
+    let titles = shownRows(store).flatMap { row -> [String?] in
+        if case .artifact(let found) = row { [found.madeAs?.text] } else { [] }
+    }
+    #expect(titles == ["Rent or buy", nil])
+}
+
 @MainActor @Test func theCardIsThereWhileItsRunGoesOn() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),

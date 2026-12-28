@@ -120,6 +120,9 @@ extension ChatRow {
 public struct ArtifactRow: Sendable, Equatable {
     /// The artifact.
     public let id: ArtifactId
+    /// The title it was made with, when this chat made it. It names one that
+    /// is gone.
+    public let madeAs: MarkedText?
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -305,10 +308,12 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             // An artifact has one card in a chat, under the first run that
             // saved it. The card shows it as it is now, so a second one under
             // each later change would show the same.
-            for artifact in (ofRuns.steps[id] ?? []).compactMap(\.artifact)
-            where carded.insert(artifact).inserted {
+            for step in ofRuns.steps[id] ?? [] {
+                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
+                    continue
+                }
                 rows.append(
-                    .artifact(ArtifactRow(id: artifact)))
+                    .artifact(ArtifactRow(id: artifact, madeAs: step.askedFor)))
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
