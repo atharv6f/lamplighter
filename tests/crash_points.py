@@ -191,6 +191,7 @@ READS: Mapping[str, frozenset[str]] = {
     "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
     "DocumentWriter": frozenset({"write"}),
+    "DiagramLayout": frozenset({"lay_out"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -363,6 +364,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "spend_noted",
         "sign_in_awaited",
         "signed_in_again",
+        "send_read",
     }
 )
 

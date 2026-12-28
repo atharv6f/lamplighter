@@ -9,7 +9,9 @@ extension View {
     /// While `isOpen`, the page this control is on draws `menu` over its
     /// rows, its top 40 points under the control's and their edges in line:
     /// the right ones, or the left ones for a control at the left. It opens
-    /// over the control when only there the window has room for all of it.
+    /// over the control when only there the window has room for all of it, and
+    /// it keeps inside the page's sides. A menu that can be wider than a
+    /// narrow page reads `roomForMenu` and draws itself narrower.
     /// Only a `PlacePage`, a `HomeCentre` and a chat's talk draw it.
     public func menuOverPage(
         isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
@@ -27,13 +29,18 @@ extension View {
                 GeometryReader { page in
                     let control = page[open.control]
                     let atLeft = open.edge == .leading
+                    let sides = Space.related
+                    let width = page.size.width
                     let seen = page.bounds(of: .scrollView) ?? page.frame(in: .local)
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu
+                            .environment(\.roomForMenu, width - 2 * sides)
                             .fixedSize()
                             .alignmentGuide(.leading) { menu in
-                                atLeft ? -control.minX : menu[.trailing] - control.maxX
+                                let inLine = atLeft ? control.minX : control.maxX - menu.width
+                                let furthest = width - sides - menu.width
+                                return -max(sides, min(inLine, furthest))
                             }
                             .alignmentGuide(.top) { menu in
                                 let below = control.minY + 40
@@ -47,6 +54,12 @@ extension View {
             }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// How wide a menu drawn over the page can be. Endless for a menu drawn
+    /// anywhere else.
+    @Entry public var roomForMenu: CGFloat = .infinity
 }
 
 /// The menu a control has open, where the control is, and which of their

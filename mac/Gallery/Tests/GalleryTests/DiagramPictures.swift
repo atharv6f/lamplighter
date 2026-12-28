@@ -23,14 +23,19 @@ private var madeUpBlock: CodeBlock {
         language: "Mermaid", lines: madeUpFlow.split(separator: "\n").map { [.shown(String($0))] })
 }
 
+/// Draws both pictures, with a far longer limit than the app's: the other
+/// picture tests hold the main thread for up to a minute, and a draw waits
+/// for it all that time.
+@MainActor private let patientRenderer = DiagramRenderer(timeLimit: .seconds(120))
+
 @Test @MainActor func aDrawnDiagram() async throws {
-    let pdf = try #require(await DiagramRenderer.shared.picture(of: madeUpBlock.text, night: false))
+    let pdf = try #require(await patientRenderer.picture(of: madeUpBlock.text, night: false))
     let view = whitePage { CodeBlockView(block: madeUpBlock, role: .chatCode, drawn: pdf) }
     expectPicture(of: view, named: "Diagram", in: "blocks")
 }
 
 @Test @MainActor func aDrawnDiagramInAPrivateChat() async throws {
-    let pdf = try #require(await DiagramRenderer.shared.picture(of: madeUpBlock.text, night: true))
+    let pdf = try #require(await patientRenderer.picture(of: madeUpBlock.text, night: true))
     let view = CodeBlockView(block: madeUpBlock, role: .chatCode, drawn: pdf)
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)

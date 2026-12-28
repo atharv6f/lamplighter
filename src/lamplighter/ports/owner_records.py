@@ -3142,6 +3142,23 @@ class JobUntil:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobSend:
+    """One place a job may send to by itself, as the owner agreed to."""
+
+    # The full name of the tool it sends with, which holds the account.
+    tool: str
+
+    # The place, as its service names it.
+    to: str
+
+    # What the place is called there.
+    name: str
+
+    # How many times one run may.
+    most: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobNextStep:
     """One thing that comes next in a job."""
 
@@ -3260,6 +3277,9 @@ class Job:
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...]
+
+    # The places it may send to with nobody looking first. Any other change asks.
+    sends: tuple[JobSend, ...] | None = None
 
     # The repository it works on, for a coding job.
     repo: str | None = None
@@ -5955,6 +5975,9 @@ class PartOfNumber:
     # How many rows it counts.
     count: int
 
+    # The names of the columns whose cells a row has, in their order. Empty for a cell.
+    columns: tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RowsCameFrom:
@@ -6832,6 +6855,38 @@ class ArtifactGoBackReturns:
 
     # The version that says it again. The one before, when it said that already.
     version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameParams:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The title the owner was shown. Another one there now refuses it.
+    before: str
+
+    # The new title.
+    title: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameReturns:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12727,12 +12782,14 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it.
-    # A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
-    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
-    # number has `id`, `name` and `value`, which is a value too. A row has `id` and
-    # `cells`, a value for each column. A value has `text`, `wrong` when its formula has
-    # no answer, and `day` when it is one, as 2026-01-31.
+    # `note`, `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it,
+    # and `why_not`: null, or why its formulas couldn't be worked out, in words for the
+    # owner. What was typed is there then, and every other value is `wrong`. A column
+    # has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right),
+    # `worked` (whether a formula fills it) and `total` (null, or a value). A number has
+    # `id`, `name` and `value`, which is a value too. A row has `id` and `cells`, a
+    # value for each column. A value has `text`, `wrong` when its formula has no answer,
+    # and `day` when it is one, as 2026-01-31.
     tables: str
 
     # Where the next piece starts. Null at the end.
@@ -13432,6 +13489,19 @@ CALLS = {
         confirm="press",
         safe_mode="works",
         reasons=("changed_since_shown",),
+    ),
+    "artifact.rename": CallRow(
+        name="artifact.rename",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactRenameParams,
+        returns=ArtifactRenameReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
     ),
     "artifact.delete": CallRow(
         name="artifact.delete",
@@ -15516,7 +15586,7 @@ CALLS = {
         returns=SheetValuesReturns,
         confirm=None,
         safe_mode=None,
-        reasons=("not_worked_out",),
+        reasons=(),
     ),
     "sheet.behind": CallRow(
         name="sheet.behind",
@@ -15718,6 +15788,7 @@ CAPABILITIES = {
             "artifact.list",
             "artifact.versions",
             "artifact.go_back",
+            "artifact.rename",
             "artifact.delete",
             "document.type",
             "page.rows",

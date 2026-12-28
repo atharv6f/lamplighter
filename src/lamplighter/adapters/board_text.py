@@ -1,4 +1,6 @@
-"""A whiteboard as a model writes it: JSON with boxes and arrows. Pure.
+"""Boxes and arrows as a model writes them: JSON. Pure.
+
+A whiteboard is one of these, and so is a diagram in a document.
 
 The model says what the boxes are and what leads to what. It never says where
 anything stands: the app places it all when it draws the board.
@@ -23,6 +25,9 @@ MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
+# They count as not printable, and hold an emoji of a family or a Persian word
+# together.
+_JOINERS = "\u200c\u200d"
 _WAYS = get_args(Way.__value__)
 _SHAPES = get_args(Shape.__value__)
 # Enough to mend, and no wall of text when all of a board is wrong.
@@ -183,8 +188,8 @@ class _Reader:
 
     def box(self, value: Mapping[str, object]) -> Box | None:
         """Give one box, or None and say why."""
-        key, text = _key(value.get("id")), _words(value.get("text"))
-        shape, group = value.get("shape") or "box", _words(value.get("group"))
+        key, text = _key(value.get("id")), plain_words(value.get("text"))
+        shape, group = value.get("shape") or "box", plain_words(value.get("group"))
         if key is None:
             self.problems.append(
                 'Each box needs an "id" such as "b1": letters and digits, at most 24.'
@@ -209,7 +214,7 @@ class _Reader:
     def arrow(self, value: Mapping[str, object]) -> Arrow | None:
         """Give one arrow, or None and say why."""
         start, end = _key(value.get("from")), _key(value.get("to"))
-        text = _words(value.get("text"))
+        text = plain_words(value.get("text"))
         if start is None or end is None:
             self.problems.append(
                 'Each arrow needs "from" and "to", each the id of a box.'
@@ -230,13 +235,13 @@ def _key(value: object) -> str | None:
     return text if isinstance(text, str) and _KEY.fullmatch(text) else None
 
 
-def _words(value: object) -> str | None:
+def plain_words(value: object) -> str | None:
     """Give a text on one line, "" for one left out, and None for no text."""
     if value is None:
         return ""
     if not isinstance(value, str):
         return None
-    shown = "".join(c if c.isprintable() or c.isspace() else "" for c in value)
+    shown = "".join(c for c in value if c.isprintable() or c.isspace() or c in _JOINERS)
     return " ".join(shown.split())
 
 

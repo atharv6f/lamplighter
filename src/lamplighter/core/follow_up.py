@@ -15,6 +15,7 @@ from lamplighter.core.put_aside import (
     ASKED_AGAIN,
     FOLLOW_UP,
     PutAside,
+    not_reached,
     put_aside_at,
     still_undone,
 )
@@ -83,7 +84,7 @@ def _left(
     # that you stopped, or that failed, asks no more.
     run_id = open_run_id(view)
     if ending.run_reason == "done":
-        return still_undone(events, run_id, undone=())
+        return not_reached(events, run_id)
     if ending.run_detail not in ASKED_AGAIN:
         return {}
     undone = still_undone(events, run_id)

@@ -595,6 +595,10 @@ def test_a_run_is_told_that_you_kept_the_job_going_on_those_words() -> None:
     life = JobLife()
     life.change(until=Until(words=UNTIL), kept_on=UNTIL)
     assert "chose to keep it going" in said(life)
+    # So nothing asks a run to look for them, and one that says it is over isn't heard.
+    row = life.claim()
+    assert UNTIL not in job_inbound(row, None, life.before(row)).text
+    assert _over(life, life.run(ends(over=True), REPLY)) is None
     life.change(until=Until(words="It is spring."))
     assert said(life) == ""
 

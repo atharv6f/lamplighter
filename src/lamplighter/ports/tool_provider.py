@@ -4,6 +4,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol
 
+from lamplighter.ports.connector_server import SendRule
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
@@ -47,7 +48,8 @@ class ToolEntry:
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
-    never runs beside another such change.
+    never runs beside another such change. `sends` says how a job may send
+    with the tool by itself, to a place you agreed to, or is None.
     """
 
     spec: ToolSpec
@@ -62,6 +64,7 @@ class ToolEntry:
     checked_first: bool = False
     beside_others: bool = False
     in_work_folder: bool = False
+    sends: SendRule | None = None
 
 
 @dataclass(frozen=True, slots=True)

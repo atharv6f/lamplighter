@@ -133,6 +133,7 @@ def _cells(
     since = datetime.combine(first, time(), zone).timestamp() * 1_000
     # A chat has many calls, so its two groups are worked out once.
     groups: dict[Place, tuple[_Group, _Group]] = {}
+    labels = tally.model_labels()
     for took in _took(tally):
         if took.at < since:
             continue
@@ -140,7 +141,7 @@ def _cells(
             groups[took.place] = _groups_of(took.place, tally, names)
         thing, folder = groups[took.place]
         day = moment(took.at, zone).date()
-        yield _Cell(day, took, thing, folder, _model_group(took.model))
+        yield _Cell(day, took, thing, folder, _model_group(took.model, labels))
 
 
 def _took(tally: UseTally) -> Iterator[_Took]:
@@ -185,9 +186,11 @@ def _groups_of(place: Place, tally: UseTally, names: UseNames) -> tuple[_Group, 
     return thing, _Group("folder", chat.folder, told.folder)
 
 
-def _model_group(model: ModelName) -> _Group:
+def _model_group(model: ModelName, labels: Mapping[str, str]) -> _Group:
     # What the service noted outside a run names no model.
-    return _Group("model", model.name, model.label) if model.name else _Group("other")
+    if not model.name:
+        return _Group("other")
+    return _Group("model", model.name, labels.get(model.name, model.label))
 
 
 def _kept(cell: _Cell, keep: Sequence[records.UseKey]) -> bool:
