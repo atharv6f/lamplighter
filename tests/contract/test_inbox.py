@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Accepted,
     CommentedText,
     Failure,
+    HowToAnswer,
     Inbound,
     Inbox,
     InboxEntry,
@@ -262,6 +263,9 @@ BROKEN = {
         inbound(), kind="command", text="", command="stop",
         newer=(NewerTurns("sess-b", count=1, first=3, at=9),),
     ),
+    "a command that says how it is answered": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", how=HowToAnswer()
+    ),
 }  # fmt: skip
 
 
@@ -335,6 +339,13 @@ def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
     assert entry.inbound.commented is not None
     assert value not in entry.inbound.commented.shown
     assert hits == ["inbox"]
+
+
+def test_a_message_keeps_how_it_is_answered(inbox: Inbox) -> None:
+    how = HowToAnswer(thinking="deep", answers="short", model="made-up")
+    accepted(run(inbox.accept(dataclasses.replace(inbound("deep"), how=how))))
+    (entry,) = pending(inbox)
+    assert entry.inbound.how == how
 
 
 def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:

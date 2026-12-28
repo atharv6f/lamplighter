@@ -82,6 +82,12 @@ def test_a_model_here_goes_by_the_open_model_it_was_made_from(
     assert levels_here(model) == QWEN4
 
 
+def test_a_model_here_goes_by_the_longest_name_that_fits() -> None:
+    newer = hosted_levels("openrouter", "z-ai/glm-5.3-flash")
+    assert newer != hosted_levels("openrouter", "z-ai/glm-5")
+    assert levels_here(here("GLM-5.3-Flash-Q4_K_M.gguf")) == newer
+
+
 def test_what_the_app_of_a_model_here_says_comes_first() -> None:
     said = EffortRange(("low", "high"), "low")
     assert levels_here(here("Qwen4-35B-A3B", thinking=said)) == said

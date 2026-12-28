@@ -52,7 +52,10 @@ def test_the_model_is_told_what_the_message_says(
     (asked,) = model.requests
     assert asked.effort == effort
     (saved,) = of_type(events, "model_request")
-    assert (saved.payload["effort"], saved.payload["thinking"]) == (effort, thinking)
+    assert (saved.payload.get("effort"), saved.payload.get("thinking")) == (
+        effort,
+        thinking,
+    )
     said = asked.messages[-1].parts[-1]
     assert isinstance(said, TextPart)
     note = how is not None and how.answers == "short"

@@ -170,16 +170,23 @@ def test_a_new_chat_is_as_it_was_started_and_so_is_its_first_message(
     ]
 
 
+@pytest.mark.parametrize(
+    ("thinking", "answers", "begun"),
+    [("quick", None, ("quick", "explain")), (None, "short", ("max", "short"))],
+)
 def test_a_new_chat_takes_what_you_set_for_new_chats_and_keeps_it(
     bench: ChatBench,
+    thinking: Thinking | None,
+    answers: AnswerStyle | None,
+    begun: tuple[Thinking, AnswerStyle],
 ) -> None:
     held = bench.context.settings.held
     was = held.get()
     held.put(replace(was, default_thinking="max", default_answers="explain"))
-    assert shown(start(bench, thinking="quick")) == ("quick", "explain")
+    assert shown(start(bench, thinking=thinking, answers=answers)) == begun
     # A later change is for later chats.
     held.put(was)
-    assert read(bench, STARTED) == ("quick", "explain")
+    assert read(bench, STARTED) == begun
 
 
 # Sent again, once.

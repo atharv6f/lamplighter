@@ -277,6 +277,13 @@ def test_an_answering_that_does_not_fit_is_not_placed(
     assert not fold(_start(log).fold, log.answering(*bad)).placed
 
 
+def test_an_answering_of_another_session_is_not_placed() -> None:
+    log = Log()
+    begun, said = _start(log).fold, log.answering("deep", None)
+    other = replace(said, payload={**said.payload, "session": "sess-other"})
+    assert not fold(begun, other).placed
+
+
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
     log = Log()
     state = _start(log, mode="ask").fold
