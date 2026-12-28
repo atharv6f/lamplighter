@@ -48,6 +48,8 @@ from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     CARRIED_OVER,
     MODE_READ_ONLY,
+    NOT_ASKED_FOR,
+    OWN_PAGE,
     POLICY_ERROR,
     PRIVATE_DETAIL,
     READ_ONLY_REASON,
@@ -130,6 +132,7 @@ _REFUSED_TEXTS = {
     WRONG_DAY: harness_texts.wrong_day,
     UNKNOWN_ADDRESS: harness_texts.unknown_address,
     WRONG_MOMENT: harness_texts.wrong_moment,
+    NOT_ASKED_FOR: harness_texts.not_asked_for,
 }
 
 
@@ -267,6 +270,7 @@ def _asked_call(
         standing=entry.standing,
         tainted=view.tainted,
         press_is_enough=plan is not None and plan.press_is_enough,
+        page_yes=plan.page_yes if entry.own_pages and plan is not None else None,
     )
 
 
@@ -284,6 +288,10 @@ async def _as_decided(
     call = move.call
     match decision.decision:
         case "allow":
+            if entry.own_pages and entry.action_class != "read":
+                return await _as_its_page_asks(
+                    session_id, view, asked, entry, decision, spec, deps
+                )
             fields = {"decision": "allow", "rule_id": decision.rule_id}
             return await _run(session_id, view, call, entry, spec, deps, fields)
         case "deny":
@@ -294,6 +302,30 @@ async def _as_decided(
             return await _asked(
                 session_id, view, move, action, entry, decision, spec, deps
             )
+
+
+async def _as_its_page_asks(
+    session_id: str,
+    view: RunView,
+    asked: tuple[RunCall, Action],
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # Runs a change on one of Lamplighter's own pages at once where the page
+    # does, and puts the question to you where the page asks for a yes.
+    move, action = asked
+    call = move.call
+    planned = await deps.tools.plan(call.call.name, action.args)
+    if not isinstance(planned, Plan):
+        return await nothing_to_change(session_id, view, call, entry, planned, deps)
+    after_outside = view.tainted and planned.asks_after_outside
+    if planned.page_yes == "none" and not after_outside:
+        fields: JsonObject = {"decision": "allow", "rule_id": decision.rule_id}
+        return await _run(session_id, view, call, entry, spec, deps, fields)
+    asks = Decision("ask", OWN_PAGE, harness_texts.page_asks(planned.page_yes))
+    return await _asked(session_id, view, move, action, entry, asks, spec, deps)
 
 
 def _late_yes_for(
@@ -424,11 +456,16 @@ def _with_session_marks(
     # Only what a standing call sets up outlasts the session. The saved reply
     # keeps the arguments the model gave. The marks are part of the action, so
     # a yes is bound to them and the question shows them.
-    if not entry.standing:
+    if not (entry.standing or entry.own_pages):
         return move
     part = move.call.call
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
+    if entry.own_pages:
+        # What you call "this chat" is told by the harness and never by the model.
+        arguments: JsonObject = {**part.arguments, "from_chat": session_id}
+        call = replace(move.call, call=replace(part, arguments=arguments))
+        return replace(move, call=call)
     marked = with_marks(
         part.name,
         part.arguments,
@@ -486,7 +523,7 @@ async def _asked(
         # You wrote first: the reply's calls make way for the message, and
         # no question was put, so none is closed.
         return await make_way(session_id, view, deps)
-    if entry.standing or entry.checked_first:
+    if entry.standing or entry.checked_first or entry.own_pages:
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
@@ -600,6 +637,7 @@ def _decided(
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,
+        own_pages=entry.own_pages,
         frozen=spec.frozen,
         started_by_mail=spec.started_by_mail,
         sub_run_kind=spec.sub_run_kind,

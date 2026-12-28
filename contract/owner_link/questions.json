@@ -292,6 +292,11 @@
      "ended_on",
      "Place?",
      "Where the answer came from."
+    ],
+    [
+     "own_change",
+     "OwnChange?",
+     "The change on one of Lamplighter's own pages its yes makes. Null for every other question."
     ]
    ]
   },
@@ -556,7 +561,7 @@
     "proof_needed",
     "proof_refused",
     "changed_since_shown",
-     "bad_setting",
+    "bad_setting",
     "changes_do_not_fit"
    ]
   },

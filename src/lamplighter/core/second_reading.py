@@ -1,0 +1,188 @@
+"""Reads your newest message again, before a change on Lamplighter's own pages.
+
+A page, a mail or a linked chat can hold an order, such as to allow more without
+asking. A chat that has read one may make the change it asks for. So the model is
+asked once more, in a request of its own that holds only what you typed and the
+one change, whether you asked for just this. If it says no, nothing changes.
+
+The answer is saved, so a run that goes on after a kill doesn't ask again.
+"""
+
+import json
+from collections.abc import Sequence
+
+from lamplighter.core.arguments_check import problems
+from lamplighter.core.cost import NO_COUNTS, cost_micro_dollars
+from lamplighter.core.event_types import READ_VERSION, SECOND_READING, SPEND_NOTED
+from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
+from lamplighter.core.model_step import ask_named
+from lamplighter.core.offer_replay import typed_part
+from lamplighter.core.policy import NOT_ASKED_FOR, Decision
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.route_table import NamedModel
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_events import in_run
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.session_links import links_of
+from lamplighter.ports import (
+    USER_MESSAGE,
+    Event,
+    Failure,
+    JsonObject,
+    Message,
+    ModelRequest,
+    NewEvent,
+    TextPart,
+    ToolEntry,
+    ToolSpec,
+    utc_text,
+)
+
+SAY_IF_ASKED = "say_if_asked"
+MAX_OUTPUT = 1_500
+DEADLINE_MS = 120_000
+_TOOL = ToolSpec(
+    SAY_IF_ASKED,
+    "Say whether the message itself asks for this change.",
+    {
+        "type": "object",
+        "properties": {"asked": {"type": "boolean"}},
+        "required": ["asked"],
+        "additionalProperties": False,
+    },
+)
+
+
+def is_read_again(
+    call: OpenCall, entry: ToolEntry, view: RunView, events: Sequence[Event]
+) -> bool:
+    """Say whether the call is a change that your words are read again for.
+
+    Only where something else than your own words is in the chat, and only once.
+    """
+    if not entry.own_pages or entry.action_class == "read":
+        return False
+    if call.request is not None or _place(call) in view.second_readings:
+        return False
+    return view.tainted or _links_any(events)
+
+
+def not_asked_refusal(call: OpenCall, view: RunView) -> Decision | None:
+    """Give the refusal of a change your words, read again, did not ask for."""
+    asked = view.second_readings.get(_place(call), True)
+    if asked:
+        return None
+    why = (
+        "their newest message could not be read again just now"
+        if asked is None
+        else "their newest message does not ask for it"
+    )
+    return Decision("deny", NOT_ASKED_FOR, why)
+
+
+def _place(call: OpenCall) -> tuple[int, int]:
+    return call.reply_seq, call.place
+
+
+def _links_any(events: Sequence[Event]) -> bool:
+    return any(
+        links_of(event.payload) for event in events if event.type == USER_MESSAGE
+    )
+
+
+def newest_words(view: RunView, events: Sequence[Event]) -> str:
+    """Give what you typed of the newest message, or nothing where you typed none.
+
+    An answer you pressed was written by the model, and a long text you pasted by
+    somebody else, so neither of them asks for anything here.
+    """
+    newest = max((e.seq for e in events if e.type == USER_MESSAGE), default=None)
+    if not view.your_words or view.your_words[-1][0] != newest:
+        return ""
+    return typed_part(view.your_words[-1][1]).strip()
+
+
+def reading_request(words: str, change: JsonObject) -> ModelRequest:
+    """Give the one request of a second reading. Pure."""
+    asked = json.dumps(change, ensure_ascii=False)
+    text = f"The change:\n{asked}\n\nThe newest message:\n{words}"
+    return ModelRequest(
+        system=(SECOND_READING_SYSTEM,),
+        messages=(Message(role="user", parts=(TextPart(text=text),)),),
+        tools=(_TOOL,),
+        max_output=MAX_OUTPUT,
+        cache_hints=(),
+        deadline_ms=DEADLINE_MS,
+        retries=0,
+    )
+
+
+def was_asked(reply: Reply) -> bool | None:
+    """Say whether the reply says yes. None is no answer, which counts as no yes."""
+    calls = tool_calls(reply)
+    if len(calls) != 1 or calls[0].name != SAY_IF_ASKED:
+        return None
+    arguments = calls[0].arguments
+    if arguments is None or problems(_TOOL.arguments_schema, arguments):
+        return None
+    return arguments["asked"] is True
+
+
+async def read_again(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    events: Sequence[Event],
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Ask the run's own model, and save what it said. The next pass goes by it.
+
+    A call that made way for a chat, or that you stopped, saves nothing.
+    """
+    if view.route is None:
+        raise ValueError("a call is made by a model the run chose")
+    words = newest_words(view, events)
+    if not words:
+        return await _save(session_id, view, call, False, (), deps)
+    named = spec.model(view.route.model)
+    request = reading_request(words, call.call.arguments or {})
+    reply = await ask_named(session_id, named, request, spec, deps)
+    if reply is None:
+        return None
+    spent = _spent(named, reply, utc_text(deps.clock.now()))
+    return await _save(session_id, view, call, was_asked(reply), spent, deps)
+
+
+def _spent(named: NamedModel, reply: Reply, at: str) -> tuple[NewEvent, ...]:
+    # What it cost counts toward the day's limits. A model of this Mac costs none.
+    cost = (
+        None
+        if named.prices is None
+        else cost_micro_dollars(reply.usage or NO_COUNTS, named.prices)
+    )
+    if cost == 0:
+        return ()
+    payload: JsonObject = {"micro_dollars": cost, "runs": 0, "by": SECOND_READING}
+    return (NewEvent(SPEND_NOTED, READ_VERSION[SPEND_NOTED], payload, at),)
+
+
+async def _save(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    asked: bool | None,
+    spent: tuple[NewEvent, ...],
+    deps: Deps,
+) -> Failure | None:
+    payload: JsonObject = {
+        "reply_seq": call.reply_seq,
+        "call_index": call.place,
+        "asked": asked,
+    }
+    at = utc_text(deps.clock.now())
+    read = in_run(view, at, SECOND_READING, payload, cause=call.reply_id)
+    saved = await deps.log.append(session_id, (read, *spent), view.last_seq)
+    return saved if isinstance(saved, Failure) else None

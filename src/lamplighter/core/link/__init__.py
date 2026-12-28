@@ -81,6 +81,7 @@ from lamplighter.core.link.operations import (
     operations_listed,
     operations_mark,
 )
+from lamplighter.core.link.own_pages import OWN_CHANGE, own_change_record
 from lamplighter.core.link.project_message import (
     is_waiting,
     message_file,
@@ -191,6 +192,8 @@ __all__ = [
     "message_image",
     "model_reply",
     "marked",
+    "OWN_CHANGE",
+    "own_change_record",
     "marked_longer",
     "audit_run",
     "check_record",

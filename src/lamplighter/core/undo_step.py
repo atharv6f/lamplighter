@@ -50,6 +50,7 @@ from lamplighter.ports import (
     entries_match,
     now_matches,
     on_the_way,
+    put_back_of,
     to_plain,
     utc_text,
 )
@@ -285,13 +286,15 @@ async def _made_up_for(
 
 
 def _compensating(action: Action, recipe: JsonObject) -> Action:
-    # The call reaches a server outside this Mac, which others may see.
+    # The call reaches a server outside this Mac, which others may see. A change on
+    # Lamplighter's own pages stays here.
+    leaves = put_back_of(recipe) is None
     return replace(
         action,
         action_class="compensable",
         target=f"{recipe['server']}/{recipe['tool']}",
-        outward=True,
-        seen_by_others=True,
+        outward=leaves,
+        seen_by_others=leaves,
     )
 
 

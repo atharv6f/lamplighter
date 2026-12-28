@@ -174,6 +174,27 @@ async def call_for_summary(
     )
 
 
+async def ask_named(
+    session_id: str,
+    named: NamedModel,
+    request: ModelRequest,
+    spec: RunSpec,
+    deps: Deps,
+) -> Reply | None:
+    """Ask a model something beside the run's own steps, and save nothing.
+
+    It thinks as little as it can. None says that it made way for a chat, or that
+    you stopped it.
+    """
+    request = replace(request, effort=least_effort(named.profile))
+    reply = await _ask(session_id, named, request, [], _untold, spec, deps)
+    return None if reply == "gave_way" or reply is None or is_stopped(reply) else reply
+
+
+def _untold(text: str) -> None:
+    del text
+
+
 async def _exchange(
     session_id: str,
     view: RunView,

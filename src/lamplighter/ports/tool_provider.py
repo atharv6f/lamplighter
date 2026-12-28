@@ -12,6 +12,9 @@ from lamplighter.ports.model import ImagePart, ToolSpec
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
+# What a change on one of Lamplighter's own pages takes there: nothing more than
+# asking, a press, or your touch.
+type PageYes = Literal["none", "press", "strong"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +49,10 @@ class ToolEntry:
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
-    never runs beside another such change.
+    never runs beside another such change. `own_pages` says it is about
+    Lamplighter's own pages, such as its settings. Such a change takes the yes
+    its page takes, which its plan gives, and only a chat with you may make it.
+    Its call carries the session's id, as `from_chat`.
     """
 
     spec: ToolSpec
@@ -61,6 +67,7 @@ class ToolEntry:
     checked_first: bool = False
     beside_others: bool = False
     in_work_folder: bool = False
+    own_pages: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +88,9 @@ class Plan:
     `press_is_enough` says the change is one you make with a single press on
     its own page, such as pausing a job, so its question may be answered with
     a press too, though the tool's other changes ask for the stronger yes.
+    `page_yes` is what a change on one of Lamplighter's own pages takes there,
+    and `asks_after_outside` says that it takes at least a press in a chat that
+    has read text from outside.
     """
 
     target: str
@@ -89,6 +99,8 @@ class Plan:
     whole: JsonObject | None = None
     press_is_enough: bool = False
     said: str | None = None
+    page_yes: PageYes = "none"
+    asks_after_outside: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +149,23 @@ class LeftOut:
 
 
 @dataclass(frozen=True, slots=True)
+class PageLink:
+    """A row or a button under a step that opens one of Lamplighter's own pages.
+
+    `page` is the page, and `id` the one thing on it to open, if it is about
+    one. `title` names it, and `note` says one thing more, such as what a waiting
+    question asks. `act` is what a press does there in place of only opening it:
+    `delete` asks to delete the chat `id` as its own page does.
+    """
+
+    page: str
+    title: str
+    id: str | None = None
+    note: str | None = None
+    act: Literal["delete"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
     whether the call changed anything.
@@ -152,7 +181,7 @@ class ToolResult:
     it is not marked or wrapped as such. `others_skill` says it holds the
     instructions of a skill someone else wrote. `left_out` are the things kept
     on this Mac that the call passed over. You are shown them, and the model
-    is never told of them.
+    is never told of them. `pages` are rows and buttons you see under the step.
     """
 
     text: str
@@ -164,6 +193,7 @@ class ToolResult:
     clean: bool = False
     others_skill: bool = False
     left_out: tuple[LeftOut, ...] = ()
+    pages: tuple[PageLink, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

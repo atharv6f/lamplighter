@@ -113,6 +113,11 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
+from lamplighter.core.second_reading import (
+    is_read_again,
+    not_asked_refusal,
+    read_again,
+)
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_card import NextCall
 from lamplighter.core.shared_words import Leaving, leaving
@@ -249,6 +254,13 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         provided = with_connect_app(provided)
     if spec.artifact_types:
         provided = with_artifacts(provided, spec.artifact_types)
+    if spec.kind != "chat" or spec.for_job or spec.depth > 0:
+        # Only a chat with you changes Lamplighter itself. Anything else may look.
+        provided = tuple(
+            entry
+            for entry in provided
+            if not entry.own_pages or entry.action_class == "read"
+        )
     if spec.asks_you and not shadow:
         # A rehearsal has no one to answer.
         provided = with_asking(provided)
@@ -699,6 +711,10 @@ async def _tool_move(
         return await decide_and_run_reads(
             session_id, view, move, shown, spec, deps, mode, sends
         )
+    if is_read_again(move.call, shown[move.call.call.name], view, live_path(events)):
+        return await read_again(
+            session_id, view, move.call, live_path(events), spec, deps
+        )
     name = move.call.call.name
     opens = app_opened_by(name, spec.connector_sets) is not None
     if opens or name == USE_ACCOUNT_TOOL:
@@ -762,6 +778,7 @@ async def _decided_with_what_was_said(
             wrong_moment_refusal(arguments, entry, view, heard)
             or wrong_day_refusal(arguments, entry, view, heard)
             or unknown_address_refusal(arguments, entry, spec, heard)
+            or not_asked_refusal(call, view)
         )
 
     def with_carried(call: OpenCall, sends: Leaving) -> Leaving:

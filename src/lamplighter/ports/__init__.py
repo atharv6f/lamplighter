@@ -483,6 +483,14 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.own_change import (
+    OWN_PAGES_SERVER,
+    OwnChange,
+    PageStep,
+    WayBack,
+    put_back_of,
+    put_back_recipe,
+)
 from lamplighter.ports.page_trial import (
     PageErrorName,
     PageFault,
@@ -726,6 +734,8 @@ from lamplighter.ports.thing_name import (
 from lamplighter.ports.tool_provider import (
     CLOSED_PATHS,
     LeftOut,
+    PageLink,
+    PageYes,
     Plan,
     ServerQuestion,
     TestsOnTree,
@@ -1581,7 +1591,15 @@ __all__ = [
     "MOST_FILE_CHARS",
     "MOST_FILE_NAME",
     "MOST_MESSAGE_FILES",
+    "OWN_PAGES_SERVER",
+    "OwnChange",
+    "PageStep",
+    "WayBack",
+    "put_back_of",
+    "put_back_recipe",
+    "PageLink",
     "PagePicture",
+    "PageYes",
     "PageStart",
     "SentFile",
     "KeepImage",

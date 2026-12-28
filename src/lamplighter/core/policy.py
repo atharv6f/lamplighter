@@ -59,6 +59,12 @@ SERVER_ASKS = "server_asks"
 # each change the table allows.
 MODE_READ_ONLY = "mode_read_only"
 MODE_ASK = "mode_ask"
+# A change on one of Lamplighter's own pages. It takes the yes that its page takes,
+# whatever the table says of other changes, unless a rule names its tool.
+OWN_PAGE = "own_page"
+# Such a change in a session that has read text you did not type, where your newest
+# message, read again by itself, does not ask for it.
+NOT_ASKED_FOR = "not_asked_for"
 # Said when a change is refused in a read-only session, also one you said
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
@@ -108,6 +114,8 @@ RESERVED_IDS = (
     SERVER_ASKS,
     MODE_READ_ONLY,
     MODE_ASK,
+    OWN_PAGE,
+    NOT_ASKED_FOR,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
 # The calls that read the web: a fetch of one address, a search, and the
@@ -191,6 +199,7 @@ class PolicyContext:
     send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for. `repeat` says whether a repair makes the
     change a second time. `started_by_mail` says that new email started the run.
+    `own_pages` says the call is about one of Lamplighter's own pages.
     """
 
     tainted: bool
@@ -208,6 +217,7 @@ class PolicyContext:
     repeat: Repeat = "no"
     others_skill: bool = False
     started_by_mail: bool = False
+    own_pages: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,7 +272,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
         return Decision("deny", STANDING_FLAGS, _MARKS_REASON)
-    table = table_decision(action.tool, action.action_class, action.args, rules)
+    table = _table_of(action, context, rules)
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
@@ -282,6 +292,19 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if action.action_class == "read":
         return found
     return _change_after_the_table(action, reader, table, found)
+
+
+def _table_of(
+    action: Action, context: PolicyContext, rules: Sequence[Rule]
+) -> Decision:
+    if not context.own_pages:
+        return table_decision(action.tool, action.action_class, action.args, rules)
+    # A rule for all changes of a kind, such as for drafts, is about your accounts
+    # and files. Only one that names this tool is about Lamplighter's own pages.
+    mine = [rule for rule in rules if rule.tool == action.tool]
+    if not mine:
+        return Decision("allow", OWN_PAGE, "its own page decides what yes it takes")
+    return table_decision(action.tool, action.action_class, action.args, mine)
 
 
 def _change_after_the_table(

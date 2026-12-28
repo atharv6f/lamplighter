@@ -43,7 +43,8 @@
    "doc": "What a message can be about.",
    "values": {
     "job": "One of the owner's jobs.",
-    "fact": "A saved fact."
+    "fact": "A saved fact.",
+    "page": "One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's name, as `OwnPage` has it, or `settings`, `artifacts`, `memory`, `skills` or `jobs`."
    }
   },
   "SessionKind": {
@@ -1638,10 +1639,10 @@
   },
   "chat_sent_out": {
    "doc": "The owner sent a chat that was kept on this Mac to another model.",
-    "gives": [
-     "session"
-    ]
-   },
+   "gives": [
+    "session"
+   ]
+  },
   "repeat_offered": {
    "doc": "Lamplighter offered to do again every week what the owner keeps asking for.",
    "gives": [

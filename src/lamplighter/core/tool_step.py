@@ -355,6 +355,8 @@ def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
     if result.left_out:
         # For your eyes only: a request to the model is made from the text.
         fields["left_out"] = [to_plain(thing) for thing in result.left_out]
+    if result.pages:
+        fields["pages"] = [to_plain(page) for page in result.pages]
     return fields
 
 

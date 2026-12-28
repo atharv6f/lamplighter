@@ -59,6 +59,26 @@
      "stay_awake",
      "bool?",
      "Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still sleep. Null from a service older than this field."
+    ],
+    [
+     "tell_questions",
+     "bool?",
+     "Whether the app shows a notification when a question needs the owner's answer. True unless set. Null from a service older than this field."
+    ],
+    [
+     "tell_job_trouble",
+     "bool?",
+     "Whether the app shows a notification when a job can't do its work. True unless set. Null from a service older than this field."
+    ],
+    [
+     "tell_job_news",
+     "bool?",
+     "Whether the app shows a notification when a job has news. True unless set. Null from a service older than this field."
+    ],
+    [
+     "tell_long_answers",
+     "bool?",
+     "Whether the app shows a notification when a long answer is ready. True unless set. Null from a service older than this field."
     ]
    ]
   },
@@ -184,6 +204,26 @@
      "stay_awake",
      "bool?",
      "Keep the Mac from sleeping on power."
+    ],
+    [
+     "tell_questions",
+     "bool?",
+     "Show a notification when a question needs the owner's answer."
+    ],
+    [
+     "tell_job_trouble",
+     "bool?",
+     "Show a notification when a job can't do its work."
+    ],
+    [
+     "tell_job_news",
+     "bool?",
+     "Show a notification when a job has news."
+    ],
+    [
+     "tell_long_answers",
+     "bool?",
+     "Show a notification when a long answer is ready."
     ],
     [
      "rev",
