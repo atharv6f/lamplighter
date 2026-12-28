@@ -250,22 +250,22 @@ async def _make(work: _Call) -> _Did:
     did = await _make_of(work, form, title, text)
     if replies.was_told(_saving(work.view), form.how_to):
         return did
-    return _with_rules(did, form)
+    return _for_untold(did, form)
 
 
-def _with_rules(did: _Did, form: ArtifactForm) -> _Did:
-    """Add how to write one to the answer for a model that wrote before it asked.
+def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
+    """Add to the answer for a model that wrote before it asked how.
 
     What it wrote is kept if it can be read: writing it all again takes a model
-    on this Mac more than a minute. Without its rules it may still have drawn a
-    chart with signs, so it is told to put that right.
+    on this Mac more than a minute. If it can't be read, the rules come with why.
     """
     result = did.result
     if isinstance(result, Failure) or form.how_to in result.text:
         return did
-    first = replies.READ_HOW_FIRST if result.is_error else replies.CHECK_AGAINST_HOW
-    text = f"{result.text}\n\n{first}\n\n{form.how_to}"
-    return replace(did, result=replace(result, text=text))
+    more = replies.WRITTEN_UNTOLD
+    if result.is_error:
+        more = f"{replies.READ_HOW_FIRST}\n\n{form.how_to}"
+    return replace(did, result=replace(result, text=f"{result.text}\n\n{more}"))
 
 
 async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:

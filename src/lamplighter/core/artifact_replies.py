@@ -42,10 +42,12 @@ READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
 )
-CHECK_AGAINST_HOW = (
-    "You wrote this before you were told how. The rules follow. Put right with"
-    " change_artifact what breaks one of them too, such as a chart drawn with signs."
-    " Don't write all of it again."
+# Measured with a model on this Mac: given all the rules here, it went over a good
+# text again for a minute or two and made it worse.
+WRITTEN_UNTOLD = (
+    "It can stay as you wrote it. Only if you drew a chart or a picture with signs,"
+    " call make_artifact with the type alone, which says how to write a chart, and"
+    " put it right with change_artifact."
 )
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
@@ -68,8 +70,10 @@ find the fact it rests on. It is wrong when no fact says it, when it says more o
 less than the fact, when it joins two things that no fact joins (because of, depends \
 on, so), when it gives a person a task or a role nobody gave them, and when it \
 praises. Count, add and compare again, step by step. A view the user asked for may \
-stay. Put right what is wrong with change_artifact, and take out what no fact can \
-put right. Then answer."""
+stay. So may general advice, with its numbers, such as how deep to plant a seed: it \
+needs no fact, so leave it word for word. Put right what is wrong with \
+change_artifact, and take out what no fact can put right. If nothing is wrong, \
+change nothing. Then answer."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"

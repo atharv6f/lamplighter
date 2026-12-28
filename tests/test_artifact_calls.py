@@ -336,13 +336,13 @@ def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -
     )
     assert early["is_error"] is False
     assert plain_text(early).startswith("Saved. ")
-    assert "You wrote this before you were told how." in plain_text(early)
-    assert plain_text(early).endswith(DOCUMENTS.how_to)
+    assert "It can stay as you wrote it." in plain_text(early)
+    # All the rules at once made a model go over a good text again.
+    assert DOCUMENTS.how_to not in plain_text(early)
     made = early["artifact"]
     assert isinstance(made, dict)
     assert whole(now(chat, str(made["id"]))) == PLAN
-    # The rules are told once.
-    assert DOCUMENTS.how_to not in plain_text(later)
+    assert later["is_error"] is False
 
 
 def test_a_text_that_repeats_the_rules_does_not_pass_for_them(
@@ -356,7 +356,7 @@ def test_a_text_that_repeats_the_rules_does_not_pass_for_them(
         call("read_artifact", id=named[0]), lambda _: make(PLAN), session="other"
     )
     assert DOCUMENTS.how_to in plain_text(read)
-    assert "You wrote this before you were told how." in plain_text(early)
+    assert "It can stay as you wrote it." in plain_text(early)
 
 
 def test_a_long_early_text_is_read_again_as_well(chat: ArtifactChat) -> None:
@@ -364,7 +364,7 @@ def test_a_long_early_text_is_read_again_as_well(chat: ArtifactChat) -> None:
     _, early = chat.run(call(PAGE.name), lambda _: make(long))
     said = plain_text(early)
     assert "Before you answer, read it once more" in said
-    assert "were given: 52." in said and said.endswith(DOCUMENTS.how_to)
+    assert "were given: 52." in said and "It can stay as you wrote it." in said
 
 
 def test_a_sheet_that_can_not_be_read_tells_its_rules_once(chat: ArtifactChat) -> None:
