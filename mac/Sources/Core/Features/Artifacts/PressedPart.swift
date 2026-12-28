@@ -29,16 +29,36 @@ public struct PressedPart: Sendable, Equatable {
     static let mostMarked = 2_000
 
     init?(_ said: SaidPress, in shown: ShownArtifact) {
+        if shown.artifact.type == .sheet {
+            guard let cell = PressedInSheet(said, in: shown.tables) else { return nil }
+            self.init(said, on: cell.part, named: cell.name, about: cell.about, in: shown)
+            return
+        }
         // A page that is one part has no parts to press inside it, so what
         // was pressed goes along as the words the comment is about.
         let whole = shown.parts.count == 1 && said.part == nil
         guard
             let part = whole ? shown.parts.first : shown.parts.first(where: { $0.id == said.part })
         else { return nil }
+        // Only what the label shows goes along, since a page can hold words
+        // nobody sees.
+        let name = Self.oneLine(said.label)
+        self.init(
+            said, on: part.id, named: name,
+            about: whole && !name.isEmpty ? String(name.prefix(Self.mostInLabel - 1)) : nil,
+            in: shown)
+    }
+
+    /// `about` are the words that go along when none are marked, or nil when
+    /// the part alone says what the comment is about.
+    private init(
+        _ said: SaidPress, on part: String, named name: String, about: String?,
+        in shown: ShownArtifact
+    ) {
         artifact = shown.artifact.id
         version = shown.version
-        self.part = PartId(rawValue: part.id)
-        let name = said.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        self.part = PartId(rawValue: part)
+        let name = Self.oneLine(name)
         label = RecordText(
             name.count <= Self.mostInLabel
                 ? name : String(name.prefix(Self.mostInLabel - 1)) + "…")
@@ -47,13 +67,15 @@ public struct PressedPart: Sendable, Equatable {
             marked = MarkedWords(before: said.before, words: words, after: said.after)
             shownMarked = RecordText(words)
         } else {
-            // Only what the label shows goes along, since a page can hold
-            // words nobody sees.
-            let words = String(name.prefix(Self.mostInLabel - 1))
-            marked =
-                whole && !words.isEmpty ? MarkedWords(before: "", words: words, after: "") : nil
-            shownMarked = nil
+            marked = about.map {
+                MarkedWords(before: "", words: String($0.prefix(Self.mostMarked)), after: "")
+            }
+            shownMarked = about.flatMap { name.hasPrefix($0) ? nil : RecordText($0) }
         }
+    }
+
+    private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
 

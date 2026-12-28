@@ -46,8 +46,11 @@ _MOST_TEXT_CHARS = 400_000
 _KINDS: dict[ArtifactType, str] = {
     "document": "a document (a report, a letter, notes, a plan)",
     "slides": "slides",
-    "sheet": "a sheet (rows and columns, with formulas)",
-    "page": "a page (something to click, such as a calculator or a log)",
+    "sheet": "a sheet (rows and columns, with formulas, but no button and no chart)",
+    "page": (
+        "a page (something to press or look at, such as a calculator, a log to fill in"
+        " or a chart, over a sheet when it keeps something)"
+    ),
     "whiteboard": "a whiteboard (boxes and arrows)",
 }
 
@@ -167,7 +170,10 @@ def _change() -> ToolSpec:
             " version is kept, so it asks nothing. Give the version you read. Prefer"
             " small changes: replace for words, write for a part, add, remove and"
             " move for whole parts. A change to a part that somebody else changed"
-            " since that version is refused, and nothing is saved."
+            " since that version is refused, and nothing is saved. To go back to an"
+            " earlier version give back_to, and never write it again yourself. You"
+            " can't delete one: the user can, in the three dots over it in the Mac"
+            " app."
         ),
         arguments_schema=_object(
             {
@@ -176,6 +182,14 @@ def _change() -> ToolSpec:
                     "type": "integer",
                     "minimum": 1,
                     "description": "The version you read.",
+                },
+                "back_to": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Alone: the earlier version to put back exactly."
+                        " read_artifact lists them."
+                    ),
                 },
                 "changes": {
                     "type": "array",

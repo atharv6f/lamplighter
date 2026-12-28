@@ -8,7 +8,7 @@ import Words
 public enum SheetPage {
     /// The whole page.
     public static func text(of tables: [ShownTable], look: ArtifactLook, canWrite: Bool) -> String {
-        "<title></title><style>\(style(look))</style>"
+        "<title></title>" + LookScript.element(style(look))
             + "<main>\(content(of: tables, canWrite: canWrite))</main>"
     }
 
@@ -118,7 +118,7 @@ public enum SheetPage {
 
     /// The look's name is free text and stays out. Its colors and fonts are
     /// checked where the look is saved.
-    private static func style(_ look: ArtifactLook) -> String {
+    static func style(_ look: ArtifactLook) -> String {
         let room =
             switch look.spacing {
             case .tight: 4

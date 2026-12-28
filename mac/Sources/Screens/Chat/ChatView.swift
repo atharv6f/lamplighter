@@ -287,7 +287,16 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    ask: { await chat.ask($0) }
+                    chat: ChatBeside(
+                        ask: { await chat.ask($0) },
+                        begin: {
+                            showMessageBox(state)
+                            chat.begin($0)
+                        },
+                        write: {
+                            showMessageBox(state)
+                            chat.write($0, fromAPage: $1)
+                        })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
@@ -351,6 +360,13 @@ extension ChatView {
     fileprivate func showLatest() {
         chat.showNewestVersion()
         toldToEnd += 1
+    }
+
+    /// An earlier version of the chat has no message box, so words put there
+    /// by a panel would not be seen.
+    fileprivate func showMessageBox(_ state: ChatState) {
+        guard state.isEarlierVersion else { return }
+        state.stretch == nil ? showLatest() : goToNewest()
     }
 
     /// Leaves the stretch for the chat's newest items. "Back" comes back to

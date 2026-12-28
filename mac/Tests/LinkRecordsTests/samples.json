@@ -595,6 +595,12 @@
   ],
   "rev": "made-up Rev"
  },
+ "ArtifactDeleteParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactDeleteReturns": {
+  "at_pos": 7
+ },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
   "as": "web_page",
@@ -642,6 +648,41 @@
   "rev": "made-up Rev",
   "version": 7
  },
+ "ArtifactGoBackParams": {
+  "artifact": "made-up ArtifactId",
+  "to": 7,
+  "version": 7
+ },
+ "ArtifactGoBackReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactLink": {
+  "artifact_type": "whiteboard",
+  "at": "2026-12-09T22:15:04Z",
+  "how": "used_in",
+  "id": "made-up text",
+  "rows": 7,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "ArtifactLinksParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLinksReturns": {
+  "at_pos": 7,
+  "links": [
+   {
+    "artifact_type": "whiteboard",
+    "at": "2026-12-09T22:15:04Z",
+    "how": "used_in",
+    "id": "made-up text",
+    "rows": 7,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "ArtifactListParams": {
   "folder": "made-up FolderId"
  },
@@ -674,6 +715,63 @@
   "text_color": "made-up text",
   "text_font": "made-up text",
   "text_size": 7
+ },
+ "ArtifactLookParams": {
+  "artifact": "made-up ArtifactId",
+  "look": "report",
+  "version": 7
+ },
+ "ArtifactLookReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactVersion": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "lamplighter",
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "version": 7,
+  "went_back_to": "2026-12-09T22:15:04Z",
+  "work": "undid"
+ },
+ "ArtifactVersionsParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactVersionsReturns": {
+  "at_pos": 7,
+  "versions": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "by": "lamplighter",
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "version": 7,
+    "went_back_to": "2026-12-09T22:15:04Z",
+    "work": "undid"
+   }
+  ]
  },
  "AskedAccount": {
   "address": "made-up text",
@@ -7192,6 +7290,30 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PageBehindParams": {
+  "page": "made-up ArtifactId",
+  "rows": [
+   "made-up text"
+  ],
+  "table": "made-up text"
+ },
+ "PageBehindReturns": {
+  "at_pos": 7,
+  "columns": [
+   "made-up text"
+  ],
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "sheet": "made-up ArtifactId",
+  "title": "made-up text"
+ },
  "PageBrokeParams": {
   "error": "made-up text",
   "kind": "blocked",
@@ -7229,6 +7351,7 @@
  "PageRowsParams": {
   "offset": 7,
   "page": "made-up ArtifactId",
+  "page_version": 7,
   "version": 7
  },
  "PageRowsReturns": {
@@ -10313,6 +10436,7 @@
   "result_failed": true,
   "step": {
    "action_class": "external_message",
+   "artifact": "made-up ArtifactId",
    "asked_for": {
     "cut": true,
     "source": "outside",
@@ -13985,6 +14109,7 @@
  },
  "StepItem": {
   "action_class": "external_message",
+  "artifact": "made-up ArtifactId",
   "asked_for": {
    "cut": true,
    "source": "outside",

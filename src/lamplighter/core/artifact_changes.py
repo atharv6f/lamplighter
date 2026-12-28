@@ -24,7 +24,6 @@ from lamplighter.ports import (
     MovePart,
     NewPartId,
     Place,
-    ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
@@ -336,11 +335,8 @@ def _arrange(asked: _Asked) -> _Done:
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:
         return Refused("arrange needs part and settings.")
-    settings = asked.form.arranged(part, _object_in(text))
-    if settings is None:
-        return Refused("That part can't be laid out so.")
-    version = asked.at.version
-    return (ShapePart(part.part_id, version, part.name, settings),)
+    edits = asked.form.arranged(asked.at, part, _object_in(text))
+    return Refused("That part can't be laid out so.") if edits is None else edits
 
 
 def _object_in(text: str) -> JsonObject:

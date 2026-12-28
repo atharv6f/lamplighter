@@ -83,6 +83,12 @@ class NoArtifacts:
         """Give none."""
         return ()
 
+    async def with_setting(
+        self, name: str, value: str, private: bool
+    ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give none."""
+        return ()
+
     async def mark(self) -> str | Failure:
         """Give the mark of no artifacts."""
         return "none"

@@ -10,7 +10,7 @@ with the call's intent.
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
@@ -21,12 +21,14 @@ from lamplighter.core.artifact_changes import (
     part_ids,
     since,
 )
-from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_history import history
 from lamplighter.core.artifact_looks import (
     PLAIN,
     look_changed,
     look_faults,
     look_with,
+    new_look_faults,
 )
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
@@ -55,6 +57,7 @@ from lamplighter.ports import (
     BlobStore,
     ByRun,
     Failure,
+    GoBack,
     JsonObject,
     JsonValue,
     Look,
@@ -96,6 +99,7 @@ class _Call:
     view: RunView
     artifacts: ArtifactParts
     blobs: BlobStore
+    zone: tzinfo
 
     def said(self, name: str) -> str | None:
         """Give one of the call's texts, or None when it was left out."""
@@ -147,6 +151,7 @@ async def run_artifact_call(
         view=view,
         artifacts=artifacts,
         blobs=deps.blobs,
+        zone=deps.zone() or UTC,
     )
     kept = await _kept(call, work)
     if isinstance(kept, Failure):
@@ -184,6 +189,8 @@ async def _kept(call: OpenCall, work: _Call) -> JsonObject | Failure:
 async def _work(name: str, work: _Call, kept: JsonObject) -> _Did:
     if name == MAKE_ARTIFACT:
         return await _make(work)
+    if name == CHANGE_ARTIFACT and "back_to" in work.arguments:
+        return await _go_back(work)
     if name == CHANGE_ARTIFACT:
         return await _change(work, kept)
     if name == FIND_ARTIFACTS:
@@ -243,7 +250,7 @@ async def _make(work: _Call) -> _Did:
         return await _make_from_file(work, form)
     title, text = work.said("title"), work.said("text")
     if text is None:
-        return _Did(_told(form.how_to))
+        return _Did(_told(replies.HOW.format(how=form.how_to)))
     if title is None:
         return _not_made("Give it a title.")
     did = await _make_of(work, form, title, text)
@@ -360,7 +367,7 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         return _not_changed(edited.why)
     if not edited.edits:
         return _not_changed(replies.SAYS_THAT_ALREADY)
-    changed = _written(edited.edits)
+    changed = edited_parts(edited.edits)
     saved = await work.artifacts.store.save(
         ArtifactChange(
             artifact_id=head.artifact_id,
@@ -423,6 +430,8 @@ async def _edited(
         return Refused(look)
     if other := look_changed(apart.before.look, now.look, work.look()):
         return Refused(replies.LOOK_CHANGED.format(name=other, version=read_at))
+    if faults := new_look_faults(now.look, look):
+        return Refused(replies.look_refused(faults))
     if look != now.look:
         edits.append(SetLook(now.version, look))
     done = await edits_for(
@@ -451,9 +460,36 @@ async def _renamed(
     return Refused(replies.RENAMED.format(version=read_at))
 
 
-def _written(edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
-    ids = (getattr(edit, "part_id", None) for edit in edits)
-    return tuple(each for each in ids if isinstance(each, str))
+async def _go_back(work: _Call) -> _Did:
+    """Save an earlier version again. The store puts it back, and no model writes it."""
+    opened = await _opened(work)
+    if isinstance(opened, Failure):
+        return _Did(opened)
+    if isinstance(opened, str):
+        return _not_changed(opened)
+    head, form = opened
+    if any(name in work.arguments for name in ("changes", "title", "look")):
+        return _not_changed(replies.BACK_ALONE)
+    to = work.arguments["back_to"]
+    read = work.arguments["version"]
+    if type(read) is not int or type(to) is not int:
+        raise ValueError("a version is a whole number")
+    saved = await work.artifacts.store.save(
+        ArtifactChange(
+            artifact_id=head.artifact_id,
+            change_id=work.key,
+            edits=(GoBack(to, read),),
+            by=work.by,
+            asker=run_asker(work.private),
+            outside=work.outside,
+        )
+    )
+    if isinstance(saved, Failure):
+        return _failed(saved, replies.NOTHING_CHANGED)
+    if not (saved.parts or saved.look):
+        return _not_changed(replies.SAYS_THAT_ALREADY)
+    told = replies.WENT_BACK.format(to=to)
+    return await _saved(work, form, head.artifact_id, saved, "changed", told=told)
 
 
 # --- after a save
@@ -495,10 +531,12 @@ async def _saved(
     if not isinstance(results, Failure):
         # A sheet that can't be worked out is told of as one not checked.
         lines.append(replies.results_text(results))
-    lines.append(await _faults(work, form, at))
-    if not told:
-        # The words of a file are not the model's to check.
-        lines.append(_read_again(work, form, at, saved.parts))
+    if "back_to" not in work.arguments:
+        # An earlier version is wanted as it was, with what was wrong in it.
+        lines.append(await _faults(work, form, at))
+        if not told:
+            # The words of a file are not the model's to check.
+            lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)
 
@@ -562,8 +600,20 @@ async def _read(work: _Call) -> ToolResult | Failure:
     shown = await form.shown(at, part)
     if isinstance(shown, Failure):
         return shown
-    text = f"{replies.headed(at)}\n\n{shown}{_rules(work, form)}"
+    earlier = "" if part is not None else await _earlier(work, at)
+    if isinstance(earlier, Failure):
+        return earlier
+    text = f"{replies.headed(at)}{earlier}\n\n{shown}{_rules(work, form)}"
     return _told(text, at.head.outside)
+
+
+async def _earlier(work: _Call, at: ArtifactAt) -> str | Failure:
+    """List the versions before this one, for a model that is to go back to one."""
+    versions = await work.artifacts.library.versions(at.head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    before = [each for each in history(versions) if each.version < at.version]
+    return replies.earlier_text(before, work.zone)
 
 
 def _rules(work: _Call, form: ArtifactForm) -> str:
