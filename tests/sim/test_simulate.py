@@ -383,6 +383,26 @@ def test_a_job_s_run_still_open_is_not_quiet(root: Path, state: str) -> None:
     assert not is_quiet(outside)
 
 
+def test_a_run_still_open_is_seen_without_reading_the_whole_store(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What a job put aside is asked about for hours, and the world looks each minute.
+    outside = _played(asking([("telegram", "book", "yes")]), root)
+    assert is_quiet(outside)
+    connection = sqlite3.connect(outside.store / "state.db", isolation_level=None)
+    connection.execute(
+        "DELETE FROM events WHERE pos = (SELECT max(pos) FROM events"
+        " WHERE type = 'run_end')"
+    )
+    connection.close()
+
+    def whole(_outside: Outside) -> Saved:
+        raise AssertionError("The whole store was read.")
+
+    monkeypatch.setattr(Outside, "saved", whole)
+    assert not is_quiet(outside)
+
+
 def test_a_job_s_time_due_and_not_yet_ticked_is_not_quiet(root: Path) -> None:
     # The ticker writes a time at its next tick after the time is due, and
     # starts its run then, which may be at the very moment the world looks.
