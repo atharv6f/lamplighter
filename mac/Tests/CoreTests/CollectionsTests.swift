@@ -117,6 +117,72 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
+/// Deleting a thing moves the mark, and bringing it back may give the mark it
+/// had before.
+@MainActor @Test(.timeLimit(.minutes(1))) func aThingThatIsBackIsReadAgainAtTheMarkItHadBefore()
+    async
+{
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    tell(rig, ["skills": "r1"])
+    await openSkills(rig, farEnd, answering: "r1")
+    rig.loaderClock.advance(by: 1)
+    tell(rig, ["skills": "r2"])
+    async let deleted: Void = rig.loader.arrived([])
+    let gone = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(gone), kind: "invalid_input", reason: "no_such"))
+    await deleted
+    // Nothing moved since, so it isn't asked for again.
+    rig.loaderClock.advance(by: 1)
+    await rig.loader.arrived([])
+    #expect(await rig.nextIsOnlyARead(farEnd))
+    tell(rig, ["skills": "r1"])
+    async let back: Void = rig.loader.arrived([])
+    let again = await sentCall(farEnd)
+    #expect(again["method"] == .string("skill.list"))
+    await farEnd.write(skillsAnswer(callNumber(again), "r1"))
+    await back
+    guard case .loaded = rig.loader.state(Calls.skillList, skills) else {
+        Issue.record("not back")
+        return
+    }
+}
+
+/// The thing came back while the service's "not here" was on its way.
+@MainActor @Test(.timeLimit(.minutes(1))) func aThingBackBeforeTheRefusalLandsIsReadAgain() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    tell(rig, ["skills": "r1"])
+    await openSkills(rig, farEnd, answering: "r1")
+    rig.loaderClock.advance(by: 1)
+    tell(rig, ["skills": "r2"])
+    async let deleted: Void = rig.loader.arrived([])
+    let gone = await sentCall(farEnd)
+    tell(rig, ["skills": "r1"])
+    await rig.loader.arrived([])
+    rig.loaderClock.advance(by: 1)
+    await farEnd.write(refusalLine(callNumber(gone), kind: "invalid_input", reason: "no_such"))
+    await deleted
+    let again = await sentCall(farEnd)
+    #expect(again["method"] == .string("skill.list"))
+    await farEnd.write(skillsAnswer(callNumber(again), "r1"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aListOfAThingThatIsGoneIsAskedForOnce() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    tell(rig, ["job_runs": "r1"])
+    let runs = JobRunsParams(job: JobId(rawValue: "j1"))
+    async let opened: Void = rig.loader.openList(Calls.jobRuns, runs)
+    let call = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(call), kind: "invalid_input", reason: "no_such"))
+    await opened
+    rig.loaderClock.advance(by: 1)
+    await rig.loader.arrived([])
+    #expect(await rig.nextIsOnlyARead(farEnd))
+    #expect(rig.loaderClock.waitCount == 0)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func oneJobsRunsAreNotTakenForAnothers() async {
     let rig = LoaderRig()
     let farEnd = await rig.connect()

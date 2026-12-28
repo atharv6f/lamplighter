@@ -238,6 +238,16 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
 }
 
+@Test func aPageWithRowsInASheetHasNoPicture() throws {
+    let page = onePage("<p>Miles in all: 0</p>")
+    #expect(ArtifactPages.pictured(try shown(.page, page)) == "<p>Miles in all: 0</p>")
+    let withRows = page.replacing(
+        "\"settings\":{}", with: #""settings":{"rows_in":"a-00000000000b"}"#)
+    #expect(ArtifactPages.pictured(try shown(.page, withRows)) == nil)
+    // Only its picture goes: it opens as before.
+    #expect(ArtifactPages.text(of: try shown(.page, withRows)) != nil)
+}
+
 @MainActor @Test func anArtifactOpensBesideItsChatAndClosesBackToIt() {
     let chat = SessionId(rawValue: "s1")
     let navigation = Navigation()
