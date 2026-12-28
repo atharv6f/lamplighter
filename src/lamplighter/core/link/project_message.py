@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core.asking import ASKED, Asked, asked_text
+from lamplighter.core.connect_app import app_ask_text, says_connected
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message
@@ -76,7 +77,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     message = records.MessageItem(
         id=event.event_id,
         at=event.at,
-        text=marked(text, "outside" if outside else "you"),
+        text=marked(text, _writer_of(text, outside, answers)),
         sent_from=sent_from,
         run=event.run_id,
         kept=False,
@@ -158,9 +159,19 @@ def model_reply(event: Event) -> records.MarkedText | None:
     return marked(above_footer(text, None if footer is None else str(footer)), "model")
 
 
+def _writer_of(text: str, outside: bool, answers: str | None) -> records.TextSource:
+    # Also when the ask it answers has closed: you never wrote these words.
+    if says_connected(text, answers):
+        return "harness"
+    return "outside" if outside else "you"
+
+
 def _above_question(words: str, choice: records.ChoiceItem) -> str:
     # The question ends the reply's text, for a phone or a terminal. Here it
     # is an item of its own, so it is not shown twice.
+    if choice.app is not None:
+        said = app_ask_text(choice.app.title, choice.question.text)
+        return words.removesuffix(said).rstrip()
     asked = Asked(
         choice.question.text,
         tuple(answer.text for answer in choice.answers),
@@ -265,7 +276,7 @@ def waiting_message(
     message = records.MessageItem(
         id=inbound_event_id(row.channel, row.native_id),
         at=row.received_at,
-        text=marked(typed_text(row), "outside" if row.outside else "you"),
+        text=marked(typed_text(row), _writer_of(row.text, row.outside, row.answers)),
         sent_from=session.began_on,
         kept=False,
         taken_back=False,

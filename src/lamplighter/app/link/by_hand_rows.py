@@ -11,7 +11,14 @@ from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core import by_hand_row
-from lamplighter.ports import Failure, OccurrenceRow, RowsQuery, SavedJob, utc_text
+from lamplighter.ports import (
+    Failure,
+    OccurrenceRow,
+    RowsQuery,
+    SavedJob,
+    ScheduledJob,
+    utc_text,
+)
 from lamplighter.ports.owner_link import PAGE, Refusal
 
 
@@ -29,7 +36,16 @@ async def run_by_hand(
     found = await saved_job(parts, job_id)
     if not isinstance(found, SavedJob):
         return found
-    job = found.job
+    return await row_by_hand(parts, found.job, now)
+
+
+async def row_by_hand(
+    parts: JobsParts, job: ScheduledJob, now: datetime
+) -> OccurrenceRow | Failure:
+    """Give the row of a run by hand of `job` as it is given, due at `now`.
+
+    It is `run_by_hand` for a job that the same act saves with a change.
+    """
     taken = await _keys_from(parts, job.id, now)
     if isinstance(taken, Failure):
         return taken

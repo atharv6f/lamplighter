@@ -710,7 +710,7 @@ def job_spec(
     now, so every run of the occurrence is judged by the same scripts. A
     call it holds while you keep all work on this Mac is given up once
     the occurrence's time to catch up ends. Its runs have the tool that
-    says how the job went.
+    says how the job went, and the one that asks for an app it needs.
     """
     job = job_of(row)
     private = job.private or session_private
@@ -733,6 +733,7 @@ def job_spec(
         spec,
         wake=_wake_of(row, job),
         hold_lapses_at=lapses_at,
+        go_without=job.without,
         started_by_mail=bool(row.mail),
     )
 

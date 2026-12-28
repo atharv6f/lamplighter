@@ -43,6 +43,16 @@ class NewestReply:
 
 
 @dataclass(frozen=True, slots=True)
+class AppWanted:
+    """An app a job's run asked for: its name in the code, why, the run and when."""
+
+    service: str
+    why: records.MarkedText
+    run: records.RunId
+    at: str
+
+
+@dataclass(frozen=True, slots=True)
 class SessionFold:
     """What the fold holds for one session.
 
@@ -80,6 +90,9 @@ class SessionFold:
     `choice` is what a run asked you and nothing has answered yet, and
     `after_choice` the messages you sent since that left it open.
 
+    `wanted` is each app a run of a job asked for here, oldest first. Whether the
+    job still needs it is for the job's own setup to say.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -112,6 +125,7 @@ class SessionFold:
     waiting_press: str | None = None
     choice: records.ChoiceItem | None = None
     after_choice: tuple[records.ItemId, ...] = ()
+    wanted: tuple[AppWanted, ...] = ()
     once_private: bool = False
 
 

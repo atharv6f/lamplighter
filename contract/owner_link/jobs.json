@@ -1276,6 +1276,52 @@
     "job_running"
    ]
   },
+  "job.use_account": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Give a job an account that is connected already, for an app its run asked for. The job gets each of its tools that is not answered with never, and then runs once, now.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "server",
+     "string",
+     "The account, by its connector's name."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "refused",
+   "why": "A job runs with nobody watching, so what it may use is standing power. The challenge names the job, the account and what it may do there.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.go_without": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Have a job go on without an app its run asked for. Its runs are told so, and it asks for that app no more. It gives the job nothing, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "service",
+     "string",
+     "The app, by its name in the code."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
   "job.pause": {
    "kind": "act",
    "needs": "jobs",

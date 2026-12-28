@@ -59,7 +59,9 @@ private func newAccountWays(_ offer: OfferedConnector, among accounts: [Connecto
     let withAKey = offer.keysOf.compactMap { id in accounts.first { $0.server == id } }.map {
         NewAccountWay(
             keyOf: $0.server, person: AccountHead($0).person,
-            page: signInPage(app, ended: nil, needs: .nothing, steps: offer.again))
+            page: signInPage(
+                app, ended: nil, needs: .nothing, steps: offer.again,
+                onBlocked: AccountWords.pickAnotherAccount))
     }
     let withANewKey = NewAccountWay(
         keyOf: nil, person: nil,

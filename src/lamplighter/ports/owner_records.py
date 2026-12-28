@@ -205,6 +205,7 @@ COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
 type AttentionKind = Literal[
     "question",
     "choice",
+    "connect",
     "failed_run",
     "unfinished_run",
     "yours_to_do",
@@ -218,6 +219,7 @@ type AttentionKind = Literal[
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
     "choice",
+    "connect",
     "failed_run",
     "unfinished_run",
     "yours_to_do",
@@ -328,13 +330,16 @@ ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
 )
 
 # How a choice ended.
-type ChoiceEnding = Literal["answered", "skipped", "typed", "newer", "replaced"]
+type ChoiceEnding = Literal[
+    "answered", "skipped", "typed", "newer", "replaced", "connected"
+]
 CHOICE_ENDING_VALUES: tuple[ChoiceEnding, ...] = (
     "answered",
     "skipped",
     "typed",
     "newer",
     "replaced",
+    "connected",
 )
 
 # Where a working copy stands.
@@ -1281,7 +1286,8 @@ class AttentionEntry:
 
     # What a run that couldn't finish said was missing, or why a run failed: the
     # harness's sentence, or else what its check found. For something the owner has to
-    # do, what it is. For a held fact, the fact.
+    # do, what it is. For a held fact, the fact. For an app a job needs, why, in the
+    # model's words.
     said: MarkedText | None = None
 
     # What goes wrong if the owner doesn't, when a job's run said so.
@@ -1322,6 +1328,9 @@ class AttentionEntry:
     # Each chat and job that waits for it and goes on by itself once the owner has done
     # it, the longest wait first. Null when nothing does.
     holds_up: tuple[HeldUp, ...] | None = None
+
+    # The app, when a chat or a job needs one.
+    app: AppNeeded | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1365,6 +1374,21 @@ class Notice:
 
     # Whether a copy went to the phone.
     to_phone: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AppNeeded:
+    """An app that a chat or a job needs and can't use yet."""
+
+    # The app, by its name in the code.
+    service: str
+
+    # What the app is called, as `Google Calendar`.
+    title: str
+
+    # For a job: the account that is connected already, by its connector's name, and
+    # that the job was not given. Null when none is.
+    server: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1714,8 +1738,9 @@ class MarkerItem:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ChoiceItem:
-    """One thing Lamplighter asked the owner because only they know it, with ready
-    answers. Its run ended with it, and the answer starts the next."""
+    """One thing Lamplighter asked the owner because only they can answer or do it: a
+    question with ready answers, or an app to connect. Its run ended with it, and the
+    answer starts the next."""
 
     # `choice`.
     kind: Literal["choice"] = "choice"
@@ -1732,12 +1757,15 @@ class ChoiceItem:
     # When it was asked.
     at: Time
 
-    # The question, in the model's words.
+    # The question, or why it needs the app, in the model's words.
     question: MarkedText
 
     # Two or three ready answers, in the model's words. A press sends one's text as a
-    # message.
+    # message. Empty when it asks for an app.
     answers: tuple[MarkedText, ...]
+
+    # The app to connect. The work goes on by itself once it is. Null for a question.
+    app: AppNeeded | None = None
 
     # How it ended. Null while it is open.
     ending: ChoiceEnding | None = None
@@ -7243,7 +7271,8 @@ class ConnectorAddReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorApproveParams:
     """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
+    from the next run, with no restart. A chat that asked for the app carries on by
+    itself."""
 
     # Which.
     server: str
@@ -7259,6 +7288,10 @@ class ConnectorApproveParams:
     # showed.
     name: str | None = None
 
+    # The job whose ask for the app this answers. It gets each tool of the account that
+    # is not answered with never, and then runs once, now.
+    job: JobId | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -7270,7 +7303,8 @@ class ConnectorApproveParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorApproveReturns:
     """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
+    from the next run, with no restart. A chat that asked for the app carries on by
+    itself."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -8816,6 +8850,66 @@ class JobSkipParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobSkipReturns:
     """Skip one due time of a job. The ledger records it as skipped by the owner."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseAccountParams:
+    """Give a job an account that is connected already, for an app its run asked for.
+    The job gets each of its tools that is not answered with never, and then runs
+    once, now."""
+
+    # Which.
+    job: JobId
+
+    # The account, by its connector's name.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseAccountReturns:
+    """Give a job an account that is connected already, for an app its run asked for.
+    The job gets each of its tools that is not answered with never, and then runs
+    once, now."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobGoWithoutParams:
+    """Have a job go on without an app its run asked for. Its runs are told so, and
+    it asks for that app no more. It gives the job nothing, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The app, by its name in the code.
+    service: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobGoWithoutReturns:
+    """Have a job go on without an app its run asked for. Its runs are told so, and
+    it asks for that app no more. It gives the job nothing, so it is a press."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -13093,6 +13187,29 @@ CALLS = {
         safe_mode="works",
         reasons=("job_running",),
     ),
+    "job.use_account": CallRow(
+        name="job.use_account",
+        kind="act",
+        capability="connectors",
+        params=JobUseAccountParams,
+        returns=JobUseAccountReturns,
+        confirm="strong",
+        safe_mode="refused",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "job.go_without": CallRow(
+        name="job.go_without",
+        kind="act",
+        capability="jobs",
+        params=JobGoWithoutParams,
+        returns=JobGoWithoutReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "job.pause": CallRow(
         name="job.pause",
         kind="act",
@@ -14363,6 +14480,7 @@ CAPABILITIES = {
             "connector.check",
             "connector.sign_out",
             "connector.remove",
+            "job.use_account",
         ),
         ("sessions",),
     ),
@@ -14485,6 +14603,7 @@ CAPABILITIES = {
             "job.use",
             "job.run_now",
             "job.skip",
+            "job.go_without",
             "job.pause",
             "job.end",
             "job.resume",
