@@ -689,6 +689,14 @@ def test_a_number_goes_where_it_is_put() -> None:
         assert names == (order or ["Most", "Least"])
 
 
+@pytest.mark.parametrize("beside", ["Amount", "Most"])
+def test_a_row_put_after_a_column_or_a_number_goes_last(beside: str) -> None:
+    at = made(RECEIPTS)
+    place = Place(tables(at)[0].part_id, the(at, beside))
+    now = after(at, inserted(at, place, {"rows": [["", "Bar", 4]]}))
+    assert [line[1] for line in cells(now)] == ["Alma", "City Taxi", "Rail", "Bar"]
+
+
 def test_what_is_no_table_and_goes_beside_one_goes_into_it() -> None:
     # A change names a part to put things after, and none to put them in.
     at = made(RECEIPTS)
