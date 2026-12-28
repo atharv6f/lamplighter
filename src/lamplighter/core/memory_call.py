@@ -25,7 +25,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.tool_step import warned_if_repeated
+from lamplighter.core.tool_step import noted_if_refused, warned_if_repeated
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
     ByRun,
@@ -58,6 +58,7 @@ class _Done:
     memory: JsonObject
     tainted: bool = False
     candidate: JsonObject | None = None
+    refused: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +135,9 @@ def _payload(view: RunView, call: OpenCall, done: _Done) -> JsonObject:
         # result is, so the trace marks it the same way.
         payload["outside"] = True
         payload["tainted"] = True
-    return payload
+    if done.refused:
+        payload["refused"] = True
+    return noted_if_refused(view, call, payload)
 
 
 async def _remember(view: RunView, work: _Call) -> _Done:
@@ -298,7 +301,7 @@ async def _forget(work: _Call) -> _Done:
     untouched: JsonObject = {"item_id": item_id, "forgot": False, "changed": False}
 
     def refused(text: str) -> _Done:
-        return _Done(text, True, untouched)
+        return _Done(text, True, untouched, refused=True)
 
     if work.tainted:
         return refused(
@@ -311,7 +314,8 @@ async def _forget(work: _Call) -> _Done:
         return refused(problem)
     stored = await work.deps.memory.items()
     if isinstance(stored, Failure):
-        return refused(f"Not forgotten: memory could not be read ({stored.kind}).")
+        text = f"Not forgotten: memory could not be read ({stored.kind})."
+        return _Done(text, True, untouched)
     items = stored.items
     found = next(
         (item for item in items if item.id == item_id and visible(item, work.private)),
@@ -335,7 +339,8 @@ async def _forget(work: _Call) -> _Done:
                 f"Not forgotten: {item_id} changed while this ran. Look it up again"
                 " with recall."
             )
-        return refused(f"Not forgotten: memory could not be written ({changed.kind}).")
+        text = f"Not forgotten: memory could not be written ({changed.kind})."
+        return _Done(text, True, untouched)
     memory: JsonObject = {"item_id": item_id, "forgot": True, "changed": True}
     return _Done(FORGET_TEXT.format(id=item_id), False, memory)
 
