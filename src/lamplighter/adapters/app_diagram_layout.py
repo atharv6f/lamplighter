@@ -4,6 +4,7 @@ What the app sends is checked value by value: it ends up in a file that other
 people open.
 """
 
+import base64
 import json
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -23,6 +24,8 @@ _COLOR = re.compile(r"[0-9a-f]{6}\Z")
 _MOST_ITEMS = 1_000
 _MOST_TEXT = 1_000
 _FARTHEST = 100_000.0
+_PNG_START = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+_PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"
 
 
 @dataclass(frozen=True)
@@ -67,8 +70,20 @@ def _diagrams(value: object) -> dict[str, LaidOutDiagram]:
         if width <= 0 or height <= 0:
             raise _NotALayout
         items = tuple(_item(_object(item)) for item in _list(fields.get("items")))
-        found[part_id] = LaidOutDiagram(width, height, items)
+        picture = _picture(fields.get("picture"))
+        found[part_id] = LaidOutDiagram(width, height, items, picture)
     return found
+
+
+def _picture(value: object) -> bytes | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise _NotALayout
+    data = base64.b64decode(value, validate=True)
+    if not data.startswith(_PNG_START) or not data.endswith(_PNG_END):
+        raise _NotALayout
+    return data
 
 
 def _item(fields: Mapping[str, object]) -> DrawnBox | DrawnArrow:

@@ -145,7 +145,7 @@ In the service, a chat or a job can make a document or slides and change them la
 
 A model that writes a document before it was told how is not made to write it again. What it wrote is kept if it can be read, and else it gets the rules. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
 
-A diagram in a document is boxes and arrows, written as a whiteboard is. The app works out where everything stands, with the same code that draws a whiteboard. So the Word file of a document with a diagram can be made only while the app is open. In Word the diagram is a group of shapes that can be changed.
+A diagram in a document is boxes and arrows, written as a whiteboard is. The app works out where everything stands, with the same code that draws a whiteboard. So the Word file of a document with a diagram can be made only while the app is open. In Word the diagram is a group of shapes that can be changed. A program that cannot read those shows the picture that stands beside them.
 
 You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
 

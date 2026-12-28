@@ -3,6 +3,7 @@
 # lxml, which python-docx builds on, comes without types.
 # pyright: reportUnknownMemberType=false, reportPrivateUsage=false
 
+import io
 from collections.abc import Iterator
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
@@ -16,11 +17,15 @@ from docx.text.paragraph import Paragraph
 from lamplighter.adapters.word_documents.words import clean, quoted
 from lamplighter.ports import DrawnArrow, DrawnBox, LaidOutDiagram
 
+# Finder's preview says it can read a group of shapes, and pulls it apart. It doesn't
+# know the names Word added in 2015 (w16se), so shapes that ask for those are Word's
+# alone and every other program takes the picture.
 _OFFICE = "http://schemas.microsoft.com/office/word/2010/"
 _SHAPES = (
     'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
     f'xmlns:wpg="{_OFFICE}wordprocessingGroup" '
-    f'xmlns:wps="{_OFFICE}wordprocessingShape"'
+    f'xmlns:wps="{_OFFICE}wordprocessingShape" '
+    'xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex"'
 )
 # The app counts in the web's pixels, of which 96 are an inch.
 _PIXEL = Pt(0.75)
@@ -36,25 +41,44 @@ def add_diagram(
     """Draw the diagram in the paragraph. No other drawing has its `number`."""
     scale = min(_PIXEL, wide / drawn.width, _TALLEST / drawn.height)
     shapes = _Shapes(scale, font)
-    width, height = shapes.long(drawn.width), shapes.long(drawn.height)
-    told = quoted(_told(drawn))
+    needs = "wpg" if drawn.picture is None else "wpg w16se"
+    either = parse_xml(
+        f"<mc:AlternateContent {nsdecls('w', 'wp', 'a')} {_SHAPES}>"
+        f'<mc:Choice Requires="{needs}">{_group(drawn, shapes, number)}</mc:Choice>'
+        "</mc:AlternateContent>"
+    )
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    paragraph.add_run()._element.append(
-        parse_xml(
-            f"<mc:AlternateContent {nsdecls('w', 'wp', 'a')} {_SHAPES}>"
-            '<mc:Choice Requires="wpg"><w:drawing>'
-            '<wp:inline distT="0" distB="0" distL="0" distR="0">'
-            f'<wp:extent cx="{width}" cy="{height}"/>'
-            f'<wp:docPr id="{number}" name="Diagram {number}" descr={told}/>'
-            "<wp:cNvGraphicFramePr/><a:graphic>"
-            f'<a:graphicData uri="{_OFFICE}wordprocessingGroup"><wpg:wgp>'
-            "<wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>"
-            f'<a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/>'
-            f'<a:chOff x="0" y="0"/><a:chExt cx="{width}" cy="{height}"/>'
-            f"</a:xfrm></wpg:grpSpPr>{''.join(shapes.all_of(drawn))}"
-            "</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing>"
-            "</mc:Choice></mc:AlternateContent>"
+    run = paragraph.add_run()
+    if drawn.picture is not None:
+        # For a program that can't read the shapes.
+        width, height = shapes.long(drawn.width), shapes.long(drawn.height)
+        picture = run.part.new_pic_inline(
+            io.BytesIO(drawn.picture), Emu(width), Emu(height)
         )
+        # Only one of the two is ever shown, so they share the number.
+        picture.docPr.id = number
+        fallback = parse_xml(
+            f"<mc:Fallback {nsdecls('w')} {_SHAPES}><w:drawing/></mc:Fallback>"
+        )
+        fallback[0].append(picture)
+        either.append(fallback)
+    run._element.append(either)
+
+
+def _group(drawn: LaidOutDiagram, shapes: "_Shapes", number: int) -> str:
+    width, height = shapes.long(drawn.width), shapes.long(drawn.height)
+    return (
+        '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        f'<wp:extent cx="{width}" cy="{height}"/>'
+        f'<wp:docPr id="{number}" name="Diagram {number}" '
+        f"descr={quoted(_told(drawn))}/>"
+        "<wp:cNvGraphicFramePr/><a:graphic>"
+        f'<a:graphicData uri="{_OFFICE}wordprocessingGroup"><wpg:wgp>'
+        "<wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>"
+        f'<a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/>'
+        f'<a:chOff x="0" y="0"/><a:chExt cx="{width}" cy="{height}"/>'
+        f"</a:xfrm></wpg:grpSpPr>{''.join(shapes.all_of(drawn))}"
+        "</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing>"
     )
 
 
