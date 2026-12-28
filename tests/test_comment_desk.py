@@ -40,6 +40,7 @@ DOES = {
     "Add jam": Does("I added jam.", longer),
     "Which bread?": Does("Any bread will do."),
     "Add the place": Does("Which place is it?"),
+    "Louder please": Does("It's louder now.", louder, "I made it louder."),
     "Split it": Does("It's two now.", lambda message: "Bring bread.\n\nAnd butter."),
     "Start over": Does("All new.", lambda message: "Bring nothing."),
 }
@@ -83,6 +84,46 @@ def test_a_question_gets_an_answer_and_changes_nothing(tmp_path: Path) -> None:
         assert (first.lines[-1].state, first.lines[-1].landed_in) == ("done", None)
         assert second.lines[-1].state == "asks"
         assert await kit.texts() == ["Bring bread.", "Bring cheese.", "Meet at noon."]
+
+    asyncio.run(scenario())
+
+
+def test_a_change_only_told_of_is_asked_for_once_and_then_made(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        told = await kit.add(1, "Louder please", ONE)
+        await kit.until_answered()
+        last = (await kit.comment(told)).lines[-1]
+        assert (last.text, last.landed_in) == ("It's louder now.", 2)
+        assert (await kit.texts())[0] == "Bring bread!"
+        assert len(kit.model.requests) == 3
+        assert words.NOTHING_CHANGED_YET in str(kit.model.requests[1].messages)
+
+        # An answer goes back once too, and never twice. So does a question of the
+        # helper's own, since it may follow "I made it louder."
+        kit.model.requests.clear()
+        await kit.add(2, "Which bread?", TWO)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 2
+        await kit.add(3, "Add the place", THREE)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 4
+        assert (await kit.comment(f"c-{3:012x}")).lines[-1].state == "asks"
+
+    asyncio.run(scenario())
+
+
+def test_an_answer_near_a_limit_is_not_risked(tmp_path: Path) -> None:
+    # One reply takes 40,800 tokens, and making a change would take two more.
+    spec = dataclasses.replace(SPEC, max_tokens=50_000)
+    kit = desk(tmp_path, PARTS, DOES, spec=spec)
+
+    async def scenario() -> None:
+        asked = await kit.add(1, "Which bread?", ONE)
+        await kit.until_answered()
+        assert (await kit.comment(asked)).lines[-1].text == "Any bread will do."
+        assert len(kit.model.requests) == 1
 
     asyncio.run(scenario())
 
