@@ -94,7 +94,8 @@ public struct SetModelsLocal: Sendable, Equatable {
     /// What its "Rename" starts from. None for one that cannot have another
     /// name now.
     public let names: ModelNames?
-    /// What runs it, or how much of it is here.
+    /// How big its file is, or how much of it is here. What runs it, when
+    /// that says no size.
     public let place: AppWords?
     /// Why it cannot be used, when it cannot.
     public let why: AppWords?
@@ -247,7 +248,7 @@ private func localModels(_ sources: ModelSources, canRename: Bool, mayTest: Bool
             names: canRename && model.unfit == nil
                 ? ModelNames(model: model.pick(in: app), own: model.label, given: model.shownAs)
                 : nil,
-            place: SetModelsWords.app.known(app),
+            place: model.sizeBytes.map(modelSizeWords) ?? SetModelsWords.app.known(app),
             why: model.unfit.flatMap(SetModelsWords.unfit.known),
             act: model.canDelete && !inUse ? .delete(model.name) : nil,
             pick: model.unfit == nil ? model.pick(in: app) : nil,
