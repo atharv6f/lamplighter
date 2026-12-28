@@ -1,4 +1,4 @@
-// What the owner types into the usage page's limits, read as the values
+// What the owner types into the limits' fields, read as the values
 // `usage.set_limits` takes: dollars as millionths of a dollar, minutes as
 // seconds, and whole numbers. An empty field is no limit. Anything else is
 // refused before it is sent, with what the field takes.

@@ -89,6 +89,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -208,9 +209,11 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
+    Asker,
     BlobStore,
     Channel,
     Clock,
@@ -219,6 +222,7 @@ from lamplighter.ports import (
     DiskFolderStore,
     Event,
     Failure,
+    FolderStore,
     HealthCheck,
     IdSource,
     JobLedger,
@@ -298,8 +302,10 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `artifacts` is what a run makes and changes artifacts with, and
-    `artifact_stores` where they are saved, which deleting reads.
+    those too. `use` counts what every run took: it is held once, since its
+    first count reads the whole log. `artifacts` is what a run makes and
+    changes artifacts with, and `artifact_stores` where they are saved, which
+    deleting reads.
     """
 
     stores: Stores
@@ -314,6 +320,8 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
+    folders: FolderStore
+    use: OwnUse
     artifacts: ArtifactParts
 
 
@@ -714,13 +722,15 @@ def store_tools(
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
     skill_changes: tuple[ToolProvider, ...],
+    told_zone: Callable[[], ZoneInfo],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
     with every job in sight: an ordinary session's are kept to the jobs that
     are not private. `skill_changes` is the tool that changes a skill, or
-    nothing in a service that has no settings file.
+    nothing in a service that has no settings file. `told_zone` gives the
+    zone of the days your use is counted in, which are the days the app shows.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -733,10 +743,29 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    saved, folders = opened.saved_jobs, opened.folders
+
+    def use_for(asker: Asker) -> LookAtUse:
+        return LookAtUse(opened.use, saved, folders, parts.clock, told_zone, asker)
+
     reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
+        (
+            jobs,
+            *ordinary,
+            *chats,
+            use_for("run"),
+            *reminding,
+            parts.skill_tools,
+            *skill_changes,
+        ),
+        (
+            jobs,
+            *tools_on_jobs(on_jobs),
+            *private_chats,
+            use_for("private_run"),
+            *reminding,
+        ),
         opened.stores.disk_folders,
     )
 
@@ -2147,6 +2176,7 @@ class _Service:
                 asker="private_run",
             ),
             self._skill_changes(),
+            self._told_zone,
         )
 
     def _skill_changes(self) -> tuple[ToolProvider, ...]:
