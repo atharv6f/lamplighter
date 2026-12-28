@@ -297,7 +297,9 @@ class JobTicker:
             events = await self._parts.log.read(row.session_id or "", 0)
             if isinstance(events, Failure):
                 return events
-            if run_is_open(events):
+            # A check's next look waits for this one's row to be settled too: only
+            # then is it known whether it owes the email it was to read.
+            if run_is_open(events) or job_of(row).watch is not None:
                 found.add(row.job_id)
         return found
 

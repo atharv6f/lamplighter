@@ -60,6 +60,7 @@ class CheckChat:
         self.jobs = SqliteJobStore(connection)
         self.findings = SqliteFindingStore(connection)
         self.busy = False
+        self.chat_spec = SPEC
         self.zone = ZoneInfo("UTC")
         self.write("Tell me about the lease.", says("I will."))
         self.check = check_job(watch)
@@ -96,7 +97,7 @@ class CheckChat:
         message = inbound(f"m{len(self.asked)}", text, CHAT)
         message = dataclasses.replace(message, answers=answers)
         assert not isinstance(run(self.loop.inbox.accept(message)), Failure)
-        found = run(run_turn(CHAT, SPEC, self.loop.deps))
+        found = run(run_turn(CHAT, self.chat_spec, self.loop.deps))
         assert not isinstance(found, Failure), found
 
     def change(self, **fields: object) -> None:

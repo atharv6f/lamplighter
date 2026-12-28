@@ -1,0 +1,220 @@
+"""A made-up check from new email to its chat: the tick, its looks and the teller.
+
+The parts are the service's own, on one store on the drive. The watch of the email
+and the model say what the test gives them.
+"""
+
+import dataclasses
+from collections.abc import Mapping, Set
+from datetime import timedelta
+from pathlib import Path
+
+from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.sqlite import SqliteInbox, SqliteJobLedger
+from lamplighter.app.chat import Connectors
+from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec
+from lamplighter.core import (
+    GrantedSet,
+    MailLook,
+    MailPlace,
+    RunLimits,
+    RunSpec,
+    run_turn,
+)
+from lamplighter.core.look_ending import END_LOOK
+from lamplighter.ports import (
+    CameBefore,
+    Event,
+    Failure,
+    HealthCheck,
+    JsonObject,
+    JsonValue,
+    ModelProfile,
+    NewMail,
+    OccurrenceRow,
+    ToolCallPart,
+    ToolResult,
+    ToolSpec,
+    Watch,
+    WorkspaceInfo,
+)
+from tests.check_chat_kit import MOST, CheckChat, run, says
+from tests.model_samples import PROFILE
+from tests.service_kit import service_config
+from tests.tooling_kit import tooling_for
+from tests.watch_kit import EMAIL
+
+READ, SEND, FETCH = "gmail__search", "gmail__send", "web_fetch"
+PLACE: MailPlace = ("the-lease", "gmail")
+MAIL = GrantedSet("gmail", "Made-up mail.", (READ, SEND))
+_ANY: JsonObject = {"type": "object", "properties": {}}
+DONE = says("Done.")
+
+
+def looks(*calls: tuple[str, JsonObject]) -> ScriptedReply:
+    parts = tuple(ToolCallPart(f"c{n}", *call) for n, call in enumerate(calls))
+    return ScriptedReply(parts, "tool_calls")
+
+
+def ends_look(
+    *findings: JsonObject, ending: str | None = None, **more: JsonValue
+) -> ScriptedReply:
+    said: JsonObject = {
+        "ending": ending or ("done" if findings else "nothing_new"),
+        "headline": "Rosa wrote",
+        "findings": list[JsonValue](findings),
+        **more,
+    }
+    return looks((END_LOOK, said))
+
+
+def found(headline: str = "Rosa sent the lease", **more: JsonValue) -> JsonObject:
+    words = "It is attached."
+    quiet = {"user_must": "", "otherwise": ""}
+    return {"topic": 1, "headline": headline, "words": words, **quiet, **more}
+
+
+class CheckLife(CheckChat):
+    """The chat and its check, with the tick that starts and settles its looks."""
+
+    def __init__(self, folder: Path, watch: Watch = EMAIL) -> None:
+        super().__init__(folder, watch)
+        self.called: list[str] = []
+        self.skills: frozenset[str] | None = frozenset()
+        self.mail: dict[MailPlace, MailLook] = {}
+        self.rehearsed = 0
+        self.ledger = SqliteJobLedger(self.connection)
+        inbox = SqliteInbox(self.connection, MOST)
+        self.loop = dataclasses.replace(
+            self.loop, inbox=inbox, tools=self._tools(), jobs=self.ledger
+        )
+        self.config = service_config(folder)
+        self.connectors = Connectors(sets=(MAIL,))
+        self.tooling = dataclasses.replace(
+            tooling_for(self.config, self.loop.tools)(InMemoryBlobStore(MOST)),
+            connectors=self.connectors,
+        )
+        self.ticker = JobTicker(
+            JobParts(
+                folder=folder,
+                saved=self.jobs,
+                ledger=self.ledger,
+                findings=self.findings,
+                inbox=inbox,
+                outbox=self.outbox,
+                log=self.log,
+                clock=self.clock,
+                repos=(),
+                local_models=self._no_models,
+                skills=self._skills,
+                profiles=self._profiles,
+                wake=lambda: None,
+                rehearse=self._rehearse,
+                connectors=lambda: self.connectors,
+                workspaces=self._copies,
+                mail=self._mail,
+            )
+        )
+        self.tick()
+
+    def _tools(self) -> ScriptedTools:
+        def tool(name: str, outward: bool = False) -> ScriptedTool:
+            async def answer(arguments: JsonObject) -> ToolResult:
+                del arguments
+                self.called.append(name)
+                return ToolResult("Rosa: the lease is attached.", False, "none")
+
+            spec = ToolSpec(name, "A made-up tool.", _ANY)
+            return ScriptedTool(spec, answer, taints=True, outward=outward)
+
+        return ScriptedTools([tool(READ), tool(SEND, outward=True), tool(FETCH)])
+
+    async def _no_models(self) -> Mapping[str, HealthCheck] | None | Failure:
+        return None
+
+    async def _skills(self) -> frozenset[str] | None | Failure:
+        return self.skills
+
+    async def _profiles(self) -> Mapping[str, ModelProfile] | None | Failure:
+        return {"frontier": PROFILE}
+
+    async def _copies(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        return ()
+
+    async def _rehearse(
+        self, row: OccurrenceRow, before: CameBefore | None
+    ) -> Failure | None:
+        del row, before
+        self.rehearsed += 1
+        return None
+
+    async def _mail(
+        self, could_start: Set[str]
+    ) -> Mapping[MailPlace, MailLook] | Failure:
+        del could_start
+        return self.mail
+
+    def later(self, **time: float) -> None:
+        self.clock.wall_step += timedelta(**time)
+
+    def tick(self) -> None:
+        """One tick of the service's: the jobs first, and then what was found."""
+        failed = run(self.ticker.tick())
+        assert failed is None, failed
+        super().tick()
+
+    def mail_came(self, *ids: str) -> None:
+        marks = run(self.ledger.mail_marks())
+        assert not isinstance(marks, Failure)
+        senders = tuple(sorted(one.at for one in _watch(self).looks_at))
+        upto = dataclasses.replace(marks[PLACE], place=ids[-1])
+        self.mail[PLACE] = MailLook(marks[PLACE], senders, NewMail(ids, 0, upto))
+        self.tick()
+
+    @property
+    def rows(self) -> tuple[OccurrenceRow, ...]:
+        """The check's looks, newest first."""
+        rows = run(self.ledger.rows("2000-01-01T00:00:00.000Z", 100))
+        assert not isinstance(rows, Failure)
+        return rows
+
+    def spec(self, row: OccurrenceRow) -> RunSpec:
+        limits = RunLimits(None, None, None, None)
+        spec = job_spec(
+            self.config, row, self.tooling, self.tooling, "rev", False, limits
+        )
+        # The loop's one made-up model stands for the one the settings name.
+        own = self.chat_spec
+        return dataclasses.replace(spec, models=own.models, routes=own.routes)
+
+    def look(self, *replies: ScriptedReply) -> OccurrenceRow:
+        """Carry the look that was started to its end, and let the next tick see it."""
+        row = self.rows[0]
+        assert row.state == "running", row
+        self.script = list(replies)
+        deps = dataclasses.replace(
+            self.loop.deps, jobs=self.ledger, saved_jobs=self.jobs
+        )
+        turned = run(run_turn(row.session_id or "", self.spec(row), deps))
+        assert not isinstance(turned, Failure), turned
+        assert self.script == [], "the model was asked fewer times than the test says"
+        self.later(seconds=15)
+        self.tick()
+        return self.rows[0]
+
+    def of_look(self, row: OccurrenceRow) -> tuple[Event, ...]:
+        events = run(self.log.read(row.session_id or "", 0))
+        assert not isinstance(events, Failure)
+        return events
+
+    def brief(self) -> str:
+        """All that the newest look was told, as its model read it first."""
+        assert self.asked[-1].messages[0].role == "user"
+        first = self.asked[-1].messages[0]
+        return "\n".join(part.text for part in first.parts if part.kind == "text")
+
+
+def _watch(life: CheckChat) -> Watch:
+    assert life.check.watch is not None
+    return life.check.watch
