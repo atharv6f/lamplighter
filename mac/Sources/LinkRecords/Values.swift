@@ -856,8 +856,11 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     /// One time.
     public static let once = JobStartKind(rawValue: "once")
 
+    /// New email.
+    public static let email = JobStartKind(rawValue: "email")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once]
+    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
@@ -1955,6 +1958,32 @@ public struct UndoHeading: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [UndoHeading] = [UndoHeading.willUndo, UndoHeading.changedSince, UndoHeading.cannotUndo]
+}
+
+/// How often a reminder comes again.
+public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Every day.
+    public static let day = ReminderRepeat(rawValue: "day")
+
+    /// Every week, on its weekday.
+    public static let week = ReminderRepeat(rawValue: "week")
+
+    /// Every month, on its day.
+    public static let month = ReminderRepeat(rawValue: "month")
+
+    /// Every year, on its date.
+    public static let year = ReminderRepeat(rawValue: "year")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

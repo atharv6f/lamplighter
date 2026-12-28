@@ -81,6 +81,7 @@ from lamplighter.core.day_tally import (
     DailyCaps,
     DayCaps,
     DayCount,
+    no_room_for_a_run,
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
@@ -157,6 +158,13 @@ from lamplighter.core.loop_limits import (
     trials_not_run,
 )
 from lamplighter.core.loop_report import LoopFacts, LoopLimits, loop_lines
+from lamplighter.core.mail_starts import (
+    MailLook,
+    MailPlace,
+    mail_plan,
+    mail_starts,
+    starts_by_mail,
+)
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -195,6 +203,7 @@ from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
 from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
+from lamplighter.core.next_request import KeepGoing, next_request, read_next
 from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -212,13 +221,19 @@ from lamplighter.core.occurrence_facts import (
 from lamplighter.core.offer_look import (
     CHOOSE_OFFER,
     Chosen,
+    Line,
     Look,
     look_at,
     look_request,
     read_look,
 )
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
-from lamplighter.core.offer_reasons import reasons_of
+from lamplighter.core.offer_reasons import (
+    WeeklyHabit,
+    reasons_of,
+    same_requests,
+    weekly_habit,
+)
 from lamplighter.core.offer_replay import Around, Replied, Replies
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
@@ -281,6 +296,7 @@ from lamplighter.core.rehearsals import (
     rehearsal_row,
     shadow_inbound,
 )
+from lamplighter.core.repeat_limits import OffersMade, offered_payload
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
 from lamplighter.core.results_waiting import results_waiting
@@ -483,6 +499,15 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "Line",
+    "same_requests",
+    "KeepGoing",
+    "OffersMade",
+    "WeeklyHabit",
+    "next_request",
+    "offered_payload",
+    "read_next",
+    "weekly_habit",
     "ArtifactParts",
     "CommentDesk",
     "CommentParts",
@@ -730,6 +755,11 @@ __all__ = [
     "wilson_bounds",
     "wilson_text",
     "TickPlan",
+    "MailLook",
+    "MailPlace",
+    "mail_plan",
+    "mail_starts",
+    "starts_by_mail",
     "tick",
     "Settled",
     "job_run_spec",
@@ -792,6 +822,7 @@ __all__ = [
     "TOOL_RESULT",
     "CapsReached",
     "DailyCaps",
+    "no_room_for_a_run",
     "DayCaps",
     "DayCount",
     "DayReport",

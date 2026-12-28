@@ -331,17 +331,22 @@ from lamplighter.ports.job_ledger import (
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.job_starts import (
+    CLOCK_FIELDS,
+    MOST_STARTS,
     START_FIELDS,
     WEEKDAYS,
     AtTimes,
     Every,
     Once,
+    OnEmail,
     Start,
     Weekday,
     is_date,
-    start_asked,
+    mail_accounts_named,
+    name_of_account,
     start_fields,
     start_from_fields,
+    starts_asked,
 )
 from lamplighter.ports.job_store import (
     JobPut,
@@ -370,6 +375,20 @@ from lamplighter.ports.ledger_check import (
     read_row,
     refused_row,
     row_text,
+)
+from lamplighter.ports.mailbox import (
+    MOST_NEW_MAIL,
+    MOST_SENDERS,
+    ArrivedMail,
+    Mailbox,
+    MailMark,
+    NewMail,
+    SavedMailMark,
+    is_arrived,
+    is_from,
+    is_mail_account,
+    is_message_id,
+    is_sender,
 )
 from lamplighter.ports.memory_store import (
     KEPT_STATUSES,
@@ -472,6 +491,13 @@ from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.read_gate import Asker, may_know, run_asker
+from lamplighter.ports.reminder_recipe import (
+    REMINDERS_SERVER,
+    ReminderSet,
+    reminder_of,
+    remove_reminder,
+)
+from lamplighter.ports.reminders import Reminder, Reminders, RepeatEvery
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -961,7 +987,26 @@ __all__ = [
     "author_parts",
     "PullHeads",
     "HostedRepo",
+    "REMINDERS_SERVER",
+    "Reminder",
+    "ReminderSet",
+    "Reminders",
+    "RepeatEvery",
+    "remove_reminder",
+    "reminder_of",
     "RepoHost",
+    "MOST_NEW_MAIL",
+    "MOST_SENDERS",
+    "ArrivedMail",
+    "MailMark",
+    "Mailbox",
+    "NewMail",
+    "SavedMailMark",
+    "is_arrived",
+    "is_from",
+    "is_mail_account",
+    "is_message_id",
+    "is_sender",
     "RepoRemote",
     "PartSave",
     "MOST_TOGETHER",
@@ -1160,7 +1205,12 @@ __all__ = [
     "Once",
     "Start",
     "is_date",
-    "start_asked",
+    "starts_asked",
+    "mail_accounts_named",
+    "name_of_account",
+    "CLOCK_FIELDS",
+    "MOST_STARTS",
+    "OnEmail",
     "start_fields",
     "start_from_fields",
     "JobPut",
