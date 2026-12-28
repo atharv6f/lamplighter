@@ -40,6 +40,8 @@ struct ChatRowView: View {
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
             AnswerFoot(line: line, session: session, forms: chat.replyForms, context: context)
+        case .artifact(let artifact):
+            ArtifactCard(row: artifact, session: session, context: context)
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):

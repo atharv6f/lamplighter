@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import logging
+import time
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ from lamplighter.core import Health, Held
 from lamplighter.ports import Failure, HealthCheck, service_session_id
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
+from tests.ladder_kit import SteeredHealth
 from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
@@ -133,6 +135,18 @@ def watch_on(
         return dict(checks)
 
     return HealthWatch(dict(checks), now, clock, telling)
+
+
+def test_a_program_that_hangs_does_not_hold_up_a_tick() -> None:
+    telling = FakeTelling()
+    hung = SteeredHealth(hang=True)
+    health = watch_on({"Local model": hung}, FakeClock(), telling)
+    began = time.monotonic()
+    run(health(0.0))
+    # Ticks far apart are taken for a Mac that woke up, and hold up the jobs.
+    assert time.monotonic() - began < 3.0
+    assert hung.cancelled == 1
+    assert telling.asked == []
 
 
 def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() -> None:

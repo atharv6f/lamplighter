@@ -273,6 +273,18 @@ def test_what_a_chat_does_with_jobs_and_skills_has_a_name(
     assert _step(fold(state, _intent(log, call))).label == label
 
 
+@pytest.mark.parametrize("what", ["made", "changed"])
+def test_a_step_says_which_artifact_it_saved(what: str) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="make_artifact", arguments={"title": "Trip"})
+    state, _ = _replied(log, call)
+    state = fold(state, _intent(log, call)).fold
+    assert _step(fold(state, _result(log, call))).artifact is None
+    saved: JsonObject = {"id": "a-00000000000a", "version": 1, "what": what}
+    step = _step(fold(state, _result(log, call, artifact=saved)))
+    assert step.artifact == "a-00000000000a"
+
+
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     # A command's target is `.`, its work folder, which names nothing.
     log = Log()
@@ -299,6 +311,8 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
         ("search_chats", {"words": "ferry"}, "ferry"),
         ("read_chat", {"chat": "sess-b", "turn": 2}, "sess-b"),
+        ("make_artifact", {"type": "page", "title": "Rent or buy"}, "Rent or buy"),
+        ("find_artifacts", {"words": "rent"}, "rent"),
         # Its target says it already.
         ("read_file", {"path": "notes.txt"}, None),
         # A call the argument check refused may hold anything.

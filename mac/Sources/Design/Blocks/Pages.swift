@@ -297,7 +297,7 @@ public struct ChatPage<
     public var body: some View {
         VStack(spacing: 0) {
             banner
-            HStack(alignment: .top, spacing: 0) {
+            GivesWayRow {
                 VStack(spacing: 0) {
                     // Above the talk, so a menu opened from the head's
                     // controls is drawn over the rows rather than under them.
@@ -456,9 +456,13 @@ private struct HeldAtItsEnd: ViewModifier {
     /// Goes once this update is over. A message just sent is laid out by
     /// then, and a scroll the screen makes in the same update, to the row
     /// that was first before older ones came in, is over: two scrolls in one
-    /// update add up to a place that is neither.
+    /// update add up to a place that is neither. By then the owner may have
+    /// begun to scroll, and is left alone.
     private func goToEnd() {
-        Task { scroll?.scrollTo(WholeTalk(), anchor: .bottom) }
+        Task {
+            guard ownerIsAtTheEnd else { return }
+            scroll?.scrollTo(WholeTalk(), anchor: .bottom)
+        }
     }
 }
 

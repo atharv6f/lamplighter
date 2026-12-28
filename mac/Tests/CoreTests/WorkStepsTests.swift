@@ -44,6 +44,26 @@ private func said(_ line: StepLine) -> String {
 
 private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line) } ?? [] }
 
+@Test func whatAChatDoesWithArtifactsReadsAsASentence() {
+    let work = row([
+        step("a", "asked_how_to_make", tool: "make_artifact"),
+        step("b", "made_page", tool: "make_artifact", asked: "Rent or buy"),
+        step("c", "read_artifact", tool: "read_artifact"),
+        step("d", "changed_document", tool: "change_artifact", target: "artifacts"),
+        step("e", "searched_artifacts", tool: "find_artifacts", asked: "rent"),
+        step("f", "made_sheet", tool: "make_artifact", .running, asked: "Trip"),
+    ])
+    #expect(
+        lines(work) == [
+            "Got ready to make it", "Made Rent or buy", "Read what was made earlier",
+            "Changed a document", "Looked for rent", "Making Trip",
+        ])
+    for tool in ["make_artifact", "read_artifact", "change_artifact", "find_artifacts"] {
+        #expect(ToolNames.ownWords(tool) != nil)
+    }
+    for label in artifactPhrases.keys { #expect(WorkingTheme(label: label) != nil) }
+}
+
 @Test func aStepInAnAccountNeverShowsItsToolsOwnNameOrIds() {
     let work = row([
         step(

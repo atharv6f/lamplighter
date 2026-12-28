@@ -179,6 +179,7 @@ def test_a_needless_or_wrong_question_goes_back(
     events = ran(calls(asked), says("Done."), said=said)
     (result,) = payloads(events, "tool_result")
     assert why in str(result["text"]) and result["is_error"] is True
+    assert result["refused"] is True
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 

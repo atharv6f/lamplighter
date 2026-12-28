@@ -36,6 +36,16 @@ class SheetParts:
     calculator: SheetCalculator
 
 
+def not_worked_out(failure: Failure) -> Refusal:
+    """Give the answer for what couldn't be worked out or made into a file.
+
+    A failed store is a Failure, which ends the service so that it starts anew. A
+    sheet that is too heavy, or a program beside the service that failed, is no
+    reason for that: it would end again each time you look at the sheet.
+    """
+    return refusal("not_worked_out", failure.message)
+
+
 def owner_day(context: LinkContext) -> date:
     """Give the day it is for you, which `TODAY()` in a sheet is."""
     zone = told_zone(context.settings.held.get())
@@ -59,7 +69,7 @@ async def sheet_values(
     for table in tables:
         values = await work_out(calculator, table, today)
         if isinstance(values, Failure):
-            return values
+            return not_worked_out(values)
         views.append(table_view(table, values, today.year))
     text = json.dumps(views, ensure_ascii=False, separators=(",", ":"))
     offset = params.offset or 0
@@ -88,7 +98,7 @@ async def sheet_behind(
     for table in found[1]:
         answer = await behind(calculator, table, params.part, owner_day(context))
         if isinstance(answer, Failure):
-            return answer
+            return not_worked_out(answer)
         if answer is not None:
             return _record(answer, at_pos)
     return refusal("no_such", _NO_NUMBER)
