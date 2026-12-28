@@ -32,6 +32,7 @@ from tests.memory_kit import by_command
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, job
 from tests.things_kit import things_with
+from tests.watch_kit import NoFindings
 
 NOTES = job("notes", every_minutes=60)
 FACT_ID = "m-0123456789ab"
@@ -52,7 +53,9 @@ def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
         ledger,
         SqliteChangeStore(bench.connection),
     )
-    parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
+    parts = JobsParts(
+        ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger(), NoFindings()
+    )
     _with(bench, parts, things_with({"job": reader}))
 
 

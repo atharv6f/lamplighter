@@ -1,7 +1,7 @@
 """The capability `jobs`: your jobs as they are saved, and their mark."""
 
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from lamplighter.app.link.checks_parts import ChecksParts
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -11,10 +11,11 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link import due_times, jobs_mark
-from lamplighter.ports import Failure, SavedJob
+from lamplighter.ports import Failure, SavedFinding, SavedJob
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
+    Job,
     JobDraft,
     JobGetParams,
     JobGetReturns,
@@ -27,6 +28,9 @@ from lamplighter.ports.owner_records import (
 # making the read walk its whole schedule.
 _UPCOMING = 5
 _UPCOMING_WITHIN = timedelta(days=31)
+# How many of a check's newest findings are read. Some of them may still wait for
+# their time, and those are not shown.
+_FOUND_READ = 20
 
 
 async def job_list(
@@ -58,7 +62,12 @@ async def _listed(
     if isinstance(saved, Failure):
         return saved
     now = context.clock.now()
-    jobs = tuple(job_shown(parts.folder, each, now) for each in saved)
+    jobs: list[Job] = []
+    for each in saved:
+        shown = await _shown(parts, each, now)
+        if isinstance(shown, Failure):
+            return shown
+        jobs.append(shown)
     skips = await parts.ledger.skips()
     if isinstance(skips, Failure):
         return skips
@@ -66,11 +75,20 @@ async def _listed(
     if isinstance(drafts, Failure):
         return drafts
     return JobListReturns(
-        jobs=jobs,
+        jobs=tuple(jobs),
         drafts=drafts,
         rev=jobs_mark(jobs, drafts, skips),
         at_pos=at_pos,
     )
+
+
+async def _shown(parts: JobsParts, saved: SavedJob, now: datetime) -> Job | Failure:
+    found: tuple[SavedFinding, ...] | Failure = ()
+    if saved.job.watch is not None:
+        found = await parts.findings.of_job(saved.job.id, _FOUND_READ)
+        if isinstance(found, Failure):
+            return found
+    return job_shown(parts.folder, saved, now, found)
 
 
 async def _drafts_of(
@@ -110,8 +128,11 @@ async def job_get(
         resumed = await if_resumed(context, parts, job)
         if isinstance(resumed, Failure):
             return resumed
+    shown = await _shown(parts, found, now)
+    if isinstance(shown, Failure):
+        return shown
     return JobGetReturns(
-        job=job_shown(parts.folder, found, now),
+        job=shown,
         upcoming=upcoming[:_UPCOMING],
         if_resumed=resumed,
         at_pos=at_pos,

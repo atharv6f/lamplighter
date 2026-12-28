@@ -6,7 +6,7 @@ an artifact in the artifact store. Each kind says here how one of it comes back.
 
 Expected failures, and what each becomes:
 - a thing that isn't in the list, as it was brought back or emptied since:
-  `no_such`;
+  `no_such`, and so is a check whose chat is deleted;
 - a list that changed since you saw it, or a draft that can't take the
   skill: `changed_since_shown`.
 Any other failure of a store is a fault.
@@ -49,6 +49,7 @@ _KINDS: Mapping[str, records.DeletedKind] = {
     kind: kind for kind in records.DELETED_KIND_VALUES
 }
 _NOT_THERE = "That isn't in Deleted any more."
+CHAT_IS_GONE = "The chat this check tells you in isn't there, so it can't come back."
 
 
 async def deleted_list(
@@ -160,6 +161,15 @@ async def _bring_back_folder(
 async def _bring_back_job(
     context: LinkContext, thing: DeletedThing, by: ByYou
 ) -> Plan | Refusal | Failure:
+    if "chat" in thing.kept:
+        head = await context.log.head()
+        if isinstance(head, Failure):
+            return head
+        chat = await session_now(context, str(thing.kept["chat"]), head)
+        if isinstance(chat, Failure):
+            return chat
+        if chat is None:
+            return refusal("no_such", CHAT_IS_GONE)
     # It is on or paused as it was. The times it was due while it was deleted
     # are not made up for: the next look at the jobs starts from that moment.
     at, after = utc_text(context.clock.now()), {"name": thing.title}

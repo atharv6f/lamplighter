@@ -1256,6 +1256,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
+    /// Turn a check that is paused or has ended back on. A check only reads and tells the owner, so
+    /// it is a press. Any other job takes `job.resume`.
+    public static let jobWatchAgain =
+        Call<JobWatchAgainParams, JobWatchAgainReturns>(
+        row: CallRow(
+            name: "job.watch_again",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["bad_job", "changed_since_shown"]))
+
     /// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs
     /// stay in the record, and its id is never used again.
     public static let jobRemove =
@@ -2582,6 +2594,7 @@ public enum Calls {
         jobEnd.row,
         jobKeepOn.row,
         jobResume.row,
+        jobWatchAgain.row,
         jobRemove.row,
         jobDraft.row,
         jobSave.row,

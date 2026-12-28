@@ -4706,6 +4706,39 @@ public struct JobResumeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it
+/// is a press. Any other job takes `job.resume`.
+public struct JobWatchAgainParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// Makes the record from its fields.
+    public init(job: JobId) {
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+    }
+}
+
+/// Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it
+/// is a press. Any other job takes `job.resume`.
+public struct JobWatchAgainReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
 /// in the record, and its id is never used again.
 public struct JobRemoveParams: Codable, Sendable, Equatable {

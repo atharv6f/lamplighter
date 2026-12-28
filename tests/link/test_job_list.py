@@ -37,6 +37,7 @@ from tests.mail_start_kit import mail_job
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, paused
 from tests.skipping_ledger import SkippingLedger
+from tests.watch_kit import NoFindings
 
 LIMIT = 200_000
 # The fake clock starts on Thursday 2026-11-26 at 07:35:12 UTC.
@@ -93,6 +94,7 @@ class Bench:
             self.folder,
             NO_REPOS,
             InMemoryRolloutLedger(),
+            NoFindings(),
         )
         return LinkContext(
             log=log,

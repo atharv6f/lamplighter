@@ -24,7 +24,7 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words
 from lamplighter.core.watch_change import only_tells_more
 from lamplighter.core.watch_job import WatchPlan
-from lamplighter.core.watch_words import watch_words
+from lamplighter.core.watch_words import WatchWords, watch_words
 from lamplighter.ports import (
     Failure,
     JobPut,
@@ -40,6 +40,7 @@ from lamplighter.ports import (
     job_with_id,
     put_check_back,
     run_that_calls,
+    to_plain,
     utc_text,
 )
 
@@ -149,8 +150,9 @@ class CheckChanges:
                 "check": None,
                 "first_look": None,
                 "replaces": job_json(before),
+                "watch": to_plain(self._words(after, now)),
             },
-            said=self._words(after, now),
+            said=self._said(after, now),
             needs_no_yes=only_tells_more(before, after, now),
         )
 
@@ -175,7 +177,7 @@ class CheckChanges:
         saved = await self._parts.saved.put(put, utc_text(now))
         if isinstance(saved, Failure):
             return refused(MOVED) if saved.kind == "conflict" else saved
-        text = f"Changed the check {change.after.id}. {self._words(change.after, now)}"
+        text = f"Changed the check {change.after.id}. {self._said(change.after, now)}"
         return ToolResult(text, is_error=False, effect="done")
 
     async def check(self, probe: JsonObject) -> bool | None:
@@ -218,7 +220,7 @@ class CheckChanges:
         reads_anew = after.watch != before.watch or job_state(before, now) == "ended"
         same = same_source_check(after, here, now) if reads_anew else None
         if same is not None:
-            return refused(HAS_ONE.format(id=same.id, words=self._words(same, now)))
+            return refused(HAS_ONE.format(id=same.id, words=self._said(same, now)))
         return _Change(before, after)
 
     def _after(
@@ -256,9 +258,12 @@ class CheckChanges:
         base = dataclasses.replace(before, outside=outside)
         return checked_job(base, plan, now)
 
-    def _words(self, job: ScheduledJob, now: datetime) -> str:
+    def _words(self, job: ScheduledJob, now: datetime) -> WatchWords:
         connected = self._parts.account_tools(job.private)
         today = now.astimezone(ZoneInfo(job.zone)).date()
-        words = watch_words(job, connected, today).text
+        return watch_words(job, connected, today)
+
+    def _said(self, job: ScheduledJob, now: datetime) -> str:
+        words = self._words(job, now).text
         off = off_words(job, now)
         return words if off is None else f"{words} {off}"

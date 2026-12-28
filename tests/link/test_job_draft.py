@@ -20,7 +20,11 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path
-from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteFindingStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.check_drafting import drafted_check_name
 from lamplighter.app.config import Config
 from lamplighter.app.job_drafts import (
@@ -271,6 +275,7 @@ def drafting(
         store,
         repos,
         InMemoryRolloutLedger(),
+        SqliteFindingStore(connection),
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)

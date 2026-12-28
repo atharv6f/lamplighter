@@ -13,7 +13,12 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path, write_measured
-from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteEventLog,
+    SqliteFindingStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.job_drafts import (
     DRAFTS_FOLDER,
@@ -189,7 +194,14 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
     run(set_jobs(connection, (NOTES, WATER)))
     ledger, saved = SqliteJobLedger(connection), Meddling(connection)
     book = FileLedger(tmp_path / "ledger.jsonl")
-    jobs = JobsParts(ledger, saved, store, NO_REPOS, InMemoryRolloutLedger())
+    jobs = JobsParts(
+        ledger,
+        saved,
+        store,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        SqliteFindingStore(connection),
+    )
     checks = ChecksParts(store / CHECKS_FOLDER, book)
     # A job's removal looks in the log for a run that has begun.
     log = SqliteEventLog(connection, {}, LIMIT)

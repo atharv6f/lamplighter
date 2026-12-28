@@ -3995,6 +3995,29 @@
    "words": "made-up text"
   },
   "wait_hours": 7,
+  "watch": {
+   "found": [
+    {
+     "due_at": "2026-12-09T22:15:04Z",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "id": "made-up text",
+     "needs_owner": true,
+     "words": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ],
+   "kind": "web",
+   "over": "made-up text"
+  },
   "zone": "made-up text"
  },
  "JobDayParams": {
@@ -4166,6 +4189,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "changed": [
@@ -4332,6 +4378,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "level": "strong",
@@ -4344,7 +4413,42 @@
    }
   ],
   "replaces": "made-up Hash",
-  "strength": "necessary_only"
+  "strength": "necessary_only",
+  "watch": {
+   "last_month": 7,
+   "rows": [
+    {
+     "label": {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
+     "value": {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    }
+   ],
+   "sentence": [
+    {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ]
+  }
  },
  "JobDraftParams": {
   "form": {
@@ -4699,6 +4803,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "upcoming": [
@@ -4781,6 +4908,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "changed": [
@@ -4860,6 +4991,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "level": "strong",
@@ -4872,7 +5007,12 @@
      }
     ],
     "replaces": "made-up Hash",
-    "strength": "necessary_only"
+    "strength": "necessary_only",
+    "watch": {
+     "last_month": 7,
+     "rows": [],
+     "sentence": []
+    }
    }
   ],
   "jobs": [
@@ -4971,6 +5111,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    }
   ],
@@ -5391,6 +5536,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   }
  },
@@ -5477,6 +5645,43 @@
    "steps": 7
   },
   "unpriced": 7
+ },
+ "JobWatch": {
+  "found": [
+   {
+    "due_at": "2026-12-09T22:15:04Z",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "id": "made-up text",
+    "needs_owner": true,
+    "words": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "kind": "web",
+  "over": "made-up text"
+ },
+ "JobWatchAgainParams": {
+  "job": "made-up JobId"
+ },
+ "JobWatchAgainReturns": {
+  "at_pos": 7
  },
  "KeyEnrollParams": {
   "enrolment": "made-up ChallengeId",
@@ -7829,6 +8034,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    },
    "changed": [
@@ -7964,6 +8174,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    },
    "level": "strong",
@@ -7976,7 +8191,40 @@
     }
    ],
    "replaces": "made-up Hash",
-   "strength": "necessary_only"
+   "strength": "necessary_only",
+   "watch": {
+    "last_month": 7,
+    "rows": [
+     {
+      "label": {
+       "text": {
+        "cut": true,
+        "source": "outside",
+        "text": "made-up text",
+        "unseen": []
+       }
+      },
+      "value": {
+       "text": {
+        "cut": true,
+        "source": "outside",
+        "text": "made-up text",
+        "unseen": []
+       }
+      }
+     }
+    ],
+    "sentence": [
+     {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ]
+   }
   },
   "proposes_skill": {
    "cut": true,
@@ -8225,6 +8473,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "changed": [
@@ -8304,6 +8556,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "level": "strong",
@@ -8316,7 +8572,12 @@
      }
     ],
     "replaces": "made-up Hash",
-    "strength": "necessary_only"
+    "strength": "necessary_only",
+    "watch": {
+     "last_month": 7,
+     "rows": [],
+     "sentence": []
+    }
    },
    "proposes_skill": {
     "cut": true,
@@ -8554,7 +8815,11 @@
      "made_at": "2026-12-09T22:15:04Z",
      "planted": [],
      "replaces": "made-up Hash",
-     "strength": "necessary_only"
+     "strength": "necessary_only",
+     "watch": {
+      "rows": [],
+      "sentence": []
+     }
     },
     "proposes_skill": {
      "cut": true,
@@ -15142,6 +15407,43 @@
  },
  "WatchCloseParams": {},
  "WatchCloseReturns": {},
+ "WatchFinding": {
+  "due_at": "2026-12-09T22:15:04Z",
+  "headline": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "id": "made-up text",
+  "needs_owner": true,
+  "words": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
  "WatchOpenParams": {
   "after_pos": 7
  },
@@ -15350,7 +15652,11 @@
      "made_at": "2026-12-09T22:15:04Z",
      "planted": [],
      "replaces": "made-up Hash",
-     "strength": "necessary_only"
+     "strength": "necessary_only",
+     "watch": {
+      "rows": [],
+      "sentence": []
+     }
     },
     "proposes_skill": {
      "cut": true,
@@ -15593,6 +15899,68 @@
    }
   ]
  },
+ "WatchPiece": {
+  "address": "made-up text",
+  "field": "at_night",
+  "text": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "WatchRow": {
+  "label": {
+   "address": "made-up text",
+   "field": "at_night",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
+  "value": {
+   "address": "made-up text",
+   "field": "at_night",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  }
+ },
  "WatchSignalParams": {
   "signal": {
    "kind": "status",
@@ -15665,6 +16033,49 @@
     ]
    }
   }
+ },
+ "WatchWords": {
+  "last_month": 7,
+  "rows": [
+   {
+    "label": {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "value": {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   }
+  ],
+  "sentence": [
+   {
+    "address": "made-up text",
+    "field": "at_night",
+    "text": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ]
  },
  "WhoApproved": {
   "by": "made-up text",

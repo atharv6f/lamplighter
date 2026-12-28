@@ -37,10 +37,13 @@ from lamplighter.ports.owner_records import (
     JobPauseReturns,
     JobResumeParams,
     JobResumeReturns,
+    JobWatchAgainParams,
+    JobWatchAgainReturns,
 )
 
 CHANGED = "The job changed since you saw it. Look again."
 NOT_A_DAY = "The day it goes on again must be written YYYY-MM-DD, such as 2027-01-04."
+NOT_A_CHECK = "This is a job, and turning one back on takes the stronger yes."
 DAY_PASSED = "The day it goes on again must be after today."
 
 
@@ -140,6 +143,27 @@ async def job_resume(
     )
 
 
+async def job_watch_again(
+    context: LinkContext, params: JobWatchAgainParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan turning a check back on, with a press.
+
+    A check only reads what is connected and tells you, so it gets no power by this
+    that a stronger yes would have to guard. Any other job is refused.
+    """
+    found = await saved_job(context.own.get(JobsParts), params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    if found.job.watch is None:
+        return refusal("bad_job", NOT_A_CHECK)
+    on = turned_on(found.job, context.clock.now())
+    if on == found.job:
+        return Unchanged(JobWatchAgainReturns(at_pos=0))
+    return Plan(
+        _put(found.job, on, JobWatchAgainReturns(at_pos=0), client), state=params.job
+    )
+
+
 def _put(
     before: ScheduledJob, after: ScheduledJob, result: object, client: str
 ) -> Saved:
@@ -156,4 +180,5 @@ ACTS: Mapping[str, ActRow] = {
     "job.end": ActRow(handler=job_end),
     "job.keep_on": ActRow(handler=job_keep_on),
     "job.resume": ActRow(handler=job_resume),
+    "job.watch_again": ActRow(handler=job_watch_again),
 }

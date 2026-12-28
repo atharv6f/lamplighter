@@ -21,6 +21,7 @@ from lamplighter.ports import (
     Event,
     Evidence,
     Failure,
+    FindingStore,
     JobStore,
     JsonValue,
     OccurrenceRow,
@@ -38,6 +39,7 @@ from tests.link.settings_kit import settings_parts
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, job, utc
 from tests.skipping_ledger import SkippingLedger
+from tests.watch_kit import NoFindings
 
 LIMIT = 200_000
 NOTES = job("notes", every_minutes=60)
@@ -73,6 +75,8 @@ class JobsBench:
     rollout: InMemoryRolloutLedger = dataclasses.field(
         default_factory=InMemoryRolloutLedger
     )
+    # What the checks among the jobs found.
+    findings: FindingStore = dataclasses.field(default_factory=NoFindings)
     owner: Owner = dataclasses.field(default_factory=Owner)
     clock: FakeClock = dataclasses.field(default_factory=FakeClock)
     # What the status gives, and what needs you, when a read asks.
@@ -127,7 +131,14 @@ class JobsBench:
         head = asyncio.run(self.log.head())
         assert isinstance(head, int)
         hub = SignalHub()
-        parts = JobsParts(self.ledger, self.saved, self.folder, NO_REPOS, self.rollout)
+        parts = JobsParts(
+            self.ledger,
+            self.saved,
+            self.folder,
+            NO_REPOS,
+            self.rollout,
+            self.findings,
+        )
 
         async def status() -> Status | Failure:
             assert self.status is not None, "this read asks for no status"

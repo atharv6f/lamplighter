@@ -12,6 +12,7 @@ from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
 )
@@ -35,6 +36,7 @@ from lamplighter.ports.owner_records import (
     JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
+    JobWatchAgainParams,
     Status,
 )
 from scripts.made_up_jobs import set_jobs
@@ -55,6 +57,7 @@ _PARAMS: dict[str, Any] = {
     "job.end": JobEndParams,
     "job.keep_on": JobKeepOnParams,
     "job.resume": JobResumeParams,
+    "job.watch_again": JobWatchAgainParams,
 }
 
 
@@ -115,7 +118,14 @@ def job_act_bench(
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
-    parts = JobsParts(ledger, SqliteJobStore(connection), folder, NO_REPOS, in_use)
+    parts = JobsParts(
+        ledger,
+        SqliteJobStore(connection),
+        folder,
+        NO_REPOS,
+        in_use,
+        SqliteFindingStore(connection),
+    )
     context = LinkContext(
         log=log,
         status=_no_status,

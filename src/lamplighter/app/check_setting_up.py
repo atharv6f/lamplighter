@@ -21,7 +21,7 @@ from lamplighter.app.job_tools_parts import JobToolsParts, refused
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.job_state import job_state
-from lamplighter.core.watch_words import watch_words
+from lamplighter.core.watch_words import WatchWords, watch_words
 from lamplighter.ports import (
     RUN_STARTED,
     WEEKDAYS,
@@ -39,6 +39,7 @@ from lamplighter.ports import (
     Watch,
     job_json,
     run_that_calls,
+    to_plain,
     utc_text,
 )
 
@@ -110,7 +111,7 @@ class _Asked:
     # The job of the check a call asks for, and how often it would have told you.
     job: ScheduledJob
     last_month: int | None
-    words: str
+    words: WatchWords
 
 
 class CheckSetups:
@@ -162,7 +163,7 @@ class CheckSetups:
         asked = await self._asked(arguments)
         if not isinstance(asked, _Asked):
             return asked
-        said = asked.words
+        said = asked.words.text
         if asked.last_month is not None:
             said = f"{said} Last month: {asked.last_month}."
         store = str(self._parts.folder)
@@ -175,6 +176,7 @@ class CheckSetups:
                 "check": None,
                 "first_look": None,
                 "last_month": asked.last_month,
+                "watch": to_plain(asked.words),
             },
             said=said,
         )
@@ -220,7 +222,7 @@ class CheckSetups:
         if isinstance(saved, Failure):
             used = saved.kind == "conflict"
             return refused(ID_USED.format(id=planned)) if used else saved
-        text = STARTED.format(id=planned, words=asked.words)
+        text = STARTED.format(id=planned, words=asked.words.text)
         return ToolResult(text, is_error=False, effect="done")
 
     async def _asked(self, arguments: JsonObject) -> _Asked | ToolResult | Failure:
@@ -243,7 +245,9 @@ class CheckSetups:
         others = [each for each in jobs if each.from_chat == chat]
         same = same_source_check(job, others, now)
         if same is not None:
-            return refused(HAS_ONE.format(id=same.id, words=self._words(same, now)))
+            return refused(
+                HAS_ONE.format(id=same.id, words=self._words(same, now).text)
+            )
         last_month = _counted(arguments, job.watch, events)
         return _Asked(job, last_month, self._words(job, now))
 
@@ -271,10 +275,10 @@ class CheckSetups:
         )
         return checked_job(bare, plan, self._parts.clock.now())
 
-    def _words(self, job: ScheduledJob, now: datetime) -> str:
+    def _words(self, job: ScheduledJob, now: datetime) -> WatchWords:
         connected = self._parts.account_tools(job.private)
         today = now.astimezone(ZoneInfo(job.zone)).date()
-        return watch_words(job, connected, today).text
+        return watch_words(job, connected, today)
 
 
 def new_id(name: str, used: Collection[str]) -> str:

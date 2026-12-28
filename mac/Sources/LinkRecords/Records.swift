@@ -3247,6 +3247,140 @@ public struct JobStanding: Codable, Sendable, Equatable {
     }
 }
 
+/// A few words of the sentence a check is shown as.
+public struct WatchPiece: Codable, Sendable, Equatable {
+    /// The words.
+    public let text: MarkedText
+
+    /// The part of the check they show. Null for the words between.
+    public let field: WatchField?
+
+    /// The real address behind the name of a sender or a page.
+    public let address: String?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, field: WatchField? = nil, address: String? = nil) {
+        self.text = text
+        self.field = field
+        self.address = address
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case field
+        case address
+    }
+}
+
+/// A line under a check's sentence.
+public struct WatchRow: Codable, Sendable, Equatable {
+    /// What it is about.
+    public let label: WatchPiece
+
+    /// What holds for it.
+    public let value: WatchPiece
+
+    /// Makes the record from its fields.
+    public init(label: WatchPiece, value: WatchPiece) {
+        self.label = label
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case value
+    }
+}
+
+/// A check in words, as the card that sets it up shows it. The service writes them from what its
+/// looks will do.
+public struct WatchWords: Codable, Sendable, Equatable {
+    /// The sentence, in pieces that follow each other with nothing between.
+    public let sentence: [WatchPiece]
+
+    /// The lines under it.
+    public let rows: [WatchRow]
+
+    /// How often it would have told the owner last month, when the chat looked that up.
+    public let lastMonth: Int?
+
+    /// Makes the record from its fields.
+    public init(sentence: [WatchPiece], rows: [WatchRow], lastMonth: Int? = nil) {
+        self.sentence = sentence
+        self.rows = rows
+        self.lastMonth = lastMonth
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sentence
+        case rows
+        case lastMonth = "last_month"
+    }
+}
+
+/// One thing a check found, once the time to tell it has come. It may not stand in the chat yet,
+/// while the chat is busy.
+public struct WatchFinding: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: String
+
+    /// It in a few words.
+    public let headline: MarkedText
+
+    /// It in a sentence or two.
+    public let words: MarkedText
+
+    /// Whether it holds something only the owner can do or answer.
+    public let needsOwner: Bool
+
+    /// When the time to tell it came.
+    public let dueAt: Time
+
+    /// Makes the record from its fields.
+    public init(id: String, headline: MarkedText, words: MarkedText, needsOwner: Bool, dueAt: Time) {
+        self.id = id
+        self.headline = headline
+        self.words = words
+        self.needsOwner = needsOwner
+        self.dueAt = dueAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case headline
+        case words
+        case needsOwner = "needs_owner"
+        case dueAt = "due_at"
+    }
+}
+
+/// What makes a job a check: it reads and tells the owner in the chat it was set up in, and has no
+/// page of its own.
+public struct JobWatch: Codable, Sendable, Equatable {
+    /// What it looks at.
+    public let kind: WatchKind
+
+    /// The last few things it found, the newest first.
+    public let found: [WatchFinding]
+
+    /// The words that end it, when its newest look said that they hold now. The owner ends it or
+    /// keeps it going, with `job.end` or `job.keep_on`.
+    public let over: String?
+
+    /// Makes the record from its fields.
+    public init(kind: WatchKind, found: [WatchFinding], over: String? = nil) {
+        self.kind = kind
+        self.found = found
+        self.over = over
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case found
+        case over
+    }
+}
+
 /// One job in force, with every default filled in. It follows the code's `ScheduledJob`.
 public struct Job: Codable, Sendable, Equatable {
     /// Its id. A job's id is never used again.
@@ -3350,8 +3484,11 @@ public struct Job: Codable, Sendable, Equatable {
     /// none, and so has one that is paused or over.
     public let nextDue: Time?
 
+    /// What it watches, for a check. Null for every other job.
+    public let watch: JobWatch?
+
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil, watch: JobWatch? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3385,6 +3522,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.skill = skill
         self.fromChat = fromChat
         self.nextDue = nextDue
+        self.watch = watch
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3421,6 +3559,7 @@ public struct Job: Codable, Sendable, Equatable {
         case skill
         case fromChat = "from_chat"
         case nextDue = "next_due"
+        case watch
     }
 }
 
@@ -3722,8 +3861,11 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// When it was drafted.
     public let madeAt: Time
 
+    /// The check in words, for a job that is one.
+    public let watch: WatchWords?
+
     /// Makes the record from its fields.
-    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time, watch: WatchWords? = nil) {
         self.draft = draft
         self.draftHash = draftHash
         self.job = job
@@ -3737,6 +3879,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         self.fromChat = fromChat
         self.level = level
         self.madeAt = madeAt
+        self.watch = watch
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3753,6 +3896,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         case fromChat = "from_chat"
         case level
         case madeAt = "made_at"
+        case watch
     }
 }
 

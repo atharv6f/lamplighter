@@ -10,13 +10,14 @@ the call's arguments.
 from datetime import datetime
 from typing import TypeIs
 
-from lamplighter.core.job_change import paused_from
+from lamplighter.core.job_change import ended, paused_from
 from lamplighter.core.link.job_drafts import changed_names, job_differences
 from lamplighter.core.link.job_records import job_record
-from lamplighter.core.link.marked_text import marked_up_to_limit
-from lamplighter.ports import SavedJob, job_from_json, utc_text
+from lamplighter.core.link.marked_text import marked, marked_up_to_limit
+from lamplighter.core.watch_words import WatchPiece, words_from_json
+from lamplighter.ports import SavedJob, ScheduledJob, job_from_json, utc_text
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 
 def proposed_job(
@@ -29,8 +30,9 @@ def proposed_job(
 
     `whole` is what the call's plan showed whole, saved with the question.
     For a change it holds the job as it is now too, under `replaces`, and says
-    under `pauses` whether it would pause the job, which is drawn as paused when
-    the question was asked.
+    under `pauses` and `ends` whether it would pause or end the job, which is
+    drawn as paused or ended when the question was asked. For a check it holds
+    the check's words, under `watch`, and how often it would have told you.
     `question` is its id, the hash your yes is bound to and its level,
     which are the draft's id, hash and level: the yes saves this job, and
     nothing else does. `session` is the chat that proposed it, and `at`
@@ -48,6 +50,8 @@ def proposed_job(
     asked_at = datetime.fromisoformat(at)
     if whole.get("pauses") is True:
         job = paused_from(job, asked_at)
+    if whole.get("ends") is True:
+        job = ended(job, asked_at)
     record = job_record(SavedJob(job, at), first_look, asked_at)
     before = _before(whole.get("replaces"), asked_at)
     differences = () if before is None else job_differences(before, record)
@@ -72,6 +76,30 @@ def proposed_job(
         from_chat=session,
         level=level,
         made_at=at,
+        watch=_watch(whole, job),
+    )
+
+
+def _watch(whole: JsonObject, job: ScheduledJob) -> records.WatchWords | None:
+    if job.watch is None:
+        return None
+    words, last_month = words_from_json(whole.get("watch")), whole.get("last_month")
+    # What a chat calls a sender or a topic is a model's, after outside text or not.
+    written = "outside" if job.outside else "model"
+
+    def piece(one: WatchPiece) -> records.WatchPiece:
+        source = "harness" if one.field is None else written
+        return records.WatchPiece(
+            text=marked(one.text, source), field=one.field, address=one.address
+        )
+
+    return records.WatchWords(
+        sentence=tuple(map(piece, words.sentence)),
+        rows=tuple(
+            records.WatchRow(label=piece(row.label), value=piece(row.value))
+            for row in words.rows
+        ),
+        last_month=last_month if isinstance(last_month, int) else None,
     )
 
 

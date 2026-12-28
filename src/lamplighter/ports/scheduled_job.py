@@ -124,7 +124,8 @@ class Standing:
     private later, and what a private run wrote stays private. A run may keep
     the line, or what comes next, from the run before it: `line_from` and
     `next_from` are then the session that first wrote it, and None when it is
-    this run's own.
+    this run's own. `over` holds the words that end the job, when the run said
+    that they hold.
     """
 
     headline: str
@@ -136,3 +137,4 @@ class Standing:
     private: bool
     line_from: str | None = None
     next_from: str | None = None
+    over: str | None = None

@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import sqlite3
+from collections.abc import Collection, Sequence
 
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -13,6 +14,7 @@ from lamplighter.ports import (
     Finding,
     NewEvent,
     OnEmail,
+    SavedFinding,
     ScheduledJob,
     ToldLine,
     Topic,
@@ -77,3 +79,26 @@ def begin_chat(connection: sqlite3.Connection, chat: str = CHAT) -> None:
     payload = {"channel": "app", "conversation": chat, "mode": None}
     began = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, FOUND_AT)
     assert asyncio.run(log.append(chat, [began], 0)) == 1
+
+
+class NoFindings:
+    """No check has found anything. Satisfies FindingStore, for a store with none."""
+
+    async def save(self, findings: Sequence[Finding]) -> None:
+        raise AssertionError(f"nothing is found here: {findings}")
+
+    async def waiting(self) -> tuple[SavedFinding, ...]:
+        return ()
+
+    async def of_job(self, job_id: str, limit: int) -> tuple[SavedFinding, ...]:
+        del job_id, limit
+        return ()
+
+    async def make_due(self, ids: Collection[str], at: str, counted: bool) -> None:
+        raise AssertionError(f"nothing is found here: {ids} {at} {counted}")
+
+    async def mark_told(self, ids: Collection[str], at: str) -> None:
+        raise AssertionError(f"nothing is found here: {ids} {at}")
+
+    async def drop(self, ids: Collection[str], at: str) -> None:
+        raise AssertionError(f"nothing is found here: {ids} {at}")

@@ -15,7 +15,7 @@ from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteDeletedStore
 from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts, KeptThings
 from lamplighter.app.link import MARKS
-from lamplighter.app.link.deleted import deleted_list
+from lamplighter.app.link.deleted import CHAT_IS_GONE, deleted_list
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import forgotten
 from lamplighter.core.event_types import (
@@ -56,6 +56,7 @@ from tests.contract.test_memory_store import FISH, SISTER
 from tests.link.test_manage_sessions import CHAT, CLIENT, Bench, chats_bench, run
 from tests.saved_jobs_kit import jobs_on
 from tests.schedule_kit import job
+from tests.watch_kit import check_job
 
 OTHER = "sess-other"
 
@@ -263,11 +264,19 @@ def delete_job(bench: Bench, setup: ScheduledJob) -> None:
     """Save a job, and delete it with the change `job.remove` makes."""
     at = utc_text(bench.clock.now())
     put = ActChange(put_job=JobPut(setup, None, ByYou(CLIENT)))
-    gone = ActChange(remove_job=JobRemoval(setup.id, ByYou(CLIENT)))
-    for number, change in enumerate((put, gone)):
-        act = SavedAct(f"req-job-{number}", "job.save", "a" * 64, {}, at)
-        saved = run(bench.runner_parts.acts.save(act, change))
-        assert not isinstance(saved, Failure), saved
+    act = SavedAct("req-job-put", "job.save", "a" * 64, {}, at)
+    saved = run(bench.runner_parts.acts.save(act, put))
+    assert not isinstance(saved, Failure), saved
+    remove_job(bench, setup.id, "req-job-gone")
+
+
+def remove_job(bench: Bench, job_id: str, request_id: str) -> None:
+    """Delete a job that is saved."""
+    at = utc_text(bench.clock.now())
+    gone = ActChange(remove_job=JobRemoval(job_id, ByYou(CLIENT)))
+    act = SavedAct(request_id, "job.remove", "a" * 64, {}, at)
+    saved = run(bench.runner_parts.acts.save(act, gone))
+    assert not isinstance(saved, Failure), saved
 
 
 def test_a_job_comes_back_paused_as_it_was(bench: Bench) -> None:
@@ -280,6 +289,22 @@ def test_a_job_comes_back_paused_as_it_was(bench: Bench) -> None:
     assert titles(bench) == []
     back = changes_of(bench, ThingName("job", "notes"))[-1]
     assert (back.what, back.by) == ("brought_back", ByYou(CLIENT))
+
+
+def test_a_check_comes_back_only_while_its_chat_is_there(bench: Bench) -> None:
+    bench.started(CHAT)
+    check = dataclasses.replace(check_job(), from_chat=CHAT)
+    delete_job(bench, check)
+    done(bring_back(bench, "job", check.id), bench)
+    assert jobs_on(bench.connection) == (check,)
+
+    remove_job(bench, check.id, "req-again")
+    bench.delete(CHAT)
+    refused = bring_back(bench, "job", check.id)
+    assert isinstance(refused, Refusal) and refused.message.text == CHAT_IS_GONE
+    done(bring_back(bench, "chat", CHAT), bench)
+    done(bring_back(bench, "job", check.id), bench)
+    assert jobs_on(bench.connection) == (check,)
 
 
 def test_an_emptied_job_leaves_none_of_its_words(bench: Bench) -> None:

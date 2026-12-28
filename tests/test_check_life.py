@@ -1,5 +1,6 @@
 """A check from new email to its chat, with the service's own parts."""
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 
 from lamplighter.app.chat import Connectors
 from lamplighter.core.look_ending import END_LOOK, NOTED
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, JobPut, Until, job_hash, job_json
 from tests.check_chat_kit import run, says
 from tests.check_life_kit import (
     DONE,
@@ -19,6 +20,8 @@ from tests.check_life_kit import (
     found,
     looks,
 )
+from tests.memory_kit import YOU
+from tests.sqlite.helpers import AT
 from tests.watch_kit import ANYONE
 
 
@@ -180,3 +183,22 @@ def test_a_wide_check_s_findings_have_no_topic(tmp_path: Path) -> None:
     assert not isinstance(newest, Failure)
     assert newest[0].finding.topic is None
     assert newest[0].counted
+
+
+def test_where_it_stands_says_when_its_end_has_come(life: CheckLife) -> None:
+    until = Until(None, "the lease is signed")
+    check = dataclasses.replace(life.check, until=until)
+    put = JobPut(check, job_hash(job_json(life.check)), YOU)
+    assert run(life.jobs.put(put, AT)) is None
+
+    def over() -> str | None:
+        saved = run(life.jobs.all())
+        assert not isinstance(saved, Failure) and saved[0].standing is not None
+        return saved[0].standing.over
+
+    life.mail_came("m1")
+    life.look(ends_look(over=True), DONE)
+    assert over() == "the lease is signed"
+    life.mail_came("m2")
+    life.look(ends_look(over=False), DONE)
+    assert over() is None

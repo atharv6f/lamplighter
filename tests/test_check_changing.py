@@ -17,6 +17,7 @@ from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.link.undo_lines import undo_line
 from lamplighter.core import UndoDeps, UndoScope, undo_offered, undone_at_yes
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
+from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.undo_plan import UndoPlan
 from lamplighter.ports import (
     AtTimes,
@@ -44,6 +45,7 @@ from tests.check_desk import (
 )
 from tests.memory_kit import YOU
 from tests.question_kit import DONE
+from tests.sqlite.helpers import AT
 from tests.watch_kit import CHAT
 
 MORE: list[JsonValue] = [{"about": "the lease"}, {"about": "parking", "at": "18:00"}]
@@ -109,6 +111,24 @@ def test_less_or_another_source_waits_for_a_press(
     assert asked["code_reason"] is None and desk.checks == before
     desk.write("yes", DONE)
     assert desk.checks != before
+
+
+def test_the_card_of_a_change_shows_the_check_as_it_would_be(desk: CheckDesk) -> None:
+    desk.change(tells=OTHER)
+    desk.write("no", DONE)
+    desk.change(state="paused")
+    desk.write("no", DONE)
+    desk.change(state="ended")
+    drafts = [
+        proposed_job(asked["whole"], ("q", "h", "press"), CHAT, AT)
+        for asked in asked_after(desk)
+    ]
+    less, pause, end = (draft for draft in drafts if draft is not None)
+    assert less.watch is not None and less.before is not None
+    assert "parking" in [piece.text.text for piece in less.watch.sentence]
+    assert (less.job.enabled, less.job.ended_at) == (True, None)
+    assert (pause.job.enabled, pause.job.ended_at) == (False, None)
+    assert (end.job.enabled, end.job.ended_at) == (False, AT)
 
 
 def test_with_ask_before_each_change_more_asks_too(tmp_path: Path) -> None:

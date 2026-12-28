@@ -168,7 +168,9 @@ def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure |
     if setup is None:
         return None
     job, name = job_from_json(setup), ThingName("job", job_id)
-    set_aside(c, DeletedThing(name, job.name, job.private, at))
+    # A check comes back only while its chat is there.
+    kept: JsonObject = {} if job.watch is None else {"chat": job.from_chat}
+    set_aside(c, DeletedThing(name, job.name, job.private, at, kept=kept))
     insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None
 

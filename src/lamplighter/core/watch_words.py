@@ -14,6 +14,7 @@ from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    JsonValue,
     NightRule,
     ScheduledJob,
     Start,
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     Until,
     Watch,
     Watched,
+    from_stored,
     name_of_account,
 )
 
@@ -112,6 +114,11 @@ def watch_words(
     night = WatchPiece(_NIGHT[watch.at_night], "at_night")
     rows.append(WatchRow(WatchPiece("At night"), night))
     return WatchWords(tuple(sentence), tuple(rows))
+
+
+def words_from_json(saved: JsonValue) -> WatchWords:
+    """Give the words back from their plain form, as a question was saved with."""
+    return from_stored(WatchWords, saved)
 
 
 def looks_at_words(watch: Watch) -> str:

@@ -84,4 +84,5 @@ def _standing(run: RunToStand, before: Standing | None) -> Standing:
         private=run.private,
         line_from=line_from,
         next_from=next_from,
+        over=said.over,
     )

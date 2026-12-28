@@ -17,6 +17,7 @@ from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.schedule_kit import NO_REPOS
+from tests.watch_kit import NoFindings
 
 UNTIL = "The venue is booked."
 
@@ -34,7 +35,12 @@ def link_context(life: JobLife, folder: Path) -> LinkContext:
     log, hub = life.loop.log, SignalHub()
     feed = Feed(dataclasses.replace(quiet_feed(log).parts, outside=_of_the_job), 0)
     jobs = JobsParts(
-        life.loop.jobs, life.saved, folder, NO_REPOS, InMemoryRolloutLedger()
+        life.loop.jobs,
+        life.saved,
+        folder,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        NoFindings(),
     )
     return LinkContext(
         log=log,

@@ -94,7 +94,30 @@ def test_the_question_gives_the_app_the_check(desk: CheckDesk) -> None:
     desk.write("Watch it.", calls(SET_UP_CHECK, LEASE))
     (asked,) = desk.questions
     draft = proposed_job(asked["whole"], ("q", "h", "press"), CHAT, AT)
-    assert draft is not None and draft.job.name == "The lease"
+    assert draft is not None and draft.watch is not None
+    assert (draft.job.name, draft.before) == ("The lease", None)
+    pieces = draft.watch.sentence
+    assert "".join(piece.text.text for piece in pieces) == SAID.split(" At night")[0]
+    rosa = next(piece for piece in pieces if piece.text.text == "Rosa")
+    assert (rosa.field, rosa.address) == ("looks_at", "rosa@larkspur.example")
+    # The words between are code's, and what a sender is called is the model's.
+    assert (pieces[0].text.source, rosa.text.source) == ("harness", "model")
+    (night,) = draft.watch.rows
+    assert (night.label.field, night.value.field) == (None, "at_night")
+    assert draft.watch.last_month is None
+
+
+def test_words_from_outside_are_marked_so_on_the_card(desk: CheckDesk) -> None:
+    desk.open_mail()
+    counted = {**LEASE, "last_month": 5}
+    desk.write("Watch it.", calls(SEARCH, {}, "c0"), calls(SET_UP_CHECK, counted))
+    (asked,) = desk.questions
+    draft = proposed_job(asked["whole"], ("q", "h", "press"), CHAT, AT)
+    assert draft is not None and draft.watch is not None
+    assert {piece.text.source for piece in draft.watch.sentence if piece.field} == {
+        "outside"
+    }
+    assert draft.watch.last_month == 5
 
 
 def test_start_is_a_press_after_a_look_at_your_email_too(desk: CheckDesk) -> None:
