@@ -55,3 +55,38 @@ private func groups(_ links: ArtifactLink...) -> [ArtifactLinkGroup] {
     #expect(groups(link(.madeIn, "x", kind: LinkedKind(rawValue: "star"))).isEmpty)
     #expect(groups(link(ArtifactLinkKind(rawValue: "near"), "x", type: .page)).isEmpty)
 }
+
+@Test func theQuestionBeforeASheetGoesNamesThePagesThatStopWorking() {
+    func said(_ links: ArtifactLink...) -> String? {
+        pagesStopWithout(sheet: .loaded(ArtifactLinksReturns(links: links, atPos: 1))).map(plain)
+    }
+    // A chat that links it goes on working.
+    #expect(said(link(.madeIn, "gym", kind: .chat), link(.usedIn, "trip", kind: .chat)) == nil)
+    #expect(
+        said(link(.usedIn, "runs", type: .page))
+            == "The page About runs keeps its rows here and won't work without it.")
+    #expect(
+        said(link(.usedIn, "runs", type: .page), link(.usedIn, "races", type: .page))
+            == "The pages About runs and About races keep their rows here and won't work without it."
+    )
+}
+
+@Test func theQuestionBeforeASheetGoesSaysWhenItCantKnow() {
+    #expect(pagesStopWithout(sheet: .loading).map(plain) == "Checking which pages use it.")
+    #expect(
+        pagesStopWithout(sheet: .failed(.noAnswer)).map(plain)
+            == "What uses it couldn't be read, so check that no page keeps its rows here.")
+}
+
+private func plain(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }.joined()
+        }
+    }.joined()
+}

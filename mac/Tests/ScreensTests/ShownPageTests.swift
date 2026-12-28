@@ -354,7 +354,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
             method: "page.rows", params: [:],
             answer: .refused(
                 ErrorData(
-                    kind: .notFound, effect: .none, reason: "no_such",
+                    kind: .invalidInput, effect: .none, reason: "no_such",
                     message: MarkedText(
                         text: "It isn't there.", source: .harness, unseen: [], cut: false))))
         rig.loader.holdAnswers([gone])

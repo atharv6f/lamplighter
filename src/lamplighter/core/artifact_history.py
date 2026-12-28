@@ -27,6 +27,22 @@ def history(versions: Sequence[ArtifactVersion]) -> tuple[ArtifactVersion, ...]:
     return (*told[:_MOST_TOLD], told[-1])
 
 
+def built_on(versions: Sequence[ArtifactVersion]) -> frozenset[int]:
+    """Give the versions the newest one is built on, for all of them, newest first.
+
+    What was saved between a version and the one it went back to is left out:
+    nothing it did is in the artifact any more.
+    """
+    found: set[int] = set()
+    newest_left: int | None = None
+    for version in versions:
+        if newest_left is not None and version.version > newest_left:
+            continue
+        found.add(version.version)
+        newest_left = version.back_to
+    return frozenset(found)
+
+
 def _is_same_sitting(earlier: ArtifactVersion, told: ArtifactVersion) -> bool:
     if not (_is_typed(earlier) and _is_typed(told)):
         return False

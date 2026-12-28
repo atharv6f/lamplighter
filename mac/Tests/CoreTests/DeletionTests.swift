@@ -72,7 +72,10 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     }
     #expect(comment.method == .string("artifact.comment_delete"))
     #expect(comment.params["comment"] == .string("c-1"))
-    let artifact = await sent { deletion(ofArtifact: plan, named: "Picnic plan", acts: $0) }
+    let picnic = Artifact(
+        id: plan, type: .document, title: "Picnic plan", private: false, outside: false,
+        version: 1)
+    let artifact = await sent { deletion(ofArtifact: picnic, acts: $0) }
     #expect(artifact.method == .string("artifact.delete"))
     #expect(artifact.params["artifact"] == .string(plan.rawValue))
 }
@@ -95,7 +98,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let kept: [Deletable] = [
         .chat(invoices), .folder(larkspur.id, chats: 1), .skill(SkillName(rawValue: "trip-plans")),
         .fact(MemoryId(rawValue: "mem_1")), .job(watch), .comment(CommentId(rawValue: "c-1")),
-        .artifact(plan),
+        .artifact(plan, .document),
     ]
     let gone: [Deletable] = [.jobDraft("drf_1", isChange: false), .everythingDeleted]
     for thing in kept {
@@ -131,9 +134,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let navigation = Navigation(top: .home)
     navigation.open(.chat(invoices))
     navigation.openChatPanel(.artifact(invoices, plan))
-    navigation.deleted(.artifact(ArtifactId(rawValue: "a-00000000000b")))
+    navigation.deleted(.artifact(ArtifactId(rawValue: "a-00000000000b"), .page))
     #expect(navigation.current == .artifact(invoices, plan))
-    navigation.deleted(.artifact(plan))
+    navigation.deleted(.artifact(plan, .page))
     #expect(navigation.trail == [.home, .chat(invoices)])
 }
 

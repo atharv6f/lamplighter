@@ -199,7 +199,7 @@ import Words
         case (.job(let gone), .job(let shown, result: _)) where shown == gone: openTop(.jobs)
         case (.skill(let gone), .skill(let shown)) where shown == gone: openTop(.skills)
         case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
-        case (.artifact(let gone), .artifact(let session, let shown)) where shown == gone:
+        case (.artifact(let gone, _), .artifact(let session, let shown)) where shown == gone:
             closeChatPanel(of: session)
         default: break
         }
