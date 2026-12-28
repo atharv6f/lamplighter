@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Says that the sums are being worked out, when it takes long.
 struct SumsBeingWorkedOut: View {
-    let open: OpenArtifact
+    /// Whether they are, now.
+    let isOn: Bool
     @State private var isLong = false
 
     var body: some View {
@@ -24,9 +25,9 @@ struct SumsBeingWorkedOut: View {
                     .allowsHitTesting(false)
             }
         }
-        .task(id: open.isWorkingOut) {
+        .task(id: isOn) {
             isLong = false
-            guard open.isWorkingOut else { return }
+            guard isOn else { return }
             isLong = (try? await Task.sleep(for: .seconds(1))) != nil
         }
     }
