@@ -503,7 +503,8 @@ enum SlidesScript {
           .note { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
             max-width: 90%; padding: 8px 14px; border: 1px solid #e1ddd6; border-radius: 10px;
             background: #fff; font: 13px -apple-system, system-ui, sans-serif; color: #1e1c19 }
-          nav .plus { display: grid; place-items: center; width: 32px; box-shadow: none;
+          nav .plus { position: sticky; right: -28px; z-index: 1; display: grid; place-items: center;
+            width: 32px; box-shadow: none; background: #fff;
             font: 22px -apple-system, system-ui, sans-serif; color: #1e1c19 }
         `
         const sheet = css => {
