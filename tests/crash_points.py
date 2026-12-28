@@ -362,6 +362,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "spend_noted",
         "sign_in_awaited",
         "signed_in_again",
+        "send_read",
     }
 )
 
