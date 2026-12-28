@@ -7725,7 +7725,7 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
     /// Its id.
     public let id: SendId
 
-    /// The version it was made from.
+    /// The version it was made from, or that was made when its changes were last settled.
     public let version: Int
 
     /// Where it was to go.
@@ -7734,8 +7734,9 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
     /// When the owner pressed.
     public let at: Time
 
-    /// The session that asks and sends it. Its open question is the copy's.
-    public let session: SessionId
+    /// The session that asks and sends it. Its open question is the copy's. Null for a copy that an
+    /// app on this Mac opened.
+    public let session: SessionId?
 
     /// How far it is.
     public let state: SendState
@@ -7760,8 +7761,12 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
     /// Why it was not sent, when the app said so.
     public let whyNot: MarkedText?
 
+    /// The file that this Mac and the copy last agreed on. Null for a copy whose changes don't come
+    /// back.
+    public let file: SentFile?
+
     /// Makes the record from its fields.
-    public init(id: SendId, version: Int, place: SendPlace, at: Time, session: SessionId, state: SendState, account: String? = nil, to: MarkedText? = nil, link: String? = nil, effect: EffectId? = nil, canUndo: Bool, whyNot: MarkedText? = nil) {
+    public init(id: SendId, version: Int, place: SendPlace, at: Time, session: SessionId? = nil, state: SendState, account: String? = nil, to: MarkedText? = nil, link: String? = nil, effect: EffectId? = nil, canUndo: Bool, whyNot: MarkedText? = nil, file: SentFile? = nil) {
         self.id = id
         self.version = version
         self.place = place
@@ -7774,6 +7779,7 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
         self.effect = effect
         self.canUndo = canUndo
         self.whyNot = whyNot
+        self.file = file
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7789,6 +7795,100 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
         case effect
         case canUndo = "can_undo"
         case whyNot = "why_not"
+        case file
+    }
+}
+
+/// The file of a copy.
+public struct SentFile: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// Its bytes.
+    public let blob: BlobRef
+
+    /// Makes the record from its fields.
+    public init(name: String, blob: BlobRef) {
+        self.name = name
+        self.blob = blob
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case blob
+    }
+}
+
+/// One change that was made to a copy.
+public struct CameBackChange: Codable, Sendable, Equatable {
+    /// What `artifact.settle` names it by.
+    public let id: String
+
+    /// What was done.
+    public let sort: CameBackSort
+
+    /// What the artifact says there now. Of a table only the rows that differ. Empty for a new part
+    /// and a moved one.
+    public let old: MarkedText
+
+    /// What the copy says there. Empty for a part taken out.
+    public let new: MarkedText
+
+    /// Whether the same part was changed in the artifact too since the copy went out. Taking this
+    /// change in undoes that one.
+    public let both: Bool
+
+    /// Makes the record from its fields.
+    public init(id: String, sort: CameBackSort, old: MarkedText, new: MarkedText, both: Bool) {
+        self.id = id
+        self.sort = sort
+        self.old = old
+        self.new = new
+        self.both = both
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case sort
+        case old
+        case new
+        case both
+    }
+}
+
+/// A copy as it is in its app now, against the artifact.
+public struct CameBack: Codable, Sendable, Equatable {
+    /// The file that was compared, which `artifact.settle` names.
+    public let blob: BlobRef
+
+    /// The version of the artifact that it was compared with.
+    public let version: Int
+
+    /// When the copy was last changed. Null when only the owner's Mac can tell.
+    public let changedAt: Time?
+
+    /// In the order of the text. Empty when nothing was changed.
+    public let changes: [CameBackChange]
+
+    /// Whether a chart or a diagram was changed there. Such a change can't be taken in, and stays
+    /// in the copy.
+    public let shownOnly: Bool
+
+    /// Makes the record from its fields.
+    public init(blob: BlobRef, version: Int, changedAt: Time? = nil, changes: [CameBackChange], shownOnly: Bool) {
+        self.blob = blob
+        self.version = version
+        self.changedAt = changedAt
+        self.changes = changes
+        self.shownOnly = shownOnly
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case blob
+        case version
+        case changedAt = "changed_at"
+        case changes
+        case shownOnly = "shown_only"
     }
 }
 

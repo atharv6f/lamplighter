@@ -20,9 +20,10 @@ from lamplighter.app.connector_file import MappingFile, mapping_path, read_mappi
 from lamplighter.app.connector_offers import FILES
 from lamplighter.app.json_line import step_line
 from lamplighter.app.main import (
+    GMAIL_SERVER,
     connector_parts,
     connector_wall,
-    is_gmail,
+    is_google_s,
     main,
     piped_parts,
     review_parts,
@@ -300,7 +301,7 @@ def test_only_google_s_own_gmail_is_asked_for_new_email(tmp_path: Path) -> None:
     gmail = ConnectorServer(
         "x", "gmail", mapping.transport, signs_in, 60, (), (), {}, None
     )
-    assert is_gmail(gmail)
+    assert is_google_s(gmail, GMAIL_SERVER)
     elsewhere = HttpServer("http", "https://gmailmcp.example.com/mcp/v1self")
     other = dataclasses.replace(signs_in, issuer="https://accounts.example.com")
     for changed in (
@@ -308,4 +309,4 @@ def test_only_google_s_own_gmail_is_asked_for_new_email(tmp_path: Path) -> None:
         dataclasses.replace(gmail, name="gmail", sign_in=other),
         dataclasses.replace(gmail, name="gmail", sign_in=NoSignIn("none")),
     ):
-        assert not is_gmail(changed)
+        assert not is_google_s(changed, GMAIL_SERVER)

@@ -2230,7 +2230,7 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
-/// Where a copy of an artifact can be sent.
+/// Where a copy of an artifact can go.
 public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -2249,8 +2249,14 @@ public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
     /// An email from Gmail, with the artifact as a file.
     public static let gmail = SendPlace(rawValue: "gmail")
 
+    /// Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.
+    public static let word = SendPlace(rawValue: "word")
+
+    /// Pages on this Mac, in the same way.
+    public static let pages = SendPlace(rawValue: "pages")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail]
+    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail, SendPlace.word, SendPlace.pages]
 }
 
 /// How far a copy is.
@@ -2286,6 +2292,32 @@ public struct SendState: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [SendState] = [SendState.starting, SendState.asking, SendState.sending, SendState.sent, SendState.notSent, SendState.unknown, SendState.takenBack]
+}
+
+/// What was done to a part of the text in another app.
+public struct CameBackSort: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Its words, or how they are written.
+    public static let changed = CameBackSort(rawValue: "changed")
+
+    /// It is new.
+    public static let added = CameBackSort(rawValue: "added")
+
+    /// It was taken out.
+    public static let removed = CameBackSort(rawValue: "removed")
+
+    /// It stands somewhere else, and says the same.
+    public static let moved = CameBackSort(rawValue: "moved")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CameBackSort] = [CameBackSort.changed, CameBackSort.added, CameBackSort.removed, CameBackSort.moved]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

@@ -385,6 +385,41 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactCameBackParams": {
+  "file": "made-up text",
+  "send": "made-up SendId"
+ },
+ "ArtifactCameBackReturns": {
+  "at_pos": 7,
+  "came": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "changed_at": "2026-12-09T22:15:04Z",
+   "changes": [
+    {
+     "both": true,
+     "id": "made-up text",
+     "new": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "old": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "sort": "moved"
+    }
+   ],
+   "shown_only": true,
+   "version": 7
+  }
+ },
  "ArtifactChangeAsked": {
   "after": "made-up text",
   "before": "made-up text",
@@ -759,9 +794,16 @@
   "at": "2026-12-09T22:15:04Z",
   "can_undo": true,
   "effect": 7,
+  "file": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "name": "made-up text"
+  },
   "id": "made-up SendId",
   "link": "made-up text",
-  "place": "gmail",
+  "place": "pages",
   "session": "made-up SessionId",
   "state": "taken_back",
   "to": {
@@ -804,7 +846,7 @@
   "people": [
    "made-up text"
   ],
-  "place": "gmail",
+  "place": "pages",
   "version": 7
  },
  "ArtifactSendReturns": {
@@ -823,9 +865,16 @@
     "at": "2026-12-09T22:15:04Z",
     "can_undo": true,
     "effect": 7,
+    "file": {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "name": "made-up text"
+    },
     "id": "made-up SendId",
     "link": "made-up text",
-    "place": "gmail",
+    "place": "pages",
     "session": "made-up SessionId",
     "state": "taken_back",
     "to": {
@@ -851,6 +900,27 @@
     }
    }
   ]
+ },
+ "ArtifactSentFileParams": {
+  "offset": 7,
+  "send": "made-up SendId"
+ },
+ "ArtifactSentFileReturns": {
+  "at_pos": 7,
+  "base64": "made-up text",
+  "next_offset": 7
+ },
+ "ArtifactSettleParams": {
+  "file": "made-up text",
+  "send": "made-up SendId",
+  "take": [
+   "made-up text"
+  ],
+  "version": 7
+ },
+ "ArtifactSettleReturns": {
+  "at_pos": 7,
+  "version": 7
  },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
@@ -1451,6 +1521,79 @@
    }
   ],
   "step": "made-up ItemId"
+ },
+ "CameBack": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "changed_at": "2026-12-09T22:15:04Z",
+  "changes": [
+   {
+    "both": true,
+    "id": "made-up text",
+    "new": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "old": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "sort": "moved"
+   }
+  ],
+  "shown_only": true,
+  "version": 7
+ },
+ "CameBackChange": {
+  "both": true,
+  "id": "made-up text",
+  "new": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "old": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "sort": "moved"
  },
  "Candidate": {
   "can_wait": true,
@@ -11556,6 +11699,13 @@
   "undone_at": "2026-12-09T22:15:04Z",
   "yes": "touch",
   "yes_at": "2026-12-09T22:15:04Z"
+ },
+ "SentFile": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "name": "made-up text"
  },
  "SentGetParams": {
   "effect": 7

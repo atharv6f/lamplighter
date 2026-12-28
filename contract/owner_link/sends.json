@@ -7,11 +7,13 @@
  },
  "enum": {
   "SendPlace": {
-   "doc": "Where a copy of an artifact can be sent.",
+   "doc": "Where a copy of an artifact can go.",
    "values": {
     "google_drive": "Google Drive, as a Google document, sheet or slides.",
     "notion": "Notion, as a page.",
-    "gmail": "An email from Gmail, with the artifact as a file."
+    "gmail": "An email from Gmail, with the artifact as a file.",
+    "word": "Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.",
+    "pages": "Pages on this Mac, in the same way."
    }
   },
   "SendState": {
@@ -24,6 +26,15 @@
     "not_sent": "It did not go out: the owner said no, the question closed, or the app refused it.",
     "unknown": "Nobody can say whether it went out.",
     "taken_back": "It was there, and an undo took it away."
+   }
+  },
+  "CameBackSort": {
+   "doc": "What was done to a part of the text in another app.",
+   "values": {
+    "changed": "Its words, or how they are written.",
+    "added": "It is new.",
+    "removed": "It was taken out.",
+    "moved": "It stands somewhere else, and says the same."
    }
   }
  },
@@ -39,7 +50,7 @@
     [
      "version",
      "int",
-     "The version it was made from."
+     "The version it was made from, or that was made when its changes were last settled."
     ],
     [
      "place",
@@ -53,8 +64,8 @@
     ],
     [
      "session",
-     "SessionId",
-     "The session that asks and sends it. Its open question is the copy's."
+     "SessionId?",
+     "The session that asks and sends it. Its open question is the copy's. Null for a copy that an app on this Mac opened."
     ],
     [
      "state",
@@ -90,6 +101,86 @@
      "why_not",
      "MarkedText?",
      "Why it was not sent, when the app said so."
+    ],
+    [
+     "file",
+     "SentFile?",
+     "The file that this Mac and the copy last agreed on. Null for a copy whose changes don't come back."
+    ]
+   ]
+  },
+  "SentFile": {
+   "doc": "The file of a copy.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "blob",
+     "BlobRef",
+     "Its bytes."
+    ]
+   ]
+  },
+  "CameBackChange": {
+   "doc": "One change that was made to a copy.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "What `artifact.settle` names it by."
+    ],
+    [
+     "sort",
+     "CameBackSort",
+     "What was done."
+    ],
+    [
+     "old",
+     "MarkedText",
+     "What the artifact says there now. Of a table only the rows that differ. Empty for a new part and a moved one."
+    ],
+    [
+     "new",
+     "MarkedText",
+     "What the copy says there. Empty for a part taken out."
+    ],
+    [
+     "both",
+     "bool",
+     "Whether the same part was changed in the artifact too since the copy went out. Taking this change in undoes that one."
+    ]
+   ]
+  },
+  "CameBack": {
+   "doc": "A copy as it is in its app now, against the artifact.",
+   "fields": [
+    [
+     "blob",
+     "BlobRef",
+     "The file that was compared, which `artifact.settle` names."
+    ],
+    [
+     "version",
+     "int",
+     "The version of the artifact that it was compared with."
+    ],
+    [
+     "changed_at",
+     "Time?",
+     "When the copy was last changed. Null when only the owner's Mac can tell."
+    ],
+    [
+     "changes",
+     "[CameBackChange]",
+     "In the order of the text. Empty when nothing was changed."
+    ],
+    [
+     "shown_only",
+     "bool",
+     "Whether a chart or a diagram was changed there. Such a change can't be taken in, and stays in the copy."
     ]
    ]
   }
@@ -102,13 +193,17 @@
   "all_kept_here": {
    "kind": "needs_user",
    "doc": "All work is kept on this Mac, by the owner's own setting, so nothing is sent."
+  },
+  "not_brought_back": {
+   "kind": "unavailable",
+   "doc": "The copy can't be read, or there is too much in it to show. The message says why, in words for the owner."
   }
  },
  "method": {
   "artifact.send": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. `no_such` when an artifact of this type can't go there.",
+   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. For an app on this Mac it only makes the file, which the client then opens there, and asks nobody. `no_such` when an artifact of this type can't go there.",
    "params": [
     [
      "artifact",
@@ -144,8 +239,8 @@
     ],
     [
      "session",
-     "SessionId",
-     "The session that asks."
+     "SessionId?",
+     "The session that asks. Null when nobody is asked."
     ]
    ],
    "confirm": "none",
@@ -173,6 +268,104 @@
      "[ArtifactSend]",
      "Newest first."
     ]
+   ]
+  },
+  "artifact.came_back": {
+   "kind": "read",
+   "needs": "files",
+   "doc": "What was changed in a copy of a document since it was last settled. It looks into Google Drive for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is changed.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "file",
+     "string?",
+     "The id of the file's bytes, as `file.add` gave it. Only for a copy on this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "came",
+     "CameBack",
+     "What came back."
+    ]
+   ],
+   "reasons": [
+    "not_brought_back",
+    "no_account"
+   ]
+  },
+  "artifact.sent_file": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and join the bytes.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "offset",
+     "int?",
+     "Where the piece starts, in bytes. Left out, at the file's start."
+    ]
+   ],
+   "result": [
+    [
+     "base64",
+     "string",
+     "The piece."
+    ],
+    [
+     "next_offset",
+     "int?",
+     "Where the next piece starts, in bytes. Null at the end."
+    ]
+   ]
+  },
+  "artifact.settle": {
+   "kind": "act",
+   "needs": "files",
+   "doc": "Take changes that were made to a copy into the artifact, as one new version, and let the others go. A change let go is not told of again. The copy itself is never touched.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "file",
+     "string",
+     "The id of the bytes that `artifact.came_back` compared."
+    ],
+    [
+     "version",
+     "int",
+     "The version it compared them with."
+    ],
+    [
+     "take",
+     "[string]",
+     "The ids of the changes to take in. Empty lets all of them go."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The artifact's version now."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown",
+    "bad_change",
+    "not_brought_back"
    ]
   }
  }

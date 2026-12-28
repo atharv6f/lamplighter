@@ -518,8 +518,9 @@ SENDS_LAYOUT = (
   version      INTEGER NOT NULL CHECK (version >= 1),
   place        TEXT    NOT NULL,
   made_at      TEXT    NOT NULL,
-  session_id   TEXT    NOT NULL,
+  session_id   TEXT,
   file         TEXT,
+  settled      TEXT,
   v            INTEGER NOT NULL CHECK (v >= 1)
 ) STRICT""",
     "CREATE INDEX artifact_sends_of ON artifact_sends (artifact_id)",

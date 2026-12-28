@@ -2354,7 +2354,8 @@ public enum Calls {
 
     /// Send a copy of an artifact out. It makes the file and hands the call over, and no model
     /// takes part. Nothing leaves this Mac before the owner says yes to the question that its
-    /// session then asks. `no_such` when an artifact of this type can't go there.
+    /// session then asks. For an app on this Mac it only makes the file, which the client then
+    /// opens there, and asks nobody. `no_such` when an artifact of this type can't go there.
     public static let artifactSend =
         Call<ArtifactSendParams, ArtifactSendReturns>(
         row: CallRow(
@@ -2376,6 +2377,43 @@ public enum Calls {
             confirm: nil,
             safeMode: nil,
             reasons: []))
+
+    /// What was changed in a copy of a document since it was last settled. It looks into Google
+    /// Drive for a copy there. For one on this Mac the client adds the file with `file.add` first.
+    /// Nothing is changed.
+    public static let artifactCameBack =
+        Call<ArtifactCameBackParams, ArtifactCameBackReturns>(
+        row: CallRow(
+            name: "artifact.came_back",
+            kind: CallKind.read,
+            capability: "files",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_brought_back", "no_account"]))
+
+    /// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`,
+    /// and join the bytes.
+    public static let artifactSentFile =
+        Call<ArtifactSentFileParams, ArtifactSentFileReturns>(
+        row: CallRow(
+            name: "artifact.sent_file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Take changes that were made to a copy into the artifact, as one new version, and let the
+    /// others go. A change let go is not told of again. The copy itself is never touched.
+    public static let artifactSettle =
+        Call<ArtifactSettleParams, ArtifactSettleReturns>(
+        row: CallRow(
+            name: "artifact.settle",
+            kind: CallKind.act,
+            capability: "files",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown", "bad_change", "not_brought_back"]))
 
     /// The owner's settings.
     public static let settingsGet =
@@ -2834,6 +2872,9 @@ public enum Calls {
         searchFind.row,
         artifactSend.row,
         artifactSends.row,
+        artifactCameBack.row,
+        artifactSentFile.row,
+        artifactSettle.row,
         settingsGet.row,
         settingsSet.row,
         ruleList.row,

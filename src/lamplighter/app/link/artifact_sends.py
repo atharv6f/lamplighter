@@ -1,5 +1,6 @@
 """Sending an artifact out: the press that hands it over, and how far each send is."""
 
+import base64
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -7,6 +8,7 @@ from functools import partial
 from lamplighter.app.link.act_runner import ActHandler, ActRow, Plan, Prepared, Saved
 from lamplighter.app.link.artifact_files import (
     MEDIA_TYPES,
+    MOST_PIECE_BYTES,
     FileMakers,
     StoreFailed,
     Zipped,
@@ -47,6 +49,8 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
 _NOT_THERE = "An artifact of this type can't be sent there."
+_NO_FILE = "No copy with a file has that id."
+_OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 _KEPT_HERE = "All work is kept on this Mac. Turn that off in Settings to send this."
 _WHO_TO = "people: an email needs someone to go to, and nothing else has any."
 _MOST_WHY = 500
@@ -61,6 +65,8 @@ _PRESSED: Mapping[records.SendPlace, str] = {
     "notion": "Put a copy of “{title}” in Notion",
     "gmail": "Email “{title}” from Gmail",
 }
+# Apps on this Mac, where a copy is only opened. Nothing is sent, so you aren't asked.
+_OPENED_HERE = frozenset[records.SendPlace]({"word", "pages"})
 _STATE_OF: Mapping[EffectState, records.SendState] = {
     "intended": "sending",
     "done": "sent",
@@ -97,13 +103,19 @@ async def _prepared(
 ) -> ActHandler | Refusal | Failure:
     """Make what is sent, before the act's lock is taken, since a file takes a while."""
     del client
-    if context.settings.held.get().keep_here:
-        return refusal("all_kept_here", _KEPT_HERE)
     if bool(params.people) != (params.place == "gmail"):
         return refusal("bad_request", _WHO_TO)
+    here = params.place in _OPENED_HERE
+    if context.settings.held.get().keep_here and not here:
+        return refusal("all_kept_here", _KEPT_HERE)
     at = await artifact_at(context, params.artifact, params.version)
     if isinstance(at, Refusal | Failure):
         return at
+    if here:
+        if at.head.type != "document":
+            return refusal("no_such", _NOT_THERE)
+        file = await _file(context, at)
+        return file if isinstance(file, Refusal | Failure) else partial(_opens, file)
     made = await _made(context, params, at)
     if isinstance(made, Refusal | Failure):
         return made
@@ -200,6 +212,68 @@ async def _plan(
     return Plan(Saved(change, result), state="", session_id=send.session_id)
 
 
+async def _opens(
+    file: HandedFile,
+    context: LinkContext,
+    params: records.ArtifactSendParams,
+    client: str,
+) -> Plan | Refusal | Failure:
+    """Plan a copy for an app on this Mac: its own row, and nobody is asked."""
+    del client
+    gone = await unseen(context, params.artifact)
+    if gone is not None:
+        return gone
+    send = ArtifactSend(
+        send_id=send_id_for(params.request_id),
+        artifact_id=params.artifact,
+        version=params.version,
+        place=params.place,
+        made_at=utc_text(context.clock.now()),
+        session_id=None,
+        file=file,
+    )
+    result = records.ArtifactSendReturns(send=send.send_id, session=None, at_pos=0)
+    return Plan(Saved(ActChange(send=send), result), state="")
+
+
+async def artifact_sent_file(
+    context: LinkContext, params: records.ArtifactSentFileParams
+) -> records.ArtifactSentFileReturns | Refusal | Failure:
+    """Give a piece of the file that was made for a copy."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    send = await seen_send(context, params.send)
+    if isinstance(send, Refusal | Failure):
+        return send
+    if send.file is None:
+        return refusal("no_such", _NO_FILE)
+    data = await context.own.get(RunRecordParts).blobs.get(send.file.file)
+    if isinstance(data, Failure):
+        return data
+    offset = params.offset or 0
+    if not 0 <= offset <= len(data):
+        return refusal("bad_request", _OFFSET_OUTSIDE)
+    end = offset + MOST_PIECE_BYTES
+    return records.ArtifactSentFileReturns(
+        base64=base64.b64encode(data[offset:end]).decode("ascii"),
+        next_offset=end if end < len(data) else None,
+        at_pos=at_pos,
+    )
+
+
+async def seen_send(
+    context: LinkContext, send_id: str
+) -> ArtifactSend | Refusal | Failure:
+    """Give a copy of an artifact you may see, or the refusal to answer with."""
+    send = await context.own.get(SendParts).sends.get(send_id)
+    if isinstance(send, Failure):
+        return send
+    if send is None:
+        return refusal("no_such", _NO_FILE)
+    return await unseen(context, send.artifact_id) or send
+
+
 async def artifact_sends(
     context: LinkContext, params: records.ArtifactSendsParams
 ) -> records.ArtifactSendsReturns | Refusal | Failure:
@@ -225,6 +299,8 @@ async def artifact_sends(
 async def _shown(
     context: LinkContext, send: ArtifactSend, head: int
 ) -> records.ArtifactSend | Failure:
+    if send.session_id is None:
+        return _opened_here(send)
     parts = context.feed.parts
     read = await session_events(parts.log, parts.outside, send.session_id, head + 1)
     if isinstance(read, Failure):
@@ -242,7 +318,7 @@ async def _shown(
     to = ", ".join(map(str, people)) if isinstance(people, list) else None
     return records.ArtifactSend(
         id=send.send_id,
-        version=send.version,
+        version=_agreed_version(send),
         place=send.place,
         at=send.made_at,
         session=send.session_id,
@@ -253,7 +329,64 @@ async def _shown(
         effect=None if effect is None else effect.effect_id,
         can_undo=effect is not None and can_undo(effect),
         why_not=None if effect is None else _why_not(effect),
+        file=_sent_file(send),
     )
+
+
+def _opened_here(send: ArtifactSend) -> records.ArtifactSend:
+    return records.ArtifactSend(
+        id=send.send_id,
+        version=_agreed_version(send),
+        place=send.place,
+        at=send.made_at,
+        session=None,
+        state="sent",
+        account=None,
+        to=None,
+        link=None,
+        effect=None,
+        can_undo=False,
+        why_not=None,
+        file=_sent_file(send),
+    )
+
+
+def _agreed_version(send: ArtifactSend) -> int:
+    return send.version if send.settled is None else send.settled.version
+
+
+def agreed_file(send: ArtifactSend) -> HandedFile | None:
+    """Give the file that you and the copy last agreed on, if its changes come back.
+
+    Only a document's do. A file on its way in an email is out of reach.
+    """
+    file = send.file if send.settled is None else send.settled.file
+    is_word = file is not None and file.file.media_type == MEDIA_TYPES["word"]
+    return file if is_word and send.place != "gmail" else None
+
+
+def _sent_file(send: ArtifactSend) -> records.SentFile | None:
+    file = agreed_file(send)
+    if file is None:
+        return None
+    blob = records.BlobRef(id=file.file.sha256, bytes=file.file.size)
+    return records.SentFile(name=file.name, blob=blob)
+
+
+async def where_sent(
+    context: LinkContext, send: ArtifactSend
+) -> tuple[str, str] | None | Failure:
+    """Give the account a copy is in and its id there, or None while it isn't there."""
+    if send.session_id is None:
+        return None
+    effects = await context.own.get(RunRecordParts).effects.effects_of(send.session_id)
+    if isinstance(effects, Failure):
+        return effects
+    effect = next(iter(effects), None)
+    if effect is None or _state(effect, None, ended=True) != "sent":
+        return None
+    found = _undo_arguments(effect.undo).get("fileId")
+    return (server_of(effect.action.tool), found) if isinstance(found, str) else None
 
 
 def _why_not(effect: Effect) -> records.MarkedText | None:
@@ -284,9 +417,7 @@ def link_of(place: records.SendPlace, undo: JsonObject | None) -> str | None:
     The app's own answer holds an address too. It isn't used, since you would be
     led wherever that says.
     """
-    arguments = None if undo is None else undo.get("arguments")
-    if not isinstance(arguments, dict):
-        return None
+    arguments = _undo_arguments(undo)
     if place == "google_drive" and isinstance(found := arguments.get("fileId"), str):
         return f"https://drive.google.com/open?id={found}" if _plain(found) else None
     pages = arguments.get("page_ids")
@@ -296,9 +427,17 @@ def link_of(place: records.SendPlace, undo: JsonObject | None) -> str | None:
     return None
 
 
+def _undo_arguments(undo: JsonObject | None) -> JsonObject:
+    arguments = None if undo is None else undo.get("arguments")
+    return arguments if isinstance(arguments, dict) else {}
+
+
 def _plain(found: str) -> bool:
     return found.isascii() and found.replace("-", "").replace("_", "").isalnum()
 
 
 ACTS: Mapping[str, ActRow] = {"artifact.send": ActRow(handler=Prepared(_prepared))}
-READS: Mapping[str, ReadHandler] = {"artifact.sends": artifact_sends}
+READS: Mapping[str, ReadHandler] = {
+    "artifact.sends": artifact_sends,
+    "artifact.sent_file": artifact_sent_file,
+}
