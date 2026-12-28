@@ -30,16 +30,18 @@ struct ChatPanelView: View {
         case .reading:
             SidePanel(
                 title, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
-                close: close
+                width: width, close: close
             ) {}
         case .failed:
             SidePanel(
                 title, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
-                close: close
+                width: width, close: close
             ) {
                 Phrase(ReadWords.couldNotRead, .chatDetailText)
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await tryAgain() } }
             }
+        case .chat(let use):
+            WholeChatPanel(use: use, session: session, context: context, close: close)
         case .details(let details):
             ChatDetailsPanel(
                 details: details, session: session, context: context, parts: parts, close: close
@@ -48,22 +50,35 @@ struct ChatPanelView: View {
             // came to is not said of that one.
             .id(details.run)
         case .step(let step):
-            ChatStepPanelView(
-                step: step, place: place, session: session, context: context, close: close)
+            if let run = place.run {
+                ChatStepPanelView(
+                    step: step, run: run, session: session, context: context, close: close)
+            }
         case .undo:
-            ChatUndoPanel(session: session, run: place.run, context: context, close: close)
+            if let run = place.run {
+                ChatUndoPanel(session: session, run: run, context: context, close: close)
+            }
         case .changes(let page):
-            ChatChangesPanel(
-                page: page, session: session, run: place.run, context: context, close: close)
+            if let run = place.run {
+                ChatChangesPanel(
+                    page: page, session: session, run: run, context: context, close: close)
+            }
         }
     }
 
     private var title: AppWords {
         switch place {
-        case .details: ChatWords.details
+        case .chat, .details: ChatWords.details
         case .step: ChatWords.step
         case .undo: ChatWords.undo
         case .changes: ChatWords.beforeAndAfter
+        }
+    }
+
+    private var width: PanelWidth {
+        switch place {
+        case .chat, .details: .narrow
+        case .step, .undo, .changes: .wide
         }
     }
 
@@ -77,16 +92,21 @@ struct ChatPanelView: View {
 
     private func tryAgain() async {
         let loader = context.source.loader
-        await loader.tryAgain(Calls.runGet, RunGetParams(run: place.run))
+        if case .chat = place {
+            await loader.tryAgain(Calls.usageChat, UsageChatParams(session: session))
+        }
+        if let run = place.run {
+            await loader.tryAgain(Calls.runGet, RunGetParams(run: run))
+        }
         if case .step(_, let item) = place {
             await loader.tryAgain(Calls.runStep, RunStepParams(session: session, step: item))
         }
     }
 }
 
-/// The reads a panel holds: the run, for the details and a step, the
-/// action ledger when the service offers it, and the step's saved call. The
-/// undo's panel holds its plan.
+/// The reads a panel holds: what a chat or an answer took, the run, for the
+/// details and a step, the action ledger, and the step's saved call, each when
+/// the service offers it. The undo's panel holds its plan.
 private struct ChatPanelReads: ViewModifier {
     let place: ChatPanelPlace
     let session: SessionId
@@ -95,14 +115,13 @@ private struct ChatPanelReads: ViewModifier {
     func body(content: Content) -> some View {
         let loader = context.source.loader
         switch place {
+        case .chat:
+            content.holdingRead(
+                Calls.usageChat, UsageChatParams(session: session), in: loader)
         case .details(let run):
-            if context.source.store.facts?.offers("run_record") == true {
-                content
-                    .holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
-                    .holdingRead(Calls.runChanges, RunChangesParams(run: run), in: loader)
-            } else {
-                content.holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
-            }
+            content
+                .holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
+                .modifier(AnswerReads(run: run, context: context))
         case .step(let run, let item):
             content
                 .holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
@@ -114,6 +133,29 @@ private struct ChatPanelReads: ViewModifier {
         case .changes(let run):
             content.holdingRead(Calls.runChanges, RunChangesParams(run: run), in: loader)
         }
+    }
+}
+
+/// What an answer took, and the changes it made, from a service that keeps
+/// them.
+private struct AnswerReads: ViewModifier {
+    let run: RunId
+    let context: ScreenContext
+
+    func body(content: Content) -> some View {
+        let loader = context.source.loader
+        let facts = context.source.store.facts
+        let counted = facts?.offers("usage") == true
+        let recorded = facts?.offers("run_record") == true
+        content
+            .task(id: "\(run.rawValue) \(counted)") {
+                guard counted else { return }
+                await loader.holdUntilCancelled(Calls.usageAnswer, UsageAnswerParams(run: run))
+            }
+            .task(id: "\(run.rawValue) \(recorded)") {
+                guard recorded else { return }
+                await loader.holdUntilCancelled(Calls.runChanges, RunChangesParams(run: run))
+            }
     }
 }
 
@@ -135,7 +177,7 @@ struct ChatStepName: View {
 /// result as saved, and the model's own words, closed.
 private struct ChatStepPanelView: View {
     let step: ChatStepPanel
-    let place: ChatPanelPlace
+    let run: RunId
     let session: SessionId
     let context: ScreenContext
     let close: () -> Void
@@ -149,7 +191,7 @@ private struct ChatStepPanelView: View {
         ) {
             VStack(alignment: .leading, spacing: Space.related) {
                 BackLink(ChatWords.details) {
-                    context.navigation.openChatPanel(.runDetails(session, place.run))
+                    context.navigation.openChatPanel(.runDetails(session, run))
                 }
                 ChatStepName(name: step.what, role: .chatStepTitle)
                 Phrase(step.when, .chatQuiet)
@@ -205,15 +247,15 @@ private struct ChatStepPanelView: View {
                 }
             }
             HStack(spacing: Space.blocks) {
-                if let next = step.next, context.opens(.runStep(session, place.run, next.item)) {
+                if let next = step.next, context.opens(.runStep(session, run, next.item)) {
                     Button(next.words.text) {
-                        context.navigation.openChatPanel(.runStep(session, place.run, next.item))
+                        context.navigation.openChatPanel(.runStep(session, run, next.item))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                 }
                 Spacer()
                 TextLink(ChatWords.allSteps) {
-                    context.navigation.openChatPanel(.runDetails(session, place.run))
+                    context.navigation.openChatPanel(.runDetails(session, run))
                 }
             }
         }

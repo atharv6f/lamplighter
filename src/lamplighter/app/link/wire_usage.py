@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.owner import day_zone, read_owner
 from lamplighter.core import DailyCaps, DayCaps, Held, RunLimits
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import Failure
 
 
@@ -17,13 +18,14 @@ class UsageParts:
     `tally` counts the day's spend and runs against the caps `caps` holds;
     a cap put there is taken up at once. `run_limits` holds what stops one
     run, which the next turn of a session is held to. `day_zone` gives the
-    zone whose midnight starts the day now.
+    zone whose midnight starts the day now. `use` counts what every run took.
     """
 
     tally: DailyCaps
     caps: Held[DayCaps]
     run_limits: Held[RunLimits]
     day_zone: Callable[[], ZoneInfo]
+    use: OwnUse
 
 
 def wire_usage(sources: WireSources) -> UsageParts | None:
@@ -40,6 +42,7 @@ def wire_usage(sources: WireSources) -> UsageParts | None:
             caps=service.day_caps,
             run_limits=service.run_limits,
             day_zone=service.day_zone,
+            use=service.opened.use,
         )
     owner = read_owner(sources.folder)
     if isinstance(owner, Failure):
@@ -52,4 +55,5 @@ def wire_usage(sources: WireSources) -> UsageParts | None:
         caps=caps,
         run_limits=Held(settings.run_limits),
         day_zone=lambda: zone,
+        use=OwnUse(sources.stores.log),
     )

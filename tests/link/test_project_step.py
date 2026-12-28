@@ -255,6 +255,7 @@ def test_a_press_on_a_page_is_named_as_pressed() -> None:
     ("tool", "label"),
     [
         ("look_at_jobs", "looked_at_jobs"),
+        ("look_at_use", "looked_at_use"),
         ("propose_job", "proposed_job"),
         ("change_job", "changed_job"),
         ("run_job", "ran_job"),
