@@ -199,6 +199,8 @@ async def _asked_until_stopped(
     stop = deps.running.signal_for(session_id)
     if stop.known():
         return None
+    if not names:
+        return {}
     asked = asyncio.ensure_future(ask_health(deps.health, names, _BACKSTOP_SECONDS))
     stopped = asyncio.ensure_future(stop.wait())
     try:
