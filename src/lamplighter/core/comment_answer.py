@@ -21,6 +21,11 @@ _JSON_BEGINS = re.compile(r"[{\[]\s*[\"{\[]")
 _TAG = re.compile(r"<(!doctype|[a-z][\w-]*)\b[^<>]*>", re.IGNORECASE)
 # A tag of these is no mere mention of one, also when its end is missing.
 _HOLDS_MUCH = ("!doctype", "html", "body", "style", "section", "div")
+_INLINE_CODE = re.compile(r"`[^`\n]+`")
+# How the text of a part begins: its first tag, or its first character.
+_FIRST = re.compile(r"\s*(<[!\w-]+|.)")
+# The longest HTML that may be a quote in an answer.
+_LONGEST_QUOTE = 400
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,8 +36,25 @@ class PlainAnswer:
     texts: tuple[str, ...]
 
 
-def plain_answer(words: str, kind: ArtifactType) -> PlainAnswer:
+def could_be_all_of(text: str, now: str) -> bool:
+    """Say whether a text may be the part written anew, and not a piece of it.
+
+    `now` is the part as its form writes it.
+    """
+    begins, began = _FIRST.match(text), _FIRST.match(now)
+    alike = begins and began and begins[1].lower() == began[1].lower()
+    return bool(alike) and not _is_piece(text, now)
+
+
+def _is_piece(text: str, now: str) -> bool:
+    return len(text) * 2 < len(now)
+
+
+def plain_answer(words: str, kind: ArtifactType, now: str) -> PlainAnswer:
     """Take JSON of a sheet or board, or HTML of a page or deck, out of an answer.
+
+    `now` is the part as its form writes it. A short piece of HTML stays, and so does
+    the part as it is: they are quotes, in an answer such as "The page uses <h1>".
 
     A document's text is plain words, and a line of code in an answer about one
     is meant for you, so nothing is taken out there.
@@ -40,7 +62,7 @@ def plain_answer(words: str, kind: ArtifactType) -> PlainAnswer:
     if kind in ("sheet", "whiteboard"):
         return _taken_apart(words, _json_at)
     if kind in ("page", "slides"):
-        return _taken_apart(words, _html_at)
+        return _taken_apart(words, lambda rest: _html_at(rest, now))
     return PlainAnswer(words, ())
 
 
@@ -94,10 +116,34 @@ def _bare_json_at(words: str) -> tuple[int, int] | None:
     return None
 
 
-def _html_at(words: str) -> tuple[int, int] | None:
-    fenced = _FENCED.search(words)
-    bare = _bare_html_at(words[: fenced.start()] if fenced else words)
-    return bare or (fenced.span() if fenced else None)
+def _html_at(words: str, now: str) -> tuple[int, int] | None:
+    # Short code in backticks is a quote, and so is hidden from the search for tags.
+    # What stands in for it is as long, so every place stays the same.
+    place = 0
+    while place < len(words):
+        fenced = _FENCED.search(words, place)
+        before = words[place : fenced.start()] if fenced else words[place:]
+        seen = _INLINE_CODE.sub(
+            lambda code: " " * len(code[0]) if _is_quote(code[0], now) else code[0],
+            before,
+        )
+        bare = _bare_html_at(seen)
+        if bare is not None:
+            start, end = place + bare[0], place + bare[1]
+        elif fenced is not None:
+            start, end = fenced.span()
+        else:
+            return None
+        if not _is_quote(_FENCE.sub("", words[start:end]), now):
+            return start, end
+        place = end
+    return None
+
+
+def _is_quote(text: str, now: str) -> bool:
+    text = text.strip("`").strip()
+    short = len(text) <= _LONGEST_QUOTE and _is_piece(text, now)
+    return short or text == now.strip()
 
 
 def _bare_html_at(words: str) -> tuple[int, int] | None:
