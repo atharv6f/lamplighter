@@ -57,10 +57,8 @@ struct NoAnswerCard: View {
             use(other)
         } else {
             if let page = offers.creditPage { addCredit(page, offers.creditWords) }
-            if offers.changeModel, context.opens(.settings(.models)) {
-                press(NoAnswerWords.changeModel) {
-                    context.navigation.open(.settings(.models))
-                }
+            if let page = offers.changeModel, context.opens(page) {
+                press(NoAnswerWords.changeModel) { context.navigation.open(page) }
             }
             tryAgain
             if let other = offers.other { use(other) }

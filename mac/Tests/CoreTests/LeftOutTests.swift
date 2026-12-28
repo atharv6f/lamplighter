@@ -45,8 +45,7 @@ private func search(_ id: String, _ left: [LeftOutThing]?) -> StepItem {
     let link = DraftLink(tea)
     #expect(link?.id == "lamplighter://fact/m-0123456789ab" && link?.isKept == true)
     #expect(DraftLink(papers)?.id == "lamplighter://chat/papers")
-    // A message links no artifact, so it is only named.
-    #expect(DraftLink(thing(.artifact, "a-1", "Picnic plan")) == nil)
+    #expect(DraftLink(thing(.artifact, "a-1", "Picnic plan"))?.id == "lamplighter://artifact/a-1")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])

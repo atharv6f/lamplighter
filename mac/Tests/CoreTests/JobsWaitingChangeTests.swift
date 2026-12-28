@@ -102,7 +102,7 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
     let flow = editing(rig)
     flow.values.connectorTools = [mailSearch]
     #expect(!flow.needsACheck)
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(
         resultLine(
@@ -127,7 +127,7 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
 @MainActor private func asksForACheck(_ flow: JobsFormFlow, _ farEnd: PipeFarEnd)
     async -> Json?
 {
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("bad_job", kind: .needsUser)))
     await sent
@@ -171,7 +171,7 @@ func aJobThatWantsACheckAndGetsNoneIsNotSavedWithoutAWord() async throws {
     let none = JobsMadeUp.draft(
         "drf_none", job: "mail-sort", checkDrafted: false, jobFields: ["check": .string("claims")],
         replaces: "hash-first", changed: ["brief"])
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(line), JobDraftReturns(operation: try done(none), atPos: 2)))

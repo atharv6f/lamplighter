@@ -472,7 +472,7 @@ private struct FixtureNotAChat: Error {}
     #expect(here.chatModelMenu(of: chat)?.own == RecordText("Qwen4 35B"))
     #expect((here.chatModels(of: chat, typed: "")?.groups.count ?? 0) > 1)
     let failed = try #require(try offers("ChatFailed.ownModel"))
-    #expect(failed.other?.model == RecordText("Claude Opus 5.6") && !failed.changeModel)
+    #expect(failed.other?.model == RecordText("Claude Opus 5.6") && failed.changeModel == nil)
 }
 
 @MainActor @Test func theModelsAnsweringAChatStartWithItsOwn() throws {

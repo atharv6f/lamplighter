@@ -38,7 +38,7 @@ func aMessageOnAThingsPageStartsAChatOnItAndOpensIt(
     let navigation = Navigation()
     let start = PageChatStart(on: thing, acts: rig.runner, navigation: navigation)
     start.draft = "Why this one?"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["text"] == .string("Why this one?"))
@@ -50,6 +50,20 @@ func aMessageOnAThingsPageStartsAChatOnItAndOpensIt(
     #expect(start.draft.isEmpty)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func aChatOnAThingGoesWithTheYesThePageAskedFor(said: Bool) async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = PageChatStart(
+        on: .fact(MemoryId(rawValue: "m-tea")), acts: rig.runner, navigation: Navigation())
+    start.draft = "Is this still so?"
+    async let sent: Void = start.send(sendOut: said)
+    let line = await sentCall(farEnd)
+    #expect((params(line)["send_out"] ?? .null) == (said ? .bool(true) : .null))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)))
 func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     let rig = ActRig()
@@ -57,7 +71,7 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     let navigation = Navigation(top: .memory)
     let start = PageChatStart(on: nil, acts: rig.runner, navigation: navigation)
     start.draft = "Sam's favourite cake is lemon"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["text"] == .string("Sam's favourite cake is lemon"))
@@ -74,7 +88,7 @@ func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     let start = PageChatStart(on: nil, acts: rig.runner, navigation: Navigation(top: .memory))
     start.thing = .fact(MemoryId(rawValue: "m-0123456789ab"))
     start.draft = "Is this still so?"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["about"] == about("fact", "m-0123456789ab"))
     await farEnd.write(resultLine(callNumber(line), started))
@@ -89,7 +103,7 @@ func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     let start = PageChatStart(
         on: .job(JobId(rawValue: "gone")), acts: rig.runner, navigation: navigation)
     start.draft = "Why this one?"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
     await sent

@@ -42,7 +42,7 @@ public enum JobPageChatPlace: Sendable, Equatable {
     /// Sends the draft, and opens its chat once the service saved it. `sendOut`
     /// says that the page told the owner that a new chat sends the job to a paid
     /// model.
-    public func send(to place: JobPageChatPlace, sendOut: Bool = false) async {
+    public func send(to place: JobPageChatPlace, sendOut: Bool) async {
         guard maySend else { return }
         sentTo = place
         switch place {

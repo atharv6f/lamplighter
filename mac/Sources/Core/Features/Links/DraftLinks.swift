@@ -37,6 +37,38 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
             now?.uses.first { $0.thingKind == thing.thingKind && $0.id == thing.id }?.private
             ?? false
     }
+
+    /// The read that says whether it is kept now. A link finds the one thing it
+    /// names.
+    public var asked: LinkFindParams { LinkFindParams(words: id) }
+}
+
+extension ReadLoader {
+    /// Which of these things kept on this Mac a message sends to a paid model,
+    /// and whose that is. A chat may have run on a model on this Mac since it was
+    /// linked, so what the service says of each now counts before what it was.
+    public func willBeSent(_ links: [DraftLink], to paid: PaidModel?) -> JobsLine? {
+        Core.willBeSent(links.filter(isKept).map { RecordText($0.thing.title) }, to: paid)
+    }
+
+    private func isKept(_ link: DraftLink) -> Bool {
+        let now = state(Calls.linkFind, link.asked).answer?.choices.first
+        return now?.private ?? link.isKept
+    }
+
+    /// Asks again whether these are kept, after the service said that one of
+    /// them is and took nothing.
+    public func askAgain(of links: [DraftLink]) async {
+        for link in links { await tryAgain(Calls.linkFind, link.asked) }
+    }
+
+    /// The same for the start of a chat, when that is why nothing started.
+    public func askAgain(of links: [DraftLink], after state: ActState) async {
+        guard case .refused(let refusal) = state, refusal.refusal?.reason == "goes_out" else {
+            return
+        }
+        await askAgain(of: links)
+    }
 }
 
 /// The link of a thing: the text that names it anywhere.
@@ -59,13 +91,8 @@ func linkIds(of links: [DraftLink]) -> [String]? {
     links.isEmpty ? nil : links.map(\.id)
 }
 
-/// Which of these things kept on this Mac a message sends to a paid model, and
-/// whose that is. Nil when none are, or when its model is on this Mac.
-public func willBeSent(_ links: [DraftLink], to paid: PaidModel?) -> JobsLine? {
-    willBeSent(links.filter(\.isKept).map { RecordText($0.thing.title) }, to: paid)
-}
-
-/// The same for things by their names.
+/// That these things kept on this Mac go to a paid model, and whose that is. Nil
+/// with none of them, or with a model on this Mac.
 func willBeSent(_ names: [RecordText], to paid: PaidModel?) -> JobsLine? {
     guard let paid, !names.isEmpty else { return nil }
     let sent = SendingWords.willBeSent(to: paid)

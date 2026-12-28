@@ -29,7 +29,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     folderFileOnceStarted(start, in: larkspur, acts: rig.runner, window: window)
     start.draft = "Plan the made-up release"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let first = await sentCall(farEnd)
     #expect(first["method"] == .string("session.start"))
     await farEnd.write(resultLine(callNumber(first), started))
@@ -55,7 +55,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     folderDropNewChat(start, window: window)
     #expect(window.newChatIn == nil)
     start.draft = "Plan the made-up release"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let first = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(first), started))
     await sent

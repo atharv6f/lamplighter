@@ -1,5 +1,5 @@
 // The home page: the lamp and its heading, and the composer that starts a chat,
-// private or not, with the card of a challenge and the lines after its act
+// with the card of a challenge and the lines after its act
 // under it. Other areas plug in lines under the heading, controls in the
 // composer, and starts of their own kind and the folders under it. "Main",
 // "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown" and
@@ -120,10 +120,10 @@ struct HomeView: View {
         }
         if start.pressedForCode {
             if let control = start.codeControl {
-                StartAfter(start: start, control: control, zone: context.zone)
+                StartAfter(start: start, control: control, context: context)
             }
         } else if let control = start.control {
-            StartAfter(start: start, control: control, zone: context.zone)
+            StartAfter(start: start, control: control, context: context)
         }
     }
 
@@ -157,7 +157,7 @@ private struct HomeComposer<Plugged: View>: View {
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             added: {
-                DraftLinksRow(links: start.links)
+                DraftLinksRow(links: start.links, loader: context.source.loader)
                 DraftAttachments(added: start.attachments, context: context)
             },
             note: {
@@ -194,9 +194,14 @@ private struct HomeComposer<Plugged: View>: View {
         Task { await start.send(sendOut: sendOut) }
     }
 
-    /// Which linked things kept on this Mac go to a paid model with the message.
-    private var sendsOut: JobsLine? {
-        willBeSent(start.links.all, to: context.source.loader.paidModel(own: start.model))
+    private var sendsOut: JobsLine? { context.source.loader.sendsOut(start) }
+}
+
+extension ReadLoader {
+    /// Which linked things kept on this Mac go to a paid model with the first
+    /// message.
+    func sendsOut(_ start: HomeStart) -> JobsLine? {
+        willBeSent(start.links.all, to: paidModel(own: start.model))
     }
 }
 
@@ -207,12 +212,18 @@ private struct HomeComposer<Plugged: View>: View {
 struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let start: HomeStart
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
+    let context: ScreenContext
 
     var body: some View {
+        parts.onChange(of: control.state) { _, state in
+            Task { await context.source.loader.askAgain(of: start.links.all, after: state) }
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state, zone: context.zone,
                 confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
         }
         if let after = startAfter(
@@ -221,7 +232,9 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
         {
             ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
-                case .pressAgain: Task { await start.send() }
+                case .pressAgain:
+                    let sendOut = context.source.loader.sendsOut(start) != nil
+                    Task { await start.send(sendOut: sendOut) }
                 case .tryAgain: Task { await start.tryAgain() }
                 case .seeWhatWasSaved: control.seeWhatWasSaved()
                 case .openWorkingChat: break

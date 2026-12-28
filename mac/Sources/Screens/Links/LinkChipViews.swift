@@ -11,10 +11,11 @@ import Words
 /// The things linked in a draft, over the composer's field.
 struct DraftLinksRow: View {
     let links: DraftLinks
+    let loader: ReadLoader
 
     var body: some View {
         if !links.all.isEmpty {
-            LinkChipsRow(links: links.all, remove: links.remove)
+            LinkChipsRow(links: links.all, loader: loader, remove: links.remove)
         }
     }
 }
@@ -22,6 +23,7 @@ struct DraftLinksRow: View {
 /// A row of chips of things not yet sent.
 struct LinkChipsRow: View {
     let links: [DraftLink]
+    let loader: ReadLoader
     /// The owner took one out.
     let remove: (DraftLink.ID) -> Void
 
@@ -41,6 +43,8 @@ struct LinkChipsRow: View {
                     .accessibilityLabel(Text(verbatim: LinksWords.remove.text))
                     .help(Text(verbatim: LinksWords.remove.text))
                 }
+                // Whether it is kept on this Mac now.
+                .holdingRead(Calls.linkFind, link.asked, in: loader)
             }
         }
     }

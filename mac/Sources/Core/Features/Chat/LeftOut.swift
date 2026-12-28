@@ -34,6 +34,7 @@ extension DraftLink {
         case .chat: kind = .chat
         case .fact: kind = .fact
         case .job: kind = .job
+        case .artifact: kind = .artifact
         default: return nil
         }
         self.init(kept: MessageLink(thingKind: kind, id: left.id, title: left.title.text))

@@ -22,6 +22,9 @@ public struct SetModelsListed: Sendable, Equatable {
     /// The backup model. Nil with no account and no backup: one more model on
     /// this Mac would fail where the first did.
     public let backup: SetModelsUse?
+    /// Whether the owner is asked before the backup answers: what the main model
+    /// read is on this Mac, and the backup isn't.
+    public let asksBeforeBackup: Bool
     /// The list of the use the owner opened, while it is open.
     public let list: ModelPickList?
     /// The accounts, one for each key in the Keychain, then those at another
@@ -191,6 +194,7 @@ extension SetModelsInputs {
         main: use(sources.models.main, sources),
         backup: accounts.isEmpty && sources.models.backup == nil
             ? nil : use(sources.models.backup, sources),
+        asksBeforeBackup: asksBeforeBackup(sources),
         list: presses.picking.map { modelPickList(for: $0, from: sources, typed: presses.typed) },
         accounts: accounts.map { account in
             let row = presses.account(account.name)
@@ -329,4 +333,11 @@ extension WordTable {
     /// The app's words for a value, or nil for a value this app does not
     /// know: beside a name that is there to read, its code says nothing.
     func known(_ value: Value) -> AppWords? { words[value] }
+}
+
+private func asksBeforeBackup(_ sources: ModelSources) -> Bool {
+    let models = sources.models
+    let main = models.models.first { $0.name == models.main }
+    let backup = models.models.first { $0.name == models.backup }
+    return main?.onThisMac == true && backup?.onThisMac == false
 }

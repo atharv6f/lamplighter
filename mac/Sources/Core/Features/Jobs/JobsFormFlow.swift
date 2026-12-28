@@ -190,9 +190,9 @@ public enum JobsReviewCard {
     }
 
     /// The form as it is sent.
-    private var form: JobForm {
-        if needsACheck { return values.form(draftCheck: true) }
-        return values.form(draftCheck: values.isChecked ? nil : false)
+    private func form(sendOut: Bool) -> JobForm {
+        let draftCheck: Bool? = needsACheck ? true : values.isChecked ? nil : false
+        return values.form(draftCheck: draftCheck, sendOut: sendOut)
     }
 
     /// Whether the form has other words for the job than it has now. The
@@ -253,13 +253,6 @@ public enum JobsReviewCard {
         return readTexts
     }
 
-    /// Whether a model on this Mac does the job, so that it may use an account
-    /// that only such a model reads. `paid` is the paid model it would start on.
-    public func staysHere(paid: PaidModel?) -> Bool {
-        let isKept = (editing ?? reopened?.job)?.private == true
-        return paid == nil || (isKept && !values.sendsOut)
-    }
-
     /// Opens a draft left earlier at its review, with the form filled in
     /// from it for "Back to the form".
     public func reopen(_ draft: JobDraft) {
@@ -267,7 +260,8 @@ public enum JobsReviewCard {
         reopened = draft
         values = JobsFormValues(draft.job) ?? values
         values.job = draft.replaces == nil ? nil : draft.job.id
-        values.sendsOut = draft.sendsOut == true
+        // The draft holds the yes already, and the job behind it does not.
+        values.isKept = draft.job.private || draft.sendsOut == true
         // Drafted again, it is a new check once more and not the job's old one.
         values.newCheck =
             values.isChecked && draft.replaces != nil && draft.changed.contains("check")
@@ -287,6 +281,7 @@ public enum JobsReviewCard {
         guard let filled = JobsFormValues(draft.job) else { return }
         values = filled
         values.job = nil
+        values.isKept = draft.job.private || draft.sendsOut == true
         isAProposal = true
     }
 
@@ -327,10 +322,12 @@ public enum JobsReviewCard {
 
     /// "Draft its check", "Set up" or "Save": sends the form, and waits on the
     /// draft. After one that failed it sends the form again, as it stands now.
-    public func draftItsCheck() async {
+    /// `sendOut` is whether the form said that what was kept on this Mac is
+    /// sent to a paid model.
+    public func draftItsCheck(sendOut: Bool) async {
         if case .draftFailed = stage { started = nil }
         guard let drafting, values.canDraft, started == nil, reopened == nil else { return }
-        await drafting.press(JobDraftParams(form: form))
+        await drafting.press(JobDraftParams(form: form(sendOut: sendOut)))
         started = drafting.result?.operation
         if started != nil { await discardTheReplaced() }
     }
@@ -343,7 +340,8 @@ public enum JobsReviewCard {
         guard !cannotEdit else { return }
         values.isChecked = true
         values.newCheck = true
-        await draftItsCheck()
+        // The page of this press says nothing of a paid model, so it is no yes.
+        await draftItsCheck(sendOut: false)
         guard started != nil else { return }
         forms.pageLeft(self)
         navigation.open(.jobEdit(job.id))
@@ -382,9 +380,9 @@ public enum JobsReviewCard {
 
     /// "Draft it again": sends the form as it stands for a new draft, in
     /// place of the one that was shown.
-    public func draftAgain() async {
+    public func draftAgain(sendOut: Bool) async {
         backToTheForm()
-        await draftItsCheck()
+        await draftItsCheck(sendOut: sendOut)
     }
 
     /// "Cancel": throws away a draft that was made, also one the owner went

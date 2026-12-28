@@ -90,7 +90,7 @@ public enum PageThing: Sendable, Equatable {
     /// Sends the draft as the first message of a new chat, on the thing if the
     /// page has one, and opens the chat once the service saved it. `sendOut`
     /// says that the page told the owner that the thing goes to a paid model.
-    public func send(sendOut: Bool = false) async {
+    public func send(sendOut: Bool) async {
         guard let control, hasMessage else { return }
         await control.press(
             thing?.start(draft, sendOut: sendOut)

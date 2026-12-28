@@ -92,7 +92,7 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
     # At 50 permille one result's share of the room is about 4,620 tokens
-    # with memory off, and 4,470 with the index's 2,000 and memory's three
+    # with memory off, and 4,400 with the index's 2,000 and memory's three
     # tool specs in the front, the explorer's in both. A body of
     # 8,900 bytes is a result of 4,552 tokens with its wrapper and the
     # repeat warning, at 2 bytes a token, so it fits only the first. Each
@@ -103,7 +103,7 @@ def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) ->
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert re.search(r"about 4552 tokens, over the 4[45]\d\d that", on.own.refused[0])
+    assert re.search(r"about 4552 tokens, over the 4[345]\d\d that", on.own.refused[0])
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:

@@ -559,7 +559,7 @@ private struct ChatComposerView<Plugged: View>: View {
         Composer(
             ChatWords.message, prompt: prompt, text: $chat.draft, onReturn: send,
             added: {
-                DraftLinksRow(links: chat.links)
+                DraftLinksRow(links: chat.links, loader: context.source.loader)
                 DraftAttachments(added: chat.attachments, context: context)
             },
             note: {

@@ -145,12 +145,12 @@ import Words
     /// whose that is. The page says so while it is written, and sending it is
     /// the owner's yes. Nil when it sends none.
     public var sendsOut: JobsLine? {
-        willBeSent(links.all, to: source.paidModel(of: session))
+        source.loader.willBeSent(links.all, to: source.paidModel(of: session))
     }
 
     /// The same for the message the owner is changing.
     public var changeSendsOut: JobsLine? {
-        willBeSent(edit?.links ?? [], to: source.paidModel(of: session))
+        source.loader.willBeSent(edit?.links ?? [], to: source.paidModel(of: session))
     }
 
     private var hasWords: Bool {
@@ -254,19 +254,22 @@ import Words
     /// composer instead, after what is typed there.
     public func sendChange() async {
         guard let sends, let edit, edit.canSend else { return }
+        // Only what the box says as they press is their yes.
+        let sendOut = changeSendsOut != nil
         edit.isSent()
         if let since = edit.since, await !since.undone() {
             edit.isBack(nil)
             return
         }
         version = nil
-        guard let back = await sends.send(edit, sendOut: changeSendsOut != nil) else {
+        guard let back = await sends.send(edit, sendOut: sendOut) else {
             self.edit = nil
             return
         }
         if case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) }) {
             edit.isBack(back.refusal)
             sends.saidRefusal()
+            await source.loader.askAgain(of: edit.links)
             await edit.since?.readAgain()
             return
         }

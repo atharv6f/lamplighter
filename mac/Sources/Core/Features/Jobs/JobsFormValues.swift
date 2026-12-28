@@ -26,12 +26,10 @@ public struct JobsFormValues: Sendable, Equatable {
     public var catchUpHours: Int? = 12
     /// Where the reply goes.
     public var replyPlace = Place.mac
-    /// The model of the settings it runs on, or nil for the main one. The form
-    /// has no field for it: a chat proposes it, and it goes back as it was.
+    /// The model of the settings it runs on, or nil for the main one.
     public var model: String?
-    /// Whether that model is a paid one for a job kept on this Mac so far. The
-    /// form says so, and sending it is the owner's yes.
-    public var sendsOut = false
+    /// Whether what the job says or has read is kept on this Mac so far.
+    public var isKept = false
     /// Its permission mode. Ask until the owner picks: a job runs with
     /// nobody watching, so the form starts at the mode that asks first.
     public var mode = PermissionMode.ask
@@ -63,7 +61,9 @@ public struct JobsFormValues: Sendable, Equatable {
     /// The form as the service takes it. `draftCheck` is true to have a check
     /// drafted, false for a job with none, and nil for a change that keeps the
     /// job's.
-    public func form(draftCheck: Bool?) -> JobForm {
+    /// `sendOut` is the owner's yes to send what was kept on this Mac to the
+    /// job's model.
+    public func form(draftCheck: Bool?, sendOut: Bool) -> JobForm {
         JobForm(
             id: job, name: job == nil ? name : nil, brief: brief, times: schedule.times,
             days: schedule.days,
@@ -73,7 +73,7 @@ public struct JobsFormValues: Sendable, Equatable {
             // A change says the main model by an empty text.
             model: job == nil ? model : model ?? "", connectorTools: connectorTools, repo: repo,
             base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck,
-            sendOut: sendsOut ? true : nil)
+            sendOut: sendOut ? true : nil)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
@@ -168,6 +168,7 @@ extension JobsFormValues {
         catchUpHours = job.catchUpHours
         replyPlace = job.replyPlace
         model = job.model
+        isKept = job.private
         mode = job.mode
         limits = job.limits
         waitHours = job.waitHours

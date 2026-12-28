@@ -28,7 +28,7 @@ struct JobAccountsGroup: View {
         case .loaded(let listed):
             let accounts = jobAccounts(
                 listed, chosen: flow.values.connectorTools ?? [],
-                staysHere: flow.staysHere(paid: loader.paidModel(own: flow.values.model)),
+                staysHere: loader.staysHere(flow.values),
                 zone: context.zone)
             if !accounts.isEmpty {
                 SettingsGroup(JobAccountsWords.accounts) {

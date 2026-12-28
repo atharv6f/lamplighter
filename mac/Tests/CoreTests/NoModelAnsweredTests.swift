@@ -30,11 +30,12 @@ private func isNotice(_ row: ChatRow) -> Bool {
     if case .notice = row { true } else { false }
 }
 
-private func failed(_ trouble: RunTrouble, model: String? = "paid", isKeptChat: Bool = false)
-    -> NoAnswer
-{
+private func failed(
+    _ trouble: RunTrouble, model: String? = "paid", isKeptChat: Bool = false, job: JobId? = nil
+) -> NoAnswer {
     NoAnswer(
-        run: RunId(rawValue: "r1"), trouble: trouble, model: model, isKeptChat: isKeptChat)
+        run: RunId(rawValue: "r1"), trouble: trouble, model: model, isKeptChat: isKeptChat,
+        job: job)
 }
 
 @MainActor @Test func aRunThatGotNoAnswerSaysWhyOverTheComposer() throws {
@@ -59,13 +60,45 @@ private func failed(_ trouble: RunTrouble, model: String? = "paid", isKeptChat: 
     #expect(left.stuck == nil && left.rows.contains(where: isNotice))
 }
 
-@Test func aJobsRunOffersNothingInItsChat() throws {
-    let run: Run = try chatRecord(runJSON(fields: ended(trouble: "model_failed")))
-    #expect(noAnswer(run, session: MadeUp.session("s1", kind: "job")) == nil)
+/// The session of a job's runs.
+private func ofAJob(rehearsal: Bool = false) -> Session {
+    MadeUp.session(
+        "s1",
+        with: [
+            "session_kind": .string("job"), "private": .bool(true),
+            "job": .object([
+                "job": .string("inbox-digest"), "private": .bool(true),
+                "rehearsal": .bool(rehearsal),
+            ]),
+        ])
+}
+
+@Test func aJobsRunWithNoAnswerIsOfTheJobAndAMessageUnderItIsAChats() throws {
+    let byJob: Run = try chatRecord(
+        runJSON(trigger: "job", fields: ended(trouble: "model_failed")))
+    let night = noAnswer(byJob, session: ofAJob())
+    #expect(night?.job == JobId(rawValue: "inbox-digest") && night?.isKeptChat == false)
+    #expect(noAnswer(byJob, session: ofAJob(rehearsal: true)) == nil)
+    let yours: Run = try chatRecord(runJSON(fields: ended(trouble: "model_failed")))
+    let asked = noAnswer(yours, session: ofAJob())
+    #expect(asked?.job == nil && asked?.isKeptChat == true)
     // A coding chat can't be sent out: its copies stay with its first model.
     let coding = MadeUp.session(
         "s1", with: ["session_kind": .string("coding"), "private": .bool(true)])
-    #expect(noAnswer(run, session: coding)?.isKeptChat == false)
+    #expect(noAnswer(yours, session: coding)?.isKeptChat == false)
+}
+
+@Test func aJobWithNoAnswerIsGivenAnotherModelOnItsForm() {
+    // Trying again runs the job on its own model, so none is offered to the run.
+    let job = JobId(rawValue: "inbox-digest")
+    let ended = failed(.modelFailed, model: "local", job: job)
+    let offers = noAnswerOffers(ended, paidMain, in: ofAJob())
+    #expect(offers.other == nil && offers.changeModel == .jobEdit(job))
+    // With no other model its form has none to pick.
+    let onlyHere = ModelsMadeUp.sources(
+        ModelsMadeUp.models([ModelsMadeUp.local], main: "local", forPrivate: "local"))
+    #expect(
+        noAnswerOffers(ended, onlyHere, in: ofAJob()).changeModel == .settings(.models))
 }
 
 private let paidMain = ModelsMadeUp.sources(
@@ -94,7 +127,7 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
             == NoAnswerOffers(
                 creditPage: "https://anthropic.example/credit",
                 creditWords: NoAnswerWords.addCredit, other: nil,
-                changeModel: true))
+                changeModel: .settings(.models)))
     // A model of no account has no such page.
     #expect(offered(failed(.outOfCredit, model: nil), paidMain).creditPage == nil)
     #expect(offered(failed(.keyRefused), paidMain).creditPage == nil)
@@ -115,7 +148,7 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
         failed(.modelFailed, model: "local", isKeptChat: true), paidMain)
     let paid = PaidModel(model: RecordText("Made-Up Paid 2"), account: .words("Anthropic"))
     #expect(offers.other == OtherModel(model: paid.model, own: nil, sentTo: paid))
-    #expect(!offers.changeModel)
+    #expect(offers.changeModel == nil)
     #expect(said(NoAnswerWords.isSent(to: paid)) == ", the whole chat is sent to Anthropic.")
     // A plan's account is named by its company, as the others are.
     let onPlan = ModelsMadeUp.sources(
@@ -129,7 +162,7 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
         ModelsMadeUp.models([ModelsMadeUp.local], main: "local", forPrivate: "local"))
     let here = offered(
         failed(.modelFailed, model: "local", isKeptChat: true), onlyHere)
-    #expect(here.other == nil && here.changeModel)
+    #expect(here.other == nil && here.changeModel == .settings(.models))
 }
 
 @Test func aChatWhoseOwnModelGaveNoAnswerIsOfferedTheMainOne() {
@@ -137,9 +170,9 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
     let offers = offered(failed(.modelFailed, model: "local"), paidMain, own: "local")
     #expect(
         offers.other == OtherModel(model: RecordText("Made-Up Paid 2"), own: nil, sentTo: nil))
-    #expect(!offers.changeModel)
+    #expect(offers.changeModel == nil)
     // One the settings no longer name answered nothing.
-    #expect(offered(failed(.modelFailed), paidMain, own: "gone").changeModel)
+    #expect(offered(failed(.modelFailed), paidMain, own: "gone").changeModel == .settings(.models))
 }
 
 @Test func aPaidBackupIsOfferedToAChatOnThisMacAndNeverTakesOverByItself() {

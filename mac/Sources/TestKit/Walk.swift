@@ -70,7 +70,7 @@ extension TrialShell {
             navigation.openTop(.home)
             let start = HomeStart(acts: acts, navigation: navigation)
             start.draft = message
-            await start.send()
+            await start.send(sendOut: false)
         }
     }
 }

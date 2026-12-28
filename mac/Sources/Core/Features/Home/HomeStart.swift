@@ -142,7 +142,7 @@ import Words
     /// the service saved it. `sendOut` says that the page told the owner which
     /// linked things go to a paid model. Returns once the act has its answer,
     /// or none.
-    public func send(sendOut: Bool = false) async {
+    public func send(sendOut: Bool) async {
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
         let added = attachments?.all ?? []

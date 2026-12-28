@@ -15,7 +15,7 @@ public func jobsWaitingForThisMac(_ jobs: [Job], now: Date, zone: DrawingZone) -
     guard let next = waiting.first, let due = next.nextDue else { return nil }
     let name = JobsLine([.record(RecordText(next.id.rawValue))])
     let when = jobsWhen(due.date, now: now, zone: zone)
-    let wait: AppWords = " won't happen unless it is back by then."
+    let wait: AppWords = " won't happen unless that model is back by then."
     guard waiting.count > 1 else {
         return name + " uses the model on this Mac. Its next run, " + when + "," + wait
     }

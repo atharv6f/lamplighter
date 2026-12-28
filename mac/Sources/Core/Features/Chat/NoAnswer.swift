@@ -16,6 +16,9 @@ public struct NoAnswer: Sendable, Equatable {
     let model: String?
     /// Whether it is a chat kept on this Mac, which can be sent out.
     let isKeptChat: Bool
+    /// The job, when a run of a job got no answer. Trying again runs the job
+    /// anew, on the job's own model, so another model is given to the job.
+    let job: JobId?
 }
 
 /// What the owner can do about it, besides trying again: a model that was down
@@ -29,8 +32,9 @@ public struct NoAnswerOffers: Sendable, Equatable {
     /// Another model that can answer. For a chat on this Mac it may be a paid
     /// one, once the owner says so.
     public let other: OtherModel?
-    /// Whether the models page is offered, to pick a model or add a key.
-    public let changeModel: Bool
+    /// Where another model is picked or a key added: the models page, or a
+    /// job's form.
+    public let changeModel: Route?
 }
 
 /// Another model for a chat whose own, or the main one, gave no answer.
@@ -48,11 +52,17 @@ public struct OtherModel: Sendable, Equatable {
 /// reason, and in a session whose runs do not start from the owner's message.
 func noAnswer(_ run: Run, session: Session) -> NoAnswer? {
     guard let trouble = run.trouble, RunTrouble.known.contains(trouble),
-        [.chat, .coding, .review].contains(session.sessionKind)
+        [.chat, .coding, .review, .job].contains(session.sessionKind),
+        // A rehearsal is not run again. The job's page starts a new one.
+        session.job?.rehearsal != true
     else { return nil }
+    // What the owner writes under a job's run goes on as a chat does.
+    let isOfAJob = session.sessionKind == .job && run.trigger != .message
     return NoAnswer(
         run: run.id, trouble: trouble, model: run.totals?.models.last,
-        isKeptChat: session.private && session.sessionKind == .chat)
+        isKeptChat: session.private && !isOfAJob
+            && [.chat, .job].contains(session.sessionKind),
+        job: isOfAJob ? session.job?.job : nil)
 }
 
 /// What the owner can do, given the models as they are now.
@@ -63,7 +73,7 @@ func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Sess
     if other?.sentTo != nil {
         return NoAnswerOffers(
             creditPage: nil, creditWords: NoAnswerWords.addCredit, other: other,
-            changeModel: false)
+            changeModel: nil)
     }
     let account = sources.providers.first { provider in
         provider.models.contains { $0.model != nil && $0.model == ended.model }
@@ -72,8 +82,18 @@ func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Sess
         creditPage: ended.trouble == .outOfCredit ? account?.creditPage : nil,
         creditWords: account?.isPlan == true ? PlanWords.usage : NoAnswerWords.addCredit,
         other: other,
-        // The models page sets the main model, which does not answer here.
-        changeModel: other == nil)
+        changeModel: whereAModelIsPicked(ended, sources, other: other))
+}
+
+/// Where the owner picks another model. None once one is offered: the models
+/// page sets the main model, which does not answer there. A job's form has
+/// models to pick from only when another can answer.
+private func whereAModelIsPicked(
+    _ ended: NoAnswer, _ sources: ModelSources, other: OtherModel?
+) -> Route? {
+    guard let job = ended.job else { return other == nil ? .settings(.models) : nil }
+    let another = sources.models.models.contains { $0.canAnswer && $0.name != ended.model }
+    return another ? .jobEdit(job) : .settings(.models)
 }
 
 /// The model to offer in place of the one that did not answer: the main one
@@ -81,6 +101,7 @@ func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Sess
 private func otherModel(_ ended: NoAnswer, _ sources: ModelSources, in session: Session)
     -> OtherModel?
 {
+    guard ended.job == nil else { return nil }
     let models = sources.models
     let answers = sources.used(by: session).models.main
     let main = models.models.first { $0.name == models.main && $0.canAnswer }
@@ -96,6 +117,15 @@ private func otherModel(_ ended: NoAnswer, _ sources: ModelSources, in session: 
 }
 
 extension Source {
+    /// A run of one of its chats or jobs that got no answer from a model. None
+    /// for a run that ended in another way.
+    public func noAnswer(_ run: RunId) -> NoAnswer? {
+        guard let ended = store.runs[run], let chat = store.sessions[ended.session] else {
+            return nil
+        }
+        return Core.noAnswer(ended, session: chat)
+    }
+
     /// What the owner can do about a run of one of its chats that got no
     /// answer. None until the models came.
     public func offers(for ended: NoAnswer, in session: SessionId) -> NoAnswerOffers? {

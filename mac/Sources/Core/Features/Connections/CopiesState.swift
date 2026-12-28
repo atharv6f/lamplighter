@@ -144,7 +144,7 @@ private func fileRow(_ file: ChangedFile) -> ChangedFileRow {
     /// The owner sent the first message. `sendOut` says that the page told them
     /// that what is in the copy goes to a paid model. The new chat's session,
     /// once saved, is in the act's result.
-    public func send(sendOut: Bool = false) async {
+    public func send(sendOut: Bool) async {
         guard let carryOn, text.contains(where: { !$0.isWhitespace }) else { return }
         await carryOn.press(
             CodeCarryOnParams(workspace: copy, text: text, sendOut: sendOut ? true : nil))

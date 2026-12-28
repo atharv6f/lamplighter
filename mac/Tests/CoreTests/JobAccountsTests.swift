@@ -115,14 +115,14 @@ private let twoOfOneApp = [
     values.setAccount("slack", tools: ["slack__search"])
     values.setAccount("gmail", tools: ["gmail__get_thread", "gmail__get_draft"])
     #expect(
-        values.form(draftCheck: nil).connectorTools == [
+        values.form(draftCheck: nil, sendOut: false).connectorTools == [
             "gmail__get_draft", "gmail__get_thread", "slack__search",
         ])
     values.setAccount("gmail", tools: [])
-    #expect(values.form(draftCheck: nil).connectorTools == ["slack__search"])
+    #expect(values.form(draftCheck: nil, sendOut: false).connectorTools == ["slack__search"])
     // The last account off is sent as none, so that a change takes it away.
     values.setAccount("slack", tools: [])
-    #expect(values.form(draftCheck: nil).connectorTools == [])
+    #expect(values.form(draftCheck: nil, sendOut: false).connectorTools == [])
 }
 
 @Test func aCardSaysWhatEachAccountDoesOnALineOfItsOwn() {

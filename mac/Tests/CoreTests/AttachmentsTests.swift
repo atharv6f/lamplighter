@@ -221,7 +221,7 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
             callNumber(piece), ImageAddReturns(received: 3, image: madeUpImage("b1"), atPos: 1)))
     await adding
     #expect(start.hasMessage)
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["images"] == .array([.string("b1")]))
@@ -246,7 +246,7 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
         resultLine(
             callNumber(piece), ImageAddReturns(received: 3, image: madeUpImage("b1"), atPos: 1)))
     _ = await adding
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["repos"] == .array([.string("made-up/garden")]))
@@ -351,7 +351,7 @@ private func answerFilePiece(
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.attachments?.putBack(holding([madeUpFile("f1")], of: rig).all)
     #expect(start.hasMessage)
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["files"] == .array([.string("f1")]))
     #expect(params(line)["images"] == nil)

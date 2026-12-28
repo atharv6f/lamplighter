@@ -23,7 +23,7 @@ struct LeftOutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WorkNoteLine(icon: .thisMac, words: left.words) {
+            WorkNoteLine(icon: .thisMac, tint: Palette.ink3, words: left.words) {
                 TextLink(opened ? LeftOutWords.hide : LeftOutWords.show) { opened.toggle() }
             }
             if opened {
@@ -37,8 +37,10 @@ struct LeftOutView: View {
 
     private func line(_ thing: LeftOutThing) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            MarkedTextView(inRow: thing.title, role: .chatStep, outsideLabel: nil)
-                .lineLimit(1)
+            MarkedTextView(
+                inRow: thing.title, role: .chatStep, outsideLabel: ShellWords.fromOutside
+            )
+            .lineLimit(1)
             if let chat, let link = DraftLink(thing),
                 !chat.links.all.contains(where: { $0.id == link.id })
             {

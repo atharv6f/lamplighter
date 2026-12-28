@@ -43,7 +43,7 @@ private func line(_ line: JobsLine?) -> String? {
     #expect(
         line(words)
             == "tidy-downloads uses the model on this Mac. Its next run, tomorrow 2:00 AM,"
-            + " won't happen unless it is back by then.")
+            + " won't happen unless that model is back by then.")
 }
 
 @Test func moreJobsAreCountedAndNoneMeansNoLine() {
@@ -56,7 +56,7 @@ private func line(_ line: JobsLine?) -> String? {
     #expect(
         line(words)
             == "evening-notes and 1 other job use the model on this Mac. The next run, 9:00 PM,"
-            + " won't happen unless it is back by then.")
+            + " won't happen unless that model is back by then.")
     #expect(
         jobsWaitingForThisMac(
             [job("inbox-digest", private: false, due: nil)], now: now, zone: london)

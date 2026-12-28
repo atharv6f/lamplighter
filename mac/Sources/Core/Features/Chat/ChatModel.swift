@@ -206,6 +206,7 @@ public struct PickToConfirm: Sendable, Equatable {
     /// The pick that waits for the owner's yes. None when nothing is asked.
     public private(set) var asked: PickToConfirm?
     @ObservationIgnored private let session: SessionId
+    @ObservationIgnored private let loader: ReadLoader
     /// Whether the owner said yes to sending the chat with the pick now on its
     /// way. It may first be written into the settings.
     @ObservationIgnored private let yes = SaidYes()
@@ -220,6 +221,7 @@ public struct PickToConfirm: Sendable, Equatable {
     ) {
         let set = acts?.control(for: Calls.sessionSetModel)
         self.session = session
+        self.loader = loader
         self.set = set
         self.paid = paid
         own = OwnModelPick(acts: acts, loader: loader) { [yes] name in
@@ -261,7 +263,10 @@ public struct PickToConfirm: Sendable, Equatable {
         guard let picked = asked else { return }
         asked = nil
         yes.said = true
-        await own.pick(picked.pick, standard: picked.standard)
+        // The main model may be another one since the card opened. The yes was for
+        // the one the card named, which the chat is then given by its name.
+        let main = loader.modelSources?.models.main
+        await own.pick(picked.pick, standard: main == picked.standard ? main : nil)
     }
 
     /// The card's no: the chat stays with the model it has.

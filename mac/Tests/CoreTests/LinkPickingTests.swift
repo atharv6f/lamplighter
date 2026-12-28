@@ -225,7 +225,7 @@ func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
     start.pickOrLetGo(repo: "made-up/site")
     start.pick(tea)
     start.draft = "Fix it"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["links"] == .array([.string("lamplighter://fact/m-0123456789ab")]))
@@ -311,6 +311,18 @@ func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
     }
 }
 
+/// Reads whether a link is kept on this Mac, as its chip does.
+@MainActor func readLink(
+    _ link: DraftLink, isKept: Bool, _ loader: ReadLoader, _ farEnd: PipeFarEnd
+) async {
+    async let opened: Void = loader.open(Calls.linkFind, link.asked)
+    let choice = madeUpChoice(link.thing.id, link.thing.title, isKept: isKept)
+    await farEnd.write(
+        resultLine(
+            callNumber(await sentCall(farEnd)), LinkFindReturns(choices: [choice], atPos: 1)))
+    await opened
+}
+
 /// Reads the models as the chat's page does.
 @MainActor private func readModels(
     _ models: ModelListReturns, _ rig: LinkChatRig, _ farEnd: PipeFarEnd
@@ -337,6 +349,25 @@ func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
     #expect(params(line)["send_out"] == .bool(true))
     await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
     await sent
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: ["goes_out", "cap_reached"])
+func aStartRefusedForWhatItSendsAsksAgainWhatIsKept(reason: String) async {
+    let rig = LinkChatRig()
+    let farEnd = await rig.connect()
+    let data = madeUpRefusal(reason, kind: .denied)
+    let state = ActState.refused(ActRefusal(refusal: data, shows: .message, isFault: false))
+    let link = DraftLink(trip)
+    await readLink(link, isKept: false, rig.source.loader, farEnd)
+    async let asked: Void = rig.source.loader.askAgain(of: [link], after: state)
+    if reason == "goes_out" {
+        let line = await sentCall(farEnd)
+        #expect(line["method"] == .string("link.find"))
+        #expect(params(line)["words"] == .string(trip.link))
+        await farEnd.write(
+            resultLine(callNumber(line), LinkFindReturns(choices: [trip], atPos: 1)))
+    }
+    await asked
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])

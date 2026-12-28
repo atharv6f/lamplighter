@@ -21,7 +21,7 @@ struct CopyChangesScreen: View {
             discard: CopyDiscard(copy: copy, acts: context.acts))
         // Pictures of the page open the message box, or ask for the name.
         if context.local["copies.continuing"] == .bool(true) {
-            acts.carryOn.open(onlyPrivate: false)
+            acts.carryOn.open()
         }
         if context.local["copies.deleting"] == .bool(true) { acts.discard.ask() }
         _acts = State(initialValue: acts)
@@ -51,6 +51,7 @@ struct CopyChangesScreen: View {
         .background {
             Color.clear.holdingRead(Calls.copyList, CopyListParams(), in: loader)
         }
+        .holdingModels(in: loader)
         .onChange(of: acts.discard.discard?.state) { _, state in
             if state == .done { context.navigation.back() }
         }
