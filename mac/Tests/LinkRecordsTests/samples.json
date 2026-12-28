@@ -14260,6 +14260,16 @@
   "at_pos": 7,
   "left": [
    {
+    "check": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "command": {
      "cut": true,
      "source": "outside",
@@ -14348,6 +14358,22 @@
   ]
  },
  "UndoLine": {
+  "check": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "command": {
    "cut": true,
    "source": "outside",
@@ -14481,6 +14507,16 @@
  "UndoPlan": {
   "lines": [
    {
+    "check": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "command": {
      "cut": true,
      "source": "outside",
@@ -14570,6 +14606,12 @@
   "plan": {
    "lines": [
     {
+     "check": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
      "command": {
       "cut": true,
       "source": "outside",

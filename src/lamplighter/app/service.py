@@ -27,6 +27,7 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
+from lamplighter.app.check_undo import CheckUndo
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
@@ -54,6 +55,7 @@ from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     skill_not_in_use,
 )
+from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts
 from lamplighter.app.link import (
@@ -211,6 +213,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
+    CHECKS_SERVER,
     ActStore,
     BlobStore,
     Channel,
@@ -733,14 +736,14 @@ def store_tools(
         on_jobs.account_tools,
         on_jobs.skill_problem,
     )
-    ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    ordinary = tools_on_jobs(replace(on_jobs, asker="run"), zone)
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     reminding = parts.reminder_tools(zone)
     return StoreTools(
         (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
+        (jobs, *tools_on_jobs(on_jobs, zone), *private_chats, *reminding),
         opened.stores.disk_folders,
     )
 
@@ -1891,7 +1894,10 @@ class _Service:
             sign_in_state=self._sign_in_state,
             undoer=tooling.undoer,
             screen=models.screen,
-            compensator=tooling.connectors.compensator,
+            compensator=JoinedCompensator(
+                {CHECKS_SERVER: CheckUndo(self._opened.saved_jobs, parts.clock)},
+                tooling.connectors.compensator,
+            ),
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,

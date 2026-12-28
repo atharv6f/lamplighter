@@ -802,6 +802,11 @@
      "reminder",
      "ReminderSet?",
      "The reminder the action set, when it set one that will be taken out again. Such a line has false for `makes_up`: the reminder is gone after it, as if it was never set."
+    ],
+    [
+     "check",
+     "MarkedText?",
+     "The name of the check that is put back as it was, when the action changed one. Such a line has false for `makes_up`."
     ]
    ]
   },

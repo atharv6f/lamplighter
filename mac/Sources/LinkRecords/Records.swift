@@ -7162,8 +7162,12 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// false for `makes_up`: the reminder is gone after it, as if it was never set.
     public let reminder: ReminderSet?
 
+    /// The name of the check that is put back as it was, when the action changed one. Such a line
+    /// has false for `makes_up`.
+    public let check: MarkedText?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil, check: MarkedText? = nil) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -7176,6 +7180,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.makesUpNote = makesUpNote
         self.unsure = unsure
         self.reminder = reminder
+        self.check = check
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7191,6 +7196,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case makesUpNote = "makes_up_note"
         case unsure
         case reminder
+        case check
     }
 }
 

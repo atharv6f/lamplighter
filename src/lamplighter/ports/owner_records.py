@@ -5119,6 +5119,10 @@ class UndoLine:
     # set.
     reminder: ReminderSet | None = None
 
+    # The name of the check that is put back as it was, when the action changed one.
+    # Such a line has false for `makes_up`.
+    check: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UndoPlan:

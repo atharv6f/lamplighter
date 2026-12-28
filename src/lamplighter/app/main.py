@@ -578,6 +578,7 @@ from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
+    REMINDERS_SERVER,
     ActStore,
     Anchor,
     ArtifactForm,
@@ -3300,7 +3301,7 @@ def _undone_by(
 ) -> Compensator | None:
     if reminders is None:
         return connectors
-    return JoinedCompensator(reminders, connectors)
+    return JoinedCompensator({REMINDERS_SERVER: reminders}, connectors)
 
 
 @dataclasses.dataclass(frozen=True)
