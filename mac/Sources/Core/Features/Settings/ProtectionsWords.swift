@@ -50,8 +50,8 @@ public enum ProtectionsWords {
     public static let doesNotStop: AppWords = "What this does not stop"
     /// Under it.
     public static let doesNotStopDetail: AppWords =
-        "A yes you give without reading. Text you paste. A file a chat on this Mac leaves in the "
-        + "work folder. And more, listed plainly"
+        "A yes you give without reading. Text you paste. A file from a chat on this Mac, once you "
+        + "move it out of the work folder. And more, listed plainly"
     /// The owner-only row.
     public static let onlyYou: AppWords = "Only you can use Lamplighter"
     /// Under it.
