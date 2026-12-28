@@ -13,8 +13,9 @@ beside a chat, in a place 480 to 1,200 pixels wide.
   and prompt do nothing, so ask and answer on the page itself.
 - It keeps nothing itself. If it has something to keep, such as a log or a list,
   make a sheet for it first, or find the one there is. The rows it starts with go in
-  the sheet too. Then put the sheet's id in the page's head. A calculator needs no
-  sheet.
+  the sheet too. Give the two different titles, such as "Run log" for the page and
+  "Runs" for the sheet. Then put the sheet's id in the page's head. A calculator
+  needs no sheet.
 
 <meta name="rows" content="a-0123456789ab">
 
@@ -40,6 +41,7 @@ draw()
 - Save, add and remove work only right after the user presses or types something, and
   not when the page opens or by a timer. They fail with an error whose message says
   why: catch it and show the message.
+- Keep every text at 12 pixels or more, also in a chart that shrinks with the page.
 - Show the text of a row with textContent, never with innerHTML.
 - For what a page can't do itself, such as writing a text, looking something up or
   sending an email, give it a button that calls lamplighter.ask("Plan my next week from

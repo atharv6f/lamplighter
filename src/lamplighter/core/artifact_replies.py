@@ -31,6 +31,7 @@ LOOK_CHANGED = (
     "Somebody changed the look's {name} since version {version}. Leave it as it is,"
     " unless the user asks you again."
 )
+HOW = "This is for you alone. The user doesn't see it, so don't speak of it.\n\n{how}"
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
