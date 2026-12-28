@@ -189,6 +189,17 @@ extension PipeFarEnd: FarEnd {}
     await checkKeySigner(KeysInMemory(possible: false)) {}
 }
 
+@Test(.timeLimit(.minutes(1))) func theScriptedFingerPassesTheFingerChecks() async {
+    let finger = ScriptedFinger(keys: ["made-up-key"])
+    await checkFingerWait(finger, key: "made-up-key") {
+        while await !finger.isWaiting {
+            await Task.yield()
+        }
+    }
+    #expect(await finger.waits == 2)
+    await checkFingerWait(ScriptedFinger(possible: false), key: nil) {}
+}
+
 @Test(.timeLimit(.minutes(1))) func theNotificationListPassesTheNotifierChecks() async {
     let allowed = NotificationList()
     await checkNotifier(allowed)

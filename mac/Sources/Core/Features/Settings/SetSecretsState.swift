@@ -123,10 +123,14 @@ public struct SetSecretsInputs: Sendable {
     case .failed: rows = .couldNotRead
     case .loaded(let answer):
         // The sign-in to a ChatGPT plan is an account on the models page, and
-        // nothing the owner could type here.
+        // nothing the owner could type here. A bot's token is one the app no
+        // longer asks for.
         rows = .listed(
-            answer.secrets.filter { $0.name != ChatGptPlan.name }
-                .map { secretRow($0, inputs, presses) })
+            answer.secrets.filter {
+                $0.name != ChatGptPlan.name
+                    && ($0.set || $0.name != SettingsSecret.telegram.rawValue)
+            }
+            .map { secretRow($0, inputs, presses) })
     }
     let started = presses.scan?.result?.operation.id
     return SetSecretsState(

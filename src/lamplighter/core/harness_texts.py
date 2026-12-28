@@ -404,9 +404,34 @@ def with_repeat_warning(text: str) -> str:
     return text + _REPEAT_ENDING
 
 
-def without_repeat_warning(text: str) -> str:
-    """Give a result's text as the tool gave it, without the repeat warning."""
-    return text.removesuffix(_REPEAT_ENDING)
+# Added to the fourth refusal in a row of one tool. It names no number of its
+# own to count down: the next call ends the run.
+REFUSALS_NOTE = (
+    "Note from the harness: this tool has now refused your calls four times in a"
+    " row, and none of them did anything. Stop trying: your next call of it ends"
+    " the run. If other parts of what was asked are left, do those. Then tell the"
+    " user plainly what you could not do, and that it stands as it was."
+)
+
+_REFUSALS_ENDING = "\n\n" + REFUSALS_NOTE
+
+
+def with_refusals_note(text: str) -> str:
+    """Add the note on refusals to the end of a result, after a blank line."""
+    return text + _REFUSALS_ENDING
+
+
+def without_refusals_note(text: str) -> str:
+    """Give a result's text without the note on refusals, once it is over."""
+    return text.removesuffix(_REFUSALS_ENDING)
+
+
+def without_warnings(text: str) -> str:
+    """Give a result's text as the tool gave it, without what the harness warned of.
+
+    A result can carry both: the note on refusals then comes last.
+    """
+    return without_refusals_note(text).removesuffix(_REPEAT_ENDING)
 
 
 # Shown with a message that is not the person's own words, such as one they
@@ -597,7 +622,8 @@ def wrong_day_said(reason: str) -> str:
 
 JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
-    " could_not_finish and a headline of at most eight words."
+    " could_not_finish, a headline of at most eight words, and in user_must and"
+    " otherwise what only the user can do now, or empty."
 )
 
 
@@ -764,11 +790,43 @@ def reply_cut_notice(text: str) -> str:
     return f"{notice} The last one, as far as it got:\n\n{text}\n\n{CUT_REPLY_LINE}"
 
 
-def repeated_call_notice(name: str) -> str:
-    """Tell you the run ended because the model kept repeating one call."""
+def repeated_call_notice(name: str | None) -> str:
+    """Tell you the run ended because the model kept repeating one call.
+
+    `name` is None when there is no such tool.
+    """
+    name = name or "a tool that doesn't exist"
     return (
         f"The run ended because the model kept making the same call to {name} and"
         " getting the same result."
+    )
+
+
+# What the tools that a model most often gets wrong do, in the words a person
+# would use. Any other is named as a step, by its name with spaces.
+_DOING = {
+    "make_artifact": "making the artifact",
+    "change_artifact": "changing the artifact",
+    "write_file": "writing the file",
+    "edit_file": "editing the file",
+}
+
+
+def calls_refused_notice(name: str | None) -> str:
+    """Tell you the run ended because one tool kept refusing the model's calls.
+
+    `name` is None when there is no such tool.
+    """
+    if name is None:
+        doing = "calling a tool that doesn't exist"
+    else:
+        doing = (
+            _DOING.get(name) or f'the step "{" ".join(filter(None, name.split("_")))}"'
+        )
+    return (
+        f"The run ended because {doing} was refused four times in a row, and the"
+        " model kept trying. None of those tries did anything, so what they were"
+        " for is not done. What was done before them is kept."
     )
 
 

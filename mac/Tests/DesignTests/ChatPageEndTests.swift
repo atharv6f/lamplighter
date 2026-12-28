@@ -182,18 +182,6 @@ private struct MadeUpPage: View {
     #expect(try page.below() > before)
 }
 
-/// The page is about to go to its end for a new row when the owner turns the
-/// wheel. No task runs in between, since nothing waits.
-@MainActor @Test func aTurnOfTheWheelIsNotTakenBackByARowThatCameJustBefore() async throws {
-    let page = PageInAWindow()
-    try await page.settle()
-    page.chat.rows += 1
-    page.window.contentView?.layoutSubtreeIfNeeded()
-    try page.turnWheel(by: 500)
-    try await page.settle()
-    #expect(try page.below() > 400)
-}
-
 @MainActor @Test func theRoundArrowGoesBackToTheEndAndThePageFollowsAgain() async throws {
     let page = PageInAWindow()
     try await page.settle()

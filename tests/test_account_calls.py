@@ -17,6 +17,7 @@ from lamplighter.core.account_calls import (
 )
 from lamplighter.core.account_picks import SavedPick, saved_pick
 from lamplighter.core.arguments_check import unsupported
+from lamplighter.core.refusal import is_refusal
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     JsonObject,
@@ -75,9 +76,11 @@ def test_a_call_is_sent_back_as_its_model_made_it() -> None:
     )
     # Of two accounts it says which, though it was code that picked it.
     of_two = picked("c1", "Garden", several=True)
-    assert as_model_called(saved, LISTED, of_two).parts[1] == through(
-        "c1", {**asked, "account": "Garden"}
-    )
+    shown = as_model_called(saved, LISTED, of_two).parts[1]
+    assert shown == through("c1", {**asked, "account": "Garden"})
+    # In the schema's order, since a model writes a call as it saw one written.
+    assert isinstance(shown, ToolCallPart) and shown.arguments is not None
+    assert list(shown.arguments) == ["tool", "arguments", "account"]
 
 
 def test_a_call_saved_before_there_were_picks_keeps_its_name() -> None:
@@ -152,6 +155,7 @@ def test_a_wrong_call_is_answered_with_where_the_right_ones_are() -> None:
         await one_run(loop, replace(GRANTED, connector_sets=(NOTES,)))
         _, *answers = results(await loop.events(SESSION))
         assert [answer["is_error"] for answer in answers] == [True] * 3
+        assert all(is_refusal(answer) for answer in answers)
         assert [answer["text"] for answer in answers] == [
             "find is not an account's tool. The answer to opening an account lists"
             " its tools by their full names. Call any other tool by itself.",

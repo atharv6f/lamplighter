@@ -11,6 +11,7 @@ from lamplighter.adapters.chat_search import KEPT_ALREADY, LEFT_OUT
 from lamplighter.ports import (
     Asker,
     Failure,
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -44,6 +45,16 @@ class Saved:
             if all(word in each.text.casefold() for word in words)
         ]
         return tuple(held[:limit])
+
+    async def chats(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        raise AssertionError("the tool looks for more than one text of a chat")
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        raise AssertionError("the tool looks for no job")
 
 
 def message(
@@ -258,3 +269,9 @@ def test_its_entry_stays_on_this_mac_and_counts_as_outside_text() -> None:
     # The longest result fits: eight passages, each with its line and marks.
     longest = [message(f"tower {'b ' * 2_000}", day) for day in range(1, 12)]
     assert len(result(Saved(longest), "tower").text) <= entry.output_cap
+
+
+def test_words_it_cannot_look_for_count_as_a_refusal() -> None:
+    tool = ChatSearch(Saved([]), "run")
+    said = asyncio.run(tool.call("search_chats", {"words": ""}))
+    assert isinstance(said, ToolResult) and said.refused

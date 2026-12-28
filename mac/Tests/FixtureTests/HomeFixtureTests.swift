@@ -1,7 +1,7 @@
 // The home's fixtures drawn into their state, as the gallery draws them:
-// "Main" says what needs the owner as the canvas does, "Starting" says
-// nothing and waits, and "Reading" keeps the line under the band that
-// counts the cut-off runs.
+// "Main" asks what to do, with what needs the owner in the side menu beside
+// it, "Starting" waits, and "Reading" stands under the band that counts the
+// cut-off runs.
 
 import Core
 import Foundation
@@ -18,38 +18,32 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
     let frame = fixture.pictureFrame()
     let state = homeState(
-        state: frame.state, store: frame.source.store, now: frame.now(), zone: frame.zone)
+        state: frame.state, store: frame.source.store)
     return (state, frame)
 }
 
-/// The line's words, with each place by its name.
-private func said(_ pieces: [NeedsYouPiece]?) -> String {
-    (pieces ?? []).map { piece in
-        switch piece {
-        case .words(let words): words.text
-        case .place(.activity): "Activity"
-        case .place(.memory): "Memory"
-        case .place(.connections): "Connections"
-        case .place(let other): "\(other)"
-        }
-    }.joined()
+/// The names of the rows of what needs the owner.
+@MainActor private func needsYou(_ frame: ShellFrame) -> [SideChatName] {
+    needsYouRows(frame.main.store, now: frame.now()).map(\.name)
 }
 
-@MainActor @Test func mainSaysHowManyThingsNeedTheOwnerToday() throws {
+@MainActor @Test func mainListsWhatNeedsTheOwnerByItsOwnName() throws {
     let (main, frame) = try home("Main")
     #expect(frame.navigation.current == .home)
-    #expect(main.greeting == "Good afternoon")
+    // What waits on a page of its own, such as a fact, is not among them.
     #expect(
-        said(main.needsYou)
-            == "Five things need you today, in Activity.")
-    #expect(main.prompt == "What should I take care of?")
+        needsYou(frame)
+            == [
+                "Larkspur release", "Fix the failing date test", "Morning notes",
+                "Made up connector", "Release watch",
+            ].map { .named(RecordText($0)) })
+    #expect(main.prompt == "Ask for anything")
     #expect(main.composer == .yes)
     #expect(frame.lamp.line == "Running, $0.40 today")
 }
 
-@MainActor @Test func startingSaysNothingAndWaits() throws {
+@MainActor @Test func startingWaits() throws {
     let (starting, frame) = try home("Starting")
-    #expect(starting.needsYou == nil)
     #expect(starting.prompt == "Waiting for Lamplighter to start")
     #expect(frame.lamp.line == "Starting")
     #expect(
@@ -57,9 +51,9 @@ private func said(_ pieces: [NeedsYouPiece]?) -> String {
             == [.starting])
 }
 
-@MainActor @Test func readingKeepsTheLineUnderTheBandOfCutOffRuns() throws {
+@MainActor @Test func readingKeepsTheRowsUnderTheBandOfCutOffRuns() throws {
     let (reading, frame) = try home("Reading")
-    #expect(reading.needsYou != nil)
+    #expect(!needsYou(frame).isEmpty)
     #expect(reading.composer == .yes)
     let bands = shellBands(state: frame.state, source: frame.shell, store: frame.source.store)
     #expect(

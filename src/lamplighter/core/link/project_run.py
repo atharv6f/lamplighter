@@ -7,7 +7,7 @@ from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_ending import JobEnding, is_yours_to_do
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -17,7 +17,7 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
-from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
@@ -53,6 +53,7 @@ _TROUBLES: dict[str, records.RunTrouble] = {
     "empty_reply": "model_failed",
     "reply_cut": "model_failed",
     REPEATED_CALL: "model_failed",
+    CALLS_REFUSED: "model_failed",
     "compaction_failed": "model_failed",
     "context_too_large": "model_failed",
 }
@@ -298,8 +299,12 @@ def _job_ending(saved: JsonValue) -> records.JobEnding | None:
     if saved is None:
         return None
     said = from_stored(JobEnding, saved)
+    yours = is_yours_to_do(said)
     return records.JobEnding(
-        ending=said.ending, headline=marked(said.headline, "model")
+        ending=said.ending,
+        headline=marked(said.headline, "model"),
+        user_must=marked(said.user_must, "model") if yours else None,
+        otherwise=marked(said.otherwise, "model") if yours else None,
     )
 
 

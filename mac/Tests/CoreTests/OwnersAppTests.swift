@@ -73,8 +73,9 @@ private struct NoHomeFolder: FileFacts {
             ports: AppPorts(
                 transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
                 commands: commands, files: tree, presence: ScriptedPresence(),
-                signer: KeysInMemory(), events: events, settings: settings, notifier: notifier,
-                opener: opener, icons: IconList(), copies: CopyList()),
+                signer: KeysInMemory(), finger: ScriptedFinger(), events: events,
+                settings: settings, notifier: notifier, opener: opener, icons: IconList(),
+                copies: CopyList()),
             built: built)
     }
 }

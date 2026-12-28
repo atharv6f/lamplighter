@@ -28,6 +28,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
@@ -89,6 +90,7 @@ from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import (
     DecidedRead,
     harness_result,
+    noted_if_refused,
     run_reads,
     warned_if_repeated,
 )
@@ -640,8 +642,9 @@ async def deny(
     call, target = refused
     say = _REFUSED_TEXTS.get(decision.rule_id, harness_texts.denied)
     text = say(call.call.name, decision.reason)
+    said = harness_result(call, "denied", warned_if_repeated(view, call, text))
     payload = {
-        **harness_result(call, "denied", warned_if_repeated(view, call, text)),
+        **noted_if_refused(view, call, said),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
@@ -760,6 +763,7 @@ def _told(action: Action, shown: Decision) -> JsonObject:
         "reason": shown.reason,
         "action_class": action.action_class,
         "outward": action.outward,
+        "seen_by_others": action.seen_by_others,
         # What the call would touch, as the rules read it, so a client can
         # title the question without the summary's argument lines.
         "target": action.target,
@@ -827,6 +831,13 @@ async def ask(
         **_told(action, shown),
         **_details_kept(decision),
     }
+    kept = command_to_allow(action, shown, spec.rules)
+    # A rule gives more power, so it is offered only where the yes takes your
+    # touch, and never where a page or someone else's skill may have chosen the
+    # command.
+    others_words = view.tainted or view.others_skill
+    if kept is not None and needed.reason is not None and not others_words:
+        asked = {**asked, "always": list(kept)}
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:

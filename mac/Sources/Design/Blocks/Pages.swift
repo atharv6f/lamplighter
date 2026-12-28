@@ -41,6 +41,25 @@ public struct PlainPage<Content: View>: View {
     }
 }
 
+/// The foot of a page that has none of its own, handed down from outside it.
+/// `id` tells one page's from another's, so what was typed on one is not
+/// carried to the next.
+public struct PageFoot {
+    let id: AnyHashable
+    let view: AnyView
+
+    /// The foot of the page named.
+    public init(id: AnyHashable, @ViewBuilder view: () -> some View) {
+        self.id = id
+        self.view = AnyView(view())
+    }
+}
+
+extension EnvironmentValues {
+    /// The foot of the page shown, for a page that has none of its own.
+    @Entry public var pageFoot: PageFoot? = nil
+}
+
 /// A page outside the chat, in the canvas's fixed order: perhaps the way
 /// back, the title with at most one action, perhaps a lead line, then the
 /// page's lists. A foot may stay in view under them, and a panel may stand at
@@ -56,6 +75,7 @@ public struct PlacePage<
     let content: Content
     let panel: Panel
     let foot: Foot
+    @Environment(\.pageFoot) private var pageFoot
 
     /// The page, with a title that is a record's text: the view draws it in
     /// the role `pageTitle`. Any of the way back, the action, the lead line,
@@ -94,7 +114,7 @@ public struct PlacePage<
                 }
                 // Room is given to the foot itself, so none is kept for a
                 // foot left out.
-                foot
+                ownFootOrPages
                     .frame(maxWidth: width.rawValue)
                     .frame(maxWidth: .infinity)
                     .padding(.top, Space.blocks)
@@ -105,6 +125,15 @@ public struct PlacePage<
             panel
         }
         .background(Palette.bg)
+    }
+
+    /// The page's own foot, or the one handed down to it.
+    @ViewBuilder private var ownFootOrPages: some View {
+        if Foot.self != EmptyView.self {
+            foot
+        } else if let pageFoot {
+            pageFoot.view.id(pageFoot.id)
+        }
     }
 
     /// The title with the action at the right, or under it when both do not
@@ -428,13 +457,9 @@ private struct HeldAtItsEnd: ViewModifier {
     /// Goes once this update is over. A message just sent is laid out by
     /// then, and a scroll the screen makes in the same update, to the row
     /// that was first before older ones came in, is over: two scrolls in one
-    /// update add up to a place that is neither. By then the owner may have
-    /// begun to scroll, and is left alone.
+    /// update add up to a place that is neither.
     private func goToEnd() {
-        Task {
-            guard ownerIsAtTheEnd else { return }
-            scroll?.scrollTo(WholeTalk(), anchor: .bottom)
-        }
+        Task { scroll?.scrollTo(WholeTalk(), anchor: .bottom) }
     }
 }
 

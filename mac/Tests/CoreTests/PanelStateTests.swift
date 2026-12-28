@@ -82,11 +82,11 @@ private func status(
 }
 
 @MainActor @Test func theFirstTwoThingsAreShownWithHowManyMore() {
-    let entries = (1...8).map { entry("made-up-\($0)", kind: "failed_run") }
+    let entries = (1...8).map { entry("made-up-\($0)", kind: "failed_run", job: "job-\($0)") }
     let state = panel(store(status(), attention: entries))
     #expect(state.needsYouCount == 8)
     #expect(
-        state.needsYou.map(\.line.text) == ["made-up line made-up-1", "made-up line made-up-2"])
+        state.needsYou.map(\.line.text) == ["made-up line made-up-8", "made-up line made-up-7"])
     #expect(state.more == "and 6 more")
     let two = panel(store(status(), attention: Array(entries.prefix(2))))
     #expect(two.more == nil)
@@ -94,8 +94,9 @@ private func status(
 
 @MainActor @Test func questionsThatCloseComeFirstSoonestFirstWithTheirChatAndTime() {
     let chat = MadeUp.session("made-up-chat", with: ["name": .string("Fix the failing date test")])
+    let other = MadeUp.session("made-up-other", with: ["name": .string("Invoices")])
     let asking = """
-        [{"question": "q-late", "session": "made-up-chat", "tool": "web_read",
+        [{"question": "q-late", "session": "made-up-other", "tool": "web_read",
           "closes_at": "2026-12-09T14:41:00Z"},
          {"question": "q-soon", "session": "made-up-chat", "tool": "git_push",
           "closes_at": "2026-12-09T14:38:00Z"}]
@@ -105,9 +106,9 @@ private func status(
             status(asking: asking),
             attention: [
                 entry("failed", kind: "failed_run"), entry("fact", kind: "held_fact"),
-                entry("late", session: "made-up-chat", question: "q-late"),
+                entry("late", session: "made-up-other", question: "q-late"),
                 entry("soon", session: "made-up-chat", question: "q-soon"),
-            ], sessions: [chat]))
+            ], sessions: [chat, other]))
     #expect(state.needsYou.map(\.line.text) == ["made-up line soon", "made-up line late"])
     #expect(state.needsYou[0].chat == .named(RecordText("Fix the failing date test")))
     #expect(state.needsYou[0].closes == "Closes at 2:38 PM")
@@ -120,15 +121,19 @@ private func status(
     let canWait = ["held_fact", "unchecked_run", "candidate_ready"]
     let kinds =
         AttentionKind.known.map(\.rawValue).filter { !canWait.contains($0) } + ["made_up_kind"]
+    let account = NeedsYouPlace.account("made-up").page
     for kind in kinds {
         let state = panel(
             store(
                 status(), attention: [entry("e", kind: kind, session: "s", question: "q")]))
-        #expect(state.needsYou.map(\.opens) == [.chat(SessionId(rawValue: "s"))])
+        #expect(
+            state.needsYou.map(\.opens) == [
+                kind == "connector_held_back" ? account : .chat(SessionId(rawValue: "s"))
+            ])
     }
 }
 
-@MainActor @Test func aThingWithNoChatOpensItsJobOrItsPlace() {
+@MainActor @Test func aThingWithNoChatOpensItsJobItsAccountOrTheStatus() {
     let rows = panel(
         store(
             status(),
@@ -137,9 +142,9 @@ private func status(
                 entry("other", kind: "made_up_kind"),
             ])
     ).needsYou
-    #expect(rows.map(\.opens) == [.activity, .job(JobId(rawValue: "release-watch"))])
+    #expect(rows.map(\.opens) == [.status, .job(JobId(rawValue: "release-watch"))])
     let connector = panel(store(status(), attention: [entry("c", kind: "connector_held_back")]))
-    #expect(connector.needsYou.map(\.opens) == [.connections])
+    #expect(connector.needsYou.map(\.opens) == [.connector(server: "made-up")])
 }
 
 @MainActor @Test func aSessionAtWorkStopsTheRunThatIsDrawn() {
