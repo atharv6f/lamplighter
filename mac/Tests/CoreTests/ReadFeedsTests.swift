@@ -163,6 +163,18 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     await arrived
 }
 
+@MainActor @Test func whatTheJobsLastCameToIsReadAgainOnceOneOfTheirRunsWasSeen() throws {
+    let row = try #require(readFeedRows.first { $0.read == "job.newest" })
+    func feeds(_ arrival: ReadArrival) -> Bool { row.feeds(arrival, .object([:]), Store()) }
+    let ofAJob: Json = .object([
+        "job": .string("release-watch"), "private": .bool(false), "rehearsal": .bool(false),
+    ])
+    #expect(feeds(.run(MadeUp.run("r1", session: "s1", with: ["job": ofAJob]))))
+    #expect(feeds(.marksMoved(["job_runs"])))
+    #expect(!feeds(.run(MadeUp.run("r2", session: "s2"))))
+    #expect(!feeds(.marksMoved(["sessions"])))
+}
+
 @Test func everyFedReadIsAReadThatIsNoCollectionsOwn() {
     let names = readFeedRows.map(\.read)
     let reads = Set(Calls.all.filter { $0.kind == .read }.map(\.name))

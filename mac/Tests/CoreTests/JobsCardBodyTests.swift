@@ -190,6 +190,9 @@ private func text(_ words: String) -> Json {
     let lines = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
     #expect(lines.contains { $0.name.text == "May use" })
     #expect(
+        body.reaches(accounts: []).map { jobsLineText($0) }
+            == "It'll read Gmail and the web, and only write to you.")
+    #expect(
         question.heading
             == .setsUp(
                 JobsLine([
