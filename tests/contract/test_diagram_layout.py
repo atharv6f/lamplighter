@@ -48,7 +48,7 @@ def test_a_box_and_an_arrow_are_read() -> None:
         (("width",), 0),
         (("height",), "80"),
         (("items",), {}),
-        (("items",), [{}] * 1_001),
+        (("items",), ["x"] * 1_001),
         (("items", 0, "x"), True),
         (("items", 0, "x"), 100_001),
         (("items", 0, "width"), -1),

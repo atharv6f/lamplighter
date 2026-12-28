@@ -66,7 +66,11 @@ def bytes_of(writer: DocumentWriter, at: ArtifactAt) -> bytes:
 
 
 def read(writer: DocumentWriter, text: str) -> Any:
-    return docx.Document(io.BytesIO(made(writer, text)))
+    return opened(made(writer, text))
+
+
+def opened(data: bytes) -> Any:
+    return docx.Document(io.BytesIO(data))
 
 
 def inside(data: bytes, name: str) -> str:
@@ -250,7 +254,7 @@ def with_diagram(
 
 def test_a_diagram_is_words_own_shapes(writer: DocumentWriter) -> None:
     data = with_diagram(writer, DRAWN)
-    body: Any = docx.Document(io.BytesIO(data)).element.body
+    body = opened(data).element.body
     shapes = body.findall(f".//{{{SHAPE}}}wsp")
     assert len(shapes) == 5
     texts = ["".join(each.text for each in shape.iter(qn("w:t"))) for shape in shapes]
@@ -265,7 +269,7 @@ def test_a_large_diagram_fits_on_a_page(
     writer: DocumentWriter, width: float, height: float
 ) -> None:
     data = with_diagram(writer, LaidOutDiagram(width, height, DRAWN.items))
-    file: Any = docx.Document(io.BytesIO(data))
+    file = opened(data)
     (extent,) = file.element.body.iter(qn("wp:extent"))
     assert int(extent.get("cx")) <= 6 * 914_400
     assert int(extent.get("cy")) <= 8 * 914_400

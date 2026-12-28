@@ -1,6 +1,7 @@
 // Lays an artifact out in a page no one sees, for the service: it checks a
 // deck this way before a chat says that it is done, and makes a PowerPoint
-// file from what is measured. It places a document's diagrams for a Word file. The page has the same walls as every other.
+// file from what is measured. The page has the same walls as every other. It
+// also places a document's diagrams, for a Word file.
 
 import Core
 import WebKit
