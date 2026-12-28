@@ -90,16 +90,16 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
             == .runStep(
                 SessionId(rawValue: "s1"), RunId(rawValue: "r1"), ItemId(rawValue: "i4")))
     #expect(row.at == "2:02 PM")
-    let privateChat = MadeUp.session(
+    let named = MadeUp.session(
         "s1", with: ["name": .string("Tax papers"), "private": .bool(true)])
     let other = safetyRecordRow(
-        try decision(#""decision": "allow", "tool": "read_file""#), session: privateChat,
+        try decision(#""decision": "allow", "tool": "read_file""#), session: named,
         now: developerNow, zone: developerZone)
     #expect(
         other.what
             == .call(
                 tool: RecordText("read_file", look: .mono),
-                place: .chat(.named(RecordText("Tax papers")), isPrivate: true)))
+                place: .chat(.named(RecordText("Tax papers")))))
     // A decision outside a step opens nothing.
     #expect(other.opens == nil)
 }
@@ -133,7 +133,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
         call.what
             == .call(
                 tool: RecordText("read_file", look: .mono),
-                place: .chat(.firstWords(words), isPrivate: false)))
+                place: .chat(.firstWords(words))))
     let mode = safetyRecordRow(
         try decision(#""mode_to": "read_only""#), session: chat, now: developerNow,
         zone: developerZone)

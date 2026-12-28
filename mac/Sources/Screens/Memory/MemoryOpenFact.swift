@@ -69,7 +69,8 @@ private struct MemoryFactRead<Content: View>: View {
 
     private static func state(_ acts: MemoryFactActs, _ context: ScreenContext) -> MemoryFactState {
         memoryFactState(
-            acts.read, sessions: context.source.store.sessions, now: context.now(),
+            acts.read, sessions: context.source.store.sessions,
+            hasPaidModel: context.source.loader.hasPaidModel, now: context.now(),
             zone: context.zone)
     }
 
@@ -89,6 +90,7 @@ private struct MemoryFactRead<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .holdingRead(Calls.memoryGet, acts.params, in: context.source.loader)
+        .holdingModels(in: context.source.loader)
         .onDisappear { acts.closed() }
     }
 }
@@ -125,12 +127,20 @@ private struct MemoryFactDetails: View {
         case nil: EmptyView()
         }
         MemoryAfter(control: acts.confirm, zone: context.zone)
+        MemoryAfter(control: acts.share, zone: context.zone)
         MemoryAfter(
             control: page.forgets[shown.id], zone: context.zone,
             tryAgain: { await page.tryForgetAgain(shown.id) })
     }
 
     @ViewBuilder private var controls: some View {
+        if shown.onlyOnThisMac {
+            MemoryActLink(
+                MemoryWords.useInEveryChat,
+                maySend: context.memoryMaySend(Calls.memoryUseInEveryChat),
+                state: acts.share?.state
+            ) { Task { await acts.useInEveryChat(shown: shown.rev) } }
+        }
         if shown.looksAgain {
             MemoryActLink(
                 MemoryWords.stillHolds, maySend: context.memoryMaySend(Calls.memoryConfirm),

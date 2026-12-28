@@ -121,6 +121,7 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "outward",
         "seen_by_others",
         "target",
+        "may_change",
     }
     assert payload["seen_by_others"] is False
     # What the call would touch is saved as the rules read it.

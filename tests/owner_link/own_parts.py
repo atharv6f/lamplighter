@@ -252,6 +252,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         _nothing_built,
         lambda: None,
         _no_rules,
+        lambda: (),
     )
 
 

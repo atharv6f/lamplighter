@@ -65,6 +65,8 @@ class JobsBench:
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
         # Those only a private job may use.
         self.private_accounts: dict[str, tuple[str, ...]] = {}
+        # The models on this Mac, with None when your main one is.
+        self.here: set[str | None] = set()
         self.skills = {"weekly-report", "trips"}
         self.places: FindPlaces = no_places
         self.clock = FakeClock()
@@ -87,7 +89,12 @@ class JobsBench:
             skill_problem=self.skill_problem,
             places=self.places,
             asker=asker,
+            starts_here=self.starts_here,
         )
+
+    async def starts_here(self, model: str | None) -> bool:
+        """Say whether a job with this model starts on this Mac: `self.here` do."""
+        return model in self.here
 
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)

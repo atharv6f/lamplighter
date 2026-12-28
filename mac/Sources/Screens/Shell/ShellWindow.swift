@@ -173,6 +173,9 @@ public struct ShellWindow: View {
                     opens: opens, steps: frame.services.steps,
                     stepSource: frame.services.stepSource)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let held = frame.acts?.held {
+                    HeldSendsView(held: held).id(ObjectIdentifier(held))
+                }
             }
             .needs(width: leastPageWidth)
         }

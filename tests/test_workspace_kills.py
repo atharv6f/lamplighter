@@ -351,7 +351,7 @@ def mark_tainted(shop: Shop) -> list[str]:
 
 def mark_private(shop: Shop) -> list[str]:
     async def call(workspace: GitWorkspace) -> object:
-        return await workspace.mark_private(ONE)
+        return await workspace.mark_private(ONE, NOW)
 
     marked = run_killed(shop, "mark_private", call)
     if marked is not None:
@@ -471,7 +471,7 @@ def lines_of_each_call(folder: Path, uv: bool) -> dict[str, int]:
         return await w.mark_tainted(ONE)
 
     async def private(w: GitWorkspace) -> object:
-        return await w.mark_private(ONE)
+        return await w.mark_private(ONE, NOW)
 
     counting("create", make)
     edit(shop.copy, random.Random(0), 0)

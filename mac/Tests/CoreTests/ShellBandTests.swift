@@ -80,7 +80,7 @@ private let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
 }
 
 @MainActor @Test func aDownModelHasItsBandOnlyWhileTheServiceServes() {
-    let down = ModelDown(since: alive, work: .privateWaits(restOn: .paid))
+    let down = ModelDown(since: alive, work: .waitsOnThisMac)
     #expect(
         shellBands(state: .serving, source: .main, store: store(), modelDown: down)
             == [.modelDown(down)])

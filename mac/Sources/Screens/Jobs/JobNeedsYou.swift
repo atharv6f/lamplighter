@@ -26,9 +26,12 @@ struct JobNeedsYou: View {
     /// the answer.
     private var asking: SessionId? {
         let here = needsYouHere(.job(job), store: context.source.store, now: context.now())
-        guard case .waits(let entry)? = here, [.question, .choice].contains(entry.kind) else {
-            return nil
-        }
+        guard case .waits(let entry)? = here else { return nil }
+        // An app the job itself needs has a card of its own above. One that a
+        // chat in a run's session needs is asked here.
+        let isAsked =
+            [.question, .choice].contains(entry.kind) || entry.kind == .connect && entry.job == nil
+        guard isAsked else { return nil }
         let question = entry.question.flatMap { context.source.store.openQuestions[$0] }
         return question?.session ?? entry.session
     }

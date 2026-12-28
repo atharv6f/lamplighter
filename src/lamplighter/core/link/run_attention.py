@@ -235,15 +235,19 @@ def _over_entry(job: ScheduledJob, run: records.Run) -> records.AttentionEntry:
 def _choice_entry(
     choice: records.ChoiceItem, job: str | None
 ) -> records.AttentionEntry:
-    # The question is not said: a private chat's would reach the menu bar.
+    # The question is not said: a chat's words would reach the menu bar.
+    line = CHOICE_LINE if job is None else JOB_CHOICE_LINE
+    if choice.app is not None:
+        line = f"A chat needs {choice.app.title}."
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
-        kind="choice",
+        kind="choice" if choice.app is None else "connect",
         since=choice.at,
-        line=marked(CHOICE_LINE if job is None else JOB_CHOICE_LINE, "harness"),
+        line=marked(line, "harness"),
         session=choice.session,
         run=choice.run,
         job=job,
+        app=choice.app,
     )
 
 

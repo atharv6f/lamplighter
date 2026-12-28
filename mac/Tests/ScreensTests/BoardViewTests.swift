@@ -337,6 +337,22 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func wordsAreKeptWhenTheKeyboardLeaves() async throws {
+        let heard = Heard()
+        let (page, window) = try await opened(canMove: true, heard)
+        defer { window.close() }
+        let view = try #require(page.view)
+        window.makeFirstResponder(view)
+        try await press("[data-key=\"b1\"] rect", in: view, clicks: 2)
+        #expect(try await comesTrue { try await ask(view, field) == "Pack the kitchen" })
+        try key("o", code: 31, in: window)
+        #expect(try await comesTrue { try await ask(view, field) == "o" })
+        _ = try await page.call("keyboardLeft", of: BoardScript.name)
+        let words = TypedWords(part: "p-000000000002", was: "Pack the kitchen", text: "o")
+        #expect(
+            try await comesTrue { heard.texts.last.flatMap { BoardSaid($0) } == .typed(words) })
+    }
+
     @Test(.timeLimit(.minutes(1))) func aBoardThatIsOnlyReadStaysAsItIs() async throws {
         let heard = Heard()
         let (page, window) = try await opened(canMove: false, heard)

@@ -13,11 +13,8 @@ from lamplighter.ports import (
     ROW,
     ArtifactAt,
     ArtifactHead,
-    Asker,
     Failure,
     ThingName,
-    may_know,
-    run_asker,
 )
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -39,10 +36,8 @@ async def artifact_links(
     if isinstance(artifact, Refusal | Failure):
         return artifact
     links: list[ArtifactLink] = []
-    # A private thing is named beside a private artifact alone.
-    asker = run_asker(artifact.head.private)
     for read in (_made_in, _rows_in, _used_in):
-        found = await read(context, artifact, asker)
+        found = await read(context, artifact)
         if isinstance(found, Failure):
             return found
         links += found
@@ -50,7 +45,7 @@ async def artifact_links(
 
 
 async def _made_in(
-    context: LinkContext, artifact: ArtifactAt, asker: Asker
+    context: LinkContext, artifact: ArtifactAt
 ) -> list[ArtifactLink] | Failure:
     name = ThingName("artifact", artifact.head.artifact_id)
     links = await context.own.get(ChatLinkParts).links.linked_from(name)
@@ -60,7 +55,7 @@ async def _made_in(
     for link in links:
         if link.how != "made_in":
             continue
-        chat = await context.own.get(Things).look(link.target, asker)
+        chat = await context.own.get(Things).look(link.target, "you")
         if isinstance(chat, Failure):
             return chat
         if isinstance(chat, Thing):
@@ -69,9 +64,8 @@ async def _made_in(
 
 
 async def _rows_in(
-    context: LinkContext, artifact: ArtifactAt, asker: Asker
+    context: LinkContext, artifact: ArtifactAt
 ) -> list[ArtifactLink] | Failure:
-    del asker  # `may_hold_rows` holds the rule for a page's sheet.
     named = sheet_named(artifact.parts)
     if named is None:
         return []
@@ -85,14 +79,14 @@ async def _rows_in(
 
 
 async def _used_in(
-    context: LinkContext, artifact: ArtifactAt, asker: Asker
+    context: LinkContext, artifact: ArtifactAt
 ) -> list[ArtifactLink] | Failure:
     name = ThingName("artifact", artifact.head.artifact_id)
-    chats = await chats_that_link(context, name, asker)
+    chats = await chats_that_link(context, name)
     if isinstance(chats, Failure):
         return chats
     pages = await context.own.get(ChatLinkParts).artifacts.with_setting(
-        SHEET_SETTING, name.id, private=may_know(asker, True)
+        SHEET_SETTING, name.id, private=True
     )
     if isinstance(pages, Failure):
         return pages

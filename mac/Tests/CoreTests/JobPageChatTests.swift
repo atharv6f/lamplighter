@@ -25,10 +25,11 @@ private let night = SessionId(rawValue: "made-up-night")
     /// Sends the draft, and answers the call with the line. It gives back the
     /// call.
     func send(
-        to place: JobPageChatPlace, answer: @escaping @Sendable (Int) -> [UInt8]
+        to place: JobPageChatPlace, sendOut: Bool = false,
+        answer: @escaping @Sendable (Int) -> [UInt8]
     ) async -> [String: Json] {
         let farEnd = await acts.link.connect()
-        async let sent: Void = chat.send(to: place)
+        async let sent: Void = chat.send(to: place, sendOut: sendOut)
         let line = await sentCall(farEnd)
         await farEnd.write(answer(callNumber(line)))
         await sent
@@ -90,6 +91,15 @@ private func text(_ field: String, of line: [String: Json]) -> Json? {
     }
     #expect(rig.chat.start.draft.isEmpty)
     #expect(rig.navigation.current == .chat(night))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func aNewChatOnAJobGoesWithTheYesThePageAskedFor(said: Bool) async {
+    let rig = BoxRig()
+    let line = await rig.send(to: .new, sendOut: said) {
+        refusalLine($0, madeUpRefusal("cap_reached", kind: .denied))
+    }
+    #expect((text("send_out", of: line) ?? .null) == (said ? .bool(true) : .null))
 }
 
 @MainActor @Test func aBoxWithNothingTypedOrOnTheReaderSendsNothing() {

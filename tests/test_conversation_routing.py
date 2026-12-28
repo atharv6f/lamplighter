@@ -41,6 +41,7 @@ from lamplighter.ports import (
 )
 from tests.contract.stores import KINDS, Stores
 from tests.fake_clock import FakeClock
+from tests.no_local_main import starts_elsewhere
 from tests.no_pairing import no_pairing
 
 type Kind = Literal["message", "command", "approval_answer"]
@@ -466,6 +467,7 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
         roots=SessionRoots(log),
         default_branches={"shop": "main"},
         pairing=no_pairing,
+        starts_here=starts_elsewhere,
     )
 
 
@@ -480,6 +482,24 @@ def take_all(setting: Setting, messages: Sequence[Inbound]) -> tuple[list[str], 
 
     asyncio.run(scenario())
     return told.events, len(woken)
+
+
+def test_a_message_is_kept_here_when_its_run_would_start_here(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    asked: list[str | None] = []
+
+    async def starts_here(model: str | None) -> bool:
+        asked.append(model)
+        return True
+
+    intake = dataclasses.replace(
+        intake_of(setting, Told(), []), starts_here=starts_here
+    )
+    assert run(take_from_chat(chat("m:5550123:5", "Hello."), intake)) is None
+    assert [row.inbound.private for row in run(setting.inbox.pending())] == [True]
+    assert asked == [None]
 
 
 def pending_sessions(setting: Setting) -> list[tuple[str, str]]:

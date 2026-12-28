@@ -18,6 +18,7 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import by_hand_row
+from lamplighter.core.job_kept import row_kept_here
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -164,4 +165,8 @@ class JobStarts:
         if isinstance(taken, Failure):
             return taken
         hashes = check_hashes(self._parts.folder, (job,), file_bytes)
-        return by_hand_row(job, hashes, now, {row.key for row in taken})
+        here = await self._parts.starts_here(job.model)
+        if isinstance(here, Failure):
+            return here
+        row = by_hand_row(job, hashes, now, {row.key for row in taken})
+        return row_kept_here(row, here)

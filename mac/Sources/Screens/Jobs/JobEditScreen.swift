@@ -168,11 +168,11 @@ private struct JobEditView: View {
                     TextLink(JobEditWords.open) { open(.more) }
                 }
             }
-            JobFormDraftingView(flow: flow)
+            JobFormDraftingView(flow: flow, loader: context.source.loader)
             VStack(alignment: .leading, spacing: Space.inCard) {
                 FlowRow(spacing: Space.blocks) {
                     JobFormDraftButton(
-                        flow: flow, whenNoCheck: JobEditWords.save)
+                        flow: flow, loader: context.source.loader, whenNoCheck: JobEditWords.save)
                     if context.opens(.jobRehearse(job.id)) {
                         Button(JobEditWords.rehearse.text) {
                             context.navigation.open(.jobRehearse(job.id))

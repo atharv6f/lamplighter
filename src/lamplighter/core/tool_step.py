@@ -15,6 +15,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.accounts import is_account_of, is_connector_name, server_of
 from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.changed_call import CHANGED_BY_YOU, read_may_change
 from lamplighter.core.connector_grant import app_it_opens, open_name, opens_account
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import (
@@ -39,6 +40,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView, answered
+from lamplighter.core.sent_out_things import with_your_yes, yes_for_own_job
 from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     Failure,
@@ -186,7 +188,11 @@ async def _raced(
     raced = await interruptible(
         deps.tools.call(
             part.name,
-            with_named_file(part.name, _arguments(part), view.images, view.files),
+            with_your_yes(
+                part.name,
+                with_named_file(part.name, _arguments(part), view.images, view.files),
+                {**view.sent_out, **yes_for_own_job(spec.own_job_sent_out)},
+            ),
             confirmed_of(read.decision),
         ),
         deps.running.signal_for(session_id),
@@ -307,9 +313,15 @@ async def tool_payload(
         is_error = True
     else:
         text, is_error = outcome.text, outcome.is_error
-    payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
+    payload: dict[str, JsonValue] = {
+        "call_id": call.call.id,
+        "is_error": is_error,
+        **_your_changes(call),
+    }
     if was_refused(entry.action_class, outcome):
         payload["refused"] = True
+    if isinstance(outcome, Failure):
+        payload.update(_failure_fields(name, outcome))
     clean = isinstance(outcome, ToolResult) and outcome.clean
     shown, note = text, None
     cut = fit(text, entry.output_cap)
@@ -346,6 +358,9 @@ def _kept_beside(name: str, result: ToolResult | Failure) -> dict[str, JsonValue
         fields["tainted"] = True
     if result.others_skill:
         fields["others_skill"] = True
+    if result.left_out:
+        # For your eyes only: a request to the model is made from the text.
+        fields["left_out"] = [to_plain(thing) for thing in result.left_out]
     if result.use is not None:
         fields["use"] = to_plain(result.use)
     return fields
@@ -433,7 +448,21 @@ def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObjec
     }
     if call.request is not None:
         payload = {**payload, **call.request.named}
-    return payload
+    return {**payload, **_your_changes(call)}
+
+
+def _your_changes(call: OpenCall) -> JsonObject:
+    # Kept beside the text and not in it, which other code reads as the tool
+    # gave it. The model is told of it as its next request is built.
+    changed = None if call.request is None else call.request.changed
+    if call.request is None or changed is None:
+        return {}
+    may = read_may_change(call.request.may_change)
+    names = {} if may is None else {each.id: each.name for each in may.accounts}
+    moved: JsonObject = (
+        {} if changed.account is None else {"account": names.get(changed.account)}
+    )
+    return {CHANGED_BY_YOU: {"arguments": changed.arguments, **moved}}
 
 
 # The texts that need nothing of the call but the tool's name.

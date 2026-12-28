@@ -35,7 +35,7 @@ enum LinksViews {
     /// Starts a new chat with this one linked in its first message.
     func use(inNewChat session: SessionId) {
         Task {
-            // The service gives its name, and whether it is private.
+            // The service gives its name, and whether it is kept on this Mac.
             let link = thingLink(.chat, session.rawValue)
             guard let choice = await source.loader.linkChoice(for: link) else { return }
             navigation.openHome(linking: choice)

@@ -6,26 +6,28 @@ from dataclasses import dataclass
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.files import files_named
 from lamplighter.app.link.images import images_named
-from lamplighter.app.link.linked import links_named, shown_in
+from lamplighter.app.link.kept_here import Reach
+from lamplighter.app.link.linked import (
+    GOES_OUT,
+    links_named,
+    shown_in,
+    with_your_yes,
+)
 from lamplighter.core.result_share import share_level
 from lamplighter.core.session_files import MOST_SHOWN_CHARS, files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
 from lamplighter.ports import Failure, ImagePart, JsonObject, SentFile, SentLink
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_link import Refusal, refusal
 
 
 @dataclass(frozen=True, slots=True)
 class Attached:
-    """The images, files and links of one message.
-
-    `private` says that one of the links is to something private.
-    """
+    """The images, files and links of one message."""
 
     images: tuple[ImagePart, ...] = ()
     files: tuple[SentFile, ...] = ()
     links: tuple[SentLink, ...] = ()
-    private: bool = False
 
 
 NOTHING_ATTACHED = Attached()
@@ -36,10 +38,13 @@ async def attached(
     images: Sequence[str] | None,
     files: Sequence[str] | None,
     links: Sequence[str] | None,
+    reach: Reach,
     earlier: JsonObject | None = None,
 ) -> Attached | Refusal | Failure:
     """Give the images, files and linked things named, or why one is not here.
 
+    `reach` is where the message's words go. A linked thing that is kept on
+    this Mac and would go further is refused as `goes_out` without your yes.
     `earlier` is the payload of the message this one is sent in place of,
     whose own may be named again.
     """
@@ -50,6 +55,10 @@ async def attached(
     found = await links_named(context, links, links_of(payload))
     if isinstance(found, Refusal | Failure):
         return found
+    allowed = tuple(with_your_yes(each, reach) for each in found)
+    if None in allowed:
+        return refusal("goes_out", GOES_OUT)
+    found = tuple(each for each in allowed if each is not None)
     beside = [each.size for each in found]
     sent = await files_named(context, files, len(kept), files_of(payload), beside)
     if isinstance(sent, Refusal | Failure):
@@ -58,4 +67,4 @@ async def attached(
     sizes = [*(each.file.characters for each in sent), *beside]
     level = share_level(sizes, MOST_SHOWN_CHARS)
     shown = tuple(shown_in(each, level) for each in found)
-    return Attached(kept, sent, shown, any(each.private for each in found))
+    return Attached(kept, sent, shown)

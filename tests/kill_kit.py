@@ -742,6 +742,11 @@ class MirroredLedger:
     async def effect(self, effect_id: int) -> Effect | None | Failure:
         return await self._inner.effect(effect_id)
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self._inner.went_out(before, limit)
+
 
 def changes_wrong(
     events: Sequence[Event],

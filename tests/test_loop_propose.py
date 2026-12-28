@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import dataclasses
 import hashlib
 import json
 import random
@@ -804,6 +805,26 @@ def test_nothing_of_a_held_out_task_reaches_the_proposer(kit: Proposing) -> None
         "[another file]",
         "safe-skill",
     ]
+
+
+def test_what_a_model_here_proposed_is_not_shown_to_one_elsewhere(
+    kit: Proposing,
+) -> None:
+    for name in ("frontier", "local", "a-model-gone-since"):
+        text = SKILL.replace("read-first", f"by-{name}")
+        row = candidate(kit.put(with_skill(kit.record, f"by-{name}", text)), kit.active)
+        body = dataclasses.replace(
+            row.body,
+            target=f"by-{name}",
+            failure_type=TYPE,
+            cases=(),
+            proposer=Proposer("model", name, 1, 1, 1),
+        )
+        kit.append(dataclasses.replace(row, body=body))
+    kit.script(proposal())
+    assert kit.propose() == 0, kit.said()
+    assert "by-frontier" in kit.sent()
+    assert "by-local" not in kit.sent() and "by-a-model" not in kit.sent()
 
 
 def add_earlier_candidates(kit: Proposing) -> None:

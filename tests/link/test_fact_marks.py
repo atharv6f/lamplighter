@@ -119,9 +119,7 @@ def _shown(tmp_path: Path) -> list[JsonValue]:
         entries = await held_facts(bench.context)
         assert isinstance(entries, tuple)
         shown.extend(owner_wire.to_wire(entry) for entry in entries)
-        added = MemoryAddParams(
-            request_id="r-add", text=ADDED, memory_type="user", private=False
-        )
+        added = MemoryAddParams(request_id="r-add", text=ADDED, memory_type="user")
         await act("memory.add", added)
         await act(
             "memory.confirm", MemoryConfirmParams(request_id="r-c", memory=SAID.id)

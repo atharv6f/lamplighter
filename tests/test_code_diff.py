@@ -150,8 +150,8 @@ def test_an_id_that_breaks_the_rule_or_names_no_workspace_is_refused(
     [
         (["diff"], "lamplighter code diff needs a workspace id."),
         (
-            ["diff", ONE, "--private"],
-            "lamplighter code diff takes no --base or --private.",
+            ["diff", ONE, "--base", "main"],
+            "lamplighter code diff takes no --base.",
         ),
         (["list", ONE], "lamplighter code list takes no workspace id."),
         (["shop", ONE], "lamplighter code shop takes no workspace id."),

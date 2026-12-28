@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     CHAT_MODEL_SET,
+    CHAT_SENT_OUT,
     MODE_CHANGED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -73,6 +74,11 @@ class Log:
             "client": "made-up client",
         }
         return self.side(MODE_CHANGED, payload)
+
+    def sent_out(self) -> Event:
+        """Give a `chat_sent_out` in the side log."""
+        payload: JsonObject = {"session": self.session, "client": "made-up client"}
+        return self.side(CHAT_SENT_OUT, payload)
 
     def private(self, to: bool) -> Event:
         """Give a `privacy_changed` in the side log."""

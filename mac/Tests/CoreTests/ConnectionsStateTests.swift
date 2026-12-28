@@ -192,6 +192,26 @@ private func ways(_ offer: OfferedConnector, among accounts: [Connector] = []) -
     #expect(found[0].page.first == nil)
 }
 
+@Test func aWaitForGoogleSaysWhatToDoWhenGoogleShowsAnErrorThere() {
+    // Google refuses anyone but the key's own account on its own page, and the
+    // app hears nothing of it.
+    let google = madeUpOffer(
+        "calendar", keysOf: ["gmail"], needs: .clientIdAndSecret, steps: threeSteps)
+    let found = ways(google, among: [madeUpConnector("gmail")])
+    #expect(
+        found.map(\.page.blocked) == [
+            AccountWords.pickAnotherAccount, AccountWords.useTheKeysAccount,
+        ])
+    #expect(ways(madeUpOffer("notion")).map(\.page.blocked) == [nil])
+    // Signing in once more on the account's own page, also while it works.
+    guard case .connected(let calendar) = page(madeUpConnector("calendar"), offered: [google])
+    else {
+        Issue.record("A connected account shows its page")
+        return
+    }
+    #expect(calendar.signInPage.blocked == AccountWords.useTheKeysAccount)
+}
+
 @Test func anAppIsPickedFirstAndOneNotOfferedSaysSo() {
     let listed = accountList([], offered: [madeUpOffer("gmail"), madeUpOffer("slack")])
     guard case .pick(let apps) = addAccountState(nil, listed: listed) else {

@@ -232,17 +232,15 @@ public struct SideItem<Label: View>: View {
     let level: SideItemLevel
     let isHere: Bool
     let mark: SideMark
-    let privateMark: AppWords?
     let action: () -> Void
     @Environment(\.rowShowsDots) private var showsDots
 
     /// The row: perhaps an icon, how deep it sits, whether its page is open,
     /// what it carries at its right, what pressing it does, and its words as
-    /// a view. A private chat carries a lock, which VoiceOver calls
-    /// `privateMark`.
+    /// a view.
     public init(
         icon: Icon? = nil, level: SideItemLevel = .place, isHere: Bool, mark: SideMark = .none,
-        privateMark: AppWords? = nil, action: @escaping () -> Void,
+        action: @escaping () -> Void,
         @ViewBuilder label: () -> Label
     ) {
         self.label = label()
@@ -250,7 +248,6 @@ public struct SideItem<Label: View>: View {
         self.level = level
         self.isHere = isHere
         self.mark = mark
-        self.privateMark = privateMark
         self.action = action
     }
 
@@ -269,7 +266,7 @@ public struct SideItem<Label: View>: View {
                 if showsDots {
                     Color.clear.frame(width: rowDots - Space.inControl, height: 1)
                 } else {
-                    marks
+                    SideMarkView(mark: mark)
                 }
             }
             .padding(.vertical, level == .chatInFolder ? Space.inControl : Space.related)
@@ -284,28 +281,16 @@ public struct SideItem<Label: View>: View {
         .buttonStyle(.press(.card(radius: Radius.control)))
         .tellsTheSideMenuOfTheKeyboard()
     }
-
-    @ViewBuilder private var marks: some View {
-        if let privateMark {
-            IconView(.lock, size: .size13)
-                .foregroundStyle(Palette.ink3)
-                .padding(.trailing, Space.inControl)
-                .accessibilityElement()
-                .accessibilityLabel(Text(verbatim: privateMark.text))
-        }
-        SideMarkView(mark: mark)
-    }
 }
 
 extension SideItem where Label == Phrase {
     /// A row whose words the app wrote.
     public init(
         _ words: AppWords, icon: Icon? = nil, level: SideItemLevel = .place, isHere: Bool,
-        mark: SideMark = .none, privateMark: AppWords? = nil, action: @escaping () -> Void
+        mark: SideMark = .none, action: @escaping () -> Void
     ) {
         self.init(
-            icon: icon, level: level, isHere: isHere, mark: mark, privateMark: privateMark,
-            action: action
+            icon: icon, level: level, isHere: isHere, mark: mark, action: action
         ) { Phrase(words, .sideItem(level: level, isHere: isHere)) }
     }
 }

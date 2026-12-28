@@ -41,8 +41,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import JobRehearseParams
 
 LOCAL_MODEL_DOWN = (
-    "This job is private, so its rehearsal runs only on a model of this Mac,"
-    " and none is up."
+    "This job runs on a model of this Mac, and so does its rehearsal, but none is up."
 )
 SKILL_GONE = (
     "The skill {} this job works by is not in use. Put it back, or change the job."
@@ -59,7 +58,7 @@ async def job_rehearse(
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
     the job's skill, repository or own model is not in use, and with
-    `local_model_down` for a private job when no model of this Mac is up.
+    `local_model_down` for a job kept on this Mac when no model it may call is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -73,7 +72,7 @@ async def job_rehearse(
     if cannot is None:
         cannot = await _repo_or_model_gone(parts, rehearsing, job)
     if cannot is None and job.private:
-        cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
+        cannot = await no_local_model(rehearsing, job.model, LOCAL_MODEL_DOWN)
     if cannot is not None:
         return cannot
     second = context.clock.now().replace(microsecond=0)

@@ -150,10 +150,9 @@ func planUsagePage(_ sources: ModelSources) -> String? {
 
 extension Source {
     /// The page about the plan's usage, for a chat that uses the plan. A
-    /// private chat never does.
+    /// chat kept on this Mac never does.
     public func planUsagePage(of session: SessionId) -> String? {
-        guard let chat = store.sessions[session], !chat.private else { return nil }
-        return modelSources(of: session).flatMap(Core.planUsagePage)
+        modelSources(of: session).flatMap(Core.planUsagePage)
     }
 }
 
