@@ -28,6 +28,8 @@ struct NeedsYouHereView: View {
                 NeedsYouCardView(card: card, entry: entry, context: context)
             } else if entry.kind == .connect, let app = entry.app, let job = entry.job {
                 JobConnectCard(app: app, job: job, entry: entry, context: context).id(entry.id)
+            } else if entry.kind == .jobOver, let job = entry.job {
+                JobOverCard(job: job, entry: entry, context: context).id(entry.id)
             }
         case .putOff(let entry):
             PutOffLine(entry: entry, context: context)

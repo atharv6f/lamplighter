@@ -308,3 +308,24 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.headline.map { line($0) } == "Paused until Monday")
     #expect(facts.goesOnBy == "Resume")
 }
+
+@MainActor @Test func theFinishedJobPictureAsksWhetherItIs() throws {
+    let frame = try screenFixture("Job.finished").pictureFrame()
+    let job = JobId(rawValue: "release-watch")
+    guard
+        case .waits(let entry)? = needsYouHere(
+            .job(job), store: frame.source.store, now: frame.now())
+    else {
+        Issue.record("Nothing waits on the page")
+        return
+    }
+    #expect(entry.kind == .jobOver)
+    guard
+        case .loaded(let answer) = frame.source.loader.state(
+            Calls.jobGet, JobGetParams(job: job))
+    else {
+        Issue.record("The job is not read")
+        return
+    }
+    #expect(answer.job.until?.words == "version 4.2 is out")
+}
