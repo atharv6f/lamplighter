@@ -293,37 +293,60 @@ struct BoardLayout: Sendable {
         frame = BoardRect.round(rects + names + words + ends)?.grown(by: 12) ?? frame
     }
 
+    /// Draws every arrow that can go straight first, so that those that go
+    /// round something keep off their lines too.
     private mutating func drawArrows(_ chains: [Int: [BoardPoint]]) {
         let rects = boxes.map(\.rect)
         let names = groups.map(\.name)
         let places = Dictionary(uniqueKeysWithValues: board.boxes.enumerated().map { ($1.key, $0) })
+        let ends = board.arrows.map { arrow in
+            places[arrow.from].flatMap { from in places[arrow.to].map { (from: from, to: $0) } }
+        }
+        let others = ends.map { ends in
+            rects.indices.filter { $0 != ends?.from && $0 != ends?.to }.map { rects[$0] }
+        }
         let pairs = Set(board.arrows.map { [$0.from, $0.to] })
-        var walk: BoardWalk?
-        arrows = []
-        for (at, arrow) in board.arrows.enumerated() {
-            guard let from = places[arrow.from], let to = places[arrow.to] else { continue }
-            let others = rects.indices.filter { $0 != from && $0 != to }.map { rects[$0] }
+        var drawn: [Int: [BoardPoint]] = [:]
+        for (at, ends) in ends.enumerated() {
+            guard let (from, to) = ends else { continue }
             let isInOneGroup = boxes[from].box.group == boxes[to].box.group
             var middles =
                 chains[at] ?? (isInOneGroup ? [rects[from].middle, rects[to].middle] : [])
+            let arrow = board.arrows[at]
             if pairs.contains([arrow.to, arrow.from]) { middles = Self.beside(middles) }
-            var points = clipped(middles, from, to)
-            if points.isEmpty || Self.isBlocked(points, by: others + names) {
-                if walk == nil { walk = BoardWalk(boxes: rects, walls: names) }
-                let way = walk?.way(from: rects[from], to: rects[to], past: others)
-                if let way {
-                    points = clipped(way, from, to)
-                } else {
-                    // Boxes you dragged can shut one in. The arrow is drawn
-                    // all the same, since it says what leads to what.
-                    if points.isEmpty {
-                        points = clipped([rects[from].middle, rects[to].middle], from, to)
-                    }
-                    faults += 1
-                }
+            let points = clipped(middles, from, to)
+            if !points.isEmpty, !Self.isBlocked(points, by: others[at] + names) {
+                drawn[at] = points
             }
-            arrows.append(
-                PlacedArrow(arrow: arrow, points: points, lines: lines(of: arrow), words: nil))
+        }
+        if drawn.count < ends.count { goRound(ends, others, names, &drawn) }
+        arrows = board.arrows.indices.compactMap { at in
+            drawn[at].map {
+                PlacedArrow(
+                    arrow: board.arrows[at], points: $0, lines: lines(of: board.arrows[at]),
+                    words: nil)
+            }
+        }
+    }
+
+    /// Finds a way for each arrow that isn't drawn yet.
+    private mutating func goRound(
+        _ ends: [(from: Int, to: Int)?], _ others: [[BoardRect]], _ names: [BoardRect],
+        _ drawn: inout [Int: [BoardPoint]]
+    ) {
+        let rects = boxes.map(\.rect)
+        var walk = BoardWalk(boxes: rects, walls: names)
+        for points in drawn.values { walk.use(points) }
+        for (at, ends) in ends.enumerated() where drawn[at] == nil {
+            guard let (from, to) = ends else { continue }
+            if let way = walk.way(from: rects[from], to: rects[to], past: others[at]) {
+                drawn[at] = clipped(way, from, to)
+            } else {
+                // Boxes you dragged can shut one in. The arrow is drawn all
+                // the same, since it says what leads to what.
+                drawn[at] = clipped([rects[from].middle, rects[to].middle], from, to)
+                faults += 1
+            }
         }
     }
 

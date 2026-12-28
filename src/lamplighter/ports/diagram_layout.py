@@ -44,11 +44,15 @@ class DrawnArrow:
 
 @dataclass(frozen=True, slots=True)
 class LaidOutDiagram:
-    """One diagram, its items from the back to the front, in its own units."""
+    """One diagram, its items from the back to the front, in its own units.
+
+    `picture` is a PNG of it, or None when there was no room for one.
+    """
 
     width: float
     height: float
     items: tuple[DrawnBox | DrawnArrow, ...]
+    picture: bytes | None = None
 
 
 def needs_places(part: ArtifactPart) -> bool:

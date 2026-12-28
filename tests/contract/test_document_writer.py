@@ -12,6 +12,7 @@ import docx
 import openpyxl
 import pytest
 from docx.oxml.ns import qn
+from PIL import Image
 
 from lamplighter.adapters import WordDocuments
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
@@ -34,6 +35,7 @@ LOOK = Look(
     24, 11, "airy", 0,
 )  # fmt: skip
 # The first time a file inside a zip can carry.
+COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 SHAPE = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
 NO_TIME = (1980, 1, 1, 0, 0, 0)
 MADE_AT = "2026-01-12T09:00:00.000000Z"
@@ -304,6 +306,24 @@ def test_any_text_can_stand_in_a_diagram(writer: DocumentWriter) -> None:
     box = DrawnBox(0, 0, 90, 40, 6, None, None, (words,), "111111", 14, True)
     body = opened(with_diagram(writer, LaidOutDiagram(90, 40, (box,)))).element.body
     assert words in [each.text for each in body.iter(qn("w:t"))]
+
+
+def test_a_program_that_is_not_word_gets_a_picture(writer: DocumentWriter) -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (4, 2)).save(out, "PNG")
+    data = with_diagram(writer, replace(DRAWN, picture=out.getvalue()))
+    body = opened(data).element.body
+    (choice,) = body.iter(f"{{{COMPATIBILITY}}}Choice")
+    assert choice.get("Requires") == "wpg w16se"
+    assert choice.findall(f".//{{{SHAPE}}}wsp")
+    (fallback,) = body.iter(f"{{{COMPATIBILITY}}}Fallback")
+    (blip,) = fallback.iter(qn("a:blip"))
+    part = opened(data).part.related_parts[blip.get(qn("r:embed"))]
+    assert part.blob == out.getvalue()
+    sizes = {(each.get("cx"), each.get("cy")) for each in body.iter(qn("wp:extent"))}
+    assert len(sizes) == 1
+    # With no picture, any program that can read the shapes is given them.
+    assert 'Requires="wpg"' in inside(with_diagram(writer, DRAWN), "word/document.xml")
 
 
 def test_two_drawings_have_two_numbers(writer: DocumentWriter) -> None:

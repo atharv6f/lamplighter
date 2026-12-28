@@ -1,11 +1,14 @@
 """The places of diagrams are taken only when every value is of its kind."""
 
+import base64
 import copy
+import io
 import json
 from collections.abc import Mapping
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from lamplighter.adapters import AppDiagramLayout
 from lamplighter.ports import DrawnArrow, DrawnBox, Failure, LaidOutDiagram
@@ -61,6 +64,9 @@ def test_a_box_and_an_arrow_are_read() -> None:
         (("items", 1, "points"), [[1, 2]]),
         (("items", 1, "points"), [[1, 2], [3]]),
         (("items", 1, "color"), "red"),
+        (("picture",), 7),
+        (("picture",), "no base64"),
+        (("picture",), base64.b64encode(b"<svg/>").decode()),
     ],
 )
 def test_a_value_of_another_kind_makes_the_whole_no_layout(
@@ -74,6 +80,17 @@ def test_a_value_of_another_kind_makes_the_whole_no_layout(
     refused = read(broken)
     assert isinstance(refused, Failure)
     assert refused.kind == "invalid_input"
+
+
+def test_the_picture_of_a_diagram_comes_with_it() -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (4, 2)).save(out, "PNG")
+    sent = copy.deepcopy(MEASURED)
+    held: Any = sent[part_id(2)]
+    held["picture"] = base64.b64encode(out.getvalue()).decode()
+    found = read(sent)
+    assert not isinstance(found, Failure)
+    assert found[part_id(2)].picture == out.getvalue()
 
 
 @pytest.mark.parametrize(
