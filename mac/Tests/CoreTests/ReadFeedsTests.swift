@@ -1,7 +1,7 @@
 // What feeds a read: an open screen's read goes again after an arrival that
 // feeds it, at most once a second, and never for a closed screen.
 
-import Core
+@testable import Core
 import Foundation
 import LinkRecords
 import TestKit
@@ -169,7 +169,8 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     let ofAJob: Json = .object([
         "job": .string("release-watch"), "private": .bool(false), "rehearsal": .bool(false),
     ])
-    #expect(feeds(.run(MadeUp.run("r1", session: "s1", with: ["job": ofAJob]))))
+    let ran = MadeUp.run("r1", session: "s1", with: ["state": .string("ended"), "job": ofAJob])
+    #expect(feeds(.run(ran)))
     #expect(feeds(.marksMoved(["job_runs"])))
     #expect(!feeds(.run(MadeUp.run("r2", session: "s2"))))
     #expect(!feeds(.marksMoved(["sessions"])))
@@ -181,5 +182,5 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
     #expect(Set(names).isDisjoint(with: collectionRows.map(\.read)))
-    #expect(names.count == 30)
+    #expect(names.count == 31)
 }
