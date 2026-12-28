@@ -122,7 +122,12 @@ from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
-from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.service_status import (
+    AskedKept,
+    StatusParts,
+    link_status,
+    status_of,
+)
 from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
@@ -911,6 +916,7 @@ class _Service:
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
+        self._asked = AskedKept()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
@@ -2255,6 +2261,7 @@ class _Service:
             jobs=self._opened.saved_jobs,
             unused_copies=self._unused_copies,
             paused_since=self._settings.get().paused_since,
+            asked=self._asked,
         )
 
     async def _until_stopped(
