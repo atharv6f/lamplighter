@@ -11963,8 +11963,8 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `rows` `rows_left`, how many rows are not in it, and
-    # `why_not`: null, or why its formulas couldn't be worked out, in words for the
+    # `note`, `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it,
+    # and `why_not`: null, or why its formulas couldn't be worked out, in words for the
     # owner. What was typed is there then, and every other value is `wrong`. A column
     # has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right),
     # `worked` (whether a formula fills it) and `total` (null, or a value). A number has

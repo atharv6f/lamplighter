@@ -257,15 +257,18 @@ public enum SheetScript {
                 field.input.setRangeText(key, selectionStart, selectionEnd, 'end')
             }
         }
-        // Where the owner goes on once a cell is saved. What was typed in the
-        // empty row is in the row over it by then, unless another change came first.
-        const goOn = (part, { over, back }) => {
+        // Where the owner goes on once a cell is saved: at the cell they pressed
+        // meanwhile, or the one a key leads to. What was typed in the empty row
+        // is in the row over it by then, unless another change came first.
+        const goOn = (part, { over, back }, pressedCell) => {
             const cell = parted(part), keys = ahead
             ahead = []
             if (!cell) return
             const row = cell.dataset.new ? cell.parentElement.previousElementSibling : null
             if (cell.dataset.new && (!row || row.dataset.part === over)) return cell.focus()
             const typed = row ? row.cells[cell.cellIndex] : cell
+            const other = pressedCell && parted(pressedCell)
+            if (other) return (row && other.dataset.new ? row.cells[other.cellIndex] : other).focus()
             const next = back === undefined ? null : onward(typed, back)
             if (next) edit(next)
             else (row ? beside(typed, 'ArrowRight') ?? typed : typed).focus()
@@ -384,6 +387,8 @@ public enum SheetScript {
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
                 const sent = field?.sent ? field : null
+                const at = document.activeElement?.closest('td[data-edit]')
+                const pressedCell = sent && at && at !== sent.cell ? nameOf(at) : null
                 const typing = field && !field.sent
                     ? { part: nameOf(field.cell), typed: field.input.value } : null
                 const behind = pressed?.dataset.part
@@ -396,7 +401,7 @@ public enum SheetScript {
                 if (typing && parted(typing.part)) {
                     edit(parted(typing.part))
                     if (field) field.input.value = typing.typed
-                } else if (sent) goOn(nameOf(sent.cell), sent)
+                } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
                 reach()
             },
         }
