@@ -18,7 +18,13 @@ from lamplighter.core.day_tally import (
     next_midnight,
     no_room_for_a_run,
 )
-from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, SPEND_NOTED
+from lamplighter.core.event_types import (
+    COMPACTION,
+    MODEL_RESPONSE,
+    SESSION_BROUGHT_BACK,
+    SESSION_DELETED,
+    SPEND_NOTED,
+)
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -361,3 +367,56 @@ def test_a_date_the_zone_skipped_whole_gives_the_next_one_it_has() -> None:
     # Samoa went from 29 to 31 December 2011, fourteen hours ahead of UTC.
     apia = ZoneInfo("Pacific/Apia")
     assert next_midnight("2011-12-29", apia) == "2011-12-30T10:00:00.000Z"
+
+
+def deleted(session: str, at: str, *rows: tuple[int, int]) -> Event:
+    """Say that a session was deleted, with what each quarter of an hour spent."""
+    spent: list[JsonValue] = [
+        {
+            "at": quarter,
+            "model": "m",
+            "label": "M",
+            "micro_dollars": cost,
+            "unpriced": 1,
+            "runs": 2,
+            "ms": 0,
+        }
+        for quarter, cost in rows
+    ]
+    return event(SESSION_DELETED, at, {"session": session, "spent": spent})
+
+
+# 07:30 on the day, and 23:45 on the day before it.
+MORNING = 1_795_678_200_000
+LATE_BEFORE = 1_795_650_300_000
+
+
+def test_a_deleted_chat_s_spend_stays_in_its_day_and_is_never_counted_twice() -> None:
+    gone = deleted("sess-a", f"{DAY}T09:00:00.000Z", (LATE_BEFORE, 900), (MORNING, 40))
+    # As the running service counts it: the chat's own events came first.
+    seen = DayTally(UTC_ZONE)
+    seen.add([started(DAY), reply(DAY, 40), gone])
+    # As the next start counts it, with the chat's events gone from the log.
+    fresh = DayTally(UTC_ZONE)
+    fresh.add([gone])
+    assert seen.used(DAY) == fresh.used(DAY) == DayCount(DAY, 40, 2, 1, "UTC")
+
+
+def test_a_chat_brought_back_counts_from_its_own_events_again() -> None:
+    async def scene() -> None:
+        clock = FakeClock()
+        log = InMemoryEventLog({}, 200_000)
+        caps = DailyCaps(log, clock, Held(CAPS), lambda: UTC_ZONE)
+        await save(log, clock, 1, 10)
+        gone = deleted("sess-a", utc_text(clock.now()), (MORNING, 7))
+        back = {"session": "sess-a"}
+        told = [
+            NewEvent(SESSION_DELETED, 3, gone.payload, gone.at),
+            NewEvent(SESSION_BROUGHT_BACK, 1, back, gone.at),
+        ]
+        assert not isinstance(await log.append("service", told[:1], 0), Failure)
+        assert await caps.used() == DayCount(DAY, 7, 2, 1, "UTC")
+        assert not isinstance(await log.append("service", told[1:], 1), Failure)
+        assert await caps.used() == DayCount(DAY, 10, 0, 0, "UTC")
+
+    asyncio.run(scene())

@@ -40,8 +40,8 @@ async def helps_a_chat(log: EventLog, session_id: str) -> bool | Failure:
 class ChatToDelete:
     """A chat as it was read, before it is deleted.
 
-    `events` is how many events its own stream held then. The delete holds
-    the chat to that count, so a chat that moved on since is not deleted.
+    `events` are its own stream's then. The delete holds the chat to their
+    count, so a chat that moved on since is not deleted.
     `helpers` are the sessions of the helpers its runs started, held alike.
     """
 
@@ -49,7 +49,7 @@ class ChatToDelete:
     title: str
     private: bool
     folder: str | None
-    events: int
+    events: Sequence[Event]
     helpers: tuple[SavedSession, ...]
 
 
@@ -79,7 +79,9 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
     return ActChange(
         delete=SessionDelete(thing, frozenset(unshown), helpers),
         service=sessions_deleted(sessions, at),
-        holds=tuple(LogUnchanged(each.session_id, each.events) for each in sessions),
+        holds=tuple(
+            LogUnchanged(each.session_id, len(each.events)) for each in sessions
+        ),
     )
 
 
