@@ -39,9 +39,9 @@ READ_HOW_FIRST = (
 # Measured with a model on this Mac: given all the rules here, it went over a good
 # text again for a minute or two and made it worse.
 WRITTEN_UNTOLD = (
-    "It can stay as you wrote it. Only if you drew a chart or a picture with signs,"
-    " call make_artifact with the type alone, which says how to write a chart, and"
-    " put it right with change_artifact."
+    "It can stay as you wrote it. Only if you drew a chart or a diagram with signs,"
+    " call make_artifact with the type alone, which says how to write one, and put"
+    " it right with change_artifact."
 )
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."

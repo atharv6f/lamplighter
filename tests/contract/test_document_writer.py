@@ -11,6 +11,7 @@ from typing import Any
 import docx
 import openpyxl
 import pytest
+from docx.oxml.ns import qn
 
 from lamplighter.adapters import WordDocuments
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
@@ -19,7 +20,11 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactHead,
     DocumentWriter,
+    DrawnArrow,
+    DrawnBox,
+    Failure,
     JsonValue,
+    LaidOutDiagram,
     Look,
     Unreadable,
 )
@@ -29,6 +34,7 @@ LOOK = Look(
     24, 11, "airy", 0,
 )  # fmt: skip
 # The first time a file inside a zip can carry.
+SHAPE = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
 NO_TIME = (1980, 1, 1, 0, 0, 0)
 MADE_AT = "2026-01-12T09:00:00.000000Z"
 CHART = "```chart\ntype: bar\ntitle: Visits\nDay, Mine & yours\nSat, 1200\nSun, 95\n```"
@@ -54,7 +60,7 @@ def made(writer: DocumentWriter, text: str) -> bytes:
 
 
 def bytes_of(writer: DocumentWriter, at: ArtifactAt) -> bytes:
-    data = asyncio.run(writer.write(at))
+    data = asyncio.run(writer.write(at, {}))
     assert isinstance(data, bytes), data
     return data
 
@@ -184,7 +190,7 @@ def test_a_link_to_a_file_leads_nowhere(writer: DocumentWriter) -> None:
 def with_runs(writer: DocumentWriter, runs: JsonValue) -> bytes:
     at = document("Rope")
     part = replace(at.parts[0], body={"runs": runs})
-    data = asyncio.run(writer.write(replace(at, parts=(part,))))
+    data = asyncio.run(writer.write(replace(at, parts=(part,)), {}))
     assert isinstance(data, bytes), data
     return data
 
@@ -213,3 +219,74 @@ def test_the_same_version_gives_the_same_bytes(writer: DocumentWriter) -> None:
     with zipfile.ZipFile(io.BytesIO(first)) as inside:
         assert b"dcterms:" not in inside.read("docProps/core.xml")
         assert {each.date_time for each in inside.infolist()} == {NO_TIME}
+
+
+DIAGRAM = '```diagram\ntitle: Way\n{"boxes": [{"id": "a", "text": "A"}]}\n```'
+DRAWN = LaidOutDiagram(
+    400,
+    100,
+    (
+        DrawnBox(0, 0, 400, 100, 9, "f3f4f4", None, (), "6b6e70", 12, False),
+        DrawnBox(4, 2, 60, 14, 0, None, None, ("Hall",), "6b6e70", 12, True),
+        DrawnArrow(((110, 50), (150, 20), (200, 50)), "6b6e70", False),
+        DrawnArrow(((300, 90), (300, 60)), "6b6e70", True),
+        DrawnBox(
+            10, 30, 100, 40, 6, "ffffff", "c0c1c1", ("Send <it>", "back"),
+            "2b2d2e", 14, False,
+        ),
+    ),
+)  # fmt: skip
+
+
+def with_diagram(
+    writer: DocumentWriter, drawn: LaidOutDiagram, text: str = DIAGRAM
+) -> bytes:
+    at = document(text)
+    places = {part.part_id: drawn for part in at.parts if part.kind == "diagram"}
+    data = asyncio.run(writer.write(at, places))
+    assert isinstance(data, bytes), data
+    return data
+
+
+def test_a_diagram_is_words_own_shapes(writer: DocumentWriter) -> None:
+    data = with_diagram(writer, DRAWN)
+    body: Any = docx.Document(io.BytesIO(data)).element.body
+    shapes = body.findall(f".//{{{SHAPE}}}wsp")
+    assert len(shapes) == 5
+    texts = ["".join(each.text for each in shape.iter(qn("w:t"))) for shape in shapes]
+    assert texts == ["", "Hall", "", "", "Send <it>back"]
+    # Only the arrow that isn't dotted has a tip.
+    assert len(list(body.iter(qn("a:tailEnd")))) == 1
+    assert data == with_diagram(writer, DRAWN)
+
+
+@pytest.mark.parametrize(("width", "height"), [(4_000, 100), (100, 4_000)])
+def test_a_large_diagram_fits_on_a_page(
+    writer: DocumentWriter, width: float, height: float
+) -> None:
+    data = with_diagram(writer, LaidOutDiagram(width, height, DRAWN.items))
+    file: Any = docx.Document(io.BytesIO(data))
+    (extent,) = file.element.body.iter(qn("wp:extent"))
+    assert int(extent.get("cx")) <= 6 * 914_400
+    assert int(extent.get("cy")) <= 8 * 914_400
+
+
+def test_two_drawings_have_two_numbers(writer: DocumentWriter) -> None:
+    body = inside(
+        with_diagram(writer, DRAWN, f"{CHART}\n\n{DIAGRAM}"), "word/document.xml"
+    )
+    assert re.findall(r'<wp:docPr id="(\d+)"', body) == ["1", "2"]
+
+
+def test_a_diagram_with_no_place_gives_no_file(writer: DocumentWriter) -> None:
+    refused = asyncio.run(writer.write(document(DIAGRAM), {}))
+    assert isinstance(refused, Failure)
+    assert refused.kind == "invalid_input"
+
+
+def test_a_diagram_that_can_not_be_drawn_is_written_as_text(
+    writer: DocumentWriter,
+) -> None:
+    assert "no diagram" in inside(
+        made(writer, "```diagram\nno diagram\n```"), "word/document.xml"
+    )

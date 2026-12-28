@@ -69,6 +69,8 @@ enum DocumentStyle {
             figure svg{display:block;width:100%;height:auto;overflow:visible}
             figure text{font-size:12px;fill:var(--quiet)}
             figure .value{fill:var(--text);font-variant-numeric:tabular-nums}
+            \(BoardDrawing.rules(BoardStyle(look), in: ".diagram"))
+            .diagram svg{margin:0 auto}
             .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88em;color:var(--quiet);\
             margin-bottom:.4em}
             .key svg{width:22px;height:10px;display:inline-block;margin-right:6px;\
@@ -84,6 +86,7 @@ enum DocumentStyle {
             .dot{fill:var(--c);stroke:var(--page);stroke-width:2}
             @media print{.why{display:none}main{max-width:none;padding:0}\
             h1,h2,h3,h4{break-after:avoid}figure,tr,.note,li{break-inside:avoid}\
+            .diagram svg{max-height:8.5in}\
             thead{display:table-header-group}}
             """
     }

@@ -91,7 +91,7 @@ def read_back(text: str) -> tuple[AddPart, ...]:
 
 
 def test_the_word_file_of_a_document_makes_the_same_document() -> None:
-    data = asyncio.run(WordDocuments().write(document(WHOLE)))
+    data = asyncio.run(WordDocuments().write(document(WHOLE), {}))
     assert isinstance(data, bytes)
     found = asyncio.run(word_text(DocxReader(()), DOCUMENTS, data))
     assert isinstance(found, WordText), found

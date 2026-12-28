@@ -1,4 +1,6 @@
-"""A whiteboard as a model writes it: JSON with boxes and arrows. Pure.
+"""Boxes and arrows as a model writes them: JSON. Pure.
+
+A whiteboard is one of these, and so is a diagram in a document.
 
 The model says what the boxes are and what leads to what. It never says where
 anything stands: the app places it all when it draws the board.
