@@ -202,6 +202,7 @@ from lamplighter.core import (
     account_tools,
     artifact_run_spec,
     asking_run_spec,
+    handed_spec,
     held_to,
     named_account,
     no_room_for_a_run,
@@ -1645,6 +1646,7 @@ class _Service:
                 WorkerParts(
                     deps=first.deps,
                     run_parts=configs,
+                    handed_parts=configs.handed,
                     rehearsal_parts=configs.rehearsal,
                     rehearsal_row=self._jobs.rehearsal_row,
                     jobs=self._job_sessions,
@@ -1918,6 +1920,9 @@ class _Service:
             spec=spec_of_chat,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
+            handed_spec=lambda private: handed_spec(
+                spec_of_chat(private), tooling.connectors.by_hand
+            ),
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
 
@@ -1989,6 +1994,7 @@ class _Service:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
+            "handed worker": asyncio.ensure_future(_failure_of(workers.handed.run)),
             # Begun before the coding lane's worker, so it takes the lane
             # first: the copies are seen to before any coding turn, as a
             # turn a kill cut off may wait long on its model.

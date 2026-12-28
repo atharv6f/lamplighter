@@ -19,6 +19,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -87,22 +88,26 @@ _START = """SELECT 1 FROM events AS s
 
 # Not a helper's session, nor a run of a job that is gone. Both outlive what
 # you deleted, and hold its words. A comment's helper has a session you never
-# see: its words are read under the comment.
+# see: its words are read under the comment. Nor do you see a handed call's: what it
+# sent is in the artifact it came from.
 _NOT_LEFT_OVER = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
-    OR json_extract(s.payload, '$.channel') = '{{comments}}'
+    OR json_extract(s.payload, '$.channel') IN {{helpers}}
     OR json_type(s.payload, '$.job') = 'text' AND NOT EXISTS (
       SELECT 1 FROM jobs AS j WHERE j.job_id = json_extract(s.payload, '$.job')
     )
   )
 )"""
 
-# The session of a chat of yours: no helper's, no comment's and no run's.
+# The channels whose sessions you never see.
+_HELPERS = f"('{COMMENT_CHANNEL}', '{HANDED_CHANNEL}')"
+
+# The session of a chat of yours: no helper's of any kind and no run's.
 _A_CHAT = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
-    OR json_extract(s.payload, '$.channel') = '{{comments}}'
+    OR json_extract(s.payload, '$.channel') IN {{helpers}}
     OR json_type(s.payload, '$.job') = 'text'
   )
 )"""
@@ -173,7 +178,7 @@ class SqliteSessionSearch:
             kept=_NOT_LEFT_OVER.format(
                 session="json_extract(e.payload, '$.session')",
                 started=SESSION_STARTED,
-                comments=COMMENT_CHANNEL,
+                helpers=_HELPERS,
             ),
         )
         rows = read(
@@ -263,7 +268,7 @@ def _filled(sql: str, words: Sequence[str]) -> str:
         holds=holds_every("json_extract(e.payload, '$.text')", len(words)),
         session="e.session_id",
         started=SESSION_STARTED,
-        comments=COMMENT_CHANNEL,
+        helpers=_HELPERS,
     )
 
 

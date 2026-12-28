@@ -211,6 +211,9 @@ def _no_folder_held() -> None:
 class Connectors:
     """What the tools hold of your connectors: the sets a run may load.
 
+    `by_hand` are those that no model is told of: only a call that the app hands
+    over is made with their tools.
+
     `left_out` has one line for each server that a chat does not offer,
     and why. `close` ends every server's session, at the end of the chat.
     `held_back` says a server held back while the process runs. `kill`
@@ -237,6 +240,7 @@ class Connectors:
     place_names: PlaceNames | None = None
     mailbox: Mailbox | None = None
     mail_accounts: frozenset[str] = frozenset()
+    by_hand: tuple[GrantedSet, ...] = ()
 
 
 @dataclass(frozen=True)

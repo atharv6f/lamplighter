@@ -21,7 +21,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
 )
 
-type RunKind = Literal["chat", "trial", "shadow", "comment"]
+type RunKind = Literal["chat", "trial", "shadow", "comment", "handed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +109,8 @@ class RunSpec:
     questions at a chat, or the bench answers them in a trial, or the run
     is a shadow rehearsal of a candidate config, which changes nothing, or
     it works on a comment of yours: its answer goes to the comment, so it
-    puts nothing in the outbox.
+    puts nothing in the outbox, or it makes one call the app handed over, whose
+    end the app shows where you pressed.
 
     In a coding session, `workspace` is the handle of the copy the run
     works in, `asked` the ask it was made from, `frozen` the paths of the

@@ -116,6 +116,7 @@ from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_files import DriveTools
 from lamplighter.adapters.google_tools import (
     CalendarTools,
     GmailTools,
@@ -1500,6 +1501,7 @@ def connector_link_for(
     changed since its review.
     """
     version = importlib.metadata.version("lamplighter")
+    blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
         server: str,
@@ -1514,7 +1516,7 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                extra = EXTRA_TOOLS.get(transport.url)
+                extra = extra_tools(transport.url, blobs)
                 opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
@@ -3163,14 +3165,23 @@ GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
+
+
 # Google's and Slack's own addresses, and no other: the tools beside each use
 # its sign-in on that company's web API, so no other server's token may ever
 # get there.
-EXTRA_TOOLS: Mapping[str, ExtraTools] = {
-    GMAIL_SERVER: GmailTools(),
-    "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
-    "https://mcp.slack.com/mcp": SlackTools(),
-}
+def extra_tools(url: str, blobs: BlobStore) -> ExtraTools | None:
+    """Give the tools beside those of the server at this address, if it has any.
+
+    `blobs` holds the files that a call may send.
+    """
+    known: Mapping[str, ExtraTools] = {
+        GMAIL_SERVER: GmailTools(blobs),
+        "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
+        "https://drivemcp.googleapis.com/mcp/v1self": DriveTools(blobs),
+        "https://mcp.slack.com/mcp": SlackTools(),
+    }
+    return known.get(url)
 
 
 class ProcessConnectors:
@@ -3439,8 +3450,9 @@ def _connectors_of(
         for link in links.values():
             link.kill_now()
 
+    granted = granted_sets(ready.servers, ready.accounts, REACHES, ready.answers)
     connectors = Connectors(
-        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
+        tuple(each for each in granted if not each.by_hand),
         ready.left_out,
         close,
         held_back,
@@ -3451,6 +3463,7 @@ def _connectors_of(
         place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
         mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
+        by_hand=tuple(each for each in granted if each.by_hand),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere

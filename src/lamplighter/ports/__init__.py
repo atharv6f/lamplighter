@@ -277,6 +277,11 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
+from lamplighter.ports.handed_file import (
+    HANDED_FILE_SCHEMA,
+    HandedFile,
+    handed_file,
+)
 from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
@@ -298,6 +303,7 @@ from lamplighter.ports.image_preparer import (
 )
 from lamplighter.ports.inbound import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
@@ -308,6 +314,7 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
+    HandedCall,
     Inbound,
     PullAsk,
     RepairOf,
@@ -1467,9 +1474,14 @@ __all__ = [
     "AboutThing",
     "CameBefore",
     "FollowUp",
+    "HandedCall",
     "Inbound",
     "ChangedCall",
     "COMMENT_CHANNEL",
+    "HANDED_CHANNEL",
+    "HANDED_FILE_SCHEMA",
+    "HandedFile",
+    "handed_file",
     "CommentedText",
     "SavedProof",
     "JOBS_CHANNEL",

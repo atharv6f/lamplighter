@@ -16,6 +16,7 @@ from lamplighter.core.policy import (
     ALWAYS_ASKS,
     CARRIED_OVER,
     COMPANY_ACCOUNT,
+    HANDED_CALL,
     HELD_SEND,
     NO_RULE,
     OTHERS_SKILL,
@@ -78,6 +79,7 @@ _FIXED_WHYS = {
         "A job, skill or open folder outlasts this session, so it always asks."
     ),
     READER_CHANGE: "A reader asks before each step that can act as you.",
+    HANDED_CALL: "You are asked before anything leaves this Mac.",
     PUT_ASIDE: "It needed your yes when the job's run came to it.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",
