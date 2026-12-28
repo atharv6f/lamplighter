@@ -43,6 +43,11 @@ WRITTEN_UNTOLD = (
     " call make_artifact with the type alone, which says how to write a chart, and"
     " put it right with change_artifact."
 )
+# The types whose rules come with the first reading in a run, and with one made from a
+# file. A model writes a document's text as it reads it. A sheet has a form of its own,
+# and a model that was not told it had four changes refused before one was right.
+TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
+HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
