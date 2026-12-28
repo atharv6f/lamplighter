@@ -133,8 +133,10 @@ public func sentOneState(
     return SentOneState(
         row: row,
         when: SentWords.day(moment, now: now, in: zone) + " at " + clockTime(moment, in: zone),
-        account: account(change.account, in: accounts), arguments: step?.arguments ?? [],
-        askedFirst: step?.askedArguments ?? [], story: story(change, zone: zone),
+        account: account(change.account, in: accounts),
+        arguments: (step?.arguments ?? []).map(\.withAddressesOnLines),
+        askedFirst: (step?.askedArguments ?? []).map(\.withAddressesOnLines),
+        story: story(change, zone: zone),
         noWayBack: row.canUndo || change.undoneAt != nil ? nil : SentWords.noWayBack(change),
         job: change.job?.job)
 }

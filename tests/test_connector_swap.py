@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters import FakeSecrets, SystemClock
+from lamplighter.adapters import FakePlaceNames, FakeSecrets, SystemClock
 from lamplighter.adapters.broker.item import StaticItem, encoded, item_name
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.mcp.server_link import ServerLink
@@ -21,6 +21,7 @@ from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.connector_servers import ReadyServers
 from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.main import GITHUB_SERVER, ProcessConnectors
 from lamplighter.ports import (
     Compensated,
@@ -29,6 +30,8 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     JsonObject,
+    PlaceNamed,
+    PlaceNames,
     Secret,
 )
 from tests.stub_tools import StubTools
@@ -150,6 +153,8 @@ def test_an_undo_after_a_swap_goes_over_the_connectors_of_now(
     after = joined(connectors, config)
     # One undo for every generation: it asks the connectors of now.
     assert before.connectors.compensator is after.connectors.compensator
+    assert before.connectors.place_names is not None
+    assert before.connectors.place_names is after.connectors.place_names
     del done
 
 
@@ -175,6 +180,15 @@ def test_the_current_compensator_asks_the_one_of_now_or_sends_nothing() -> None:
         is_error=False, text="Made-up answer."
     )
     assert answering.recipes == [recipe]
+
+
+def test_the_current_names_of_places_are_asked_of_the_connectors_of_now() -> None:
+    now: list[PlaceNames | None] = [None]
+    current = CurrentPlaceNames(lambda: now[0])
+    sent: JsonObject = {"channel": "C1"}
+    assert asyncio.run(current.name_of("post", sent)) is None
+    now[0] = FakePlaceNames({"post": "channel"}, {"C1": "#launch"})
+    assert asyncio.run(current.name_of("post", sent)) == PlaceNamed("C1", "#launch")
 
 
 # Your GitHub connection as the Connections page leaves it: the notes server's

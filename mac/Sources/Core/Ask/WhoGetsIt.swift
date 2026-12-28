@@ -4,17 +4,20 @@
 
 import Foundation
 import LinkRecords
+import Words
 
 /// The people and channels that the changes of a question go to, for the changes
 /// that somebody else would see.
 public struct WhoGetsIt: Sendable, Equatable {
     /// One of them, as the call names it.
     public struct Name: Sendable, Equatable {
-        /// The name, with its marks.
+        /// The name, with its marks. The id itself for a channel with no name here.
         public let text: MarkedText
-        /// Whether it is a channel's id, which does not tell the owner which
-        /// channel it is.
-        public let isChannelID: Bool
+        /// The id of the channel, for a send to one. Two channels can share a name.
+        let channel: String?
+        /// What stands under a channel's id, which does not tell the owner which
+        /// channel it is. Nil beside a name.
+        public let note: AppWords?
     }
 
     /// The first of them. Those a change is for stand before those who get a copy.
@@ -42,8 +45,12 @@ public struct WhoGetsIt: Sendable, Equatable {
         // By what the field is for, since the service sends the fields in the
         // order of the alphabet: "cc" before "to".
         for field in fieldsThatName {
-            for argument in seen.flatMap(\.arguments) where argument.name.lowercased() == field {
-                for name in eachName(in: argument) where !found.contains(name) {
+            for (change, argument) in seen.flatMap({ change in
+                change.arguments.map { (change, $0) }
+            }) where argument.name.lowercased() == field {
+                for given in eachName(in: argument) {
+                    let name = given.named(by: change.goesTo)
+                    guard !found.contains(name) else { continue }
                     if name.text.text.count > Self.mostCharacters {
                         saysAll = false
                     } else {
@@ -55,6 +62,18 @@ public struct WhoGetsIt: Sendable, Equatable {
         names = Array(found.prefix(Self.mostNames))
         more = found.count - names.count
         leavesSomeOut = !saysAll
+    }
+}
+
+extension WhoGetsIt.Name {
+    /// The channel by its name, when the service read the name of this very id. The
+    /// owner may have written another, and a name must never stand for that one.
+    fileprivate func named(by place: GoesTo?) -> Self {
+        guard let channel, let place, place.id == channel else { return self }
+        guard let name = place.name else {
+            return Self(text: text, channel: channel, note: QuestionWords.channelNameNotRead)
+        }
+        return Self(text: name, channel: channel, note: nil)
     }
 }
 
@@ -83,20 +102,42 @@ private func eachName(in argument: Argument) -> [WhoGetsIt.Name] {
     let value = argument.value
     guard fieldsThatName.contains(field), !["", "null"].contains(value.text) else { return [] }
     let isID = field == channelIDField
-    guard !value.cut, value.unseen.isEmpty, !value.text.contains("\\"),
-        let names = listed(in: Data(value.text.utf8))
-    else { return [WhoGetsIt.Name(text: value, isChannelID: isID)] }
+    guard let names = listed(in: value) else { return [name(value, isID: isID)] }
     return names.filter { !$0.isEmpty }.map {
-        WhoGetsIt.Name(
-            text: MarkedText(text: $0, source: value.source, unseen: [], cut: false),
-            isChannelID: isID)
+        name(MarkedText(text: $0, source: value.source, unseen: [], cut: false), isID: isID)
     }
 }
 
+private func name(_ text: MarkedText, isID: Bool) -> WhoGetsIt.Name {
+    WhoGetsIt.Name(
+        text: text, channel: isID ? text.text : nil,
+        note: isID ? QuestionWords.onlyChannelID : nil)
+}
+
 /// A list of addresses, or of guests as a calendar names them.
-private func listed(in value: Data) -> [String]? {
+private func listed(in value: MarkedText) -> [String]? {
     struct Guest: Decodable { let email: String }
-    let reader = JSONDecoder()
-    return (try? reader.decode([String].self, from: value))
-        ?? (try? reader.decode([Guest].self, from: value))?.map(\.email)
+    return list(of: String.self, in: value) ?? list(of: Guest.self, in: value)?.map(\.email)
+}
+
+/// The value as a list. Nil for one that is cut or hides characters.
+private func list<Entry: Decodable>(of entry: Entry.Type, in value: MarkedText) -> [Entry]? {
+    guard !value.cut, value.unseen.isEmpty, !value.text.contains("\\") else { return nil }
+    return try? JSONDecoder().decode([Entry].self, from: Data(value.text.utf8))
+}
+
+extension Argument {
+    /// The argument with a line for each address, where it holds a list of them. Any
+    /// other stays just as it was sent, a calendar's guests too: each of those may
+    /// have more to it than an address.
+    var withAddressesOnLines: Argument {
+        guard fieldsThatName.contains(name.lowercased()),
+            let addresses = list(of: String.self, in: value)
+        else { return self }
+        return Argument(
+            name: name,
+            value: MarkedText(
+                text: addresses.joined(separator: "\n"), source: value.source, unseen: [],
+                cut: false))
+    }
 }

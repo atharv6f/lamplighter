@@ -92,10 +92,19 @@ def card_summary(changes: Sequence[Change]) -> str:
     return several_text([change.summary for change in changes])
 
 
-def shared_fields(changes: Sequence[Change], spec: RunSpec) -> JsonObject:
-    """Give what the question of several changes saves beside the first one's fields."""
-    also: list[JsonValue] = [_also(change, spec) for change in changes[1:]]
+def shared_fields(
+    changes: Sequence[Change], places: Sequence[JsonObject], spec: RunSpec
+) -> JsonObject:
+    """Give what the question of several changes saves beside the first one's fields.
+
+    `places` says of each change where it goes, or is empty for it.
+    """
+    also: list[JsonValue] = [
+        {**_also(change, spec), **place}
+        for change, place in zip(changes[1:], places[1:], strict=True)
+    ]
     return {
+        **places[0],
         "summary": card_summary(changes),
         "code_reason": strictest([change.code_reason for change in changes]),
         "card_hash": card_hash([change.action.action_hash for change in changes]),

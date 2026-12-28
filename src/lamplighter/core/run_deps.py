@@ -37,6 +37,7 @@ from lamplighter.ports import (
     ModelClient,
     NameFinder,
     Outbox,
+    PlaceNames,
     Screen,
     TestRunner,
     ToolProvider,
@@ -113,7 +114,9 @@ class Deps:
     trial of the bench, leaves it out. `files_here` knows which files a run
     kept on this Mac wrote. A caller that leaves it out lets each run read every
     file, such as a trial of the bench, or a run in a copy of its own, which is
-    kept or not as a whole.
+    kept or not as a whole. `place_names` tells what a channel a
+    call sends to is called, for its question. A caller with no connectors
+    leaves it out.
     """
 
     log: EventLog
@@ -152,3 +155,4 @@ class Deps:
     files_here: FilesKeptHere | None = None
     way: Way = None
     artifacts: ArtifactParts | None = None
+    place_names: PlaceNames | None = None

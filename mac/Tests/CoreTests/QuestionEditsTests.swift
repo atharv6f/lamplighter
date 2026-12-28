@@ -212,6 +212,25 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(card.whoGetsIt?.names.count == 2)
 }
 
+@MainActor @Test func aChannelsNameGoesWhenTheOwnerPicksAnotherAccount() {
+    let card = ActRig().card(
+        draft([
+            "action_class": .string("external_message"), "seen_by_others": .bool(true),
+            "arguments": .array([argument("channel_id", "C0MADEUP")]),
+            "goes_to": .object([
+                "id": .string("C0MADEUP"),
+                "name": .object([
+                    "text": .string("#launch"), "source": .string("outside"),
+                    "unseen": .array([]), "cut": .bool(false),
+                ]),
+            ]),
+        ]))
+    #expect(card.whoGetsIt?.names.map(\.text.text) == ["#launch"])
+    card.pick(card.otherAccounts(for: card.changes[0])[0], for: card.changes[0].step)
+    #expect(card.whoGetsIt?.names.map(\.text.text) == ["C0MADEUP"])
+    #expect(card.whoGetsIt?.names.first?.note == QuestionWords.onlyChannelID)
+}
+
 @MainActor @Test func aListReadsAsLinesOnlyWhereTheServiceSaysItIsOne() {
     let raw = #"["mira@fenwick.example","jo@fenwick.example"]"#
     let card = ActRig().card(draft())

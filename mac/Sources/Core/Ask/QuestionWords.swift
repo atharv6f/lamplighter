@@ -242,6 +242,9 @@ public enum QuestionWords {
     /// Under a channel's id: a wrong one looks just like the right one.
     public static let onlyChannelID: AppWords =
         "This is a channel's id. Lamplighter doesn't know the channel's name."
+    /// Under a channel's id whose name was asked for and did not come.
+    public static let channelNameNotRead: AppWords =
+        "This is only an id. The channel's name couldn't be read."
     /// In place of the names, when the change does not say them in a field for it.
     public static let othersWillSee: AppWords =
         "Others will see this. Read the box below for where it goes."

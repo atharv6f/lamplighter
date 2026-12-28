@@ -287,6 +287,25 @@
    }
   ],
   "can_undo": true,
+  "goes_to": {
+   "id": "made-up text",
+   "name": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "label": "made-up text",
   "outward": true,
   "seen_by_others": true,
@@ -3582,6 +3601,25 @@
   "set": "made-up text",
   "up": 7,
   "why": "made-up text"
+ },
+ "GoesTo": {
+  "id": "made-up text",
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "HandedItem": {
   "at": "2026-12-09T22:15:04Z",
@@ -7741,6 +7779,15 @@
      }
     ],
     "can_undo": true,
+    "goes_to": {
+     "id": "made-up text",
+     "name": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "label": "made-up text",
     "outward": true,
     "seen_by_others": true,
@@ -7818,6 +7865,25 @@
   "ended_on": "phone",
   "ending": "run_ended",
   "expires_at": "2026-12-09T22:15:04Z",
+  "goes_to": {
+   "id": "made-up text",
+   "name": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "id": "made-up QuestionId",
   "job": {
    "job": "made-up JobId",
@@ -8221,6 +8287,9 @@
      "action_class": "external_message",
      "arguments": [],
      "can_undo": true,
+     "goes_to": {
+      "id": "made-up text"
+     },
      "label": "made-up text",
      "outward": true,
      "seen_by_others": true,
@@ -8290,6 +8359,19 @@
    "ended_on": "phone",
    "ending": "run_ended",
    "expires_at": "2026-12-09T22:15:04Z",
+   "goes_to": {
+    "id": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up QuestionId",
    "job": {
     "job": "made-up JobId",
@@ -8615,6 +8697,15 @@
     "ended_on": "phone",
     "ending": "run_ended",
     "expires_at": "2026-12-09T22:15:04Z",
+    "goes_to": {
+     "id": "made-up text",
+     "name": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "id": "made-up QuestionId",
     "job": {
      "job": "made-up JobId",
@@ -15422,6 +15513,15 @@
     "ended_on": "phone",
     "ending": "run_ended",
     "expires_at": "2026-12-09T22:15:04Z",
+    "goes_to": {
+     "id": "made-up text",
+     "name": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "id": "made-up QuestionId",
     "job": {
      "job": "made-up JobId",

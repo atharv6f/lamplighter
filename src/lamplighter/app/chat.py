@@ -96,6 +96,7 @@ from lamplighter.ports import (
     MemoryStore,
     NameFinder,
     Outbox,
+    PlaceNames,
     RolloutLedger,
     ThingName,
     ToolEntry,
@@ -216,7 +217,8 @@ class Connectors:
     `preloaded` names the sets a run starts with loaded, as a job's do.
     `broker` holds the sign-ins of the servers named in `signed_in`.
     `compensator` makes the call that undoes a connector change, over the
-    same sessions as the tools.
+    same sessions as the tools, and `place_names` asks over them what a place
+    a call sends to is called.
     `mailbox` asks the accounts in `mail_accounts` for new email. Those are
     the ones of Gmail itself: no other sign-in is sent there.
     """
@@ -230,6 +232,7 @@ class Connectors:
     broker: CredentialBroker | None = None
     signed_in: frozenset[str] = frozenset()
     compensator: Compensator | None = None
+    place_names: PlaceNames | None = None
     mailbox: Mailbox | None = None
     mail_accounts: frozenset[str] = frozenset()
 
@@ -631,6 +634,7 @@ class ChatConfigs:
                 tooling.undoer, stores.disk_folders, undoer_on(stores.blobs)
             ),
             compensator=tooling.connectors.compensator,
+            place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(
                 session_children(tooling.tools, parts.reader(config))

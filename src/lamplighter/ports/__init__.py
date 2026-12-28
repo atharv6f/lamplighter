@@ -497,6 +497,7 @@ from lamplighter.ports.pdf_reader import (
     PdfPages,
     PdfReader,
 )
+from lamplighter.ports.place_names import PlaceNamed, PlaceNames
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
@@ -1076,6 +1077,8 @@ __all__ = [
     "ConnectorSet",
     "Compensated",
     "Compensator",
+    "PlaceNamed",
+    "PlaceNames",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",

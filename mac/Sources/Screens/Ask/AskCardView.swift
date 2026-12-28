@@ -127,7 +127,7 @@ struct AskCardView: View {
             if !who.names.isEmpty { Phrase(QuestionWords.goesTo, .note) }
             ForEach(Array(who.names.enumerated()), id: \.offset) { _, name in
                 MarkedTextView(name.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
-                if name.isChannelID { Phrase(QuestionWords.onlyChannelID, .note) }
+                if let note = name.note { Phrase(note, .note) }
             }
             if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .pageTitle) }
             if who.leavesSomeOut {
@@ -144,7 +144,7 @@ struct AskCardView: View {
     /// fields the question carries follow in the first: only a question about
     /// one change has any.
     private var exactBox: some View {
-        TallBox {
+        TallBox(takesFreeRoom: card.edits.isOpen) {
             card.boxShows(to: $0, of: $1)
         } content: {
             VStack(alignment: .leading, spacing: Space.related) {

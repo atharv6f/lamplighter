@@ -57,6 +57,8 @@ public struct AskedChange: Sendable, Equatable {
     public let account: AskedAccount?
     /// Whether somebody else would see it once it is done.
     let isSeenByOthers: Bool
+    /// The channel or the person it is sent to, for a call that has only the id.
+    var goesTo: GoesTo?
     /// The fixed name for what the call would do.
     let label: String?
     /// Every argument, each replaced by its whole once read.
@@ -436,6 +438,9 @@ public struct AskedChange: Sendable, Equatable {
     var changesAsWritten: [AskedChange] {
         changes.map { change in
             var written = change
+            // The name was read in the question's own account. In another, the same
+            // id may be another channel.
+            if edits.account(of: change.step) != nil { written.goesTo = nil }
             for field in fields(of: change) {
                 guard let at = change.arguments.firstIndex(where: { $0.name == field.name }),
                     let text = edits.written(in: field, of: change.step)

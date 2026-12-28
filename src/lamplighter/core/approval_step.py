@@ -10,6 +10,7 @@ under the question's one closing id, so a kill between the two makes the
 same closing on the next pass and the outbox keeps one copy.
 """
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -29,6 +30,7 @@ from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     TOOL_RESULT,
 )
+from lamplighter.core.goes_to import goes_to
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
@@ -777,6 +779,10 @@ async def ask_together(
     those of the others beside them. Its yes, no and closing are for all.
     """
     first = changes[0]
+    # Together, since each may wait a few seconds for its service.
+    places = await asyncio.gather(
+        *(goes_to(each.action.tool, each.action.args, deps) for each in changes)
+    )
     now = deps.clock.now()
     asked: JsonObject = {
         **_named(first.call, deps.ids.new_id()),
@@ -784,7 +790,7 @@ async def ask_together(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "only_on_mac": False,
         **_told(first.action, first.decision),
-        **shared_fields(changes, spec),
+        **shared_fields(changes, places, spec),
     }
     cause = first.call.reply_id
     event = in_run(view, utc_text(now), APPROVAL_ASKED, asked, cause=cause)
@@ -859,6 +865,7 @@ async def ask(
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, (call, action.target), too_long, deps)
+    place = await goes_to(action.tool, action.args, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
@@ -874,6 +881,7 @@ async def ask(
         "code_reason": needed.reason,
         "only_on_mac": needed.only_on_mac,
         **_told(action, shown),
+        **place,
         **_details_kept(decision),
     }
     if needed.reason is not None:

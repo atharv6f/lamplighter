@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters.slack_tools import CHANNEL_NAME
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import (
     FileLimits,
@@ -198,8 +199,15 @@ def test_the_made_up_servers_list_the_app_s_own_tools_as_they_are(
     transport = read_shipped(server, tmp_path).transport
     assert isinstance(transport, HttpServer)
     own = EXTRA_TOOLS.get(transport.url)
-    added = [tool for tool in tools if tool["name"].startswith("google_api/")]
+    ours = ("google_api/", "slack_api/")
+    added = [tool for tool in tools if tool["name"].startswith(ours)]
     assert added == ([] if own is None else own.listed())
+
+
+def test_only_slack_s_send_asks_what_its_channel_is_called(tmp_path: Path) -> None:
+    rows = [row for server in ROWS for row in read_shipped(server, tmp_path).rows]
+    asking = {row.model_name: row.named_by for row in rows if row.named_by is not None}
+    assert asking == {"slack__send_message": CHANNEL_NAME}
 
 
 def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:

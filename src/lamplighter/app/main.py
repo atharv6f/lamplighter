@@ -107,6 +107,7 @@ from lamplighter.adapters.chatgpt import (
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
@@ -114,7 +115,6 @@ from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
 from lamplighter.adapters.google_tools import (
     CalendarTools,
-    ExtraTools,
     GmailTools,
 )
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
@@ -126,6 +126,7 @@ from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
     WallPrefix,
@@ -202,6 +203,7 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slack_tools import SlackTools
 from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
@@ -342,6 +344,7 @@ from lamplighter.app.connector_review import LinkFor, ReviewParts, review_comman
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_server import (
@@ -597,6 +600,7 @@ from lamplighter.ports import (
     ModelProfile,
     OAuthSignIn,
     OperationStore,
+    PlaceNames,
     Reminders,
     Screen,
     Secret,
@@ -3112,11 +3116,13 @@ GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
-# Google's own addresses, and no other: the tools beside each use its sign-in
-# on Google's web API, so no other server's token may ever get there.
+# Google's and Slack's own addresses, and no other: the tools beside each use
+# its sign-in on that company's web API, so no other server's token may ever
+# get there.
 EXTRA_TOOLS: Mapping[str, ExtraTools] = {
     GMAIL_SERVER: GmailTools(),
     "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
+    "https://mcp.slack.com/mcp": SlackTools(),
 }
 
 
@@ -3158,6 +3164,7 @@ class ProcessConnectors:
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
+        self._place_names = CurrentPlaceNames(self._place_names_now)
 
     def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks.
@@ -3240,8 +3247,15 @@ class ProcessConnectors:
             self._reminders, None if now.compensator is None else self._compensator
         )
         return dataclasses.replace(
-            now, close=close, kill=self._kill_all, compensator=compensator
+            now,
+            close=close,
+            kill=self._kill_all,
+            compensator=compensator,
+            place_names=self._place_names,
         )
+
+    def _place_names_now(self) -> PlaceNames | None:
+        return None if self._now is None else self._now.connectors.place_names
 
     def _compensator_now(self) -> Compensator | None:
         return None if self._now is None else self._now.connectors.compensator
@@ -3387,6 +3401,7 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
         mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
