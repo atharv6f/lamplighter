@@ -297,10 +297,10 @@ def test_a_long_list_of_rows_left_out_is_cut() -> None:
 
 @pytest.mark.parametrize(
     "emptied",
-    [{"Dish": None, "Price": None}, {"Dish": "", "Price": None}],
+    [{"Dish": None, "Price": None}, {"Dish": "", "Price": None}, {}, None],
 )
 def test_a_row_whose_cells_are_all_emptied_is_taken_out(
-    emptied: dict[str, object],
+    emptied: dict[str, object] | None,
 ) -> None:
     at = made(SHEETS, table("Soup", 3))
     row = part_of(at, "Soup 1")

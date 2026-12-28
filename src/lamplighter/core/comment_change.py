@@ -12,6 +12,7 @@ from itertools import count
 
 from lamplighter.core.artifact_edits import edited_parts, with_edits
 from lamplighter.core.comment_texts import (
+    ALREADY_SO,
     CHANGE,
     CHANGE_DESCRIPTION,
     CHANGE_TEXT,
@@ -34,6 +35,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     ArtifactForm,
+    ArtifactPart,
     ArtifactType,
     Failure,
     JsonObject,
@@ -92,7 +94,7 @@ class CommentChange:
 
     async def edits(self, text: str) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that make the parts say `text`, or take the part out."""
-        if self.part_id is not None and not text.strip():
+        if self.part_id is not None and self._says_nothing(text):
             # An empty row of a sheet or an empty whiteboard can't be read.
             gone = self._gone(self.part_id)
             if gone:
@@ -139,11 +141,21 @@ class CommentChange:
                 found |= joined
         return found
 
+    def _says_nothing(self, text: str) -> bool:
+        # A row is an object, so a model may write an empty one, or null, for none.
+        bare = "".join(text.split())
+        return not bare or (bare in ("{}", "null") and self._row() is not None)
+
+    def _row(self) -> ArtifactPart | None:
+        """Give the row the comment is on, when it is on one alone."""
+        if self.scope != (self.part_id,):
+            return None
+        parts = (p for p in self.at.parts if p.part_id == self.part_id)
+        return next((p for p in parts if p.kind == ROW), None)
+
     def _empties_its_row(self, edits: Sequence[ArtifactEdit]) -> bool:
-        if self.scope != (self.part_id,) or self.part_id not in edited_parts(edits):
-            return False
-        (row,) = (p for p in self.at.parts if p.part_id == self.part_id)
-        if row.kind != ROW or not row.body:
+        row = self._row()
+        if row is None or not row.body or row.part_id not in edited_parts(edits):
             return False
         after = with_edits(self.at, edits).parts
         return any(p.part_id == self.part_id and not p.body for p in after)
@@ -195,6 +207,7 @@ class CommentTools:
         """Check each text against what `change` lets the helper change."""
         self._change = change
         self._asked: tuple[ArtifactEdit, ...] | None = None
+        self._kept_one = False
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the one entry."""
@@ -219,6 +232,11 @@ class CommentTools:
         if isinstance(edits, Unreadable):
             said = problems_text(edits.problems)
             return ToolResult(said, is_error=True, effect="none", refused=True)
+        if not edits and not self._kept_one:
+            # Told "Kept.", it would say that it had made the change. After a change
+            # that was kept, the old text is how it takes that one back.
+            said = ALREADY_SO
+            return ToolResult(said, is_error=True, effect="none", refused=True)
         lost = await self._change.others_lost(edits)
         if lost and edits != self._asked:
             # Most often it wrote only what is new. The same again is meant: they may
@@ -229,6 +247,7 @@ class CommentTools:
             names = names_of(self._change.at, self._change.form, named)
             said = others_lost(names, len(lost) - len(named))
             return ToolResult(said, is_error=True, effect="none", refused=True)
+        self._kept_one = True
         faults = await self._new_faults(edits)
         kept = PART_OUT if self._change.part_id in taken_out(edits) else KEPT
         said = kept_with_faults(faults) if faults else kept

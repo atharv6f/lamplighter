@@ -9,6 +9,10 @@ CHANGE = "change"
 CHANGE_DESCRIPTION = "Puts a new text in place of the part the comment is on."
 CHANGE_TEXT = "The whole new text of the part. An empty text takes the part out."
 KEPT = "Kept."
+ALREADY_SO = (
+    "Nothing is changed: that is how it reads already. An empty text takes the part"
+    " out."
+)
 PART_OUT = "Kept. That part is taken out."
 
 NO_MODEL = "No model can answer now. Reply to try again."
