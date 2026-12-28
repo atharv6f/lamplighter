@@ -10,7 +10,6 @@ import pytest
 from lamplighter.core import TurnEnd, Waiting
 from lamplighter.core.action import card_hash
 from lamplighter.core.kind_of_yes import strictest
-from lamplighter.core.link.past_questions import past_questions
 from lamplighter.core.policy import Decision, Rule
 from lamplighter.core.question import MOST_SUMMARY_CHARS
 from lamplighter.core.shared_card import MOST_CHANGES, may_share
@@ -320,11 +319,3 @@ def test_a_change_with_a_late_yes_of_its_own_joins_no_card() -> None:
     asked = of_type(asyncio.run(scenario()), "approval_asked")
     assert len(asked) == 2
     assert "also" not in asked[1].payload
-
-
-def test_a_rule_is_tried_against_each_change_of_a_card() -> None:
-    events = acted(scene_of(asks(*THREE)), asked_then("no"))
-    found = past_questions(events)
-    assert [each.args["name"] for each in found] == ["a", "b", "c"]
-    assert {each.answer for each in found} == {"no"}
-    assert len({each.id for each in found}) == 1

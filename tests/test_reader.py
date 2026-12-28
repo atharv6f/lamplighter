@@ -273,9 +273,6 @@ VERSION_READS: dict[str, JsonObject] = {
     "skill.list": {},
     "skill.get": {"name": "made-up-skill"},
     "rule.list": {},
-    "rule.try": {
-        "rule": {"id": "made-up-rule", "decision": "ask", "shipped": False},
-    },
     "instructions.get": {},
     "model.list": {},
     "usage.get": {},
