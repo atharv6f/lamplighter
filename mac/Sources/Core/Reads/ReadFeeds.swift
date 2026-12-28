@@ -73,7 +73,7 @@ public let readFeedRows: [ReadFeedRow] = [
         switch arrival {
         case .marksMoved(let moved): return !moved.isDisjoint(with: ["jobs", "job_runs"])
         case .run(let run): return run.job != nil
-        case .statusSignal, .item, .notice: return false
+        case .statusSignal, .item, .notice, .programsChanged: return false
         }
     },
     .marks("job.day", ["jobs", "job_runs"]),
