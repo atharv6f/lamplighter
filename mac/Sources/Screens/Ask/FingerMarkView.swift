@@ -11,7 +11,19 @@ extension EnvironmentValues {
     /// Gives the view that shows where to touch while a card waits. There is
     /// one, as one card waits at a time. Nil where nothing waits, as in the
     /// gallery, which draws the plain mark.
-    @Entry public var fingerMark: (@MainActor @Sendable () -> NSView)? = nil
+    @Entry public var fingerMark: FingerMarkSource? = nil
+}
+
+/// Gives the view that shows where to touch. It is a class and is made once, so
+/// the environment can tell that it is the same one and draws no card again for
+/// it. A closure put there by itself could not be compared.
+@MainActor public final class FingerMarkSource {
+    let view: () -> NSView
+
+    /// Asks `view` for the mark each time a card shows it.
+    public init(view: @escaping () -> NSView) {
+        self.view = view
+    }
 }
 
 /// What the mark on a card says to do.
@@ -55,7 +67,7 @@ struct FingerMarkView: View {
 
     @ViewBuilder private var mark: some View {
         if state == .waits, let fingerMark {
-            HeldView(view: fingerMark())
+            HeldView(view: fingerMark.view())
         } else {
             IconView(.touchID, size: .size24)
                 .foregroundStyle(state == .waits ? Palette.ink : Palette.ink3)
