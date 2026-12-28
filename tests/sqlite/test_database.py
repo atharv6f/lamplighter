@@ -584,6 +584,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     connection = opened(path)
     for index in ("events_named", "events_privacy"):
         connection.execute(f"DROP INDEX {index}")
+    connection.execute("DROP TABLE findings")
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()

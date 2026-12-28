@@ -264,6 +264,13 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.finding_store import (
+    Finding,
+    FindingKind,
+    FindingQuestion,
+    FindingStore,
+    SavedFinding,
+)
 from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
@@ -349,6 +356,7 @@ from lamplighter.ports.job_starts import (
     OnEmail,
     Start,
     Weekday,
+    is_clock_time,
     is_date,
     mail_accounts_named,
     name_of_account,
@@ -794,6 +802,18 @@ from lamplighter.ports.verdict import (
 )
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
+from lamplighter.ports.watch import (
+    MOST_TOPICS,
+    MOST_WATCH_WORDS,
+    MOST_WATCHED,
+    NIGHT_RULES,
+    NightRule,
+    Topic,
+    Watch,
+    Watched,
+    is_page_address,
+    watch_fields,
+)
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
 from lamplighter.ports.word_reader import (
     MOST_WORD_BYTES,
@@ -939,7 +959,23 @@ __all__ = [
     "DiskFolderStore",
     "FolderAccess",
     "FolderRow",
+    "Finding",
+    "FindingKind",
+    "FindingQuestion",
+    "FindingStore",
     "FolderStore",
+    "MOST_TOPICS",
+    "MOST_WATCHED",
+    "MOST_WATCH_WORDS",
+    "NIGHT_RULES",
+    "NightRule",
+    "SavedFinding",
+    "Topic",
+    "Watch",
+    "Watched",
+    "is_clock_time",
+    "is_page_address",
+    "watch_fields",
     "PutOffRow",
     "PutOffStore",
     "OperationEnd",

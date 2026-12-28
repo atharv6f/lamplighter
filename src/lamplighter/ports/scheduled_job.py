@@ -6,6 +6,7 @@ from typing import Literal
 from lamplighter.ports.job_starts import Start
 from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.verdict import CLAIMS
+from lamplighter.ports.watch import Watch
 
 type DeliverTo = Literal["telegram", "terminal"]
 
@@ -63,7 +64,9 @@ class ScheduledJob:
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
     may be deleted since. `kept_on` holds the words of `until` that a run said
-    hold, when you chose to keep the job going all the same.
+    hold, when you chose to keep the job going all the same. `watch` makes the
+    job a check, which has no page and lives in the chat `from_chat`. Its
+    starts, pages, tools and `told` lines are then worked out from it.
     """
 
     id: str
@@ -95,6 +98,7 @@ class ScheduledJob:
     paused_until: str | None = None
     ended_at: str | None = None
     kept_on: str | None = None
+    watch: Watch | None = None
 
 
 def told_text(job: ScheduledJob) -> str:

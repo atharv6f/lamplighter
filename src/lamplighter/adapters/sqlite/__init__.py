@@ -18,6 +18,7 @@ from lamplighter.adapters.sqlite.disk_folder_store import SqliteDiskFolderStore
 from lamplighter.adapters.sqlite.effect_ledger import SqliteEffectLedger
 from lamplighter.adapters.sqlite.event_log import SqliteEventLog
 from lamplighter.adapters.sqlite.file_log import clear_log
+from lamplighter.adapters.sqlite.finding_store import SqliteFindingStore
 from lamplighter.adapters.sqlite.folder_store import SqliteFolderStore
 from lamplighter.adapters.sqlite.inbox import SqliteInbox
 from lamplighter.adapters.sqlite.job_ledger import SqliteJobLedger
@@ -49,6 +50,7 @@ __all__ = [
     "SqliteActStore",
     "SqliteChangeStore",
     "SqliteDiskFolderStore",
+    "SqliteFindingStore",
     "SqliteFolderStore",
     "SqliteSessionSearch",
     "SqliteOperationStore",
