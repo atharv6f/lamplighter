@@ -252,7 +252,7 @@ def test_a_question_that_waits_is_read_whole_once_until_something_is_saved() -> 
     parts.questions.put(SESSION, "mac", question_of(SESSION))
 
     async def asking() -> tuple[Asking, ...]:
-        facts = await facts_of(parts, safe_mode=False, leaves_mac=False)
+        facts = await facts_of(parts, safe_mode=False)
         assert isinstance(facts, StatusFacts)
         return facts.asking
 
