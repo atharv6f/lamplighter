@@ -19,7 +19,7 @@ public struct HomeState: Sendable, Equatable {
 }
 
 /// The home page for the main source's state, the store it is drawn from,
-/// and whether the model on this Mac answers.
+/// and the model that chats or jobs miss.
 @MainActor public func homeState(
     state: WatcherState, store: Store, modelDown: ModelDown? = nil
 ) -> HomeState {
@@ -39,14 +39,15 @@ private func prompt(_ state: WatcherState) -> AppWords {
 }
 
 /// What a message sent now meets: kept in safe mode, or ended at once while
-/// the only model does not answer. While another model does the rest, the
+/// no model can answer it. While another model does the rest, the
 /// other areas' quiet line says what waits.
 private func sentNow(_ state: WatcherState, modelDown: ModelDown?) -> AppWords? {
-    switch state {
+    let endsAtOnce = modelDown?.work == .stops || modelDown?.work == .onlyPrivateRuns
+    return switch state {
     case .safeMode:
         "A message you send now is kept for later. No run starts, no job runs and no"
             + " waiting reply is sent until you leave safe mode."
-    case .serving where modelDown?.work == .stops:
+    case .serving where endsAtOnce:
         "A message you send now is saved. Its run ends at once and says why, and nothing"
             + " is sent anywhere else."
     default: nil

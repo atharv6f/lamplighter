@@ -6018,6 +6018,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// The name of the model on this Mac that answers private chats, if any.
     public let `private`: String?
 
+    /// The name of the model that work starts on now: the first that can answer, in the order the
+    /// runs try them. It is `main` unless that one is away. Null when none can. It leaves out
+    /// private work, and a chat or a job with a model of its own.
+    public let answersNow: String?
+
+    /// The name of the model on this Mac that private work starts on now, and all work while "Keep
+    /// all work on this Mac" is on. Null when none can answer.
+    public let privateNow: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -6028,13 +6037,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, answersNow: String? = nil, privateNow: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
         self.main = main
         self.backup = backup
         self.`private` = `private`
+        self.answersNow = answersNow
+        self.privateNow = privateNow
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -6047,6 +6058,8 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case main
         case backup
         case `private`
+        case answersNow = "answers_now"
+        case privateNow = "private_now"
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"

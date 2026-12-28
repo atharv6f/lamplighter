@@ -102,6 +102,9 @@ public struct ModelDown: Sendable, Equatable {
 public enum WorkWithoutIt: Sendable, Equatable {
     /// No other model may do it, so nothing runs until the model is back.
     case stops
+    /// Private chats and private jobs run on a second model on this Mac.
+    /// The rest stops.
+    case onlyPrivateRuns
     /// Private chats and private jobs wait. The rest runs on another model.
     case privateWaits(restOn: OtherModel)
     /// Another model does what the main model would.
@@ -120,31 +123,50 @@ extension ReadLoader {
     /// The model on this Mac that chats or jobs miss now, from the models the
     /// base read holds. Nil while the ones they start on answer, and until
     /// the read is in. A backup that is away holds nothing up, so it is not
-    /// given: the status page lists it.
+    /// given: the status page lists it. Nor is the model the owner chose for
+    /// one chat or one job, whose own page says what it meets.
     public var modelDown: ModelDown? {
         guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()) else {
             return nil
         }
-        func listed(_ name: String?) -> Model? { answer.models.first { $0.name == name } }
-        let main = listed(answer.main)
-        let working = [main, listed(answer.backup)].compactMap(\.self).first { !$0.isAway }
-        guard let working else { return main.flatMap { down($0, .stops) } }
+        // While all work is kept on this Mac, it runs as private work does.
+        let keptHere = store.status?.keepHere == true
+        let startsOn = keptHere ? answer.private : answer.main
+        let missed = answer.away(startsOn)
+        let missedByPrivate = answer.away(answer.private)
+        guard let working = answer.listed(keptHere ? answer.privateNow : answer.answersNow) else {
+            return answer.privateNow == nil
+                ? (missed ?? missedByPrivate)?.down(.stops) : missed?.down(.onlyPrivateRuns)
+        }
         let other: OtherModel = working.onThisMac ? .onThisMac : .paid
-        if let answersPrivate = listed(answer.private), answersPrivate.isAway {
-            return down(answersPrivate, .privateWaits(restOn: other))
+        if answer.privateNow == nil, let missedByPrivate {
+            return missedByPrivate.down(.privateWaits(restOn: other))
         }
-        return main.flatMap { $0.isAway ? down($0, .goesTo(other)) : nil }
-    }
-
-    private func down(_ model: Model, _ work: WorkWithoutIt) -> ModelDown? {
-        model.downSince.map {
-            ModelDown(
-                since: $0, work: work, ownersApp: model.app == .lamplighter ? nil : model.app)
-        }
+        return working.name == startsOn ? nil : missed?.down(.goesTo(other))
     }
 }
 
-extension Model {
-    /// Whether it is on this Mac and its server does not answer.
-    fileprivate var isAway: Bool { onThisMac && up == false }
+/// A model on this Mac that has not answered for a while, and since when.
+private struct AwayModel {
+    let model: Model
+    let since: Time
+
+    func down(_ work: WorkWithoutIt) -> ModelDown {
+        ModelDown(
+            since: since, work: work, ownersApp: model.app == .lamplighter ? nil : model.app)
+    }
+}
+
+extension ModelListReturns {
+    fileprivate func listed(_ name: String?) -> Model? {
+        models.first { $0.name == name }
+    }
+
+    /// The model of that name, when it is on this Mac and does not answer.
+    fileprivate func away(_ name: String?) -> AwayModel? {
+        guard let model = listed(name), model.onThisMac, model.up == false,
+            let since = model.downSince
+        else { return nil }
+        return AwayModel(model: model, since: since)
+    }
 }

@@ -89,6 +89,10 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
             == "A model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses another model on this Mac."
     )
     #expect(
+        said(.onlyPrivateRuns)
+            == "Your main model is not answering, since 1:52 PM. Only private chats and private jobs run until it is back."
+    )
+    #expect(
         said(.goesTo(.paid))
             == "Your main model is not answering, since 1:52 PM. The paid model does its work until it is back."
     )

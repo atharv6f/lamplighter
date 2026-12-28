@@ -46,8 +46,8 @@ public enum ShellSource: Sendable, Equatable {
 }
 
 /// The bands over a shell's page, top first, from the main source's state,
-/// the source the shell is drawn from, that source's store, and whether the
-/// model on this Mac answers.
+/// the source the shell is drawn from, that source's store, and the model
+/// that chats or jobs miss.
 @MainActor public func shellBands(
     state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil
 ) -> [ShellBand] {
@@ -120,13 +120,15 @@ extension ShellBand {
         switch work {
         case .stops, .privateWaits(restOn: .paid): "The model on this Mac"
         case .privateWaits(restOn: .onThisMac): "A model on this Mac"
-        case .goesTo: "Your main model"
+        case .onlyPrivateRuns, .goesTo: "Your main model"
         }
     }
 
     private func withoutIt(_ work: WorkWithoutIt) -> AppWords {
         switch work {
         case .stops: "Nothing can run until it is back."
+        case .onlyPrivateRuns:
+            "Only private chats and private jobs run until it is back."
         case .privateWaits(restOn: .paid):
             "Private chats and private jobs wait. Other work uses the paid model."
         case .privateWaits(restOn: .onThisMac):
