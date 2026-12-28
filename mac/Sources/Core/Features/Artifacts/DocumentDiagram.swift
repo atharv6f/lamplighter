@@ -3,7 +3,6 @@
 
 import Foundation
 import LinkRecords
-import Synchronization
 
 /// A diagram of a document, as a drawing in its page.
 public enum DocumentDiagram {
@@ -12,13 +11,12 @@ public enum DocumentDiagram {
 
     /// The diagram, or the words in its place when it can't be drawn.
     static func text(of part: ArtifactPart, look: ArtifactLook) -> String {
-        let made = drawn.withLock { $0[part.id] }
-        if let made, made.part == part, made.look == look { return made.text }
-        let text = newText(of: part, look: look)
-        drawn.withLock {
-            if $0.count >= mostKept { $0 = [:] }
-            $0[part.id] = Drawn(part: part, look: look, text: text)
+        let key = part.id as NSString
+        if let made = drawn.object(forKey: key), made.part == part, made.look == look {
+            return made.text
         }
+        let text = newText(of: part, look: look)
+        drawn.setObject(Drawn(part: part, look: look, text: text), forKey: key)
         return text
     }
 
@@ -32,13 +30,24 @@ public enum DocumentDiagram {
 
     /// Each diagram as it was last drawn, by its part. A page is written again
     /// each time something in it changes, and mostly it is another part.
-    private static let drawn = Mutex<[String: Drawn]>([:])
-    private static let mostKept = 300
+    /// A cache may be used from several threads at once, as Apple says of it,
+    /// though its type doesn't tell the compiler.
+    private nonisolated(unsafe) static let drawn: NSCache<NSString, Drawn> = {
+        let cache = NSCache<NSString, Drawn>()
+        cache.countLimit = 300
+        return cache
+    }()
 
-    private struct Drawn {
+    private final class Drawn: Sendable {
         let part: ArtifactPart
         let look: ArtifactLook
         let text: String
+
+        init(part: ArtifactPart, look: ArtifactLook, text: String) {
+            self.part = part
+            self.look = look
+            self.text = text
+        }
     }
 
     private static func newText(of part: ArtifactPart, look: ArtifactLook) -> String {
