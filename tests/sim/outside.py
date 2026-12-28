@@ -73,6 +73,7 @@ from tests.store_reading import (
     read_outbox,
     read_questions,
     read_saved,
+    read_unfinished,
     read_unsettled,
 )
 
@@ -570,6 +571,10 @@ def is_quiet(outside: Outside) -> bool:
     # you something may hold one open for hours, and a long stretch's whole
     # store takes seconds to read.
     if read_unsettled(outside.store).occurrences:
+        return False
+    # Nor a run still open, such as one that asks about what a job put aside: its
+    # question waits for hours after the job's own row is done.
+    if read_unfinished(outside.store):
         return False
     saved = outside.saved()
     taken = {row.inbound.native_id for row in saved.inbox}

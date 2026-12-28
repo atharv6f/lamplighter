@@ -11,10 +11,10 @@ from lamplighter.ports import Event, EventLog, Failure
 
 @dataclass(frozen=True, slots=True)
 class SavedSession:
-    """A session in the log, and how many events its own stream holds."""
+    """A session in the log, and the events of its own stream."""
 
     session_id: str
-    events: int
+    events: Sequence[Event]
 
 
 async def helpers_of(
@@ -25,7 +25,7 @@ async def helpers_of(
     if isinstance(read, Failure):
         return read
     return tuple(
-        SavedSession(each, len(events))
+        SavedSession(each, events)
         for each, events in read.items()
         if each != session_id
     )

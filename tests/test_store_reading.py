@@ -27,7 +27,7 @@ def test_an_effect_of_a_deleted_session_is_read_though_its_log_is_gone(
     ledger = SqliteEffectLedger(connection, FakeClock(), 1 << 20)
     assert not isinstance(run(ledger.begin(action(GONE), None, None)), Failure)
     log = SqliteEventLog(connection, UPCASTERS, 1 << 20)
-    gone = sessions_deleted([SavedSession(GONE, 3)], AT)
+    gone = sessions_deleted([SavedSession(GONE, ())], AT)
     told = (gone.started, *gone.events)
     assert not isinstance(run(log.append(service_session_id(), told, 0)), Failure)
     connection.close()

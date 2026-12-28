@@ -668,7 +668,7 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
     assert answer == {"events": 2, "at_pos": run(bench.log.head())}
     assert bench.rows_of(CHAT) == {}
     assert _service_events(bench)[1:] == [
-        (SESSION_DELETED, {"session": CHAT, "events": 2})
+        (SESSION_DELETED, {"session": CHAT, "events": 2, "spent": []})
     ]
     (kept,) = _kept(bench)
     at = utc_text(bench.clock.now())
@@ -679,6 +679,22 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
         at,
         kept={"folder": trips},
     )
+
+
+def test_a_delete_keeps_what_the_chat_had_spent(bench: Bench) -> None:
+    bench.started(CHAT)
+    _run_started(bench, CHAT, private=False)
+    asked: JsonObject = {"model": "m", "model_name": "local"}
+    bench.save(CHAT, "model_request", asked, run_id="run-1")
+    bench.save(CHAT, "model_response", {"cost_micro_dollars": 70}, run_id="run-1")
+    bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
+    bench.delete(CHAT)
+    (_, (_, payload)) = _service_events(bench)
+    rows = cast(list[dict[str, object]], payload["spent"])
+    assert [(row["model"], row["micro_dollars"], row["runs"]) for row in rows] == [
+        ("", 0, 1),
+        ("local", 70, 0),
+    ]
 
 
 def test_a_helper_is_not_deleted_alone(bench: Bench) -> None:
@@ -697,9 +713,9 @@ def test_a_chat_s_helpers_are_deleted_with_it(bench: Bench) -> None:
         assert bench.rows_of(session_id) == {}
     # Each is named, so whatever shows or counts a session forgets it.
     assert _service_events(bench)[1:] == [
-        (SESSION_DELETED, {"session": CHAT, "events": 3}),
-        (SESSION_DELETED, {"session": "sess-help", "events": 4}),
-        (SESSION_DELETED, {"session": "sess-help-2", "events": 2}),
+        (SESSION_DELETED, {"session": CHAT, "events": 3, "spent": []}),
+        (SESSION_DELETED, {"session": "sess-help", "events": 4, "spent": []}),
+        (SESSION_DELETED, {"session": "sess-help-2", "events": 2, "spent": []}),
     ]
     (kept,) = _kept(bench)
     assert kept.kept["helpers"] == ["sess-help", "sess-help-2"]
