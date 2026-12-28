@@ -4,7 +4,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
-from lamplighter.adapters.sqlite.artifact_words import questions
+from lamplighter.adapters.sqlite.artifact_words import questions, questions_apart
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.ports import (
@@ -76,9 +76,19 @@ SELECT {_HEAD}, min(c.contents_id)
 FROM artifact_words AS f
   JOIN artifact_contents AS c ON c.contents_id = f.rowid
   JOIN artifacts AS a ON a.artifact_id = c.artifact_id
-WHERE artifact_words MATCH ? AND {_MAY_GIVE}
+WHERE artifact_words MATCH ? {{and_each}} AND {_MAY_GIVE}
 GROUP BY a.artifact_no
 ORDER BY a.changed_at DESC, a.artifact_no DESC LIMIT ?
+"""
+_IN_ONE_PART = _WORDS.format(and_each="")
+# The artifacts with a word in the title or in any part.
+_ANYWHERE = """
+SELECT artifact_no FROM (
+  SELECT rowid AS artifact_no FROM artifact_titles WHERE artifact_titles MATCH ?
+  UNION ALL SELECT held.artifact_no FROM artifact_words
+    JOIN artifact_contents AS holds ON holds.contents_id = artifact_words.rowid
+    JOIN artifacts AS held ON held.artifact_id = holds.artifact_id
+  WHERE artifact_words MATCH ?)
 """
 _LINE = """
 SELECT c.part_id, snippet(artifact_words, 0, '', '', '…', 16)
@@ -219,10 +229,34 @@ def _found(
             title = _head_of(head)
             yield FoundArtifact(title, None, title.title)
     for question in asked:
-        rows = c.execute(_WORDS, (question, private, limit)).fetchall()
-        for *head, contents_id in rows:
-            part_id, line = c.execute(_LINE, (question, contents_id)).fetchone()
-            yield FoundArtifact(_head_of(head), part_id, line)
+        rows = c.execute(_IN_ONE_PART, (question, private, limit)).fetchall()
+        yield from _with_lines(c, question, rows)
+    apart = questions_apart(typed)
+    if apart:
+        yield from _found_apart(c, apart, limit, private)
+
+
+def _found_apart(
+    c: sqlite3.Connection, apart: Sequence[str], limit: int, private: bool
+) -> Iterator[FoundArtifact]:
+    # A title with every word was found before, so here a part has one at
+    # least, and that part is the one to show.
+    any_word = " OR ".join(apart)
+    every = " INTERSECT ".join([_ANYWHERE] * len(apart))
+    # The + makes SQLite work out the artifacts with every word once. By
+    # itself it goes over all the found parts again for each of them.
+    sql = _WORDS.format(and_each=f"AND +a.artifact_no IN ({every})")
+    each = [word for word in apart for _ in ("title", "parts")]
+    rows = c.execute(sql, (any_word, *each, private, limit)).fetchall()
+    yield from _with_lines(c, any_word, rows)
+
+
+def _with_lines(
+    c: sqlite3.Connection, question: str, rows: Sequence[Sequence[Any]]
+) -> Iterator[FoundArtifact]:
+    for *head, contents_id in rows:
+        part_id, line = c.execute(_LINE, (question, contents_id)).fetchone()
+        yield FoundArtifact(_head_of(head), part_id, line)
 
 
 def _head(c: sqlite3.Connection, artifact_id: str) -> ArtifactHead | None:

@@ -9,16 +9,19 @@ from pathlib import Path
 import pytest
 
 from lamplighter.ports import (
+    COLUMN,
     LAST,
     ROW,
     AddPart,
     ArtifactHead,
     ArtifactVersion,
     FoundArtifact,
+    GoBack,
     GoBackLayout,
     MovePart,
     SetLook,
     SetTitle,
+    ShapePart,
     TakeOutPart,
     WriteCells,
     WritePart,
@@ -219,9 +222,85 @@ def test_every_word_must_be_there_and_the_last_may_be_half_typed(world: World) -
     assert found_ids(world, "river walk") == [ARTIFACT]
     assert found_ids(world, "walk riv") == [ARTIFACT]
     assert found_ids(world, "riv walk") == []
-    # Words in two parts are not together in one.
-    assert found_ids(world, "river plates") == []
+    assert found_ids(world, "river spoons") == []
     assert found_ids(world, "etienne") == [ARTIFACT]
+
+
+def test_words_in_different_places_of_an_artifact_are_found(world: World) -> None:
+    make(world, ARTIFACT, "Trip", "A walk by the river", "Bring 7 plates")
+    make(world, OTHER, "Party", "Bring 9 plates")
+    for typed in ("river plates", "plates riv", "trip plates", "river river tri"):
+        assert found_ids(world, typed) == [ARTIFACT], typed
+    # Only the last word may be half typed, and no word may be missing.
+    for typed in ("riv plates", "river plates party"):
+        assert found_ids(world, typed) == [], typed
+    (found,) = find(world, "trip plates")
+    assert (found.part_id, found.line) == (part_id(1001), "Bring 7 plates")
+    world.saved(TakeOutPart(part_id(1001), 1))
+    assert found_ids(world, "river plates") == []
+
+
+def test_as_many_words_as_a_search_may_have_can_stand_apart(world: World) -> None:
+    letters = [chr(0x4E00 + n) for n in range(128)]
+    make(world, ARTIFACT, "Trip", " ".join(letters[:60]), " ".join(letters[60:]))
+    assert found_ids(world, " ".join(letters)) == [ARTIFACT]
+
+
+def test_words_together_come_before_words_apart(world: World) -> None:
+    make(world, OTHER, "Two", "river plates")
+    world.clock.wall += timedelta(seconds=1)
+    make(world, ARTIFACT, "One", "river", "plates")
+    assert found_ids(world, "river plates") == [OTHER, ARTIFACT]
+    assert found_ids(world, "river plates", 1) == [OTHER]
+
+
+def test_words_apart_in_a_private_or_deleted_artifact_are_not_given(
+    world: World,
+) -> None:
+    make(world, ARTIFACT, "Trip", "river", "plates")
+    make_private(world, ARTIFACT)
+    assert find(world, "river plates", private=False) == ()
+    assert found_ids(world, "river plates") == [ARTIFACT]
+    run(world.store.delete(ARTIFACT, YOU, "you"))
+    assert found_ids(world, "river plates") == []
+
+
+def test_a_part_that_holds_nothing_is_found_by_its_name_now(world: World) -> None:
+    world.make(
+        AddPart(ONE, "table", None, LAST, words="Not used", name="Food bills"),
+        AddPart(TWO, COLUMN, ONE, LAST, name="Restaurant"),
+        AddPart(THREE, "style", None, LAST, {"css": "a"}, name="Style"),
+    )
+    assert [each.part_id for each in find(world, "food bills")] == [ONE]
+    assert [each.part_id for each in find(world, "restaurant")] == [TWO]
+    assert find(world, "used") == ()
+    # The name of a part that holds something is not what it says.
+    assert find(world, "style") == ()
+    world.saved(ShapePart(TWO, 1, "Cafe", {}))
+    assert find(world, "restaurant") == ()
+    assert [each.part_id for each in find(world, "cafe")] == [TWO]
+    world.saved(TakeOutPart(TWO, 2))
+    assert find(world, "cafe") == ()
+    world.saved(GoBackLayout(1, 3))
+    assert [each.part_id for each in find(world, "restaurant")] == [TWO]
+
+
+def test_a_name_is_found_after_a_write_that_leaves_the_part_empty(
+    world: World,
+) -> None:
+    world.make(AddPart(ONE, "table", None, LAST, name="Food bills"))
+    world.saved(WritePart(ONE, 1, {}))
+    assert found_ids(world, "food bills") == [ARTIFACT]
+
+
+def test_going_back_leaves_a_part_found_by_the_name_it_has(world: World) -> None:
+    world.make(AddPart(ONE, "table", None, LAST, name="Bills"))
+    world.saved(ShapePart(ONE, 1, "Costs", {}))
+    world.saved(TakeOutPart(ONE, 2))
+    for read_at in (3, 4):
+        world.saved(GoBack(1, read_at))
+        assert found_ids(world, "bills") == [ARTIFACT], read_at
+        assert found_ids(world, "costs") == [], read_at
 
 
 @pytest.mark.parametrize(
@@ -342,6 +421,9 @@ def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:
         ("slides", "9 of 10"),
         ("whiteboard", "no parcels"),
         ("sheet", "city taxi"),
+        ("sheet", "lunch club"),
+        ("sheet", "amount"),
+        ("sheet", "food in all"),
         ("page", "bill"),
     ],
 )

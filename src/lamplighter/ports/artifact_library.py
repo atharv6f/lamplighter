@@ -76,7 +76,8 @@ class FoundArtifact:
     """An artifact a search found: by its title, or by a part and its words.
 
     `line` is the text around the found words. `part_id` is None when the
-    title was found.
+    title was found. For words in different places it is the first written
+    part that holds one of them.
     """
 
     head: ArtifactHead
@@ -101,11 +102,12 @@ class ArtifactLibrary(Protocol):
       none, the `limit` included. Neither gives a deleted one.
     - `deleted` gives the deleted ones, private ones too, until each is
       emptied. It is for the owner alone.
-    - `find` takes what was typed. Every word must be in the title, or in
-      one part, and the last one may be half typed. A title that holds the
+    - `find` takes what was typed. Every word must be somewhere in the
+      artifact, and the last one may be half typed. A title that holds the
       whole words comes first, then a title with the last one half typed,
-      then parts in the same two steps, and in each the newest change
-      first. An artifact is given once.
+      then one part in the same two steps, then words that stand in
+      different places, and in each the newest change first. An artifact is
+      given once.
     - A search of over 256 characters or a `limit` over 1,000 is
       `invalid_input`.
     - `find` looks only at what the artifact says now, and of a row only at
