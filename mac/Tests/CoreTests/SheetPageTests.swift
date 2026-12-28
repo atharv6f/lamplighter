@@ -69,7 +69,7 @@ let sheetLook = ArtifactLook(
         worked: false, total: nil)
     let shares = ShownTable(
         id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
-        rows: [.init(id: row, cells: [])], rowsLeft: 0)
+        rows: [.init(id: row, cells: [])], rowsLeft: 0, whyNot: nil)
     for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
         #expect(
             SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])
@@ -90,8 +90,10 @@ let sheetLook = ArtifactLook(
     let found = SheetBehindReturns(
         name: "Meals", shown: "$54.80",
         parts: [
-            PartOfNumber(words: "Total of Amount", shown: "$54.80", rows: rows, count: 3),
-            PartOfNumber(words: "Days", shown: "4", rows: [], count: 0),
+            PartOfNumber(
+                words: "Total of Amount", shown: "$54.80", rows: rows, count: 3,
+                columns: ["What", "Amount"]),
+            PartOfNumber(words: "Days", shown: "4", rows: [], count: 0, columns: []),
         ],
         cameFrom: [
             RowsCameFrom(kind: .email, count: 3, titles: []),
@@ -107,11 +109,13 @@ let sheetLook = ArtifactLook(
                 "parts": .array([
                     .object([
                         "words": .string("Total of Amount"), "shown": .string("$54.80"),
+                        "columns": .array([.string("What"), .string("Amount")]),
                         "rows": .array([.array([.string("Pastries"), .string("$54.80")])]),
                         "more": .string("2 more rows"),
                     ]),
                     .object([
-                        "words": .string("Days"), "shown": .string("4"), "rows": .array([]),
+                        "words": .string("Days"), "shown": .string("4"), "columns": .array([]),
+                        "rows": .array([]),
                         "more": .null,
                     ]),
                 ]),
@@ -241,6 +245,16 @@ private let wholeTrip = try! JSONDecoder().decode(
     [ShownTable].self,
     from: Data(
         tripJSON.replacingOccurrences(of: #""rows_left":1200"#, with: #""rows_left":0"#).utf8))
+
+@Test func aTableThatCannotBeWorkedOutSaysWhyAndKeepsItsRows() throws {
+    let heavy = tripJSON.replacingOccurrences(
+        of: #""rows_left":1200"#, with: #""rows_left":0,"why_not":"It takes <too> long.""#)
+    let tables = try JSONDecoder().decode([ShownTable].self, from: Data(heavy.utf8))
+    let page = SheetPage.content(of: tables, canWrite: true)
+    #expect(page.contains("the sums can't be shown now. It takes &lt;too&gt; long.</p>"))
+    #expect(page.contains(">Pastries</td>"))
+    #expect(!SheetPage.content(of: shownTrip, canWrite: true).contains("can't be shown now"))
+}
 
 @Test func aTableEndsInAnEmptyRowToTypeIn() {
     let page = SheetPage.content(of: wholeTrip, canWrite: true)

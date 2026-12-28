@@ -80,9 +80,6 @@ struct EarlierVersionView: View {
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
-                if let why = earlier.open.why {
-                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
-                }
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                     Task { await earlier.open.tryAgain() }
                 }

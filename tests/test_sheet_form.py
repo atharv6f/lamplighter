@@ -562,7 +562,11 @@ def test_a_calculator_that_can_t_run_is_a_failure() -> None:
     form = SheetForm(IronCalcCalculator(("/no/such/wall",)), lambda: TODAY)
     at = made(RECEIPTS)
     assert isinstance(run(form.faults(at)), Failure)
-    assert isinstance(run(form.shown(at, None)), Failure)
+    # It is read all the same, or no chat could mend a sheet that is too heavy.
+    said = run(form.shown(at, None))
+    assert isinstance(said, str)
+    assert "Its formulas couldn't be worked out now. The formula program" in said
+    assert '"City Taxi", 1022.5, "Not worked out"' in said
     scope = form.scope(at, the(at, "Amount"))
     rule = '{"set": "=1"}'
     assert isinstance(run(form.rewrite(at, scope, rule, ids_from(500))), Failure)

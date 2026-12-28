@@ -72,6 +72,16 @@ def test_a_formula_that_can_t_be_used_says_why(typed: str, says: str) -> None:
     assert isinstance(found, BadFormula) and says in found.why, found
 
 
+def test_a_long_formula_that_was_taken_is_read_again_once_saved() -> None:
+    # With ids for names it is longer than what was typed.
+    ids = {"N": "p-0123456789ab"}
+    tree = read_formula("=" + "+".join(["[N]"] * 480), ids, in_row=True)
+    assert not isinstance(tree, BadFormula), tree
+    kept = saved_formula(tree)
+    assert len(kept) > 2_000
+    assert read_saved_formula(kept, in_row=True) == tree
+
+
 def test_a_total_uses_columns_whole() -> None:
     whole = read_formula("=SUM([Price],[Count])/COUNT([Price])", IDS, in_row=False)
     assert not isinstance(whole, BadFormula)

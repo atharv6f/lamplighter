@@ -92,6 +92,7 @@ public enum SheetScript {
                 // One part is the number itself, which the card's title says.
                 "words": many ? .string(each.words) : .null,
                 "shown": .string(each.shown),
+                "columns": .array(each.columns.map(Json.string)),
                 "rows": .array(each.rows.map { .array($0.cells.map(Json.string)) }),
                 "more": left > 0 ? .string(SheetWords.moreRows(left).text) : .null,
             ])
@@ -151,8 +152,10 @@ public enum SheetScript {
             card.style.left = `${Math.max(0, left)}px`
             card.style.top = `${at.bottom - all.top + 8}px`
         }
-        const tableOf = rows => {
-            const table = made('table')
+        const tableOf = (columns, rows) => {
+            const table = made('table'), names = made('tr')
+            names.append(...columns.map(name => made('th', name)))
+            table.append(names)
             for (const cells of rows) {
                 const row = made('tr')
                 row.append(...cells.map(text => made('td', text)))
@@ -287,7 +290,7 @@ public enum SheetScript {
                         line.append(made('span', each.words), made('span', each.shown))
                         inside.push(line)
                     }
-                    if (each.rows.length) inside.push(tableOf(each.rows))
+                    if (each.rows.length) inside.push(tableOf(each.columns, each.rows))
                     if (each.more !== null) inside.push(made('p', each.more, 'quiet'))
                 }
                 inside.push(...given.from.map(words => made('p', words, 'quiet')))
