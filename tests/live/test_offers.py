@@ -19,9 +19,11 @@ was at most 2 needless offers in each set, and none of the three passed:
 - 177 chats, the ones here: 14 needless in 108, 39 of 39 right. 11 of the 14 offered to
   repeat something that ends one day or that is about something else each time.
 
-So a chat shows no offer yet. `lamplighter offers` lists what it would have offered in
-your own chats, for you to judge. The chats here have been learned from, and show only
-that a change of the words or the code made nothing worse.
+So a repeat has a question of its own since: what would next week's request be? On 48
+new chats (27 December) it offered nothing for the 16 about something else each time.
+`lamplighter offers` lists what your own chats would have had, for you to judge, and
+only a repeat is ever shown in a chat. The chats here have been learned from, and show
+only that a change of the words or the code made nothing worse.
 """
 
 import asyncio
@@ -38,10 +40,10 @@ from lamplighter.adapters import SystemClock
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.app.main import build_models
-from lamplighter.core import fold_reply
-from lamplighter.core.offer_look import look_at, look_request, read_look
+from lamplighter.app.offers import find_offer
+from lamplighter.core import Reply, fold_reply
 from lamplighter.core.offer_reasons import reasons_of
-from lamplighter.ports import Failure, ModelClient
+from lamplighter.ports import Failure, ModelClient, ModelRequest
 from tests.live.offer_chats import CHATS, MadeUpChat, chats_of, is_right
 from tests.live.test_job_endings import GivesWay
 
@@ -59,11 +61,13 @@ async def one_chat(model: ModelClient, chat: MadeUpChat) -> dict[str, Any]:
     }
     if not reasons:
         return row
-    look = look_at(chat.moment, reasons)
     started = time.monotonic()
-    reply = fold_reply([event async for event in model.stream(look_request(look))])
+
+    async def ask(request: ModelRequest) -> Reply:
+        return fold_reply([event async for event in model.stream(request)])
+
+    chosen = await find_offer(ask, chat.moment)
     row["seconds"] = round(time.monotonic() - started, 2)
-    chosen = read_look(look, reply)
     if isinstance(chosen, Failure):
         return row | {"unread": chosen.message}
     if chosen is None:

@@ -59,6 +59,8 @@ struct ChatRowView: View {
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
+        case .keepGoing(let offer):
+            KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
         }
     }
 }
@@ -332,7 +334,10 @@ private struct RunLineView: View {
             quietLine.frame(minHeight: 28)
             if let note = line.note { ResultReasonView(reason: note) }
             if let listed {
-                RunUndoLines(undo: listed, zone: context.zone) {
+                RunUndoLines(
+                    undo: listed, zone: context.zone,
+                    today: ownerDay(context.now(), in: context.zone)
+                ) {
                     context.navigation.open(.undoPlan(session, line.run))
                 }
             }
@@ -393,6 +398,8 @@ private struct RunLineView: View {
 private struct RunUndoLines: View {
     let undo: RunUndo
     let zone: DrawingZone
+    /// The owner's day now, from which a reminder's day is told.
+    let today: Day
     /// Opens the run's plan, for a change with no plain way back any more.
     let openPlan: () -> Void
     @Environment(\.ground) private var ground
@@ -404,6 +411,9 @@ private struct RunUndoLines: View {
                 MarkedTextView(
                     inRow: line.target, role: TextRole.chatLine.on(ground),
                     outsideLabel: ShellWords.fromOutside)
+                if let reminder = line.reminder {
+                    Phrase(reminderWhen(reminder, today: today), TextRole.chatLine.on(ground))
+                }
                 ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
                     Task { if await !undo.undo(line.id) { openPlan() } }
                 }

@@ -123,6 +123,15 @@
     "not_asked": "Nobody was asked: the rules let it run.",
     "press": "The owner, with a press or in words.",
     "touch": "The owner, with their finger."
+    }
+   },
+  "ReminderRepeat": {
+   "doc": "How often a reminder comes again.",
+   "values": {
+    "day": "Every day.",
+    "week": "Every week, on its weekday.",
+    "month": "Every month, on its day.",
+    "year": "Every year, on its date."
    }
   }
  },
@@ -717,6 +726,31 @@
     ]
    ]
   },
+  "ReminderSet": {
+   "doc": "A reminder a run put in the owner's Reminders, as its line says it.",
+   "fields": [
+    [
+     "title",
+     "MarkedText",
+     "What it reminds them of."
+    ],
+    [
+     "day",
+     "string?",
+     "Its day, as 2026-12-28. Null for one with no time, which never rings."
+    ],
+    [
+     "time",
+     "string?",
+     "Its time where the owner is, as 12:30. Null for the whole day."
+    ],
+    [
+     "repeats",
+     "ReminderRepeat?",
+     "How often it comes again, or null for once."
+    ]
+   ]
+  },
   "UndoLine": {
    "doc": "What the plan does with one action.",
    "fields": [
@@ -774,6 +808,11 @@
      "unsure",
      "bool",
      "True when the state before it is not known for sure."
+    ],
+    [
+     "reminder",
+     "ReminderSet?",
+     "The reminder the action set, when it set one that will be taken out again. Such a line has false for `makes_up`: the reminder is gone after it, as if it was never set."
     ]
    ]
   },

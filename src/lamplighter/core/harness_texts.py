@@ -289,6 +289,17 @@ WRONG_DAY_AGAIN = (
 )
 
 
+def wrong_moment(name: str, reason: str) -> str:
+    """Tell the model a reminder's day does not fit the words that say when."""
+    return f"{name} was not run: {reason} {WRONG_MOMENT_AGAIN}"
+
+
+WRONG_MOMENT_AGAIN = (
+    "Make the call again with that put right. If it is right as it is, send the same"
+    " call again."
+)
+
+
 def private_detail(name: str, reason: str) -> str:
     """Tell the model a call would send a private detail, and how to go on."""
     return (
@@ -1150,13 +1161,49 @@ OFFER_LOOK_SYSTEM = (
     "Answer only by calling choose_offer, once."
 )
 
+
+def next_request_system(weekday: str) -> str:
+    """Ask what the request of next `weekday` would be, after three alike."""
+    return (
+        "A person typed the requests below to an assistant app, each on another"
+        f" {weekday}, oldest first. Think ahead to next {weekday}, when the app would"
+        " do the same for them without hearing from them first.\n\n"
+        f'"next": the full request the app would carry out next {weekday}, with the'
+        " exact subject in it: which person, place, book, file, thing.\n"
+        '"needs": what the person would have to tell, choose or hand over before the'
+        ' app could write "next", in a few words. Look at what changes from one'
+        " request to the next. A new name, place, topic or thing each time is their"
+        " choice and nobody can guess it, so it goes here. So does anything they"
+        ' attach or paste, which is what "this" and "these" mean. Leave it empty when'
+        " the subject is the same each time and the app can look up the rest by"
+        " itself, such as this week's news, their mail, their calendar, their"
+        " accounts, their files. Different words for the same thing are not a"
+        " change.\n"
+        '"over_when": the event after which asking makes no sense any more, in at'
+        ' most six words, said to the person as "you", such as "your parcel has'
+        ' arrived". Leave it empty when it could go on for years. A list that empties'
+        " and fills again, such as unpaid invoices or unread mail, isn't over when it"
+        " is empty.\n\n"
+        "Answer with JSON only:"
+        ' {"next": "...", "needs": "...", "over_when": "..."}'
+    )
+
+
+def every_week(weekday: str, until: str | None) -> str:
+    """Say how long an offered request goes on: every Friday, until its end."""
+    return f"every {weekday}" + ("" if until is None else f" until {until}")
+
+
+def yes_to_every_week(weekday: str, until: str | None) -> str:
+    """Give the message that says yes to a chat's offer, as yours."""
+    if until is None:
+        return f"Yes, do this every {weekday} from now on."
+    return f"Yes, do this {every_week(weekday, until)}."
+
+
 # What must be true for each kind of offer, shown beside an offer of that kind.
+# A repeat has none: it has a question of its own, `next_request_system`.
 OFFER_CONDITIONS: Mapping[OfferKind, str] = {
-    "repeat": (
-        "they will need the same answer, brought up to date, again and again."
-        " Not a piece of work that ends one day, such as a fix, a text, a"
-        " delivery or an illness, and not a new subject each time"
-    ),
     "watch": (
         "they keep asking whether one thing on the page has changed. Not if"
         " they look up something else each time"

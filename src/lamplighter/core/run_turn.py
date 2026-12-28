@@ -46,6 +46,7 @@ from lamplighter.core.heard import (
     heard_in,
     unknown_address_refusal,
     wrong_day_refusal,
+    wrong_moment_refusal,
 )
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
@@ -716,9 +717,11 @@ async def _decided_with_what_was_said(
 
     def slip(call: OpenCall) -> Decision | None:
         arguments, entry = call.call.arguments or {}, shown[call.call.name]
-        return wrong_day_refusal(
-            arguments, entry, view, heard
-        ) or unknown_address_refusal(arguments, entry, spec, heard)
+        return (
+            wrong_moment_refusal(arguments, entry, view, heard)
+            or wrong_day_refusal(arguments, entry, view, heard)
+            or unknown_address_refusal(arguments, entry, spec, heard)
+        )
 
     def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
         carried = carried_over(call, shown[call.call.name], events, view, spec)

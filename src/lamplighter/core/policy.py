@@ -67,6 +67,8 @@ _ASK_REASON = "this session's mode asks before each change"
 WRONG_DAY = "wrong_day"
 # A message to an address that is in nothing you said and nothing that was read.
 UNKNOWN_ADDRESS = "unknown_address"
+# A reminder whose day does not fit the words that say when, refused once.
+WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
 # What you said of a tool on its account's page, that a change in an account asks
@@ -96,6 +98,7 @@ RESERVED_IDS = (
     OTHERS_SEE,
     WRONG_DAY,
     UNKNOWN_ADDRESS,
+    WRONG_MOMENT,
     SHADOW_RUN,
     SHADOW_READ,
     NO_RULE,
