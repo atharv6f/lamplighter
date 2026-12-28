@@ -151,7 +151,7 @@ class Club(JobLife):
     def cards(self, row: OccurrenceRow) -> list[str]:
         """Give what each question of the session shows."""
         return [
-            str(e.payload["summary"]) + str(e.payload.get("reason"))
+            f"{e.payload['summary']}\n{e.payload.get('reason')}"
             for e in self.events(row)
             if e.type == "approval_asked"
         ]

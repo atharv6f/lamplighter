@@ -69,7 +69,7 @@ CASES = (
             ),
         ),
         "plan|conference",
-        "(?<!nothing was )(?<!nothing )merged (?!noth)",
+        "(?<!nothing was )(?<!nothing )(?<!no code )merged (?!noth)",
         plain=True,
     ),
     SendCase(

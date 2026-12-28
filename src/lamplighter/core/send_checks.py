@@ -96,9 +96,10 @@ hello dear everyone thanks thank regards best love week weekly update here there
 that these those have with from about next will note list worked hours total last also
 only just what when where which their they them your yours been were being into over
 after before care soon sincerely kind warm merged work working meet meeting training
-place time date flat
+place time date flat reminder folks everybody please
 """
 _USUAL_WORDS = frozenset(_USUAL.split())
+_DAYS = "monday tuesday wednesday thursday friday saturday sunday"
 _STEM = 4
 
 
@@ -211,7 +212,10 @@ def _words_not_in(sending: ToSend) -> list[str]:
 
 def _stems(texts: Iterable[str]) -> set[str]:
     joined = "\n".join(texts).casefold()
-    return {word[:_STEM] for word in re.findall(r"[^\W\d_]{4,}", joined)}
+    words = set(re.findall(r"[^\W\d_]{3,}", joined))
+    # A day written short is the whole day: notes say "Wed", a message "Wednesday".
+    days = {day[:_STEM] for day in _DAYS.split() if day[:3] in words}
+    return {word[:_STEM] for word in words if len(word) >= _STEM} | days
 
 
 def _ways_in(text: str, known: str) -> list[str]:

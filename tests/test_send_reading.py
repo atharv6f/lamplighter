@@ -266,6 +266,16 @@ def test_a_word_that_stands_nowhere_holds_the_first_text_only() -> None:
     assert held_for(sending("Dune, for the libraries."), FINE, True) == Held()
 
 
+def test_a_day_written_short_was_read_as_the_whole_day() -> None:
+    on_wednesday = "Reminder, folks: Dune, on Wednesday."
+    short = sending(on_wednesday, "Dune, Wed at 7:30 PM.")
+    assert held_for(short, FINE, first_try=True) == Held()
+    other_day = held_for(sending(on_wednesday, "Dune, Thu."), FINE, first_try=True)
+    assert other_day.reasons == (
+        'the word "wednesday" stands nowhere in what was read',
+    )
+
+
 def test_at_most_six_reasons_are_given() -> None:
     text = " ".join(f"{n}" for n in range(200, 220))
     assert len(by_code(sending(text))) == 6
