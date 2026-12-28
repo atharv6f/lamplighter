@@ -1,7 +1,6 @@
 // The one list of models, as the owner picks from it: the models of each
 // account with their prices, then those on this Mac. The Models page opens it
-// for the main model and for the backup, and a private chat for the model that
-// answers it.
+// for the main model and for the backup, and a chat for a model of its own.
 //
 // An account can offer hundreds of models. Until the owner types, each shows
 // its newest few, and what is typed looks through all of them.
@@ -93,9 +92,7 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
     let chosen = sources.models.model(for: use)
     // The main model cannot be its own backup.
     let left = use == .backup ? sources.models.main : nil
-    // Private chats are answered on this Mac, so they are offered no other.
-    let accounts = use == .private ? [] : accountGroups(sources)
-    let groups = (accounts + [onThisMacGroup(sources)]).map { group in
+    let groups = (accountGroups(sources) + [onThisMacGroup(sources)]).map { group in
         Offers(
             title: group.title, text: group.text, account: group.account,
             models: group.models.filter { $0.inSettings == nil || $0.inSettings != left })

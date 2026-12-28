@@ -75,6 +75,7 @@ REVIEW_RULES = TestRules(
 
 NOW = "2026-11-29T10:00:00.000Z"
 LATER = "2026-11-29T10:05:00.000Z"
+LATEST = "2026-11-29T10:10:00.000Z"
 
 
 def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:

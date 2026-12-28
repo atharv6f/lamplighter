@@ -275,9 +275,7 @@ async def _typed_line(
     link: OwnerLink, you: YouAtTerminal, session: str | None, line: Line
 ) -> JsonObject | Refusal:
     if session is None and you.session_id is None:
-        params = SessionStartParams(
-            text=line.text, private=False, request_id=line.request_id
-        )
+        params = SessionStartParams(text=line.text, request_id=line.request_id)
         found = await link.act("session.start", owner_wire.to_wire(params))
         # A start the service's end cut off may have saved nothing, so it is
         # sent again as a start, never as a line to a session not there. The

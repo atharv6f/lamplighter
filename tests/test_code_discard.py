@@ -520,7 +520,7 @@ def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
         (["discard"], "lamplighter code discard needs a workspace id."),
         (
             ["discard", ONE, "--base", "main"],
-            "lamplighter code discard takes no --base or --private.",
+            "lamplighter code discard takes no --base.",
         ),
     ],
 )

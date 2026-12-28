@@ -1,8 +1,10 @@
 """The promises of the trace viewer port, checked on every viewer."""
 
 import asyncio
+import re
 import tempfile
 from collections.abc import Callable, Generator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -15,40 +17,56 @@ from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.ports import SESSION_ATTRIBUTE, Failure, Span
 from tests.phoenix_process import running_phoenix
 from tests.phoenix_stand_in import stand_in
+from tests.trace_place_kit import PLACE
 
 SENT, NOT_SENT = "a" * 16, "b" * 16
 
-# Asks the viewer whether it holds a span id.
-type Holds = Callable[[str], bool | Failure]
+
+@dataclass(frozen=True)
+class Asked:
+    """Asks a viewer whether it holds a span id, and for the page of its chat."""
+
+    holds: Callable[[str], bool | Failure]
+    chat_page: Callable[[str], str | None | Failure]
 
 
-def in_memory() -> Generator[Holds]:
+def in_memory() -> Generator[Asked]:
     viewer = InMemoryTraceViewer()
     viewer.held.add(SENT)
-    yield lambda span_id: asyncio.run(viewer.holds(span_id))
+    yield Asked(
+        lambda span_id: asyncio.run(viewer.holds(span_id)),
+        lambda span_id: asyncio.run(viewer.chat_page(span_id)),
+    )
 
 
-def _phoenix_with_the_span(url: str) -> Holds:
+def _phoenix_with_the_span(url: str) -> Asked:
     async def sent() -> Failure | None:
         async with httpx.AsyncClient(trust_env=False) as http:
-            return await PhoenixSink(url, "lamplighter", http, SystemClock()).export(
-                [_span()]
+            return await PhoenixSink(url, None, http, SystemClock()).export(
+                [_span()], PLACE
             )
 
     async def holds(span_id: str) -> bool | Failure:
         async with httpx.AsyncClient(trust_env=False) as http:
             return await PhoenixViewer(url, http).holds(span_id)
 
+    async def chat_page(span_id: str) -> str | None | Failure:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            return await PhoenixViewer(url, http).chat_page(span_id)
+
     assert asyncio.run(sent()) is None
-    return lambda span_id: asyncio.run(holds(span_id))
+    return Asked(
+        lambda span_id: asyncio.run(holds(span_id)),
+        lambda span_id: asyncio.run(chat_page(span_id)),
+    )
 
 
-def phoenix() -> Generator[Holds]:
+def phoenix() -> Generator[Asked]:
     with stand_in() as server:
         yield _phoenix_with_the_span(server.url)
 
 
-def real_phoenix() -> Generator[Holds]:
+def real_phoenix() -> Generator[Asked]:
     with (
         tempfile.TemporaryDirectory() as folder,
         running_phoenix(Path(folder) / "phoenix") as made,
@@ -79,10 +97,20 @@ VIEWERS: list[Any] = [
 
 
 @pytest.fixture(params=VIEWERS)
-def holds(request: pytest.FixtureRequest) -> Generator[Holds]:
+def viewer(request: pytest.FixtureRequest) -> Generator[Asked]:
     yield from request.param()
 
 
-def test_a_viewer_holds_a_span_it_was_sent_and_no_other(holds: Holds) -> None:
-    assert holds(SENT) is True
-    assert holds(NOT_SENT) is False
+def test_a_viewer_holds_a_span_it_was_sent_and_no_other(viewer: Asked) -> None:
+    assert viewer.holds(SENT) is True
+    assert viewer.holds(NOT_SENT) is False
+
+
+def test_a_span_it_was_sent_has_the_page_of_its_chat_and_no_other(
+    viewer: Asked,
+) -> None:
+    page = viewer.chat_page(SENT)
+    assert isinstance(page, str)
+    # What the Mac app lets through to the browser.
+    assert re.fullmatch(r"/[A-Za-z0-9/_=-]+", page)
+    assert viewer.chat_page(NOT_SENT) is None

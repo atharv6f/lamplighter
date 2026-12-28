@@ -1,4 +1,4 @@
-"""The look an artifact starts with, a look with some of it changed, and its faults."""
+"""The looks every artifact is offered, a look somewhat changed, and its faults."""
 
 from dataclasses import replace
 
@@ -16,6 +16,33 @@ PLAIN = Look(
     text_size=11,
     spacing="normal",
     corners=6,
+)
+# Both typefaces are on every Mac and in every Word, so a file keeps them.
+LETTER = Look(
+    name="Letter",
+    page="#fffdf8",
+    text="#2a2723",
+    quiet="#6b645a",
+    accent="#8a3b2a",
+    heading_font="Georgia",
+    text_font="Georgia",
+    heading_size=22,
+    text_size=12,
+    spacing="airy",
+    corners=0,
+)
+REPORT = Look(
+    name="Report",
+    page="#ffffff",
+    text="#1b2430",
+    quiet="#5b6572",
+    accent="#1f4e8c",
+    heading_font="Arial",
+    text_font="Arial",
+    heading_size=24,
+    text_size=10,
+    spacing="tight",
+    corners=2,
 )
 _COLORS = ("page", "text", "quiet", "accent")
 # The least contrast with the page that the web's accessibility rules ask
@@ -45,7 +72,8 @@ def look_changed(before: Look, now: Look, asked: JsonObject) -> str | None:
 def look_faults(look: Look) -> tuple[str, ...]:
     """Say which colors of a look are hard to read on its page.
 
-    It only says so. A color you asked for is kept as you gave it.
+    It only says so, and changes no color. What becomes of the look is for the
+    caller: a new artifact keeps it, and one that is there keeps its own.
     """
     page = _light(look.page)
     found: list[str] = []
@@ -59,6 +87,12 @@ def look_faults(look: Look) -> tuple[str, ...]:
                 f" {least:g} is the least."
             )
     return tuple(found)
+
+
+def new_look_faults(before: Look, now: Look) -> tuple[str, ...]:
+    """Say what is hard to read in a look that wasn't in the one before it."""
+    known = look_faults(before)
+    return tuple(fault for fault in look_faults(now) if fault not in known)
 
 
 def _light(color: str) -> float:

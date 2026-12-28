@@ -393,7 +393,7 @@
   "record.sent": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The exact text a model was sent at one step, built from the event log as saved, with what trimming removed. A private chat's text is shown too: it never left this Mac, and neither does this page.",
+   "doc": "The exact text a model was sent at one step, built from the event log as saved, with what trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves the Mac.",
    "params": [
     [
      "run",
@@ -519,6 +519,30 @@
      "why_not",
      "MarkedText?",
      "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
+    ]
+   ]
+  },
+  "session.trace": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of it, with its helpers' work. The app opens it; it draws no trace itself.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which chat, or which run of a job."
+    ]
+   ],
+   "result": [
+    [
+     "address",
+     "string?",
+     "The address, always on 127.0.0.1. Null when there is none."
+    ],
+    [
+     "why_not",
+     "MarkedText?",
+     "Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet, or its newest turn was deleted in the viewer."
     ]
    ]
   },
@@ -704,7 +728,7 @@
     "confirmation_needed",
     "cap_reached",
     "local_model_down",
-    "private_stays"
+    "goes_out"
    ]
   },
   "rerun.from_step": {

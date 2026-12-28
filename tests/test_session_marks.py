@@ -25,6 +25,7 @@ from tests.any_skill import any_skill
 from tests.ladder_kit import LOCAL_PROFILE
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
+from tests.no_places import no_places
 from tests.question_kit import DONE, asks, of_type, results, typed
 from tests.run_history import PRICES, SESSION, SPEC, inbound, open_run
 from tests.saved_jobs_kit import store_of
@@ -59,6 +60,7 @@ def job_tool(store: Path, saved: JobStore) -> JobProposals:
         lambda: True,
         lambda private: {},
         any_skill,
+        no_places,
         JumpingClock(),
     )
 

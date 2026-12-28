@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters import (
+    FakeWordReader,
     FakeWorkbookReader,
     ScriptedReply,
     ScriptedTool,
@@ -23,6 +24,7 @@ from lamplighter.ports import (
     JsonValue,
     ModelRequest,
     SentFile,
+    SentLink,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -65,6 +67,7 @@ class ArtifactChat:
         *calls: ToolCallPart | Say,
         session: str = SESSION,
         files: Sequence[AttachedFile] = (),
+        links: Sequence[SentLink] = (),
     ) -> list[JsonObject]:
         """Send a message whose run makes these calls, and give their results.
 
@@ -75,6 +78,7 @@ class ArtifactChat:
         self.messages += 1
         sent = inbound(f"m{self.messages}", "Go on.", session)
         sent = replace(sent, files=tuple(SentFile(file, "") for file in files))
+        sent = replace(sent, links=tuple(links))
         accepted = asyncio.run(self.loop.inbox.accept(sent))
         assert not isinstance(accepted, Failure), accepted
         before = len(self.results(session))
@@ -106,9 +110,14 @@ class ArtifactChat:
         events = asyncio.run(self.loop.events(session))
         return [event.payload for event in events if event.type == "tool_result"]
 
-    def one(self, asked: ToolCallPart, session: str = SESSION) -> str:
+    def one(
+        self,
+        asked: ToolCallPart,
+        session: str = SESSION,
+        links: Sequence[SentLink] = (),
+    ) -> str:
         """Make one call, and give its text, out of the wrapper for outside text."""
-        (result,) = self.run(asked, session=session)
+        (result,) = self.run(asked, session=session, links=links)
         return plain_text(result)
 
 
@@ -161,6 +170,11 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
     tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
     loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
     loop.artifacts = ArtifactParts(
-        world.store, world.library, world.comments, FORMS, FakeWorkbookReader()
+        world.store,
+        world.library,
+        world.comments,
+        FORMS,
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

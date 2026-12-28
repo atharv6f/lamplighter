@@ -39,6 +39,7 @@ from tests.fake_clock import START
 from tests.link.act_kit import asked, present
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.test_connectors import ENDS, Bench, made_bench
+from tests.link.version_kit import version_stores
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC
@@ -240,6 +241,7 @@ def connect_bench(
                 InMemoryRolloutLedger(),
             ),
             IdleFolds(),
+            version_stores(tmp_path / "version"),
         ]
     )
     feed = Feed(replace(chats.context.feed.parts, outside=outside), 0)

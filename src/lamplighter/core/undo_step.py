@@ -22,13 +22,13 @@ from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.core.undo_plan import (
     MAY_HAVE_RUN,
     NOT_KNOWN,
-    UNDO_TOOL,
     UndoItem,
     UndoPlan,
 )
 from lamplighter.core.undo_saved import PLAN_TYPE, plan_bytes, saved_plan
 from lamplighter.ports import (
     OWNER_BITS,
+    UNDO_TOOL,
     Action,
     Begun,
     BlobStore,

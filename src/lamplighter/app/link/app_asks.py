@@ -138,7 +138,7 @@ async def account_given(
     now = context.clock.now()
     if job_state(after, now) != "on":
         return ActChange(put_job=put)
-    row = await row_by_hand(jobs, after, now)
+    row = await row_by_hand(context, after, now)
     if isinstance(row, Failure):
         return row
     mail = await _mail_of_the_last_run(jobs, job_id)
@@ -165,7 +165,7 @@ def tools_for_job(
 ) -> tuple[str, ...]:
     """Give the tools of an account that a job may be given, or none.
 
-    None too for an account only for private chats, unless the job is private.
+    None too for an account only for models on this Mac, unless the job is kept here.
     """
     return tuple(
         tool

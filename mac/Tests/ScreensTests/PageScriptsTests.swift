@@ -83,6 +83,27 @@ private let presses = """
         #expect(heard.texts == ["made up"])
     }
 
+    /// WebKit now and then never tells a page that the keyboard went away, so
+    /// the app does.
+    @Test(.timeLimit(.minutes(1))) func aScriptHearsThatTheKeyboardLeft() async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: "silent", source: "return {}"),
+            PageScript(name: "typing", source: "return { keyboardLeft: () => say('left') }") {
+                heard.texts.append($0)
+            },
+        ])
+        await page.show("<p>Moving day</p>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        window.makeFirstResponder(view)
+        #expect(heard.texts == [])
+        window.makeFirstResponder(nil)
+        #expect(try await comesTrue { heard.texts == ["left"] })
+    }
+
     @Test(.timeLimit(.minutes(1))) func noFrameInThePageHasTheScripts() async throws {
         let heard = Heard()
         let (page, view, window) = try await opened(
@@ -219,9 +240,11 @@ private let presses = """
         #expect(view !== first)
         #expect(try await comesTrue { page.state == .open })
         #expect(try await page.call("words", of: "presses") == "Receipts")
-        // What the old page's script says is no longer heard.
-        _ = try await first.callAsyncJavaScript(
-            "lamplighter.presses.long('1')", arguments: [:], contentWorld: PageScripts.world)
+        // The old page's program has ended, so its script says nothing more.
+        await #expect(throws: (any Error).self) {
+            try await first.callAsyncJavaScript(
+                "lamplighter.presses.long('1')", arguments: [:], contentWorld: PageScripts.world)
+        }
         _ = try await page.call("long", of: "presses", with: "2")
         #expect(try await comesTrue { !heard.texts.isEmpty })
         #expect(heard.texts == ["xx"])

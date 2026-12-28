@@ -155,7 +155,7 @@ def test_an_app_that_no_run_can_use_yet_carries_nothing_on(
     assert [row.answers for row in found] == [open_ask().id]
 
 
-def test_an_account_for_private_chats_alone_carries_no_other_chat_on(
+def test_an_account_for_models_on_this_mac_carries_no_other_chat_on(
     bench: ConnectBench,
 ) -> None:
     a_chat_asks(bench)

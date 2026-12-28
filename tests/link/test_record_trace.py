@@ -1,4 +1,4 @@
-"""`record.trace`: a run's trace address in the viewer, or why there is none."""
+"""`record.trace` and `session.trace`: a page in the viewer, or why there is none."""
 
 import dataclasses
 from pathlib import Path
@@ -16,6 +16,7 @@ from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.record_trace import (
     GONE,
     NO_CALL,
+    NO_SESSION,
     NOT_CHECKED,
     NOT_SENT,
     ONE_CALL,
@@ -23,6 +24,7 @@ from lamplighter.app.link.record_trace import (
     VIEWER_DOWN,
     VIEWER_SLOW,
     record_trace,
+    session_trace,
 )
 from lamplighter.app.link.wire_developer import (
     DeveloperParts,
@@ -253,6 +255,60 @@ def test_a_cursor_that_cannot_be_read_is_said_and_is_no_fault(
 def test_a_run_never_saved_is_no_such() -> None:
     found = _trace(_context(), "run-none")
     assert isinstance(found, Refusal) and found.reason == "no_such"
+
+
+def _chat(
+    context: LinkContext, session: str = SESSION
+) -> records.SessionTraceReturns | Refusal | Failure:
+    params = records.SessionTraceParams(session=session)
+    return run(session_trace(context, params))
+
+
+def _chat_why(context: LinkContext) -> str:
+    found = _chat(context)
+    assert isinstance(found, records.SessionTraceReturns), found
+    assert found.address is None and found.why_not is not None
+    assert found.why_not.source == "harness"
+    return found.why_not.text
+
+
+def test_a_chat_opens_at_the_page_that_holds_its_newest_sent_span() -> None:
+    # The viewer holds nothing but what became whole last, at the run's end.
+    whole = spans_of_run(_made_up_run().events)
+    viewers = Viewers(*(made.span.span_id for made in whole if made.pos == END))
+    found = _chat(_context(viewers=viewers))
+
+    assert isinstance(found, records.SessionTraceReturns), found
+    assert found.why_not is None
+    assert found.address == f"{VIEWER}{viewers.viewer.page}"
+
+
+def test_while_a_chat_s_run_works_its_page_is_that_of_what_was_sent() -> None:
+    viewers = Viewers(_span("model"))
+    found = _chat(_context(cursor=_sent_to(FIRST_REPLY), viewers=viewers))
+
+    assert isinstance(found, records.SessionTraceReturns), found
+    assert found.address == f"{VIEWER}{viewers.viewer.page}"
+
+
+def test_a_chat_says_why_it_has_no_page() -> None:
+    down = Failure("unavailable", "none", "made-up reason", "made-up")
+    slow = Failure("timeout", "none", "made-up reason", "made-up")
+    odd = Failure("fatal", "none", "made-up reason", "made-up")
+
+    assert _chat_why(_context(traces_given=False)) == TRACES_OFF
+    assert _chat_why(_context(cursor=_sent_to(START))) == NOT_SENT
+    assert _chat_why(_context(viewers=Viewers())) == GONE
+    assert _chat_why(_context(viewers=Viewers(down=down))) == VIEWER_DOWN
+    assert _chat_why(_context(viewers=Viewers(down=slow))) == VIEWER_SLOW
+    assert _chat_why(_context(viewers=Viewers(down=odd))) == NOT_CHECKED
+
+
+@pytest.mark.parametrize("session", ["none-has-this", "breaks the rule!"])
+def test_a_chat_that_never_was_is_no_such(session: str) -> None:
+    found = _chat(_context(), session)
+    assert isinstance(found, Refusal)
+    assert (found.reason, found.message.text) == ("no_such", NO_SESSION)
 
 
 def test_the_reader_reads_your_trace_port_at_each_use(tmp_path: Path) -> None:

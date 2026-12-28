@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
+from lamplighter.adapters.page_form.page_days import PageDays
 from lamplighter.adapters.page_form.saved_columns import saved_columns
 
 # The name of the meta tag that says which sheet the page's rows are in.
@@ -27,8 +28,15 @@ _MISSING = re.compile(
     r"|(localStorage|sessionStorage|indexedDB)\s*[.\[])"
 )
 _ASKED = re.compile(
-    r"\blamplighter\s*\.\s*(rows|save|add|remove)\s*\(\s*(?:([\"'`])([^\"'`$\n]*)\2)?"
+    r"\blamplighter\s*\.\s*(rows|save|add|remove|behind)\s*\("
+    # An element comes first in `behind`, which may be found right there.
+    r"\s*(?:(?<=behind\()(?:[^,()\n]|\([^()\n]*\))*,\s*)?"
+    r"(?:([\"'`])([^\"'`$\n]*)\2)?"
 )
+# Zeros cut off the end of a number's text. After `toFixed(2)` there is a dot that
+# stops the cut, and it is right.
+_CUTS_ZEROS = re.compile(r"\.replace\(\s*/(?:\\\.\?)?0[+*]\$/")
+_HAS_A_DOT = re.compile(r"\.toFixed\(\s*[1-9]")
 _COMMENT = re.compile(r"\s*(?://|/?\*)")
 _NOT_READ = frozenset({"script", "style", "template", "title"})
 
@@ -38,7 +46,13 @@ _ANSWERS = {
     "prompt": "asks nothing here. Put a field on the page.",
 }
 _REACHES = "reaches nothing here. A page works with what is in it and its rows."
-_KEEPS = "keeps nothing here. Keep it as rows in a sheet."
+_TEN_IS_ONE = (
+    "cutting the zeros off makes 1 of 10. Write a number with"
+    ' toLocaleString("en-US", {maximumFractionDigits: 2}).'
+)
+_KEEPS = (
+    "keeps nothing here. Make a sheet for the rows, then change this page to use it."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,11 +162,16 @@ class _Reader(HTMLParser, _Found):
             self._add(line, _OPENS_NOTHING if tag in ("a", "area") else _FROM_ADDRESS)
 
     def _look_at_script(self, script: str, first: int) -> None:
+        days = PageDays(script)
         after = 0
         for number, text in enumerate(script.split("\n"), start=first):
             before, after = after, after + len(text) + 1
             if _COMMENT.match(text):
                 continue
+            for wrong in days.wrong_in(text):
+                self._add(number, wrong)
+            if _CUTS_ZEROS.search(text) and not _HAS_A_DOT.search(text):
+                self._add(number, _TEN_IS_ONE)
             for found in _MISSING.finditer(text):
                 self._add(number, _missing(found))
             for found in _ASKED.finditer(text):

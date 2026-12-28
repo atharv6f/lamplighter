@@ -261,12 +261,11 @@ def test_no_phone_paired_refuses_a_move_to_the_phone(bench: Bench) -> None:
     assert bench.moves(CHAT) == []
 
 
-def test_a_private_session_stays_on_the_mac(bench: Bench) -> None:
+def test_a_chat_of_a_model_on_this_mac_may_answer_on_your_phone(bench: Bench) -> None:
     bench.started(CHAT)
     bench.private_run(CHAT)
-    _refused(bench.move(CHAT, "phone"), "private_stays")
-    assert bench.moves(CHAT) == []
-    assert bench.phone_chat_goes_to() is None
+    assert _session(bench.move(CHAT, "phone"))["reply_place"] == "phone"
+    assert bench.phone_chat_goes_to() == CHAT
 
 
 def test_a_session_on_the_phone_moved_there_again_only_points_the_chat(

@@ -100,6 +100,7 @@ from lamplighter.ports import (
     ToolProvider,
     ToolResult,
     TraceCursor,
+    TracePlace,
     TraceSink,
     TreeEntry,
     Undoer,
@@ -438,6 +439,13 @@ class CountedLedger:
             "effects.effect", lambda: self.inner.effect(effect_id)
         )
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self.counter.around(
+            "effects.went_out", lambda: self.inner.went_out(before, limit)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:
@@ -527,14 +535,22 @@ class CountedSink:
     def leaves_this_mac(self) -> bool:
         return self.inner.leaves_this_mac
 
-    async def export(self, spans: Sequence[Span]) -> Failure | None:
+    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
         return await self.counter.around(
-            "trace.export", lambda: self.inner.export(spans)
+            "trace.export", lambda: self.inner.export(spans, place)
         )
 
-    async def forget(self, session_id: str) -> Failure | None:
+    async def clear_other_places(
+        self, trace_ids: Sequence[str], place: TracePlace
+    ) -> Failure | None:
         return await self.counter.around(
-            "trace.forget", lambda: self.inner.forget(session_id)
+            "trace.clear_other_places",
+            lambda: self.inner.clear_other_places(trace_ids, place),
+        )
+
+    async def forget(self, chat_id: str) -> Failure | None:
+        return await self.counter.around(
+            "trace.forget", lambda: self.inner.forget(chat_id)
         )
 
 
@@ -649,6 +665,11 @@ class CountedJobStore:
             "saved_jobs.stand", lambda: self.inner.stand(job_id, standing)
         )
 
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        return await self.counter.around(
+            "saved_jobs.keep_here", lambda: self.inner.keep_here(job_id, claimed_at)
+        )
+
     async def used_ids(self) -> frozenset[str] | Failure:
         return await self.counter.around("saved_jobs.used_ids", self.inner.used_ids)
 
@@ -716,9 +737,16 @@ class CountedWorkspace:
             "workspace.mark_tainted", lambda: self.inner.mark_tainted(workspace_id)
         )
 
-    async def mark_private(self, workspace_id: str) -> None | Failure:
+    async def mark_private(self, workspace_id: str, at: str) -> None | Failure:
         return await self.counter.around(
-            "workspace.mark_private", lambda: self.inner.mark_private(workspace_id)
+            "workspace.mark_private", lambda: self.inner.mark_private(workspace_id, at)
+        )
+
+    async def send_out(
+        self, workspace_id: str, said_at: str
+    ) -> WorkspaceHandle | Failure:
+        return await self.counter.around(
+            "workspace.send_out", lambda: self.inner.send_out(workspace_id, said_at)
         )
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
@@ -835,6 +863,13 @@ class CountedSessionSearch:
     ) -> tuple[FoundText, ...] | Failure:
         return await self.counter.around(
             "search.texts", lambda: self.inner.texts(words, limit)
+        )
+
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        return await self.counter.around(
+            "search.open_texts", lambda: self.inner.open_texts(words, limit)
         )
 
     async def chats(

@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from lamplighter.core.artifact_known import ArtifactReader, may_know_artifact
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.comment_change import CommentChange, CommentTools
@@ -27,6 +28,7 @@ from lamplighter.core.comment_texts import (
     PART_TAKEN_OUT,
     TOO_LONG,
 )
+from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.observers import Observers
@@ -36,8 +38,13 @@ from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
-from lamplighter.core.session_model import model_now, with_chat_model
-from lamplighter.core.session_privacy import private_now
+from lamplighter.core.sent_out_things import sent_out_things
+from lamplighter.core.session_model import (
+    model_now,
+    starts_on_this_mac,
+    with_chat_model,
+)
+from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.turned import PAUSED
 from lamplighter.ports import (
     COMMENT_CHANNEL,
@@ -88,8 +95,8 @@ class _Seen:
     artifacts: dict[str, ArtifactAt | None] = field(
         default_factory=dict[str, ArtifactAt | None]
     )
-    here: dict[tuple[str | None, bool], bool] = field(
-        default_factory=dict[tuple[str | None, bool], bool]
+    here: dict[tuple[str | None, str], bool] = field(
+        default_factory=dict[tuple[str | None, str], bool]
     )
 
 
@@ -223,7 +230,7 @@ class CommentDesk:
         self, comment: ArtifactComment, at: ArtifactAt, seen: _Seen
     ) -> bool | Failure:
         # Whether its helper's model is on this Mac.
-        asked = (comment.session_id, at.head.private)
+        asked = (comment.session_id, at.head.artifact_id)
         if asked not in seen.here:
             spec = await self._chat_spec(comment, at)
             if isinstance(spec, Failure) and spec.kind != "needs_user":
@@ -317,7 +324,9 @@ class CommentDesk:
         if isinstance(private, Failure):
             return private
         by = ByRun(comment_session_id(comment.comment_id), end.run_id)
-        landing = Landing(comment, change, end, attempt, by, run_asker(private))
+        # A kept artifact stays kept, whichever model wrote in it.
+        asker = run_asker(private or at.head.private)
+        landing = Landing(comment, change, end, attempt, by, asker)
         return await land(landing, self._artifacts.store, self._artifacts.comments)
 
     async def _newest_attempt(self, comment: ArtifactComment) -> int | Failure:
@@ -373,7 +382,8 @@ class CommentDesk:
         scope = await self._scope(comment, at)
         if isinstance(scope, Failure):
             return scope
-        return CommentChange(self._artifacts.forms[at.head.type], at, scope, message_id)
+        form = self._artifacts.forms[at.head.type]
+        return CommentChange(form, at, scope, comment.part_id, message_id)
 
     async def _turn(
         self,
@@ -414,7 +424,7 @@ class CommentDesk:
     async def _chat_spec(
         self, comment: ArtifactComment, at: ArtifactAt
     ) -> RunSpec | Failure:
-        private = await self._is_private(comment, at)
+        private = await self._works_on_kept(comment, at)
         if isinstance(private, Failure):
             return private
         turn = await self._parts.run_parts((), private)
@@ -434,13 +444,49 @@ class CommentDesk:
     async def _is_private(
         self, comment: ArtifactComment, at: ArtifactAt
     ) -> bool | Failure:
-        if at.head.private or comment.session_id is None:
+        """Say whether the comment's helper, and all it writes, is kept here.
+
+        It is once a try of it was, or its message waits for such a try: a
+        change of your main model must not move those words elsewhere.
+        """
+        kept = await self._works_on_kept(comment, at)
+        if isinstance(kept, Failure) or kept:
+            return kept
+        session_id = comment_session_id(comment.comment_id)
+        events = await self._parts.deps.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        waits = [r.inbound for r in pending if r.inbound.conversation == session_id]
+        if session_is_private(events) or any(each.private for each in waits):
+            return True
+        spec = await self._chat_spec(comment, at)
+        if isinstance(spec, Failure):
+            # With no model to run on, nothing is written that must be kept.
+            return False if spec.kind == "needs_user" else spec
+        return starts_on_this_mac(spec)
+
+    async def _works_on_kept(
+        self, comment: ArtifactComment, at: ArtifactAt
+    ) -> bool | Failure:
+        # Whether the artifact, or the chat beside it, is kept from the models
+        # elsewhere. The artifacts of a chat you sent out went with it.
+        if comment.session_id is None:
             return at.head.private
         log = self._parts.deps.log
         events = await log.read(comment.session_id, 0)
         if isinstance(events, Failure):
             return events
-        return await private_now(comment.session_id, events, log)
+        private = await private_now(comment.session_id, events, log)
+        if isinstance(private, Failure) or private:
+            return private
+        reader = ArtifactReader(
+            comment.session_id, False, sent_out_things(live_path(events))
+        )
+        known = await may_know_artifact(self._artifacts, at.head, reader, log)
+        return known if isinstance(known, Failure) else not known
 
     async def _scope(
         self, comment: ArtifactComment, at: ArtifactAt
@@ -481,7 +527,7 @@ class CommentDesk:
             return private
         session_id = comment_session_id(comment.comment_id)
         by = ByRun(session_id, session_id)
-        asker = run_asker(private)
+        asker = run_asker(private or at.head.private)
         return await save_answer(
             self._artifacts.comments, comment, state, words, by, asker, False
         )

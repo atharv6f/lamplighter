@@ -69,13 +69,16 @@ private func isAllScans(_ file: MessageFile) -> Bool {
 /// The models that may answer the next message of a chat, in the order the
 /// service tries them. A message with an image goes to the first that sees.
 /// `own` is the model the owner set for the chat, by its name.
-func modelsAnswering(own: String?, isPrivate: Bool, _ models: ModelListReturns) -> [Model] {
-    // Only a model on this Mac answers a private chat.
-    let usable = models.models.filter { !isPrivate || $0.onThisMac }
+/// `isKept` says that the chat is kept on this Mac.
+func modelsAnswering(own: String?, isKept: Bool, _ models: ModelListReturns) -> [Model] {
+    // A paid model never takes over by itself from one on this Mac.
+    let first = models.models.first { $0.name == own } ?? models.mainModel
+    let staysHere = isKept || first?.onThisMac == true
+    let usable = models.models.filter { !staysHere || $0.onThisMac }
     let main = models.routes["default"] ?? []
-    var route = (isPrivate ? models.routes["private"] : nil) ?? main
+    var route = (staysHere ? models.routes["private"] : nil) ?? main
     if let own, usable.contains(where: { $0.name == own }) {
-        // It takes the main model's place, in a private chat too, and the
+        // It takes the main model's place, also on this Mac, and the
         // backups stay behind it. One that can't answer here is passed over.
         route = [own] + main.dropFirst().filter { $0 != own }
     }
@@ -85,10 +88,10 @@ func modelsAnswering(own: String?, isPrivate: Bool, _ models: ModelListReturns) 
 extension Source {
     /// The models that may answer the next message of a chat with this model
     /// of its own, or none. None while they are read.
-    public func modelsAnswering(own: String?, isPrivate: Bool) -> [Model] {
+    public func modelsAnswering(own: String?, isKept: Bool = false) -> [Model] {
         guard case .loaded(let models) = loader.state(Calls.modelList, ModelListParams())
         else { return [] }
-        return Core.modelsAnswering(own: own, isPrivate: isPrivate, models)
+        return Core.modelsAnswering(own: own, isKept: isKept, models)
     }
 }
 
@@ -131,13 +134,14 @@ public enum AttachmentWords {
         }
     }
 
-    /// What a file is: "PDF, 12 pages", "Excel" or "Text".
+    /// What a file is: "PDF, 12 pages", "Excel", "Word" or "Text".
     public static func kind(of file: MessageFile) -> AppWords {
         switch (file.fileKind, file.pages) {
         case (.pdf, 1): "PDF, 1 page"
         case (.pdf, let pages?): "PDF, \(countWords(pages)) pages"
         case (.pdf, nil): "PDF"
         case (.workbook, _): "Excel"
+        case (.word, _): "Word"
         default: "Text"
         }
     }

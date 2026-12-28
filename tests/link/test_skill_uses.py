@@ -100,7 +100,7 @@ def test_the_reader_counts_a_chat_brought_back_and_no_helper_of_a_deleted_one() 
         run = made.run(session, f"run-{session}")
         run.start()
         loads(run, "trips")
-    # Its helper's events stay in the log when the chat goes.
+    # This log keeps what a store puts aside, so its helper's events are read too.
     made.add("sess-c", None, "session_started", {"parent": {"session_id": "sess-b"}})
     helper = made.run("sess-c", "run-helper")
     helper.start()

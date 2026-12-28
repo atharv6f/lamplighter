@@ -18,6 +18,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import LinkContext, LinkWiring, OwnParts, WireSources
 from lamplighter.app.link.mac_rows import mac_message
 from lamplighter.app.link.wire_connectors import ConnectorParts
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
 from lamplighter.core.connect_app import connected_text
@@ -74,9 +75,10 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        places: FindPlaces,
     ) -> ToolProvider:
         given.append(accounts)
-        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem)
+        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem, places)
 
     parts = dataclasses.replace(
         made.parts, wiring=wiring, swap_connectors=swap, job_tools=job_tools

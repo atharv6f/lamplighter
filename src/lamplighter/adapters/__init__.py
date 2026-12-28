@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
+from lamplighter.adapters.app_diagram_layout import AppDiagramLayout
 from lamplighter.adapters.apple_names import AppleNameFinder
 from lamplighter.adapters.apple_reminders import HELPER, AppleReminders
 from lamplighter.adapters.chat_search import ChatSearch
@@ -17,6 +18,7 @@ from lamplighter.adapters.fake_model_list import FakeModelList
 from lamplighter.adapters.fake_model_servers import FakeModelServers
 from lamplighter.adapters.fake_name_finder import FakeNameFinder
 from lamplighter.adapters.fake_pdf_reader import FakePdfReader
+from lamplighter.adapters.fake_place_names import FakePlaceNames
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_reminders import FakeReminders
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
@@ -24,6 +26,7 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_skill_source import FakeSkillSource
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
 from lamplighter.adapters.fake_web_search import FakeWebSearch
+from lamplighter.adapters.fake_word_reader import FakeWordReader, fake_word_file
 from lamplighter.adapters.fake_workbook_reader import (
     FakeWorkbookReader,
     fake_workbook,
@@ -73,6 +76,7 @@ from lamplighter.adapters.word_documents import WordDocuments
 from lamplighter.adapters.xlsx_workbooks import XlsxWorkbooks
 
 __all__ = [
+    "AppDiagramLayout",
     "AppleNameFinder",
     "AppleReminders",
     "HELPER",
@@ -111,11 +115,14 @@ __all__ = [
     "FakeScreen",
     "FakeWebSearch",
     "FakeWorkbookReader",
+    "FakeWordReader",
+    "fake_word_file",
     "fake_workbook",
     "SearchInTurn",
     "FakeBroker",
     "FakeCompensator",
     "FakePdfReader",
+    "FakePlaceNames",
     "FakeProofs",
     "made_up_signature",
     "NotifyingInbox",

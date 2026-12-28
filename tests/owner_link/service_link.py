@@ -23,7 +23,7 @@ from lamplighter.app.link import (
     SignalHub,
     built_capabilities,
 )
-from lamplighter.app.service_status import StatusParts, link_status
+from lamplighter.app.service_status import AskedKept, StatusParts, link_status
 from lamplighter.core import (
     DailyCaps,
     DayCaps,
@@ -150,6 +150,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         jobs=NoJobs(),
         unused_copies=0,
         paused_since=None,
+        asked=AskedKept(),
     )
 
     settings = settings_parts()

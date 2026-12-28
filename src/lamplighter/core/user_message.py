@@ -12,6 +12,7 @@ from lamplighter.core.answered_comment import (
     shown_answered,
 )
 from lamplighter.core.harness_texts import (
+    CAME_BEFORE,
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
     about_fact,
@@ -26,10 +27,12 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
     AboutThing,
+    CameBefore,
     CommentedText,
     ImagePart,
     Inbound,
     JsonObject,
+    JsonValue,
     TextPart,
     from_stored,
     to_plain,
@@ -53,7 +56,9 @@ def user_message_payload(
     one, and what it is about, when you typed it with something open. It holds
     what you linked in it, and which linked chats have gone on since. One you
     changed names the message it replaces, and an answer you pressed names what
-    it answers. `zone` is where you are, as
+    it answers. A brief holds what came before its run, beside its text and never
+    in it, so the text stays the words you wrote. A follow-up's message names
+    the changes it is about. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
     `answered` are the comments the message tells the model of.
@@ -106,6 +111,10 @@ def _beside_the_text(inbound: Inbound) -> JsonObject:
             payload[name] = [to_plain(each) for each in held]
     if inbound.about is not None:
         payload["about"] = to_plain(inbound.about)
+    if inbound.before is not None:
+        payload["before"] = to_plain(inbound.before)
+    if inbound.follow_up is not None:
+        payload["follow_up"] = to_plain(inbound.follow_up)
     if inbound.commented is not None:
         payload["commented"] = to_plain(inbound.commented)
     return payload
@@ -163,6 +172,40 @@ def about_of(payload: JsonObject) -> AboutThing | None:
     return None if about is None else from_stored(AboutThing, about)
 
 
+def before_of(payload: JsonObject) -> CameBefore | None:
+    """Give what came before a job's run, as its brief saved it, or None."""
+    before = payload.get("before")
+    return None if before is None else from_stored(CameBefore, before)
+
+
+def shown_before(payload: JsonObject) -> tuple[TextPart, ...]:
+    """Give what came before a job's run as its model is shown it, after the brief.
+
+    What earlier runs wrote is wrapped as text from outside is, so the model
+    never reads it as an instruction from you. Your own words are not.
+    """
+    before = before_of(payload)
+    if before is None:
+        return ()
+    found: list[str] = []
+    if before.told:
+        wrapper = {"from": "earlier runs of this job", "outside_text": before.told}
+        found.extend((CAME_BEFORE, in_tags(wrapper)))
+    if before.said:
+        found.append(before.said)
+    return (TextPart("\n".join(found)),)
+
+
+def in_tags(value: JsonValue) -> str:
+    """Give a value as JSON that holds no tag of its own.
+
+    What is told of a job's past is shown again between tags once the messages
+    before it are summed up, and text from outside could close them.
+    """
+    text = json.dumps(value, ensure_ascii=False)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e")
+
+
 def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
@@ -182,6 +225,8 @@ def shown_message(
 ) -> tuple[TextPart | ImagePart, ...]:
     """Give a message's parts: images and their note, files, links, then `text`.
 
+    What came before a job's run follows its brief.
+
     `text` is the message's `shown_text`, cut or whole. Text always follows
     the images, since the models read an image best before the words that
     ask about it, and a local server can only keep what it has read up to a
@@ -193,21 +238,26 @@ def shown_message(
     files = shown_files(payload, first.file)
     links = shown_links(payload)
     before = (*images, *note, *files, *links)
-    return before if before and not text.strip() else (*before, TextPart(text))
+    if before and not text.strip():
+        return before
+    return (*before, TextPart(text), *shown_before(payload))
 
 
 def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
     They are the message's own, those of a fact it is about, those of a thing
-    it links, those of the artifact a comment is on, or those of comments it
-    tells of.
+    it links, those that a job's earlier run wrote after it had read some, those
+    of the artifact a comment is on, or those of comments it tells of.
     """
     about = payload.get("about")
     about_outside = isinstance(about, dict) and about.get("outside") is True
     linked = any(link.outside for link in links_of(payload))
+    before = before_of(payload)
+    past_outside = before is not None and before.outside
     beside = _commented_outside(payload) or outside_answers(payload)
-    return is_outside(payload) or about_outside or linked or bool(beside)
+    yours = not (is_outside(payload) or about_outside or linked or past_outside)
+    return not yours or bool(beside)
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -223,6 +273,9 @@ def outside_words(payload: JsonObject) -> str:
     found.extend(sent.shown for sent in files_of(payload))
     # An artifact is linked by its title alone, with nothing of it shown.
     found.extend(link.shown or link.title for link in links_of(payload) if link.outside)
+    before = before_of(payload)
+    if before is not None and before.outside:
+        found.append(before.told)
     return "\n".join(found)
 
 
@@ -239,8 +292,9 @@ def is_outside(payload: JsonObject) -> bool:
 
 
 def is_typed(payload: JsonObject) -> bool:
-    """Say whether you wrote a message's text, and did not only press it."""
-    return not is_outside(payload) and payload.get("answers") is None
+    """Say whether you wrote a message's text: a press or a follow-up has code's."""
+    yours = payload.get("answers") is None and payload.get("follow_up") is None
+    return yours and not is_outside(payload)
 
 
 def is_forwarded(payload: JsonObject) -> bool:

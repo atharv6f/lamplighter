@@ -35,17 +35,19 @@ from lamplighter.core.event_types import (
     ROUTE_DECIDED,
     SCREEN_RESULT,
     SESSION_STARTED,
+    SPEND_NOTED,
     TOOL_INTENT,
     TOOL_RESULT,
     WORKSPACE_MARKED,
     WORKSPACE_SAVED,
 )
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 from lamplighter.core.late_yes import LateYes, late_yeses, question_named
 from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
+from lamplighter.core.refusal import UNRUN_ANSWERS, is_refusal
 from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -58,6 +60,7 @@ from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_reads import reads_of
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
+from lamplighter.core.sent_out_things import sent_out_things
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
@@ -73,12 +76,14 @@ from lamplighter.ports import (
     WAKE_CHECKED,
     AttachedFile,
     BlobHandle,
+    ChangedCall,
     ChangedFile,
     CheckRef,
     CheckVerdict,
     CodeReason,
     Event,
     Failure,
+    FollowUp,
     ImagePart,
     JsonObject,
     JsonValue,
@@ -114,14 +119,19 @@ class CallRecord:
 
     `key` is the tool name with the arguments as saved text, or the raw text
     when they did not parse. `result` is the text of its result without the
-    repeat warning, or None while it has none, and `is_error` says that
-    result is an error.
+    harness's warnings, or None while it has none, and `is_error` says that
+    result is an error. `refused` says the tool or the harness turned the call
+    down, `unrun` that it was never given to its tool for a reason that is no
+    refusal, and `changed` that it changed something.
     """
 
     key: tuple[str, str, str]
     reply_seq: int
     result: str | None
     is_error: bool = False
+    refused: bool = False
+    unrun: bool = False
+    changed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +153,8 @@ class Request:
 
     `at` and `seq` are the time and the seq of the event. `answer` is your
     yes or no once it is saved, and `closed` is True once any event that
-    ends a question names it.
+    ends a question names it. `changed` is what you changed in the call as
+    you said yes, or None.
     """
 
     payload: JsonObject
@@ -151,6 +162,7 @@ class Request:
     seq: int
     answer: Answer | None
     closed: bool
+    changed: ChangedCall | None = None
 
     @property
     def approval_id(self) -> str:
@@ -211,6 +223,11 @@ class Request:
     def whole(self) -> JsonValue:
         """Give what the question showed whole of the change, or None for nothing."""
         return self.payload.get("whole")
+
+    @property
+    def may_change(self) -> JsonValue:
+        """Give what was saved of how the call may be changed, or None if it may not."""
+        return self.payload.get("may_change")
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -317,6 +334,8 @@ class Ending:
     run_detail: str
     held: bool = False
     footer: str | None = None
+    # The calls, by seq, that a newer run of the job asks about instead.
+    asked_instead: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,7 +394,7 @@ class RunView:
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
     `images` and `files` are the session's, in the order of their numbers. They, the
-    `session_size` and `your_words` leave out what a message you changed
+    `sent_out`, `session_size` and `your_words` leave out what a message you changed
     replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
@@ -473,7 +492,8 @@ class RunView:
     accounts the open run's newest results asked you to sign in to again, or
     is None. `late_yeses` holds the questions of the open run you said yes to
     so late that the model looks first, each with the looks made since, until
-    a call has used the yes, by the hash each yes is bound to.
+    a call has used the yes, by the hash each yes is bound to. `put_aside`
+    holds the seqs of the open run's results that put a change aside for you.
     """
 
     last_seq: int
@@ -488,6 +508,9 @@ class RunView:
     private: bool = False
     images: tuple[ImagePart, ...] = ()
     files: tuple[AttachedFile, ...] = ()
+    sent_out: Mapping[tuple[str, str], JsonObject] = dataclasses.field(
+        default_factory=dict[tuple[str, str], JsonObject]
+    )
     tainted: bool = False
     tainted_from: int | None = None
     others_skill: bool = False
@@ -541,6 +564,7 @@ class RunView:
     late_yeses: Mapping[str, tuple[Request, LateYes]] = dataclasses.field(
         default_factory=dict[str, tuple[Request, LateYes]]
     )
+    put_aside: tuple[int, ...] = ()
 
     @property
     def counted_steps(self) -> int:
@@ -579,6 +603,7 @@ class _Tally:
     saved_copy: SavedCopy | None = None
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
+    put_aside: list[int] = dataclasses.field(default_factory=list[int])
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -616,6 +641,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             server_questions=server_questions(events),
             images=session_images(live),
             files=session_files(live),
+            sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             others_skill=any(holds_others_skill(event) for event in events),
@@ -744,6 +770,7 @@ def _run_view(
         private=first.payload.get("private") is True,
         images=base.images,
         files=base.files,
+        sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         others_skill=base.others_skill,
@@ -780,6 +807,7 @@ def _run_view(
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
         memory_count=tally.memory_count,
+        put_aside=tuple(tally.put_aside),
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         copy_saved=tally.copy_saved,
@@ -899,7 +927,7 @@ def _count(
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
-        _count_result(tally, calls, event)
+        _count_result(tally, calls, intents, event)
     elif event.type == ACCOUNT_PICKED:
         pick = pick_of(event)
         tally.picks[pick.call_id] = pick
@@ -907,7 +935,12 @@ def _count(
         _count_mark(tally, event)
 
 
-def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
+def _count_result(
+    tally: _Tally,
+    calls: list[CallRecord],
+    intents: dict[int, list[SavedIntent]],
+    event: Event,
+) -> None:
     # Reads that ran at the same time each keep their own length, and the
     # run's time went by only once.
     if "waited_ms" in event.payload:
@@ -919,14 +952,48 @@ def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
     # for each open call, after the save, which needs no second save.
     if event.payload.get("harness") != "not_run":
         tally.copy_saved = False
+    if event.payload.get("harness") == "put_aside":
+        tally.put_aside.append(event.seq)
     _count_child(tally, event)
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
-        calls[place] = dataclasses.replace(
-            calls[place],
-            result=without_repeat_warning(_text(event, "text")),
-            is_error=event.payload.get("is_error") is True,
-        )
+        started = intents.get(place, ())
+        text = _text(event, "text")
+        calls[place] = answered(calls[place], text, event.payload, started)
+
+
+def answered(
+    call: CallRecord,
+    text: str,
+    payload: JsonObject,
+    intents: Sequence[SavedIntent],
+) -> CallRecord:
+    """Give a call's record with the result it was saved with.
+
+    `text` is the text of `payload`, and `intents` are the call's own.
+    """
+    is_error = payload.get("is_error") is True
+    return dataclasses.replace(
+        call,
+        result=without_warnings(text),
+        is_error=is_error,
+        refused=is_refusal(payload),
+        unrun=payload.get("harness") in UNRUN_ANSWERS,
+        changed=not is_error and _changed_something(payload, intents),
+    )
+
+
+def _changed_something(payload: JsonObject, intents: Sequence[SavedIntent]) -> bool:
+    # A tool that changes things has a class that says so. The tools of
+    # artifacts and of memory count as reads, and their results say it.
+    if any(each.action_class not in (None, "read") for each in intents):
+        return True
+    memory = payload.get("memory")
+    remembered = isinstance(memory, dict) and (
+        memory.get("changed") is True
+        or memory.get("outcome") in ("accepted", "quarantined")
+    )
+    return remembered or "artifact" in payload
 
 
 def _count_child(tally: _Tally, event: Event) -> None:
@@ -947,7 +1014,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
     # ending, how many facts it has proposed for memory, its copy's save,
     # the reply given back to the model, and the time its screening took,
-    # which the first event of each batch carries.
+    # which the first event of each batch carries. So does what a reading of a
+    # text before it is sent cost, which the run's own limit holds too.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -959,14 +1027,14 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         )
         tally.bad_streak = 0
         tally.cut_streak = 0
+    elif event.type == SPEND_NOTED:
+        cost = event.payload.get("micro_dollars")
+        tally.used_micro_dollars += cost if type(cost) is int else 0
     elif event.type == CHECK_VERDICT:
         # Every run carries exactly one verdict, so a second is a broken log.
         if tally.verdict is not None:
             raise ValueError("a run has a second check_verdict")
-        verdict = from_stored(CheckVerdict, event.payload)
-        if verdict_problems(verdict):
-            raise ValueError("a saved verdict breaks the rules of a verdict")
-        tally.verdict = verdict
+        tally.verdict = _verdict(event)
     elif event.type == REPLY_READY:
         tally.ending = Ending(
             seq=event.seq,
@@ -976,6 +1044,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             run_detail=_text(event, "run_detail"),
             held=event.payload.get("held") is True,
             footer=_footer(event),
+            asked_instead=_asked_instead(event),
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
@@ -986,6 +1055,18 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
         tally.sent_back = event.seq
+
+
+def _verdict(event: Event) -> CheckVerdict:
+    verdict = from_stored(CheckVerdict, event.payload)
+    if verdict_problems(verdict):
+        raise ValueError("a saved verdict breaks the rules of a verdict")
+    return verdict
+
+
+def _asked_instead(event: Event) -> tuple[int, ...]:
+    saved = event.payload.get("asked_instead")
+    return () if saved is None else from_stored(FollowUp, {"asks": saved}).asks
 
 
 def _footer(event: Event) -> str | None:
@@ -1154,11 +1235,24 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
+            changed = _changes_of(event)
             for place in places:
                 by_place[place] = dataclasses.replace(
-                    by_place[place], answer=answer, closed=True
+                    by_place[place],
+                    answer=answer,
+                    closed=True,
+                    changed=changed.get(place[1]),
                 )
     return by_place
+
+
+def _changes_of(event: Event) -> dict[int, ChangedCall]:
+    # What you changed as you said yes, by the call's place in its reply.
+    saved = event.payload.get("changes", [])
+    if not isinstance(saved, list):
+        raise ValueError(f"{event.type} has a list of changes that is no list")
+    changes = [from_stored(ChangedCall, each) for each in saved]
+    return {each.call_index: each for each in changes}
 
 
 def _requests_put(event: Event) -> dict[tuple[int, int], Request]:

@@ -33,7 +33,7 @@
    "values": {
     "fits": "When it fits what the owner asked for.",
     "named": "Only when the owner names it.",
-    "private": "Only in private chats. In any other chat it isn't there."
+    "private": "Only in chats on a model on this Mac. In any other chat it isn't there."
    }
   },
   "AccountAnswer": {

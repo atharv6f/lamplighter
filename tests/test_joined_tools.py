@@ -11,6 +11,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.ports import JsonObject, Plan, ToolResult
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
+from tests.no_places import no_places
 from tests.sqlite.helpers import opened
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
@@ -34,6 +35,7 @@ def jobs(store: Path) -> JobProposals:
         lambda: True,
         lambda private: {},
         any_skill,
+        no_places,
         FakeClock(),
     )
 

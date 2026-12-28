@@ -37,6 +37,22 @@ class Until:
 
 
 @dataclass(frozen=True, slots=True)
+class SendLine:
+    """One place a job may send to by itself, as you agreed to with one touch.
+
+    `tool` is the full name of the one tool, so it holds the account. `to` is the
+    place as its service names it, compared to the character, and `name` is what
+    that service called it when you agreed. `most` is how many times one run of
+    the job may.
+    """
+
+    tool: str
+    to: str
+    name: str
+    most: int = 1
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduledJob:
     """The setup of a job, which only a decision of yours changes.
 
@@ -62,8 +78,18 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since. `without` are the apps its runs asked for that you told
-    it to do without, by their names in the code.
+    may be deleted since. `kept_on` holds the words of `until` that a run said
+    hold, when you chose to keep the job going all the same. `sends` are the
+    places it may send to with nobody looking first. Any other change waits for
+    your yes.
+
+    `private` says that it is kept on this Mac: a kept chat set it up, or it
+    ran or is to run on a model on this Mac. `sent_out_at` is when you last said
+    to send what it had read and written to a model elsewhere, or None. Its
+    runs may then read its own runs up to that time.
+
+    `without` are the apps its runs asked for that you told it to do without, by
+    their names in the code.
     """
 
     id: str
@@ -94,7 +120,10 @@ class ScheduledJob:
     paused_at: str | None = None
     paused_until: str | None = None
     ended_at: str | None = None
+    sent_out_at: str | None = None
     without: tuple[str, ...] = ()
+    kept_on: str | None = None
+    sends: tuple[SendLine, ...] = ()
 
 
 def told_text(job: ScheduledJob) -> str:
@@ -116,8 +145,11 @@ class Standing:
 
     `headline` says it in a line, and `line` adds to it. `due_at` and
     `session_id` are of the run that wrote it, and so are the two marks: the
-    run had read outside text, and the run was private. A job may stop being
-    private later, and what a private run wrote stays private.
+    run had read outside text, and the run was kept on this Mac. You may send the
+    job out later, and what a kept run wrote stays here. A run may keep
+    the line, or what comes next, from the run before it: `line_from` and
+    `next_from` are then the session that first wrote it, and None when it is
+    this run's own.
     """
 
     headline: str
@@ -127,3 +159,5 @@ class Standing:
     session_id: str
     outside: bool
     private: bool
+    line_from: str | None = None
+    next_from: str | None = None

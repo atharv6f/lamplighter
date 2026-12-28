@@ -170,7 +170,7 @@ def test_a_message_carries_the_images_it_names_in_order(bench: ChatBench) -> Non
 def test_a_new_chat_can_start_with_an_image_alone(bench: ChatBench) -> None:
     image = _added(bench)
     params = records.SessionStartParams(
-        text="", private=False, images=(image.blob.id,), request_id="req-2"
+        text="", images=(image.blob.id,), request_id="req-2"
     )
     answer = run(bench.runner(ACTS).run("session.start", params, CLIENT))
     assert isinstance(answer, dict), answer

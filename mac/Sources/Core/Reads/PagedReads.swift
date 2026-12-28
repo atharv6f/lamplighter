@@ -59,6 +59,13 @@ extension RecordDecisionsParams: PagedParams {
     }
 }
 
+extension SentListParams: PagedParams {
+    /// The same params for one page.
+    public func page(_ cursor: Cursor?, limit: Int) -> SentListParams {
+        SentListParams(cursor: cursor, limit: limit)
+    }
+}
+
 extension NoticeListReturns: PagedReturns {}
 extension SessionListReturns: PagedReturns {}
 extension QuestionHistoryReturns: PagedReturns {}
@@ -67,3 +74,4 @@ extension MemoryListReturns: PagedReturns {}
 extension ExperimentListReturns: PagedReturns {}
 extension PrivacyLeftReturns: PagedReturns {}
 extension RecordDecisionsReturns: PagedReturns {}
+extension SentListReturns: PagedReturns {}

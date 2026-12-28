@@ -7,7 +7,6 @@ transaction, and the handler reads what the act saved.
 
 import asyncio
 import sqlite3
-import tempfile
 from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -39,6 +38,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.disk_folders import DiskFolderParts
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
@@ -267,11 +267,22 @@ class ChatBench:
 
 def local_first(bench: ChatBench) -> ChatBench:
     """Give the bench with a model on this Mac as the main one, a paid one after it."""
-    folder = Path(tempfile.mkdtemp(prefix="version-"))
-    stores = version_stores(folder, with_local_first())
+    return using(bench, with_local_first())
+
+
+def using(bench: ChatBench, settings: str) -> ChatBench:
+    """Give the bench with these settings in use."""
+    stores = bench.context.own.get(VersionStores)
+    stores.settings.write_text(settings)
     put_in_use(stores)
-    own = OwnParts([bench.parts, stores])
-    return replace(bench, context=replace(bench.context, own=own))
+    return bench
+
+
+def rows_kept(bench: ChatBench) -> list[bool]:
+    """Say of each waiting inbox row whether it is kept on this Mac."""
+    pending = run(bench.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    return [entry.inbound.private for entry in pending]
 
 
 def chat_bench(tmp_path: Path) -> ChatBench:

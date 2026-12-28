@@ -24,7 +24,9 @@ private let opsz: UInt32 = 0x6F70_737A
     #expect(Typefaces.load() == [])
 }
 
-@Test func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
+// On the main thread, as the app asks for its fonts: off it, macOS now and then
+// gave another font.
+@Test @MainActor func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
     let system = NSFont.systemFont(ofSize: 13).familyName
     // By the font's own name: once in some thirty runs macOS gave no family
     // name for this font.

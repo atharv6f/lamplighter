@@ -5,7 +5,7 @@ from typing import TextIO
 
 from lamplighter.app.config import Config
 from lamplighter.app.model_settings import MODEL_FILE, ModelEntry
-from lamplighter.core import ask_health
+from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.ports import Failure, HealthCheck
 
 
@@ -29,7 +29,7 @@ async def list_models(
 
 
 async def _ask_all(health: Mapping[str, HealthCheck]) -> dict[str, str]:
-    answers = await ask_health(health, list(health))
+    answers = await ask_health(health, list(health), QUICK_HEALTH_SECONDS)
     return {
         name: "up" if answer is None else f"{answer.kind}: {answer.message}"
         for name, answer in answers.items()

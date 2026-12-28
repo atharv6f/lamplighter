@@ -39,6 +39,12 @@ class NoSessions:
         """Find no text."""
         return ()
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Find no text."""
+        return ()
+
     async def chats(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
@@ -80,6 +86,12 @@ class NoArtifacts:
         return ()
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+        """Give none."""
+        return ()
+
+    async def with_setting(
+        self, name: str, value: str, private: bool
+    ) -> tuple[ArtifactHead, ...] | Failure:
         """Give none."""
         return ()
 

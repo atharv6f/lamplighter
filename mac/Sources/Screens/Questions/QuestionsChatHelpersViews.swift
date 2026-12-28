@@ -41,6 +41,9 @@ struct QuestionsChatHelpers: View {
                 // shorter than that. So it is never laid out narrower than
                 // this.
                 .environment(\.mostBoxHeight, NeedCard.mostBoxHeight)
+                // Only the chat's own question gives way in a short window: two boxes
+                // that both did would each make room for the other without end.
+                .environment(\.mostChatFoot, nil)
                 .frame(minWidth: Self.leastWidth, alignment: .leading)
                 // The space over the composer is short, and a card squeezed
                 // into it cuts its own words; the card takes its full height.

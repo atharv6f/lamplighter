@@ -315,6 +315,8 @@ def test_its_question_takes_a_touch_on_the_mac_and_shows_the_folder(rig: Rig) ->
     assert asked_for["whole"] == {"folder": str(rig.yours), "access": "change"}
     assert asked_for["code_reason"] == "standing_change"
     assert asked_for["only_on_mac"] is True
+    # Its card has a way of its own to give less, and the path is the one looked up.
+    assert "may_change" not in asked_for
 
 
 @pytest.mark.parametrize(

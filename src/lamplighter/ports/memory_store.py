@@ -35,7 +35,7 @@ KEPT_STATUSES: frozenset[MemoryStatus] = frozenset({"active", "quarantined"})
 MOST_CHANGES = 50
 # The fields a change of a fact names. Never its words, its quote or a reason
 # you typed, since the list stays when a fact is forgotten.
-_CHANGED_FIELDS = ("status", "replaced_by", "confirmed_at")
+_CHANGED_FIELDS = ("status", "replaced_by", "confirmed_at", "private")
 # The most characters of a fact, of the quote it rests on, and of a reason.
 # A reason is a word, or `forgotten: ` and up to 200 characters of yours.
 MOST_TEXT_CHARS = 300
@@ -93,8 +93,10 @@ class MemoryStore(Protocol):
     - `put` saves a new item. When an item with its id is saved already
       with the same fields, it changes nothing and returns None. With other
       fields, it is `conflict`. It never changes an item that exists.
-    - `change` replaces `before` with `after`, which must have the same id,
-      `tainted` and `private`, else it is `invalid_input`. When the saved
+    - `change` replaces `before` with `after`, which must have the same id
+      and `tainted`, else it is `invalid_input`. So it is when `after` is
+      `private` and `before` isn't: a fact any model may have had is never
+      kept on this Mac later, and your yes may let one kept here go out. When the saved
       item is not exactly `before`, it is `conflict` and nothing changes.
       When the saved item is already exactly `after`, it changes nothing
       and returns None.
@@ -162,16 +164,15 @@ def visible(item: MemoryItem, private: bool) -> bool:
 
 
 def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool:
-    """Say whether the item is used: active, visible, and replaced by no active item.
+    """Say whether the item is used: active, visible, and replaced by no such item.
 
     The last part makes a correction count the moment its new item is
-    saved, before the old item's file is changed.
+    saved, before the old item's file is changed. One that is kept on this Mac
+    counts only for a session that may see it: any other goes on with the item.
     """
     if item.status != "active" or not visible(item, private):
         return False
-    return not any(
-        other.status == "active" and other.replaces == item.id for other in items
-    )
+    return item.id not in _replaced(items, private)
 
 
 def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem, ...]:
@@ -180,11 +181,7 @@ def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem
     The same answer as asking `in_use` of each, without reading every item
     again for each one, so a store of thousands is read in time.
     """
-    replaced = {
-        other.replaces
-        for other in items
-        if other.status == "active" and other.replaces is not None
-    }
+    replaced = _replaced(items, private)
     return tuple(
         item
         for item in items
@@ -192,6 +189,16 @@ def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem
         and visible(item, private)
         and item.id not in replaced
     )
+
+
+def _replaced(items: Sequence[MemoryItem], private: bool) -> set[str]:
+    return {
+        other.replaces
+        for other in items
+        if other.status == "active"
+        and other.replaces is not None
+        and visible(other, private)
+    }
 
 
 def fact_change(
@@ -243,14 +250,12 @@ def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
     """Give the line that refuses a change, or None when the store may make it.
 
     A change keeps the id, and never makes an item stop being from outside
-    text or private, nor start being so.
+    text, nor start being so. It never makes one private either.
     """
-    if (before.id, before.tainted, before.private) != (
-        after.id,
-        after.tainted,
-        after.private,
-    ):
-        return "A change keeps the item's id, tainted and private."
+    if (before.id, before.tainted) != (after.id, after.tainted):
+        return "A change keeps the item's id and tainted."
+    if after.private and not before.private:
+        return "A change never makes an item private."
     problem = item_problem(after)
     if problem is not None:
         return f"This item cannot be saved: {problem}."

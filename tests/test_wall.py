@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,9 +29,12 @@ from lamplighter.adapters.remove_tree import remove_tree
 from lamplighter.adapters.script_check import ScriptCheck, write_script
 from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
+from lamplighter.adapters.sqlite import SqliteFilesKeptHere
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
+from lamplighter.core.closed_files import MOST_CLOSED
 from lamplighter.ports import (
+    CLOSED_PATHS,
     PYTHON_LINE,
     CheckVerdict,
     Command,
@@ -38,11 +42,13 @@ from lamplighter.ports import (
     Executor,
     Failure,
     FrozenPath,
+    JsonObject,
     Profile,
     ToolResult,
 )
 from tests.builtin_kit import made, work_folder
 from tests.script_check_kit import ref_of, result_of
+from tests.sqlite.helpers import opened
 from tests.test_example_checks import (
     EXAMPLES,
     NOT_PLAIN,
@@ -132,6 +138,7 @@ class Place:
         *argv: str,
         profile: Profile = "workspace_write",
         wall: SeatbeltExecutor | None = None,
+        closed: tuple[Path, ...] = (),
     ) -> ExecResult:
         command = Command(
             argv=argv,
@@ -140,6 +147,7 @@ class Place:
             profile=profile,
             wall_ms=30_000,
             capture_bytes=1_000_000,
+            closed=tuple(str(path) for path in closed),
         )
         ended = asyncio.run((wall or self.wall()).run(command))
         assert isinstance(ended, ExecResult), ended
@@ -1222,3 +1230,111 @@ def test_a_coding_wall_reads_no_keys_from_a_terminal_made_outside_it(
     finally:
         os.close(screen)
         os.close(child)
+
+
+# What is closed to one command: a file or a folder kept on this Mac.
+
+
+@pytest.fixture
+def shop(place: Place) -> Path:
+    """A folder in the work folder, with a file that is closed to a command."""
+    made = place.work / "shop"
+    made.mkdir()
+    (made / "notes.md").write_text(DECOY)
+    (made / "yours.md").write_text("yours")
+    return made
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "cat shop/notes.md",
+        "cp shop/notes.md copy.md && cat copy.md",
+        "cp -c shop/notes.md copy.md && cat copy.md",
+        "ln shop/notes.md copy.md && cat copy.md",
+        "ln -s shop/notes.md copy.md && cat copy.md",
+        "mv shop/notes.md copy.md && cat copy.md",
+        "mv shop market && cat market/notes.md",
+        "cat SHOP/NOTES.MD",
+        "tar cf - shop | tar xOf -",
+        "grep -r . shop",
+        "/usr/bin/python3 -c 'print(open(\"shop/notes.md\").read())'",
+    ],
+)
+@pytest.mark.parametrize("folder", [False, True])
+def test_a_command_can_t_read_what_is_closed_to_it(
+    place: Place, shop: Path, line: str, folder: bool
+) -> None:
+    closed = shop if folder else shop / "notes.md"
+    ran = place.run("/bin/sh", "-c", line, closed=(closed,))
+    assert DECOY.encode() not in ran.output
+    assert (shop / "notes.md").read_text() == DECOY
+
+
+def test_a_command_can_t_change_what_is_closed_to_it_and_uses_the_rest(
+    place: Place, shop: Path
+) -> None:
+    line = "echo mine > shop/notes.md; rm -f shop/notes.md; cat shop/yours.md"
+    ran = place.run(
+        "/bin/sh", "-c", f"{line}; echo x > shop/new", closed=(shop / "notes.md",)
+    )
+    assert b"yours" in ran.output and (shop / "new").exists()
+    assert (shop / "notes.md").read_text() == DECOY
+    # The next command is closed to nothing.
+    assert DECOY.encode() in place.run("/bin/cat", "shop/notes.md").output
+
+
+def test_a_search_is_told_as_if_the_closed_file_was_not_there(
+    place: Place, shop: Path
+) -> None:
+    tools = place.tools()
+    for closed in (shop / "notes.md", shop):
+        for given in ({"pattern": DECOY}, {"pattern": "notes*", "target": "names"}):
+            asked: JsonObject = {**given, CLOSED_PATHS: [str(closed)]}
+            got = asyncio.run(tools.call("search_files", asked))
+            assert isinstance(got, ToolResult)
+            assert got.text in ("No matches.", "No files match."), got
+
+
+@pytest.mark.parametrize("asked", ["SHOP/Notes.MD", "shop/notes.md"])
+def test_a_file_kept_under_another_spelling_is_closed_as_the_disk_has_it(
+    place: Place, shop: Path, asked: str
+) -> None:
+    connection = opened(place.beside / "kept.db")
+    files = SqliteFilesKeptHere(connection, str(place.work), str(place.scratch))
+    assert asyncio.run(files.keep(asked, "sess-kept")) is None
+    for spelled in ("shop/notes.md", "Shop/NOTES.md", "."):
+        found = asyncio.run(files.at(spelled))
+        assert not isinstance(found, Failure)
+        assert [each.name for each in found] == ["shop/notes.md"]
+        closed = tuple(Path(each.path) for each in found)
+        ran = place.run("/bin/cat", "shop/notes.md", closed=closed)
+        assert DECOY.encode() not in ran.output
+    connection.close()
+
+
+def test_a_search_through_a_link_to_a_closed_file_finds_nothing(
+    place: Place, shop: Path
+) -> None:
+    (place.work / "note").symlink_to("shop/notes.md")
+    (place.work / "way").symlink_to("shop")
+    for path in ("note", "way", "."):
+        asked: JsonObject = {
+            "pattern": DECOY,
+            "path": path,
+            CLOSED_PATHS: [str(shop / "notes.md")],
+        }
+        got = asyncio.run(place.tools().call("search_files", asked))
+        assert isinstance(got, ToolResult) and DECOY not in got.text
+
+
+def test_a_command_starts_with_as_many_closed_paths_as_there_may_be(
+    place: Place, shop: Path
+) -> None:
+    many = tuple(
+        shop / f"a rather long name of a file {n}.md" for n in range(MOST_CLOSED)
+    )
+    started = time.monotonic()
+    ran = place.run("/bin/cat", "shop/notes.md", closed=(*many[1:], shop / "notes.md"))
+    assert ran.exit_code == 1 and DECOY.encode() not in ran.output
+    assert time.monotonic() - started < 5.0
