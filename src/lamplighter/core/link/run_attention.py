@@ -9,6 +9,7 @@ world, nor a helper's, whose end its parent run takes up. Pure.
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from lamplighter.core.job_ending import words_that_end
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
@@ -133,9 +134,8 @@ def _over_entries(
 
 def _is_over(job: ScheduledJob, run: records.Run, now: datetime) -> bool:
     # Words you changed since say another thing than the run looked for.
-    words = None if job.until is None else job.until.words
     said = None if run.job_ending is None else run.job_ending.over
-    return said is not None and said == words != job.kept_on and _on(job, now)
+    return said is not None and said == words_that_end(job) and _on(job, now)
 
 
 def _on(job: ScheduledJob, now: datetime) -> bool:
