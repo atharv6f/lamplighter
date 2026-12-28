@@ -190,6 +190,57 @@ private func id(_ message: String) -> ItemId { ItemId(rawValue: message) }
     #expect(rig.chat.sends?.refused == nil && rig.chat.draft == "")
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChangeRefusedForWhatItSendsSaysItAndTheNextPressIsTheYes() async throws {
+    let rig = try EditRig()
+    let farEnd = await rig.connect(["link", "sessions", "models", "links"])
+    let loader = rig.source.loader
+    async let models: Void = loader.open(Calls.modelList, ModelListParams())
+    await farEnd.write(
+        resultLine(
+            callNumber(await sentCall(farEnd)),
+            ModelsMadeUp.models([ModelsMadeUp.paid, ModelsMadeUp.local], main: "paid")))
+    await models
+    let trip = MessageLink(thingKind: .chat, id: "trip", title: "Trip to Porto")
+    try rig.holds([messageJSON("m3", "Look", run: "r3", links: [trip])], at: 101)
+    rig.chat.change(id("m3"))
+    await readLink(
+        DraftLink(sent: trip, now: nil), isKept: false, loader, farEnd)
+    #expect(rig.chat.changeSendsOut == nil)
+    async let sent: Void = rig.chat.sendChange()
+    let call = await sentCall(farEnd, "session.send")
+    #expect(sendOut(call) == .null)
+    await farEnd.write(refusalLine(callNumber(call), madeUpRefusal("goes_out", kind: .denied)))
+    let asked = await sentCall(farEnd, "link.find")
+    let kept = madeUpChoice("trip", "Trip to Porto", isKept: true)
+    await farEnd.write(
+        resultLine(callNumber(asked), LinkFindReturns(choices: [kept], atPos: 1)))
+    await sent
+    #expect(rig.chat.changeSendsOut != nil)
+    async let again: Void = rig.chat.sendChange()
+    let second = await sentCall(farEnd, "session.send")
+    #expect(sendOut(second) == .bool(true))
+    await farEnd.write(refusalLine(callNumber(second), madeUpRefusal("run_open", kind: .conflict)))
+    await farEnd.write(
+        resultLine(
+            callNumber(await sentCall(farEnd, "link.find")),
+            LinkFindReturns(choices: [kept], atPos: 1)))
+    await again
+}
+
+private func sendOut(_ call: [String: Json]) -> Json? {
+    guard case .object(let params) = call["params"] else { return nil }
+    return params["send_out"] ?? .null
+}
+
+/// The next call of this name. Reads the page makes of its own are passed over.
+private func sentCall(_ farEnd: PipeFarEnd, _ method: String) async -> [String: Json] {
+    while true {
+        let call = await sentCall(farEnd)
+        if call["method"] == .string(method) || Task.isCancelled { return call }
+    }
+}
+
 @MainActor
 @Test(.timeLimit(.minutes(1)), arguments: [("", "Coffee?"), ("Half", "Half\n\nCoffee?")])
 func wordsWhoseMessageIsGoneGoToTheComposer(typed: String, draft: String) async throws {

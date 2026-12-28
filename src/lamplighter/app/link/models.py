@@ -1,10 +1,10 @@
 """The capability `models`: your models, whether each answers, and which work uses each.
 
 The models and routes shown are those of the config in use. Choosing
-which model does the work that is not private, or setting the model of
+which model does your work, or setting the model of
 one use, rewrites the routes in the settings file, and puts the whole
 draft in use, as every act on a part of the version in use does
-(`draft_act.py`). A choice sets each route that is not private to every
+(`draft_act.py`). A choice sets each route but the private one to every
 model of its kind, in the settings' order: a ladder ordered or cut by
 hand is written whole again, also by the choice it already amounts to.
 
@@ -33,9 +33,9 @@ from lamplighter.app.chosen_routes import (
     assigned_routes,
     chosen_ladder,
     chosen_routes,
+    kept_models_of,
     models_in_use,
     on_this_mac,
-    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, why_refused
@@ -85,7 +85,6 @@ from lamplighter.ports.owner_records import (
 
 # How far back the page counts the runs that moved up.
 MOVED_UP_DAYS = 7
-ONLY_HERE = "Only a model on this Mac answers private chats."
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
 
@@ -107,6 +106,7 @@ async def model_list(
     entries = entries_of(now.active)
     routes = routes_of(now.active)
     in_use = models_in_use(routes)
+    kept = kept_models_of(routes, entries)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
@@ -129,6 +129,8 @@ async def model_list(
         for entry, model in zip(entries, models, strict=True)
         if entry.profile.model not in coming and _can_answer(model)
     )
+    main = in_use.get("main")
+    kept_now = next((name for name in kept if name in can), None)
     return ModelListReturns(
         models=models,
         choice=_choice(entries, routes),
@@ -136,11 +138,12 @@ async def model_list(
             cast(str, route["id"]): tuple(cast(list[str], route["models"]))
             for route in routes
         },
-        main=in_use.get("main"),
+        main=main,
         backup=in_use.get("backup"),
-        private=private_model(routes, names_here(entries)),
-        answers_now=_first_that_can(routes, can),
-        private_now=private_model(routes, can & names_here(entries)),
+        private=kept[0] if kept else None,
+        # What starts on this Mac never moves to a paid model by itself.
+        answers_now=kept_now if main in kept else _first_that_can(routes, can),
+        private_now=kept_now,
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -150,7 +153,7 @@ async def model_list(
 async def model_choose(
     context: LinkContext, params: ModelChooseParams, client: str
 ) -> Plan | Unchanged | Refusal | Failure:
-    """Plan writing the chosen models into the routes not private, then put in use."""
+    """Plan writing the chosen models into the routes, then put in use."""
     del client
     now = await version_now(version_stores(context))
     if isinstance(now, Failure):
@@ -255,7 +258,7 @@ def named_plan(
     entries = entries_of(draft.record)
     main = models_in_use(routes).get("main")
     parts = context.own.get(ModelsParts)
-    refused = _refused_use(use, model, main, entries, parts) or no_private(use, routes)
+    refused = _refused_use(use, model, main, entries, parts)
     if refused is not None:
         return refused
     chosen = assigned_routes(routes, use, model, names_here(entries))
@@ -466,18 +469,9 @@ def _refused_use(
         return refusal("bad_request", "The backup model is your main model already.")
     if on_this_mac(entry):
         return None
-    if use == "private":
-        return refusal("bad_request", ONLY_HERE)
     if not parts.has_key(entry.profile.adapter):
         return refusal("no_key", "There is no API key for that model. Add one first.")
     return None
-
-
-def no_private(use: ModelUse | None, routes: Sequence[JsonObject]) -> Refusal | None:
-    """Refuse a model for private chats when the settings have no route for them."""
-    if use != "private" or any(route["when"] == PRIVATE for route in routes):
-        return None
-    return refusal("bad_request", "Your settings have no route for private chats.")
 
 
 def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
@@ -520,12 +514,12 @@ def _choice(
 
 def _choice_line(choice: RouteChoice) -> str:
     said: Mapping[RouteChoice, str] = {
-        "this_mac_only": "Work that is not private uses only the model on this Mac.",
+        "this_mac_only": "Chats and jobs use only the model on this Mac.",
         "this_mac_first": (
-            "Work that is not private uses the model on this Mac first, and"
-            " moves up to the paid model when it fails."
+            "Chats and jobs use the model on this Mac first, and"
+            " can go on with the paid model when it fails."
         ),
-        "paid_only": "Work that is not private uses the paid model.",
+        "paid_only": "Chats and jobs use the paid model.",
     }
     return said[choice]
 
@@ -540,7 +534,6 @@ def use_line(use: ModelUse | None, model: str | None, labels: Mapping[str, str])
     said: Mapping[ModelUse, str] = {
         "main": f"Chats and jobs start on {name}.",
         "backup": f"{name} takes over when your main model cannot finish.",
-        "private": f"{name} answers private chats.",
     }
     return said[use]
 

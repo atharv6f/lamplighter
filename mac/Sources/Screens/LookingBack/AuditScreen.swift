@@ -217,7 +217,7 @@ private struct AuditLabelActs: View {
     /// to try again.
     private var isOnItsWay: Bool {
         switch label.state {
-        case .sending, .confirming, .proving: true
+        case .sending, .confirming, .proving, .held: true
         default: false
         }
     }

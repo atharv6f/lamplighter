@@ -15,6 +15,7 @@ from lamplighter.adapters import FakeBroker
 from lamplighter.adapters.mcp import (
     LiveTools,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
 )
@@ -148,6 +149,9 @@ class Built:
             [record], {"notes": self.link}, self.broker, KEEP, self.clock
         )
         self.compensator = McpCompensator(
+            [record], {"notes": self.link}, self.broker, self.clock
+        )
+        self.place_names = McpPlaceNames(
             [record], {"notes": self.link}, self.broker, self.clock
         )
 

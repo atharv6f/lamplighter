@@ -5,7 +5,6 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
-from typing import cast
 
 import httpx
 
@@ -28,7 +27,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import GrantedSet, granted_sets
 from lamplighter.ports import ConnectorServer, HostedRepo, JsonObject, Secret
 from tests.kept_images import KEEP
-from tests.live.account_questions import FAKES
+from tests.live.account_questions import FAKES, with_app_tools
 from tests.live.account_worlds import REPOS, World, worlds
 
 
@@ -136,4 +135,4 @@ def _definitions(server: str, folder: Path | None) -> list[JsonObject]:
     path = FAKES / server / "tools.json"
     if folder is not None and (folder / f"{server}.json").is_file():
         path = folder / f"{server}.json"
-    return cast(list[JsonObject], json.loads(path.read_text("utf-8")))
+    return with_app_tools(json.loads(path.read_text("utf-8")), server)

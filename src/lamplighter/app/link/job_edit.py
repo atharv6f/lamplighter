@@ -116,7 +116,7 @@ async def job_save(
         state=shown.draft_hash,
         shown=params.draft_hash,
         differences=differences,
-        statement=save_lines(before, shown.job, differences),
+        statement=save_lines(before, shown.job, differences, shown.sends_out is True),
     )
 
 

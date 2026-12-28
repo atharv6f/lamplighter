@@ -91,8 +91,7 @@ async def mark_workspace(
     marks again, which does nothing to a record marked already.
     """
     workspace = _workspace_of(deps)
-    mark = workspace.mark_tainted if move.mark == "tainted" else workspace.mark_private
-    marked = await mark(handle.workspace_id)
+    marked = await workspace.mark_tainted(handle.workspace_id)
     if isinstance(marked, Failure):
         return marked
     payload: JsonObject = {"workspace_id": handle.workspace_id, "mark": move.mark}

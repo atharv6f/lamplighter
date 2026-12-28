@@ -3,8 +3,8 @@
 Pure. They are its memory index and, once two models have answered in it,
 a text that says so. The index is the one saved at the session's first run,
 so the front is the same at every step of the session that one model
-answers, whatever is saved to memory during it. Turning Private on or off
-gives the next run the other index.
+answers, whatever is saved to memory during it. A chat that is kept on
+this Mac, or sent out, gets the other index with its next run.
 """
 
 import dataclasses

@@ -64,8 +64,8 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the run, and make it the session's run.
 
     A session's first run decides between a chat, a coding session and a
-    review, by the copy it works in. A private run makes the session
-    private, until you turn that off.
+    review, by the copy it works in. A run that is kept on this Mac keeps the
+    session here too, until you send it elsewhere.
     """
     payload = event.payload
     session = fold.session

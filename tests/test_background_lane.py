@@ -46,7 +46,10 @@ JOBS_AND_CHATS: tuple[Lane, ...] = (CHAT_LANE, BACKGROUND_LANE)
 def slow_service() -> Service:
     clock = JumpingClock()
     slow = ModelByRequest(in_order(*[DONE] * 10), clock, SLOW_S)
-    return Service(in_memory(slow, clock), lanes=JOBS_AND_CHATS)
+    made = Service(in_memory(slow, clock), lanes=JOBS_AND_CHATS)
+    # A run kept on this Mac asks the same slow model.
+    made.private_deps = made.deps
+    return made
 
 
 def job_run() -> History:

@@ -16,7 +16,6 @@ FORM = JobForm(
     brief="Read my made-up notes.",
     times=("07:30",),
     reply_place="phone",
-    private=False,
     mode="auto",
 )
 
@@ -67,7 +66,6 @@ def test_every_field_of_the_form_reaches_its_key() -> None:
         times=("19:00", "07:30"),
         days=("mon", "fri"),
         reply_place="mac",
-        private=False,
         catch_up_hours=0,
         wait_hours=3,
         limits=records.JobLimits(steps=5, seconds=60, cost=333_333),
@@ -120,7 +118,7 @@ def test_a_change_keeps_what_the_form_does_not_hold() -> None:
         'paused_at = "2026-12-17T09:00:00.000Z"\noutside = true\n'
         'check = "notes-ok"\ncatch_up_hours = 2\nwait_hours = 5'
     )
-    form = JobForm(brief="New", reply_place="phone", private=False, mode="auto")
+    form = JobForm(brief="New", reply_place="phone", mode="auto")
     job = formed(form, before)
     assert job == dataclasses.replace(before, told=(ToldLine("New"),), check="claims")
 
@@ -205,7 +203,6 @@ def test_a_change_can_take_tools_and_a_first_look_away() -> None:
     [
         ({"times": ("25:00",)}, "times must be"),
         ({"times": None}, "it needs one of"),
-        ({"reply_place": "phone", "private": True}, "replies only on this Mac"),
         ({"limits": records.JobLimits(steps=10_001, seconds=60, cost=1)}, "max_steps"),
         ({"brief": ""}, "what it is told must be"),
         ({"name": ""}, "name must be"),

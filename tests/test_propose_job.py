@@ -15,7 +15,6 @@ from lamplighter.adapters.job_proposal import (
     NO_PHONE,
     NO_SUCH_ACCOUNT,
     NO_ZONE,
-    PRIVATE_STAYS,
     PROPOSE_JOB,
     SAME_NAME,
 )
@@ -351,7 +350,7 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
     for place, phone_paired, fields, channel in (
         ("paired", True, {}, "telegram"),
         ("alone", False, {}, "terminal"),
-        ("private", True, {"private": True}, "terminal"),
+        ("kept", True, {"private": True}, "telegram"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place
@@ -463,14 +462,19 @@ def test_an_account_disconnected_while_the_question_was_open_is_refused(
 def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
     tmp_path: Path,
 ) -> None:
-    for phone_paired, private, said in (
-        (False, False, NO_PHONE),
-        (True, True, PRIVATE_STAYS),
-    ):
-        made = tool(tmp_path, phone_paired=phone_paired)
-        asked = proposed(channel="telegram", private=private)
-        assert refused(propose(made, asked)) == said
+    made = tool(tmp_path, phone_paired=False)
+    assert refused(propose(made, proposed(channel="telegram"))) == NO_PHONE
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_from_a_chat_kept_here_is_kept_here(tmp_path: Path) -> None:
+    for kept in (True, False):
+        made = tool(tmp_path)
+        assert not isinstance(
+            propose(made, proposed(id=f"walk-{kept}".lower(), private=kept)), Failure
+        )
+    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.private}
+    assert kept_ones == {"walk-true"}
 
 
 def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(

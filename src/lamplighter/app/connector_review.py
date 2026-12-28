@@ -236,9 +236,10 @@ def _not_listed(server: str, failure: SessionFailure, had_token: bool) -> str:
 def used_definitions(
     mapping: MappingFile, tools: list[dict[str, Any]]
 ) -> dict[str, JsonObject] | str:
-    """Give each tool a row or an undo uses, as the server sent it."""
+    """Give each tool a row, an undo or a name uses, as the server sent it."""
     used = {row.server_tool for row in mapping.rows}
     used |= {row.undo.tool for row in mapping.rows if row.undo is not None}
+    used |= {row.named_by for row in mapping.rows if row.named_by is not None}
     found: dict[str, JsonObject] = {}
     for tool in tools:
         name = tool.get("name")
@@ -383,6 +384,8 @@ def row_lines(
             f" {escaped(row.sends.to)} names the place, {escaped(row.sends.text)} is"
             f" the text, and {escaped(row.sends.look_up)} looks the place up."
         )
+    if row.named_by is not None:
+        lines.append(f"  Its {row.target[0]} is named by: {escaped(row.named_by)}.")
     return lines
 
 

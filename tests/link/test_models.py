@@ -223,15 +223,14 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
 def test_the_model_work_starts_on_now_is_the_first_that_can_answer(
     tmp_path: Path,
 ) -> None:
-    # Work tries both models on this Mac, then the paid one. Private work has
-    # one model.
+    # Work tries both models on this Mac. It started here, so it never moves on
+    # to the paid one by itself.
     checks: dict[str, Answers] = {}
     coming: set[str] = set()
-    keys = {"anthropic"}
     parts = ModelsParts(
         health=lambda: checks,
         down=dict,
-        has_key=lambda provider: provider in keys,
+        has_key=lambda _: True,
         coming=lambda: frozenset(coming),
     )
     text = with_local(with_local_only_named(LARGE)).replace(
@@ -242,21 +241,34 @@ def test_the_model_work_starts_on_now_is_the_first_that_can_answer(
     def now(large: Failure | None, local: Failure | None) -> tuple[str | None, ...]:
         checks.update({"local-large": Answers(large), "local": Answers(local)})
         found = listed(link)
-        assert (found.main, found.private) == ("local-large", "local")
+        assert (found.main, found.private) == ("local-large", "local-large")
         return found.answers_now, found.private_now
 
-    assert now(None, None) == ("local-large", "local")
+    assert now(None, None) == ("local-large", "local-large")
     assert now(GONE, None) == ("local", "local")
-    # Private work never moves on to the paid model.
-    assert now(GONE, GONE) == ("frontier", None)
+    assert now(GONE, GONE) == (None, None)
     # A model on its way passes its check, and answers nothing yet.
     coming.add("local")
-    assert now(GONE, None) == ("frontier", None)
-    keys.clear()
     assert now(GONE, None) == (None, None)
 
 
-def test_private_work_with_no_route_of_its_own_starts_on_this_mac(
+def test_a_paid_main_model_with_no_key_gives_way_to_its_backup(tmp_path: Path) -> None:
+    keys = {"anthropic"}
+    parts = ModelsParts(
+        health=lambda: {"local": Answers(None)},
+        down=dict,
+        has_key=lambda provider: provider in keys,
+    )
+    text = with_local().replace(
+        'models = ["frontier"]', 'models = ["frontier", "local"]'
+    )
+    link = link_on(tmp_path, text, parts)
+    assert listed(link).answers_now == "frontier"
+    keys.clear()
+    assert listed(link).answers_now == "local"
+
+
+def test_what_is_kept_here_with_no_route_of_its_own_starts_on_this_mac(
     tmp_path: Path,
 ) -> None:
     at = GOOD.index("[[routes]]")
@@ -412,7 +424,7 @@ def test_sending_more_off_this_mac_needs_a_strong_yes(tmp_path: Path) -> None:
     choose(link, "this_mac_only")
     shown = listed(link).rev
     confirm, lines = asked(choose(link, "paid_only", shown), "strong")
-    assert lines[0] == "Work that is not private uses the paid model."
+    assert lines[0] == "Chats and jobs use the paid model."
     assert file_routes(link)["default"] == ["local"]
     assert choose(link, "paid_only", shown, confirm=confirm) == {"at_pos": 0}
     assert in_use_routes(link) == {"private": ("local",), "default": ("frontier",)}

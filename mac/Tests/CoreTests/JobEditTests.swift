@@ -53,7 +53,7 @@ private let changed = JobsMadeUp.job(
         store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobEdit(watch.id)))
     flow.startEditing(watch)
     flow.values.schedule = .every(minutes: 240)
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(line), JobDraftReturns(operation: work(), atPos: 2)))
@@ -68,7 +68,7 @@ private let changed = JobsMadeUp.job(
 @Test func aChangeSendsBackEveryFieldThePageDoesNotShow() throws {
     var values = try #require(JobsFormValues(watch))
     values.job = watch.id
-    let form = values.form(draftCheck: nil)
+    let form = values.form(draftCheck: nil, sendOut: false)
     #expect(form.id == watch.id)
     #expect(form.name == nil)
     #expect(form.everyMinutes == 120)

@@ -65,8 +65,10 @@ private func jobsStop(_ users: [JobsUser], in jobs: ReadState<JobListReturns>) -
 
 /// "Mail sort, Morning news, Bills and 2 more": the first few names, and how
 /// many more there are.
-func namesInALine(_ names: [RecordText]) -> JobsLine {
-    var named = names.prefix(namedMost).map { JobsLine([.record($0)]) }
+func namesInALine(_ names: [RecordText], quoted: Bool = false) -> JobsLine {
+    var named = names.prefix(namedMost).map {
+        JobsLine(quoted ? [.words("“"), .record($0), .words("”")] : [.record($0)])
+    }
     let rest = names.count - named.count
     if rest > 0 { named.append(JobsLine(countWords(rest) + " more")) }
     return jobsList(named)

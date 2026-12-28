@@ -13,6 +13,8 @@ public enum NeedsYouText: Sendable, Equatable {
     case marked(MarkedText)
     /// The app's words.
     case words(AppWords)
+    /// The app's words with the name of an app in them.
+    case pieces([MemoryPiece])
 }
 
 /// What the entry needs, for its line in the side menu and its card's title.
@@ -25,6 +27,8 @@ public enum NeedsYouText: Sendable, Equatable {
     case .choice:
         let choice = entry.session.flatMap { store.sessions[$0]?.choice }
         return choice.map { .marked($0.question) } ?? .words(NeedsYouWords.asks)
+    case .connect:
+        return entry.app.map { .pieces(connectLine($0)) } ?? .marked(entry.line)
     case .failedRun:
         return .words(entry.job == nil ? NeedsYouWords.answerFailed : NeedsYouWords.runFailed)
     case .unfinishedRun:
@@ -34,6 +38,11 @@ public enum NeedsYouText: Sendable, Equatable {
     case .keptMessage: return .words(NeedsYouWords.messageKept)
     default: return .marked(entry.said ?? entry.line)
     }
+}
+
+/// "Connect Slack?", or whether a job may use the Slack that is there already.
+private func connectLine(_ app: AppNeeded) -> [MemoryPiece] {
+    app.server == nil ? ConnectHereWords.connectIt(app) : ConnectHereWords.useIt(app)
 }
 
 /// Why, under a card's title: what goes wrong without the owner, or how the

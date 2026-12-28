@@ -133,7 +133,6 @@ def _the_rest(form: JobForm) -> dict[str, JsonValue]:
     # Each field the form sets, None for one it takes away.
     found: dict[str, JsonValue] = {
         "channel": "terminal" if form.reply_place == "mac" else "telegram",
-        "private": form.private,
         "permission_mode": form.mode,
     }
     found.update(

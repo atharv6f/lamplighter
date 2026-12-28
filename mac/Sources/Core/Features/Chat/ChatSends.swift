@@ -42,14 +42,17 @@ import Observation
         self.readAgain = readAgain
     }
 
-    /// The owner pressed Return with this text. It returns once the send has
-    /// an answer, or none.
+    /// The owner pressed Return with this text. `sendOut` says that the page
+    /// told them which linked things go to a paid model. It returns once the
+    /// send has an answer, or none.
     public func send(
         _ text: String, skill: SkillName? = nil, attachments: [Attachment] = [],
-        links: [DraftLink] = []
+        links: [DraftLink] = [], sendOut: Bool = false
     ) async {
         refused = nil
-        await press(text, skill: skill, attachments: attachments, links: links, replaces: nil)
+        await press(
+            text, skill: skill, attachments: attachments, links: links, sendOut: sendOut,
+            replaces: nil)
     }
 
     /// The owner pressed a ready answer of what Lamplighter asked, or Skip. The
@@ -59,7 +62,8 @@ import Observation
         guard !isAnswered(choice) else { return }
         refused = nil
         let send = await press(
-            answer, skill: nil, attachments: [], links: [], replaces: nil, answers: choice)
+            answer, skill: nil, attachments: [], links: [], sendOut: false, replaces: nil,
+            answers: choice)
         if givenBack?.send == send.number { givenBack = nil }
     }
 
@@ -76,10 +80,10 @@ import Observation
 
     /// The owner sent a message they changed. It returns once the send has
     /// an answer, or none, and gives the text back when nothing was saved.
-    func send(_ edit: MessageEdit) async -> GivenBack? {
+    func send(_ edit: MessageEdit, sendOut: Bool) async -> GivenBack? {
         let send = await press(
             edit.text, skill: edit.skill, attachments: edit.attachments, links: edit.links,
-            replaces: edit.message)
+            sendOut: sendOut, replaces: edit.message)
         guard let back = givenBack, back.send == send.number else { return nil }
         givenBack = nil
         return back
@@ -93,7 +97,7 @@ import Observation
 
     @discardableResult private func press(
         _ text: String, skill: SkillName?, attachments: [Attachment], links: [DraftLink],
-        replaces: ItemId?, answers: ItemId? = nil
+        sendOut: Bool, replaces: ItemId?, answers: ItemId? = nil
     ) async -> ChatSend {
         pressed += 1
         let send = ChatSend(
@@ -105,7 +109,7 @@ import Observation
             SessionSendParams(
                 session: session, text: text, skill: skill, images: imageIds(of: attachments),
                 files: fileIds(of: attachments), links: linkIds(of: links), replaces: replaces,
-                answers: answers))
+                answers: answers, sendOut: sendOut ? true : nil))
         await settle(send)
         return send
     }
@@ -308,7 +312,7 @@ struct HeldMessage: Equatable {
 /// drew it, or the send ended with nothing to show.
 @MainActor private func sendMoment(_ send: ChatSend, heldIds: Set<String>) -> MessageMoment? {
     switch send.control.state {
-    case .ready, .sending, .confirming, .proving:
+    case .ready, .sending, .confirming, .proving, .held:
         return .sending
     case .done:
         guard let result = send.control.result, !heldIds.contains(result.message.rawValue) else {

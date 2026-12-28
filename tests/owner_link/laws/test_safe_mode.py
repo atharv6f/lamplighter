@@ -40,12 +40,12 @@ def test_every_read_answers_in_safe_mode(link_under_test: LinkUnderTest) -> None
 
     answers = asyncio.run(scenario())
 
-    # A read of one thing by a made-up id finds nothing, which is its
-    # answer whatever the mode: only another refusal breaks the law.
+    # A read of one thing by a made-up id finds nothing, or no open question,
+    # which is its answer whatever the mode: only another refusal breaks the law.
     refused = {
         name: found
         for name, found in answers.items()
-        if isinstance(found, Refusal) and found.reason != "no_such"
+        if isinstance(found, Refusal) and found.reason not in ("no_such", "not_open")
     }
     assert refused == {}
     answered = answers["status.get"]

@@ -417,7 +417,7 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
     for route in private:
         if not any(by_name[name].profile.stays_on_mac for name in route.models):
             raise ValueError(
-                f"routes {route.id!r} is for private runs and names no model"
+                f"routes {route.id!r} is for work kept on this Mac and names no model"
                 " that stays on this Mac"
             )
 

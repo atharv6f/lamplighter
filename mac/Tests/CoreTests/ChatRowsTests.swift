@@ -67,9 +67,11 @@ func stepJSON(
         """#
 }
 
-func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
+func runJSON(
+    _ id: String = "r1", isPrivate: Bool = false, trigger: String = "message", fields: String
+) -> String {
     #"""
-    {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
+    {"id": "\#(id)", "session": "s1", "trigger": "\#(trigger)", "attempt": 1,
      "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
      "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}

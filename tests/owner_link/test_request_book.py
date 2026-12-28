@@ -61,7 +61,7 @@ def test_the_apps_requests_are_cut_into_connections_at_each_hello(
 def test_requests_the_service_takes_pass_and_the_rest_are_named(
     tmp_path: Path,
 ) -> None:
-    started = {"request_id": "made-up-request", "text": "Hello", "private": False}
+    started = {"request_id": "made-up-request", "text": "Hello"}
     path = recording(
         tmp_path,
         [
@@ -122,7 +122,7 @@ def test_two_connections_may_count_their_request_ids_from_the_same_start(
     tmp_path: Path,
 ) -> None:
     # Two drawings of a fixture, each sending its first act with the same id.
-    started = {"request_id": "made-up-id-1", "text": "Hello", "private": False}
+    started = {"request_id": "made-up-id-1", "text": "Hello"}
     path = recording(
         tmp_path,
         [
@@ -139,7 +139,7 @@ def test_two_connections_may_count_their_request_ids_from_the_same_start(
 def test_a_request_id_is_made_its_own_but_kept_within_its_connection(
     tmp_path: Path,
 ) -> None:
-    started = {"request_id": "made-up-id-1", "text": "Hello", "private": False}
+    started = {"request_id": "made-up-id-1", "text": "Hello"}
     path = recording(
         tmp_path,
         [("link.hello", HELLO), ("session.start", started), ("session.start", started)],

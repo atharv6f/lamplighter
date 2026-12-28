@@ -67,10 +67,13 @@ private struct ChatModelPart: View {
                 let useStandard = {
                     part.closeMenu()
                     guard shown.own != nil else { return }
-                    Task { await model.own.useStandard() }
+                    Task {
+                        await model.pick(
+                            .named(shown.standardName), standard: shown.standardName)
+                    }
                 }
                 Button(action: useStandard) {
-                    row(shown.standard, isMain: shown.isMain, isChosen: shown.own == nil)
+                    row(shown.standard, isMain: true, isChosen: shown.own == nil)
                 }
                 .buttonStyle(.press(.row))
                 .accessibilityAddTraits(shown.own == nil ? .isSelected : [])
@@ -137,7 +140,7 @@ private struct HomeModelLine: View {
     var body: some View {
         let adding = own.adding
         if let shown = context.source.loader.startModel(
-            own: start.model, isPrivate: start.isPrivate, typed: adding.typed)
+            own: start.model, typed: adding.typed)
         {
             VStack(spacing: Space.blocks) {
                 ModelInUseButton(name: shown.model, onThisMac: shown.onThisMac) {
@@ -191,9 +194,9 @@ struct ModelInUseButton: View {
             HStack(spacing: Space.inControl) {
                 if onThisMac { mark(.thisMac, size: .size14) }
                 HStack(spacing: 0) {
-                    Phrase(PrivateWords.using, role)
+                    Phrase(ChatModelWords.using, role)
                     RecordTextView(name, role: role)
-                    if onThisMac { Phrase(PrivateWords.onThisMac, role) }
+                    if onThisMac { Phrase(ChatModelWords.onThisMac, role) }
                 }
                 mark(.down, size: .size12)
             }
@@ -217,11 +220,45 @@ private struct ChatModelCardPart: View {
     var body: some View {
         if let part {
             let model = part.chat.model
+            if let asked = model.asked {
+                WholeChatIsSent(asked: asked, chat: part.chat, context: context)
+            }
             ModelUseAfter(presses: model.own.adding, zone: context.zone)
             if let set = model.set {
                 SettingsActAfter(
                     control: set, zone: context.zone, confirm: { await set.pressConfirming() })
             }
+        }
+    }
+}
+
+/// The card before a chat on this Mac is given a paid model: whom the whole
+/// chat is sent to, and the other things on this Mac that go with it.
+private struct WholeChatIsSent: View {
+    let asked: PickToConfirm
+    let chat: OpenChat
+    let context: ScreenContext
+
+    var body: some View {
+        ComposerNote {
+            AccountLineView(SendingWords.wholeChat(to: asked.paid), role: .itemTitle)
+            if let also = keptThingsRead(context.links(of: chat.session)) {
+                JobsLineView(also, role: .note)
+            }
+        } actions: {
+            Button(SendingWords.cancel.text) { chat.model.keep() }
+                .buttonStyle(.canvas(.line, height: .small))
+            Button {
+                Task { await chat.model.sendOut() }
+            } label: {
+                // One plain text, which takes the button's own colour.
+                Text(
+                    AttributedString(NoAnswerWords.use.text)
+                        + RecordTextView.drawn(asked.paid.model)
+                )
+                .lineLimit(1)
+            }
+            .buttonStyle(.canvas(.ink, height: .small))
         }
     }
 }

@@ -67,13 +67,15 @@ seen_by_others = false
 # Every Calendar write emails the attendees by default, so this row can
 # invite nobody and sends no email. Its event is private, of the plain
 # kind, with no meeting link: an out-of-office or working-location event
-# is shown to others, and an out-of-office one may decline meetings. The
-# server has no delete here, so an event it adds is not undone: you
-# delete it in Calendar.
+# is shown to others, and an out-of-office one may decline meetings. It
+# is added without a question, since it can be deleted again, by a tool
+# this app makes itself on Google's web API. Without its `undo` it would
+# have to be of class irreversible, and ask.
 [[tool]]
 name = "add_event"
 server_tool = "create_event"
-class = "irreversible"
+class = "compensable"
 seen_by_others = false
 drop = ["attendees", "attendeeEmails", "guestPermissions", "addGoogleMeetUrl", "googleMeetUrl"]
 fixed = { calendarId = "primary", notificationLevel = "NONE", visibility = "private", eventType = "DEFAULT" }
+undo = { tool = "google_api/delete_event", from_result = { id = "/id" }, note = "deletes the event, unless it was changed since" }

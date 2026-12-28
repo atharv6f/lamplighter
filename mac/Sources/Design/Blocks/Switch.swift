@@ -7,29 +7,17 @@ import SwiftUI
 
 /// Draws a toggle as the canvas's switch.
 public struct CanvasSwitchStyle: ToggleStyle {
-    let onNight: Bool
-
-    /// The track's colour, and the knob's.
-    private func colours(on: Bool) -> (track: Color, knob: Color) {
-        switch (on, onNight) {
-        case (true, false): (Palette.ink, Palette.white)
-        case (true, true): (Palette.ntext, Palette.night)
-        case (false, _): (Palette.soft, Palette.white)
-        }
-    }
-
     /// The switch alone; its label is for VoiceOver only, as the canvas
     /// writes the row's words beside it.
     public func makeBody(configuration: Configuration) -> some View {
-        let look = colours(on: configuration.isOn)
-        return Button {
+        Button {
             configuration.isOn.toggle()
         } label: {
             Capsule()
-                .fill(look.track)
+                .fill(configuration.isOn ? Palette.ink : Palette.soft)
                 .frame(width: 36, height: 22)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(look.knob).frame(width: 18, height: 18).padding(2)
+                    Circle().fill(Palette.white).frame(width: 18, height: 18).padding(2)
                 }
                 .contentShape(Capsule())
         }
@@ -50,7 +38,5 @@ private struct SwitchPressStyle: ButtonStyle {
 
 extension ToggleStyle where Self == CanvasSwitchStyle {
     /// The canvas's switch on the page's white.
-    public static var canvasSwitch: Self { CanvasSwitchStyle(onNight: false) }
-    /// The canvas's switch on the dark ground.
-    public static var canvasSwitchOnNight: Self { CanvasSwitchStyle(onNight: true) }
+    public static var canvasSwitch: Self { CanvasSwitchStyle() }
 }

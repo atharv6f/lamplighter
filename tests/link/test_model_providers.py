@@ -276,13 +276,6 @@ def test_a_backup_that_is_the_main_model_is_refused(tmp_path: Path) -> None:
     refused(assign(link, use="backup"), "bad_request")
 
 
-def test_a_paid_model_never_answers_private_chats(tmp_path: Path) -> None:
-    link = link_on(tmp_path, with_local())
-    before = link.stores.settings.read_text()
-    refused(assign(link, use="private"), "bad_request")
-    assert link.stores.settings.read_text() == before
-
-
 # The accounts you added.
 
 

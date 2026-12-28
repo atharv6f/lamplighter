@@ -15,7 +15,7 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "Channel/scripted"
-_NOTHING_MORE = Capabilities(buttons=False, edits=False, leaves_mac=False)
+_NOTHING_MORE = Capabilities(buttons=False, edits=False)
 
 
 class ScriptedChannel:

@@ -217,27 +217,26 @@ def test_a_new_sessions_first_mode_makes_no_mark() -> None:
     assert _markers(folded) == []
 
 
-@pytest.mark.parametrize(
-    ("to", "text"),
-    [(True, harness_texts.PRIVATE_ON), (False, harness_texts.PRIVATE_OFF)],
-)
-def test_private_turned_on_or_off_is_shown_and_marked(to: bool, text: str) -> None:
+def test_the_old_switch_turned_on_keeps_the_chat_here_and_leaves_no_mark() -> None:
     log = Log()
-    folded = fold(_start(log).fold, log.private(to))
-    session = _session(folded)
-    assert session.private is to
-    assert folded.changes[0] == SessionChange(session=session)
-    [mark] = _markers(folded)
-    assert (mark.id, mark.marker, mark.at, mark.run) == (
-        "e2",
-        "privacy_changed",
-        at(2),
-        None,
-    )
-    assert (mark.line.text, mark.line.source) == (text, "harness")
+    on = fold(_start(log).fold, log.private(True))
+    assert _session(on).private is True and _markers(on) == []
+    assert on.changes == (SessionChange(session=_session(on)),)
+    # Turning it off was no yes to send the chat anywhere.
+    off = fold(on.fold, log.private(False))
+    assert off.placed and off.changes == ()
+    assert off.fold.session == on.fold.session
 
 
-def test_private_set_before_the_session_began_cannot_be_placed() -> None:
+def test_your_yes_to_send_the_chat_out_ends_it() -> None:
+    log = Log()
+    on = fold(_start(log).fold, log.private(True))
+    out = fold(on.fold, log.sent_out())
+    assert _session(out).private is False and _markers(out) == []
+    assert out.changes == (SessionChange(session=_session(out)),)
+
+
+def test_the_old_switch_before_the_session_began_cannot_be_placed() -> None:
     folded = fold(new_fold(SESSION, Outside()), Log().private(True))
     assert not folded.placed
 

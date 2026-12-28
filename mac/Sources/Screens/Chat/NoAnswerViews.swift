@@ -8,6 +8,10 @@ import SwiftUI
 import Words
 
 extension ChatViews {
+    /// What came of asking for an answer again.
+    @MainActor static let askedAgain = PartViewLine(line: ChatRoutes.askedAgain) { context in
+        AnyView(AskedAgainPart(context: context))
+    }
     /// The note while a chat waits for its model to download.
     @MainActor static let modelWait = PartViewLine(line: ChatRoutes.modelWait) { context in
         AnyView(ModelWaitPart(context: context))
@@ -33,7 +37,7 @@ struct NoAnswerCard: View {
                 MarkedTextView(
                     inRow: notice.text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
             }
-            if let paid = offers?.paid { sentOut(paid) }
+            if let paid = offers?.other?.sentTo { sentOut(paid) }
             if notOpened { Phrase(NoAnswerWords.notOpened, .note) }
             if let entry = context.source.store.attention.first(where: { $0.run == ended.run }) {
                 HStack(spacing: Space.blocks) {
@@ -47,25 +51,17 @@ struct NoAnswerCard: View {
     }
 
     @ViewBuilder private func presses(_ offers: NoAnswerOffers) -> some View {
-        if let paid = offers.paid {
+        if let other = offers.other, other.sentTo != nil {
             press(NoAnswerWords.notNow) { chat.leave(ended.run) }
             tryAgain
-            use(paid.model) { await chat.privacy.usePaidModel(for: ended.run) }
-                .disabled(chat.privacy.set == nil)
+            use(other)
         } else {
             if let page = offers.creditPage { addCredit(page, offers.creditWords) }
-            if offers.changeModel, context.opens(.settings(.models)) {
-                press(NoAnswerWords.changeModel) {
-                    context.navigation.open(.settings(.models))
-                }
+            if let page = offers.changeModel, context.opens(page) {
+                press(NoAnswerWords.changeModel) { context.navigation.open(page) }
             }
             tryAgain
-            if let standard = offers.standard {
-                use(standard) {
-                    await chat.privacy.useStandardModel(of: chat.model, for: ended.run)
-                }
-                .disabled(chat.model.set == nil)
-            }
+            if let other = offers.other { use(other) }
         }
     }
 
@@ -74,8 +70,8 @@ struct NoAnswerCard: View {
     }
 
     private var tryAgain: some View {
-        press(NoAnswerWords.tryAgain) { Task { await chat.privacy.askAgain(ended.run) } }
-            .disabled(chat.privacy.again == nil)
+        press(NoAnswerWords.tryAgain) { Task { await chat.afterNoAnswer.askAgain(ended.run) } }
+            .disabled(chat.afterNoAnswer.again == nil)
     }
 
     private func addCredit(_ page: String, _ words: AppWords) -> some View {
@@ -87,26 +83,27 @@ struct NoAnswerCard: View {
         .buttonStyle(.canvas(.ink, height: .small))
     }
 
-    /// The press that lets another model answer. For a private chat's paid
-    /// one it turns Private off, so the line above says where the chat goes.
-    private func use(_ model: RecordText, _ action: @escaping () async -> Void) -> some View {
+    /// The press that lets another model answer. For a paid one in a chat on
+    /// this Mac, the line above says where the chat goes.
+    private func use(_ other: OtherModel) -> some View {
         Button {
-            Task { await action() }
+            Task { await chat.afterNoAnswer.use(other, for: ended.run) }
         } label: {
             HStack(spacing: 0) {
                 Phrase(NoAnswerWords.use, .pairValue)
-                RecordTextView(model, role: .pairValue)
+                RecordTextView(other.model, role: .pairValue)
             }
             .lineLimit(1)
         }
         .buttonStyle(.canvas(.line, height: .small))
+        .disabled(chat.model.set == nil)
     }
 
-    private func sentOut(_ paid: PrivateOff) -> some View {
+    private func sentOut(_ paid: PaidModel) -> some View {
         // One text, so it wraps as one.
         Text(
             AttributedString(NoAnswerWords.ifYouUse.text) + RecordTextView.drawn(paid.model)
-                + AccountLineView.drawn(NoAnswerWords.isSent(to: paid.account))
+                + AccountLineView.drawn(NoAnswerWords.isSent(to: paid))
         )
         .role(.note)
     }
@@ -127,6 +124,19 @@ private struct ModelWaitPart: View {
                 Phrase(wait.words, .note)
             } actions: {
             }
+        }
+    }
+}
+
+/// Above the message box: why asking for an answer again didn't go through.
+private struct AskedAgainPart: View {
+    let context: ScreenContext
+    @Environment(\.chatPart) private var part
+
+    var body: some View {
+        if let again = part?.chat.afterNoAnswer.again {
+            SettingsActAfter(
+                control: again, zone: context.zone, confirm: { await again.pressConfirming() })
         }
     }
 }

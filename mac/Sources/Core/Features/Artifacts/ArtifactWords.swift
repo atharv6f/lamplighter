@@ -32,8 +32,6 @@ public enum ArtifactWords {
         }
     }
 
-    /// In place of the title, on the card in a chat that isn't private.
-    public static let isPrivate: AppWords = "Something private"
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."

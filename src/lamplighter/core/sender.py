@@ -15,7 +15,6 @@ from dataclasses import dataclass
 
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
-from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     Channel,
@@ -33,7 +32,6 @@ from lamplighter.ports import (
 ROUND_S = 5.0
 # The outbox keeps at most this much of why a message was given up.
 MOST_REASON = 500
-HELD_PRIVATE = "A private session's message was held from Telegram."
 _log = logging.getLogger(__name__)
 
 
@@ -72,8 +70,6 @@ class Sender:
       service starts again, and `stopped` says why.
     - An `invalid_input` answer means the message can never be shown, so
       it is given up and the next one goes.
-    - A message of a private session is never sent to a channel that
-      leaves the Mac. It stays in the outbox, and the log says so.
     - A sub-run's child's message goes where its root's would, to the
       chat its root is shown in.
     - The rows of a session `takes_session` refuses are left as they are.
@@ -97,8 +93,6 @@ class Sender:
         self._held_until: dict[str, float] = {}
         self._stopped: dict[str, str] = {}
         self._sent_here: set[str] = set()
-        # Each session whose held message was logged: once per process.
-        self._held_told: set[str] = set()
         self._stopping = False
         self._roots = SessionRoots(parts.log)
         self.wake = Wake()
@@ -194,8 +188,8 @@ class Sender:
         self, out: Outbound
     ) -> tuple[str, Channel] | str | None | Failure:
         # The channel to send the row through now, if any, or the name
-        # MAC_CHANNEL for a row the Mac's clients show. A child's is its root's, so its
-        # root's chat is picked and its root's privacy holds.
+        # MAC_CHANNEL for a row the Mac's clients show. A child's is its root's, so
+        # its root's chat is picked.
         root = await self._roots.root_of(out.session_id)
         if isinstance(root, Failure):
             return root
@@ -209,22 +203,7 @@ class Sender:
         through = self._parts.pick(name, root)
         if through is None:
             return None
-        if through.capabilities.leaves_mac:
-            private = await self._is_private(root)
-            if isinstance(private, Failure):
-                return private
-            if private:
-                if root not in self._held_told:
-                    _log.warning("%s Session %s.", HELD_PRIVATE, root[:8])
-                    self._held_told.add(root)
-                return None
         return name, through
-
-    async def _is_private(self, root: str) -> bool | Failure:
-        events = await self._parts.log.read(root, 0)
-        if isinstance(events, Failure):
-            return events
-        return await private_now(root, events, self._parts.log)
 
     async def _name_of(self, out: Outbound, root: str) -> str | None | Failure:
         # A notice's two rows name their own places, though both are of the

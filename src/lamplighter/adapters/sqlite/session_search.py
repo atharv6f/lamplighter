@@ -5,10 +5,13 @@ from collections.abc import Sequence
 from typing import Any
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
-from lamplighter.adapters.sqlite.private_sessions import EVER_PRIVATE, PRIVATE_NOW, SET
+from lamplighter.adapters.sqlite.private_sessions import (
+    YOUR_ACTS,
+    ever_private,
+    private_now,
+)
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import (
-    PRIVACY_CHANGED,
     REPLY_READY,
     SESSION_NAMED,
     SESSION_STARTED,
@@ -107,7 +110,7 @@ _A_CHAT = f"""AND NOT EXISTS (
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
-    SET
+    YOUR_ACTS
     + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
   {private}
@@ -133,17 +136,17 @@ SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type
 _IS_TEXT = """e.type IN ('{message}', '{reply}')
   AND json_type(e.payload, '$.text') = 'text' {holds}"""
 
-_TEXTS = f"""{SET} {_FOUND} FROM events AS e
-WHERE {_IS_TEXT} {_NOT_LEFT_OVER}
+_TEXTS = f"""{YOUR_ACTS} {_FOUND} FROM events AS e
+WHERE {_IS_TEXT} {_NOT_LEFT_OVER} {{only}}
 ORDER BY e.pos DESC LIMIT ?
 """
 # Read row by row, so a common word is found without going through the whole log.
-_CHATS = f"""{SET} {_FOUND} FROM events AS e
+_CHATS = f"""{YOUR_ACTS} {_FOUND} FROM events AS e
 WHERE {_IS_TEXT} {_A_CHAT}
 ORDER BY e.pos DESC
 """
 # Only the sessions of one job's runs are read.
-_RUNS = f"""{SET} {_FOUND}
+_RUNS = f"""{YOUR_ACTS} {_FOUND}
 FROM occurrences AS o CROSS JOIN events AS e ON e.session_id = o.session_id
 WHERE o.job_id = ? AND {_IS_TEXT}
 ORDER BY e.pos DESC LIMIT 1
@@ -164,11 +167,8 @@ class SqliteSessionSearch:
     ) -> tuple[FoundName, ...] | Failure:
         """Give the sessions whose name holds every word, newest name first."""
         sql = _NAMES.format(
-            private=PRIVATE_NOW.format(
-                session="json_extract(e.payload, '$.session')", run=RUN_STARTED
-            ),
+            private=private_now("json_extract(e.payload, '$.session')"),
             named=SESSION_NAMED,
-            changed=PRIVACY_CHANGED,
             holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
             kept=_NOT_LEFT_OVER.format(
                 session="json_extract(e.payload, '$.session')",
@@ -192,7 +192,19 @@ class SqliteSessionSearch:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
-        sql = _filled(_TEXTS, words)
+        return self._found(_filled(_TEXTS.replace("{only}", ""), words), words, limit)
+
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Give as `texts` does, with those that are `once_private` left out first."""
+        kept = f"{private_now('e.session_id')} OR {ever_private('e.session_id')}"
+        sql = _TEXTS.replace("{only}", f"AND NOT ({kept})")
+        return self._found(_filled(sql, words), words, limit)
+
+    def _found(
+        self, sql: str, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
         return read(
             self._connection,
             _SOURCE,
@@ -236,8 +248,8 @@ class SqliteSessionSearch:
 
 def _filled(sql: str, words: Sequence[str]) -> str:
     return sql.format(
-        private=PRIVATE_NOW.format(session="e.session_id", run=RUN_STARTED),
-        once=EVER_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
+        private=private_now("e.session_id"),
+        once=ever_private("e.session_id"),
         may_hold_outside=_MAY_HOLD_OUTSIDE.format(
             own=_outside("e"),
             reply=REPLY_READY,
@@ -246,7 +258,6 @@ def _filled(sql: str, words: Sequence[str]) -> str:
         ),
         pressed=_PRESSED,
         replaced=_REPLACED.format(message=USER_MESSAGE),
-        changed=PRIVACY_CHANGED,
         message=USER_MESSAGE,
         reply=REPLY_READY,
         holds=holds_every("json_extract(e.payload, '$.text')", len(words)),

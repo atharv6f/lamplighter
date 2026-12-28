@@ -27,7 +27,7 @@ def model_problem(
 ) -> str | None:
     """Say why the job can't run on the model it names, or None.
 
-    A run calls tools, and a private job's stays on this Mac.
+    A run calls tools, and a kept job's stays on this Mac.
     """
     if job.model is None:
         return None
@@ -37,5 +37,5 @@ def model_problem(
     if not profile.tool_calls:
         return f"its model {job.model} cannot call tools"
     if job.private and not profile.stays_on_mac:
-        return f"it is private, and its model {job.model} is not on this Mac"
+        return f"it is kept on this Mac, and its model {job.model} is elsewhere"
     return None

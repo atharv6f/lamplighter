@@ -166,13 +166,12 @@ def test_a_jobs_first_run_is_drawn_into_the_share_by_its_occurrence() -> None:
     drawn = dataclasses.replace(row_of(), key=DRAWN_IN)
     rollout = ledger(*in_share())
     assert config_of(turn(rollout, (), drawn)) == f"{SECOND} for {DRAWN_IN}"
-    private = dataclasses.replace(
-        row_of("private = true", 'channel = "terminal"'), key=DRAWN_IN
-    )
-    assert config_of(turn(rollout, (), private)) == f"{FIRST} for {DRAWN_IN}"
+    # One kept on this Mac is drawn too: it runs on the candidate's model here.
+    kept = dataclasses.replace(row_of("private = true"), key=DRAWN_IN)
+    assert config_of(turn(rollout, (), kept)) == f"{SECOND} for {DRAWN_IN}"
 
 
-def test_a_private_session_takes_the_private_parts() -> None:
+def test_a_session_kept_here_takes_the_parts_for_it() -> None:
     found = turn(ledger(override(FIRST, None)), private=True)
     assert isinstance(found, TurnParts)
     assert (found.deps, found.spec.private) == (PRIVATE_DEPS, True)

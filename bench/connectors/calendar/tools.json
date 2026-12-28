@@ -219,5 +219,22 @@
     "annotations": {
       "readOnlyHint": false
     }
+  },
+  {
+    "name": "google_api/delete_event",
+    "description": "Delete an event that nobody changed since it was made. It tells nobody.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
   }
 ]
