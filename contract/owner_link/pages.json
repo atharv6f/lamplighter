@@ -65,6 +65,9 @@
      "int?",
      "Where the next piece starts. Null at the end."
     ]
+   ],
+   "reasons": [
+    "not_worked_out"
    ]
   },
   "page.save": {
@@ -203,6 +206,9 @@
      "int",
      "How many of them are in the table."
     ]
+   ],
+   "reasons": [
+    "not_worked_out"
    ]
   }
  }

@@ -9,7 +9,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts, not_saved
 from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.sheets import SheetParts, owner_day
+from lamplighter.app.link.sheets import SheetParts, not_worked_out, owner_day
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import Refused, edits_for, part_ids, since
 from lamplighter.core.page_rows import (
@@ -78,7 +78,7 @@ async def page_rows(
     calculator = context.own.get(SheetParts).calculator
     told = await rows_told(calculator, rows.tables, owner_day(context))
     if isinstance(told, Failure):
-        return told
+        return not_worked_out(told)
     text = json.dumps(told, ensure_ascii=False, separators=(",", ":"))
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
@@ -109,7 +109,7 @@ async def page_behind(
     calculator = context.own.get(SheetParts).calculator
     found = await rows_behind(calculator, table, params.rows, owner_day(context))
     if isinstance(found, Failure):
-        return found
+        return not_worked_out(found)
     return PageBehindReturns(
         sheet=rows.sheet.head.artifact_id,
         title=rows.sheet.head.title,
@@ -207,7 +207,8 @@ async def _saved(
     if isinstance(edited, Refused):
         return refusal("bad_change", edited.why)
     if isinstance(edited, Failure):
-        return edited
+        # No store is asked to work a change out, so none has failed.
+        return refusal("bad_change", edited.message)
     if params.kind == "add" and not _only_adds(edited.edits):
         # A sheet finds a row by its key, and a chat that adds one with a key
         # that is there means that row. A page's add would then overwrite what
