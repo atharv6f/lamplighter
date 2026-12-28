@@ -11,6 +11,7 @@ from lamplighter.adapters.chat_search import KEPT_ALREADY, LEFT_OUT
 from lamplighter.ports import (
     Asker,
     Failure,
+    FoundInRun,
     FoundName,
     FoundSource,
     FoundText,
@@ -44,6 +45,16 @@ class Saved:
             if all(word in each.text.casefold() for word in words)
         ]
         return tuple(held[:limit])
+
+    async def chats(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        raise AssertionError("the tool looks for more than one text of a chat")
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        raise AssertionError("the tool looks for no job")
 
 
 def message(
