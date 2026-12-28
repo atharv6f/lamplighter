@@ -1,0 +1,45 @@
+// Which pages get a message box at their foot, and what the chat started from
+// a folder's box carries.
+
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+@Test func everyPageThatIsNoFormAndHasNoBoxOfItsOwnGetsOne() {
+    let boxed: [Route] = [
+        .connections, .connector(server: "gmail"), .status, .notices,
+        .folder(FolderId(rawValue: "f")),
+        .settings(.general), .settings(.deleted), .settings(.usage), .questionHistory, .developer,
+    ]
+    for route in boxed { #expect(pageBoxPrompt(route) != nil, "\(route)") }
+    let without: [Route] = [
+        // A box of their own.
+        .home, .chat(SessionId(rawValue: "s")), .jobs, .job(JobId(rawValue: "j")), .memory,
+        .skills,
+        // Something else to fill in, or a yes to give.
+        .jobForm(draft: nil), .addSkill, .settings(.secretAdd(name: nil)), .keepHere,
+        .leaveSafeMode, .setUp(.welcome),
+    ]
+    for route in without { #expect(pageBoxPrompt(route) == nil, "\(route)") }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChatStartedOnAFoldersPageIsFiledThere()
+    async throws
+{
+    let rig = ActRig()
+    let start = PageChatStart(
+        on: nil, in: FolderId(rawValue: "house"), acts: rig.runner, navigation: Navigation())
+    start.draft = "What did the plumber cost?"
+    let farEnd = await rig.link.connect()
+    let sending = Task { await start.send() }
+    let line = await sentCall(farEnd)
+    guard case .object(let params) = line["params"] else {
+        Issue.record("The start has no params")
+        return
+    }
+    #expect(params["folder"] == .string("house"))
+    #expect(params["text"] == .string("What did the plumber cost?"))
+    sending.cancel()
+}

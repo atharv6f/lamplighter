@@ -167,7 +167,7 @@ public enum Calls {
             reasons: []))
 
     /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-    /// bar, the side menu and Activity always agree.
+    /// bar, the side menu and each page always agree.
     public static let attentionList =
         Call<AttentionListParams, AttentionListReturns>(
         row: CallRow(
@@ -864,6 +864,31 @@ public enum Calls {
             confirm: "press",
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
+
+    /// The folders opened, by path.
+    public static let diskFolderList =
+        Call<DiskFolderListParams, DiskFolderListReturns>(
+        row: CallRow(
+            name: "disk_folder.list",
+            kind: CallKind.read,
+            capability: "disk_folders",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Close a folder, with each open folder it lies in and each open one inside it, so nothing in
+    /// it can be reached. It is closed for the next step of a run that is going, too. Nothing in
+    /// the folder changes, and what was changed there can be undone again once it is open to
+    /// change.
+    public static let diskFolderClose =
+        Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
+        row: CallRow(
+            name: "disk_folder.close",
+            kind: CallKind.act,
+            capability: "disk_folders",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
 
     /// Save what was typed into a document in the app as its next version, all of it or none.
     public static let documentType =
@@ -2015,7 +2040,10 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no.
+    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// between leaves the rule and the open question, and the same answer sent again ends it. The
+    /// rule stays when the question closes another way right after, as when a message set it aside.
+    /// After the question's time no rule is added.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -2024,7 +2052,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2484,6 +2512,8 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
+        diskFolderList.row,
+        diskFolderClose.row,
         documentType.row,
         folderList.row,
         folderCreate.row,

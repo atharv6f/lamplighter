@@ -1,9 +1,10 @@
 // The entries this area puts in a chat's own menu, in the canvas's order:
-// "Replies go to" with this Mac and the phone, then "Rename", "Move to
-// folder", "Export this chat" and "Delete this chat". "Rename" closes the
-// menu and turns the chat's title into a field. "Move to folder" shows the
-// folders in place of the entries, with a way back. Export opens this area's
-// side panel and delete the window's question, and both close the menu.
+// "Replies go to" with this Mac and the phone, for a chat that has been on one,
+// then "Rename", "Move to folder", "Export this chat" and "Delete this chat".
+// "Rename" closes the menu and turns the chat's title into a field. "Move to
+// folder" shows the folders in place of the entries, with a way back. Export
+// opens this area's side panel and delete the window's question, and both close
+// the menu.
 
 import Core
 import Design
@@ -11,7 +12,9 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// "Replies go to": the chat's reply place, ticked, and the other one.
+/// "Replies go to": the chat's reply place, ticked, and the other one. Only
+/// for a chat that has been on a phone paired earlier: the app pairs none, so
+/// it offers no other chat to one.
 struct ChatMenuReplies: View {
     let context: ScreenContext
     @Environment(\.chatPart) private var part
@@ -24,7 +27,8 @@ struct ChatMenuReplies: View {
     var body: some View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
         if let part, !window.movingChat,
-            let session = context.source.store.sessions[part.session]
+            let session = context.source.store.sessions[part.session],
+            session.replyPlace == .phone || session.beganOn == .phone
         {
             ChatMenuPlaces(session: session, context: context)
                 .id(ObjectIdentifier(context.source))

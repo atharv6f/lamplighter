@@ -181,13 +181,17 @@ struct JobFormFields<Safeguards: View>: View {
             }
         }
         SettingsGroup(JobFormWords.theReply) {
-            SettingsRow(
-                title: { title(JobFormWords.replyTo) },
-                control: {
-                    JobFormPick(
-                        name: JobFormWords.replyTo, value: $flow.values.replyPlace,
-                        choices: jobsReplyChoices)
-                })
+            // The app pairs no phone, so only a job that answers on one paired
+            // earlier has a choice to make.
+            if flow.values.replyPlace == .phone {
+                SettingsRow(
+                    title: { title(JobFormWords.replyTo) },
+                    control: {
+                        JobFormPick(
+                            name: JobFormWords.replyTo, value: $flow.values.replyPlace,
+                            choices: jobsReplyChoices)
+                    })
+            }
             if context.source.loader.drawsPrivate(isOn: flow.values.isPrivate) {
                 SettingsRow(
                     title: { title(JobFormWords.private) },
