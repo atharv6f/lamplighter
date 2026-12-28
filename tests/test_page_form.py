@@ -87,6 +87,8 @@ def test_a_search_finds_what_the_page_says_and_not_its_script() -> None:
     [
         ("Just some words.", "That is no HTML."),
         ("<p>" + "x" * MOST_PAGE_CHARS, "45,000 is the most"),
+        # Its length is told first, so nobody looked through it.
+        ("x" * (MOST_PAGE_CHARS + 1), "45,000 is the most"),
         ('<meta name="rows" content="Training">', 'says "Training"'),
         ('<meta name="rows" content="">', 'says ""'),
         (
