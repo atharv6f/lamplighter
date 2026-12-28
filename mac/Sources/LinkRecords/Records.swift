@@ -284,6 +284,46 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// One version of an artifact, without its parts.
+public struct ArtifactVersion: Codable, Sendable, Equatable {
+    /// Its number, from 1.
+    public let version: Int
+
+    /// When it was saved.
+    public let at: Time
+
+    /// Who made it.
+    public let by: VersionMaker
+
+    /// What it did.
+    public let work: VersionWork
+
+    /// A few words of what it changed, on one line. Null when there are none to give.
+    public let line: MarkedText?
+
+    /// For `went_back`: when the version it put back was saved.
+    public let wentBackTo: Time?
+
+    /// Makes the record from its fields.
+    public init(version: Int, at: Time, by: VersionMaker, work: VersionWork, line: MarkedText? = nil, wentBackTo: Time? = nil) {
+        self.version = version
+        self.at = at
+        self.by = by
+        self.work = work
+        self.line = line
+        self.wentBackTo = wentBackTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case at
+        case by
+        case work
+        case line
+        case wentBackTo = "went_back_to"
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.

@@ -60,7 +60,10 @@ class ArtifactVersion:
     """One version: who made it, when, and the line that says what it was.
 
     `layout` says that it changed the layout or the look, not only contents.
+    `look` says that it changed the look.
     `titled` says that it gave the artifact its title or another one.
+    `back_to` is the version it put back, when it did, and `undid` says that
+    it took back what an earlier version had changed.
     """
 
     version: int
@@ -68,7 +71,10 @@ class ArtifactVersion:
     by: ChangedBy
     line: str
     layout: bool
+    look: bool
     titled: bool
+    back_to: int | None = None
+    undid: bool = False
 
 
 @dataclass(frozen=True, slots=True)

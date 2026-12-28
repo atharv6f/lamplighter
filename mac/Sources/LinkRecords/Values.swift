@@ -137,6 +137,58 @@ public struct CommentWriter: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [CommentWriter] = [CommentWriter.you, CommentWriter.lamplighter]
 }
 
+/// Who made a version of an artifact.
+public struct VersionMaker: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner, in the app.
+    public static let you = VersionMaker(rawValue: "you")
+
+    /// Lamplighter, in a chat, a job or an answer to a comment.
+    public static let lamplighter = VersionMaker(rawValue: "lamplighter")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [VersionMaker] = [VersionMaker.you, VersionMaker.lamplighter]
+}
+
+/// What a version of an artifact did.
+public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Made the artifact.
+    public static let made = VersionWork(rawValue: "made")
+
+    /// Changed what it says or how it is laid out.
+    public static let changed = VersionWork(rawValue: "changed")
+
+    /// Changed only its colors, fonts and spacing.
+    public static let look = VersionWork(rawValue: "look")
+
+    /// Gave it another title.
+    public static let title = VersionWork(rawValue: "title")
+
+    /// Put an earlier version back.
+    public static let wentBack = VersionWork(rawValue: "went_back")
+
+    /// Took back what an earlier version changed.
+    public static let undid = VersionWork(rawValue: "undid")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

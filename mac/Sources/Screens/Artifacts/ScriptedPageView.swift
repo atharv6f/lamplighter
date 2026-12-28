@@ -23,8 +23,8 @@ struct ScriptedPageView: View {
     /// `beside` is another script of the app's own for the same page, and
     /// `appears` is told of the page, so that its functions can be called.
     init(
-        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript,
-        appears: @escaping (WalledPage) -> Void
+        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript? = nil,
+        appears: @escaping (WalledPage) -> Void = { _ in }
     ) {
         self.shown = shown
         self.appears = appears

@@ -14,6 +14,7 @@ from lamplighter.core.artifact_changes import (
     part_ids,
     since,
 )
+from lamplighter.core.artifact_edits import edited_parts
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import MOST_CHANGES
 from lamplighter.ports import (
@@ -93,7 +94,7 @@ async def save_yours(
     The same request again gets the store's first answer.
     """
     at = edited.at
-    changed = [getattr(edit, "part_id", "") for edit in edited.edits]
+    changed = edited_parts(edited.edits)
     saved = await artifacts.store.save(
         ArtifactChange(
             artifact_id=at.head.artifact_id,

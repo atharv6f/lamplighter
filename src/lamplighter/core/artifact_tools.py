@@ -165,7 +165,10 @@ def _change() -> ToolSpec:
             " version is kept, so it asks nothing. Give the version you read. Prefer"
             " small changes: replace for words, write for a part, add, remove and"
             " move for whole parts. A change to a part that somebody else changed"
-            " since that version is refused, and nothing is saved."
+            " since that version is refused, and nothing is saved. To go back to an"
+            " earlier version give back_to, and never write it again yourself. You"
+            " can't delete one: the user can, in the three dots over it in the Mac"
+            " app."
         ),
         arguments_schema=_object(
             {
@@ -174,6 +177,14 @@ def _change() -> ToolSpec:
                     "type": "integer",
                     "minimum": 1,
                     "description": "The version you read.",
+                },
+                "back_to": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Alone: the earlier version to put back exactly."
+                        " read_artifact lists them."
+                    ),
                 },
                 "changes": {
                     "type": "array",

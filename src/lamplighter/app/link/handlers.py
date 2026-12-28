@@ -10,7 +10,9 @@ from lamplighter.app.link import (
     account_acts,
     app_models,
     artifact_change,
+    artifact_delete,
     artifact_files,
+    artifact_versions,
     artifacts,
     attention,
     audit,
@@ -93,6 +95,7 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 READS: Mapping[str, ReadHandler] = {
     **artifacts.READS,
     **artifact_files.READS,
+    **artifact_versions.READS,
     **attention.READS,
     **audit.READS,
     **checks.READS,
@@ -149,6 +152,8 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **artifact_change.ACTS,
+    **artifact_delete.ACTS,
+    **artifact_versions.ACTS,
     **document_typing.ACTS,
     **attention.ACTS,
     **audit.ACTS,

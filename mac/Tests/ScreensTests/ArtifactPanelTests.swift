@@ -138,6 +138,19 @@ private func answer() -> Json {
             })
     }
 
+    @Test(.timeLimit(.minutes(2)))
+    func anEarlierVersionStandsInThePlaceOfTheNewest() async throws {
+        let earlier = chatFixture.deletingLastPathComponent()
+            .appendingPathComponent("Chat.earlierArtifact.json")
+        let window = window(of: try Fixture(contentsOf: earlier).pictureFrame())
+        defer { window.close() }
+        let questions = "return document.querySelector('li')?.textContent"
+        #expect(
+            try await comesTrue(in: window) {
+                await ask(page(in: window.contentView), questions) == "When the lift is repaired"
+            })
+    }
+
     @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {
         let page = WalledPage()
         await page.open("<p>Rent or buy")

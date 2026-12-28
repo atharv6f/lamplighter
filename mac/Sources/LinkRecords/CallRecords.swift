@@ -461,6 +461,127 @@ public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
+    /// The versions. `artifact.get` gives any of them whole.
+    public let versions: [ArtifactVersion]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(versions: [ArtifactVersion], atPos: Pos) {
+        self.versions = versions
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case versions
+        case atPos = "at_pos"
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to put back.
+    public let to: Int
+
+    /// The newest version the owner was shown. A later change that going back would lose refuses
+    /// it.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, to: Int, version: Int) {
+        self.artifact = artifact
+        self.to = to
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case to
+        case version
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
+    /// The version that says it again. The one before, when it said that already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.

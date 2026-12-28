@@ -59,6 +59,24 @@
     "you": "The owner.",
     "lamplighter": "Lamplighter."
    }
+  },
+  "VersionMaker": {
+   "doc": "Who made a version of an artifact.",
+   "values": {
+    "you": "The owner, in the app.",
+    "lamplighter": "Lamplighter, in a chat, a job or an answer to a comment."
+   }
+  },
+  "VersionWork": {
+   "doc": "What a version of an artifact did.",
+   "values": {
+    "made": "Made the artifact.",
+    "changed": "Changed what it says or how it is laid out.",
+    "look": "Changed only its colors, fonts and spacing.",
+    "title": "Gave it another title.",
+    "went_back": "Put an earlier version back.",
+    "undid": "Took back what an earlier version changed."
+   }
   }
  },
  "record": {
@@ -304,6 +322,41 @@
      "lines",
      "[CommentLine]",
      "Its lines, oldest first. The newest one's `state` is the comment's."
+    ]
+   ]
+  },
+  "ArtifactVersion": {
+   "doc": "One version of an artifact, without its parts.",
+   "fields": [
+    [
+     "version",
+     "int",
+     "Its number, from 1."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "by",
+     "VersionMaker",
+     "Who made it."
+    ],
+    [
+     "work",
+     "VersionWork",
+     "What it did."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "A few words of what it changed, on one line. Null when there are none to give."
+    ],
+    [
+     "went_back_to",
+     "Time?",
+     "For `went_back`: when the version it put back was saved."
     ]
    ]
   }
@@ -624,6 +677,73 @@
     [
      "comment",
      "CommentId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "artifact.versions": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The versions of an artifact, the newest first. What the owner changed by hand within ten minutes is given once, as it was at the end. Of a very long list the newest 200 are given, and the first version. A deleted artifact is `no_such`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "versions",
+     "[ArtifactVersion]",
+     "The versions. `artifact.get` gives any of them whole."
+    ]
+   ]
+  },
+  "artifact.go_back": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "to",
+     "int",
+     "The version to put back."
+    ],
+    [
+     "version",
+     "int",
+     "The newest version the owner was shown. A later change that going back would lose refuses it."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that says it again. The one before, when it said that already."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "artifact.delete": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
      "Which."
     ]
    ],

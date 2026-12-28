@@ -77,6 +77,7 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
+    .marks("artifact.versions", ["artifacts"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),

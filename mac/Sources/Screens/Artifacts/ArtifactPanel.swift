@@ -15,6 +15,7 @@ struct ArtifactPanel: View {
     let close: () -> Void
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
+    @State private var versions: EarlierVersions
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -43,6 +44,16 @@ struct ArtifactPanel: View {
             of: open, beside: comments, loader: context.source.loader)
         _open = State(initialValue: open)
         _beside = State(initialValue: beside)
+        let versions = EarlierVersions(
+            of: artifact, loader: context.source.loader, acts: context.acts
+        ) { await open.tryAgain() }
+        if case .int(let version) = context.local["artifact.version"],
+            case .listed(let rows) = versions.list(now: context.now(), in: context.zone),
+            let row = rows.first(where: { $0.id == version })
+        {
+            versions.show(row)
+        }
+        _versions = State(initialValue: versions)
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -59,7 +70,13 @@ struct ArtifactPanel: View {
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let earlier = versions.shown, !isGone {
+                // Another version is another view.
+                EarlierVersionView(versions: versions, earlier: earlier, context: context)
+                    .id(earlier.version.version)
+            } else {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Palette.bg)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
@@ -83,8 +100,22 @@ struct ArtifactPanel: View {
             // A new version is a new page, which starts at its top.
             if openPage != nil, let place = beside.scrolledTo { Task { await call("go", place) } }
         }
+        .onChange(of: versions.shown?.version.version) { _, earlier in
+            guard earlier != nil else { return }
+            // What is written next is about the newest version, whose page is
+            // made anew when the owner comes back to it.
+            beside.comments.letGo()
+            document = WalledPage(scripts: [commentScript])
+        }
+        .onChange(of: beside.partToShow) { _, part in
+            // The owner went to a comment, which stands in the newest version.
+            if part != nil { versions.showNewest() }
+        }
         .onDisappear { beside.comments.closed(beside.read.artifact) }
     }
+
+    /// Whether it was deleted, with every version of it.
+    private var isGone: Bool { open.state == .gone }
 
     /// The page on the screen. Each version of a page a model wrote has its own.
     private var commented: WalledPage {
@@ -131,9 +162,14 @@ struct ArtifactPanel: View {
                 RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
             }
             Spacer(minLength: 0)
-            if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
-                SaveAsMenu(files: files(of: shown))
+                if versions.shown == nil {
+                    // Both are about the newest version.
+                    if let html = slidesText { SlidesHead(html: html, shown: slides) }
+                    SaveAsMenu(files: files(of: shown))
+                }
+                EarlierVersionsMenu(versions: versions, context: context)
+                ArtifactMoreMenu(artifact: shown.artifact, context: context)
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }

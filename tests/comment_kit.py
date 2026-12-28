@@ -126,7 +126,7 @@ class PlainForm:
     def label(self, at: ArtifactAt, part_id: str) -> str:
         part = next(p for p in at.parts if p.part_id == part_id)
         over = [p for p in at.parts if p.part_id == part.parent]
-        return str(over[0].body["md"]) if over else ""
+        return str((over or [part])[0].body["md"])
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         return tuple(

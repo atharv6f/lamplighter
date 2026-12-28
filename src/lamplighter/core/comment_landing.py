@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_replies import version_line
 from lamplighter.core.comment_change import CommentChange
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_texts import (
@@ -94,7 +96,9 @@ async def _save(
             by=landing.by,
             asker=landing.asker,
             outside=end.outside,
-            line=changed,
+            line=version_line(
+                with_edits(change.at, edits), change.form, edited_parts(edits)
+            ),
             comment_line=line,
         )
     )
