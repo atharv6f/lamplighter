@@ -371,6 +371,7 @@ from lamplighter.ports.job_store import (
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
+    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -1529,6 +1530,7 @@ __all__ = [
     "read_saved_json",
     "no_closed_paths",
     "refused_command",
+    "json_in_order",
     "saved_json",
     "saved_size",
     "to_plain",

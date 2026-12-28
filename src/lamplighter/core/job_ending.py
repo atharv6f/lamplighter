@@ -31,7 +31,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
     from_stored,
-    saved_json,
+    json_in_order,
     to_plain,
 )
 
@@ -215,7 +215,7 @@ def job_run_spec(spec: RunSpec) -> RunSpec:
     worked out from `spec`'s and the tools, so a job's run found open after their
     words changed is ended, and not carried on under words it did not start with.
     """
-    hashed = saved_json(
+    hashed = json_in_order(
         {"job": spec.config_id, "tools": [END_JOB_SPEC, CONNECT_APP_SPEC]}
     )
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()

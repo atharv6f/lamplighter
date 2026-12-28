@@ -43,6 +43,7 @@ from lamplighter.core.harness_texts import (
     YOUR_MESSAGE_ALONE,
     YOUR_MESSAGE_FIRST,
     HarnessKind,
+    calls_refused_notice,
     compaction_failed_notice,
     context_too_large_notice,
     daily_dollars_notice,
@@ -66,6 +67,7 @@ from lamplighter.core.limits import (
 from lamplighter.core.model_choice import Signal, has_model_above
 from lamplighter.core.proofs_taken import NO_KEY, ProofsNow, saved_proof_holds
 from lamplighter.core.put_aside import FOLLOW_UP, NEWER_RUN, YOUR_MESSAGE
+from lamplighter.core.refusal_rule import refused_too_often
 from lamplighter.core.repeat_rule import ends_the_run, goes_in_circles
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_places import MAC_CHANNEL
@@ -242,6 +244,8 @@ REPEATED_CALL = "repeated_call"
 _FOR_YOUR_MESSAGE = EndRun("cancelled", YOUR_MESSAGE, "notice", YOUR_MESSAGE_FIRST)
 _LEFT_FOR_YOUR_MESSAGE = replace(_FOR_YOUR_MESSAGE, text=YOUR_MESSAGE_ALONE)
 _FOR_A_NEWER_RUN = EndRun("cancelled", NEWER_RUN, "notice", NEWER_RUN_ASKS)
+# The detail of a run ended for calling a tool on that kept refusing it.
+CALLS_REFUSED = "calls_refused"
 # The end of a run you stopped before it wrote you anything.
 STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
@@ -1034,11 +1038,22 @@ def _may_read_again(
     )
 
 
-def _going_nowhere(view: RunView, first: OpenCall) -> str | None:
-    # What to tell you when the model only does again what it has done.
+def _going_nowhere(
+    view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
+) -> EndRun | None:
+    # How the run ends when the model only does again what it has done, or
+    # calls on a tool that keeps refusing it. A name that is no tool's can be
+    # any text a model was led to write, so it is not repeated to you.
+    name = first.call.name if first.call.name in entries else None
     if ends_the_run(view, first.index):
-        return repeated_call_notice(first.call.name)
-    return GOES_IN_CIRCLES_NOTICE if goes_in_circles(view, first.index) else None
+        notice = repeated_call_notice(name)
+        return EndRun("failed", REPEATED_CALL, "notice", notice)
+    if goes_in_circles(view, first.index):
+        return EndRun("failed", REPEATED_CALL, "notice", GOES_IN_CIRCLES_NOTICE)
+    if refused_too_often(view, first.index):
+        notice = calls_refused_notice(name)
+        return EndRun("failed", CALLS_REFUSED, "notice", notice)
+    return None
 
 
 def _for_open_call(
@@ -1051,9 +1066,9 @@ def _for_open_call(
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
-    going_nowhere = _going_nowhere(view, first)
+    going_nowhere = _going_nowhere(view, first, entries)
     if going_nowhere is not None:
-        return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
+        return going_nowhere
     not_run = why_never_run(view, first, entries)
     if not_run is not None:
         return AnswerCall(first, not_run)

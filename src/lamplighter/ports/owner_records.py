@@ -10204,9 +10204,8 @@ class LinkListReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksParams:
     """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out and not counted. A page's sheet is left out too when it
-    is kept on this Mac and the page is not, since the page then has no rows of it.
-    `no_such` when no artifact has the id."""
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
 
     # Which.
     artifact: ArtifactId
@@ -10215,9 +10214,8 @@ class ArtifactLinksParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksReturns:
     """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out and not counted. A page's sheet is left out too when it
-    is kept on this Mac and the page is not, since the page then has no rows of it.
-    `no_such` when no artifact has the id."""
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
 
     # Those it was made in first, then where its rows are, then what uses it, the newest
     # first.

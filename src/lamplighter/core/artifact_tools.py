@@ -18,7 +18,7 @@ from lamplighter.ports import (
     JsonValue,
     ToolEntry,
     ToolSpec,
-    saved_json,
+    json_in_order,
 )
 
 MAKE_ARTIFACT = "make_artifact"
@@ -108,7 +108,7 @@ def artifact_run_spec(
         {"name": each.name, "text": each.description, "takes": each.arguments_schema}
         for each in (entry.spec for entry in artifact_entries(forms.keys()))
     ]
-    hashed = saved_json({"artifacts": spec.config_id, "tools": tools, "told": told})
+    hashed = json_in_order({"artifacts": spec.config_id, "tools": tools, "told": told})
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
     return replace(spec, config_id=config_id, artifact_types=tuple(sorted(forms)))
 
