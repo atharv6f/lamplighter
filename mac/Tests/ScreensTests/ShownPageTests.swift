@@ -368,7 +368,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         // A later version isn't held back for want of its rows.
         await kept.show(shown(log, version: 2, settings: sheet))
         let second = try #require(kept.page)
-        #expect(second.version == 2 && kept.failing == nil && second.rows.sheet.isGone)
+        #expect(second.version == 2 && kept.failing == nil && second.rows.sheet.trouble == .gone)
 
         // With the sheet back it is begun anew, and what went wrong is forgotten.
         kept.openAgain(of: page)

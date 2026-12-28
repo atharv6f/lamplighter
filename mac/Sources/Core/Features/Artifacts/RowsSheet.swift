@@ -1,13 +1,23 @@
-// The sheet a page keeps its rows in, once it isn't there: whether that is so,
-// and bringing it back when the owner deleted it.
+// The sheet a page keeps its rows in, when it gives none: why that is so, and
+// bringing it back when the owner deleted it.
 
 import LinkRecords
 import Observation
 
 /// The sheet a page names for its rows, while the page is open.
 @MainActor @Observable public final class RowsSheet {
-    /// Whether the page's rows were asked for and their sheet wasn't there.
-    public private(set) var isGone = false
+    /// Why a page gets no rows, though nothing in the page is wrong.
+    public enum Trouble: Sendable, Equatable {
+        /// The sheet isn't there.
+        case gone
+        /// Its formulas couldn't be worked out. The service's words say why.
+        case notWorkedOut(MarkedText)
+        /// The service gave no answer the app can use.
+        case notRead
+    }
+
+    /// Why the last ask for the page's rows brought none. Nil when it did.
+    public private(set) var trouble: Trouble?
     /// The act that brings it back, once it was pressed.
     public private(set) var bringingBack: BringBackControl?
     /// The sheet among what the owner deleted. Nil when it isn't there either.
@@ -30,16 +40,21 @@ import Observation
 
     /// The service gave its rows.
     func wasRead() {
-        guard isGone else { return }
-        isGone = false
+        guard trouble != nil else { return }
+        trouble = nil
         deleted = nil
         bringingBack = nil
     }
 
-    /// The service refused its rows.
-    func wasRefused(_ error: ErrorData) {
-        guard id != nil, error.reason == ArtifactPieces.goneReason else { return }
-        isGone = true
+    /// The service refused its rows, or gave no answer.
+    func wasRefused(_ error: ErrorData?) {
+        guard id != nil else { return }
+        trouble =
+            switch error?.reason {
+            case ArtifactPieces.goneReason: .gone
+            case ArtifactPieces.notWorkedOutReason: (error?.message).map(Trouble.notWorkedOut)
+            default: .notRead
+            }
     }
 
     /// Looks for it among what the owner deleted.
