@@ -139,10 +139,11 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, and `repos` are the repositories a job may code in. `local_models()`
-    gives the health checks of the models on this Mac that runs may call on
-    the config a private job would run on now, one of which it needs, or None
-    when no config is in use. `skills()` gives the names of the skills of the
+    jobs, and `repos` are the repositories a job may code in.
+    `local_models(own_model)` gives the health checks of the models that a run
+    kept on this Mac may call on the config in use, one of which it needs, or
+    None when no config is in use. `own_model` is the job's own, or None for
+    your main one. `skills()` gives the names of the skills of the
     config in use, and `profiles()` its models, each None when there is none.
     `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row, before)` puts the
@@ -166,7 +167,9 @@ class JobParts:
     log: EventLog
     clock: Clock
     repos: CodeRepos
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    local_models: Callable[
+        [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
+    ]
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
@@ -506,11 +509,10 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private or job.model is not None:
-            # A model of the job's own may be one these checks do not ask. Its
-            # run finds out, and says so.
+        if not job.private:
+            # Which of its models is up, its run finds out, and says so.
             return None
-        answers = await self._local_model_answers()
+        answers = await self._local_model_answers(job.model)
         if answers is None:
             return NO_CONFIG_REASON, NO_CONFIG_WHY
         if isinstance(answers, Failure):
@@ -605,9 +607,12 @@ class JobTicker:
             self._did_not_hold[server, wait] = made_at
         return False
 
-    async def _local_model_answers(self) -> bool | None | Failure:
+    async def _local_model_answers(
+        self, own_model: str | None
+    ) -> bool | None | Failure:
         # None when no config is in use, so no model of this Mac is either.
-        checks = await self._parts.local_models()
+        # Another model that is up is no help: the run would not call it.
+        checks = await self._parts.local_models(own_model)
         if checks is None or isinstance(checks, Failure):
             return checks
         for check in checks.values():
