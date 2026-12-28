@@ -434,6 +434,7 @@ public enum SheetScript {
         addEventListener('DOMContentLoaded', reach)
 
         return {
+            keyboardLeft: () => save(),
             // The card of a number, unless another was pressed meanwhile.
             behind: text => {
                 const given = JSON.parse(text)

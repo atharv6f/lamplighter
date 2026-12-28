@@ -13,14 +13,12 @@ from lamplighter.ports.outbound import DeliveryReceipt, Outbound
 class Capabilities:
     """What a channel can do, for the code that decides what to send it.
 
-    `buttons` says a question can be answered by a press, `edits` that a
-    message shown can be changed, and `leaves_mac` that what is sent goes
-    to a service off this Mac.
+    `buttons` says a question can be answered by a press, and `edits`
+    that a message shown can be changed.
     """
 
     buttons: bool
     edits: bool
-    leaves_mac: bool
 
 
 class Channel(Protocol):

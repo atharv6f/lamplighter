@@ -7,8 +7,7 @@ or the first before the second. It never changes a private route.
 A model set for one use changes the route that always holds: the main
 model is its first, and the backup its second. A private route then holds
 those of the two that are on this Mac, and stays as it is with neither.
-The model of private chats is a private route's only one, until a main or a
-backup model on this Mac is set.
+It answers what is kept on this Mac.
 """
 
 from collections.abc import Callable, Collection, Sequence
@@ -16,6 +15,8 @@ from typing import cast
 
 from lamplighter.adapters import TomlTable, with_entry
 from lamplighter.app.model_settings import ModelEntry
+from lamplighter.core import Route, RouteWhen
+from lamplighter.core.session_model import kept_ladder
 from lamplighter.ports import Failure, JsonObject
 from lamplighter.ports.owner_records import ModelUse, RouteChoice
 
@@ -60,25 +61,25 @@ def models_in_use(routes: Sequence[JsonObject]) -> dict[ModelUse, str]:
     return found
 
 
-def private_model(routes: Sequence[JsonObject], here: Collection[str]) -> str | None:
-    """Give the model a private chat starts on, or None when none is on this Mac.
+def kept_models_of(
+    routes: Sequence[JsonObject], entries: Sequence[ModelEntry]
+) -> tuple[str, ...]:
+    """Give the models that answer what is kept here, in the order a run tries them.
 
-    With no private route, a private chat takes the route that always
-    holds, as any other does, and only its models on this Mac.
+    None of them leaves this Mac, so it is empty when no route names one here.
     """
-    private = [route for route in routes if route["when"] == PRIVATE]
-    names = [
-        name for route in private or routes for name in cast(list[str], route["models"])
-    ]
-    return next((name for name in names if name in here), None)
-
-
-def private_routes(routes: Sequence[JsonObject], model: str) -> list[JsonObject]:
-    """Give the routes with `model` as the one that answers private chats."""
-    return [
-        {**route, "models": [model]} if route["when"] == PRIVATE else route
+    if not routes:
+        # Nothing is in use before the first config is.
+        return ()
+    table = [
+        Route(
+            cast(str, route["id"]),
+            cast(RouteWhen, route["when"]),
+            tuple(cast(list[str], route["models"])),
+        )
         for route in routes
     ]
+    return kept_ladder(table, {each.name: each.profile for each in entries}, None)
 
 
 def assigned_routes(
@@ -91,16 +92,13 @@ def assigned_routes(
 
     With no use the routes stay as they are.
 
-    `here` names the models on this Mac. A model for private chats changes
-    a private route alone.
+    `here` names the models on this Mac.
     The route is written as the models the page shows for it, so a ladder
     you wrote longer by hand is cut to them. A main model that was the
     backup leaves no backup.
     """
     if use is None:
         return list(routes)
-    if use == "private" and model is not None:
-        return private_routes(routes, model)
     now = models_in_use(routes)
     main = model if use == "main" else now["main"]
     backup = model if use == "backup" else now.get("backup")

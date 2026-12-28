@@ -154,7 +154,7 @@ def test_telegram_has_buttons_and_edits_and_leaves_the_mac() -> None:
     async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Capabilities:
         return channel.capabilities
 
-    assert run(scenario) == Capabilities(buttons=True, edits=True, leaves_mac=True)
+    assert run(scenario) == Capabilities(buttons=True, edits=True)
 
 
 # What arrives, and the place in Telegram's queue.

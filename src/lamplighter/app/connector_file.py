@@ -95,6 +95,7 @@ _TOOL_KEYS = frozenset(
         "drop",
         "output_cap",
         "target",
+        "named_by",
         "most_items",
         "undo",
         "sends",
@@ -166,6 +167,7 @@ class MappedRow:
     most_items: Mapping[str, int]
     undo: UndoRule | None
     sends: SendRule | None
+    named_by: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -616,8 +618,19 @@ def _row(
         target=target,
         most_items=most_items,
         undo=_undo_of(table, cast(ActionClass, action_class), where),
+        named_by=_named_by(table, target, where),
         sends=_sends_of(names, table, target, where),
     )
+
+
+def _named_by(table: dict[str, Any], target: tuple[str, ...], where: str) -> str | None:
+    if "named_by" not in table:
+        return None
+    if not _is_tool_name(table["named_by"]):
+        raise _Refused(f"{where}.named_by", "must be a tool's name")
+    if len(target) != 1:
+        raise _Refused(f"{where}.named_by", "needs a target of one argument")
+    return cast(str, table["named_by"])
 
 
 def _most_items(table: dict[str, Any], where: str) -> dict[str, int]:

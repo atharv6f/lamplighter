@@ -87,6 +87,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert proofs.signed("key", made_up_signature("key", "yes"), "yes")
     assert run(search.names(["trip"], 1)) == ()
     assert run(search.texts(["trip"], 1)) == ()
+    assert run(search.open_texts(["trip"], 1)) == ()
     assert run(search.chats(["trip"], 1)) == ()
     assert run(search.runs(["trip"], 1)) == ()
     assert anchor.kind == "store"
@@ -110,6 +111,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "proofs.signed": (),
         "search.names": (),
         "search.texts": (),
+        "search.open_texts": (),
         "search.chats": (),
         "search.runs": (),
         "anchor.read": (),

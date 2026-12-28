@@ -75,6 +75,12 @@ private func table(_ rows: [[String]]) -> String {
         return try await asks()
     }
 
+    /// Has the page save as the app does when the keyboard goes elsewhere.
+    func savesAsTheKeyboardLeaves() async throws -> DocumentSaid {
+        _ = try await page.call("keyboardLeft", of: DocumentOnPage.scriptName)
+        return try await asks()
+    }
+
     /// What the page asks to be saved next.
     func asks() async throws -> DocumentSaid {
         let heard = heard
@@ -138,6 +144,14 @@ private func table(_ rows: [[String]]) -> String {
         #expect(try await page.words() == both.flatMap { $0 } + ["50"])
         #expect(try await page.note() == "both")
         #expect(try await page.saves().version == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func typingIsSavedWhenTheKeyboardLeaves() async throws {
+        let page = try await TypedPage(text("a", "Old"))
+        defer { page.close() }
+        try await page.type("er", at: "[data-part=a]")
+        let said = try await page.savesAsTheKeyboardLeaves()
+        #expect(said.version == 1 && said.typed.count == 1)
     }
 
     @Test(.timeLimit(.minutes(1))) func bothHalvesOfASplitTextKeepWhatIsTypedInThem()

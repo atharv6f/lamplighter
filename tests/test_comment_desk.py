@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 from pathlib import Path
 
+import pytest
+
 from lamplighter.core import comment_texts as words
 from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
@@ -11,6 +13,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     ByRun,
     Failure,
+    Inbound,
     NewCommentLine,
     NewEvent,
     TakeOutPart,
@@ -318,8 +321,9 @@ def test_one_look_asks_once_for_all_the_comments_of_a_chat(tmp_path: Path) -> No
         for number in range(1, 6):
             await kit.add(number, "Louder", ONE)
         await kit.until(asked)
-        # Once for the look, and once for the turn of the one that began.
-        assert len(kit.private_spec) == 2
+        # Once for the look. The other three are of the one that began: before
+        # its message, before its turn, and for the turn itself.
+        assert len(kit.private_spec) == 4
 
     asyncio.run(scenario())
 
@@ -344,7 +348,47 @@ def test_everything_of_a_long_document_is_not_replaced(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) -> None:
+def test_a_helper_on_a_model_here_keeps_what_it_changed_here(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, private=False)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["private"] is True
+        head = await kit.world.library.head(ARTIFACT)
+        assert head is not None and not isinstance(head, Failure)
+        assert head.private
+
+    asyncio.run(scenario())
+
+
+def test_a_helper_goes_on_here_once_you_choose_a_main_model_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, private=False)
+    accept = kit.loop.inbox.accept
+
+    async def accept_then_choose(message: Inbound) -> object:
+        accepted = await accept(message)
+        kit.spec = SPEC
+        return accepted
+
+    monkeypatch.setattr(kit.loop.inbox, "accept", accept_then_choose)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        # Its message waits for a run that is kept, and gets one.
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["private"] is True
+
+    asyncio.run(scenario())
+
+
+def test_a_chat_or_artifact_kept_here_keeps_its_helpers_here(tmp_path: Path) -> None:
     kit = made(tmp_path)
 
     async def scenario() -> None:
@@ -361,7 +405,7 @@ def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) ->
         assert head is not None and not isinstance(head, Failure)
         assert head.private
 
-        # In another chat, the artifact alone keeps its helpers private now.
+        # In another chat, the artifact alone keeps its helpers here now.
         kit.private_spec.clear()
         await kit.add(2, "Louder", TWO, chat=None)
         await kit.until_answered()

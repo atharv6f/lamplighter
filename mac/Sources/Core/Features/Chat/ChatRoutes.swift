@@ -12,7 +12,7 @@ public enum ChatRoutes {
             route: .chat,
             screens: [
                 "Chat", "ChatWorking", "ChatWaiting", "ChatStopped", "ChatFailed", "ChatCap",
-                "ChatResumed", "ChatPrivate", "ChatSkill", "ChatDiffers", "ChatOutside",
+                "ChatResumed", "ChatOnThisMac", "ChatSkill", "ChatDiffers", "ChatOutside",
                 "ChatReadOnly",
             ],
             needs: ["link", "watch", "sessions"]),
@@ -38,29 +38,21 @@ public enum ChatRoutes {
             route: .artifact, screens: [], needs: ["link", "watch", "sessions", "artifacts"]),
         RouteLine(route: .artifactAlone, screens: [], needs: ["link", "artifacts"]),
     ]
-    /// Its part lines: the Private switch in the message box. Under the box,
-    /// the model of a private chat, or that a ChatGPT plan is in use. Above
-    /// it, the card that asks before the switch is turned off and the note on
-    /// a model that is still downloading. The switch and the model of a new
-    /// chat. And the chat's own model in its menu, with the answers of its acts
-    /// above the box.
+    /// Its part lines. Under the message box, that a ChatGPT plan is in use.
+    /// Above it, what came of asking again and the note on a model that is
+    /// still downloading. The model of a new chat. And the chat's own model in
+    /// its menu, with the card that asks before the chat is sent out, and the
+    /// answers of its acts, above the box.
     public static let parts = [
-        privateSwitch, privateModel, planInUse, privateCard, modelWait, homePrivate,
-        homeModel, modelMenu, modelCard, detailsMenu,
+        planInUse, askedAgain, modelWait, homeModel, modelMenu, modelCard, detailsMenu,
     ]
 
-    /// The Private switch in a chat.
-    public static let privateSwitch = PartLine(
-        into: .chat, kind: .chatComposer, screens: [], needs: "chat_privacy")
-    /// The model that answers a private chat.
-    public static let privateModel = PartLine(
-        into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
     /// That a chat uses the owner's ChatGPT plan.
     public static let planInUse = PartLine(
         into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
-    /// The card before Private is turned off.
-    public static let privateCard = PartLine(
-        into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_privacy")
+    /// What came of asking for an answer again.
+    public static let askedAgain = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_model")
     /// The note while a chat waits for its model to download.
     public static let modelWait = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "models")
@@ -70,12 +62,10 @@ public enum ChatRoutes {
     /// The chat's details, from its menu.
     public static let detailsMenu = PartLine(
         into: .chat, kind: .chatMenu, screens: [], needs: "usage")
-    /// What came of setting it.
+    /// The card that asks before the chat is sent out, and what came of
+    /// setting its model.
     public static let modelCard = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_model")
-    /// The Private switch of a chat not yet started.
-    public static let homePrivate = PartLine(
-        into: .home, kind: .homeComposer, screens: [], needs: "models")
     /// The model of a chat not yet started.
     public static let homeModel = PartLine(
         into: .home, kind: .homeBelowComposer, screens: [], needs: "chat_model")

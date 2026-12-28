@@ -37,18 +37,10 @@ NOT_A_ROOT = (
     "Session {id} is a sub-run of session {root}, which carries it on."
     " Carry that one on with: lamplighter chat --session {root}"
 )
-PRIVATE_LINE = (
-    "This session is private: only models on this Mac read it. Private does not"
-    " stop a web search or a page read."
-)
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 NO_SUCH_SESSION = (
     "The service has no session {id}, and it names each new session itself."
     " Start one with: lamplighter chat"
-)
-NOT_PRIVATE = (
-    "Session {id} is not private, and a session's privacy is set when it starts."
-    " Carry it on without --private, or start a private one."
 )
 KEPT = "[Safe mode keeps your message. It runs once safe mode ends.]"
 LEAVE_CODE = 130
@@ -85,21 +77,20 @@ class NewSession:
     """
 
     call: str
-    private: bool
     params: Callable[[str, str], JsonObject]
 
 
 async def chat_over_link(
-    path: Path, session_id: str | None, private: bool, talk: ChatTalk
+    path: Path, session_id: str | None, talk: ChatTalk
 ) -> int | None:
     """Talk to the session through the service, or give None when none answers.
 
     With no session id a new session starts with your first line, and its
-    id is shown then. A session on the phone, a helper's session, or a
-    private chat on a session that is not private is refused, with 1.
+    id is shown then. A session on the phone or a helper's session is
+    refused, with 1.
     """
     if session_id is None:
-        return await start_over_link(path, _plain(private), talk)
+        return await start_over_link(path, _plain(), talk)
     link = OwnerSocketClient(path)
     try:
         said = await greeted(link)
@@ -110,8 +101,6 @@ async def chat_over_link(
         session = await _session(link, session_id)
         if isinstance(session, str):
             return _refused(session, talk)
-        if private and not session.private:
-            return _refused(NOT_PRIVATE.format(id=session.id), talk)
         return await _talk(link, session, talk)
     finally:
         await link.close()
@@ -178,15 +167,13 @@ async def _talk(
     return await _LinkChat(link, talk, opening).talk(watch)
 
 
-def _plain(private: bool) -> NewSession:
+def _plain() -> NewSession:
     # A chat's own session, which your first line starts.
     def params(text: str, request_id: str) -> JsonObject:
-        start = records.SessionStartParams(
-            text=text, private=private, request_id=request_id
-        )
+        start = records.SessionStartParams(text=text, request_id=request_id)
         return owner_wire.to_wire(start)
 
-    return NewSession("session.start", private, params)
+    return NewSession("session.start", params)
 
 
 async def _session(link: OwnerSocketClient, session_id: str) -> records.Session | str:
@@ -227,7 +214,6 @@ class _LinkChat:
         self._opening = opening
         session = opening if isinstance(opening, records.Session) else None
         self._session = session
-        self._private = opening.private
         # The session's id is known before its start is answered, so what
         # the watch brings of it is never missed.
         self._own: str | None = None if session is None else session.id
@@ -252,8 +238,6 @@ class _LinkChat:
         # Until the input ends, or the service goes, or a second Ctrl-C
         # leaves. Every line is saved before its send returns, so the
         # input's end leaves nothing unsaved behind.
-        if self._private:
-            self._terminal.show_line(PRIVATE_LINE)
         await self._attached(watch.snapshot)
         self._prompt_if_due()
         loop = asyncio.get_running_loop()

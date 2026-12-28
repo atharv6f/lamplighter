@@ -64,6 +64,12 @@ struct WorkRowView: View {
                     TextLink(WorkWords.changeMode) { chat.chat.askForModes() }
                 }
             }
+        case .leftOut(let left):
+            // Nothing is linked where the service takes no link.
+            LeftOutView(
+                left: left,
+                chat: context.acts == nil || !context.takesLinks ? nil : chat?.chat,
+                opened: context.local["chat.left_out_open"] == .bool(true))
         }
     }
 }
@@ -293,14 +299,16 @@ struct StepLineView: View {
 }
 
 /// What the owner should know of the steps without opening them.
-private struct WorkNoteLine<Link: View>: View {
+struct WorkNoteLine<Link: View>: View {
     let icon: Icon
+    /// Amber asks the owner to look. A line that only tells them is quiet.
+    var tint = Palette.amberInk
     let words: AppWords
     @ViewBuilder let link: Link
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.blocks) {
-            IconView(icon).foregroundStyle(Palette.amberInk)
+            IconView(icon).foregroundStyle(tint)
                 .frame(width: StepLayout.iconWidth)
             FlowRow(spacing: Space.inCard, lineSpacing: Space.inControl) {
                 Phrase(words, .chatStepNote)

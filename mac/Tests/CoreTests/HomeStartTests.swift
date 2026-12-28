@@ -1,5 +1,5 @@
 // Starting a chat from the home page: the draft goes as the first message,
-// private or not, and the new chat opens once it is saved. A draft that did
+// and the new chat opens once it is saved. A draft that did
 // not go stays, one saved though its run cannot start empties the box, an
 // empty one sends nothing, and the reader has no act. A start of another
 // kind gets the new chat once, before it opens. A skill picked from the list
@@ -22,25 +22,23 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     return params
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theDraftStartsAPrivateChatAndOpensIt() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func theDraftStartsAChatAndOpensIt() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     let navigation = Navigation()
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up trip"
-    start.isPrivate = true
     start.model = "local"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["model"] == .string("local"))
     #expect(params(line)["text"] == .string("Plan the made-up trip"))
-    #expect(params(line)["private"] == .bool(true))
+    #expect((params(line)["send_out"] ?? .null) == .null)
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
-    #expect(!start.isPrivate)
     #expect(start.model == nil)
 }
 
@@ -65,7 +63,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(start.draft.isEmpty)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
     start.draft = "Plan the made-up tasting"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["skill"] == .string("tea-notes"))
     await farEnd.write(resultLine(callNumber(line), started))
@@ -88,12 +86,11 @@ private let startedInRepos = CodeStartReturns(
     start.draft = "Fix the made-up test"
     start.mode = .ask
     start.model = "local"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["repos"] == .array([.string("made-up/site"), .string("made-up/notes")]))
     #expect(params(line)["text"] == .string("Fix the made-up test"))
-    #expect(params(line)["private"] == .bool(false))
     #expect(params(line)["mode"] == .string("ask"))
     #expect(params(line)["skill"] == .string("tea-notes"))
     #expect(params(line)["model"] == .string("local"))
@@ -111,7 +108,7 @@ private let startedInRepos = CodeStartReturns(
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.pickOrLetGo(repo: "made-up/site")
     start.draft = "Fix the made-up test"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(callNumber(line), madeUpRefusal("no_such_repo", kind: .invalidInput)))
@@ -121,7 +118,7 @@ private let startedInRepos = CodeStartReturns(
     // With none picked any more, the same words start a chat like any other,
     // and the page says what came of that one.
     start.pickOrLetGo(repo: "made-up/site")
-    async let again: Void = start.send()
+    async let again: Void = start.send(sendOut: false)
     let second = await sentCall(farEnd)
     #expect(second["method"] == .string("session.start"))
     #expect(!start.pressedForCode)
@@ -148,7 +145,7 @@ private let startedInRepos = CodeStartReturns(
     let navigation = Navigation()
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     let refused = madeUpRefusal("bad_request", kind: .invalidInput)
     await farEnd.write(refusalLine(callNumber(line), refused))
@@ -167,15 +164,13 @@ private let startedInRepos = CodeStartReturns(
         let navigation = Navigation()
         let start = HomeStart(acts: rig.runner, navigation: navigation)
         start.draft = "Plan the made-up trip"
-        start.isPrivate = true
-        async let sent: Void = start.send()
+        async let sent: Void = start.send(sendOut: false)
         let line = await sentCall(farEnd)
         // The chat and its message are saved; only its run ends at once.
         let refused = madeUpRefusal(reason, kind: kind, effect: .done)
         await farEnd.write(refusalLine(callNumber(line), refused))
         await sent
         #expect(start.draft.isEmpty, "a second press would start a second chat: \(reason)")
-        #expect(!start.isPrivate)
         #expect(!start.hasMessage)
         // The refusal names no chat, so the page stays, its line saying why.
         #expect(navigation.current == .home)
@@ -188,7 +183,7 @@ private let startedInRepos = CodeStartReturns(
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.draft = "  \n "
     #expect(!start.hasMessage)
-    await start.send()
+    await start.send(sendOut: false)
     #expect(start.control?.state == .ready)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
@@ -197,7 +192,7 @@ private let startedInRepos = CodeStartReturns(
     let start = HomeStart(acts: nil, navigation: Navigation())
     start.draft = "Plan the made-up trip"
     #expect(start.control == nil)
-    await start.send()
+    await start.send(sendOut: false)
     #expect(start.draft == "Plan the made-up trip")
 }
 
@@ -207,7 +202,7 @@ private let startedInRepos = CodeStartReturns(
     let navigation = Navigation()
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let first = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(
@@ -238,7 +233,7 @@ private let startedInRepos = CodeStartReturns(
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.draft = "Plan the made-up trip"
     start.mode = .readOnly
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["mode"] == .string("read_only"))
     await farEnd.write(resultLine(callNumber(line), started))
@@ -253,7 +248,7 @@ private let startedInRepos = CodeStartReturns(
     let farEnd = await rig.link.connect()
     let start = HomeStart(acts: rig.runner, navigation: Navigation())
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(params(line)["mode"] == nil)
     await farEnd.write(resultLine(callNumber(line), started))
@@ -281,7 +276,7 @@ private let startedInRepos = CodeStartReturns(
         openWhenGiven = navigation.current
     }
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
@@ -301,7 +296,7 @@ private let startedInRepos = CodeStartReturns(
     start.choose("made-up.start") { given.append($0) }
     start.choose(nil)
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
@@ -330,16 +325,15 @@ private let startedInRepos = CodeStartReturns(
     let rig = ActRig()
     let navigation = Navigation()
     let left = homeStart(rig, navigation)
-    left.draft = "A made-up private message"
-    left.isPrivate = true
+    left.draft = "A made-up message"
     left.model = "local"
     left.mode = .ask
     left.pickOrLetGo(repo: "made-up/repo")
     left.leave()
 
     let again = homeStart(rig, navigation)
-    #expect(again.draft == "A made-up private message")
-    #expect(again.isPrivate && again.model == "local" && again.mode == .ask)
+    #expect(again.draft == "A made-up message")
+    #expect(again.model == "local" && again.mode == .ask)
     #expect(again.repos == ["made-up/repo"])
     #expect(again.attachments != nil && again.attachments === left.attachments)
 
@@ -347,7 +341,7 @@ private let startedInRepos = CodeStartReturns(
     again.draft = " "
     again.leave()
     let plain = homeStart(rig, navigation)
-    #expect(plain.draft.isEmpty && !plain.isPrivate && plain.model == nil && plain.mode == nil)
+    #expect(plain.draft.isEmpty && plain.model == nil && plain.mode == nil)
     #expect(plain.repos.isEmpty)
 }
 
@@ -363,18 +357,18 @@ private let startedInRepos = CodeStartReturns(
     #expect(homeStart(rig, navigation).draft.isEmpty)
     let cleared = openExample()
     cleared.draft = ""
-    cleared.isPrivate = true
+    cleared.model = "local"
     cleared.leave()
-    #expect(!homeStart(rig, navigation).isPrivate)
+    #expect(homeStart(rig, navigation).model == nil)
 
     let changed = openExample()
     changed.draft += ", and more"
-    changed.isPrivate = true
+    changed.model = "local"
     let images = changed.attachments
     changed.leave()
     #expect(changed.draft == "A made-up example, and more")
     #expect(homeStart(rig, navigation).draft == "A made-up example, and more")
-    #expect(homeStart(rig, navigation).isPrivate)
+    #expect(homeStart(rig, navigation).model == "local")
     #expect(images != nil && homeStart(rig, navigation).attachments === images)
 
     // A message that waits already stays.
@@ -406,7 +400,7 @@ func aFirstMessageOnItsWayIsNotSentFromAPageOpenedMeanwhile()
     let navigation = Navigation()
     let start = homeStart(rig, navigation)
     start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     let meanwhile = homeStart(rig, navigation)
     #expect(meanwhile.draft == "Plan the made-up trip")
@@ -426,7 +420,7 @@ func aFirstMessageOnItsWayIsNotSentFromAPageOpenedMeanwhile()
     navigation.openHome(writing: "A made-up example")
     let example = homeStart(rig, navigation)
     example.draft += ", and more"
-    async let sent: Void = example.send()
+    async let sent: Void = example.send(sendOut: false)
     let line = await sentCall(farEnd)
     example.leave()
     #expect(homeStart(rig, navigation).draft.isEmpty)

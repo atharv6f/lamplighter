@@ -236,9 +236,10 @@ def _not_listed(server: str, failure: SessionFailure, had_token: bool) -> str:
 def used_definitions(
     mapping: MappingFile, tools: list[dict[str, Any]]
 ) -> dict[str, JsonObject] | str:
-    """Give each tool a row or an undo uses, as the server sent it."""
+    """Give each tool a row, an undo or a name uses, as the server sent it."""
     used = {row.server_tool for row in mapping.rows}
     used |= {row.undo.tool for row in mapping.rows if row.undo is not None}
+    used |= {row.named_by for row in mapping.rows if row.named_by is not None}
     found: dict[str, JsonObject] = {}
     for tool in tools:
         name = tool.get("name")
@@ -377,6 +378,8 @@ def row_lines(
         lines.append(f"  Dropped by your file: {escaped(', '.join(mapped.drop))}.")
     lines += _bound_lines(row, mapped)
     lines += _undo_lines(row, definitions)
+    if row.named_by is not None:
+        lines.append(f"  Its {row.target[0]} is named by: {escaped(row.named_by)}.")
     if row.sends is not None:
         lines.append(
             "  A job may send with it by itself, to a place you agree to with the job:"

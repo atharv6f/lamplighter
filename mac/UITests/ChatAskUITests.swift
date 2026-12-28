@@ -3,7 +3,8 @@
 // it. The chat asks to read a web page; Apple's accessibility audit finds
 // nothing on the page but contrast, which the Design tests measure from the
 // colours; one press on "Allow once" answers it, the service's changes come
-// on the stream, and the card gives way to the step it allowed, at work.
+// on the stream, and the card gives way to the step it allowed, at work. In an
+// email the owner can write their own words first, and take them back.
 
 import XCTest
 
@@ -59,5 +60,58 @@ final class ChatAskUITests: XCTestCase {
         picture.name = "chat_question_answered"
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    @MainActor func testTheOwnerWritesInAnEmailBeforeTheirYes() throws {
+        let app = XCUIApplication()
+        let fixture = fixtures.appendingPathComponent("screens/ChatAsk.email.json")
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+
+        let change = app.links["Change the words first"]
+        XCTAssertTrue(change.waitForExistence(timeout: drawn))
+        change.click()
+        let subject = app.textFields["Subject"]
+        XCTAssertTrue(subject.waitForExistence(timeout: drawn))
+        let asked = try XCTUnwrap(subject.value as? String)
+        scrollItsBox(to: subject, in: app)
+        subject.click()
+        app.typeKey(.end, modifierFlags: [])
+        app.typeText(" and Friday")
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", asked + " and Friday"), object: subject)
+        let written = XCTWaiter.wait(for: [typed], timeout: 5) == .completed
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "email_changed_on_its_card"
+        picture.lifetime = .keepAlways
+        add(picture)
+        // Words that went to the message box instead mean the click missed the field.
+        XCTAssertTrue(
+            written,
+            "Subject: \(String(describing: subject.value)). Message:"
+                + " \(String(describing: app.textViews["Message"].value))."
+                + " Window: \(app.windows.firstMatch.frame). Field: \(subject.frame)")
+
+        // The way back puts the model's words in place again.
+        app.buttons["Cancel"].click()
+        XCTAssertTrue(subject.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(change.exists)
+        change.click()
+        XCTAssertTrue(subject.waitForExistence(timeout: drawn))
+        XCTAssertEqual(subject.value as? String, asked)
+    }
+
+    /// Scrolls the question's box until a field in it is whole in sight. In a short
+    /// window the box is low, and a click on a field further down lands beside it.
+    @MainActor private func scrollItsBox(to field: XCUIElement, in app: XCUIApplication) {
+        let box = app.scrollViews.containing(.textField, identifier: "Subject").firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: drawn))
+        for _ in 0..<20 where !box.frame.contains(field.frame) {
+            let down = field.frame.maxY > box.frame.maxY
+            box.scroll(byDeltaX: 0, deltaY: down ? -20 : 20)
+        }
+        XCTAssertTrue(
+            box.frame.contains(field.frame),
+            "The field can't be brought into sight: \(field.frame) in \(box.frame)")
     }
 }

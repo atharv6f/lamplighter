@@ -26,6 +26,8 @@ struct NeedsYouHereView: View {
         case .waits(let entry):
             if let card = needsYouCard(entry, store: store) {
                 NeedsYouCardView(card: card, entry: entry, context: context)
+            } else if entry.kind == .connect, let app = entry.app, let job = entry.job {
+                JobConnectCard(app: app, job: job, entry: entry, context: context).id(entry.id)
             }
         case .putOff(let entry):
             PutOffLine(entry: entry, context: context)

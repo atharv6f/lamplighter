@@ -1,5 +1,6 @@
 // The button in an artifact's head that opens the list of its earlier
-// versions, and the three dots beside it, which hold Delete.
+// versions, and the three dots beside it, which hold
+// Rename and Delete.
 
 import Core
 import Design
@@ -116,6 +117,7 @@ private struct VersionEntry: View {
 /// The three dots over an artifact. They hold what is seldom wanted.
 struct ArtifactMoreMenu: View {
     let artifact: Artifact
+    let rename: ArtifactRename
     let context: ScreenContext
     @State private var open = false
 
@@ -125,6 +127,10 @@ struct ArtifactMoreMenu: View {
                 .overlay(alignment: .topTrailing) {
                     if open {
                         PageMenu(close: { open = false }) {
+                            MenuEntry(ChatsInOrderWords.rename) {
+                                open = false
+                                rename.begin(from: artifact.title)
+                            }
                             MenuEntry(DeletingWords.delete) {
                                 open = false
                                 context.askToDelete(artifact: artifact)

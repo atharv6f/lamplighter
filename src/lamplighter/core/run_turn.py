@@ -1,6 +1,6 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
@@ -19,7 +19,14 @@ from lamplighter.core.artifact_tools import with_artifacts
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
 from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
+from lamplighter.core.carried_over import carried_over
 from lamplighter.core.check_step import run_check
+from lamplighter.core.connect_app import (
+    CONNECT_APP,
+    ConnectRead,
+    WithConnecting,
+    with_connect_app,
+)
 from lamplighter.core.connector_grant import (
     app_opened_by,
     loaded_before_reply,
@@ -29,6 +36,7 @@ from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
+from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
@@ -36,7 +44,12 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
-from lamplighter.core.heard import heard_in, wrong_day_refusal, wrong_moment_refusal
+from lamplighter.core.heard import (
+    heard_in,
+    unknown_address_refusal,
+    wrong_day_refusal,
+    wrong_moment_refusal,
+)
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.job_sends import HeldBefore, Sending, held_before, sending_of
@@ -78,6 +91,7 @@ from lamplighter.core.next_move import (
     Wait,
     WakeTest,
     calls_after,
+    ends_the_open_run,
     next_move,
     starts_work,
 )
@@ -104,7 +118,7 @@ from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.send_step import read_before_sending
 from lamplighter.core.shared_card import NextCall
-from lamplighter.core.shared_words import leaving
+from lamplighter.core.shared_words import Leaving, leaving
 from lamplighter.core.sign_in_step import (
     await_sign_in,
     save_signed_in,
@@ -128,6 +142,7 @@ from lamplighter.ports import (
     utc_text,
     visible_within,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 _SOURCE = "run_turn"
 # Room in a record for what `reply_ready` holds besides the reply: the
@@ -233,6 +248,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.for_job and not shadow:
+        provided = with_connect_app(provided)
     if spec.artifact_types:
         provided = with_artifacts(provided, spec.artifact_types)
     if spec.asks_you and not shadow:
@@ -246,7 +263,7 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
-        read = await _read_pass(session_id, events, deps)
+        read = await _read_pass(session_id, events, spec.private, deps)
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
@@ -304,11 +321,12 @@ def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
 
 
 async def _read_pass(
-    session_id: str, events: list[Event], deps: Deps
+    session_id: str, events: list[Event], kept: bool, deps: Deps
 ) -> tuple[RunView, list[InboxEntry], str, "_Limits"] | Failure:
     """Read what one pass decides on: the view, the rows, the time and the limits.
 
     New events are added to `events`, which the loop keeps across passes.
+    `kept` says that the turn's run is kept on this Mac.
     """
     # Cleared before the inbox is read: a stop saved before this finds
     # its row in the read, and one saved after sets the flag again.
@@ -321,16 +339,30 @@ async def _read_pass(
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
         return pending
-    rows = [row for row in pending if row.inbound.conversation == session_id]
     view = view_of(events)
     if isinstance(view, Failure):
         return view
+    is_open = view.run_id is not None
+    rows = [
+        row
+        for row in pending
+        if row.inbound.conversation == session_id
+        and (kept or _needs_no_model(row, is_open))
+    ]
     # Read once for the pass, so every check of it sees one time.
     now = utc_text(deps.clock.now())
     limits = await _limits(deps)
     if isinstance(limits, Failure):
         return limits
     return view, rows, now, limits
+
+
+def _needs_no_model(row: InboxEntry, is_open: bool) -> bool:
+    # A message kept on this Mac is left for a run that is kept here too. One you
+    # took back is used up with no model reading it, and one that replaces an
+    # earlier message first ends the open run, as a stop does.
+    ends_it = is_open and ends_the_open_run(row.inbound)
+    return row.taken_back or ends_it or not row.inbound.private
 
 
 # What a pass reads once: the caps reached, the configs out of use, the
@@ -652,6 +684,11 @@ async def _tool_move(
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
+    if deps.files_here is not None and spec.workspace is None:
+        writer = _writer(session_id, view, spec)
+        reader = FilesReader(writer, spec.private, _typed(view, events, spec))
+        tools = WithFilesHere(deps.tools, deps.files_here, reader)
+        deps = replace(deps, tools=tools)
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
     mode = await decision_mode(session_id, events, deps.log)
@@ -665,24 +702,64 @@ async def _tool_move(
         return await decide_and_run_reads(
             session_id, view, move, shown, spec, deps, mode, sends
         )
-    call, name = move.call, move.call.call.name
+    call = move.call
     deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
+    return await _decided_with_what_was_said(
+        session_id, view, move, events, shown, spec, deps, mode
+    )
 
-    def wrong_day(call: OpenCall) -> Decision | None:
+
+def _writer(session_id: str, view: RunView, spec: RunSpec) -> str:
+    # Each run of a job has a session of its own and goes on with what the runs
+    # before it wrote. On another model that takes your yes to send the job out.
+    job = None if view.stamp is None else view.stamp.job_id
+    if job is None or not (spec.private or spec.own_job_sent_out):
+        return session_id
+    return f"job {job}"
+
+
+def _typed(view: RunView, events: Sequence[Event], spec: RunSpec) -> tuple[str, ...]:
+    # Where you may have named a file. What a helper is asked, a model wrote, and
+    # it may have written what a job is told to do.
+    if spec.depth > 0:
+        return ()
+    told = {event.seq for event in events if event.payload.get("job_id") is not None}
+    texts = (text for seq, text in view.your_words if seq not in told)
+    return (*texts, *(file.name for file in view.files))
+
+
+async def _decided_with_what_was_said(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    events: tuple[Event, ...],
+    shown: Mapping[str, ToolEntry],
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> GaveWay | Failure | None:
+    # Holds the call, and those after it that may be asked about with it, against
+    # what you said and what the run has read, and then decides it.
+    def heard() -> Heard:
+        return heard_in(events, view, spec, deps.clock.now(), deps.zone())
+
+    def slip(call: OpenCall) -> Decision | None:
         arguments, entry = call.call.arguments or {}, shown[call.call.name]
-
-        def heard() -> Heard:
-            return heard_in(events, view, spec, deps.clock.now(), deps.zone())
-
-        return wrong_moment_refusal(arguments, entry, view, heard) or wrong_day_refusal(
-            arguments, entry, view, heard
+        return (
+            wrong_moment_refusal(arguments, entry, view, heard)
+            or wrong_day_refusal(arguments, entry, view, heard)
+            or unknown_address_refusal(arguments, entry, spec, heard)
         )
+
+    def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
+        carried = carried_over(call, shown[call.call.name], events, view, spec)
+        return replace(sends, carried_over=carried)
 
     sends = await _by_the_jobs_lines(session_id, view, move, shown, events, deps)
     if isinstance(sends, Failure):
         return sends
-    wrong = wrong_day(call)
-    entry, first = shown[name], sends.first
+    call, wrong = move.call, slip(move.call)
+    entry, first = shown[call.call.name], sends.first
     unread = first if first is None or first.read is None else None
     if (
         unread is not None
@@ -700,9 +777,12 @@ async def _tool_move(
         spec,
         deps,
         mode,
-        await leaving(call, events, view, spec, deps.name_finder),
+        with_carried(call, await leaving(call, events, view, spec, deps.name_finder)),
         wrong,
-        [NextCall(e, shown[e.call.name], wrong_day(e)) for e in sends.after],
+        [
+            NextCall(e, shown[e.call.name], slip(e), with_carried(e, Leaving()))
+            for e in sends.after
+        ],
         first or sends.held,
     )
 
@@ -727,6 +807,10 @@ async def _with_the_core_s_tools(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == CONNECT_APP:
+        connected = {each.whose.service for each in spec.connector_sets}
+        ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
+        deps = replace(deps, tools=WithConnecting(deps.tools, ask))
     if name in ASKING_TOOLS:
         read = await _asking_read(view, call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))

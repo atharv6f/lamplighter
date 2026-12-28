@@ -14,11 +14,12 @@ its new words, so a change of one capital letter counts. Last, your command
 is accepted, a tainted call is held, a quote found in your words is
 accepted as yours, and anything else is held as inferred.
 
-A private item reaches only private sessions. So an item never takes the
-place of one that reaches further: a private correction cannot name a
-shared item, a private twin is no duplicate of a shared candidate, and a
-private item never retires a shared twin. Each would leave ordinary
-sessions without the fact.
+A private item is kept on this Mac and reaches only the sessions kept here. So
+an item never takes the place of one that reaches further: a private twin is no
+duplicate of a shared candidate, and a private item never retires a shared
+one. Each would leave the other sessions without the fact. A private
+correction of a shared item is saved beside it: the sessions kept here go by
+the correction, and the others by the item, until you let the correction out.
 """
 
 import hashlib
@@ -175,21 +176,32 @@ def retirements(
 ) -> tuple[str, ...]:
     """Give the ids an untainted active item retires, in order and each once.
 
-    First the item its `replaces` names, while that one is still active.
+    First the item its `replaces` names, while that one is still active and
+    reaches no further.
     Then each held twin, since your words said what the held copy says.
-    Then each tainted active twin, since your own copy now takes its place.
+    Then each active twin that is tainted, or that a correction kept on this
+    Mac hides from this session, since your own copy now takes its place.
     A held or tainted item retires nothing.
     """
     if item.status != "active" or item.tainted:
         return ()
     found: list[str] = []
     named = next((other for other in items if other.id == item.replaces), None)
-    if named is not None and named.status == "active":
+    if (
+        named is not None
+        and named.status == "active"
+        and reaches_as_far(item.private, named.private)
+    ):
         found.append(named.id)
     found_twins = twins(item.text, items, private, item.id)
     same = [twin for twin in found_twins if reaches_as_far(item.private, twin.private)]
     found += [twin.id for twin in same if twin.status == "quarantined"]
-    found += [twin.id for twin in same if twin.status == "active" and twin.tainted]
+    found += [
+        twin.id
+        for twin in same
+        if twin.status == "active"
+        and (twin.tainted or not in_use(twin, items, private))
+    ]
     return tuple(dict.fromkeys(found))
 
 
@@ -249,10 +261,14 @@ def _text_you_wrote(candidate: Candidate, text: str) -> str | None:
 def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:
     return any(
         item.id == candidate.replaces
-        and reaches_as_far(candidate.private, item.private)
-        and in_use(item, stored, candidate.sees_private)
+        and in_use(item, stored, candidate.sees_private or _is_own(item, candidate))
         for item in stored
     )
+
+
+def _is_own(item: MemoryItem, candidate: Candidate) -> bool:
+    # A chat you sent out may name what it saved itself while it was kept here.
+    return item.session_id is not None and item.session_id == candidate.session_id
 
 
 def _change_saved_already(

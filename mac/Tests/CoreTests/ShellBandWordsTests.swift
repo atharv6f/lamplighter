@@ -63,10 +63,8 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
 @Test func theDownModelsBandSaysWhatWaits() {
     let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
     #expect(
-        ShellBand.modelDown(ModelDown(since: since, work: .privateWaits(restOn: .paid))).words(
-            in: london
-        ).text
-            == "The model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses the paid model."
+        ShellBand.modelDown(ModelDown(since: since, work: .waitsOnThisMac)).words(in: london).text
+            == "The model on this Mac is not answering, since 1:52 PM. Chats and jobs on this Mac wait. Other work uses the paid model."
     )
     #expect(
         ShellBand.modelDown(ModelDown(since: since, work: .stops)).words(in: london).text
@@ -79,25 +77,10 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     )
 }
 
-@Test func theBandSaysWhichModelIsAwayAndWhichWorks() {
-    func said(_ work: WorkWithoutIt) -> String {
-        let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
-        return ShellBand.modelDown(ModelDown(since: since, work: work)).words(in: london).text
-    }
+@Test func theBandSaysThatAnotherModelHereDoesTheMainOnesWork() {
+    let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
     #expect(
-        said(.privateWaits(restOn: .onThisMac))
-            == "A model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses another model on this Mac."
-    )
-    #expect(
-        said(.onlyPrivateRuns)
-            == "Your main model is not answering, since 1:52 PM. Only private chats and private jobs run until it is back."
-    )
-    #expect(
-        said(.goesTo(.paid))
-            == "Your main model is not answering, since 1:52 PM. The paid model does its work until it is back."
-    )
-    #expect(
-        said(.goesTo(.onThisMac))
+        ShellBand.modelDown(ModelDown(since: since, work: .goesToAnother)).words(in: london).text
             == "Your main model is not answering, since 1:52 PM. Another model on this Mac does its work until it is back."
     )
 }

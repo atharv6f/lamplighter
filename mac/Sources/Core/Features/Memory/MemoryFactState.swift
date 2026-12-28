@@ -39,8 +39,12 @@ public struct MemoryFactPage: Sendable, Equatable {
     public let looksAgain: Bool
     /// What a correction copies from the fact.
     public let kind: MemoryType
-    /// Whether only private chats see the fact, which a correction keeps.
-    public let isPrivate: Bool
+    /// Whether only models on this Mac are given the fact, which the owner can
+    /// change with one press. Nothing is said of it while no paid model is set
+    /// up, since every model is given it then.
+    public let onlyOnThisMac: Bool
+    /// The mark of the fact as shown.
+    public let rev: Rev
 }
 
 /// The outside text a fact came after.
@@ -68,30 +72,38 @@ let memoryHeldDays = 30
 /// How long a fact goes unconfirmed before it is offered for another look.
 let memoryLookAgainDays = 90
 
-/// Builds an open fact from `memory.get` and the store's chats.
+/// Builds an open fact from `memory.get` and the store's chats. `hasPaidModel`
+/// says whether a paid model is set up.
 public func memoryFactState(
-    _ read: ReadState<MemoryGetReturns>, sessions: [SessionId: Session], now: Date,
-    zone: DrawingZone
+    _ read: ReadState<MemoryGetReturns>, sessions: [SessionId: Session], hasPaidModel: Bool,
+    now: Date, zone: DrawingZone
 ) -> MemoryFactState {
     switch read {
     case .notAsked, .loading: .loading
     case .failed(let failure): .failed(failure)
-    case .loaded(let answer): .fact(factPage(answer, sessions: sessions, now: now, zone: zone))
+    case .loaded(let answer):
+        .fact(
+            factPage(
+                answer, sessions: sessions, hasPaidModel: hasPaidModel, now: now, zone: zone))
     }
 }
 
 private func factPage(
-    _ answer: MemoryGetReturns, sessions: [SessionId: Session], now: Date, zone: DrawingZone
+    _ answer: MemoryGetReturns, sessions: [SessionId: Session], hasPaidModel: Bool, now: Date,
+    zone: DrawingZone
 ) -> MemoryFactPage {
     let fact = answer.fact
+    let onlyOnThisMac = fact.private && hasPaidModel
     let unconfirmed = MemoryDays.days(from: fact.confirmedAt.date, to: now, in: zone)
     let looksAgain = fact.status == .active && unconfirmed >= memoryLookAgainDays
     return MemoryFactPage(
         id: fact.id, text: fact.text, from: from(answer, sessions, now: now, zone),
-        opens: opens(answer), note: note(fact, looksAgain: looksAgain, now: now, zone),
+        opens: opens(answer),
+        note: note(
+            fact, onlyOnThisMac: onlyOnThisMac, looksAgain: looksAgain, now: now, zone),
         source: fact.readOutside ? answer.source.map { .text($0) } ?? .notKept : nil,
         inUse: inUse(fact), looksAgain: looksAgain, kind: fact.memoryType,
-        isPrivate: fact.private)
+        onlyOnThisMac: onlyOnThisMac, rev: fact.factRev)
 }
 
 /// "From Flights to Porto, Sunday", or "You typed this on November 3".
@@ -115,12 +127,12 @@ private func opens(_ answer: MemoryGetReturns) -> Route? {
 }
 
 private func note(
-    _ fact: Fact, looksAgain: Bool, now: Date, _ zone: DrawingZone
+    _ fact: Fact, onlyOnThisMac: Bool, looksAgain: Bool, now: Date, _ zone: DrawingZone
 ) -> AppWords? {
     var lines: [AppWords] = []
     // A fact that waits says so on its card.
     if fact.readOutside && fact.status == .active { lines.append(MemoryWords.cameAfterOutside) }
-    if fact.private { lines.append(MemoryWords.onlyPrivate) }
+    if onlyOnThisMac { lines.append(MemoryWords.onlyOnThisMac) }
     if looksAgain {
         let since = MemoryDays.made(fact.confirmedAt.date, now: now, in: zone)
         lines.append("You last confirmed it on \(since).")

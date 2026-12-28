@@ -45,9 +45,9 @@ func withGitHubNotConnectedTheListIsTheWayToConnectIt(screen: String) throws {
 
 @MainActor
 @Test(arguments: [
-    ("CopyChanges", CopyUse.free(onlyPrivate: false)),
-    ("CopyChanges.continuing", .free(onlyPrivate: false)),
-    ("CopyChanges.deleting", .free(onlyPrivate: false)),
+    ("CopyChanges", CopyUse.free(isKept: false)),
+    ("CopyChanges.continuing", .free(isKept: false)),
+    ("CopyChanges.deleting", .free(isKept: false)),
     ("CopyChanges.held", .held(ConnectionsWords.copyInUse)),
 ])
 func whatAChatChangedIsReadWithWhatMayBeDoneWithIt(screen: String, use: CopyUse) throws {

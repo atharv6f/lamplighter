@@ -19,7 +19,7 @@
       "folders",
       "jobs",
       "models",
-      "chat_privacy",
+      "chat_model",
       "links"
     ],
     "limits": {
@@ -1319,7 +1319,8 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 2,
-              "title": "Evening notes"
+              "title": "Evening notes",
+              "private": false
             },
             {
               "thing_kind": "fact",
@@ -1327,14 +1328,17 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 0,
-              "title": "Invoices go to the shared folder"
+              "title": "Invoices go to the shared folder",
+              "private": false
             },
             {
               "thing_kind": "chat",
               "id": "ses_made_up_5",
-              "state": "hidden",
+              "state": "there",
               "at": "2026-12-09T14:01:00Z",
-              "newer_turns": 0
+              "newer_turns": 0,
+              "private": true,
+              "title": "Tax papers"
             }
           ],
           "used_in": [
@@ -1344,7 +1348,8 @@
               "state": "there",
               "at": "2026-12-09T13:27:00Z",
               "newer_turns": 0,
-              "title": "Landlord mail"
+              "title": "Landlord mail",
+              "private": false
             }
           ],
           "at_pos": 1

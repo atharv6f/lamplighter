@@ -114,27 +114,19 @@ extension ShellBand {
         }
     }
 
-    /// The model that is away, told apart from the one that works when that
-    /// is on this Mac too.
     private func awayName(_ work: WorkWithoutIt) -> AppWords {
         switch work {
-        case .stops, .privateWaits(restOn: .paid): "The model on this Mac"
-        case .privateWaits(restOn: .onThisMac): "A model on this Mac"
-        case .onlyPrivateRuns, .goesTo: "Your main model"
+        case .stops, .waitsOnThisMac: "The model on this Mac"
+        case .goesToAnother: "Your main model"
         }
     }
 
     private func withoutIt(_ work: WorkWithoutIt) -> AppWords {
         switch work {
         case .stops: "Nothing can run until it is back."
-        case .onlyPrivateRuns:
-            "Only private chats and private jobs run until it is back."
-        case .privateWaits(restOn: .paid):
-            "Private chats and private jobs wait. Other work uses the paid model."
-        case .privateWaits(restOn: .onThisMac):
-            "Private chats and private jobs wait. Other work uses another model on this Mac."
-        case .goesTo(.paid): "The paid model does its work until it is back."
-        case .goesTo(.onThisMac):
+        case .waitsOnThisMac:
+            "Chats and jobs on this Mac wait. Other work uses the paid model."
+        case .goesToAnother:
             "Another model on this Mac does its work until it is back."
         }
     }

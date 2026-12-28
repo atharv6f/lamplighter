@@ -30,6 +30,7 @@ from lamplighter.ports import (
     Failure,
     JobStore,
     ModelRequest,
+    OccurrenceRow,
     ToolProvider,
     config_record_id,
 )
@@ -228,20 +229,32 @@ def test_you_are_told_a_model_is_down_only_once_it_was_fetched(
         checks = dict.fromkeys(names, health)
         return dataclasses.replace(made.parts.models(config), health=checks)
 
-    absent = frozenset[str]() if fetched else frozenset(names)
-    parts = dataclasses.replace(made.parts, models=models, not_fetched=lambda: absent)
+    looks: list[None] = []
+
+    def absent() -> frozenset[str]:
+        looks.append(None)
+        return frozenset() if fetched else frozenset(names)
+
+    parts = dataclasses.replace(made.parts, models=models, not_fetched=absent)
     held = dataclasses.replace(made, parts=parts)
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(held.config, held.parts))
+        await until(lambda: bool(looks), "watch its models")
         for _ in range(5):
             await held.clock.advance(60.0)
+        if fetched:
+            # A second message waits its turn, and a stop would wait for it.
+            await until_in_time(lambda: len(told()) == len(names), held.clock, "tell")
         stop_politely()
         return await ended(running)
 
+    def told() -> list[str]:
+        sent = sent_starting(held.api, "")
+        return [text for text in sent if "is not answering" in text]
+
     assert asyncio.run(scene()) == 0
-    told = [text for text in sent_starting(held.api, "") if "is not answering" in text]
-    assert bool(told) is fetched
+    assert len(told()) == (len(names) if fetched else 0)
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(
@@ -334,20 +347,22 @@ PRIVATE_JOB = (
 )
 
 
-def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
-    short_tmp: Path,
-) -> None:
-    made = served(short_tmp)
-    variant = stored_variant(made)
+def private_job_run(
+    made: Served, variant: str, health: Mapping[str, Health]
+) -> OccurrenceRow:
+    """Run the service until its private job was let in or refused.
+
+    `variant` is made the active config, and `health` holds its models'.
+    """
     append(made, override(variant, own_id(made)))
     models = made.parts.models
 
     def with_local(config: Config) -> ModelSet:
-        # Only the config made active has a model on this Mac, and it is up.
+        # Only the config made active has models to ask.
         built = models(config)
         if config_record_id(config_record(config)) != variant:
             return built
-        return dataclasses.replace(built, health={"local": Health(True)})
+        return dataclasses.replace(built, health=health)
 
     made = dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, models=with_local)
@@ -364,12 +379,33 @@ def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
+    (row,) = ledger_rows(made.folder)
+    return row
+
+
+def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = stored_variant(made)
+    row = private_job_run(made, variant, {"local": Health(True)})
     # The job was let in and its run started on the active config. A job
     # refused at its start has no run. The kit's model does not stay on
     # this Mac, so the run itself then ends with no model to call.
-    (row,) = ledger_rows(made.folder)
     events = session_events(made.folder, row.session_id or "")
     assert started_on_events(events) == [variant]
+
+
+def test_a_private_job_is_refused_when_only_a_model_it_may_not_call_is_up(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    main = made.config.routes[-1].models[0]
+    health = {"local": Health(False), main: Health(True)}
+    row = private_job_run(made, stored_variant(made), health)
+    assert (row.state, row.reason) == ("refused", "local_model_down")
+    # It was refused before its start, not by a run that found no model.
+    assert row.session_id is None or not session_events(made.folder, row.session_id)
 
 
 def started_on_events(events: tuple[Event, ...]) -> list[object]:

@@ -71,11 +71,6 @@ public enum ConnectionsWords {
     public static let continueInNewChat: AppWords = "Continue in a new chat"
     /// The new chat's first message.
     public static let firstMessage: AppWords = "What should Lamplighter do next?"
-    /// Makes the new chat private.
-    public static let privateChat: AppWords = "Private chat"
-    /// Beside that switch when it can't be turned off.
-    public static let privateOnly: AppWords =
-        "Private, because a private chat made some of these changes"
     /// Sends the first message.
     public static let send: AppWords = "Send"
     /// Why a copy can be neither continued nor deleted: a chat works in it.

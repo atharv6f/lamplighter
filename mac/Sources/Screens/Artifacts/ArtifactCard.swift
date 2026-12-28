@@ -55,9 +55,7 @@ struct ArtifactCard: View {
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page =
-            row.mayShow(shown.artifact)
-            ? ArtifactPages.pictured(shown).map { PageFonts.added(to: $0, look: shown.look) } : nil
+        let page = ArtifactPages.pictured(shown).map { PageFonts.added(to: $0, look: shown.look) }
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
@@ -100,11 +98,7 @@ struct ArtifactCard: View {
 
     private func caption(_ artifact: Artifact) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            if row.mayShow(artifact) {
-                RecordTextView(RecordText(artifact.title), role: .artifactTitle)
-            } else {
-                Phrase(ArtifactWords.isPrivate, .artifactTitle)
-            }
+            RecordTextView(RecordText(artifact.title), role: .artifactTitle)
             Spacer(minLength: 0)
             if let type = ArtifactWords.type(artifact.type) {
                 Phrase(type, .artifactType).fixedSize()

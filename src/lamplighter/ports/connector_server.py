@@ -184,7 +184,9 @@ class ConnectorRow:
     names and the dropped ones taken out, and no other arguments allowed,
     and `description` is the approved one. The class and `seen_by_others`
     are yours. `target` names the arguments whose values say what a call
-    touches. `sends` says how a job may send with it by itself, or None.
+    touches. `named_by` is the server's tool that tells what the one target
+    is called, for a target that is an id no person can read. `sends` says how
+    a job may send with it by itself, or None.
     """
 
     model_name: str
@@ -198,6 +200,7 @@ class ConnectorRow:
     output_cap: int
     target: tuple[str, ...]
     undo: UndoRule | None
+    named_by: str | None = None
     sends: SendRule | None = None
 
 
