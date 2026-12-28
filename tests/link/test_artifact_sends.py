@@ -6,6 +6,7 @@ made-up tools.
 
 import asyncio
 import dataclasses
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -17,7 +18,7 @@ from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.sqlite import SqliteEffectLedger, SqliteOutbox
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, OwnParts
-from lamplighter.app.link.artifact_files import FileMakers
+from lamplighter.app.link.artifact_files import FileMakers, MakeFile
 from lamplighter.app.link.artifact_sends import SendParts, artifact_sends, link_of
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.comments import CommentsLink
@@ -192,8 +193,19 @@ class Desk:
 def desk(folder: Path, *accounts: Account) -> Desk:
     """Give a desk with one document, and these accounts connected."""
     bench = chats_bench(folder)
-    stores = artifact(bench)
-    apps = MadeUpApps(accounts)
+    artifact(bench)
+    return desk_with(bench, word, accounts)
+
+
+def desk_with(
+    bench: Bench,
+    make: MakeFile,
+    accounts: Sequence[Account],
+    more: Iterable[object] = (),
+) -> Desk:
+    """Give a desk for the document that is in the store. `more` are other parts."""
+    stores = bench.context.own.get(KeptThings).artifacts
+    apps = MadeUpApps(tuple(accounts))
     ledger = SqliteEffectLedger(bench.connection, bench.clock, LIMIT)
     loop = dataclasses.replace(
         in_memory(ModelByRequest(no_model), clock=bench.clock, tools=apps),
@@ -212,10 +224,11 @@ def desk(folder: Path, *accounts: Account) -> Desk:
             old.get(KeptThings),
             things_with({"artifact": ArtifactReader(stores.library)}),
             ArtifactParts(stores.library),
-            FileMakers({("document", "word"): word}),
+            FileMakers({("document", "word"): make}),
             RunRecordParts(ledger, bench.blobs, None, frozenset()),
             SendParts(stores.sends, old.get(CommentsLink).artifacts.forms),
             HandedCallParts(lambda: sets, LIMIT),
+            *more,
         ]
     )
     context = dataclasses.replace(bench.context, own=own)

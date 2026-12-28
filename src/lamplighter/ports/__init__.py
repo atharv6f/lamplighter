@@ -58,6 +58,7 @@ from lamplighter.ports.artifact_sends import (
     ArtifactSend,
     ArtifactSends,
     SendPlace,
+    SettledFile,
 )
 from lamplighter.ports.artifact_store import (
     COLUMN,
@@ -654,6 +655,7 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_documents import SentDocument, SentDocuments
 from lamplighter.ports.sent_link import (
     LINKED_KINDS,
     MOST_MESSAGE_LINKS,
@@ -1067,6 +1069,9 @@ __all__ = [
     "ArrivedMail",
     "MailMark",
     "Mailbox",
+    "SentDocument",
+    "SentDocuments",
+    "SettledFile",
     "NewMail",
     "SavedMailMark",
     "is_arrived",

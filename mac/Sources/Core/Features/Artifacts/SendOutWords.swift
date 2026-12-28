@@ -58,7 +58,7 @@ public enum SendOutWords {
     }
 
     /// How far a copy is, on the line over the page.
-    static func line(
+    public static func line(
         _ send: ArtifactSend, of type: ArtifactType, now: Date, in zone: DrawingZone
     ) -> [MemoryPiece] {
         let place = name(of: send.place, for: type) ?? "another app"

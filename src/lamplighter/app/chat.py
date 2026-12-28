@@ -99,6 +99,7 @@ from lamplighter.ports import (
     Outbox,
     PlaceNames,
     RolloutLedger,
+    SentDocuments,
     ThingName,
     ToolEntry,
     ToolProvider,
@@ -226,6 +227,8 @@ class Connectors:
     a call sends to is called.
     `mailbox` asks the accounts in `mail_accounts` for new email. Those are
     the ones of Gmail itself: no other sign-in is sent there.
+    `sent_documents` reads back what the app put in the accounts in
+    `document_accounts`, which are Google Drive's own in the same way.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -240,6 +243,8 @@ class Connectors:
     place_names: PlaceNames | None = None
     mailbox: Mailbox | None = None
     mail_accounts: frozenset[str] = frozenset()
+    sent_documents: SentDocuments | None = None
+    document_accounts: frozenset[str] = frozenset()
     by_hand: tuple[GrantedSet, ...] = ()
 
 

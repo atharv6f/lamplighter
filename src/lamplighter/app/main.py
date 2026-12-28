@@ -24,6 +24,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Generator,
+    Iterable,
     Mapping,
     Sequence,
     Set,
@@ -116,6 +117,7 @@ from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_drive import GoogleDrive
 from lamplighter.adapters.google_files import DriveTools
 from lamplighter.adapters.google_tools import (
     CalendarTools,
@@ -3165,6 +3167,7 @@ def copy_tooling(
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+DRIVE_SERVER = "https://drivemcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
 
 
@@ -3179,7 +3182,7 @@ def extra_tools(url: str, blobs: BlobStore) -> ExtraTools | None:
     known: Mapping[str, ExtraTools] = {
         GMAIL_SERVER: GmailTools(blobs),
         "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
-        "https://drivemcp.googleapis.com/mcp/v1self": DriveTools(blobs),
+        DRIVE_SERVER: DriveTools(blobs),
         "https://mcp.slack.com/mcp": SlackTools(),
     }
     return known.get(url)
@@ -3393,16 +3396,22 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
-def is_gmail(server: ConnectorServer) -> bool:
-    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+def is_google_s(server: ConnectorServer, address: str) -> bool:
+    """Say whether a server is Google's own at this address, which may see its sign-in.
 
     A file of yours that signs in elsewhere is not, whatever its name.
     """
     return (
-        server.transport == HttpServer("http", GMAIL_SERVER)
+        server.transport == HttpServer("http", address)
         and isinstance(server.sign_in, OAuthSignIn)
         and server.sign_in.issuer == GOOGLE_SIGN_IN
     )
+
+
+def _google_accounts(
+    servers: Iterable[ConnectorServer], address: str
+) -> frozenset[str]:
+    return frozenset(each.name for each in servers if is_google_s(each, address))
 
 
 def _connectors_of(
@@ -3463,7 +3472,9 @@ def _connectors_of(
         compensator=McpCompensator(ready.servers, links, broker, clock),
         place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
-        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
+        sent_documents=GoogleDrive(broker.token, broker.renew),
+        document_accounts=_google_accounts(ready.servers, DRIVE_SERVER),
+        mail_accounts=_google_accounts(ready.servers, GMAIL_SERVER),
         by_hand=tuple(each for each in granted if each.by_hand),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)

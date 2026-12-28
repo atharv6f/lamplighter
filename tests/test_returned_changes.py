@@ -83,7 +83,7 @@ def _read(data: bytes) -> ReadWordFile:
 
 
 def _sent(at: ArtifactAt) -> bytes:
-    data = asyncio.run(WordDocuments().write(at))
+    data = asyncio.run(WordDocuments().write(at, {}))
     assert not isinstance(data, Failure)
     return data
 

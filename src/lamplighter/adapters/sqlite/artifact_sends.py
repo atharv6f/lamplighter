@@ -5,10 +5,16 @@ import sqlite3
 from typing import Any
 
 from lamplighter.adapters.sqlite.transaction import read
-from lamplighter.ports import ArtifactSend, Failure, handed_file, saved_json
+from lamplighter.ports import (
+    ArtifactSend,
+    Failure,
+    SettledFile,
+    handed_file,
+    saved_json,
+)
 
 _SOURCE = "ArtifactSends/sqlite"
-_COLUMNS = "send_id, artifact_id, version, place, made_at, session_id, file, v"
+_COLUMNS = "send_id, artifact_id, version, place, made_at, session_id, file, settled, v"
 
 
 class SqliteArtifactSends:
@@ -43,7 +49,7 @@ class SqliteArtifactSends:
 def add_artifact_send(connection: sqlite3.Connection, send: ArtifactSend) -> None:
     """Add the copy inside the caller's transaction."""
     connection.execute(
-        f"INSERT INTO artifact_sends ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        f"INSERT INTO artifact_sends ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             send.send_id,
             send.artifact_id,
@@ -52,11 +58,41 @@ def add_artifact_send(connection: sqlite3.Connection, send: ArtifactSend) -> Non
             send.made_at,
             send.session_id,
             None if send.file is None else saved_json(send.file.argument),
+            None if send.settled is None else _settled_text(send.settled),
             send.v,
         ),
     )
 
 
+def settle_artifact_send(
+    connection: sqlite3.Connection, send_id: str, settled: SettledFile
+) -> None:
+    """Save what a copy was settled with, inside the caller's transaction."""
+    connection.execute(
+        "UPDATE artifact_sends SET settled = ? WHERE send_id = ?",
+        (_settled_text(settled), send_id),
+    )
+
+
+def _settled_text(settled: SettledFile) -> str:
+    return saved_json(
+        {
+            "file": settled.file.argument,
+            "part_ids": settled.part_ids,
+            "version": settled.version,
+        }
+    )
+
+
 def _send(row: tuple[Any, ...]) -> ArtifactSend:
     file = None if row[6] is None else handed_file(json.loads(row[6]))
-    return ArtifactSend(*row[:6], file=file, v=row[7])
+    return ArtifactSend(*row[:6], file=file, settled=_settled(row[7]), v=row[8])
+
+
+def _settled(text: str | None) -> SettledFile | None:
+    if text is None:
+        return None
+    held = json.loads(text)
+    file = handed_file(held["file"])
+    assert file is not None, "a settled file is saved whole"
+    return SettledFile(file, tuple(held["part_ids"]), held["version"])

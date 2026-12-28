@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from lamplighter.ports.artifact_sends import ArtifactSend
+from lamplighter.ports.artifact_sends import ArtifactSend, SettledFile
 from lamplighter.ports.deleted_store import DeletedThing
 from lamplighter.ports.disk_folder_store import DiskFolder
 from lamplighter.ports.event_log import NewEvent
@@ -178,7 +178,8 @@ class ActChange:
     current session, the folders to save, what the act changed of saved things
     with who changed it, what is put off and what is brought back by its entry
     id, the folders of this Mac to open and to close, the copy of an artifact
-    that a row to accept sends out, the due times to skip,
+    that a row to accept sends out, what the copy with an id was settled with,
+    the due times to skip,
     the job to save and the job to delete, each with its links and its change,
     the job ledger's row, the long work to start, then the long work to cancel.
     `holds` are checked before any of it.
@@ -210,6 +211,7 @@ class ActChange:
     open_on_disk: tuple[DiskFolder, ...] = ()
     close_on_disk: tuple[str, ...] = ()
     send: ArtifactSend | None = None
+    settle: tuple[str, SettledFile] | None = None
     skips: tuple[JobSkip, ...] = ()
     put_job: JobPut | None = None
     remove_job: JobRemoval | None = None

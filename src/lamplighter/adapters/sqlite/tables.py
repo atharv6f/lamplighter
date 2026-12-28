@@ -278,7 +278,7 @@ TABLES = (
     # Kept with its artifact, whose own store takes the row away.
     Table(
         "artifact_sends",
-        json=("file",),
+        json=("file", "settled"),
         plain=(
             "send_id",
             "artifact_id",

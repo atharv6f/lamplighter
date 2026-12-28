@@ -224,7 +224,9 @@ class KeptThings:
             return sends
         aside: list[DeletedThing] = []
         for send in sends:
-            failed = await self.sends.save(send, head.private, at)
+            if send.session_id is None:
+                continue
+            failed = await self.sends.save(send.session_id, head.private, at)
             if failed is not None:
                 return failed
             kept = await self.store.get(ThingName("chat", send.session_id))
