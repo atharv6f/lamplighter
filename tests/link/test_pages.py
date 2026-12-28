@@ -4,7 +4,6 @@ import base64
 import dataclasses
 import json
 from collections.abc import Iterator
-from datetime import date
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -13,11 +12,11 @@ import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.adapters.sqlite import SqliteEventLog
+from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts
-from lamplighter.app.link.artifact_files import FileMakers, StoreFailed, artifact_file
+from lamplighter.app.link.artifact_files import FileMakers, artifact_file
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.handlers import ACTS, READS
@@ -27,7 +26,6 @@ from lamplighter.app.page_files import PageFiles
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.core import artifact_parts
 from lamplighter.ports import (
-    ArtifactAt,
     ByYou,
     Failure,
     PageFault,
@@ -244,16 +242,19 @@ def test_a_page_whose_sheet_can_t_be_worked_out_is_told_why(world: World) -> Non
 
 
 def test_a_store_that_fails_while_a_page_s_file_is_made_is_a_failure(
-    world: World,
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     failed = Failure("unavailable", "none", "The store failed.", "made_up")
+    library = SqliteArtifactLibrary(world.connection)
 
-    async def make(at: ArtifactAt, today: date) -> StoreFailed:
-        return StoreFailed(failed)
+    async def get(artifact_id: str, version: int | None = None) -> Failure:
+        return failed
 
+    monkeypatch.setattr(library, "get", get)
     base = context(world)
     things = things_with({"artifact": ArtifactReader(world.library)})
-    makers = FileMakers({("page", "web_page"): make})
+    web_page = PageFiles(library, CALCULATOR).web_page
+    makers = FileMakers({("page", "web_page"): web_page})
     own = OwnParts([things, ArtifactParts(world.library), makers])
     params = ArtifactFileParams(artifact=ARTIFACT, as_="web_page")
     parts = dataclasses.replace(base, own=own)
