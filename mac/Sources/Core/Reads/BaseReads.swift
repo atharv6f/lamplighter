@@ -157,16 +157,21 @@ private struct AwayModel {
     }
 }
 
+extension Model {
+    /// Whether it is on this Mac and has not answered for a while.
+    var isAway: Bool { onThisMac && up == false && downSince != nil }
+}
+
 extension ModelListReturns {
-    fileprivate func listed(_ name: String?) -> Model? {
+    func listed(_ name: String?) -> Model? {
         models.first { $0.name == name }
     }
 
     /// The model of that name, when it is on this Mac and does not answer.
     fileprivate func away(_ name: String?) -> AwayModel? {
-        guard let model = listed(name), model.onThisMac, model.up == false,
-            let since = model.downSince
-        else { return nil }
+        guard let model = listed(name), model.isAway, let since = model.downSince else {
+            return nil
+        }
         return AwayModel(model: model, since: since)
     }
 }
