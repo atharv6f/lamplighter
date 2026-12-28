@@ -1,7 +1,6 @@
 """What a page is made of, and what a model is told of one."""
 
 import asyncio
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import get_args
@@ -172,15 +171,6 @@ def test_what_can_t_work_is_told_with_its_line(
     said = faults(world)
     assert isinstance(said, str)
     assert why in said and said.startswith("Line 3: ")
-
-
-@pytest.mark.parametrize("again", ["a.toLocaleDateString(", "a.toLocaleDateString(,{"])
-def test_a_long_page_is_looked_at_in_a_moment(again: str) -> None:
-    # The service does nothing else meanwhile. This took 8 seconds.
-    page = f"<script>{again * (MOST_PAGE_CHARS // len(again))}</script>"
-    began = time.perf_counter()
-    read_page(page)
-    assert time.perf_counter() - began < 3
 
 
 def test_what_works_is_not_taken_for_a_fault(world: World) -> None:

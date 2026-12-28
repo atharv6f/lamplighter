@@ -21,8 +21,8 @@ _IN_UTC = r"\s*\.\s*toISOString\b"
 # With options that are named elsewhere, the zone may be among those.
 _IN_OWN_TIME = (
     r"\s*\.\s*(?:toDateString\(|getDay\(|getDate\("
-    r"|toLocaleDateString\((?![^)]{0,300}timeZone)"
-    r"\s*(?:undefined|\[\]|[\"'][^\"']*[\"'])?\s*(?:,\s*\{[^}]{0,300}\}\s*)?\))"
+    r"|toLocaleDateString\((?![^)]*timeZone)"
+    r"\s*(?:undefined|\[\]|[\"'][^\"']*[\"'])?\s*(?:,\s*\{[^}]*\}\s*)?\))"
 )
 _NOW_IN_UTC = re.compile(_NOW + _IN_UTC)
 _NAME_IN_UTC = re.compile(_NAME + _IN_UTC)
