@@ -1,5 +1,5 @@
-// The text of a document's page: its headings, paragraphs, lists, tables and
-// charts. Every part carries its id in `data-part`.
+// The text of a document's page: its headings, paragraphs, lists, tables,
+// charts and diagrams. Every part carries its id in `data-part`.
 
 import LinkRecords
 
@@ -8,11 +8,11 @@ public enum DocumentPage {
     /// The whole page.
     public static func text(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
         "<title></title>" + LookScript.element(DocumentStyle.text(look))
-            + "<main data-version=\"\(version)\">\(content(of: parts))</main>"
+            + "<main data-version=\"\(version)\">\(content(of: parts, look: look))</main>"
     }
 
     /// What stands in the page, to put into it when the document has changed.
-    public static func content(of parts: [ArtifactPart]) -> String {
+    public static func content(of parts: [ArtifactPart], look: ArtifactLook) -> String {
         var text = ""
         var lists: [String] = []
         for (at, part) in parts.enumerated() {
@@ -21,7 +21,10 @@ public enum DocumentPage {
             let depth = isItem ? min(part.count("depth") ?? 0, lists.count) : -1
             while lists.count > depth + 1 { text += "</li></\(lists.removeLast())>" }
             guard isItem else {
-                text += block(part, isTitle: isTitle(at, of: parts))
+                text +=
+                    part.kind == "diagram"
+                    ? DocumentDiagram.text(of: part, look: look)
+                    : block(part, isTitle: isTitle(at, of: parts))
                 continue
             }
             let tag = part.word("mark") == "number" ? "ol" : "ul"

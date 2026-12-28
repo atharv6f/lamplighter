@@ -97,3 +97,19 @@ private func answers() -> [HeldAnswer] {
         #expect(corner.brightnessComponent < 0.6)
     }
 }
+
+@MainActor @Test func aDocumentsDiagramsArePlacedForTheService() async throws {
+    let look = ArtifactLook(
+        name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
+        accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
+        headingSize: 22, textSize: 12, spacing: .normal, corners: 6)
+    let part = ArtifactPart(
+        id: "p-000000000001", kind: "diagram", parent: nil, name: "", settings: [:],
+        body: ["boxes": .array([.object(["id": .string("a"), "text": .string("Start")])])])
+    let shown = ShownArtifact(
+        artifact: Artifact(
+            id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Way",
+            private: false, outside: false, version: 1), version: 1, look: look, parts: [part])
+    let places = try #require(await measured(shown))
+    #expect(places.contains(#""p-000000000001""#) && places.contains("Start"))
+}

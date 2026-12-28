@@ -54,7 +54,8 @@ import Words
         Self.told(
             "fill",
             DocumentFill(
-                version: shown.version, text: DocumentPage.content(of: shown.parts),
+                version: shown.version,
+                text: DocumentPage.content(of: shown.parts, look: shown.look),
                 clash: ArtifactWords.bothWereKept.text))
     }
 
