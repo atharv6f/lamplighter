@@ -57,3 +57,10 @@ func theFirstPartGivesWaySoTheLastHasWhatItNeeds(room: CGFloat, wanted: [CGFloat
         })
     #expect(host.sizeThatFits(in: CGSize(width: 0, height: 100)).width == 700)
 }
+
+/// A part whose content can't be narrower than 700, and one that can.
+@MainActor @Test(arguments: [(CGFloat(700), CGFloat(700)), (100, 400)])
+func aPartIsAsWideAsItNeedsAndNeverHidesThatItNeedsMore(content: CGFloat, wanted: CGFloat) {
+    let host = NSHostingController(rootView: Color.clear.frame(width: content).needs(width: 400))
+    #expect(host.sizeThatFits(in: CGSize(width: 0, height: 100)).width == wanted)
+}
