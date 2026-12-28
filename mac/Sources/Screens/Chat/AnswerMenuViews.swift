@@ -19,15 +19,16 @@ struct AnswerMenuActions {
 /// foot of the page.
 struct ChatAnswerMenu: View {
     let menu: AnswerMenu
-    @Bindable var chat: OpenChat
+    let chat: OpenChat
     let context: ScreenContext
 
     var body: some View {
-        AnswerMenuButton(menu: menu, isOpen: $chat.model.isMenuOpen)
+        @Bindable var model = chat.model
+        AnswerMenuButton(menu: menu, isOpen: $model.isMenuOpen)
             .overlay(alignment: .bottomTrailing) {
-                if chat.model.isMenuOpen {
+                if model.isMenuOpen {
                     AnswerMenuList(
-                        menu: menu, typed: $chat.model.typed, actions: actions,
+                        menu: menu, typed: $model.typed, actions: actions,
                         close: { chat.model.isMenuOpen = false }
                     )
                     .fixedSize()

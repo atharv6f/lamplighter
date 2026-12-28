@@ -5,7 +5,13 @@ from dataclasses import dataclass, replace
 
 from lamplighter.app.link.act_runner import Plan, Saved
 from lamplighter.app.link.attached import attached
-from lamplighter.app.link.chat_model import GOES_OUT, chat_sent_out, refused_model
+from lamplighter.app.link.chat_model import (
+    GOES_OUT,
+    NOT_A_CHAT,
+    chat_sent_out,
+    refused_model,
+    takes_a_model,
+)
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.kept_here import Reach, reach_of_new, starts_here
@@ -59,6 +65,7 @@ async def send_changed(
     `once` may have it answered in another way than its chat is set to. When that
     sends a chat kept on this Mac to another model, your yes to it is saved with
     the message, and the chat is sent out from then on.
+    Work on a repository keeps the model it began with.
     Expected refusals: `changed_since_shown` for a message no changed one
     can replace now, `work_going_on` while a job's brief or another changed
     message waits in the session, and what `session.send` refuses. At the
@@ -159,6 +166,8 @@ async def _goes(
     if model is None:
         reach = await reach_of_new(context, session.model, params.send_out, kept)
         return reach if isinstance(reach, Failure) else _Goes(reach, False)
+    if not takes_a_model(session):
+        return refusal("bad_request", NOT_A_CHAT)
     unusable = await refused_model(context, model)
     if unusable is not None:
         return unusable

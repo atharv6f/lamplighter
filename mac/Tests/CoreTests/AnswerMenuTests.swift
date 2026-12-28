@@ -171,8 +171,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(rig.answering.set?.state == .done)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aRecordThatComesBeforeTheAnswerSendsNothingMore() async
-{
+@MainActor @Test(.timeLimit(.minutes(1))) func aRecordBeforeTheAnswerSendsNoMore() async {
     let rig = AnsweringRig()
     let farEnd = await rig.acts.link.connect()
     async let pressed: Void = rig.answering.think(.deep)
