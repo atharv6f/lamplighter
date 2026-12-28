@@ -54,7 +54,8 @@ public func modelWays(_ models: SetModelsState, state: WatcherState) -> ModelWay
     public private(set) var unused: String?
     /// Whether a press is on its way, so no other can be made.
     public var isBusy: Bool {
-        isWorking || uses.isGiving || account?.stage == .checking || plan.stage == .checking || download?.state == .sending || download?.state == .proving
+        isWorking || uses.isGiving || account?.stage == .checking || plan.stage == .checking
+            || download?.state == .sending || download?.state == .proving
     }
     /// The act that starts the download. None on a source that takes no act.
     public let download: ActControl<ModelDownloadParams, ModelDownloadReturns>?
