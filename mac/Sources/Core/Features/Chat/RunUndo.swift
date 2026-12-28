@@ -12,10 +12,24 @@ import Words
 public struct RunUndoLine: Sendable, Equatable, Identifiable {
     /// The action's row in the ledger.
     public let id: EffectId
-    /// "Changed", or "Ran" before a command.
+    /// "Changed", "Ran" before a command, or "Set a reminder".
     public let did: AppWords
-    /// What it touched, or the command.
+    /// What it touched, the command, or what a reminder says.
     public let target: MarkedText
+    /// The reminder it set, which has a time to show too.
+    public let reminder: ReminderSet?
+
+    init(_ line: UndoLine) {
+        id = line.effect
+        reminder = line.reminder
+        if let set = line.reminder {
+            (did, target) = (ChatWords.setAReminder, set.title)
+        } else if let command = line.command {
+            (did, target) = (ChatWords.ranOne, command)
+        } else {
+            (did, target) = (ChatWords.changedOne, line.target)
+        }
+    }
 }
 
 /// The undo of the changes of one run, one at a time.
@@ -47,11 +61,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
         guard case .loaded(let answer) = loader.state(Calls.undoPlan, plan),
             answer.plan.lines.count <= Self.mostLines, answer.plan.lines.allSatisfy(isPlain)
         else { return [] }
-        return answer.plan.lines.map {
-            RunUndoLine(
-                id: $0.effect, did: $0.command == nil ? ChatWords.changedOne : ChatWords.ranOne,
-                target: $0.command ?? $0.target)
-        }
+        return answer.plan.lines.map(RunUndoLine.init)
     }
 
     /// Whether a line takes a press.

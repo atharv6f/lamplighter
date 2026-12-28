@@ -78,6 +78,7 @@ class _Message:
     day: date
     text: str
     private: bool
+    chat: str
     pages: list[str] = field(default_factory=list[str])
 
 
@@ -131,7 +132,7 @@ class Replies:
             chat.private = event.payload.get("private") is True
             chat.loads = SkillLoads()
         elif event.type == USER_MESSAGE:
-            self._message(chat, event.payload)
+            self._message(chat, event.session_id, event.payload)
         elif event.type in (MODEL_RESPONSE, TOOL_RESULT):
             _skill_load(chat, event)
         elif event.type == TOOL_INTENT:
@@ -141,7 +142,7 @@ class Replies:
         elif event.type == RUN_END:
             self._ended(chat, event)
 
-    def _message(self, chat: _Chat, payload: JsonObject) -> None:
+    def _message(self, chat: _Chat, session_id: str, payload: JsonObject) -> None:
         job = payload.get("job_id")
         if isinstance(job, str):
             chat.job = job
@@ -166,7 +167,7 @@ class Replies:
         if isinstance(skill, str):
             chat.today.skill = skill
         if kept.strip():
-            message = _Message(day, kept, chat.private)
+            message = _Message(day, kept, chat.private, session_id)
             chat.today.messages.append(message)
             self._typed.append(message)
 
@@ -185,7 +186,7 @@ class Replies:
     def _moment(self, chat: _Chat, today: _Day, reply: str, at: str) -> Moment:
         asker = run_asker(chat.private)
         past = (
-            Typed(message.day, message.text, tuple(message.pages))
+            Typed(message.day, message.text, tuple(message.pages), message.chat)
             for message in self._typed
             # What they typed in a private chat is used in private chats only.
             if message.day < today.day and may_know(asker, message.private)

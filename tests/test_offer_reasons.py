@@ -5,7 +5,15 @@ from datetime import date
 
 import pytest
 
-from lamplighter.core import KnownJob, Moment, OfferKind, Typed, reasons_of
+from lamplighter.core import (
+    KnownJob,
+    Moment,
+    OfferKind,
+    Typed,
+    WeeklyHabit,
+    reasons_of,
+    weekly_habit,
+)
 from lamplighter.core.offer_reasons import similar
 
 # A Friday.
@@ -49,10 +57,21 @@ def test_the_same_request_on_days_with_a_rhythm_is_a_repeat(
     assert found == ([] if offer is None else [offer])
 
 
-def test_the_same_day_of_three_months_is_a_rhythm() -> None:
+def test_the_same_day_of_three_months_is_no_repeat() -> None:
     past = tuple(Typed(date(2026, month, 18), STOCK) for month in (10, 11))
-    (reason,) = reasons_of(replace(CHAT, said=(STOCK,), past=past))
-    assert reason.text == "Do this every month"
+    assert not reasons_of(replace(CHAT, said=(STOCK,), past=past))
+
+
+def test_a_habit_holds_the_three_newest_askings_and_counts_them_all() -> None:
+    first, again = "Which glazes run low?", "Are any glazes running low?"
+    past = (*(on(day, first) for day in (4, 11)), on(11, again))
+    november = Typed(date(2026, 11, 27), "Glazes that run low, please")
+    habit = weekly_habit(replace(CHAT, said=(STOCK,), past=(november, *past)))
+    assert habit == WeeklyHabit("Friday", 4, (first, again, STOCK))
+
+
+def test_another_day_in_between_ends_the_habit() -> None:
+    assert weekly_habit(asked_on(4, 11, 15)) is None
 
 
 @pytest.mark.parametrize(
