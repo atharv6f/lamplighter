@@ -20,7 +20,7 @@ struct EarlierVersionView: View {
         VStack(spacing: 0) {
             bar
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay { SumsBeingWorkedOut(open: earlier.open) }
+                .overlay { SumsBeingWorkedOut(isOn: worksOut) }
         }
         .holdingRead(Calls.artifactVersions, versions.read, in: loader)
         .holdingRead(Calls.artifactGet, earlier.open.read, in: loader)
@@ -64,14 +64,22 @@ struct EarlierVersionView: View {
             if let goingBack = earlier.goingBack {
                 ActButton(
                     VersionWords.use, kind: .ink, height: .small,
-                    state: goingBack.state == .sending ? .sending : .ready
+                    state: goingBack.state == .sending || versions.isComingBack ? .sending : .ready
                 ) {
                     Task { await versions.useShown() }
                 }
-                .disabled(!goingBack.state.isAtAnEnd)
+                .disabled(!goingBack.state.isAtAnEnd || versions.isComingBack)
             }
         }
         .fixedSize()
+    }
+
+    /// Whether the sums of this version, or of the one put back, are on their way.
+    private var worksOut: Bool {
+        if case .shown(let shown) = earlier.open.state, shown.artifact.type == .sheet {
+            return versions.isComingBack
+        }
+        return earlier.open.isWorkingOut
     }
 
     /// The text of the page, when the artifact is slides.
