@@ -149,7 +149,7 @@ public struct VersionRow: Sendable, Equatable, Identifiable {
         self.isShown = isShown
         title =
             isNewest
-            ? VersionWords.now : activityMoment(version.at.date, now: now, in: zone)
+            ? VersionWords.now : nearMoment(version.at.date, now: now, in: zone)
         did = VersionWords.did(version, now: now, in: zone)
         line = version.work == .changed ? version.line : nil
     }
