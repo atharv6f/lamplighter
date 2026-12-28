@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 
 from lamplighter.app.link import ACTS
-from lamplighter.app.link.chat_model import GOES_OUT
+from lamplighter.app.link.chat_model import GOES_OUT, NOT_A_CHAT
 from lamplighter.app.link.session_send import ONLY_AGAIN
 from lamplighter.app.link.sessions import session_get
 from lamplighter.core import private_now
@@ -192,9 +192,11 @@ def test_a_new_chat_takes_what_you_set_for_new_chats_and_keeps_it(
 # Sent again, once.
 
 
-def answered_chat(folder: Path, kept: bool = False) -> ChatBench:
+def answered_chat(
+    folder: Path, kept: bool = False, copy: JsonObject | None = None
+) -> ChatBench:
     """Give a chat with two models to choose from and one answered message, "m1"."""
-    bench = bench_with(folder, "anthropic")
+    bench = bench_with(folder, "anthropic", copy=copy)
     history = History().start("Tea?", "m1", "run-9")
     history.answered()
     bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": kept}, run_id="run-9")
@@ -236,6 +238,17 @@ def test_once_on_a_model_that_cannot_be_used_is_refused(tmp_path: Path) -> None:
     refused(again(bench, AnswerOnce(model="gone")), "changed_since_shown")
     refused(again(bench, AnswerOnce(model="talker"), req="r-2"), "bad_request")
     assert waiting(bench) == []
+
+
+def test_once_on_a_repository_changes_how_it_answers_and_not_its_model(
+    tmp_path: Path,
+) -> None:
+    bench = answered_chat(tmp_path, copy={"workspace_id": "copy-1", "mode": "change"})
+    why = refused(again(bench, AnswerOnce(model="local")), "bad_request")
+    assert why.message.text == NOT_A_CHAT
+    assert isinstance(again(bench, AnswerOnce(thinking="deep"), req="r-2"), dict)
+    (row,) = waiting(bench)
+    assert row.how == HowToAnswer(thinking="deep")
 
 
 def test_once_elsewhere_sends_a_kept_chat_out_only_by_your_yes(tmp_path: Path) -> None:

@@ -130,8 +130,13 @@ def model_set(session_id: str, model: str | None, client: str, at: str) -> NewEv
     return NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, at)
 
 
+def takes_a_model(session: Session) -> bool:
+    """Say whether you may choose the session's model once it has begun."""
+    return session.session_kind in _CHATS
+
+
 def _refused(session: Session) -> Refusal | None:
-    if session.session_kind not in _CHATS:
+    if not takes_a_model(session):
         return refusal("bad_request", NOT_A_CHAT)
     if session.state != "idle":
         return refusal("run_open", BUSY)

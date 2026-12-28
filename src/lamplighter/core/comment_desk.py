@@ -382,7 +382,8 @@ class CommentDesk:
         scope = await self._scope(comment, at)
         if isinstance(scope, Failure):
             return scope
-        return CommentChange(self._artifacts.forms[at.head.type], at, scope, message_id)
+        form = self._artifacts.forms[at.head.type]
+        return CommentChange(form, at, scope, comment.part_id, message_id)
 
     async def _turn(
         self,

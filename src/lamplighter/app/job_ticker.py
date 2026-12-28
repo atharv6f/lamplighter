@@ -23,12 +23,15 @@ from lamplighter.core import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
+    JobStores,
     MailLook,
     MailPlace,
     Repair,
     RunLimits,
     RunSpec,
     WakePages,
+    ask_health,
+    came_before,
     catch_up_ends,
     held_to,
     job_ask,
@@ -46,6 +49,7 @@ from lamplighter.core import (
     sets_for,
     settle,
     tick,
+    told_before,
 )
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
@@ -56,7 +60,9 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
+    CameBefore,
     CheckRef,
     Clock,
     CredentialBroker,
@@ -135,14 +141,16 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, and `repos` are the repositories a job may code in. `local_models()`
-    gives the health checks of the models on this Mac that runs may call on
-    the config a private job would run on now, one of which it needs, or None
-    when no config is in use. `skills()` gives the names of the skills of the
+    jobs, and `repos` are the repositories a job may code in.
+    `local_models(own_model)` gives the health checks of the models that a run
+    kept on this Mac may call on the config in use, one of which it needs, or
+    None when no config is in use. `own_model` is the job's own, or None for
+    your main one. `skills()` gives the names of the skills of the
     config in use, and `profiles()` its models, each None when there is none.
     `wake` wakes the workers and
-    the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
-    of an occurrence whose run starts, when one is wanted. `connectors`
+    the sender once a tick has put work in. `rehearse(row, before)` puts the
+    rehearsal of an occurrence whose run starts, when one is wanted, with what
+    the run is told of the job's past. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for. `paused()`
@@ -161,12 +169,14 @@ class JobParts:
     log: EventLog
     clock: Clock
     repos: CodeRepos
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    local_models: Callable[
+        [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
+    ]
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
-    rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
+    rehearse: Callable[[OccurrenceRow, CameBefore | None], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
     workspaces: Callable[[], Awaitable[tuple[WorkspaceInfo, ...] | Failure]] = (
         _no_workspaces
@@ -197,12 +207,15 @@ class JobTicker:
         # The accounts whose sign-in the last tick found ended, for a job
         # that is due and waits to start.
         self.awaited_accounts: frozenset[str] = frozenset()
+        # Whether each model on this Mac that was asked in this tick answered.
+        self._models_up: dict[str, bool] = {}
         # When the sign-in was made that did not hold for this long, by its
         # server, so its provider is not asked again at each tick.
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def tick(self) -> Failure | None:
         """Write the tick's rows, then start and settle each open row."""
+        self._models_up = {}
         failed = None if self._parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -382,6 +395,9 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
+        before = await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
+        if isinstance(before, Failure):
+            return before
         if job.private:
             # Before the run can write anything. A kill here does it again at the
             # next tick.
@@ -390,10 +406,10 @@ class JobTicker:
                 return kept
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
-        rehearsed = await parts.rehearse(row)
+        rehearsed = await parts.rehearse(row, before)
         if rehearsed is not None:
             return rehearsed
-        brief = await self._brief(self._as_it_starts(row), job)
+        brief = await self._brief(self._as_it_starts(row), job, before)
         if isinstance(brief, Failure):
             return brief
         accepted = await parts.inbox.accept(brief)
@@ -430,15 +446,17 @@ class JobTicker:
     def _now_text(self) -> str:
         return utc_text(self._parts.clock.now())
 
-    async def _brief(self, row: OccurrenceRow, job: ScheduledJob) -> Inbound | Failure:
+    async def _brief(
+        self, row: OccurrenceRow, job: ScheduledJob, before: CameBefore | None
+    ) -> Inbound | Failure:
         # A coding job's brief asks for the job's copy, which the list of
         # copies gives the generation of.
         if job.code is None:
-            return job_inbound(row, None)
+            return job_inbound(row, None, before)
         workspaces = await self._parts.workspaces()
         if isinstance(workspaces, Failure):
             return workspaces
-        return job_inbound(row, job_ask(job, workspaces))
+        return job_inbound(row, job_ask(job, workspaces), before)
 
     async def _refusal(
         self, row: OccurrenceRow, job: ScheduledJob
@@ -496,11 +514,10 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private or job.model is not None:
-            # A model of the job's own may be one these checks do not ask. Its
-            # run finds out, and says so.
+        if not job.private:
+            # Which of its models is up, its run finds out, and says so.
             return None
-        answers = await self._local_model_answers()
+        answers = await self._local_model_answers(job.model)
         if answers is None:
             return NO_CONFIG_REASON, NO_CONFIG_WHY
         if isinstance(answers, Failure):
@@ -595,15 +612,20 @@ class JobTicker:
             self._did_not_hold[server, wait] = made_at
         return False
 
-    async def _local_model_answers(self) -> bool | None | Failure:
+    async def _local_model_answers(
+        self, own_model: str | None
+    ) -> bool | None | Failure:
         # None when no config is in use, so no model of this Mac is either.
-        checks = await self._parts.local_models()
+        # Another model that is up is no help: the run would not call it.
+        checks = await self._parts.local_models(own_model)
         if checks is None or isinstance(checks, Failure):
             return checks
-        for check in checks.values():
-            if await check.health() is None:
-                return True
-        return False
+        # Asked at once. A tick that takes too long is taken for the Mac
+        # waking up, so jobs that start in one tick share each model's wait.
+        new = [name for name in checks if name not in self._models_up]
+        told = await ask_health(checks, new, MODEL_HEALTH_SECONDS)
+        self._models_up |= {name: down is None for name, down in told.items()}
+        return any(self._models_up[name] for name in checks)
 
     async def _refusal_told(self, row: OccurrenceRow) -> str | None | Failure:
         # The reason of the refusal already told for this row, if one was.
@@ -654,7 +676,8 @@ class JobTicker:
         if isinstance(found, Repair):
             # The row stays as it is. A kill before the put settles the
             # same again at the next tick, and the inbox keeps one row.
-            accepted = await parts.inbox.accept(repair_inbound(row, found))
+            repair = repair_inbound(row, found, told_before(events))
+            accepted = await parts.inbox.accept(repair)
             return accepted if isinstance(accepted, Failure) else None
         at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)

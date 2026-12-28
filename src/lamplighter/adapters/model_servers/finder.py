@@ -45,6 +45,8 @@ _PORTS: tuple[tuple[ServerKind, int], ...] = (
 )
 _LOOKUP_S = 3.0
 _ANSWER_S = 3.0
+# Less than that, so the models are listed when some say nothing in time.
+_THINKING_S = 1.5
 _OK, _LOADING = 200, 503
 _REFUSED = (401, 403)
 
@@ -116,7 +118,12 @@ class LocalServers:
                 if kind == "llama_cpp":
                     listed = await self._get(f"{base}/v1/models")
                     props = await self._get(f"{base}/props")
-                    return llama_cpp_models(listed, props, listener.calls_out)
+                    return llama_cpp_models(
+                        # Not known is not taken for this Mac.
+                        listed,
+                        props,
+                        calls_out=listener.calls_out is not False,
+                    )
                 listed = await self._get(f"{base}/api/v1/models")
             linked = await asyncio.to_thread(self._linked, _LOOKUP_S)
             return lm_studio_models(listed, linked)
@@ -143,8 +150,9 @@ class LocalServers:
             asked = self._http.build_request(
                 "POST", f"{base}/api/show", json={"model": model.name}, timeout=None
             )
-            return ollama_thinking(await self._answer(asked))
-        except (_OtherAnswer, Unreadable):
+            async with asyncio.timeout(_THINKING_S):
+                return ollama_thinking(await self._answer(asked))
+        except (_OtherAnswer, Unreadable, TimeoutError, httpx.HTTPError):
             # The model still works without the choice.
             return EffortRange()
 

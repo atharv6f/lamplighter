@@ -1,0 +1,1086 @@
+{
+  "screen": "SetUsage",
+  "route": {
+    "settings": {
+      "page": "usage"
+    }
+  },
+  "now": "2027-01-11T16:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2027-01-11T14:15:04Z",
+      "up_since": "2027-01-11T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2027-01-11",
+        "runs": 14,
+        "spent": 400000,
+        "unpriced_calls": 0,
+        "resets_at": "2027-01-12T00:00:00Z",
+        "cap": 3000000
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 1000
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "qwen4",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "up": true,
+              "weights_hash": "made-up-weights",
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
+            },
+            {
+              "name": "claude",
+              "label": "Claude Opus 5.6",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
+            }
+          ],
+          "choice": "this_mac_first",
+          "routes": {
+            "default": [
+              "qwen4",
+              "claude"
+            ],
+            "private": [
+              "qwen4"
+            ]
+          },
+          "moved_up": 9,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.limits",
+      "answer": {
+        "result": {
+          "limits": {},
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.view",
+      "params": {
+        "first": "2026-12-01",
+        "last": "2027-01-11"
+      },
+      "answer": {
+        "result": {
+          "first": "2026-12-01",
+          "last": "2027-01-11",
+          "today": "2027-01-11",
+          "total": {
+            "cost": 1870000,
+            "unpriced_calls": 0,
+            "work_ms": 64200000
+          },
+          "days": [
+            {
+              "day": "2026-12-01",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2220000
+              }
+            },
+            {
+              "day": "2026-12-02",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 840000
+              }
+            },
+            {
+              "day": "2026-12-03",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 3060000
+              }
+            },
+            {
+              "day": "2026-12-05",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 300000
+              }
+            },
+            {
+              "day": "2026-12-06",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2520000
+              }
+            },
+            {
+              "day": "2026-12-07",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1140000
+              }
+            },
+            {
+              "day": "2026-12-09",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1980000
+              }
+            },
+            {
+              "day": "2026-12-10",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 600000
+              }
+            },
+            {
+              "day": "2026-12-11",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2820000
+              }
+            },
+            {
+              "day": "2026-12-13",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 60000
+              }
+            },
+            {
+              "day": "2026-12-14",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2280000
+              }
+            },
+            {
+              "day": "2026-12-15",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 900000
+              }
+            },
+            {
+              "day": "2026-12-17",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1740000
+              }
+            },
+            {
+              "day": "2026-12-18",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 360000
+              }
+            },
+            {
+              "day": "2026-12-19",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2580000
+              }
+            },
+            {
+              "day": "2026-12-21",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 3420000
+              }
+            },
+            {
+              "day": "2026-12-22",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2040000
+              }
+            },
+            {
+              "day": "2026-12-23",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 660000
+              }
+            },
+            {
+              "day": "2026-12-25",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1500000
+              }
+            },
+            {
+              "day": "2026-12-26",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 120000
+              }
+            },
+            {
+              "day": "2026-12-27",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2340000
+              }
+            },
+            {
+              "day": "2026-12-29",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 3180000
+              }
+            },
+            {
+              "day": "2026-12-30",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1800000
+              }
+            },
+            {
+              "day": "2026-12-31",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 420000
+              }
+            },
+            {
+              "day": "2027-01-01",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 480000
+              }
+            },
+            {
+              "day": "2027-01-02",
+              "took": {
+                "cost": 140000,
+                "unpriced_calls": 0,
+                "work_ms": 2400000
+              }
+            },
+            {
+              "day": "2027-01-04",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1500000
+              }
+            },
+            {
+              "day": "2027-01-05",
+              "took": {
+                "cost": 350000,
+                "unpriced_calls": 0,
+                "work_ms": 3540000
+              }
+            },
+            {
+              "day": "2027-01-06",
+              "took": {
+                "cost": 490000,
+                "unpriced_calls": 0,
+                "work_ms": 4320000
+              }
+            },
+            {
+              "day": "2027-01-07",
+              "took": {
+                "cost": 50000,
+                "unpriced_calls": 0,
+                "work_ms": 2100000
+              }
+            },
+            {
+              "day": "2027-01-08",
+              "took": {
+                "cost": 540000,
+                "unpriced_calls": 0,
+                "work_ms": 4380000
+              }
+            },
+            {
+              "day": "2027-01-09",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2280000
+              }
+            },
+            {
+              "day": "2027-01-10",
+              "took": {
+                "cost": 120000,
+                "unpriced_calls": 0,
+                "work_ms": 2100000
+              }
+            },
+            {
+              "day": "2027-01-11",
+              "took": {
+                "cost": 180000,
+                "unpriced_calls": 0,
+                "work_ms": 2220000
+              }
+            }
+          ],
+          "things": [
+            {
+              "key": {
+                "kind": "chat",
+                "id": "fix-the-date-test"
+              },
+              "took": {
+                "cost": 740000,
+                "unpriced_calls": 0,
+                "work_ms": 5340000
+              },
+              "name": {
+                "text": "Fix the date test",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "lisbon-in-may"
+              },
+              "took": {
+                "cost": 570000,
+                "unpriced_calls": 0,
+                "work_ms": 5760000
+              },
+              "name": {
+                "text": "Lisbon in May",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "job-search"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 3300000
+              },
+              "name": {
+                "text": "Job search",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "questions-for-the-call"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 1500000
+              },
+              "name": {
+                "text": "Questions for the call",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "notes-for-brightwater"
+              },
+              "took": {
+                "cost": 90000,
+                "unpriced_calls": 0,
+                "work_ms": 720000
+              },
+              "name": {
+                "text": "Notes for Brightwater",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "the-report"
+              },
+              "took": {
+                "cost": 30000,
+                "unpriced_calls": 0,
+                "work_ms": 120000
+              },
+              "name": {
+                "text": "The report",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "tax-papers"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 42420000
+              },
+              "name": {
+                "text": "Tax papers",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "the-lease"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2520000
+              },
+              "name": {
+                "text": "The lease",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "ai-news"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2280000
+              },
+              "name": {
+                "text": "AI news",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "boiler-warranty"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 240000
+              },
+              "name": {
+                "text": "Boiler warranty",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "folders": [
+            {
+              "key": {
+                "kind": "no_folder"
+              },
+              "took": {
+                "cost": 1340000,
+                "unpriced_calls": 0,
+                "work_ms": 11220000
+              }
+            },
+            {
+              "key": {
+                "kind": "folder",
+                "id": "finding-a-job"
+              },
+              "took": {
+                "cost": 310000,
+                "unpriced_calls": 0,
+                "work_ms": 2220000
+              },
+              "name": {
+                "text": "Finding a job",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "jobs"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 48000000
+              }
+            },
+            {
+              "key": {
+                "kind": "folder",
+                "id": "house"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2760000
+              },
+              "name": {
+                "text": "House",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "models": [
+            {
+              "key": {
+                "kind": "model",
+                "id": "claude"
+              },
+              "took": {
+                "cost": 1650000,
+                "unpriced_calls": 0,
+                "work_ms": 13440000
+              },
+              "name": {
+                "text": "Claude Opus 5.6",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "haiku"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 3300000
+              },
+              "name": {
+                "text": "Claude Haiku 5.5",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "qwen4"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 47460000
+              },
+              "name": {
+                "text": "Qwen4 35B",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "usage.view",
+      "params": {},
+      "answer": {
+        "result": {
+          "first": "2027-01-05",
+          "last": "2027-01-11",
+          "today": "2027-01-11",
+          "total": {
+            "cost": 1730000,
+            "unpriced_calls": 0,
+            "work_ms": 20940000
+          },
+          "days": [
+            {
+              "day": "2027-01-05",
+              "took": {
+                "cost": 350000,
+                "unpriced_calls": 0,
+                "work_ms": 3540000
+              }
+            },
+            {
+              "day": "2027-01-06",
+              "took": {
+                "cost": 490000,
+                "unpriced_calls": 0,
+                "work_ms": 4320000
+              }
+            },
+            {
+              "day": "2027-01-07",
+              "took": {
+                "cost": 50000,
+                "unpriced_calls": 0,
+                "work_ms": 2100000
+              }
+            },
+            {
+              "day": "2027-01-08",
+              "took": {
+                "cost": 540000,
+                "unpriced_calls": 0,
+                "work_ms": 4380000
+              }
+            },
+            {
+              "day": "2027-01-09",
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 2280000
+              }
+            },
+            {
+              "day": "2027-01-10",
+              "took": {
+                "cost": 120000,
+                "unpriced_calls": 0,
+                "work_ms": 2100000
+              }
+            },
+            {
+              "day": "2027-01-11",
+              "took": {
+                "cost": 180000,
+                "unpriced_calls": 0,
+                "work_ms": 2220000
+              }
+            }
+          ],
+          "things": [
+            {
+              "key": {
+                "kind": "chat",
+                "id": "fix-the-date-test"
+              },
+              "took": {
+                "cost": 740000,
+                "unpriced_calls": 0,
+                "work_ms": 5340000
+              },
+              "name": {
+                "text": "Fix the date test",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "lisbon-in-may"
+              },
+              "took": {
+                "cost": 430000,
+                "unpriced_calls": 0,
+                "work_ms": 3360000
+              },
+              "name": {
+                "text": "Lisbon in May",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "job-search"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 3300000
+              },
+              "name": {
+                "text": "Job search",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "questions-for-the-call"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 1500000
+              },
+              "name": {
+                "text": "Questions for the call",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "notes-for-brightwater"
+              },
+              "took": {
+                "cost": 90000,
+                "unpriced_calls": 0,
+                "work_ms": 720000
+              },
+              "name": {
+                "text": "Notes for Brightwater",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "the-report"
+              },
+              "took": {
+                "cost": 30000,
+                "unpriced_calls": 0,
+                "work_ms": 120000
+              },
+              "name": {
+                "text": "The report",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "tax-papers"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 3540000
+              },
+              "name": {
+                "text": "Tax papers",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "job",
+                "id": "ai-news"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1800000
+              },
+              "name": {
+                "text": "AI news",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "the-lease"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1020000
+              },
+              "name": {
+                "text": "The lease",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "chat",
+                "id": "boiler-warranty"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 240000
+              },
+              "name": {
+                "text": "Boiler warranty",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "folders": [
+            {
+              "key": {
+                "kind": "no_folder"
+              },
+              "took": {
+                "cost": 1200000,
+                "unpriced_calls": 0,
+                "work_ms": 8820000
+              }
+            },
+            {
+              "key": {
+                "kind": "folder",
+                "id": "finding-a-job"
+              },
+              "took": {
+                "cost": 310000,
+                "unpriced_calls": 0,
+                "work_ms": 2220000
+              },
+              "name": {
+                "text": "Finding a job",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "jobs"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 8640000
+              }
+            },
+            {
+              "key": {
+                "kind": "folder",
+                "id": "house"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 1260000
+              },
+              "name": {
+                "text": "House",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "models": [
+            {
+              "key": {
+                "kind": "model",
+                "id": "claude"
+              },
+              "took": {
+                "cost": 1510000,
+                "unpriced_calls": 0,
+                "work_ms": 11040000
+              },
+              "name": {
+                "text": "Claude Opus 5.6",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "haiku"
+              },
+              "took": {
+                "cost": 220000,
+                "unpriced_calls": 0,
+                "work_ms": 3300000
+              },
+              "name": {
+                "text": "Claude Haiku 5.5",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "key": {
+                "kind": "model",
+                "id": "qwen4"
+              },
+              "took": {
+                "cost": 0,
+                "unpriced_calls": 0,
+                "work_ms": 6600000
+              },
+              "name": {
+                "text": "Qwen4 35B",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    }
+  ],
+  "local": {
+    "usage.open": "calendar"
+  }
+}

@@ -71,6 +71,8 @@ import Words
     public private(set) var turnedTo: ItemId?
 
     private let unsent: ChatDraft
+    /// The start that `begin` put into the draft last.
+    @ObservationIgnored private var begun: String?
     @ObservationIgnored private let source: Source
     @ObservationIgnored private let acts: ActRunner?
 
@@ -213,6 +215,29 @@ import Words
     public func ask(_ words: AppWords) async {
         await sends?.send(words.text)
         takeBack()
+    }
+
+    /// Starts the owner's next message with `start`, before what they typed
+    /// already. It goes to the chat, not to a part they had pressed.
+    public func begin(_ start: String) {
+        comments.letGo()
+        var typed = unsent.text
+        // Two starts in one message would ask for two things.
+        if let begun, typed.hasPrefix(begun) { typed.removeFirst(begun.count) }
+        begun = start
+        unsent.text = start + typed
+    }
+
+    /// The owner pressed a button of a page beside the chat. Its words go in
+    /// the message box, after what the owner wrote there, and are not sent.
+    /// They are for the chat, so they are no comment on a part of the page.
+    /// The page is linked with them. That tells the model which page it was,
+    /// and whether the words may come from outside, which the box can't.
+    public func write(_ words: String, fromAPage page: Artifact) {
+        links.add(DraftLink(page))
+        guard !links.tooMany else { return }
+        comments.letGo()
+        draft = hasWords ? draft + "\n\n" + words : words
     }
 
     /// The owner pressed "Change" beside the line that says the mode blocked

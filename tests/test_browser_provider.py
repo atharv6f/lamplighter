@@ -468,6 +468,21 @@ def test_a_reader_starts_at_most_restarts_and_one_browsers_failed_ones_counted()
     assert len(m.browsers.started) == 1
 
 
+def test_a_press_the_browser_was_too_slow_for_is_not_refused() -> None:
+    m = made()
+
+    async def scene() -> object:
+        await opened(m)
+        session = m.browsers.session
+        session.fail[len(session.calls)] = SessionFailure("timed_out", "made-up wait")
+        return await m.tools.plan("browser_press", press())
+
+    result = run(scene())
+    assert isinstance(result, ToolResult) and result.is_error
+    assert "did not answer" in result.text
+    assert result.refused is False
+
+
 def test_a_read_that_timed_out_drops_the_page_and_keeps_the_browser() -> None:
     m = made()
 
@@ -798,6 +813,8 @@ def test_a_press_after_the_browser_ended_between_calls_sends_nothing() -> None:
     result, sent = run(scene())
     assert isinstance(result, ToolResult) and result.effect == "none"
     assert result.text == STATE_LOST
+    # Trouble of the browser's: the press was written well enough.
+    assert result.refused is False
     assert sent == 0
 
 

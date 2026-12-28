@@ -58,7 +58,7 @@ extension RouteName {
     /// chat that is drawn on the chat's own page. Nil for a page of its own.
     public var drawnOnPageOf: RouteName? {
         switch self {
-        case .chatAround, .runStep, .runChanges, .runDetails, .undoPlan, .artifact:
+        case .chatAround, .chatDetails, .runStep, .runChanges, .runDetails, .undoPlan, .artifact:
             .chat
         default: nil
         }

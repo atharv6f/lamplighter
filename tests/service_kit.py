@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -37,6 +38,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -77,6 +79,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     Accepted,
@@ -316,11 +319,14 @@ def served(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
             ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            SqliteFolderStore(connection),
+            OwnUse(log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 NO_SHEETS,
                 PageLayouts(CountingIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
 

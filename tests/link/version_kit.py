@@ -41,6 +41,7 @@ from lamplighter.app.link.wire_usage import UsageParts
 from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, Held
 from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -174,6 +175,7 @@ def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
         caps=caps,
         run_limits=Held(NO_LIMITS),
         day_zone=lambda: zone,
+        use=OwnUse(log),
     )
 
 
@@ -269,6 +271,7 @@ class VersionLink:
                 payload=event.payload,
                 at=event.at,
                 run_id=event.run_id,
+                duration_ms=event.duration_ms,
                 cause=event.cause,
                 # Only a few types carry their own id; the log makes the rest.
                 event_id=event.event_id if event.type in _OWN_IDS else None,

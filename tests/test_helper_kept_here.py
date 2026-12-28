@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.core import run_turn
 from lamplighter.core.artifact_known import ArtifactReader, may_know_artifact
 from lamplighter.core.artifact_parts import ArtifactParts
@@ -78,6 +78,7 @@ def _parts(desk: Desk) -> ArtifactParts:
         world.comments,
         {"document": PlainForm()},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
 
 

@@ -76,13 +76,16 @@ private func shownBoard() throws -> ShownArtifact {
 
 @Suite(.serialized) @MainActor struct BoardViewTests {
     /// The board's page in a window, with its script.
-    private func opened(canMove: Bool, _ heard: Heard) async throws -> (WalledPage, NSWindow) {
+    private func opened(canMove: Bool, _ heard: Heard, beside: [PageScript] = []) async throws
+        -> (WalledPage, NSWindow)
+    {
         let shown = try shownBoard()
-        let page = WalledPage(scripts: [
-            PageScript(name: BoardScript.name, source: BoardScript.source) {
-                heard.texts.append($0)
-            }
-        ])
+        let page = WalledPage(
+            scripts: [
+                PageScript(name: BoardScript.name, source: BoardScript.source) {
+                    heard.texts.append($0)
+                }
+            ] + beside)
         await page.show(
             BoardDrawing(Board(shown), style: BoardStyle(shown.look), canMove: canMove).page)
         let window = window(showing: try #require(page.view))
@@ -134,6 +137,73 @@ private func shownBoard() throws -> ShownArtifact {
                 """) == "Another day")
         #expect(
             try await ask(view, "return String(document.querySelectorAll('style').length)") == "1")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPressOnABoxOrAnArrowIsForACommentAndADragIsNot()
+        async throws
+    {
+        let moves = Heard()
+        let comments = Heard()
+        let (page, window) = try await opened(
+            canMove: true, moves,
+            beside: [
+                PageScript(name: CommentScript.name, source: CommentScript.source) {
+                    comments.texts.append($0)
+                }
+            ])
+        defer { window.close() }
+        let view = try #require(page.view)
+        func presses() -> [SaidPress] {
+            comments.texts.compactMap {
+                if case .pressed(let press) = SaidByPage($0) { press } else { nil }
+            }
+        }
+        // Words that were marked before are not what the drag or the press is on.
+        _ = try await ask(view, "getSelection().selectAllChildren(document.querySelector('h1'))")
+        try await drag(view, right: 60, down: 10, endingWith: .leftMouseUp)
+        #expect(try await comesTrue { !moves.texts.isEmpty })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(presses() == [])
+
+        // The page isn't told of a new drawing here, so the box stays moved.
+        try await press("[data-key=\"b1\"]", in: view)
+        #expect(try await comesTrue { presses().count == 1 })
+        #expect(presses().last?.part == "p-000000000002")
+        #expect(presses().last?.label == "Pack the kitchen")
+        #expect(presses().last?.words == "")
+        #expect(moves.texts.count == 1)
+
+        // The line of an arrow is thin, and a press beside it still counts.
+        let drawn = BoardDrawing(
+            Board(try shownBoard()), style: BoardStyle(try shownBoard().look), canMove: true)
+        _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
+        let beside = try await ask(
+            view,
+            """
+            const line = document.querySelector('.arrow path')
+            const at = line.getPointAtLength(4).matrixTransform(line.getScreenCTM())
+            const wide = 5 * line.getScreenCTM().a
+            return document.elementFromPoint(at.x + wide, at.y)?.closest('[data-part]')?.dataset.part
+            """)
+        #expect(beside == "p-000000000004")
+        try await press(".arrow", in: view)
+        #expect(try await comesTrue { presses().count == 2 })
+        #expect(presses().last?.part == "p-000000000004")
+        #expect(presses().last?.label == "then")
+
+        // A mark shows on the lines of a box and of an arrow, also in a new
+        // drawing, and never on the wide line nobody sees.
+        let marks = PageMarks(
+            pressed: "p-000000000002", working: [], changed: ["p-000000000004"], follow: nil
+        ).text
+        _ = try await page.call("mark", of: CommentScript.name, with: marks)
+        let lines = """
+            return ['[data-key="b1"] rect', '[data-key="b2"] rect', '.arrow path', '.near']
+                .map(each => getComputedStyle(document.querySelector(each)).strokeWidth).join()
+            """
+        #expect(try await ask(view, lines) == "3px,1.2px,2px,14px")
+        _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
+        #expect(try await comesTrue { try await ask(view, lines) == "3px,1.2px,2px,14px" })
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoardThatIsOnlyReadStaysAsItIs() async throws {

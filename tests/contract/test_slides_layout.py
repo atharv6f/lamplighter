@@ -51,8 +51,8 @@ MEASURED: dict[str, Any] = {
                     "edge_width": 0, "corner": 12,
                 },
                 {
-                    "is": "text", "part_id": part_id(3), "spot": SPOT, "heading": True,
-                    "align": "center", "line": 66, "runs": [RUN],
+                    "is": "text", "part_id": part_id(3), "spot": SPOT, "ink": 410,
+                    "heading": True, "align": "center", "line": 66, "runs": [RUN],
                 },
                 {
                     "is": "list", "part_id": part_id(4), "spot": SPOT,
@@ -101,7 +101,7 @@ def test_every_kind_of_thing_on_a_slide_is_read() -> None:
     cell = CellSpot(0, 0, 1, 1, "left", None, "cccccc", 2, (10, 10), words)
     items = (
         ShapeSpot(spot, "ffd400", None, 0, 12),
-        TextSpot(part_id(3), spot, True, "center", 66, words),
+        TextSpot(part_id(3), spot, 410, True, "center", 66, words),
         ListSpot(part_id(4), spot, False, 40, 30, (ListItemSpot(words, 8),)),
         TableSpot(part_id(5), spot, (600,), (80,), (cell,)),
         ChartSpot(
@@ -132,6 +132,7 @@ def test_every_kind_of_thing_on_a_slide_is_read() -> None:
         (("items", 3, "columns"), []),
         (("items", 3, "columns"), [1] * 3_001),
         (("items", 1, "align"), "justify"),
+        (("items", 1, "ink"), "wide"),
         (("items", 1, "heading"), 1),
         (("items", 2, "items"), {}),
         (("items", 3, "cells", 0, "row_span"), 2),

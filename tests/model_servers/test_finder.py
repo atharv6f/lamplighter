@@ -85,7 +85,18 @@ def test_ollama_is_asked_how_hard_each_model_here_can_think(
     assert mac.asked.count(f"POST {OLLAMA}/api/show") == len(here)
 
 
-@pytest.mark.parametrize("page", [404, 500, b"not json", "http://made-up.example/"])
+@pytest.mark.parametrize(
+    "page",
+    [
+        404,
+        500,
+        b"not json",
+        "http://made-up.example/",
+        httpx.ReadError("made-up: the line was cut"),
+        # Longer than the whole look at an app may take.
+        60.0,
+    ],
+)
 def test_an_ollama_that_cannot_say_still_has_its_models(page: object) -> None:
     mac = MadeUpMac()
     mac.pages[f"{OLLAMA}/api/show"] = page
@@ -171,9 +182,12 @@ def test_llama_cpp_shows_a_model_by_its_file_and_asks_for_it_by_its_own_word(
     assert (model.name, model.label) == (called, shown)
 
 
-def test_llama_cpp_that_sends_its_work_away_is_not_on_this_mac() -> None:
+@pytest.mark.parametrize("calls_out", [True, None])
+def test_llama_cpp_that_may_send_its_work_away_is_not_on_this_mac(
+    calls_out: bool | None,
+) -> None:
     mac = MadeUpMac()
-    mac.programs[9931] = Listener(PROGRAMS[9931].program, calls_out=True)
+    mac.programs[9931] = Listener(PROGRAMS[9931].program, calls_out)
     (model,) = look(mac)[LLAMA_CPP].models
     assert not model.on_this_mac
 

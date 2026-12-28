@@ -41,6 +41,20 @@ enum LinksViews {
             navigation.openHome(linking: choice)
         }
     }
+
+    /// Starts a new chat with this artifact linked in its first message, and
+    /// these words about it in the message box.
+    func use(inNewChat artifact: ArtifactId, writing draft: AppWords? = nil) {
+        Task {
+            let link = thingLink(.artifact, artifact.rawValue)
+            guard let choice = await source.loader.linkChoice(for: link) else { return }
+            if let draft {
+                navigation.openHome(linking: choice, writing: draft)
+            } else {
+                navigation.openHome(linking: choice)
+            }
+        }
+    }
 }
 
 extension View {

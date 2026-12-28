@@ -19,15 +19,16 @@ struct AnswerMenuActions {
 /// foot of the page.
 struct ChatAnswerMenu: View {
     let menu: AnswerMenu
-    @Bindable var chat: OpenChat
+    let chat: OpenChat
     let context: ScreenContext
 
     var body: some View {
-        AnswerMenuButton(menu: menu, isOpen: $chat.model.isMenuOpen)
+        @Bindable var model = chat.model
+        AnswerMenuButton(menu: menu, isOpen: $model.isMenuOpen)
             .overlay(alignment: .bottomTrailing) {
-                if chat.model.isMenuOpen {
+                if model.isMenuOpen {
                     AnswerMenuList(
-                        menu: menu, typed: $chat.model.typed, actions: actions,
+                        menu: menu, typed: $model.typed, actions: actions,
                         close: { chat.model.isMenuOpen = false }
                     )
                     .fixedSize()
@@ -147,8 +148,12 @@ struct AnswerMenuList: View {
                 choices: values.compactMap { value in
                     words.words[value].map { (value, $0) }
                 }, picked: picked,
-                inset: Space.inControl, pick: pick
-            )
+                inset: Space.inControl
+            ) { value in
+                // One that is so already changes no record, which would let
+                // the press go.
+                if value != picked { pick(value) }
+            }
             .padding(.horizontal, Space.inControl)
         }
     }

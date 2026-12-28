@@ -9,9 +9,10 @@ from dataclasses import replace
 
 from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.connect_app import app_ask_text, says_connected
+from lamplighter.core.job_question import question_in, question_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.project_choice import after_message
+from lamplighter.core.link.project_choice import after_message, job_asked
 from lamplighter.core.link.project_offer import without_offer
 from lamplighter.core.link.project_session import (
     first_words,
@@ -32,6 +33,7 @@ from lamplighter.ports import (
     AboutThing,
     AttachedFile,
     Event,
+    HowToAnswer,
     ImagePart,
     Inbound,
     InboxEntry,
@@ -49,8 +51,11 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     A message saved before messages named their channel came in where its
     session began, since no session moved before then. The session's first
     message also gives it the time it began: when that message arrived, as
-    a session that still waits shows it.
+    a session that still waits shows it. What starts a follow-up is a line of
+    the harness for its model, so it makes no item.
     """
+    if event.payload.get("follow_up") is not None:
+        return Folded(fold, (), True)
     session = fold.session
     text, outside = event.payload.get("text"), event.payload.get("outside")
     channel, skill = event.payload.get("channel"), event.payload.get("skill")
@@ -61,9 +66,9 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if skill is not None and not isinstance(skill, str):
         return None
     replaces, answers = event.payload.get("replaces"), event.payload.get("answers")
-    if replaces is not None and not isinstance(replaces, str):
-        return None
-    if answers is not None and not isinstance(answers, str):
+    if not (replaces is None or isinstance(replaces, str)) or not (
+        answers is None or isinstance(answers, str)
+    ):
         return None
     try:
         images = own_images(event.payload)
@@ -95,9 +100,8 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
     ]
-    run = fold.run
-    if how is not None and run is not None and run.id == event.run_id:
-        run = replace(run, answers=how.answers)
+    run = _run_answering(fold.run, event, how)
+    if run is not None and run is not fold.run:
         changes.append(records.RunChange(run=run))
     if session.first_words is None:
         received = event.payload.get("received_at")
@@ -107,6 +111,15 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         changes.append(records.SessionChange(session=session))
     moved = Folded(replace(fold, session=session, run=run), tuple(changes), True)
     return without_offer(after_message(moved, event))
+
+
+def _run_answering(
+    run: records.Run | None, event: Event, how: HowToAnswer | None
+) -> records.Run | None:
+    """Give the open run, with how the message it began on is to be answered."""
+    if how is None or run is None or run.id != event.run_id:
+        return run
+    return replace(run, answers=how.answers)
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
@@ -132,7 +145,15 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)
-    if event.payload.get("run_detail") == ASKED and fold.choice is not None:
+    try:
+        question = question_in(event.payload)
+    except ValueError:
+        return None
+    # The question ends the reply's text, for a phone or a terminal. Here it
+    # is an item of its own, so it is not shown twice.
+    if question is not None:
+        words = words.removesuffix(question_text(question)).rstrip()
+    elif event.payload.get("run_detail") == ASKED and fold.choice is not None:
         words = _above_question(words, fold.choice)
     reply = records.ReplyItem(
         id=event.event_id,
@@ -151,7 +172,10 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         run = replace(run, differs=True)
         fold = replace(fold, run=run)
         changes.append(records.RunChange(run=run))
-    return Folded(fold, tuple(changes), True)
+    folded = Folded(fold, tuple(changes), True)
+    if question is None or event.run_id is None:
+        return folded
+    return job_asked(folded, question, event)
 
 
 def model_reply(event: Event) -> records.MarkedText | None:
@@ -260,12 +284,14 @@ def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
     A row taken back waits for nothing, and a command or a typed answer
-    is not a message: an answer leaves its session asking. A comment waits
-    itself, and is shown so, and not the message its helper gets.
+    is not a message: an answer leaves its session asking. What starts a
+    follow-up is a line of the harness for its model, so it is none either. A
+    comment waits itself, and is shown so, and not the message its helper gets.
     """
     inbound = entry.inbound
+    is_message = inbound.kind == "message" and inbound.follow_up is None
     a_comments = inbound.channel == COMMENT_CHANNEL
-    return inbound.kind == "message" and not entry.taken_back and not a_comments
+    return is_message and not entry.taken_back and not a_comments
 
 
 def waiting_message(

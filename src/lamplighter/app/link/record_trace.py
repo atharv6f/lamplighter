@@ -1,9 +1,10 @@
-"""`record.trace`: the address of a run's trace in the trace viewer on this Mac.
+"""`record.trace` and `session.trace`: a run's page and a chat's in the trace viewer.
 
 The app opens the address; it draws no trace itself. The viewer finds a
 trace, or one span of it, by the id it was sent under, through its own
 redirects `/redirects/traces/<id>` and `/redirects/spans/<id>`, so no id of
-the viewer's own is needed.
+the viewer's own is needed. It has no such redirect to the page of a whole
+chat that takes our id, so the viewer is asked for that page's path.
 """
 
 import logging
@@ -12,11 +13,13 @@ from dataclasses import dataclass
 
 from lamplighter.adapters import local_address
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.core import (
     NO_SUCH_CALL,
     NoSuchCall,
     model_call_span,
+    runs_of_chat,
     spans_of_run,
     tool_call_span,
 )
@@ -26,6 +29,7 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
 NO_RUN = "No run has that id."
+NO_SESSION = "No session has that id."
 NO_CALL = "This run made no such call."
 ONE_CALL = "Give `step` or `item`, not both."
 # The app shows these as they are, under the button that was pressed. The
@@ -48,6 +52,15 @@ class _Page:
     span_id: str
 
 
+@dataclass(frozen=True, slots=True)
+class _View:
+    """The viewer at the address in force, and the log position spans were sent to."""
+
+    address: str
+    viewer: TraceViewer
+    sent_to: int
+
+
 async def record_trace(
     context: LinkContext, params: records.RecordTraceParams
 ) -> records.RecordTraceReturns | Refusal | Failure:
@@ -67,27 +80,71 @@ async def record_trace(
         return run
     if params.step is not None and params.item is not None:
         return refusal("bad_request", ONE_CALL)
+    view = await _view(context)
+    if isinstance(view, str):
+        return _none(view, head)
+    page = _page_of(run, view.sent_to, params)
+    if isinstance(page, NoSuchCall):
+        return refusal("no_such", NO_CALL)
+    if page is None:
+        return _none(NOT_SENT, head)
+    held = await view.viewer.holds(page.span_id)
+    if isinstance(held, Failure) or not held:
+        return _none(_why_not(held if isinstance(held, Failure) else None), head)
+    return records.RecordTraceReturns(
+        address=f"{view.address}/redirects/{page.path}", why_not=None, at_pos=head
+    )
+
+
+async def session_trace(
+    context: LinkContext, params: records.SessionTraceParams
+) -> records.SessionTraceReturns | Refusal | Failure:
+    """Give the address on 127.0.0.1 of the page of a whole chat, or why there is none.
+
+    The page is the one that holds the newest span sent of the chat, so it
+    is right while a move or a new name is still on its way to the viewer.
+    """
+    head = await context.log.head()
+    if isinstance(head, Failure):
+        return head
+    found = await session_now(context, params.session, head)
+    if isinstance(found, Failure):
+        return found
+    if found is None:
+        return refusal("no_such", NO_SESSION)
+    runs = await runs_of_chat(context.log, params.session)
+    if isinstance(runs, Failure):
+        return runs
+    view = await _view(context)
+    if isinstance(view, str):
+        return _no_chat(view, head)
+    sent = [
+        made for run in runs for made in spans_of_run(run) if made.pos <= view.sent_to
+    ]
+    if not sent:
+        return _no_chat(NOT_SENT, head)
+    newest = max(sent, key=lambda made: made.pos).span
+    path = await view.viewer.chat_page(newest.span_id)
+    if not isinstance(path, str):
+        return _no_chat(_why_not(path), head)
+    return records.SessionTraceReturns(
+        address=f"{view.address}{path}", why_not=None, at_pos=head
+    )
+
+
+async def _view(context: LinkContext) -> _View | str:
+    """Give the viewer spans go to and how far they were sent, or why there is none."""
     traces = context.own.get(DeveloperParts).traces
-    viewer = None if traces is None else local_address(traces.address())
-    if traces is None or traces.parts.viewer is None or viewer is None:
-        return _none(TRACES_OFF, head)
+    address = None if traces is None else local_address(traces.address())
+    if traces is None or traces.parts.viewer is None or address is None:
+        return TRACES_OFF
     mark = await traces.parts.cursor.read()
     # The cursor is a file of its own beside the store. One that cannot be
     # read leaves only this page without a trace, so it is said here.
     if isinstance(mark, Failure):
         _log.warning("How far spans were sent could not be read: %s", mark.message)
-        return _none(NOT_CHECKED, head)
-    page = _page_of(run, mark.pos, params)
-    if isinstance(page, NoSuchCall):
-        return refusal("no_such", NO_CALL)
-    if page is None:
-        return _none(NOT_SENT, head)
-    why = await _why_not(traces.parts.viewer(viewer), page.span_id)
-    if why is not None:
-        return _none(why, head)
-    return records.RecordTraceReturns(
-        address=f"{viewer}/redirects/{page.path}", why_not=None, at_pos=head
-    )
+        return NOT_CHECKED
+    return _View(address, traces.parts.viewer(address), mark.pos)
 
 
 async def _run_events(
@@ -136,18 +193,22 @@ def _call_asked_for(
     return tool_call_span(run, place.reply_seq, place.call_index)
 
 
-async def _why_not(viewer: TraceViewer, span_id: str) -> str | None:
-    held = await viewer.holds(span_id)
-    if isinstance(held, Failure):
-        _log.warning(
-            "The trace viewer did not say if it holds a span: %s", held.message
-        )
-        said = {"unavailable": VIEWER_DOWN, "timeout": VIEWER_SLOW}
-        return said.get(held.kind, NOT_CHECKED)
-    return None if held else GONE
+def _why_not(answer: Failure | None) -> str:
+    """Say why the viewer shows no page: it failed to say, or holds no such span."""
+    if answer is None:
+        return GONE
+    _log.warning("The trace viewer did not say if it holds a span: %s", answer.message)
+    said = {"unavailable": VIEWER_DOWN, "timeout": VIEWER_SLOW}
+    return said.get(answer.kind, NOT_CHECKED)
 
 
 def _none(why: str, head: int) -> records.RecordTraceReturns:
     return records.RecordTraceReturns(
+        address=None, why_not=marked(why, "harness"), at_pos=head
+    )
+
+
+def _no_chat(why: str, head: int) -> records.SessionTraceReturns:
+    return records.SessionTraceReturns(
         address=None, why_not=marked(why, "harness"), at_pos=head
     )

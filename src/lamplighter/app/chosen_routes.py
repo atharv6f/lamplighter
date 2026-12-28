@@ -15,6 +15,8 @@ from typing import cast
 
 from lamplighter.adapters import TomlTable, with_entry
 from lamplighter.app.model_settings import ModelEntry
+from lamplighter.core import Route, RouteWhen
+from lamplighter.core.session_model import kept_ladder
 from lamplighter.ports import Failure, JsonObject
 from lamplighter.ports.owner_records import ModelUse, RouteChoice
 
@@ -59,17 +61,25 @@ def models_in_use(routes: Sequence[JsonObject]) -> dict[ModelUse, str]:
     return found
 
 
-def private_model(routes: Sequence[JsonObject], here: Collection[str]) -> str | None:
-    """Give the model that answers what is kept here, or None with none on this Mac.
+def kept_models_of(
+    routes: Sequence[JsonObject], entries: Sequence[ModelEntry]
+) -> tuple[str, ...]:
+    """Give the models that answer what is kept here, in the order a run tries them.
 
-    With no private route, a kept run takes the route that always
-    holds, as any other does, and only its models on this Mac.
+    None of them leaves this Mac, so it is empty when no route names one here.
     """
-    private = [route for route in routes if route["when"] == PRIVATE]
-    names = [
-        name for route in private or routes for name in cast(list[str], route["models"])
+    if not routes:
+        # Nothing is in use before the first config is.
+        return ()
+    table = [
+        Route(
+            cast(str, route["id"]),
+            cast(RouteWhen, route["when"]),
+            tuple(cast(list[str], route["models"])),
+        )
+        for route in routes
     ]
-    return next((name for name in names if name in here), None)
+    return kept_ladder(table, {each.name: each.profile for each in entries}, None)
 
 
 def assigned_routes(

@@ -12,9 +12,10 @@ import pytest
 
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.phoenix.sink import PRICES_READ_WITHIN_S
-from lamplighter.ports import Failure, Span
+from lamplighter.ports import Failure, Span, TracePlace
 from tests.fake_clock import FakeClock
-from tests.phoenix_stand_in import StandIn, stand_in
+from tests.phoenix_stand_in import StandIn, own_id, stand_in
+from tests.trace_place_kit import PLACE, shown_name
 
 TRACE = "0e9989490d36bd20896dd8df2ee81290"
 MARKER = "secret marker from the server"
@@ -46,26 +47,30 @@ class Sent:
 def export(
     url: str,
     spans: Sequence[Span] = BATCH,
-    project: str = "lamplighter",
+    project: str | None = "lamplighter",
     limit_s: float = 10.0,
+    place: TracePlace = PLACE,
 ) -> Sent:
     clock = FakeClock()
 
     async def send() -> Failure | None:
         async with httpx.AsyncClient(trust_env=False) as http:
             sink = PhoenixSink(url, project, http, clock, request_limit_s=limit_s)
-            return await sink.export(spans)
+            return await sink.export(spans, place)
 
     return Sent(asyncio.run(send()), clock)
 
 
-def forget(url: str, limit_s: float = 10.0) -> Failure | None:
+def forget(
+    url: str,
+    limit_s: float = 10.0,
+    project: str | None = "lamplighter",
+    chat_id: str = "sess-a",
+) -> Failure | None:
     async def ask() -> Failure | None:
         async with httpx.AsyncClient(trust_env=False) as http:
-            sink = PhoenixSink(
-                url, "lamplighter", http, FakeClock(), request_limit_s=limit_s
-            )
-            return await sink.forget("sess-a")
+            sink = PhoenixSink(url, project, http, FakeClock(), request_limit_s=limit_s)
+            return await sink.forget(chat_id)
 
     return asyncio.run(ask())
 
@@ -118,15 +123,22 @@ def test_the_questions_ask_for_at_most_50_ids_each_and_for_nothing_else() -> Non
     assert all(b"attributes" not in question.body for question in questions)
 
 
-def test_a_span_held_by_another_project_is_not_confirmed() -> None:
+def test_a_span_held_by_another_project_is_held_and_stays_there() -> None:
     with stand_in() as server:
         assert export(server.url, project="first").result is None
-        failed = failure_of(export(server.url, project="second"))
+        again = export(server.url, project="second")
+        filed = server.filed()
 
-    assert failed.message.startswith(
-        "The trace store took the batch but does not show 3 of its spans in"
-        " project second."
-    )
+    assert again.result is None
+    assert filed == {TRACE: ("first", shown_name("A made-up chat", "sess-a", "first"))}
+
+
+def test_with_no_project_set_the_folder_is_the_project() -> None:
+    with stand_in() as server:
+        assert export(server.url, project=None).result is None
+        assert server.filed() == {
+            TRACE: ("Made-up folder", shown_name("A made-up chat", "sess-a"))
+        }
 
 
 def test_spans_never_shown_end_in_a_timeout_after_30_seconds() -> None:
@@ -138,8 +150,7 @@ def test_spans_never_shown_end_in_a_timeout_after_30_seconds() -> None:
 
     assert (failed.kind, failed.effect) == ("timeout", "unknown")
     assert failed.message.startswith(
-        "The trace store took the batch but does not show 2 of its spans in"
-        " project lamplighter."
+        "The trace store took the batch but does not show 2 of its spans."
     )
     assert sent.clock.slept[:7] == [0.05, 0.1, 0.2, 0.4, 0.8, 1.0, 1.0]
     assert 30 <= sum(sent.clock.slept) < 31
@@ -276,13 +287,122 @@ def test_a_redirect_is_not_followed() -> None:
     assert reached == 0
 
 
-def test_forgetting_a_session_is_one_delete_of_it() -> None:
+def deletes(server: StandIn) -> list[str]:
+    return [asked.path for asked in server.asked if asked.method == "DELETE"]
+
+
+def test_forgetting_a_chat_deletes_its_session_and_the_one_named_by_its_id() -> None:
     with stand_in() as server:
+        assert export(server.url).result is None
         forgotten = forget(server.url)
-        asked = [(asked.method, asked.path) for asked in server.asked]
+        asked = deletes(server)
+        held = server.names()
 
     assert forgotten is None
-    assert asked == [("DELETE", "/v1/sessions/sess-a")]
+    assert held == {}
+    own = own_id(shown_name("A made-up chat", "sess-a", "lamplighter")).replace(
+        "=", "%3D"
+    )
+    # Spans sent before chats were named there are in a session of the id's name.
+    assert asked == [f"/v1/sessions/{own}", "/v1/sessions/sess-a"]
+
+
+def test_chats_of_one_title_whose_ids_start_the_same_are_two_there() -> None:
+    first = dataclasses.replace(PLACE, chat_id="flights-lisbon")
+    second = dataclasses.replace(PLACE, chat_id="flights-porto")
+    other = dataclasses.replace(BATCH[0], trace_id="1" + TRACE[1:], span_id="f" * 16)
+    with stand_in() as server:
+        assert export(server.url, place=first).result is None
+        assert export(server.url, [other], place=second).result is None
+        assert forget(server.url, chat_id="flights-porto") is None
+        assert set(server.filed()) == {TRACE}
+
+
+def test_a_chat_is_forgotten_only_by_the_spans_filed_for_it() -> None:
+    # A title can hold the very mark that another chat's name ends in.
+    marked = shown_name("Like", "sess-a", "lamplighter")
+    alike = dataclasses.replace(PLACE, chat_id="sess-b", title=marked)
+    with stand_in() as server:
+        assert export(server.url, place=alike).result is None
+        assert forget(server.url) is None
+        assert set(server.filed()) == {TRACE}
+
+
+def test_the_trial_never_deletes_your_chat_of_the_same_id() -> None:
+    # A job's run at one time has the same id in both, and the same title.
+    other = dataclasses.replace(BATCH[0], trace_id="1" + TRACE[1:], span_id="f" * 16)
+    with stand_in() as server:
+        assert export(server.url, project=None).result is None
+        assert export(server.url, [other], project="made-up-trial").result is None
+        assert forget(server.url, project="made-up-trial") is None
+        assert set(server.filed()) == {TRACE}
+
+
+def test_an_emptied_project_goes_and_one_with_traces_stays() -> None:
+    other = dataclasses.replace(BATCH[0], trace_id="1" + TRACE[1:], span_id="f" * 16)
+    beside = dataclasses.replace(PLACE, chat_id="other", title="Beside it")
+    with stand_in() as server:
+        assert export(server.url, project=None).result is None
+        assert export(server.url, [other], project=None, place=beside).result is None
+        assert forget(server.url, project=None) is None
+        first = [path for path in deletes(server) if "/projects/" in path]
+        assert forget(server.url, project=None, chat_id="other") is None
+        then = [path for path in deletes(server) if "/projects/" in path]
+
+    assert first == []
+    assert then == [f"/v1/projects/{own_id('Made-up folder').replace('=', '%3D')}"]
+
+
+@pytest.mark.parametrize("folder", ["Chats", "Jobs", "default"])
+def test_a_project_the_next_chat_goes_to_stays_when_it_is_emptied(folder: str) -> None:
+    at = dataclasses.replace(PLACE, folder=folder)
+    with stand_in() as server:
+        assert export(server.url, project=None, place=at).result is None
+        assert forget(server.url, project=None) is None
+        assert not [path for path in deletes(server) if "/projects/" in path]
+
+
+def test_the_one_project_set_stays_when_it_is_emptied() -> None:
+    with stand_in() as server:
+        assert export(server.url).result is None
+        assert forget(server.url) is None
+        assert not [path for path in deletes(server) if "/projects/" in path]
+
+
+def clear(url: str, trace_ids: Sequence[str]) -> Failure | None:
+    async def ask() -> Failure | None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            sink = PhoenixSink(url, None, http, FakeClock())
+            return await sink.clear_other_places(trace_ids, PLACE)
+
+    return asyncio.run(ask())
+
+
+def test_every_trace_of_a_chat_is_looked_up_50_at_a_time() -> None:
+    # Only the last of them is held at another place.
+    traces = [f"{number:032x}" for number in range(1, 121)]
+    last = dataclasses.replace(BATCH[0], trace_id=traces[-1])
+    before = dataclasses.replace(PLACE, title="Its name before")
+    with stand_in() as server:
+        assert export(server.url, [last], project=None, place=before).result is None
+        already = len(server.questions())
+        assert clear(server.url, traces) is None
+        asked = [q.body.count(b"getTrace") for q in server.questions()[already:]]
+        held = server.names()
+
+    assert asked[:3] == [50, 50, 20]
+    assert held == {}
+
+
+def test_traces_that_could_not_be_looked_up_are_no_sign_of_none_held() -> None:
+    body = b'{"data": {"t0": null}, "errors": [{"message": "The table is locked."}]}'
+
+    with stand_in() as server:
+        server.script.question_bodies = [body]
+        failed = clear(server.url, [TRACE])
+
+    assert isinstance(failed, Failure)
+    assert (failed.kind, failed.effect) == ("unavailable", "unknown")
 
 
 @pytest.mark.parametrize(
@@ -333,7 +453,7 @@ def test_an_address_off_this_mac_is_denied_and_sent_nothing(setting: str) -> Non
     async def send() -> tuple[bool, Failure | None]:
         async with httpx.AsyncClient(trust_env=False) as http:
             sink = PhoenixSink(setting, "lamplighter", http, clock)
-            return sink.leaves_this_mac, await sink.export(BATCH)
+            return sink.leaves_this_mac, await sink.export(BATCH, PLACE)
 
     leaves, result = asyncio.run(send())
     assert leaves
@@ -356,7 +476,7 @@ async def cancelled_then_again(server: StandIn, hang: Callable[[], None]) -> Non
     async with httpx.AsyncClient(trust_env=False) as http:
         sink = PhoenixSink(server.url, "lamplighter", http, FakeClock())
         hang()
-        task = asyncio.create_task(sink.export(BATCH))
+        task = asyncio.create_task(sink.export(BATCH, PLACE))
         for _ in range(200):
             if server.asked and server.asked[-1].is_question == (
                 server.script.hang_questions
@@ -367,7 +487,7 @@ async def cancelled_then_again(server: StandIn, hang: Callable[[], None]) -> Non
         with pytest.raises(asyncio.CancelledError):
             await task
         server.script.hang_posts = server.script.hang_questions = False
-        assert await sink.export(BATCH) is None
+        assert await sink.export(BATCH, PLACE) is None
 
 
 @pytest.mark.parametrize("where", ["send", "question"])
@@ -464,8 +584,8 @@ def test_a_model_is_asked_for_once_and_added_only_when_it_is_not_listed(
     async def twice(url: str) -> None:
         async with httpx.AsyncClient(trust_env=False) as http:
             sink = PhoenixSink(url, "lamplighter", http, FakeClock())
-            assert await sink.export([call_of(HERE)]) is None
-            assert await sink.export([call_of(HERE, 2)]) is None
+            assert await sink.export([call_of(HERE)], PLACE) is None
+            assert await sink.export([call_of(HERE, 2)], PLACE) is None
 
     with stand_in() as server:
         server.script.listed = [HERE]

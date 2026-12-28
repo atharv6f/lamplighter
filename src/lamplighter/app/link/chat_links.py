@@ -1,8 +1,9 @@
 """The capability `links`: what you can link in a message, and what a chat links."""
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from typing import cast
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.session_list import LISTED_KINDS
@@ -15,7 +16,6 @@ from lamplighter.core.link.project_session import title_of
 from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
     ArtifactLibrary,
-    Event,
     Failure,
     JobStore,
     LinkedKind,
@@ -74,7 +74,7 @@ async def link_find(
     fitting.sort(key=lambda choice: (choice.at, choice.id), reverse=True)
     # Cut only now, so a word further on in a long fact finds it too.
     shown = (
-        replace(choice, title=_on_one_line(choice.title)) for choice in fitting[:limit]
+        replace(choice, title=on_one_line(choice.title)) for choice in fitting[:limit]
     )
     return records.LinkFindReturns(choices=tuple(shown), at_pos=head)
 
@@ -257,7 +257,7 @@ async def _used(
         thing_kind=kind,
         id=name.id,
         state="there",
-        title=_on_one_line(thing.title),
+        title=on_one_line(thing.title),
         at=at,
         newer_turns=newer,
         private=thing.private,
@@ -270,46 +270,56 @@ async def _used_in(
     name = thing_name("chat", session.id)
     if name is None:
         return []
+    chats = await chats_that_link(context, name)
+    if isinstance(chats, Failure):
+        return chats
+    return [
+        records.LinkInUse(
+            thing_kind="chat",
+            id=chat.name.id,
+            state="there",
+            title=on_one_line(chat.title),
+            at=at,
+            newer_turns=0,
+            private=chat.private,
+        )
+        for chat, at in chats
+    ]
+
+
+async def chats_that_link(
+    context: LinkContext, name: ThingName
+) -> list[tuple[Thing, str]] | Failure:
+    """Give each chat whose messages link the thing, and when it did so last.
+
+    One whose message was changed since and links the thing no more is left out.
+    You see them all, so this is not for a model.
+    """
     links = await context.own.get(ChatLinkParts).links.linked_to(name)
     if isinstance(links, Failure):
         return links
-    users = dict.fromkeys(link.source.id for link in links if link.how == "used")
-    found: list[records.LinkInUse] = []
-    for user in users:
-        thing = await context.own.get(Things).look(ThingName("chat", user), "you")
-        if isinstance(thing, Failure):
-            return thing
-        if not isinstance(thing, Thing):
+    found: list[tuple[Thing, str]] = []
+    for user in dict.fromkeys(link.source.id for link in links if link.how == "used"):
+        chat = await context.own.get(Things).look(ThingName("chat", user), "you")
+        if isinstance(chat, Failure):
+            return chat
+        if not isinstance(chat, Thing):
             continue
         events = await context.log.read(user, 0)
         if isinstance(events, Failure):
             return events
-        at = _linked_at(events, session.id)
+        at = linked_in(events).get((cast(LinkedKind, name.kind), name.id))
         if at is not None:
-            found.append(
-                records.LinkInUse(
-                    thing_kind="chat",
-                    id=user,
-                    state="there",
-                    title=_on_one_line(thing.title),
-                    at=at,
-                    newer_turns=0,
-                    private=thing.private,
-                )
-            )
+            found.append((chat, at))
     return found
-
-
-def _linked_at(events: Sequence[Event], chat: str) -> str | None:
-    # None when you changed the message that linked it since.
-    return linked_in(events).get(("chat", chat))
 
 
 def _newest(found: Iterable[records.LinkInUse]) -> tuple[records.LinkInUse, ...]:
     return tuple(sorted(found, key=lambda each: (each.at, each.id), reverse=True))
 
 
-def _on_one_line(text: str) -> str:
+def on_one_line(text: str) -> str:
+    """Give the start of a name, for a line of a list."""
     words = " ".join(text.split())
     return words[:_TITLE_CHARS]
 

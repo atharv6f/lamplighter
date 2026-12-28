@@ -9,19 +9,24 @@ world, nor a helper's, whose end its parent run takes up. Pure.
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from lamplighter.core.job_run_before import JOB_TRIGGERS
+from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import SessionFold
+from lamplighter.core.put_aside import FOLLOW_UP
+from lamplighter.ports import ScheduledJob, utc_text
 from lamplighter.ports import owner_records as records
-from lamplighter.ports import utc_text
 
 CHOICE_LINE = "Lamplighter asked you something."
+JOB_CHOICE_LINE = "A job asked you something."
+OVER_LINE = "A job says it is finished."
 # How long a run that failed, or left you something to do, stays in the list when
 # you do not mark it seen.
 FAILED_SHOWN = timedelta(days=30)
 
 
 def run_entries(
-    folds: Sequence[SessionFold], now: datetime
+    folds: Sequence[SessionFold], now: datetime, jobs: Sequence[ScheduledJob] = ()
 ) -> tuple[records.AttentionEntry, ...]:
     """Give an entry for each session's newest run that needs you, and each open choice.
 
@@ -33,24 +38,108 @@ def run_entries(
     `unknown`, and that you did not stop yourself. A job's run not finished or
     not checked stops being an entry once a later run of the same job has
     started. One that failed, or left you something to do, does not: the later
-    run did not do it for you. Those two go after 30 days.
+    run did not do it for you. Those two go after 30 days. A run that asked you
+    something is listed by its question alone, while that is open. A job's run is
+    still told once a follow-up asks about what it put aside.
+
+    `jobs` are the jobs you have. A question of a job's run is listed until you
+    end or remove its job, and only when it is the newest the job asked. One
+    whose last day has passed may have asked on that day. A job whose newest run
+    said that the job is over is listed until you end it or keep it going.
     """
     newest_of_job = _newest_starts(folds)
     since = utc_text(now - FAILED_SHOWN)
-    entries: list[records.AttentionEntry] = []
+    asked = _asked_entries(folds, jobs)
+    asking = {entry.run for entry in asked}
+    entries = asked + _over_entries(folds, jobs, now)
     for fold in folds:
-        session, run, choice = fold.session, fold.run, fold.choice
-        if choice is not None:
-            entries.append(_choice_entry(choice))
+        session, run = fold.session, _run_told(fold)
         if session is None or run is None or run.seen or run.ended_at is None:
             continue
         job = session.job
         if session.session_kind not in _WHERE or (job is not None and job.rehearsal):
             continue
         kind = _kind(run, since, _run_again(run, job, newest_of_job))
-        if kind is not None:
+        if kind == "failed_run" or (kind is not None and run.id not in asking):
             entries.append(_entry(kind, session, run))
     return tuple(entries)
+
+
+def _run_told(fold: SessionFold) -> records.Run | None:
+    # What a job's run put aside is asked about by a run that follows it. That
+    # one says nothing of how the job went, so the job's run still tells it,
+    # unless the later one failed.
+    run = fold.run
+    if run is None or run.trigger != FOLLOW_UP or _failed(run):
+        return run
+    return fold.job_run or run
+
+
+def _asked_entries(
+    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob]
+) -> list[records.AttentionEntry]:
+    entries: list[records.AttentionEntry] = []
+    # A question asked since took the place of an older one, answered or not.
+    asked_at = _newest_asked(folds)
+    yours = {job.id for job in jobs if job.ended_at is None}
+    for fold in folds:
+        choice, job = fold.choice, _asking_job(fold)
+        if choice is None:
+            continue
+        if job is None or (job in yours and choice.at == asked_at.get(job)):
+            entries.append(_choice_entry(choice, job))
+    return entries
+
+
+def _newest_asked(folds: Sequence[SessionFold]) -> dict[str, str]:
+    newest: dict[str, str] = {}
+    for fold in folds:
+        if fold.session is None or fold.session.job is None or not fold.job_asked_at:
+            continue
+        job = fold.session.job.job
+        newest[job] = max(newest.get(job, ""), fold.job_asked_at)
+    return newest
+
+
+def _asking_job(fold: SessionFold) -> str | None:
+    # A chat of yours under a job's result may ask you something too, and that
+    # is no question of the job.
+    session, choice = fold.session, fold.choice
+    if session is None or session.job is None or choice is None:
+        return None
+    asked_by = {
+        run.trigger for run in (fold.run, fold.job_run) if run and run.id == choice.run
+    }
+    return session.job.job if asked_by & set(JOB_TRIGGERS) else None
+
+
+def _over_entries(
+    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob], now: datetime
+) -> list[records.AttentionEntry]:
+    newest: dict[str, records.Run] = {}
+    for fold in folds:
+        run = fold.job_run
+        if run is None or fold.session is None or fold.session.job is None:
+            continue
+        name = fold.session.job.job
+        if name not in newest or newest[name].started_at < run.started_at:
+            newest[name] = run
+    return [
+        _over_entry(job, newest[job.id])
+        for job in jobs
+        if job.id in newest and _is_over(job, newest[job.id], now)
+    ]
+
+
+def _is_over(job: ScheduledJob, run: records.Run, now: datetime) -> bool:
+    # Words you changed since say another thing than the run looked for.
+    words = None if job.until is None else job.until.words
+    said = None if run.job_ending is None else run.job_ending.over
+    return said is not None and said == words != job.kept_on and _on(job, now)
+
+
+def _on(job: ScheduledJob, now: datetime) -> bool:
+    return job_state(job, now) == "on"
 
 
 def _kind(
@@ -96,7 +185,7 @@ def _newest_starts(folds: Sequence[SessionFold]) -> dict[str, str]:
     # The start of each job's newest run, in any of its sessions.
     newest: dict[str, str] = {}
     for fold in folds:
-        session, run = fold.session, fold.run
+        session, run = fold.session, _run_told(fold)
         if session is None or run is None or session.job is None:
             continue
         name = session.job.job
@@ -130,9 +219,26 @@ def _entry(
     )
 
 
-def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
+def _over_entry(job: ScheduledJob, run: records.Run) -> records.AttentionEntry:
+    assert run.ended_at is not None
+    return records.AttentionEntry(
+        id=f"job_over:{run.id}",
+        kind="job_over",
+        since=run.ended_at,
+        line=marked(OVER_LINE, "harness"),
+        session=run.session,
+        run=run.id,
+        job=job.id,
+    )
+
+
+def _choice_entry(
+    choice: records.ChoiceItem, job: str | None
+) -> records.AttentionEntry:
     # The question is not said: a chat's words would reach the menu bar.
-    line = CHOICE_LINE if choice.app is None else f"A chat needs {choice.app.title}."
+    line = CHOICE_LINE if job is None else JOB_CHOICE_LINE
+    if choice.app is not None:
+        line = f"A chat needs {choice.app.title}."
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
         kind="choice" if choice.app is None else "connect",
@@ -140,6 +246,7 @@ def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
         line=marked(line, "harness"),
         session=choice.session,
         run=choice.run,
+        job=job,
         app=choice.app,
     )
 

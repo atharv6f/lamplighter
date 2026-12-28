@@ -1,6 +1,7 @@
 // The menu beside the send button: what it shows for a chat and for one not
 // yet started, and the acts its presses send.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -40,6 +41,33 @@ private func picks(_ menu: AnswerMenu?) -> [ModelPick] {
     #expect(menu(own: "gone")?.model == RecordText("Made-Up Paid 2"))
     // With no model there is nothing to say.
     #expect(menu(from: ModelsMadeUp.sources(ModelsMadeUp.models([]))) == nil)
+}
+
+@Test func aNewChatNamesTheModelThatStandsInForOneAway() throws {
+    let away = Model(
+        name: "away", onThisMac: true, priced: false, up: false,
+        downSince: Time(Date(timeIntervalSince1970: 1_796_824_320)), thinking: [])
+    let sources = ModelsMadeUp.sources(
+        ModelListReturns(
+            models: [paid, away, local, other], routes: [:], main: "away", backup: "paid",
+            private: "away", answersNow: "other", privateNow: "local", movedUp: 0,
+            rev: Rev(rawValue: "a"), atPos: 3))
+    func start(own: String? = nil, keptHere: Bool = false) -> AnswerMenu? {
+        let used = sources.used(own: own)
+        return answerMenu(
+            AnswerMenuInputs(
+                sources: sources, used: used,
+                standIn: sources.standIn(for: used.models.main, keptHere: keptHere),
+                how: normal, defaults: normal))
+    }
+    let plain = try #require(start())
+    #expect(plain.model == RecordText("Made-Up Other 4B"))
+    // The settings are as they were: the main model answers once it is back.
+    let ticked = plain.list?.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick)
+    #expect(plain.standardName == "away" && ticked == [.named("away")])
+    #expect(plain.forNewChats == nil)
+    #expect(start(keptHere: true)?.model == modelShown(local))
+    #expect(start(own: "paid")?.model == RecordText("Made-Up Paid 2"))
 }
 
 @Test func aFewModelsShowUntilTheOwnerTypes() throws {
@@ -168,6 +196,18 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(params(two)["answers"] == .string("short"))
     await farEnd.write(resultLine(callNumber(two), isSet))
     await first
+    #expect(rig.answering.set?.state == .done)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRecordBeforeTheAnswerSendsNoMore() async {
+    let rig = AnsweringRig()
+    let farEnd = await rig.acts.link.connect()
+    async let pressed: Void = rig.answering.think(.deep)
+    let line = await sentCall(farEnd)
+    rig.answering.recorded(HowAnswered(thinking: .deep, answers: .normal))
+    await farEnd.write(resultLine(callNumber(line), isSet))
+    // Another call would wait here for an answer.
+    await pressed
     #expect(rig.answering.set?.state == .done)
 }
 
