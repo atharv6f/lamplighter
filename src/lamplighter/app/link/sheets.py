@@ -10,7 +10,7 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.owner import told_zone
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_behind import Behind, behind
-from lamplighter.core.sheet_values import work_out
+from lamplighter.core.sheet_values import work_out_or_typed
 from lamplighter.core.sheet_view import table_view
 from lamplighter.ports import ArtifactAt, Failure, JsonValue, SheetCalculator
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -65,12 +65,11 @@ async def sheet_values(
     at, tables = found
     calculator = context.own.get(SheetParts).calculator
     today = owner_day(context)
-    views: list[JsonValue] = []
-    for table in tables:
-        values = await work_out(calculator, table, today)
-        if isinstance(values, Failure):
-            return not_worked_out(values)
-        views.append(table_view(table, values, today.year))
+    worked = await work_out_or_typed(calculator, tables, today)
+    views: list[JsonValue] = [
+        table_view(table, values, today.year)
+        for table, values in zip(tables, worked, strict=True)
+    ]
     text = json.dumps(views, ensure_ascii=False, separators=(",", ":"))
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
@@ -127,6 +126,7 @@ def _record(found: Behind, at_pos: int) -> SheetBehindReturns:
                     RowBehind(part=row.part_id, cells=row.cells) for row in part.rows
                 ),
                 count=part.count,
+                columns=part.columns,
             )
             for part in found.parts
         ),

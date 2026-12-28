@@ -100,6 +100,8 @@ def read_formula(
     `columns` gives each column's id by its name. A name is found whatever its
     capitals.
     """
+    if len(text) > MOST_FORMULA_CHARS:
+        return BadFormula(f"A formula is at most {MOST_FORMULA_CHARS} long.")
     ids = {plain_name(name): part_id for name, part_id in columns.items()}
 
     def id_of(name: str) -> str:
@@ -115,7 +117,10 @@ def read_formula(
 
 
 def read_saved_formula(text: str, in_row: bool) -> Node | BadFormula:
-    """Read a formula as `saved_formula` wrote it, with ids for names."""
+    """Read a formula as `saved_formula` wrote it, with ids for names.
+
+    An id is longer than most names, so how long it may be was asked before.
+    """
     return _read(text, lambda part_id: part_id, in_row)
 
 
@@ -217,8 +222,6 @@ def _in_brackets(named: Named, name: str) -> str:
 
 def _read(text: str, id_of: Callable[[str], str], in_row: bool) -> Node | BadFormula:
     body = text.strip().removeprefix("=")
-    if len(body) > MOST_FORMULA_CHARS:
-        return BadFormula(f"A formula is at most {MOST_FORMULA_CHARS} long.")
     try:
         reader = _Reader(_tokens(body), id_of)
         tree = reader.thing(0)

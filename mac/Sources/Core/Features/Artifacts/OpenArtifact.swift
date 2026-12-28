@@ -32,8 +32,6 @@ import Observation
     /// The artifact, once every piece is in.
     private var whole: ShownArtifact?
     private var couldNotJoin = false
-    /// Why it couldn't be read, in the service's own words, when it said so.
-    public private(set) var why: MarkedText?
     /// Whether it was gone when last asked about. Only an answer that has it
     /// again changes that, so a deleted page doesn't come back on the screen
     /// while a later read is on its way, or when that one fails.
@@ -77,7 +75,6 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        why = nil
         let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
         if case .joined(let shown) = pieces { await DocumentDiagram.draw(in: shown) }
         // The screen went, or asks anew for a later answer.
@@ -85,9 +82,7 @@ import Observation
         switch pieces {
         case .joined(let shown): whole = shown
         case .gone: drop()
-        case .failed(let said):
-            couldNotJoin = true
-            why = said
+        case .failed: couldNotJoin = true
         }
     }
 

@@ -92,6 +92,7 @@ public enum SheetScript {
                 // One part is the number itself, which the card's title says.
                 "words": many ? .string(each.words) : .null,
                 "shown": .string(each.shown),
+                "columns": .array(each.columns.map(Json.string)),
                 "rows": .array(each.rows.map { .array($0.cells.map(Json.string)) }),
                 "more": left > 0 ? .string(SheetWords.moreRows(left).text) : .null,
             ])
@@ -123,6 +124,8 @@ public enum SheetScript {
     /// is a label.
     public static let source = #"""
         let card = null, pressed = null, field = null
+        // The keys typed while a cell is being saved. They are for the next cell.
+        let ahead = []
         const parted = part => document.querySelector(
             `[data-part="${CSS.escape(part)}"], [data-new="${CSS.escape(part)}"]`)
         // A cell of the empty row is no part yet, so nobody can write about it.
@@ -151,8 +154,10 @@ public enum SheetScript {
             card.style.left = `${Math.max(0, left)}px`
             card.style.top = `${at.bottom - all.top + 8}px`
         }
-        const tableOf = rows => {
-            const table = made('table')
+        const tableOf = (columns, rows) => {
+            const table = made('table'), names = made('tr')
+            names.append(...columns.map(name => made('th', name)))
+            table.append(names)
             for (const cells of rows) {
                 const row = made('tr')
                 row.append(...cells.map(text => made('td', text)))
@@ -165,12 +170,16 @@ public enum SheetScript {
             if (!field) return
             const { cell, before } = field
             field = null
+            // The owner who went elsewhere stays there.
+            const isIn = cell.contains(document.activeElement)
             cell.replaceChildren(...before)
-            cell.focus()
+            if (isIn) cell.focus()
         }
         const save = () => {
             if (!field || field.sent) return
-            if (field.input.value === field.first) return stop()
+            // Half a day has no value, and must not empty the cell.
+            const { input, first } = field
+            if (input.value === first || input.validity.badInput) return stop()
             field.sent = true
             field.input.disabled = true
             say(JSON.stringify({ part: nameOf(field.cell), typed: field.input.value }))
@@ -191,7 +200,8 @@ public enum SheetScript {
                 .cells[cell.cellIndex].firstChild?.textContent ?? '')
             const first = kind === 'date' ? cell.dataset.day ?? '' : cell.textContent
             input.value = first
-            field = { cell, input, first, before: [...cell.childNodes], sent: false }
+            const over = cell.parentElement.previousElementSibling?.dataset.part
+            field = { cell, input, first, over, before: [...cell.childNodes], sent: false }
             // The text stays under the field, so no column changes its width.
             const under = made('span', cell.textContent, 'under')
             cell.replaceChildren(under, input)
@@ -212,11 +222,54 @@ public enum SheetScript {
             return other?.cells[at]
         }
 
-        // A row was added: its next cell, or the one just typed when it was the last.
-        const goesOn = cell => {
-            const added = cell?.dataset.new && cell.parentElement.previousElementSibling
-            const typed = added?.cells[cell.cellIndex]
-            return typed && (beside(typed, 'ArrowRight') ?? typed)
+        // The cell before or after this one that takes text, over the rows' ends.
+        const onward = (cell, back) => {
+            const cells = [...cell.closest('table').querySelectorAll('td[data-edit]')]
+            return cells[cells.indexOf(cell) + (back ? -1 : 1)]
+        }
+        // Tab saves the cell and opens the one after it, with Shift the one before.
+        const tab = back => {
+            const { cell, input, first } = field
+            if (input.value !== first) return sendOn(back)
+            const next = onward(cell, back)
+            stop()
+            if (next) edit(next)
+        }
+        // The cell keeps the keys while it is saved: a field that takes none
+        // would let them go.
+        const sendOn = back => {
+            save()
+            if (!field) return
+            field.back = back
+            field.cell.focus()
+        }
+        // What a key does in the field, or in a cell that is only chosen. It is
+        // also how the keys typed ahead are typed.
+        const typeKey = (key, back) => {
+            if (!field) {
+                const cell = document.activeElement?.closest('td[data-edit]')
+                if (cell && key !== 'Tab') edit(cell, key === 'Enter' ? undefined : key)
+            } else if (field.sent) ahead.push([key, back])
+            else if (key === 'Enter') sendOn()
+            else if (key === 'Tab') tab(back)
+            else if (field.input.type === 'text') {
+                const { selectionStart, selectionEnd } = field.input
+                field.input.setRangeText(key, selectionStart, selectionEnd, 'end')
+            }
+        }
+        // Where the owner goes on once a cell is saved. What was typed in the
+        // empty row is in the row over it by then, unless another change came first.
+        const goOn = (part, { over, back }) => {
+            const cell = parted(part), keys = ahead
+            ahead = []
+            if (!cell) return
+            const row = cell.dataset.new ? cell.parentElement.previousElementSibling : null
+            if (cell.dataset.new && (!row || row.dataset.part === over)) return cell.focus()
+            const typed = row ? row.cells[cell.cellIndex] : cell
+            const next = back === undefined ? null : onward(typed, back)
+            if (next) edit(next)
+            else (row ? beside(typed, 'ArrowRight') ?? typed : typed).focus()
+            for (const [key, back] of keys) typeKey(key, back)
         }
 
         const askBehind = button => {
@@ -248,11 +301,30 @@ public enum SheetScript {
             const cell = event.target.closest?.('td[data-edit]')
             if (event.isTrusted && cell) edit(cell)
         })
+        // A key while the cell is saved, unless the owner went elsewhere.
+        const waits = event => {
+            if (document.activeElement !== field.cell) return
+            if (event.metaKey || event.ctrlKey || event.altKey) return
+            event.preventDefault()
+            if (event.key === 'Backspace' && ahead.at(-1)?.[0].length === 1) ahead.pop()
+            if (['Tab', 'Enter'].includes(event.key) || event.key.length === 1) {
+                typeKey(event.key, event.shiftKey)
+            }
+        }
         addEventListener('keydown', event => {
             if (!event.isTrusted || event.isComposing) return
             if (field) {
-                if (event.key === 'Enter') { event.preventDefault(); save() }
-                if (event.key === 'Escape' && !field.sent) { close(); stop() }
+                if (field.sent) return waits(event)
+                if (event.key === 'Enter') {
+                    event.preventDefault()
+                    return field.input.validity.badInput || typeKey('Enter')
+                }
+                if (event.key === 'Escape') { close(); return stop() }
+                // In a day half typed, Tab goes from the month to the day.
+                const goes = event.key === 'Tab' && !field.input.validity.badInput
+                const last = field.input.value === field.first
+                    && !onward(field.cell, event.shiftKey)
+                if (goes && !last) { event.preventDefault(); tab(event.shiftKey) }
                 return
             }
             if (event.key === 'Escape') return close()
@@ -263,7 +335,7 @@ public enum SheetScript {
                 if (next) { event.preventDefault(); next.focus() }
             } else if (event.key === 'Enter' || event.key.length === 1) {
                 event.preventDefault()
-                edit(cell, event.key === 'Enter' ? undefined : event.key)
+                typeKey(event.key)
             }
         })
 
@@ -287,7 +359,7 @@ public enum SheetScript {
                         line.append(made('span', each.words), made('span', each.shown))
                         inside.push(line)
                     }
-                    if (each.rows.length) inside.push(tableOf(each.rows))
+                    if (each.rows.length) inside.push(tableOf(each.columns, each.rows))
                     if (each.more !== null) inside.push(made('p', each.more, 'quiet'))
                 }
                 inside.push(...given.from.map(words => made('p', words, 'quiet')))
@@ -297,6 +369,7 @@ public enum SheetScript {
             refused: text => {
                 const given = JSON.parse(text)
                 const about = parted(given.part)
+                ahead = []
                 if (!about) return
                 if (field?.cell === about) {
                     field.sent = false
@@ -310,7 +383,7 @@ public enum SheetScript {
             },
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
-                const part = field?.sent ? nameOf(field.cell) : null
+                const sent = field?.sent ? field : null
                 const typing = field && !field.sent
                     ? { part: nameOf(field.cell), typed: field.input.value } : null
                 const behind = pressed?.dataset.part
@@ -323,7 +396,7 @@ public enum SheetScript {
                 if (typing && parted(typing.part)) {
                     edit(parted(typing.part))
                     if (field) field.input.value = typing.typed
-                } else if (part) (goesOn(parted(part)) ?? parted(part))?.focus()
+                } else if (sent) goOn(nameOf(sent.cell), sent)
                 reach()
             },
         }

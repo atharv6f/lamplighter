@@ -5540,6 +5540,9 @@ class PartOfNumber:
     # How many rows it counts.
     count: int
 
+    # The names of the columns whose cells a row has, in their order. Empty for a cell.
+    columns: tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RowsCameFrom:
@@ -11969,12 +11972,14 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it.
-    # A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
-    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
-    # number has `id`, `name` and `value`, which is a value too. A row has `id` and
-    # `cells`, a value for each column. A value has `text`, `wrong` when its formula has
-    # no answer, and `day` when it is one, as 2026-01-31.
+    # `note`, `columns`, `numbers`, `rows` `rows_left`, how many rows are not in it, and
+    # `why_not`: null, or why its formulas couldn't be worked out, in words for the
+    # owner. What was typed is there then, and every other value is `wrong`. A column
+    # has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right),
+    # `worked` (whether a formula fills it) and `total` (null, or a value). A number has
+    # `id`, `name` and `value`, which is a value too. A row has `id` and `cells`, a
+    # value for each column. A value has `text`, `wrong` when its formula has no answer,
+    # and `day` when it is one, as 2026-01-31.
     tables: str
 
     # Where the next piece starts. Null at the end.
@@ -14594,7 +14599,7 @@ CALLS = {
         returns=SheetValuesReturns,
         confirm=None,
         safe_mode=None,
-        reasons=("not_worked_out",),
+        reasons=(),
     ),
     "sheet.behind": CallRow(
         name="sheet.behind",

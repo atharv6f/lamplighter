@@ -134,26 +134,6 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     #expect(shownText(opened.open) == "<p>Lunch</p>")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aSheetThatCannotBeWorkedOutSaysWhy() async {
-    let opened = await Opened()
-    let first = ArtifactGetReturns(
-        artifact: artifact(.sheet), version: 1, look: look, parts: "[]", nextOffset: nil,
-        rev: Rev(rawValue: "r1"), atPos: 1)
-    await opened.answerFirst(first)
-    async let rest: Void = opened.open.follow()
-    await opened.refuseNext("not_worked_out", kind: "unavailable")
-    await rest
-    #expect(opened.open.state == .couldNotRead)
-    #expect(opened.open.why?.text == "made-up")
-    // Another trouble has no such words, and those of the last one are gone.
-    await opened.readAgain {
-        _ = await opened.answerNext(first)
-        await opened.refuseNext("made_up")
-    }
-    #expect(opened.open.state == .couldNotRead)
-    #expect(opened.open.why == nil)
-}
-
 @MainActor @Test(.timeLimit(.minutes(1))) func anArtifactThatNeverEndsIsNotFollowed() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[", next: 1))

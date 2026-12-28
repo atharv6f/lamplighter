@@ -77,6 +77,8 @@ def test_a_total_passes_over_texts_and_the_commonest_source_is_first() -> None:
     found = ask(replace(table, rows=rows), MEALS)
     assert found is not None
     assert rows_of(found.parts[0]) == [0, 1, 3]
+    assert len(found.parts[0].columns) == len(found.parts[0].rows[0].cells) > 1
+    assert found.parts[0].columns[-1] == "Amount"
     assert [(each.kind, each.count) for each in found.came_from] == [
         ("email", 2),
         ("file", 1),

@@ -21,6 +21,10 @@ public enum SheetPage {
     private static func section(_ table: ShownTable, _ canWrite: Bool) -> String {
         var text = "<section><h1 data-part=\"\(escaped(table.id))\">\(escaped(table.name))</h1>"
         if !table.note.isEmpty { text += "<p class=\"quiet\">\(escaped(table.note))</p>" }
+        if let whyNot = table.whyNot {
+            let words = "\(SheetWords.sumsNotShown.text) \(whyNot)"
+            text += "<p class=\"quiet\" role=\"status\">\(escaped(words))</p>"
+        }
         if !table.numbers.isEmpty {
             text += "<div class=\"numbers\">\(table.numbers.map(number).joined())</div>"
         }
@@ -171,6 +175,8 @@ public enum SheetPage {
             button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;\
             text-align:inherit;cursor:pointer;border-radius:4px}
             :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            /* The script goes to a cell itself, which no browser counts as visible. */
+            td[data-edit]:focus{outline:2px solid var(--accent);outline-offset:-2px}
             .numbers{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
             .number{padding:12px 18px;min-width:132px;border-radius:var(--corners);\
             background:var(--shade)}
@@ -209,6 +215,8 @@ public enum SheetPage {
             box-shadow:0 0 0 1px var(--line),0 20px 50px -14px rgb(0 0 0/.35)}
             .card p{margin:0}
             .card h2{margin:0;font-size:1em;font-weight:600}
+            .card th{padding:0 14px 0 0;border:0}
+            .card th:last-child{text-align:right;padding-right:0}
             .card h3{margin:12px 0 0;font-size:1em;font-weight:400;display:flex;gap:24px;\
             justify-content:space-between}
             .card table{margin-top:6px}
