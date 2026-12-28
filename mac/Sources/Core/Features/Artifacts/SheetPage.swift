@@ -213,6 +213,7 @@ public enum SheetPage {
             overflow:auto;padding:14px 18px;background:var(--page);\
             border-radius:max(var(--corners),8px);\
             box-shadow:0 0 0 1px var(--line),0 20px 50px -14px rgb(0 0 0/.35)}
+            .card{scroll-margin:12px}
             .card p{margin:0}
             .card h2{margin:0;font-size:1em;font-weight:600}
             .card th{padding:0 14px 0 0;border:0}

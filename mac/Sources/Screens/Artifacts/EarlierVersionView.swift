@@ -20,6 +20,7 @@ struct EarlierVersionView: View {
         VStack(spacing: 0) {
             bar
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay { SumsBeingWorkedOut(open: earlier.open) }
         }
         .holdingRead(Calls.artifactVersions, versions.read, in: loader)
         .holdingRead(Calls.artifactGet, earlier.open.read, in: loader)
