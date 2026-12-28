@@ -22,7 +22,7 @@ CARD = UseCard(
 def counted(history: History, card: UseCard | None, call_id: str) -> None:
     made = call(call_id, "look_at_use", count="work_time", by="chat")
     history.step_with(made)
-    history.intent(made, "read", "work_time by chat")
+    history.intent(made, "read", ".")
     said: JsonObject = {"call_id": made.id, "text": "Counted.", "is_error": False}
     use: JsonObject = {} if card is None else {"use": to_plain(card)}
     history.add("tool_result", said | use)
