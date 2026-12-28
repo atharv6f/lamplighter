@@ -13,32 +13,23 @@ import WebKit
     let version: Int
     let walled: WalledPage
     let rows: PageRows
-    let numbers: PageNumbers
     let breaks = PageBreaks()
 
     /// A page with no `acts` can't save. `beside` is another script of the
-    /// app's own for it, `timeLimit` is how long such a script may take to
-    /// answer, and `writes` puts words in the message box beside the page.
+    /// app's own for it, and `timeLimit` is how long such a script may take to
+    /// answer.
     init(
         _ html: String, of artifact: ArtifactId, version: Int, loader: ReadLoader,
-        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10),
-        writes: (@MainActor (String) -> Void)? = nil
+        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10)
     ) {
         self.html = html
         self.version = version
         let rows = PageRows(artifact, loader: loader, acts: acts)
-        rows.writes = writes
         self.rows = rows
-        let numbers = PageNumbers(artifact, loader: loader)
-        self.numbers = numbers
         let door = PageDoor()
         let watch = PageScript(
             name: PageScripting.watch, source: PageScripting.inTheAppsWorld
-        ) { [weak rows, weak numbers] said in
-            if said == PageScripting.pressed { return rows?.pressed() ?? () }
-            if said == PageScripting.pressBegan { return rows?.pressBegan() ?? () }
-            Task { await numbers?.hear(said) }
-        }
+        ) { [weak rows] _ in rows?.pressed() }
         walled = WalledPage(
             scripts: [watch] + (other.map { [$0] } ?? []), door: door, timeLimit: timeLimit)
         door.heard = { [weak breaks, weak rows] text in

@@ -17,7 +17,6 @@ from lamplighter.core.page_rows import (
     cells_refused,
     may_hold_rows,
     row_refused,
-    rows_behind,
     rows_told,
     sheet_named,
     table_named,
@@ -38,15 +37,12 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
-    PageBehindParams,
-    PageBehindReturns,
     PageBrokeParams,
     PageBrokeReturns,
     PageRowsParams,
     PageRowsReturns,
     PageSaveParams,
     PageSaveReturns,
-    RowBehind,
 )
 
 _NO_SHEET = "The sheet with this page's rows isn't there."
@@ -89,33 +85,6 @@ async def page_rows(
         version=rows.sheet.version,
         tables=text[offset:end],
         next_offset=end if end < len(text) else None,
-        at_pos=at_pos,
-    )
-
-
-async def page_behind(
-    context: LinkContext, params: PageBehindParams
-) -> PageBehindReturns | Refusal | Failure:
-    """Give the rows that a number on the page is made from."""
-    at_pos = await context.log.head()
-    if isinstance(at_pos, Failure):
-        return at_pos
-    rows = await _rows_of(context, params.page, None)
-    if isinstance(rows, Refusal | Failure):
-        return rows
-    table = table_named(rows.tables, params.table)
-    if isinstance(table, RowRefused):
-        return refusal("no_such", table.why)
-    calculator = context.own.get(SheetParts).calculator
-    found = await rows_behind(calculator, table, params.rows, owner_day(context))
-    if isinstance(found, Failure):
-        return found
-    return PageBehindReturns(
-        sheet=rows.sheet.head.artifact_id,
-        title=rows.sheet.head.title,
-        columns=tuple(column.name for column in table.columns),
-        rows=tuple(RowBehind(part=row.part_id, cells=row.cells) for row in found.rows),
-        count=found.count,
         at_pos=at_pos,
     )
 
@@ -254,10 +223,7 @@ async def page_broke(
     return Plan(way=Written(keep), state="")
 
 
-READS: Mapping[str, ReadHandler] = {
-    "page.rows": page_rows,
-    "page.behind": page_behind,
-}
+READS: Mapping[str, ReadHandler] = {"page.rows": page_rows}
 
 ACTS: Mapping[str, ActRow] = {
     "page.save": ActRow(handler=page_save),

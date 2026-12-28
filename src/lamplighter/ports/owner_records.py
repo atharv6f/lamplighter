@@ -604,14 +604,6 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "hidden",
 )
 
-# How an artifact is linked with another thing.
-type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
-ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
-    "made_in",
-    "rows_in",
-    "used_in",
-)
-
 # What a fact is about.
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 MEMORY_TYPE_VALUES: tuple[MemoryType, ...] = (
@@ -939,6 +931,15 @@ UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
     "will_undo",
     "changed_since",
     "cannot_undo",
+)
+
+# How often a reminder comes again.
+type ReminderRepeat = Literal["day", "week", "month", "year"]
+REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
+    "day",
+    "week",
+    "month",
+    "year",
 )
 
 # What kind of failure a refusal is. These are the code's own kinds.
@@ -1425,6 +1426,10 @@ class Session:
     # answered it yet. Its run has ended, so its state is `idle`.
     choice: ChoiceItem | None = None
 
+    # What Lamplighter offers under the newest reply: to do the same again every week.
+    # The owner's next message takes it away, whatever it says. Null almost always.
+    offer: RepeatOffer | None = None
+
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
     held: HeldWork | None = None
@@ -1724,6 +1729,33 @@ class ChoiceItem:
 
     # When it ended.
     ended_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RepeatOffer:
+    """An offer to do again every week what the owner asked for on three days a week
+    or more apart. Lamplighter makes it once for the same thing, and nothing happens
+    until the owner says yes."""
+
+    # Its id, which the press on it names.
+    id: ItemId
+
+    # The day it would be done on, as `Friday`.
+    weekday: str
+
+    # On how many of those days they asked.
+    times: int
+
+    # What ends it, in a few words that follow `until`, such as `the parcel has
+    # arrived`. Null when it goes on until the owner ends it.
+    until: MarkedText | None = None
+
+    # The message that says yes to it. Send it with `session.send`, as it is, with the
+    # offer's id as `answers`. The job's own question follows, as for any job.
+    yes: MarkedText
+
+    # When it was made.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3741,32 +3773,6 @@ class LinkInUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ArtifactLink:
-    """One thing an artifact is linked with, as it is now."""
-
-    # How.
-    how: ArtifactLinkKind
-
-    # What it is.
-    thing_kind: LinkedKind
-
-    # Its id.
-    id: str
-
-    # Its name now.
-    title: str
-
-    # What an artifact is. Null for anything else.
-    artifact_type: ArtifactType | None = None
-
-    # How many rows a sheet has. Null for anything else.
-    rows: int | None = None
-
-    # When a chat was made or last linked it, or when an artifact last changed.
-    at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Fact:
     """One fact kept across sessions. It follows the code's `MemoryItem`."""
 
@@ -4927,6 +4933,23 @@ class UndoItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReminderSet:
+    """A reminder a run put in the owner's Reminders, as its line says it."""
+
+    # What it reminds them of.
+    title: MarkedText
+
+    # Its day, as 2026-12-28. Null for one with no time, which never rings.
+    day: str | None = None
+
+    # Its time where the owner is, as 12:30. Null for the whole day.
+    time: str | None = None
+
+    # How often it comes again, or null for once.
+    repeats: ReminderRepeat | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UndoLine:
     """What the plan does with one action."""
 
@@ -4964,6 +4987,11 @@ class UndoLine:
 
     # True when the state before it is not known for sure.
     unsure: bool
+
+    # The reminder the action set, when it set one that will be taken out again. Such a
+    # line has false for `makes_up`: the reminder is gone after it, as if it was never
+    # set.
+    reminder: ReminderSet | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6276,9 +6304,10 @@ class SessionSendParams:
     # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
 
-    # The choice this message answers by a press. `text` is then one of its answers, or
-    # "Skip this one.", and nothing is attached. Refused with nothing saved when the
-    # choice is closed, or when a press for it already waits.
+    # The choice, or the offer, this message answers by a press. `text` is then one of
+    # the choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is
+    # attached. Refused with nothing saved when it is closed, or when a press for it
+    # already waits.
     answers: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -6300,6 +6329,38 @@ class SessionSendReturns:
 
     # True in safe mode.
     kept: bool
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferParams:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # Which.
+    session: SessionId
+
+    # The offer.
+    offer: ItemId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferReturns:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # The session as it now is.
+    session: Session
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9419,30 +9480,6 @@ class LinkListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ArtifactLinksParams:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out, and so is a private one when the artifact is not
-    private. Neither is counted. `no_such` when no artifact has the id."""
-
-    # Which.
-    artifact: ArtifactId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ArtifactLinksReturns:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out, and so is a private one when the artifact is not
-    private. Neither is counted. `no_such` when no artifact has the id."""
-
-    # Those it was made in first, then where its rows are, then what uses it, the newest
-    # first.
-    links: tuple[ArtifactLink, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryListParams:
     """The facts, held ones first."""
 
@@ -10455,47 +10492,6 @@ class PageBrokeReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PageBehindParams:
-    """The rows a page says a number on it is made from, as their sheet shows them
-    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
-    when the sheet has no such table."""
-
-    # Which page.
-    page: ArtifactId
-
-    # The table's name.
-    table: str
-
-    # The rows' ids.
-    rows: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PageBehindReturns:
-    """The rows a page says a number on it is made from, as their sheet shows them
-    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
-    when the sheet has no such table."""
-
-    # The sheet they are in.
-    sheet: ArtifactId
-
-    # The sheet's title.
-    title: str
-
-    # The names of the table's columns.
-    columns: tuple[str, ...]
-
-    # The first of them in the table's order, 50 at most, with a cell for each column.
-    rows: tuple[RowBehind, ...]
-
-    # How many of them are in the table.
-    count: int
-
-    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -12095,6 +12091,16 @@ CALLS = {
             "private_thing",
         ),
     ),
+    "session.decline_offer": CallRow(
+        name="session.decline_offer",
+        kind="act",
+        capability="sessions",
+        params=SessionDeclineOfferParams,
+        returns=SessionDeclineOfferReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("not_open",),
+    ),
     "image.add": CallRow(
         name="image.add",
         kind="read",
@@ -13226,16 +13232,6 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
-    "artifact.links": CallRow(
-        name="artifact.links",
-        kind="read",
-        capability="links",
-        params=ArtifactLinksParams,
-        returns=ArtifactLinksReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
     "memory.list": CallRow(
         name="memory.list",
         kind="read",
@@ -13590,16 +13586,6 @@ CALLS = {
         returns=PageBrokeReturns,
         confirm="none",
         safe_mode="works",
-        reasons=(),
-    ),
-    "page.behind": CallRow(
-        name="page.behind",
-        kind="read",
-        capability="artifacts",
-        params=PageBehindParams,
-        returns=PageBehindReturns,
-        confirm=None,
-        safe_mode=None,
         reasons=(),
     ),
     "work.pause": CallRow(
@@ -14114,7 +14100,6 @@ CAPABILITIES = {
             "page.rows",
             "page.save",
             "page.broke",
-            "page.behind",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -14130,6 +14115,7 @@ CAPABILITIES = {
             "session.timeline",
             "session.start",
             "session.send",
+            "session.decline_offer",
             "session.stop",
             "session.waiting",
             "question.answer",
@@ -14429,7 +14415,6 @@ CAPABILITIES = {
         (
             "link.find",
             "link.list",
-            "artifact.links",
         ),
         (
             "sessions",

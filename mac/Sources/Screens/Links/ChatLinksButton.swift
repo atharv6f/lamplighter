@@ -25,42 +25,31 @@ struct ChatLinksButton: View {
         // A stack holds the read, since a button that isn't there is no view.
         HStack(spacing: 0) {
             if let menu = chatLinksMenu(context.links(of: session), of: session) {
-                LinksButton(count: menu.count, isOpen: $isOpen, opensToward: .topTrailing) {
-                    ChatLinksMenuView(menu: menu, session: session, context: context) {
-                        isOpen = false
+                Button {
+                    isOpen.toggle()
+                } label: {
+                    HStack(spacing: Space.related) {
+                        IconView(.link, size: .size14)
+                        Text(verbatim: LinksWords.count(menu.count).text).textStyle(.body)
+                    }
+                    .foregroundStyle(Palette.ink3)
+                    .padding(.vertical, Space.inControl)
+                    .padding(.horizontal, Space.related)
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+                }
+                .buttonStyle(.press(.mark(radius: Radius.small)))
+                .overlay(alignment: .topTrailing) {
+                    if isOpen {
+                        ChatLinksMenuView(menu: menu, session: session, context: context) {
+                            isOpen = false
+                        }
+                        .offset(y: 34)
+                        .fixedSize()
                     }
                 }
             }
         }
         .holdingLinks(of: session, in: context.source.loader)
-    }
-}
-
-/// "2 links", and the menu it opens under itself.
-struct LinksButton<Menu: View>: View {
-    let count: Int
-    @Binding var isOpen: Bool
-    /// The corner of the button that the menu lines up with.
-    let opensToward: Alignment
-    @ViewBuilder let menu: () -> Menu
-
-    var body: some View {
-        Button {
-            isOpen.toggle()
-        } label: {
-            HStack(spacing: Space.related) {
-                IconView(.link, size: .size14)
-                Text(verbatim: LinksWords.count(count).text).textStyle(.body)
-            }
-            .foregroundStyle(Palette.ink3)
-            .padding(.vertical, Space.inControl)
-            .padding(.horizontal, Space.related)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
-        }
-        .buttonStyle(.press(.mark(radius: Radius.small)))
-        .overlay(alignment: opensToward) {
-            if isOpen { menu().offset(y: 34).fixedSize() }
-        }
     }
 }
 

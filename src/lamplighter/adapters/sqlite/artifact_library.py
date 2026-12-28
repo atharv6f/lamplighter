@@ -64,15 +64,6 @@ WHERE s.artifact_id = ? AND s.made_version = 1
 ORDER BY s.version DESC
 """
 
-# A setting's name is compared, and never put in the path of a JSON question.
-_WITH_SETTING = f"""
-SELECT {_HEAD} FROM artifacts AS a WHERE {_MAY_GIVE} AND EXISTS (
-  SELECT 1 FROM artifact_layouts AS l, json_each(l.settings) AS s
-  WHERE l.artifact_id = a.artifact_id AND l.until IS NULL
-    AND s.key = ? AND s.type = 'text' AND s.value = ?)
-ORDER BY a.changed_at DESC, a.artifact_no DESC
-"""
-
 _TITLES = f"""
 SELECT {_HEAD}, a.artifact_no
 FROM artifact_titles AS f JOIN artifacts AS a ON a.artifact_no = f.rowid
@@ -176,17 +167,6 @@ class SqliteArtifactLibrary:
                     " ORDER BY a.changed_at DESC, a.artifact_no DESC",
                     (private,),
                 )
-            )
-        )
-
-    async def with_setting(
-        self, name: str, value: str, private: bool
-    ) -> tuple[ArtifactHead, ...] | Failure:
-        """Give each with a part whose setting `name` is `value`, newest first."""
-        return self._read(
-            lambda c: tuple(
-                _head_of(row)
-                for row in c.execute(_WITH_SETTING, (private, name, value))
             )
         )
 

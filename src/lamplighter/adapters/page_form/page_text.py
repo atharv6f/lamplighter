@@ -27,10 +27,7 @@ _MISSING = re.compile(
     r"|(localStorage|sessionStorage|indexedDB)\s*[.\[])"
 )
 _ASKED = re.compile(
-    r"\blamplighter\s*\.\s*(rows|save|add|remove|behind)\s*\("
-    # An element comes first in `behind`, which may be found right there.
-    r"\s*(?:(?<=behind\()(?:[^,()\n]|\([^()\n]*\))*,\s*)?"
-    r"(?:([\"'`])([^\"'`$\n]*)\2)?"
+    r"\blamplighter\s*\.\s*(rows|save|add|remove)\s*\(\s*(?:([\"'`])([^\"'`$\n]*)\2)?"
 )
 _COMMENT = re.compile(r"\s*(?://|/?\*)")
 _NOT_READ = frozenset({"script", "style", "template", "title"})

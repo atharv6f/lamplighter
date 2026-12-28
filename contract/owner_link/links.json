@@ -16,14 +16,6 @@
     "deleted": "The owner deleted it, or a newer fact replaced it.",
     "hidden": "It is private and the session is not, so it is not named here."
    }
-  },
-  "ArtifactLinkKind": {
-   "doc": "How an artifact is linked with another thing.",
-   "values": {
-    "made_in": "The chat it was made in.",
-    "rows_in": "The sheet that a page keeps its rows in.",
-    "used_in": "What uses it: a chat whose message links it, or a page that keeps its rows in it."
-   }
   }
  },
  "record": {
@@ -116,46 +108,6 @@
      "For a chat the session uses: how many turns it has that the session's model has not been told of. 0 otherwise."
     ]
    ]
-  },
-  "ArtifactLink": {
-   "doc": "One thing an artifact is linked with, as it is now.",
-   "fields": [
-    [
-     "how",
-     "ArtifactLinkKind",
-     "How."
-    ],
-    [
-     "thing_kind",
-     "LinkedKind",
-     "What it is."
-    ],
-    [
-     "id",
-     "string",
-     "Its id."
-    ],
-    [
-     "title",
-     "string",
-     "Its name now."
-    ],
-    [
-     "artifact_type",
-     "ArtifactType?",
-     "What an artifact is. Null for anything else."
-    ],
-    [
-     "rows",
-     "int?",
-     "How many rows a sheet has. Null for anything else."
-    ],
-    [
-     "at",
-     "Time",
-     "When a chat was made or last linked it, or when an artifact last changed."
-    ]
-   ]
   }
  },
  "capability": {
@@ -226,25 +178,6 @@
      "used_in",
      "[LinkInUse]",
      "The sessions whose messages link it, each once, the newest first."
-    ]
-   ]
-  },
-  "artifact.links": {
-   "kind": "read",
-   "needs": "links",
-   "doc": "What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left out, and so is a private one when the artifact is not private. Neither is counted. `no_such` when no artifact has the id.",
-   "params": [
-    [
-     "artifact",
-     "ArtifactId",
-     "Which."
-    ]
-   ],
-   "result": [
-    [
-     "links",
-     "[ArtifactLink]",
-     "Those it was made in first, then where its rows are, then what uses it, the newest first."
     ]
    ]
   }

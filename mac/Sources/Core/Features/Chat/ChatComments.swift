@@ -27,8 +27,7 @@ import Observation
     /// The comments on their way, in the order they were written.
     private var sends: [CommentSend] = []
 
-    /// The chat.
-    @ObservationIgnored public let session: SessionId
+    @ObservationIgnored private let session: SessionId
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let loader: ReadLoader
     /// Takes back the text of a comment that saved nothing, and says whether

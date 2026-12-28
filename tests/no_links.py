@@ -10,8 +10,3 @@ class NoLinks:
         """Give no link."""
         del thing
         return ()
-
-    async def linked_from(self, thing: ThingName) -> tuple[ThingLink, ...] | Failure:
-        """Give no link."""
-        del thing
-        return ()

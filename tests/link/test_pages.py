@@ -4,7 +4,6 @@ import base64
 import dataclasses
 import json
 from collections.abc import Iterator
-from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +19,7 @@ from lamplighter.app.link.artifact_files import FileMakers, artifact_file
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.handlers import ACTS, READS
-from lamplighter.app.link.pages import page_behind, page_broke, page_rows, page_save
+from lamplighter.app.link.pages import page_broke, page_rows, page_save
 from lamplighter.app.link.sheets import SheetParts
 from lamplighter.app.page_files import PageFiles
 from lamplighter.app.readers import ArtifactReader
@@ -30,8 +29,6 @@ from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ArtifactFileParams,
     ArtifactFileReturns,
-    PageBehindParams,
-    PageBehindReturns,
     PageBrokeParams,
     PageRowsParams,
     PageRowsReturns,
@@ -343,51 +340,6 @@ def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> N
     assert kept.of(ARTIFACT, 7) == ()
 
 
-# --- what is behind a number
-
-
-def behind(world: World, table: str, *named: str) -> object:
-    params = PageBehindParams(page=ARTIFACT, table=table, rows=named)
-    return run(page_behind(context(world), params))
-
-
-def test_the_rows_of_a_number_are_as_the_sheet_shows_them(world: World) -> None:
-    first, second = (row["id"] for row in rows(world))
-    found = behind(world, "Training", second, first, "p-00000000ffff", second)
-    assert isinstance(found, PageBehindReturns), found
-    assert (found.sheet, found.title, found.count) == (SHEET_ID, "Training", 2)
-    assert found.columns == ("Day", "Exercise", "Weight", "Done", "Pounds")
-    # In the table's order, and worked out, whatever the page said of them.
-    assert [row.part for row in found.rows] == [first, second]
-    assert found.rows[0].cells == ("January 10", "Squat", "60", "Yes", "120")
-    only = behind(world, "Training", second)
-    assert isinstance(only, PageBehindReturns), only
-    assert ([row.part for row in only.rows], only.count) == ([second], 1)
-
-
-def test_a_number_of_many_rows_gives_the_first_and_says_how_many(empty: World) -> None:
-    days = ", ".join(
-        f'{{"Day": "2026-01-10", "Exercise": "Lift {n}"}}' for n in range(60)
-    )
-    head, _ = TRAINING.split('"rows": [')
-    make_sheet(empty.store, text=f'{head}"rows": [{days}]}}')
-    make_page(empty.store, empty.library)
-    named = [row["id"] for row in rows(empty)]
-    found = behind(empty, "Training", *named)
-    assert isinstance(found, PageBehindReturns), found
-    assert (len(found.rows), found.count) == (50, 60)
-
-
-def test_nothing_is_behind_a_number_of_another_sheet(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
-    make_page(empty.store, empty.library)
-    assert reason(behind(empty, "Training")) == "no_such"
-
-
-def test_a_table_that_is_not_there_has_nothing_behind_it(world: World) -> None:
-    assert reason(behind(world, "Running")) == "no_such"
-
-
 # --- the web page
 
 
@@ -410,32 +362,6 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     assert file.index("default-src &#x27;none&#x27;") < file.index("What I lifted")
 
 
-def test_a_web_page_loses_direct_connections_before_the_page_runs(
-    world: World,
-) -> None:
-    file = unescape(web_page(world))
-    page = file.index("What I lifted")
-    for closed in (
-        "(webkit|moz)?RTC",
-        "iframe, frame, object",
-        "clonable: false",
-        "/HTML|unsafe/i",
-    ):
-        assert file.index(closed) < page
-    # Without this the browser never asks before a move to a script's address.
-    assert file.index("require-trusted-types-for 'script'") < page
-    # A browser that can't ask runs nothing of the page.
-    assert file.index("script-src 'none'") < page
-
-
-def test_a_web_page_has_no_part_that_can_t_be_looked_into(empty: World) -> None:
-    text = '<p>Lifts</p><div><template ShadowRootMode="closed">x</template></div>'
-    make_sheet(empty.store)
-    make_page(empty.store, empty.library, text)
-    file = unescape(web_page(empty))
-    assert "shadowrootmode" not in file.lower() and 'data-closed="closed"' in file
-
-
 def test_a_row_can_t_end_the_script_it_is_in(empty: World) -> None:
     make_sheet(empty.store, text=TRAINING.replace("Squat", "</script><b>"))
     make_page(empty.store, empty.library)
@@ -456,5 +382,4 @@ def test_a_web_page_of_an_open_page_holds_no_private_rows(empty: World) -> None:
 
 
 def test_the_app_can_ask_for_all_of_it() -> None:
-    assert {"page.rows", "page.behind"} <= READS.keys()
-    assert {"page.save", "page.broke"} <= ACTS.keys()
+    assert "page.rows" in READS and {"page.save", "page.broke"} <= ACTS.keys()
