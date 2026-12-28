@@ -16,7 +16,8 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     .loaded(
         SettingsGetReturns(
             settings: OwnerSettings(
-                zone: "Europe/Lisbon", defaultMode: .auto, noticesToPhone: true,
+                zone: "Europe/Lisbon", defaultMode: .auto, defaultThinking: .normal,
+                defaultAnswers: .normal, noticesToPhone: true,
                 tracePort: port, traceViewerUp: up, dayFollowsZone: false),
             rev: Rev(rawValue: "made-up-rev"), atPos: 3))
 }
@@ -102,7 +103,8 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
             callNumber(line),
             SettingsSetReturns(
                 settings: OwnerSettings(
-                    defaultMode: .auto, noticesToPhone: true, tracePort: 6007,
+                    defaultMode: .auto, defaultThinking: .normal, defaultAnswers: .normal,
+                    noticesToPhone: true, tracePort: 6007,
                     traceViewerUp: false, dayFollowsZone: false), atPos: 4)))
     await sent
     #expect(presses.typedPort.isEmpty)

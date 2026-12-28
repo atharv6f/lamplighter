@@ -224,6 +224,16 @@
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ],
     [
+     "thinking",
+     "Thinking?",
+     "How much its model thinks. Left out: the owner's default."
+    ],
+    [
+     "answers",
+     "AnswerStyle?",
+     "How long its answers are. Left out: the owner's default."
+    ],
+    [
      "send_out",
      "bool?",
      "The owner's yes to send what the message links to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."

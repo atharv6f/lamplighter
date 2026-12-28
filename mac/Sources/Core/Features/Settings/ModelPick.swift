@@ -1,9 +1,10 @@
 // The one list of models, as the owner picks from it: the models of each
-// account with their prices, then those on this Mac. The Models page opens it
-// for the main model and for the backup, and a chat for a model of its own.
+// account, then those on this Mac. The Models page opens it for the main model
+// and for the backup, and the menu beside the send button for one chat.
 //
 // An account can offer hundreds of models. Until the owner types, each shows
-// its newest few, and what is typed looks through all of them.
+// its newest few, and the menu only the ones in use. What is typed looks
+// through all of them.
 
 import Foundation
 import LinkRecords
@@ -25,10 +26,9 @@ public enum ModelPick: Sendable, Hashable {
 public struct ModelPickRow: Sendable, Hashable {
     /// Its name, or nil for "None".
     public let name: RecordText?
-    /// What a million tokens it reads cost, for one with a price.
-    public let input: AppWords?
-    /// What a million tokens it writes cost.
-    public let output: AppWords?
+    /// Where it is, in a list whose groups do not say so: on this Mac, or the
+    /// account, for a name that two of them have.
+    public var place: AccountTitle?
     /// Why it would not answer now, for a model on this Mac.
     public let away: AppWords?
     /// What it did badly when it was tested, for a model on this Mac.
@@ -53,8 +53,6 @@ public struct ModelPickList: Sendable, Equatable {
     public let groups: [ModelPickGroup]
     /// Whether it is long enough to need its search box.
     public let isLong: Bool
-    /// Whether any model shown has a price, so the prices need their headings.
-    public var hasPrices: Bool { groups.contains { $0.rows.contains { $0.input != nil } } }
 }
 
 /// What the list is made from: what the service says of the models.
@@ -100,11 +98,43 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
     let words = typed.lowercased().split(separator: " ")
     let shown = groups.compactMap { $0.shown(words: words, chosen: chosen) }
     let none = ModelPickRow(
-        name: nil, input: nil, output: nil, away: nil, isChosen: chosen == nil, pick: .none)
+        name: nil, away: nil, isChosen: chosen == nil, pick: .none)
     let first = use == .backup && words.isEmpty ? [ModelPickGroup(title: nil, rows: [none])] : []
     return ModelPickList(
         groups: first + shown,
         isLong: groups.reduce(0) { $0 + $1.models.count } > longestWithoutSearch)
+}
+
+/// The few models a menu shows until the owner types: the main one, the
+/// backup, the one in use, those of the newest chats, then any other the
+/// settings name.
+func fewModels(chosen: String, recent: [String], _ sources: ModelSources) -> ModelPickList {
+    let groups = accountGroups(sources) + [onThisMacGroup(sources)]
+    let offers = groups.flatMap { group in group.models.map { (group: group, model: $0) } }
+    let models = sources.models
+    var names: [String] = []
+    for name in [models.main, models.backup, chosen] + recent + models.models.map(\.name) {
+        guard let name, !names.contains(name), names.count < newestShown else { continue }
+        let isInUse = name == chosen || name == models.main || name == models.backup
+        guard isInUse || models.models.contains(where: { $0.name == name && $0.canAnswer })
+        else { continue }
+        names.append(name)
+    }
+    let rows = names.compactMap { name -> ModelPickRow? in
+        guard let model = models.models.first(where: { $0.name == name }) else { return nil }
+        let offer = offers.first { $0.model.inSettings == name }
+        let label = offer?.model.label ?? model.shownName
+        let isShared = offers.filter { $0.model.label == label }.count > 1
+        return ModelPickRow(
+            name: RecordText(label),
+            place: model.onThisMac
+                ? .words(ModelPickWords.onThisMac) : isShared ? offer?.group.title : nil,
+            away: offer?.model.away ?? (model.onThisMac ? sources.whyAway(model) : nil),
+            weak: offer?.model.weak, isChosen: name == chosen, pick: .named(name))
+    }
+    return ModelPickList(
+        groups: rows.isEmpty ? [] : [ModelPickGroup(title: nil, rows: rows)],
+        isLong: offers.count > longestWithoutSearch)
 }
 
 /// The model an account's owner is asked about once the account is added: its
@@ -133,17 +163,14 @@ private struct Offer {
     let label: String
     /// Its name in the settings, once it has been used.
     let inSettings: String?
-    let input: Money?
-    let output: Money?
     var away: AppWords?
     var weak: AppWords?
     let pick: ModelPick
 
     func row(chosen: String?) -> ModelPickRow {
         ModelPickRow(
-            name: RecordText(label), input: input.map(priceWords), output: output.map(priceWords),
-            away: away, weak: weak, isChosen: inSettings != nil && inSettings == chosen,
-            pick: pick)
+            name: RecordText(label), away: away, weak: weak,
+            isChosen: inSettings != nil && inSettings == chosen, pick: pick)
     }
 }
 
@@ -185,8 +212,7 @@ private func accountGroups(_ sources: ModelSources) -> [Offers] {
             account: provider.name,
             models: provider.models.map { model in
                 Offer(
-                    label: model.label, inSettings: model.model, input: model.inputPrice,
-                    output: model.outputPrice,
+                    label: model.label, inSettings: model.model,
                     pick: model.model.map(ModelPick.named) ?? .ofAccount(provider.name, model.name))
             })
     }
@@ -196,19 +222,18 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let names = NamesOnThisMac(sources)
     let found = sources.offered.filter { $0.model.unfit == nil }.map { app, model in
         Offer(
-            label: names.of(model, in: app), inSettings: model.model, input: nil, output: nil,
+            label: names.of(model, in: app), inSettings: model.model,
             weak: sources.tests.of(ModelOnThisMac(app: app, name: model.name))?.weak,
             pick: model.pick(in: app))
     }
     // A model can be picked while it downloads: a chat waits for it.
     let coming = sources.downloads.filter { $0.state != .failed }.map { model in
         Offer(
-            label: model.label, inSettings: model.model, input: nil, output: nil,
-            pick: model.pick)
+            label: model.label, inSettings: model.model, pick: model.pick)
     }
     let others = namedOnly(sources).map { model in
         Offer(
-            label: names.ofSettings(model), inSettings: model.name, input: nil, output: nil,
+            label: names.ofSettings(model), inSettings: model.name,
             away: sources.whyAway(model),
             weak: model.servedByScripts.flatMap(sources.tests.of)?.weak,
             pick: .named(model.name))
@@ -273,18 +298,12 @@ struct NamesOnThisMac {
 public enum ModelPickWords {
     /// Over the models on this Mac.
     public static let onThisMac: AppWords = "On this Mac"
-    /// Over the models of the owner's ChatGPT plan, which have no prices.
+    /// Over the models of the owner's ChatGPT plan.
     public static let plan: AppWords = "OpenAI (ChatGPT plan)"
     /// The backup's first choice.
     public static let none: AppWords = "None"
-    /// Over the prices.
-    public static let prices: AppWords = "Price per million tokens"
-    /// The price of what a model reads.
-    public static let input: AppWords = "Input"
-    /// The price of what it writes.
-    public static let output: AppWords = "Output"
     /// In the search box while it is empty.
-    public static let search: AppWords = "Search models"
+    public static let search: AppWords = "Find a model"
     /// The list of models, as VoiceOver names it.
     public static let models: AppWords = "Models"
     /// When no model holds what was typed.

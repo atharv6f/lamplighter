@@ -147,7 +147,6 @@ private let taken = Secret(name: "chatgpt", set: true, works: true)
     let list = modelPickList(for: .main, from: sources, typed: "")
     #expect(list.groups.map(\.title).prefix(2) == [.words("OpenAI"), .words(ModelPickWords.plan)])
     #expect(list.groups[1].rows.map(\.pick) == [.ofAccount("chatgpt", "plan-1")])
-    #expect(list.groups[1].rows[0].input == nil)
     // Both names of it find it.
     for typed in ["openai plan 1", "chatgpt"] {
         #expect(

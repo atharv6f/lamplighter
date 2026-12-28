@@ -21,9 +21,6 @@ import Testing
         ])
     #expect(list.groups[0].rows.map(\.isChosen) == [false, false, false, false, false, true])
     #expect(list.isLong)
-    #expect(list.hasPrices)
-    #expect(list.groups[0].rows[0].input == "$4")
-    #expect(list.groups[0].rows[0].output == "$20")
 }
 
 @Test func whatIsTypedLooksThroughEveryModelAndTheCompanysName() {
@@ -59,7 +56,6 @@ import Testing
     #expect(list.groups[0].rows[0].isChosen)
     #expect(list.groups[0].rows[0].pick == .none)
     #expect(!list.isLong)
-    #expect(!list.hasPrices)
     #expect(
         names(modelPickList(for: .main, from: sources, typed: "")) == [
             ["Made-Up Paid 2"], ["Made-Up Local 9B"],
@@ -95,7 +91,7 @@ import Testing
 }
 
 @Test func aModelWhoseAppIsClosedSaysSoInTheList() {
-    let kept = Model(name: "kept", onThisMac: true, priced: false, app: .ollama)
+    let kept = Model(name: "kept", onThisMac: true, priced: false, thinking: [], app: .ollama)
     let sources = ModelsMadeUp.sources(
         ModelsMadeUp.models([kept, ModelsMadeUp.local], main: "local"),
         apps: [AppOnThisMac(app: .ollama, state: .closed, models: [])])
@@ -122,7 +118,8 @@ import Testing
 @Test func aRenamedModelIsListedByItsNewNameAndIsNoTwinOfAnother() {
     let twin = "Made-Up Local 9B"
     let renamed = Model(
-        name: "other", label: twin, shownAs: "Work", onThisMac: true, priced: false, up: true)
+        name: "other", label: twin, shownAs: "Work", onThisMac: true, priced: false, up: true,
+        thinking: [])
     let file = AppModel(name: "9b", label: twin, shownAs: "Home", canDelete: false)
     let sources = ModelsMadeUp.sources(
         ModelsMadeUp.models([ModelsMadeUp.local, renamed], main: "local"),
