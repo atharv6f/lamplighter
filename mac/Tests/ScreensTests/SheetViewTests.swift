@@ -206,6 +206,12 @@ private func answers() -> [HeldAnswer] {
                 return await ask(page, "return document.querySelector('.card h2')?.textContent")
                     == "Meals, $46.50"
             })
+        // The card stands over the cells below it until a press beside it closes it.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.querySelector('.card') === null)") == "true"
+            })
         // Who types in a cell writes about nothing.
         try await press("td[data-part=\"p-000000000022.p-00000000000a\"]", in: page, clicks: 2)
         #expect(
