@@ -509,6 +509,41 @@ public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The artifacts made in the chats filed in a folder, the newest change first.
+public struct ArtifactListParams: Codable, Sendable, Equatable {
+    /// Which folder.
+    public let folder: FolderId
+
+    /// Makes the record from its fields.
+    public init(folder: FolderId) {
+        self.folder = folder
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case folder
+    }
+}
+
+/// The artifacts made in the chats filed in a folder, the newest change first.
+public struct ArtifactListReturns: Codable, Sendable, Equatable {
+    /// The artifacts. Deleted ones are left out.
+    public let artifacts: [FolderArtifact]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifacts: [FolderArtifact], atPos: Pos) {
+        self.artifacts = artifacts
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifacts
+        case atPos = "at_pos"
+    }
+}
+
 /// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
 /// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
 /// version. A deleted artifact is `no_such`.
@@ -3009,6 +3044,49 @@ public struct RecordTraceReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceParams: Codable, Sendable, Equatable {
+    /// Which chat, or which run of a job.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceReturns: Codable, Sendable, Equatable {
+    /// The address, always on 127.0.0.1. Null when there is none.
+    public let address: String?
+
+    /// Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet,
+    /// or its newest turn was deleted in the viewer.
+    public let whyNot: MarkedText?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(address: String? = nil, whyNot: MarkedText? = nil, atPos: Pos) {
+        self.address = address
+        self.whyNot = whyNot
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address
+        case whyNot = "why_not"
+        case atPos = "at_pos"
+    }
+}
+
 /// The day's report: one UTC day counted from the log.
 public struct RecordDayParams: Codable, Sendable, Equatable {
     /// The UTC day.
@@ -4702,6 +4780,45 @@ public struct JobEndParams: Codable, Sendable, Equatable {
 /// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a
 /// press.
 public struct JobEndReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The words that end the job, as its run said that they hold. When the job ends by other words
+    /// since, nothing is saved.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, words: String) {
+        self.job = job
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case words
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
@@ -8183,13 +8300,14 @@ public struct RecordBlobReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
-/// Nothing about a search leaves the Mac or is saved.
+/// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in one
+/// name or one text, whatever its case. In an artifact it stands at the start of a word. Nothing
+/// deleted is found, and nothing about a search leaves the Mac or is saved.
 public struct SearchFindParams: Codable, Sendable, Equatable {
-    /// What to look for.
+    /// What to look for, at most 256 characters.
     public let words: String
 
-    /// How many.
+    /// How many of each kind, at most the limit `page`. Left out, 20.
     public let limit: Int?
 
     /// Makes the record from its fields.
@@ -8204,10 +8322,11 @@ public struct SearchFindParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
-/// Nothing about a search leaves the Mac or is saved.
+/// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in one
+/// name or one text, whatever its case. In an artifact it stands at the start of a word. Nothing
+/// deleted is found, and nothing about a search leaves the Mac or is saved.
 public struct SearchFindReturns: Codable, Sendable, Equatable {
-    /// Best first.
+    /// Kind by kind. In each kind those found by name come first, and then the newest first.
     public let hits: [SearchHit]
 
     /// The place in the event log this answer was read at.

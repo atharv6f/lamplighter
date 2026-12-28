@@ -55,8 +55,8 @@ class LinkStore(Protocol):
     - `linked_to` gives the links that lead to a thing, oldest first. A link
       that leads to a part of the thing, or to a version of it, leads to it
       too.
-    - `linked_from` gives the links that the thing itself has, and those of its
-      parts, oldest first.
+    - `linked_from` gives the links that lead away from the whole thing, oldest
+      first.
     - A deleted chat and an emptied artifact have no links. A link to a
       deleted thing stays, for the thing's own reader to say that it was
       deleted.
@@ -71,5 +71,5 @@ class LinkStore(Protocol):
         ...
 
     async def linked_from(self, thing: ThingName) -> tuple[ThingLink, ...] | Failure:
-        """Give every link that the thing has."""
+        """Give every link that leads from the thing."""
         ...

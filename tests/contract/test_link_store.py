@@ -98,19 +98,6 @@ def test_new_links_take_the_place_of_the_ones_there_were(world: World) -> None:
     assert (world.into(GARDEN), world.into(TRIPS)) == ([], ["sess-b"])
 
 
-def test_a_thing_has_its_own_links_and_those_of_its_parts(world: World) -> None:
-    chat, message = ThingName("chat", "sess-a"), ThingName("chat", "sess-a", part="1")
-    world.file("sess-a", folder="fold-1")
-    set_links(world.connection, LinksSet(message, "used", (TRIPS,), AT))
-    world.file("sess-b", folder="fold-1")
-    found = run(world.links.linked_from(chat))
-    assert found == (
-        ThingLink(chat, "in", GARDEN, AT),
-        ThingLink(message, "used", TRIPS, AT),
-    )
-    assert run(world.links.linked_from(GARDEN)) == ()
-
-
 def test_links_on_one_part_leave_those_on_another(world: World) -> None:
     first, second = (ThingName("chat", "sess-a", part=part) for part in ("1", "2"))
     # A link leads to a chat as it was, and so to the chat.
@@ -178,3 +165,17 @@ def test_a_deleted_chat_has_no_links_and_those_to_it_stay(world: World) -> None:
     delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert (world.into(GARDEN), world.into(gone)) == ([], ["sess-b"])
+
+
+def test_the_links_that_lead_away_from_a_thing_are_its_own(world: World) -> None:
+    world.file("sess-a", folder="fold-1")
+    world.file("sess-b", folder="fold-2")
+    # A message's link leads away from that message, not from its whole chat.
+    message = ThingName("chat", "sess-a", part="1")
+    set_links(
+        world.connection,
+        LinksSet(message, "used", (ThingName("chat", "sess-b"),), AT),
+    )
+    link = ThingLink(ThingName("chat", "sess-a"), "in", GARDEN, AT)
+    assert run(world.links.linked_from(ThingName("chat", "sess-a"))) == (link,)
+    assert run(world.links.linked_from(GARDEN)) == ()

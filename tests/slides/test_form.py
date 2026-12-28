@@ -151,6 +151,31 @@ def test_a_new_style_changes_the_style_alone() -> None:
     assert edits == (WritePart(part_id(1), 1, {"css": css}),)
 
 
+@pytest.mark.parametrize(
+    "text", ["h1 { color: red }", "<style>h1 { color: red }</style>"]
+)
+@pytest.mark.parametrize("after", [FIRST, part_id(1), LAST])
+def test_rules_that_are_added_go_after_those_of_the_style(
+    after: str, text: str
+) -> None:
+    edits = run(FORM.insert(saved(), Place(None, after), text, ids_from(100)))
+    css = f"{STYLE}\nh1 {{ color: red }}"
+    assert edits == (WritePart(part_id(1), 1, {"css": css}),)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Make the headings {bold}<script>go()</script>",
+        "h1 { background: url(https://example.com/a.png) }",
+        "Make the headings red.",
+    ],
+)
+def test_what_is_no_rule_is_not_added_to_the_style(text: str) -> None:
+    found = run(FORM.insert(saved(), Place(None, LAST), text, ids_from(100)))
+    assert isinstance(found, Unreadable)
+
+
 def test_a_deck_written_again_keeps_a_slide_that_stays_and_adds_the_new_one() -> None:
     at = saved()
     new = "<section><h1>Why now</h1></section>\n"

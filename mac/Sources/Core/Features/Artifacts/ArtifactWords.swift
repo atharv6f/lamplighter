@@ -64,4 +64,16 @@ public enum ArtifactWords {
     public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
+
+    /// What an artifact is. Nil for a kind this app does not know.
+    static func kind(_ type: ArtifactType) -> AppWords? {
+        switch type {
+        case .document: "Document"
+        case .slides: "Slides"
+        case .sheet: "Sheet"
+        case .page: "Page"
+        case .whiteboard: "Whiteboard"
+        default: nil
+        }
+    }
 }

@@ -284,6 +284,31 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// An artifact made in a chat of a folder.
+public struct FolderArtifact: Codable, Sendable, Equatable {
+    /// What it is.
+    public let artifact: Artifact
+
+    /// The chat it was made in.
+    public let session: SessionId
+
+    /// When its newest version was saved.
+    public let changedAt: Time
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, session: SessionId, changedAt: Time) {
+        self.artifact = artifact
+        self.session = session
+        self.changedAt = changedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case session
+        case changedAt = "changed_at"
+    }
+}
+
 /// One version of an artifact, without its parts.
 public struct ArtifactVersion: Codable, Sendable, Equatable {
     /// Its number, from 1.
@@ -358,7 +383,8 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The run, when it is about one.
     public let run: RunId?
 
-    /// The job, when it is about one.
+    /// The job, when it is about one: a job's run, a question a job's run asked, or a job that may
+    /// be over.
     public let job: JobId?
 
     /// The question, when it is one.
@@ -2877,12 +2903,16 @@ public struct JobEnding: Codable, Sendable, Equatable {
     /// `user_must` is.
     public let otherwise: MarkedText?
 
+    /// The words that end the job, when the run said that they hold now.
+    public let over: String?
+
     /// Makes the record from its fields.
-    public init(ending: JobEndingKind, headline: MarkedText, userMust: MarkedText? = nil, otherwise: MarkedText? = nil) {
+    public init(ending: JobEndingKind, headline: MarkedText, userMust: MarkedText? = nil, otherwise: MarkedText? = nil, over: String? = nil) {
         self.ending = ending
         self.headline = headline
         self.userMust = userMust
         self.otherwise = otherwise
+        self.over = over
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2890,6 +2920,7 @@ public struct JobEnding: Codable, Sendable, Equatable {
         case headline
         case userMust = "user_must"
         case otherwise
+        case over
     }
 }
 
@@ -7250,51 +7281,67 @@ public struct UndoPlan: Codable, Sendable, Equatable {
     }
 }
 
-/// One place the words were found.
+/// One thing the words were found in. Each thing is given once, however many places in it hold the
+/// words.
 public struct SearchHit: Codable, Sendable, Equatable {
-    /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due
-    /// and did not run: its state is `skipped` or `refused`, and the words are in its job's name.
-    public let what: String
+    /// What it is.
+    public let what: FoundKind
 
-    /// The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    /// Its id. For a skill, its name.
     public let id: String
 
-    /// For a session, the item the words are in.
-    public let item: ItemId?
+    /// The title of an artifact, or the name of a job. Null for a chat, which is read by its id,
+    /// and for a fact and a skill.
+    public let name: MarkedText?
 
-    /// The words in their surroundings. For an `occurrence`, its job's name and why it did not run,
-    /// in the harness's words.
-    public let line: MarkedText
+    /// The words in their surroundings. Null when they are only in its name.
+    public let line: MarkedText?
 
-    /// When it was saved. For an `occurrence`, when it was due.
-    public let at: Time?
+    /// When the words were saved. For a job found by its own words, when it was set up.
+    public let at: Time
 
-    /// Whether it is from a private session or job.
+    /// Whether the chat, the job, the fact or the artifact is private.
     public let `private`: Bool
 
-    /// True when the words are in an earlier version of the session: the owner has changed a
-    /// message since. Left out otherwise.
+    /// The chat an artifact was made in or a fact came from, while that chat is kept, or the run of
+    /// a job the words are in.
+    public let session: SessionId?
+
+    /// The item the words are in, in the chat or in the job's run.
+    public let item: ItemId?
+
+    /// True when the words are in an earlier version of the chat: the owner has changed a message
+    /// since. Left out otherwise.
     public let replaced: Bool?
 
+    /// For an artifact, what kind it is.
+    public let artifactType: ArtifactType?
+
     /// Makes the record from its fields.
-    public init(what: String, id: String, item: ItemId? = nil, line: MarkedText, at: Time? = nil, `private`: Bool, replaced: Bool? = nil) {
+    public init(what: FoundKind, id: String, name: MarkedText? = nil, line: MarkedText? = nil, at: Time, `private`: Bool, session: SessionId? = nil, item: ItemId? = nil, replaced: Bool? = nil, artifactType: ArtifactType? = nil) {
         self.what = what
         self.id = id
-        self.item = item
+        self.name = name
         self.line = line
         self.at = at
         self.`private` = `private`
+        self.session = session
+        self.item = item
         self.replaced = replaced
+        self.artifactType = artifactType
     }
 
     private enum CodingKeys: String, CodingKey {
         case what
         case id
-        case item
+        case name
         case line
         case at
         case `private`
+        case session
+        case item
         case replaced
+        case artifactType = "artifact_type"
     }
 }
 

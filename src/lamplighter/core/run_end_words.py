@@ -6,6 +6,7 @@ A run's end saves its reason and a detail as codes, such as `failed` and
 
 from lamplighter.core.asking import ASKED
 from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.put_aside import NEWER_RUN, YOUR_MESSAGE
 from lamplighter.core.run_view import RunReason
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 
@@ -29,6 +30,8 @@ _BY_DETAIL = {
     "config_changed": "the settings in use changed while it ran",
     "config_reverted": "the settings in use were put back while it ran",
     ASKED: "it asked you something",
+    YOUR_MESSAGE: "your message came first",
+    NEWER_RUN: "a newer run of the job asks about the same",
     # A coding run whose copy of the repository cannot be had.
     "workspace": "its copy of the repository could not be had",
 }

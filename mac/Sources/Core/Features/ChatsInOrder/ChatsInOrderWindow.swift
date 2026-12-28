@@ -1,8 +1,7 @@
 // What this area keeps for one window and shares between its parts and
 // pages: the "New folder" mark beside the side menu's Chats heading turns
-// naming on, and the field among the folders draws while it is on; "New
-// chat" on a folder's page names the folder the home page's next chat goes
-// in; a chat's menu opens its list of folders, or a side panel that exports
+// naming on, and the field among the folders draws while it is on; "Pick"
+// beside it turns picking several chats on; a chat's menu opens its list of folders, or a side panel that exports
 // the chat; "Rename" opens a field in the chat's title or in its row, and
 // what was typed there is kept until it is saved or dropped. Each window has
 // its own, found by the window's navigation, and a picture starts it from its
@@ -15,9 +14,8 @@ import Observation
 @MainActor @Observable public final class ChatsInOrderWindow {
     /// Whether a new folder is being named in the side menu.
     public var namingFolder: Bool
-    /// The folder the home page's next chat is filed in, from "New chat" on
-    /// the folder's page, until the chat starts or the owner moves on.
-    public var newChatIn: FolderId?
+    /// The chats picked in the side menu.
+    public let picking: ChatPicking
     /// Whether a chat's menu shows its list of folders in place of its
     /// entries, after "Move to folder".
     public var movingChat = false
@@ -29,8 +27,9 @@ import Observation
     /// The rename a picture starts with, until its chat is drawn.
     @ObservationIgnored private var seededRename: (session: SessionId, place: ChatRenamePlace)?
 
-    init(namingFolder: Bool) {
+    init(namingFolder: Bool, picking: ChatPicking) {
         self.namingFolder = namingFolder
+        self.picking = picking
     }
 
     /// Opens the field a chat is renamed in. Every other one of its source
@@ -121,10 +120,8 @@ import Observation
     {
         windows.of(navigation) {
             let window = ChatsInOrderWindow(
-                namingFolder: local["folders.naming"] == .bool(true))
-            if case .string(let folder) = local["folders.new_chat_in"] {
-                window.newChatIn = FolderId(rawValue: folder)
-            }
+                namingFolder: local["folders.naming"] == .bool(true),
+                picking: ChatPicking(ticked: seededSessions(local["chats.picking"])))
             window.movingChat = local["chats.moving"] == .bool(true)
             window.exporting = seededSession(local["chats.exporting"])
             window.seededRename = seededRenaming(local["chats.renaming"])
@@ -151,6 +148,12 @@ private struct RenameKey: Hashable {
 private func seededSession(_ value: Json?) -> SessionId? {
     guard case .string(let session) = value else { return nil }
     return SessionId(rawValue: session)
+}
+
+/// The sessions a fixture lists, or nil when it lists none.
+func seededSessions(_ value: Json?) -> [SessionId]? {
+    guard case .array(let sessions) = value else { return nil }
+    return sessions.compactMap(seededSession)
 }
 
 /// The rename a picture's fixture opens: `{"title": "<session>"}` or

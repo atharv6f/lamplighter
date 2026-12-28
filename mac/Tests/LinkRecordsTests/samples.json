@@ -105,6 +105,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -682,6 +683,26 @@
    }
   ]
  },
+ "ArtifactListParams": {
+  "folder": "made-up FolderId"
+ },
+ "ArtifactListReturns": {
+  "artifacts": [
+   {
+    "artifact": {
+     "id": "made-up ArtifactId",
+     "outside": true,
+     "private": true,
+     "title": "made-up text",
+     "type": "whiteboard",
+     "version": 7
+    },
+    "changed_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   }
+  ],
+  "at_pos": 7
+ },
  "ArtifactLook": {
   "accent_color": "made-up text",
   "corners": 7,
@@ -1066,6 +1087,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -3440,6 +3462,18 @@
   "name": "made-up text",
   "sessions": 7
  },
+ "FolderArtifact": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "changed_at": "2026-12-09T22:15:04Z",
+  "session": "made-up SessionId"
+ },
  "FolderCreateParams": {
   "name": "made-up text"
  },
@@ -4534,6 +4568,7 @@
     "id": "made-up text"
    }
   },
+  "over": "made-up text",
   "user_must": {
    "cut": true,
    "source": "outside",
@@ -4751,6 +4786,13 @@
     "skipped": true
    }
   ]
+ },
+ "JobKeepOnParams": {
+  "job": "made-up JobId",
+  "words": "made-up text"
+ },
+ "JobKeepOnReturns": {
+  "at_pos": 7
  },
  "JobLimits": {
   "cost": 7,
@@ -5218,6 +5260,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -8808,6 +8851,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -9127,6 +9171,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -9761,6 +9806,7 @@
      "id": "made-up text"
     }
    },
+   "over": "made-up text",
    "user_must": {
     "cut": true,
     "source": "outside",
@@ -9934,6 +9980,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10217,6 +10264,7 @@
       "id": "made-up text"
      }
     },
+    "over": "made-up text",
     "user_must": {
      "cut": true,
      "source": "outside",
@@ -10547,6 +10595,7 @@
   "at_pos": 7,
   "hits": [
    {
+    "artifact_type": "whiteboard",
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "item": "made-up ItemId",
@@ -10560,13 +10609,25 @@
       "id": "made-up text"
      }
     },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "private": true,
     "replaced": true,
-    "what": "made-up text"
+    "session": "made-up SessionId",
+    "what": "skill"
    }
   ]
  },
  "SearchHit": {
+  "artifact_type": "whiteboard",
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up text",
   "item": "made-up ItemId",
@@ -10586,9 +10647,26 @@
     "id": "made-up text"
    }
   },
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "private": true,
   "replaced": true,
-  "what": "made-up text"
+  "session": "made-up SessionId",
+  "what": "skill"
  },
  "SecondLook": {
   "line": {
@@ -12405,6 +12483,7 @@
       "text": "made-up text",
       "unseen": []
      },
+     "over": "made-up text",
      "user_must": {
       "cut": true,
       "source": "outside",
@@ -12476,6 +12555,29 @@
     }
    }
   ]
+ },
+ "SessionTraceParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionTraceReturns": {
+  "address": "made-up text",
+  "at_pos": 7,
+  "why_not": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "SessionWaitingParams": {},
  "SessionWaitingReturns": {

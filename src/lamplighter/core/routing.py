@@ -4,9 +4,17 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core.comments_to_tell import comments_to_tell
-from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
+from lamplighter.core.connector_grant import accounts_in
+from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
+    MEMORY_SNAPSHOT,
+    MODEL_RESPONSE,
+    READ_VERSION,
+    SESSION_STARTED,
+)
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
+from lamplighter.core.put_aside import FOLLOW_UP, first_reply, put_aside_at
 from lamplighter.core.reply_mode import act_as_the_job, ask_as_your_chats
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
@@ -22,6 +30,7 @@ from lamplighter.ports import (
     USER_MESSAGE,
     AboutThing,
     Failure,
+    FollowUp,
     Inbound,
     InboxEntry,
     JsonObject,
@@ -101,10 +110,13 @@ def _saved_at(view: RunView, inbound: Inbound, otherwise: int) -> int:
 
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
-    # What started the run: a rehearsal of a job, a job, a repair of a
-    # job's run, a comment, a parent run's call, or your message.
+    # What started the run: a rehearsal of a job, what a job's run put aside,
+    # a job, a repair of a job's run, a comment, a parent run's call, or your
+    # message.
     if spec.kind == "shadow":
         return "shadow"
+    if first.follow_up is not None:
+        return FOLLOW_UP
     if first.channel == JOBS_CHANNEL:
         return "job" if first.repair is None else "repair"
     if first.channel == COMMENT_CHANNEL:
@@ -132,23 +144,18 @@ async def start_run(
     kill between the batch and the notice loses only the notice: the
     snapshot records the failure. A run you start in a job's session asks
     before changes when your chats do, and the model is told that your
-    message is about that job.
+    message is about that job. A run about what a job put aside starts with
+    those calls, in the same batch, so a kill never leaves it without them.
     """
     first = messages[0].inbound
     trigger = _trigger(first, spec)
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
-    batch: list[NewEvent] = []
-    if new_session:
-        mode = await starting_mode(first, deps)
-        if isinstance(mode, Failure):
-            return mode
-        batch.append(session_started(first, at, mode))
-    elif view.session_job is not None:
-        put = ask_as_your_chats if trigger == "message" else act_as_the_job
-        failed = await put(session_id, first, deps)
-        if failed is not None:
-            return failed
+    opening = await _opening(session_id, view, first, new_session, trigger, at, deps)
+    if isinstance(opening, Failure):
+        return opening
+    batch = opening
+    if view.session_job is not None:
         messages = [_about_the_job(row, view.session_job) for row in messages]
     told = await comments_to_tell(session_id, messages, spec.private, deps)
     if isinstance(told, Failure):
@@ -179,6 +186,10 @@ async def start_run(
         )
         for row in messages
     )
+    calls = await _calls_again(session_id, first.follow_up, spec, run_id, at, deps)
+    if isinstance(calls, Failure):
+        return calls
+    batch.extend(calls)
     saved = await deps.log.append(session_id, batch, view.last_seq)
     if isinstance(saved, Failure):
         return saved
@@ -199,14 +210,17 @@ async def start_run(
 def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
     first = messages[0].inbound
     # The spec's check judges only a run its job's own brief starts: any
-    # other run in a job's session, such as your reply, gets the claim
-    # check, so a job's script never judges what you asked yourself.
-    check = spec.check if first.channel == JOBS_CHANNEL else CLAIMS_REF
+    # other run in a job's session, such as your reply or what the job put
+    # aside, gets the claim check, so a job's script never judges what you
+    # asked yourself, nor the same result again.
+    trigger = _trigger(first, spec)
+    from_job = first.channel == JOBS_CHANNEL
+    check = spec.check if from_job and trigger != FOLLOW_UP else CLAIMS_REF
     started: dict[str, JsonValue] = {
         "config_id": spec.config_id,
         "portable_config_id": spec.portable_config_id,
         "code_revision": spec.code_revision,
-        "trigger": _trigger(first, spec),
+        "trigger": trigger,
         "attempt": 0 if first.repair is None else first.repair.attempt,
         "check": {"name": check.name, "hash": check.hash},
         "wall": spec.wall,
@@ -222,6 +236,54 @@ def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
         # by code that does not know it, reads as an ordinary one.
         started["on_this_mac"] = True
     return started
+
+
+async def _opening(
+    session_id: str,
+    view: RunView,
+    first: Inbound,
+    new_session: bool,
+    trigger: str,
+    at: str,
+    deps: Deps,
+) -> list[NewEvent] | Failure:
+    # What comes before the run: a new session's first event, or the mode that a
+    # run in a job's session decides under, which goes in its side log.
+    if new_session:
+        mode = await starting_mode(first, deps)
+        if isinstance(mode, Failure):
+            return mode
+        return [session_started(first, at, mode)]
+    if view.session_job is None:
+        return []
+    put = ask_as_your_chats if trigger == "message" else act_as_the_job
+    failed = await put(session_id, first, deps)
+    return [] if failed is None else failed
+
+
+async def _calls_again(
+    session_id: str,
+    follow_up: FollowUp | None,
+    spec: RunSpec,
+    run_id: str,
+    at: str,
+    deps: Deps,
+) -> list[NewEvent] | Failure:
+    # What a job's run put aside, called again by code. The step is empty, as
+    # no model was asked.
+    if follow_up is None:
+        return []
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    asks = tuple(put_aside_at(events, follow_up.asks).values())
+    first = first_reply(asks, accounts_in(spec.connector_sets), deps.ids.new_id)
+    saved = [(MODEL_RESPONSE, first.reply)]
+    saved.extend((ACCOUNT_PICKED, pick) for pick in first.picks)
+    return [
+        NewEvent(type=kind, v=READ_VERSION[kind], payload=payload, at=at, run_id=run_id)
+        for kind, payload in saved
+    ]
 
 
 def _about_the_job(row: InboxEntry, job_id: str) -> InboxEntry:

@@ -480,7 +480,10 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
     [
         ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
         ({"do": "replace", "old": "e", "new": "x"}, "times"),
-        ({"do": "replace", "old": "noon"}, "replace needs old"),
+        (
+            {"do": "replace", "old": "noon"},
+            "replace needs old, the words in it now, and new",
+        ),
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),

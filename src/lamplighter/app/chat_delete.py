@@ -5,18 +5,35 @@ The app and `lamplighter store delete` both delete a chat with this.
 
 from collections.abc import Sequence, Set
 from dataclasses import dataclass
+from typing import cast
 
-from lamplighter.core import session_deleted
+from lamplighter.core import SavedSession, sessions_deleted
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ActChange,
     DeletedThing,
     Event,
+    EventLog,
+    Failure,
+    JsonObject,
     LogUnchanged,
     SessionDelete,
     ThingName,
 )
 from lamplighter.ports.owner_records import Session
+
+# Its traces are in its chat's session, which goes only with the chat.
+A_HELPER = "This is a helper of a chat. Delete the chat, and its traces go with it."
+
+
+async def helps_a_chat(log: EventLog, session_id: str) -> bool | Failure:
+    """Say whether the session is a helper's, whose chat is still in the log."""
+    root = await SessionRoots(log).root_of(session_id)
+    if isinstance(root, Failure) or root == session_id:
+        return root if isinstance(root, Failure) else False
+    chat = await log.read(root, 0)
+    return chat if isinstance(chat, Failure) else bool(chat)
 
 
 @dataclass(frozen=True)
@@ -25,6 +42,7 @@ class ChatToDelete:
 
     `events` is how many events its own stream held then. The delete holds
     the chat to that count, so a chat that moved on since is not deleted.
+    `helpers` are the sessions of the helpers its runs started, held alike.
     """
 
     name: ThingName
@@ -32,6 +50,7 @@ class ChatToDelete:
     private: bool
     folder: str | None
     events: int
+    helpers: tuple[SavedSession, ...]
 
 
 def title_of(session: Session) -> str:
@@ -53,11 +72,19 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
 
     `unshown` is as `SessionDelete` has it.
     """
-    thing = DeletedThing(
-        chat.name, chat.title, chat.private, at, kept={"folder": chat.folder}
-    )
+    helpers = tuple(each.session_id for each in chat.helpers)
+    kept: JsonObject = {"folder": chat.folder}
+    thing = DeletedThing(chat.name, chat.title, chat.private, at, kept=kept)
+    sessions = (SavedSession(chat.name.id, chat.events), *chat.helpers)
     return ActChange(
-        delete=SessionDelete(thing, frozenset(unshown)),
-        service=session_deleted(chat.name.id, chat.events, at),
-        holds=(LogUnchanged(chat.name.id, chat.events),),
+        delete=SessionDelete(thing, frozenset(unshown), helpers),
+        service=sessions_deleted(sessions, at),
+        holds=tuple(LogUnchanged(each.session_id, each.events) for each in sessions),
     )
+
+
+def sessions_of(chat: DeletedThing) -> tuple[str, ...]:
+    """Give the sessions a deleted chat took with it: its own, then its helpers'."""
+    # A chat with no helpers says nothing of them.
+    helpers = cast(list[str], chat.kept.get("helpers", []))
+    return (chat.name.id, *helpers)

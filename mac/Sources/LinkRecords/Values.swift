@@ -226,6 +226,8 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let question = AttentionKind(rawValue: "question")
 
     /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
+    /// A job's also goes when the owner ends or removes the job, or when a later run of it asks
+    /// something else.
     public static let choice = AttentionKind(rawValue: "choice")
 
     /// A run failed, or its check failed.
@@ -234,6 +236,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or
     /// the job runs again.
     public static let unfinishedRun = AttentionKind(rawValue: "unfinished_run")
+
+    /// A job's newest run said that the words which end the job hold now. It stays until the owner
+    /// ends the job or keeps it going, or a later run no longer says so.
+    public static let jobOver = AttentionKind(rawValue: "job_over")
 
     /// A job's run ended with something only the owner can do. It stays until the owner marks it as
     /// seen or carries on in its session, for 30 days at most.
@@ -259,7 +265,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.jobOver, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -1786,6 +1792,10 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The service carrying on a run that a kill cut off.
     public static let repair = RunTrigger(rawValue: "repair")
 
+    /// The service asking about what a job's run put aside for the owner's yes, once its reply is
+    /// out.
+    public static let followUp = RunTrigger(rawValue: "follow_up")
+
     /// A helper run started by another run.
     public static let subRun = RunTrigger(rawValue: "sub_run")
 
@@ -1796,7 +1806,7 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     public static let comment = RunTrigger(rawValue: "comment")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
 }
 
 /// Where a run stands.
@@ -2051,8 +2061,9 @@ public struct StepState: RawRepresentable, Codable, Sendable, Hashable {
     /// A rule, a mode or a no refused it. It did not run.
     public static let refused = StepState(rawValue: "refused")
 
-    /// It was not run. An earlier call in the same step was refused or failed, or the owner's yes
-    /// came hours after its question, and the model looks again before it makes the call anew.
+    /// It was not run. An earlier call in the same step was refused or failed, or a job's run put
+    /// it aside until its reply is out, or the owner's yes came hours after its question, and the
+    /// model looks again before it makes the call anew.
     public static let skipped = StepState(rawValue: "skipped")
 
     /// It ran and was put back.
@@ -2109,6 +2120,36 @@ public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
+}
+
+/// What a search found.
+public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, by its name or by a message or a reply in it.
+    public static let chat = FoundKind(rawValue: "chat")
+
+    /// An artifact, by its title or by one of its parts.
+    public static let artifact = FoundKind(rawValue: "artifact")
+
+    /// A saved fact.
+    public static let fact = FoundKind(rawValue: "fact")
+
+    /// A job, by its name, what it was told, where it stands, or a message or a reply in one of its
+    /// runs.
+    public static let job = FoundKind(rawValue: "job")
+
+    /// A skill, by its name or its text.
+    public static let skill = FoundKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

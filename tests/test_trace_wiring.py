@@ -21,6 +21,7 @@ from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
 from tests.redaction_kit import NO_SECRETS, keychain_with_key
 from tests.test_phoenix_sink import BATCH
+from tests.trace_place_kit import PLACE
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 MARKER = "made-up-marker-in-the-setting"
@@ -114,7 +115,7 @@ def test_the_sink_takes_no_proxy_from_the_environment(
         for name in PROXIES:
             monkeypatch.setenv(name, proxy.url)
         sink = trace_sink(config_for(tmp_path, server.url), FakeClock(), NO_SECRETS)
-        result = asyncio.run(sink.export(BATCH))
+        result = asyncio.run(sink.export(BATCH, PLACE))
         reached = (len(proxy.asked), len(server.posts()))
 
     assert result is None

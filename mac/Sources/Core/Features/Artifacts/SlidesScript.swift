@@ -522,7 +522,7 @@ enum SlidesScript {
             ...CORNERS.map(corner => make('div', { 'data-corner': corner })))
           bar = make('div', { class: 'bar', role: 'toolbar' })
           for (const each of ['type', 'color', 'forward', 'say'])
-            bar.append(make('button', { 'data-do': each }, words[each]))
+            if (words[each]) bar.append(make('button', { 'data-do': each }, words[each]))
           menu = make('div', { class: 'menu' })
           for (const name of COLORS) {
             const button = make('button', { 'data-color': name }, words[name]), dot = make('i')
