@@ -40,6 +40,7 @@ struct AccountChooseForm: View {
     let cancel: () -> Void
     @State private var picked = PickedAnswers()
     @State private var name: String
+    @Environment(\.mostBoxHeight) private var mostBoxHeight
 
     init(
         page: ChoosePage, acts: ConnectorActs, context: ScreenContext,
@@ -56,7 +57,15 @@ struct AccountChooseForm: View {
         if page.notAnswering {
             AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
         } else {
-            card.disabled(acts.isBusy)
+            // Where room is short the list scrolls, with "Allow" in sight under
+            // it, and gives way to the card of the owner's yes, which says the
+            // same.
+            if mostBoxHeight == nil || acts.approve?.card == nil {
+                TallBox { _, _ in
+                } content: {
+                    card.disabled(acts.isBusy)
+                }
+            }
             if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
             if let limit = page.limit { AccountFoot(limit, icon: .lock) }
             AllowRow(

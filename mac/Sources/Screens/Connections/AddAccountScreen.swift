@@ -58,9 +58,8 @@ struct AddAccountScreen: View {
             AccountTile(app.icon)
             RecordTextView(app.title, role: .partTitle)
         }
-        NewAccountForm(app: app, ways: ways, acts: acts, context: context) {
-            context.navigation.back()
-        }
+        NewAccountForm(app: app, ways: ways, acts: acts, context: context)
+        NewAccountCancel(acts: acts) { context.navigation.back() }
     }
 
     /// Opens the account's own page in place of this one, unless the owner has
@@ -74,14 +73,13 @@ struct AddAccountScreen: View {
 }
 
 /// How to sign in to a new account: whose it is where there is a key already,
-/// what to do, and "Cancel". On the page that adds one, and in the card of what
+/// and what to do. On the page that adds one, and in the card of what
 /// asked for the app.
 struct NewAccountForm: View {
     let app: AppHead
     let ways: [NewAccountWay]
     let acts: AddAccountActs
     let context: ScreenContext
-    let cancel: () -> Void
     /// The way to sign in the owner picked, by its name.
     @State private var picked: String?
 
@@ -98,10 +96,6 @@ struct NewAccountForm: View {
             .id(way.id)
         }
         MemoryAfter(control: acts.add, zone: context.zone)
-        TextLink(AccountWords.cancel) {
-            Task { await acts.cancelled() }
-            cancel()
-        }
     }
 
     /// Whose account it is, since a key works only for the one who made it.
@@ -131,5 +125,19 @@ struct NewAccountForm: View {
             }
         }
         .disabled(acts.signIn.standing == .waiting)
+    }
+}
+
+/// "Cancel" under a new account's sign-in, which gives up one that waits in the
+/// browser.
+struct NewAccountCancel: View {
+    let acts: AddAccountActs
+    let cancel: () -> Void
+
+    var body: some View {
+        TextLink(AccountWords.cancel) {
+            Task { await acts.cancelled() }
+            cancel()
+        }
     }
 }
