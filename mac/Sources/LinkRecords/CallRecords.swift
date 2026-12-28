@@ -934,9 +934,9 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// this Mac has no model there that answers.
     public let replaces: ItemId?
 
-    /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
-    /// one.", and nothing is attached. Refused with nothing saved when the choice is closed, or
-    /// when a press for it already waits.
+    /// The choice, or the offer, this message answers by a press. `text` is then one of the
+    /// choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is attached.
+    /// Refused with nothing saved when it is closed, or when a press for it already waits.
     public let answers: ItemId?
 
     /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
@@ -993,6 +993,49 @@ public struct SessionSendReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case message
         case kept
+        case atPos = "at_pos"
+    }
+}
+
+/// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not offered
+/// again.
+public struct SessionDeclineOfferParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// The offer.
+    public let offer: ItemId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, offer: ItemId) {
+        self.session = session
+        self.offer = offer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case offer
+    }
+}
+
+/// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not offered
+/// again.
+public struct SessionDeclineOfferReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
         case atPos = "at_pos"
     }
 }

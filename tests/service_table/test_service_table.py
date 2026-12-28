@@ -908,6 +908,8 @@ NOT_YET: dict[str, str] = {
     "log.append:sign_in_awaited": "no scenario's service has a connector",
     "log.append:signed_in_again": "no scenario's service has a connector",
     "compensator.compensate": "no scenario's service has a connector",
+    "reminders.add": "no scenario's service has Reminders",
+    "reminders.remove": "no scenario's service has Reminders",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",
     "log.append:workspace_marked": "no coding run reads outside text or is kept here",
