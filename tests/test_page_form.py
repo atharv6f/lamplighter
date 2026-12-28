@@ -143,6 +143,20 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
             "<script>const now = new Date(); go(now.toISOString())</script>",
             "Use lamplighter.today",
         ),
+        (
+            '<script>go(new Date("2026-12-27").toDateString())</script>',
+            "the day before",
+        ),
+        ("<script>new Date(row.Day).toLocaleDateString()</script>", "the day before"),
+        (
+            "<script>const d = new Date(lamplighter.today); go(d.getDay())</script>",
+            "the day before",
+        ),
+        (
+            "<script>const d = new Date(row['Date']);"
+            " d.toLocaleDateString('en-US', {weekday: 'short'})</script>",
+            "the day before",
+        ),
     ],
 )
 def test_what_can_t_work_is_told_with_its_line(
@@ -168,6 +182,10 @@ const list = { fetch() {} }
 list.fetch(); prefetch(1)
 const day = new Date(lamplighter.today)
 go(day.toISOString(), new Date(row.Day).toISOString())
+go(day.getUTCDay(), day.toLocaleDateString("en-US", {timeZone: "UTC"}))
+go(new Date(row.Day).toLocaleDateString("en-US", inUtc), new Date().toDateString())
+go(new Date(row.Day + "T12:00").getDay(), new Date(2026, 0, 12).toDateString())
+let some = new Date(row.Day); some = new Date(2026, 0, 12); go(some.getDate())
 let one = new Date(); one = new Date(row.Day); go(one.toISOString())
 </script>
 <p>See https://shop.example, and don't call fetch() here.</p>"""
