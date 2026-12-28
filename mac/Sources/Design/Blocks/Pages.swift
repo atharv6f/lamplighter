@@ -298,7 +298,7 @@ public struct ChatPage<
     public var body: some View {
         VStack(spacing: 0) {
             banner
-            HStack(alignment: .top, spacing: 0) {
+            GivesWayRow {
                 VStack(spacing: 0) {
                     // Above the talk, so a menu opened from the head's
                     // controls is drawn over the rows rather than under them.

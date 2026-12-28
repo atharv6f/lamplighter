@@ -158,7 +158,7 @@ public struct ShellWindow: View {
 
     /// The side menu, then the bands over the routed page.
     private var shell: some View {
-        HStack(alignment: .top, spacing: 0) {
+        GivesWayRow {
             sideMenu
             VStack(spacing: 0) {
                 ShellBands(
