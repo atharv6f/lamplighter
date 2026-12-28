@@ -40,6 +40,8 @@ public enum ChatsInOrderWords {
     public static let runThem: AppWords = "Run them"
     /// Leaves safe mode and runs none of the waiting messages.
     public static let setThemAside: AppWords = "Set them aside"
+    /// Leaves safe mode when no message waits: on the band, and on the page.
+    public static let leaveSafeMode: AppWords = "Leave safe mode"
     /// Goes back, still in safe mode.
     public static let stayInSafeMode: AppWords = "Stay in safe mode"
     /// Under the buttons: what setting aside does to a message.
