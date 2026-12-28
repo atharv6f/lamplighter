@@ -344,7 +344,8 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The run, when it is about one.
     public let run: RunId?
 
-    /// The job, when it is about one.
+    /// The job, when it is about one: a job's run, a question a job's run asked, or a job that may
+    /// be over.
     public let job: JobId?
 
     /// The question, when it is one.
@@ -2902,12 +2903,16 @@ public struct JobEnding: Codable, Sendable, Equatable {
     /// `user_must` is.
     public let otherwise: MarkedText?
 
+    /// The words that end the job, when the run said that they hold now.
+    public let over: String?
+
     /// Makes the record from its fields.
-    public init(ending: JobEndingKind, headline: MarkedText, userMust: MarkedText? = nil, otherwise: MarkedText? = nil) {
+    public init(ending: JobEndingKind, headline: MarkedText, userMust: MarkedText? = nil, otherwise: MarkedText? = nil, over: String? = nil) {
         self.ending = ending
         self.headline = headline
         self.userMust = userMust
         self.otherwise = otherwise
+        self.over = over
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2915,6 +2920,7 @@ public struct JobEnding: Codable, Sendable, Equatable {
         case headline
         case userMust = "user_must"
         case otherwise
+        case over
     }
 }
 

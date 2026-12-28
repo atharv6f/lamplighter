@@ -23,6 +23,8 @@ from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.rehearsal_wait import rehearsal_shown
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core import (
+    JobStores,
+    came_before,
     facts_of,
     model_problem,
     owner_rehearsal_inbound,
@@ -31,7 +33,6 @@ from lamplighter.core import (
 from lamplighter.ports import (
     ActChange,
     Failure,
-    OccurrenceRow,
     SavedJob,
     ScheduledJob,
 )
@@ -77,10 +78,13 @@ async def job_rehearse(
     second = context.clock.now().replace(microsecond=0)
     hashes = check_hashes(parts.folder, (job,), file_bytes)
     row = facts_of(job, hashes, second).rehearsed(second)
-    brief = owner_rehearsal_inbound(row)
+    before = await came_before(row, JobStores(parts.saved, parts.ledger, context.log))
+    if isinstance(before, Failure):
+        return before
+    brief = owner_rehearsal_inbound(row, before)
 
     async def work(progress: Progress) -> JsonValue | Refusal | Failure:
-        return await _rehearsed(context, rehearsing, row, progress)
+        return await rehearsal_shown(context, rehearsing, brief, JOB_GONE, progress)
 
     return Plan(Started(work, ActChange(accept=(brief,))), state=row.key)
 
@@ -110,16 +114,6 @@ async def _repo_or_model_gone(
             return profiles
         problem = model_problem(job, profiles or {})
     return None if problem is None else refusal("no_such", CANNOT_RUN.format(problem))
-
-
-async def _rehearsed(
-    context: LinkContext,
-    rehearsing: JobRehearsing,
-    row: OccurrenceRow,
-    progress: Progress,
-) -> JsonValue | Refusal | Failure:
-    brief = owner_rehearsal_inbound(row)
-    return await rehearsal_shown(context, rehearsing, brief, JOB_GONE, progress)
 
 
 ACTS: Mapping[str, ActRow] = {"job.rehearse": ActRow(handler=job_rehearse)}

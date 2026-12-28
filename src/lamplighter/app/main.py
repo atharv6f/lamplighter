@@ -107,6 +107,8 @@ from lamplighter.adapters.chatgpt import (
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
+from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
@@ -286,7 +288,12 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
-from lamplighter.app.chat_delete import ChatToDelete, delete_change
+from lamplighter.app.chat_delete import (
+    A_HELPER,
+    ChatToDelete,
+    delete_change,
+    helps_a_chat,
+)
 from lamplighter.app.chatgpt_command import (
     PlanCommandParts,
     plan_sign_in,
@@ -560,11 +567,13 @@ from lamplighter.core import (
     ReviewStartParts,
     ScreenSettings,
     Thing,
+    TraceProjector,
     Wake,
     asking_run_spec,
     described,
     front_texts,
     granted_sets,
+    helpers_of,
     review_tools,
     run_tools,
     secret_shape,
@@ -617,6 +626,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WordReader,
     WorkbookReader,
     WorkspaceHandle,
     canonical_json,
@@ -662,6 +672,9 @@ _KEYED = (
     "browser",
     "chatgpt",
 )
+# What the cursor's name says for a store with a project for each folder. It
+# is the one project there was before, so an update sends nothing again.
+_PROJECT_IN_CURSOR = "lamplighter"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
@@ -1002,7 +1015,8 @@ def trace_cursor(config: Config) -> FileTraceCursor:
     spans it holds are not sent again.
     """
     address = local_address(config.traces.phoenix_url) or ""
-    target = canonical_json([address, config.traces.project, SPAN_LAYOUT])
+    project = config.traces.project or _PROJECT_IN_CURSOR
+    target = canonical_json([address, project, SPAN_LAYOUT])
     return FileTraceCursor(Path(config.store.dir), target)
 
 
@@ -1970,6 +1984,21 @@ def workbook_reader(config: Config) -> OpenpyxlReader:
     return OpenpyxlReader(wall)
 
 
+def word_reader(config: Config) -> DocxReader:
+    """Give what opens every Word file you add, each in a walled program."""
+    return DocxReader(opener_wall(str(WORD_CHILD), config.store.dir, config.protected))
+
+
+def file_readers(config: Config) -> FileReaders:
+    """Give what opens the files you add to a message."""
+    return FileReaders(
+        pdf_reader(config),
+        workbook_reader(config),
+        word_reader(config),
+        MarkdownDocuments(),
+    )
+
+
 def sheet_source(config: Config) -> SheetSource:
     """Give what works out a sheet, in a walled program, and what writes Excel files."""
     wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
@@ -2026,7 +2055,7 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
-            FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
+            FileSource(file_readers(config)),
             sheet_source(config),
             WordSource(WordDocuments()),
             _link_reader(),
@@ -2328,6 +2357,7 @@ def service_parts(
                 ),
                 pages,
                 workbook_reader(config),
+                word_reader(config),
             ),
         )
 
@@ -3778,6 +3808,7 @@ def stores_on(
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
         deleted=SqliteDeletedStore(connection),
+        folders=SqliteFolderStore(connection),
         disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
@@ -3832,6 +3863,7 @@ def artifact_parts(
     sheets: SheetForm,
     pages: PageLayouts,
     workbooks: WorkbookReader,
+    words: WordReader,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -3852,6 +3884,7 @@ def artifact_parts(
         stores.comments,
         {each.type: each for each in forms},
         workbooks,
+        words,
         breaks,
     )
 
@@ -5002,9 +5035,12 @@ async def _store_command(
         # An event saved before a secret was known still holds it.
         redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
         sink, cursor = trace_sink(config, clock, redaction), trace_cursor(config)
-        return await export_spans(
-            log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
-        )
+        folders = SqliteFolderStore(connection)
+        # Read through the same scrub: a chat's title is cut from its first
+        # message, and half a secret is no longer known for one.
+        scrubbed = RedactingEventLog(log, redaction)
+        projector = TraceProjector(scrubbed, blobs, folders, sink, cursor)
+        return await export_spans(projector, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
         states = await _connector_states(config, secrets)
@@ -5094,15 +5130,24 @@ async def _delete(
         return _failed(found)
     if not isinstance(found, Thing) or found.version is None:
         return _failed(_no_session(session_id))
+    helps = await helps_a_chat(log, session_id)
+    if isinstance(helps, Failure):
+        return _failed(helps)
+    if helps:
+        return _failed(_not_deleted(A_HELPER))
     filed = await SqliteFolderStore(connection).filed()
     if isinstance(filed, Failure):
         return _failed(filed)
+    helpers = await helpers_of(log, session_id)
+    if isinstance(helpers, Failure):
+        return _failed(helpers)
     chat = ChatToDelete(
         name=name,
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
         events=int(found.version),
+        helpers=helpers,
     )
     clock = SystemClock()
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
@@ -5115,10 +5160,14 @@ async def _delete(
 
 
 def _no_session(session_id: str) -> Failure:
+    return _not_deleted(f"There is no session {session_id}.")
+
+
+def _not_deleted(why: str) -> Failure:
     return Failure(
         kind="invalid_input",
         effect="none",
-        message=f"There is no session {session_id}.",
+        message=why,
         source="store delete",
     )
 

@@ -208,6 +208,7 @@ type AttentionKind = Literal[
     "connect",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -222,6 +223,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "connect",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "yours_to_do",
     "unchecked_run",
     "candidate_ready",
@@ -320,10 +322,11 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
 )
 
 # What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text", "workbook"]
+type AttachedFileKind = Literal["pdf", "text", "word", "workbook"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+    "word",
     "workbook",
 )
 
@@ -828,11 +831,14 @@ ARGUMENT_FORM_VALUES: tuple[ArgumentForm, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
+type RunTrigger = Literal[
+    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment"
+]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
+    "follow_up",
     "sub_run",
     "shadow",
     "comment",
@@ -1353,7 +1359,8 @@ class AttentionEntry:
     # The run, when it is about one.
     run: RunId | None = None
 
-    # The job, when it is about one.
+    # The job, when it is about one: a job's run, a question a job's run asked, or a job
+    # that may be over.
     job: JobId | None = None
 
     # The question, when it is one.
@@ -2770,6 +2777,9 @@ class JobEnding:
     # What goes wrong if they don't, in the model's words, at most 120 characters. Null
     # when `user_must` is.
     otherwise: MarkedText | None = None
+
+    # The words that end the job, when the run said that they hold now.
+    over: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7990,6 +8000,33 @@ class RecordTraceReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceParams:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # Which chat, or which run of a job.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceReturns:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # The address, always on 127.0.0.1. Null when there is none.
+    address: str | None = None
+
+    # Why there is none: traces are off, the viewer is down, or nothing of the chat is
+    # sent yet, or its newest turn was deleted in the viewer.
+    why_not: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDayParams:
     """The day's report: one UTC day counted from the log."""
 
@@ -9196,6 +9233,36 @@ class JobEndParams:
 class JobEndReturns:
     """End a job. It starts no more, and its runs and all it made stay. It takes
     power away, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnParams:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The words that end the job, as its run said that they hold. When the job ends by
+    # other words since, nothing is saved.
+    words: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnReturns:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -13129,6 +13196,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "session.trace": CallRow(
+        name="session.trace",
+        kind="read",
+        capability="developer",
+        params=SessionTraceParams,
+        returns=SessionTraceReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "record.day": CallRow(
         name="record.day",
         kind="read",
@@ -13573,6 +13650,16 @@ CALLS = {
         capability="jobs",
         params=JobEndParams,
         returns=JobEndReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "job.keep_on": CallRow(
+        name="job.keep_on",
+        kind="act",
+        capability="jobs",
+        params=JobKeepOnParams,
+        returns=JobKeepOnReturns,
         confirm="press",
         safe_mode="works",
         reasons=("changed_since_shown",),
@@ -14897,6 +14984,7 @@ CAPABILITIES = {
             "record.sent",
             "record.decisions",
             "record.trace",
+            "session.trace",
             "record.day",
             "machinery.get",
         ),
@@ -14994,6 +15082,7 @@ CAPABILITIES = {
             "job.go_without",
             "job.pause",
             "job.end",
+            "job.keep_on",
             "job.resume",
         ),
         ("sessions",),

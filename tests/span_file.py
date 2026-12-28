@@ -11,7 +11,7 @@ import os
 from collections.abc import Sequence
 from pathlib import Path
 
-from lamplighter.ports import Failure, Span, from_plain, to_plain
+from lamplighter.ports import Failure, Span, TracePlace, from_plain, to_plain
 
 SPANS_SENT = "spans_sent.jsonl"
 
@@ -26,7 +26,7 @@ class SpanFileSink:
     def leaves_this_mac(self) -> bool:
         return False
 
-    async def export(self, spans: Sequence[Span]) -> Failure | None:
+    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
         if not spans:
             return None
         lines = "".join(json.dumps(to_plain(span)) + "\n" for span in spans)
@@ -38,7 +38,12 @@ class SpanFileSink:
             os.close(held)
         return None
 
-    async def forget(self, session_id: str) -> Failure | None:
+    async def clear_other_places(
+        self, trace_ids: Sequence[str], place: TracePlace
+    ) -> Failure | None:
+        return None
+
+    async def forget(self, chat_id: str) -> Failure | None:
         raise AssertionError("a killed chat never deletes a session")
 
 

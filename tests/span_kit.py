@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from lamplighter.core import Reply
+from lamplighter.core.event_types import READ_VERSION
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -71,7 +72,8 @@ class MadeUpLog:
             pos=len(self.events) + 1,
             event_id=event_id or event_id_for(session, seq),
             type=kind,
-            v=1,
+            # As the log gives it: each in the newest shape of its type.
+            v=READ_VERSION.get(kind, 1),
             payload=cast(JsonObject, to_plain(payload)),
             at=utc_text(START + timedelta(milliseconds=self._ms)),
             run_id=run_id,
@@ -122,7 +124,11 @@ class MadeUpRun:
                 self.session,
                 None,
                 "session_started",
-                {"channel": "terminal", "conversation": self.session},
+                {
+                    "channel": "terminal",
+                    "conversation": self.session,
+                    "parent": None,
+                },
             )
         payload: dict[str, Any] = {"trigger": "message", "wall": {"adapter": "x"}}
         if config_id is not None:
@@ -130,7 +136,7 @@ class MadeUpRun:
         started = self.add("run_started", payload, **more)
         self.add(
             "user_message",
-            {"text": text},
+            {"text": text, "outside": False},
             event_id=inbound_event_id("terminal", f"{self.run_id}-{text}"),
         )
         return started

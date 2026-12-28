@@ -23,12 +23,14 @@ from lamplighter.core import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
+    JobStores,
     MailLook,
     MailPlace,
     Repair,
     RunLimits,
     RunSpec,
     WakePages,
+    came_before,
     catch_up_ends,
     held_to,
     job_ask,
@@ -46,6 +48,7 @@ from lamplighter.core import (
     sets_for,
     settle,
     tick,
+    told_before,
 )
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
@@ -57,6 +60,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     MISSING_CHECK,
     SIGN_IN_NEEDED,
+    CameBefore,
     CheckRef,
     Clock,
     CredentialBroker,
@@ -141,8 +145,9 @@ class JobParts:
     when no config is in use. `skills()` gives the names of the skills of the
     config in use, and `profiles()` its models, each None when there is none.
     `wake` wakes the workers and
-    the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
-    of an occurrence whose run starts, when one is wanted. `connectors`
+    the sender once a tick has put work in. `rehearse(row, before)` puts the
+    rehearsal of an occurrence whose run starts, when one is wanted, with what
+    the run is told of the job's past. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for. `paused()`
@@ -166,7 +171,7 @@ class JobParts:
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
-    rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
+    rehearse: Callable[[OccurrenceRow, CameBefore | None], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
     workspaces: Callable[[], Awaitable[tuple[WorkspaceInfo, ...] | Failure]] = (
         _no_workspaces
@@ -382,6 +387,9 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
+        before = await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
+        if isinstance(before, Failure):
+            return before
         if job.private:
             # Before the run can write anything. A kill here does it again at the
             # next tick.
@@ -390,10 +398,10 @@ class JobTicker:
                 return kept
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
-        rehearsed = await parts.rehearse(row)
+        rehearsed = await parts.rehearse(row, before)
         if rehearsed is not None:
             return rehearsed
-        brief = await self._brief(self._as_it_starts(row), job)
+        brief = await self._brief(self._as_it_starts(row), job, before)
         if isinstance(brief, Failure):
             return brief
         accepted = await parts.inbox.accept(brief)
@@ -430,15 +438,17 @@ class JobTicker:
     def _now_text(self) -> str:
         return utc_text(self._parts.clock.now())
 
-    async def _brief(self, row: OccurrenceRow, job: ScheduledJob) -> Inbound | Failure:
+    async def _brief(
+        self, row: OccurrenceRow, job: ScheduledJob, before: CameBefore | None
+    ) -> Inbound | Failure:
         # A coding job's brief asks for the job's copy, which the list of
         # copies gives the generation of.
         if job.code is None:
-            return job_inbound(row, None)
+            return job_inbound(row, None, before)
         workspaces = await self._parts.workspaces()
         if isinstance(workspaces, Failure):
             return workspaces
-        return job_inbound(row, job_ask(job, workspaces))
+        return job_inbound(row, job_ask(job, workspaces), before)
 
     async def _refusal(
         self, row: OccurrenceRow, job: ScheduledJob
@@ -654,7 +664,8 @@ class JobTicker:
         if isinstance(found, Repair):
             # The row stays as it is. A kill before the put settles the
             # same again at the next tick, and the inbox keeps one row.
-            accepted = await parts.inbox.accept(repair_inbound(row, found))
+            repair = repair_inbound(row, found, told_before(events))
+            accepted = await parts.inbox.accept(repair)
             return accepted if isinstance(accepted, Failure) else None
         at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)

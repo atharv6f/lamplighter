@@ -7,6 +7,7 @@ and a change is worked out on the version the first run saw, which is saved
 with the call's intent.
 """
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -35,12 +36,14 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
 from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.run_view import CallRecord, OpenCall, RunView
+from lamplighter.core.sheet_from_file import SheetText
 from lamplighter.core.tool_step import tool_payload
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
@@ -49,6 +52,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactForm,
     ArtifactHead,
+    AttachedFile,
     BlobStore,
     ByRun,
     EventLog,
@@ -67,6 +71,7 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
+    is_artifact_id,
     run_asker,
 )
 
@@ -221,6 +226,8 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
     been made.
     """
     artifact_id = work.said("id") or ""
+    if not is_artifact_id(artifact_id):
+        return _no(replies.MADE_UP_ID.format(id=artifact_id))
     head = await work.artifacts.library.head(artifact_id)
     if isinstance(head, Failure):
         return head
@@ -267,44 +274,68 @@ async def _make(work: _Call) -> _Did:
         return await _make_from_file(work, form)
     title, text = work.said("title"), work.said("text")
     if text is None:
-        return _Did(_told(form.how_to))
+        return _Did(_told(f"{form.how_to}\n\n{replies.MAKE_IT_NOW}"))
     if title is None:
         return _not_made("Give it a title.")
-    # Without its rules a model draws a chart with signs in place of a chart.
-    # A file is copied by code, which needs no rules.
-    if not any(form.how_to in (call.result or "") for call in work.view.calls):
-        return _not_made(f"{replies.READ_HOW_FIRST}\n\n{form.how_to}")
-    return await _make_of(work, form, title, text)
+    did = await _make_of(work, form, title, text)
+    if replies.was_told(_saving(work.view), form.how_to):
+        return did
+    return _for_untold(did, form)
+
+
+def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
+    """Add to the answer for a model that wrote before it asked how.
+
+    What it wrote is kept if it can be read: writing it all again takes a model
+    on this Mac more than a minute. If it can't be read, the rules come with why.
+    """
+    result = did.result
+    if isinstance(result, Failure) or form.how_to in result.text:
+        return did
+    more = replies.WRITTEN_UNTOLD
+    if result.is_error:
+        more = f"{replies.READ_HOW_FIRST}\n\n{form.how_to}"
+    return replace(did, result=replace(result, text=f"{result.text}\n\n{more}"))
 
 
 async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
-    """Make a sheet of a file you added. A copy of it: the file stays as it is."""
+    """Make an artifact of a copy of a file you added. The file stays as it is."""
     number, files = work.arguments["file"], work.view.files
     if work.said("text") is not None:
         return _not_made(replies.TEXT_OR_FILE)
-    if form.type != "sheet":
-        return _not_made(replies.ONLY_SHEETS)
+    if form.type not in ("sheet", "document"):
+        return _not_made(replies.NOT_FROM_FILE)
     if type(number) is not int or not 1 <= number <= len(files):
         return _not_made(replies.NO_FILE.format(number=number))
     file = files[number - 1]
-    made = await file_into_sheet(work.artifacts.workbooks, work.blobs, file)
+    made = await _text_of(work, form, file)
     if isinstance(made, Failure):
         return _failed(made, replies.NOTHING_MADE)
     if isinstance(made, str):
         return _not_made(made)
     title = work.said("title") or file_title(file)
-    told = replies.from_file_text(file.name, made.left_out)
+    told = replies.from_file_text(form.type, file.name, made.left_out)
     return await _make_of(work, form, title, made.text, told)
+
+
+async def _text_of(
+    work: _Call, form: ArtifactForm, file: AttachedFile
+) -> SheetText | FileText | str | Failure:
+    if form.type == "sheet":
+        return await file_into_sheet(work.artifacts.workbooks, work.blobs, file)
+    return await file_into_document(work.artifacts.words, form, work.blobs, file)
 
 
 async def _make_of(
     work: _Call, form: ArtifactForm, title: str, text: str, told: str = ""
 ) -> _Did:
-    """Make an artifact of its text. `told` is said after what was saved."""
+    """Make an artifact of its text. `told`, of a file, is said after what was saved."""
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)
-    parts = form.read(text, part_ids(work.part_id))
+    # The text of a long file takes seconds, in which the service must do other
+    # things.
+    parts = await asyncio.to_thread(form.read, text, part_ids(work.part_id))
     if isinstance(parts, Unreadable):
         return _not_made("\n".join(parts.problems))
     artifact_id = artifact_id_for(work.key)
@@ -497,9 +528,19 @@ async def _saved(
         # A sheet that can't be worked out is told of as one not checked.
         lines.append(replies.results_text(results))
     lines.append(await _faults(work, form, at))
-    lines.append(_read_again(work, form, at, saved.parts))
+    if not told:
+        # The words of a file are not the model's to check.
+        lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)
+
+
+def _saving(view: RunView) -> list[CallRecord]:
+    """Give the run's calls whose results are the harness's own words.
+
+    A page or a file could repeat those words, and must not pass for them.
+    """
+    return [call for call in view.calls if call.key[0] in _WRITES]
 
 
 def _read_again(
@@ -510,7 +551,7 @@ def _read_again(
     text = form.written(at, parts)
     if head.type not in replies.READ_TWICE or len(text) < _MUCH:
         return ""
-    if replies.was_read_again(view.calls, head.artifact_id):
+    if replies.was_read_again(_saving(view), head.artifact_id):
         return ""
     given = [words for _, words in view.your_words]
     if view.stamp is not None:
@@ -519,9 +560,7 @@ def _read_again(
     # How to write one is told by the first call, with made-up numbers in it,
     # and what a change answers repeats what the model wrote.
     given += [
-        call.result
-        for call in view.calls
-        if call.result is not None and call.key[0] not in _WRITES
+        replies.result_text(call) for call in view.calls if call.key[0] not in _WRITES
     ]
     return replies.read_again_text(not_given(text, given))
 
@@ -530,7 +569,7 @@ async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
     found = await form.faults(at)
     if isinstance(found, Failure):
         return replies.not_checked_text(found.kind)
-    rounds = replies.rounds_told(work.view.calls, at.head.artifact_id)
+    rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
     return replies.faults_text((*look_faults(at.look), *found), rounds)
 
 

@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -203,6 +204,7 @@ def service_parts(
                 NO_SHEETS,
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
         held.append(built)

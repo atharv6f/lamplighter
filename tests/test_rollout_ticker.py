@@ -34,6 +34,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     SHADOW_CHANNEL,
     Approval,
+    CameBefore,
     Event,
     Failure,
     MoveRow,
@@ -341,11 +342,14 @@ def test_a_starting_run_gets_its_rehearsal_on_the_candidate() -> None:
     rollout = in_shadow()
     row = occurrence(11)
     rollout.claimed(row)
-    assert run(rollout.ticker.rehearse(row)) is None
+    before = CameBefore(told="It ran yesterday.")
+    assert run(rollout.ticker.rehearse(row, before)) is None
     pending = run(rollout.inbox.pending())
     assert not isinstance(pending, Failure)
     (entry,) = pending
-    assert entry.inbound == shadow_inbound(row, SECOND)
+    assert entry.inbound == shadow_inbound(row, SECOND, before)
+    # It is told of the job's past as the run it stands in for is.
+    assert entry.inbound.before == before
     assert entry.inbound.conversation == shadow_session_id(SECOND, row.key)
     # Asked again, as after a kill, it puts nothing new.
     assert run(rollout.ticker.rehearse(row)) is None
