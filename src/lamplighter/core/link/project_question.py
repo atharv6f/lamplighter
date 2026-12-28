@@ -195,6 +195,7 @@ def _also(
                 can_undo=action_class not in CANNOT_UNDO,
                 outward=outward,
                 seen_by_others=_seen_by_others(own),
+                goes_to=_goes_to(own.get("goes_to")),
             )
         )
     return tuple(also)
@@ -307,6 +308,7 @@ def _question(
         can_undo=action_class not in CANNOT_UNDO,
         outward=outward,
         seen_by_others=_seen_by_others(payload),
+        goes_to=_goes_to(payload.get("goes_to")),
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
         shown=shown,
@@ -381,6 +383,17 @@ def _seen_by_others(payload: JsonObject) -> bool | None:
     # None for a question saved before it said so. The card then names nobody.
     seen = payload.get("seen_by_others")
     return seen if isinstance(seen, bool) else None
+
+
+def _goes_to(saved: JsonValue) -> records.GoesTo | None:
+    if not isinstance(saved, dict):
+        return None
+    place, name = saved.get("id"), saved.get("name")
+    if not isinstance(place, str):
+        return None
+    # Whoever named the channel chose these words.
+    named = marked(name, "outside") if isinstance(name, str) else None
+    return records.GoesTo(id=place, name=named)
 
 
 def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:

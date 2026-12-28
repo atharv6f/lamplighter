@@ -137,6 +137,45 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
     #expect(event.story.map(\.words) == ["It was done."], "it reached nobody")
 }
 
+/// `run.step`'s answer for a made-up email.
+private func emailStep(_ arguments: [(name: String, text: Json)]) throws -> RunStepReturns {
+    let sent: [Json] = arguments.map { name, text in
+        .object([
+            "name": .string(name),
+            "value": .object([
+                "text": text, "source": .string("model"), "unseen": .array([]), "cut": .bool(false),
+            ]),
+        ])
+    }
+    let written = String(decoding: try JSONEncoder().encode(Json.array(sent)), as: UTF8.self)
+    return try chatRecord(
+        #"""
+        {"step": {"id": "i1", "run": "r1", "at": "2026-12-09T10:14:00Z", "step": 1,
+          "tool": "send_message", "action_class": "irreversible", "outward": true,
+          "decision": "ask", "rule": "made-up", "rule_reason": \#(madeUpWords("Made up")),
+          "state": "done", "read_outside": false, "flagged": false},
+         "arguments": \#(written), "asked_arguments": \#(written), "result_failed": false,
+         "words_are_summary": false, "at_pos": 1}
+        """#)
+}
+
+@Test func theAddressesOfASentEmailStandOnLinesAndTheRestAsItWasSent() throws {
+    let step = try emailStep([
+        ("to", .string(#"["mira@fenwick.example","jo@fenwick.example"]"#)),
+        ("attendees", .string(#"[{"email":"ann@fenwick.example","optional":true}]"#)),
+        ("body", .string(#"["not","people"]"#)),
+    ])
+    let page = sentOneState(
+        try change(1, at: "2026-12-09T10:14:30Z"), step: step, accounts: .notAsked, now: now,
+        zone: london)
+    let shown = [
+        "mira@fenwick.example\njo@fenwick.example",
+        #"[{"email":"ann@fenwick.example","optional":true}]"#, #"["not","people"]"#,
+    ]
+    #expect(page.arguments.map(\.value.text) == shown)
+    #expect(page.askedFirst.map(\.value.text) == shown)
+}
+
 /// `undo.plan`'s answer.
 private func plan(_ lines: [(effect: Int, heading: String, unsure: Bool)]) throws
     -> UndoPlanReturns

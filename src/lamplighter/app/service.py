@@ -1878,6 +1878,7 @@ class _Service:
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
+            place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,

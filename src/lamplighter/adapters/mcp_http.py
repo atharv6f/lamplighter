@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import httpx
 
-from lamplighter.adapters.google_tools import ExtraTools
+from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.mcp_wire import (
     LEGACY_VERSIONS,
     MAX_MESSAGE_BYTES,

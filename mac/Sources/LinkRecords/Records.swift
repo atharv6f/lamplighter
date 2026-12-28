@@ -5965,6 +5965,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// drafted. Null from a service older than this field.
     public let seenByOthers: Bool?
 
+    /// The channel or the person it is sent to, when the call names them only by an id. Null for
+    /// any other change, and from a service older than this field.
+    public let goesTo: GoesTo?
+
     /// The id of the rule that asked.
     public let rule: String
 
@@ -6041,7 +6045,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -6066,6 +6070,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.canUndo = canUndo
         self.outward = outward
         self.seenByOthers = seenByOthers
+        self.goesTo = goesTo
         self.rule = rule
         self.ruleReason = ruleReason
         self.shown = shown
@@ -6115,6 +6120,7 @@ public struct Question: Codable, Sendable, Equatable {
         case canUndo = "can_undo"
         case outward
         case seenByOthers = "seen_by_others"
+        case goesTo = "goes_to"
         case rule
         case ruleReason = "rule_reason"
         case shown
@@ -6165,6 +6171,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.seenByOthers = try container.decodeIfPresent(Bool.self, forKey: .seenByOthers)
+        self.goesTo = try container.decodeIfPresent(GoesTo.self, forKey: .goesTo)
         self.rule = try container.decode(String.self, forKey: .rule)
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.shown = try container.decode(Hash.self, forKey: .shown)
@@ -6216,6 +6223,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
         try container.encodeIfPresent(seenByOthers, forKey: .seenByOthers)
+        try container.encodeIfPresent(goesTo, forKey: .goesTo)
         try container.encode(rule, forKey: .rule)
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(shown, forKey: .shown)
@@ -6272,8 +6280,11 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
     /// Whether other people would see it, as in `Question`.
     public let seenByOthers: Bool?
 
+    /// The channel or the person it is sent to, as in `Question`.
+    public let goesTo: GoesTo?
+
     /// Makes the record from its fields.
-    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil) {
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil) {
         self.step = step
         self.tool = tool
         self.label = label
@@ -6284,6 +6295,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         self.canUndo = canUndo
         self.outward = outward
         self.seenByOthers = seenByOthers
+        self.goesTo = goesTo
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6297,6 +6309,30 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         case canUndo = "can_undo"
         case outward
         case seenByOthers = "seen_by_others"
+        case goesTo = "goes_to"
+    }
+}
+
+/// Where a message is sent, by an id that a person cannot read. The service asked for the name as
+/// it put the question.
+public struct GoesTo: Codable, Sendable, Equatable {
+    /// The id, as the call names it. A client shows `name` only beside this very id, since the
+    /// owner may write another.
+    public let id: String
+
+    /// What it is called now, such as `#launch`, or a person's name and handle. Its source is
+    /// `outside`. Null when it could not be read.
+    public let name: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(id: String, name: MarkedText? = nil) {
+        self.id = id
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
     }
 }
 

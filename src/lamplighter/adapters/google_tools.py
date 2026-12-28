@@ -14,7 +14,7 @@ from datetime import datetime
 from email.errors import MessageError
 from email.message import EmailMessage
 from email.policy import SMTP
-from typing import Any, Protocol, cast
+from typing import Any, cast
 from urllib.parse import quote
 
 import httpx
@@ -43,23 +43,6 @@ _CHANGED_DRAFT = "You changed this draft since, so it was left as it is."
 _NO_DRAFT = "It isn't among your drafts any more. It was deleted or sent."
 _CHANGED_EVENT = "This event was changed since, so it was left as it is."
 _NO_EVENT = "It isn't in your calendar any more."
-
-
-class ExtraTools(Protocol):
-    """Tools that are listed beside a server's own, and that the server never sees.
-
-    `call` is given the server's own web client, which carries its sign-in.
-    """
-
-    def listed(self) -> list[dict[str, Any]]:
-        """Give each tool as a server would list it."""
-        ...
-
-    async def call(
-        self, http: httpx.AsyncClient, name: str, arguments: Mapping[str, Any]
-    ) -> dict[str, Any] | SessionFailure:
-        """Run one of them once, and give its result or why there is none."""
-        ...
 
 
 class GmailTools:

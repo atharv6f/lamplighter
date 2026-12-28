@@ -36,6 +36,7 @@ from lamplighter.ports import (
     ModelClient,
     NameFinder,
     Outbox,
+    PlaceNames,
     Screen,
     TestRunner,
     ToolProvider,
@@ -109,7 +110,9 @@ class Deps:
     models of this Mac or gives way to a chat there. A caller that runs one
     session at a time leaves it out. `artifacts` keeps the artifacts and holds
     the forms they are written in. A caller whose runs make none, such as a
-    trial of the bench, leaves it out.
+    trial of the bench, leaves it out. `place_names` tells what a channel a
+    call sends to is called, for its question. A caller with no connectors
+    leaves it out.
     """
 
     log: EventLog
@@ -147,3 +150,4 @@ class Deps:
     folder_turns: FolderTurns | None = None
     way: Way = None
     artifacts: ArtifactParts | None = None
+    place_names: PlaceNames | None = None

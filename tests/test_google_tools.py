@@ -11,12 +11,12 @@ from typing import Any
 import httpx
 import pytest
 
+from lamplighter.adapters.extra_tools import ExtraTools
 from lamplighter.adapters.google_tools import (
     DELETE_DRAFT,
     DELETE_EVENT,
     SEND_EMAIL,
     CalendarTools,
-    ExtraTools,
     GmailTools,
 )
 from lamplighter.adapters.mcp_http import HttpTransport

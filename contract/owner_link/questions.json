@@ -184,6 +184,11 @@
      "Whether other people would see it, such as an email that is sent and not one that is only drafted. Null from a service older than this field."
     ],
     [
+     "goes_to",
+     "GoesTo?",
+     "The channel or the person it is sent to, when the call names them only by an id. Null for any other change, and from a service older than this field."
+    ],
+    [
      "rule",
      "string",
      "The id of the rule that asked."
@@ -342,6 +347,26 @@
      "seen_by_others",
      "bool?",
      "Whether other people would see it, as in `Question`."
+    ],
+    [
+     "goes_to",
+     "GoesTo?",
+     "The channel or the person it is sent to, as in `Question`."
+    ]
+   ]
+  },
+  "GoesTo": {
+   "doc": "Where a message is sent, by an id that a person cannot read. The service asked for the name as it put the question.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "The id, as the call names it. A client shows `name` only beside this very id, since the owner may write another."
+    ],
+    [
+     "name",
+     "MarkedText?",
+     "What it is called now, such as `#launch`, or a person's name and handle. Its source is `outside`. Null when it could not be read."
     ]
    ]
   },

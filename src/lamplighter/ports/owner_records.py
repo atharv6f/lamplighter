@@ -4511,6 +4511,10 @@ class Question:
     # is only drafted. Null from a service older than this field.
     seen_by_others: bool | None = None
 
+    # The channel or the person it is sent to, when the call names them only by an id.
+    # Null for any other change, and from a service older than this field.
+    goes_to: GoesTo | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4623,6 +4627,23 @@ class AlsoAsked:
 
     # Whether other people would see it, as in `Question`.
     seen_by_others: bool | None = None
+
+    # The channel or the person it is sent to, as in `Question`.
+    goes_to: GoesTo | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GoesTo:
+    """Where a message is sent, by an id that a person cannot read. The service asked
+    for the name as it put the question."""
+
+    # The id, as the call names it. A client shows `name` only beside this very id,
+    # since the owner may write another.
+    id: str
+
+    # What it is called now, such as `#launch`, or a person's name and handle. Its
+    # source is `outside`. Null when it could not be read.
+    name: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

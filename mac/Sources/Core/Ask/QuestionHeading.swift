@@ -55,7 +55,7 @@ extension Question {
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
             account: account, isSeenByOthers: seenByOthers == true && actionClass != .read,
-            label: label, arguments: arguments)
+            goesTo: goesTo, label: label, arguments: arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -65,7 +65,7 @@ extension Question {
                     heading: heading ?? namedBy(more.target, tool: more.tool),
                     account: more.account,
                     isSeenByOthers: more.seenByOthers == true && more.actionClass != .read,
-                    label: more.label, arguments: more.arguments)
+                    goesTo: more.goesTo, label: more.label, arguments: more.arguments)
             }
     }
 }
