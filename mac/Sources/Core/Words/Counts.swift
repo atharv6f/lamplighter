@@ -37,6 +37,23 @@ public func sizeWords(bytes: Int) -> AppWords {
     return "\(countWords(tenths / 10)).\(tenths % 10) " + units[unit]
 }
 
+/// How many tokens a model reads at once: "200K", "1M", "1.05M". Makers give a
+/// round number of thousands, or a power of two, which they call by its round
+/// name: 262,144 is "256K".
+public func tokensWords(_ tokens: Int) -> AppWords {
+    let isPower = tokens % 1_000 != 0 && tokens % 1_024 == 0
+    let thousand = isPower ? 1_024 : 1_000
+    let thousands = (tokens + thousand / 2) / thousand
+    guard thousands >= 1 else { return countWords(tokens) }
+    guard thousands >= thousand else { return "\(countWords(thousands))K" }
+    let million = thousand * thousand
+    let hundredths = (tokens * 100 + million / 2) / million
+    let (whole, rest) = (countWords(hundredths / 100), hundredths % 100)
+    if rest == 0 { return "\(whole)M" }
+    if rest % 10 == 0 { return "\(whole).\(AppWords(rest / 10))M" }
+    return "\(whole).\(AppWords(rest, digits: 2))M"
+}
+
 /// The size of a model's file, in whole gigabytes from one up: "20 GB". A
 /// tenth of one says nothing beside a disk's size.
 public func modelSizeWords(bytes: Int) -> AppWords {

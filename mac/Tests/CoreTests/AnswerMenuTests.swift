@@ -73,7 +73,7 @@ private func picks(_ menu: AnswerMenu?) -> [ModelPick] {
         ModelsMadeUp.models([paid, twin], main: "paid"),
         providers: [("openai", "paid"), ("anthropic", "twin")].map { account, name in
             ModelsMadeUp.provider(
-                account, [ProviderModel(name: name, label: "Made-Up Paid 2", model: name)])
+                account, [ProviderModel(name: name, label: "Made-Up Paid 2", window: 200_000, model: name)])
         })
     let rows = fewModels(chosen: "paid", recent: [], sources).groups.flatMap(\.rows)
     #expect(rows.map(\.place) == [.words("OpenAI"), .words("Anthropic")])

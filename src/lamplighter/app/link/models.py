@@ -372,6 +372,7 @@ def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
         weights_hash=None if local is None else local.weights_sha256,
         key_set=key_set,
         images=entry.profile.images,
+        window=entry.profile.window if on_this_mac(entry) else None,
         thinking=thinking_words(entry.profile),
         app=None if entry.yours is None else entry.yours.kind,
     )
@@ -398,6 +399,7 @@ def _live(
         weights_hash=model.weights_hash,
         key_set=model.key_set,
         images=model.images,
+        window=model.window,
         thinking=model.thinking,
         app=model.app,
     )

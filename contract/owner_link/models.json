@@ -157,6 +157,11 @@
      "Whether it sees images."
     ],
     [
+     "window",
+     "int?",
+     "For a model on this Mac, the most tokens it takes in at once. Null for a paid model, whose account says it."
+    ],
+    [
      "thinking",
      "[Thinking]",
      "How much it can be told to think, from the least. Empty for a model with no such choice, or when nothing says which it has."
@@ -190,6 +195,11 @@
      "size_bytes",
      "int?",
      "Its size on the disk, if the app says."
+    ],
+    [
+     "window",
+     "int?",
+     "The most tokens it takes in at once, if the app says."
     ],
     [
      "unfit",
@@ -287,9 +297,19 @@
      "The name to show."
     ],
     [
+     "window",
+     "int",
+     "The most tokens it takes in at once."
+    ],
+    [
      "input_price",
      "Money?",
      "What a million tokens it reads cost, when none is cached."
+    ],
+    [
+     "cached_price",
+     "Money?",
+     "What a million tokens it reads cost, when they are cached."
     ],
     [
      "output_price",
