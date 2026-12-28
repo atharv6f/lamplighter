@@ -9,6 +9,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
+from lamplighter.ports.use_card import UseCard
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -136,7 +137,8 @@ class ToolResult:
     tool: a change that gave such an error was turned down, and a read was
     not, since its errors are mostly about what it looked for. A read that
     checks what it is given says True, and a change that met trouble, such
-    as a browser that stopped, says False.
+    as a browser that stopped, says False. `use` is what a count of
+    your own use found, which the app draws beside the answer.
     """
 
     text: str
@@ -148,6 +150,7 @@ class ToolResult:
     clean: bool = False
     others_skill: bool = False
     refused: bool | None = None
+    use: UseCard | None = None
 
 
 @dataclass(frozen=True, slots=True)

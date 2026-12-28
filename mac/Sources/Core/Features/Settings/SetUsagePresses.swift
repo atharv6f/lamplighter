@@ -1,4 +1,4 @@
-// What the owner presses on the usage page: a limit set, changed or taken
+// What the owner presses on the limits' page: a limit set, changed or taken
 // away. Each is one act, `usage.set_limits`, which gives every limit as it
 // shall be, so the others go along as they stand. The page draws what came
 // back by the limit pressed last, so a refusal stands beside its field.
@@ -6,7 +6,7 @@
 import LinkRecords
 import Observation
 
-/// The usage page's presses, kept while the page is open.
+/// The limits' page's presses, kept while the page is open.
 @MainActor @Observable public final class SetUsagePresses {
     /// The act that sets the limits. None on a source that takes no act.
     public let limits: ActControl<UsageSetLimitsParams, UsageSetLimitsReturns>?
@@ -23,22 +23,22 @@ import Observation
 
     /// The owner set a limit, or took it away with nil. `read` is what the
     /// page shows.
-    public func set(_ limit: SetUsageLimit, to value: Int?, over read: SetUsageRead) async {
+    public func set(_ limit: SetUsageLimit, to value: Int?, over read: UsageLimitsRead) async {
         pressedLast = limit
         let next = newest(over: read).with(limit, value)
         await limits?.press(UsageSetLimitsParams(limits: next))
         if limits?.state == .done { sent = next }
     }
 
-    private func newest(over read: SetUsageRead) -> UsageLimits {
+    private func newest(over read: UsageLimitsRead) -> UsageLimits {
         guard let sent, let done = limits?.result, done.atPos > read.atPos else {
-            return read.limits.saved
+            return read.saved
         }
         return sent
     }
 }
 
-/// A limit on the usage page.
+/// A limit on the usage of a day or a run.
 public enum SetUsageLimit: Sendable, Equatable, CaseIterable {
     /// The most to spend in a day.
     case dayCost
