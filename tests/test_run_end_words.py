@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.core.check_step import not_run_verdict
-from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.run_view import RunReason
@@ -53,7 +53,7 @@ def test_every_detail_the_harness_ends_a_run_with_has_words_of_its_own() -> None
         for found in re.findall(r'EndRun\(\s*"\w+",\s*"(\w+)"', path.read_text())
     }
     limits = {"steps", "seconds", "tokens", "micro_dollars"}
-    named = {REPEATED_CALL, SHADOW_BUDGET, "workspace"}
+    named = {REPEATED_CALL, CALLS_REFUSED, SHADOW_BUDGET, "workspace"}
     assert "daily_cap" in written
     for detail in written | limits | named:
         assert why_it_ended("failed", detail) != "it failed", detail
