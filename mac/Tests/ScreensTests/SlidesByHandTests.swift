@@ -50,7 +50,7 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
     let view: WalledWebView
     private let window: NSWindow
     private let heard: Heard
-    /// How often the mouse was let go.
+    /// How often the mouse or a key was let go.
     private var lets = 0
 
     @MainActor private final class Heard {
@@ -81,7 +81,11 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
         #expect(try await comesTrue { page.state == .open })
         window.makeFirstResponder(view)
         _ = try await ask(
-            "window.lets = 0; addEventListener('mouseup', () => { window.lets += 1 }, true)")
+            """
+            window.lets = 0
+            for (const each of ['mouseup', 'keyup'])
+                addEventListener(each, () => { window.lets += 1 }, true)
+            """)
         try await fill(1)
     }
 
@@ -150,8 +154,8 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
         try await pageHeard(clicks)
     }
 
-    /// Waits until the page heard the mouse let go so many times more. It
-    /// hears of the mouse one event at a time, and a script that is called
+    /// Waits until the page heard the mouse or a key let go so many times more.
+    /// It hears of them one event at a time, and a script that is called
     /// meanwhile runs before those that still wait.
     private func pageHeard(_ more: Int) async throws {
         lets += more
@@ -185,7 +189,7 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
         }
     }
 
-    func key(_ letters: String, code: UInt16) throws {
+    func key(_ letters: String, code: UInt16) async throws {
         for kind in [NSEvent.EventType.keyDown, .keyUp] {
             let event = try #require(
                 NSEvent.keyEvent(
@@ -195,12 +199,13 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
                     charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code))
             window.sendEvent(event)
         }
+        try await pageHeard(1)
     }
 
     func leavesTheKeyboard() { window.makeFirstResponder(nil) }
 
-    func escape() throws { try key("\u{1b}", code: 53) }
-    func enter() throws { try key("\r", code: 36) }
+    func escape() async throws { try await key("\u{1b}", code: 53) }
+    func enter() async throws { try await key("\r", code: 36) }
 
     /// Types where the caret is, after it was put at the end of the words.
     func type(_ words: String, atEndOf selector: String) async throws {
@@ -263,12 +268,12 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         let focus = "return deck.activeElement?.dataset.part ?? ''"
         #expect(try await comesTrue { try await page.ask(focus) == heading })
         try await page.type(" & rolls", atEndOf: part(heading))
-        try page.enter()
+        try await page.enter()
         // A new version waits, or it would take the words away.
         try await page.fill(2, "Cakes")
         let words = "return deck.querySelector('\(part(heading))').innerText"
         #expect(try await page.ask(words).hasPrefix("Bread & rolls"))
-        try page.escape()
+        try await page.escape()
         let said = try await page.asks()
         #expect(said.change == .write && said.version == 1)
         #expect(said.html?.contains(">Bread &amp; rolls") == true)
@@ -295,13 +300,13 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         defer { page.close() }
         try await page.press(part(list), clicks: 2)
         try await page.type(" bread", atEndOf: part(list) + " li")
-        try page.enter()
+        try await page.enter()
         // An empty item doesn't end the list.
-        try page.enter()
+        try await page.enter()
         let count = "return String(deck.querySelectorAll('\(part(list)) li').length)"
         #expect(try await comesTrue { try await page.ask(count) == "2" })
         try await page.type("Oat", atEndOf: part(list) + " li:last-child")
-        try page.escape()
+        try await page.escape()
         let html = try #require(try await page.asks().html)
         #expect(html.hasSuffix("<li>Rye bread</li><li>Oat</li></ul>"))
     }
@@ -311,7 +316,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         defer { page.close() }
         try await page.press(part(heading), clicks: 2)
         try await page.type("!", atEndOf: part(heading))
-        try page.escape()
+        try await page.escape()
         let said = try await page.asks()
         // An answer to a page that isn't there any more changes nothing.
         var other = SlidesAnswer(version: 0, undo: true)

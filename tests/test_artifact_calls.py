@@ -113,7 +113,9 @@ def test_the_type_alone_answers_how_to_write_one_and_makes_none(
     chat: ArtifactChat,
 ) -> None:
     (result,) = chat.run(call("make_artifact", type="document"))
-    assert result["text"] == artifact_replies.HOW.format(how=DOCUMENTS.how_to)
+    how = artifact_replies.HOW.format(how=DOCUMENTS.how_to)
+    assert plain_text(result).startswith(how)
+    assert "Nothing is made yet, so there is no id." in plain_text(result)
     assert "artifact" not in result
     assert asyncio.run(chat.world.library.all(True)) == ()
 
@@ -390,6 +392,21 @@ def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
 
 
 # --- change
+
+
+@pytest.mark.parametrize("tool", ["change_artifact", "read_artifact"])
+def test_an_id_that_was_made_up_leads_to_no_other_artifact(
+    chat: ArtifactChat, tool: str
+) -> None:
+    artifact_id = made_by(chat)
+    edit: JsonObject = {"do": "add", "text": "Mine"}
+    asked = call(tool, id="pending", version=1, changes=[edit])
+    if tool == "read_artifact":
+        asked = call(tool, id="pending")
+    said = chat.one(asked)
+    assert '"pending" is no id.' in said and "call make_artifact" in said
+    assert "find_artifacts" not in said
+    assert whole(now(chat, artifact_id)) == PLAN
 
 
 def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> None:
