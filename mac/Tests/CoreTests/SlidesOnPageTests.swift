@@ -113,8 +113,9 @@ private func typed(_ words: String, as change: String = "write", on version: Int
         let byHand = await ByHand()
         async let first = byHand.say(typed("Rolls"))
         let call = await sentCall(byHand.farEnd)
-        async let second = byHand.say(typed("Buns"))
-        async let third = byHand.say(moved)
+        // Tasks of the main actor begin in the order they are made, as the app's do.
+        let second = Task { @MainActor in try await byHand.say(typed("Buns")) }
+        let third = Task { @MainActor in try await byHand.say(moved) }
         // Nothing else is sent before the first one is answered.
         for _ in 0..<50 { await Task.yield() }
         await byHand.farEnd.write(
@@ -123,8 +124,8 @@ private func typed(_ words: String, as change: String = "write", on version: Int
         #expect(await byHand.save(as: 8).on == .int(7))
         #expect(await byHand.save(as: 9).on == .int(8))
         #expect(try await first?["version"] == .int(7))
-        #expect(try await second?["version"] == .int(8))
-        #expect(try await third?["version"] == .int(9))
+        #expect(try await second.value?["version"] == .int(8))
+        #expect(try await third.value?["version"] == .int(9))
     }
 
     @Test(.timeLimit(.minutes(1))) func typedWordsWinOverOthersAndSaySo() async throws {
