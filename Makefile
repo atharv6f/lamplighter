@@ -31,10 +31,19 @@ mac-core-check:
 # What the `mac-app` job checks, on a Mac: the package's own build and tests,
 # with the views compiled first so an error there stops it early, then both
 # apps through the Xcode project, and the checks on what the built apps hold.
+#
+# The tests that draw views run apart from the others. All tests of one run start
+# at once and most need the main thread, which a view holds while it is drawn. In
+# one run with them, tests of the app's logic waited for it past their limit of a
+# minute on a busy Mac.
+VIEW_TESTS := ^(DesignTests|ScreensTests)\.
 mac-check: mac-project
 	cd mac && swift build --explicit-target-dependency-import-check error --target Screens
 	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error --skip TwoSidedTests
+	cd mac && swift test --explicit-target-dependency-import-check error \
+		--skip TwoSidedTests --skip '$(VIEW_TESTS)'
+	cd mac && swift test --explicit-target-dependency-import-check error \
+		--filter '$(VIEW_TESTS)'
 	mac/scripts/build_app.sh Lamplighter
 	mac/scripts/build_app.sh LamplighterTrial
 	mac/scripts/check_built_apps.sh
