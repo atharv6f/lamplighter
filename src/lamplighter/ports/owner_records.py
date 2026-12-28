@@ -10265,6 +10265,15 @@ class ModelListReturns:
     # The name of the model on this Mac that answers private chats, if any.
     private: str | None = None
 
+    # The name of the model that work starts on now: the first that can answer, in the
+    # order the runs try them. It is `main` unless that one is away. Null when none can.
+    # It leaves out private work, and a chat or a job with a model of its own.
+    answers_now: str | None = None
+
+    # The name of the model on this Mac that private work starts on now, and all work
+    # while "Keep all work on this Mac" is on. Null when none can answer.
+    private_now: str | None = None
+
     # Runs that moved up to the paid model in the last 7 days.
     moved_up: int
 

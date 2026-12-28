@@ -31,15 +31,18 @@ def works_here(
     """
 
     def holds(port: int, seconds: float) -> bool | None:
-        found = find(port, seconds / 2)
+        # Asking LM Studio for its links is one more command than the three
+        # that `find` runs, so each of the four gets the same time.
+        asks_links = kind == "lm_studio"
+        found = find(port, seconds * 3 / 4 if asks_links else seconds)
         if found is None:
             return None
         if not is_kind(kind, found.program):
             return False
         if kind == "llama_cpp":
-            return not found.calls_out
-        if kind == "lm_studio":
-            away = linked(seconds / 2)
+            return None if found.calls_out is None else not found.calls_out
+        if asks_links:
+            away = linked(seconds / 4)
             return None if away is None else away.get(model) is False
         return True
 
