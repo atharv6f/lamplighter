@@ -119,3 +119,47 @@ func narrowWords(_ source: String) -> String {
     let session = MadeUp.session("s1", with: ["first_words": words])
     #expect(chatName(session) == .firstWords(marked("4.0 h", unseenAt: [], source: .you)))
 }
+
+/// A chat whose model has written a text of this many bytes, and a way to go
+/// on with it.
+@MainActor private func writingLive(_ bytes: Int) throws -> (LiveText, (String) -> Void) {
+    let writing = LiveWriting()
+    let session = SessionId(rawValue: "s1")
+    func tell(_ text: String) {
+        writing.apply(
+            WritingSignal(
+                session: session, run: RunId(rawValue: "r1"), step: 1,
+                text: marked(text, unseenAt: [])))
+    }
+    tell(String(repeating: "a", count: bytes))
+    return (try #require(writing.text(of: session)), tell)
+}
+
+@MainActor @Test func aLongReplyRestsBetweenDrawingsAndLosesNothing() throws {
+    let start = String(repeating: "a", count: Limits.quicklyDrawnBytes + 1)
+    let (live, tell) = try writingLive(start.count)
+    #expect(live.beginRest())
+    tell(start + " one")
+    tell(start + " one two")
+    #expect(live.text.text == start)
+    live.endRest()
+    #expect(live.text.text == start + " one two")
+    #expect(live.forms.blocks(of: live.text) != nil)
+    // Nothing is held any more.
+    tell(start + " one two three")
+    #expect(live.text.text == start + " one two three")
+}
+
+@MainActor @Test func aShortReplyIsShownAtOnceAlsoAfterALongOne() throws {
+    let (short, more) = try writingLive(10)
+    #expect(!short.beginRest())
+    more("the next piece")
+    #expect(short.text.text == "the next piece")
+
+    let (long, next) = try writingLive(Limits.quicklyDrawnBytes + 1)
+    #expect(long.beginRest())
+    next("a new call")
+    #expect(long.text.text == "a new call")
+    long.endRest()
+    #expect(long.text.text == "a new call")
+}

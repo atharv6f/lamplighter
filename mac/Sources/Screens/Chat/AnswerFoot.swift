@@ -140,12 +140,10 @@ private struct ChangeCards: View {
                         inRow: line.target, role: .chatCardTitle,
                         outsideLabel: ShellWords.fromOutside)
                 } detail: {
-                    HStack(spacing: Space.inControl) {
-                        Phrase(line.did, .itemDetail)
-                        if let reminder = line.reminder {
-                            Phrase(reminderWhen(reminder, today: today), .itemDetail)
-                        }
-                    }
+                    // When it comes says already that a reminder was set.
+                    Phrase(
+                        line.reminder.map { reminderWhen($0, today: today) } ?? line.did,
+                        .itemDetail)
                 } trailing: {
                     Button(ChatWords.undo.text) {
                         Task { if await !undo.undo(line.id) { openPlan() } }

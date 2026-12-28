@@ -87,6 +87,15 @@ private struct LiveTextView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
+        words.task(id: live.text) {
+            guard live.beginRest() else { return }
+            // Also when the view goes, so that another one starts afresh.
+            try? await Task.sleep(for: .milliseconds(200))
+            live.endRest()
+        }
+    }
+
+    @ViewBuilder private var words: some View {
         if !live.text.text.isEmpty {
             // In its forms from its first words, as the saved reply that
             // takes its place is drawn, so the page does not jump when a table

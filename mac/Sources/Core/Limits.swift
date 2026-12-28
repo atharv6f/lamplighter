@@ -109,6 +109,10 @@ public enum Limits {
 
     /// The longest reply whose formatting is read, in characters.
     public static let formattedCharacters = 262_144
+    /// The longest reply that is drawn again with every piece the model writes,
+    /// in bytes. Measured in a chat of 100 more rows: a piece takes about 20
+    /// ms in a short reply, and 80 ms in one of 30,000 characters.
+    public static let quicklyDrawnBytes = 10_000
     /// The deepest formatting that is read: lists in lists, quotes in quotes.
     public static let formattedLevels = 3
     /// The most columns a formatted table has.
