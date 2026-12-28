@@ -357,7 +357,8 @@
   "version": 7
  },
  "ArtifactAllParams": {
-  "offset": 7,
+  "cursor": "made-up Cursor",
+  "limit": 7,
   "type": "whiteboard",
   "words": "made-up text"
  },
@@ -392,7 +393,7 @@
    }
   ],
   "at_pos": 7,
-  "next_offset": 7,
+  "next": "made-up Cursor",
   "rev": "made-up Rev"
  },
  "ArtifactChangeAsked": {

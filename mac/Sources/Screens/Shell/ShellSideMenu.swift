@@ -247,6 +247,7 @@ extension SidePlace {
     fileprivate var icon: Icon {
         switch self {
         case .jobs: .clock
+        case .artifacts: .stacked
         case .memory: .memory
         case .skills: .book
         case .connections: .link
@@ -258,6 +259,7 @@ extension SidePlace {
     var route: Route {
         switch self {
         case .jobs: .jobs
+        case .artifacts: .artifacts
         case .memory: .memory
         case .skills: .skills
         case .connections: .connections

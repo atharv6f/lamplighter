@@ -597,8 +597,8 @@ public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With words
-/// it gives what `search.find` finds, those with the words in the title first.
+/// Everything Lamplighter made that is not deleted, the newest change first. With words it gives
+/// what `search.find` finds, those with the words in the title first.
 public struct ArtifactAllParams: Codable, Sendable, Equatable {
     /// Only these. Left out, all.
     public let type: ArtifactType?
@@ -606,31 +606,36 @@ public struct ArtifactAllParams: Codable, Sendable, Equatable {
     /// What to look for, at most 256 characters. Left out, everything.
     public let words: String?
 
-    /// Where to start in the list. Left out, at its start. Past its end the piece is empty.
-    public let offset: Int?
+    /// From the last page's `next`. Left out for the first page.
+    public let cursor: Cursor?
+
+    /// How many. Left out, 200, the most.
+    public let limit: Int?
 
     /// Makes the record from its fields.
-    public init(type: ArtifactType? = nil, words: String? = nil, offset: Int? = nil) {
+    public init(type: ArtifactType? = nil, words: String? = nil, cursor: Cursor? = nil, limit: Int? = nil) {
         self.type = type
         self.words = words
-        self.offset = offset
+        self.cursor = cursor
+        self.limit = limit
     }
 
     private enum CodingKeys: String, CodingKey {
         case type
         case words
-        case offset
+        case cursor
+        case limit
     }
 }
 
-/// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With words
-/// it gives what `search.find` finds, those with the words in the title first.
+/// Everything Lamplighter made that is not deleted, the newest change first. With words it gives
+/// what `search.find` finds, those with the words in the title first.
 public struct ArtifactAllReturns: Codable, Sendable, Equatable {
-    /// A piece of the list.
+    /// A page of the list.
     public let artifacts: [ListedArtifact]
 
-    /// Where the next piece starts. Null at the end.
-    public let nextOffset: Int?
+    /// Where the next page starts. Null at the end.
+    public let next: Cursor?
 
     /// The mark of the `artifacts` collection.
     public let rev: Rev
@@ -639,16 +644,16 @@ public struct ArtifactAllReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(artifacts: [ListedArtifact], nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
+    public init(artifacts: [ListedArtifact], next: Cursor? = nil, rev: Rev, atPos: Pos) {
         self.artifacts = artifacts
-        self.nextOffset = nextOffset
+        self.next = next
         self.rev = rev
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case artifacts
-        case nextOffset = "next_offset"
+        case next
         case rev
         case atPos = "at_pos"
     }

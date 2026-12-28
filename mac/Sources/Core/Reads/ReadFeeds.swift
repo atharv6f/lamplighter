@@ -80,6 +80,10 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
     .marks("artifact.versions", ["artifacts"]),
+    // A run can find the rows that were there, which is no new version.
+    .marks("artifact.look_up", ["artifacts"], anyRun: true),
+    // A chat it was made in can be deleted, and a job can keep another one.
+    .marks("artifact.all", ["artifacts", "sessions", "jobs"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),

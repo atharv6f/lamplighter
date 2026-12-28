@@ -23,9 +23,12 @@ struct ArtifactCard: View {
         _open = State(initialValue: OpenArtifact(row.id, loader: context.source.loader))
     }
 
+    /// Every type's picture has the same place.
+    private static let size = PictureSize.inChat(.document)
+
     var body: some View {
         content
-            .frame(maxWidth: PagePictures.size.width, alignment: .leading)
+            .frame(maxWidth: Self.size.width, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .holdingRead(Calls.artifactGet, open.read, in: context.source.loader)
             .task(id: open.moment) { await open.follow() }
@@ -55,14 +58,13 @@ struct ArtifactCard: View {
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page =
-            row.mayShow(shown.artifact)
-            ? ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) } : nil
+        let hasPicture =
+            row.mayShow(shown.artifact) && ArtifactWords.type(shown.artifact.type) != nil
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
             VStack(spacing: 0) {
-                if page != nil { top }
+                if hasPicture { top }
                 caption(shown.artifact)
             }
             .background(Palette.bg)
@@ -72,10 +74,12 @@ struct ArtifactCard: View {
         }
         .buttonStyle(.press(.card(radius: Radius.card)))
         .disabled(!context.opens(route))
-        .task(id: page) {
-            guard let page else { return picture = nil }
+        .task(id: hasPicture ? shown : nil) {
+            guard hasPicture, let html = await ArtifactPages.still(of: shown) else {
+                return picture = nil
+            }
             let taken = await PagePictures.shared.picture(
-                of: page, pageWidth: PagePictures.pageWidth(of: shown.artifact.type))
+                of: PageFonts.added(to: html, look: shown.look), .inChat(shown.artifact.type))
             if !Task.isCancelled { picture = taken }
         }
     }
@@ -90,8 +94,8 @@ struct ArtifactCard: View {
             if let picture { Image(nsImage: picture).fixedSize() }
         }
         .frame(
-            minWidth: 0, maxWidth: .infinity, minHeight: PagePictures.size.height,
-            maxHeight: PagePictures.size.height, alignment: .topLeading
+            minWidth: 0, maxWidth: .infinity, minHeight: Self.size.height,
+            maxHeight: Self.size.height, alignment: .topLeading
         )
         .clipped()
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }

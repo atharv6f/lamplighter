@@ -16,7 +16,8 @@ enum ShellLines {
     static let routes = areaLines
     /// The view of each route this build draws.
     @MainActor static let views: [ViewLine] =
-        [HomeView.line] + ChatViews.lines + QuestionsViews.lines + ChatsInOrderViews.lines
+        [HomeView.line] + ChatViews.lines + [AllArtifactsScreen.line] + QuestionsViews.lines
+        + ChatsInOrderViews.lines
         + LookingBackViews.lines + JobsViews.lines + MemoryViews.lines
         + ConnectionsViews.lines
         + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines

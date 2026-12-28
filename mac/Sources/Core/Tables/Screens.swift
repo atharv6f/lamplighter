@@ -67,6 +67,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "JobRehearse", calls: ["job.rehearse", "operation.get"], steps: []),
     ScreenRow(name: "JobForm", calls: ["job.draft", "operation.get"], steps: []),
     ScreenRow(name: "JobFormReview", calls: ["job.save", "job.discard_draft"], steps: []),
+    ScreenRow(name: "Artifacts", calls: ["artifact.all", "artifact.get", "artifact.delete"], steps: []),
     ScreenRow(name: "Connector", calls: ["connector.list", "connector.get", "connector.approve", "connector.set_answers", "connector.change", "connector.check", "connector.remove", "repo.list", "attention.put_off", "attention.bring_back"], steps: ["connector_sign_in"]),
     ScreenRow(name: "AddAccount", calls: ["connector.list", "connector.add", "connector.check"], steps: ["connector_sign_in"]),
     ScreenRow(name: "ConnectorReview", calls: ["connector.list", "connector.get", "connector.approve"], steps: []),

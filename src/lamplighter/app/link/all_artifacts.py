@@ -17,7 +17,7 @@ from lamplighter.ports import (
     ScheduledJob,
     ThingName,
 )
-from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import (
     ArtifactAllParams,
     ArtifactAllReturns,
@@ -25,12 +25,12 @@ from lamplighter.ports.owner_records import (
     ListedArtifact,
 )
 
-# Each needs a few small reads of its own, and the page draws a screen of them.
-_ONE_PIECE = 200
 _MOST_WORDS = 256
 _MOST_FOUND = 1_000
+_MOST_DIGITS = 9
 _TOO_LONG = f"words: at most {_MOST_WORDS} characters."
-_OFFSET_NEGATIVE = "offset: must be 0 or more."
+_BAD_LIMIT = "limit: must be 1 or more."
+_NOT_A_CURSOR = "cursor: not one this service gave."
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,17 +44,22 @@ class _Found:
 async def artifact_all(
     context: LinkContext, params: ArtifactAllParams
 ) -> ArtifactAllReturns | Refusal | Failure:
-    """Give a piece of the list of all that is not deleted."""
+    """Give a page of the list of all that is not deleted."""
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
     if params.words is not None and len(params.words) > _MOST_WORDS:
         return refusal("bad_request", _TOO_LONG)
-    # The list may have grown shorter since its last piece was read, so an
-    # offset past its end gives an empty piece.
-    offset = params.offset or 0
-    if offset < 0:
-        return refusal("bad_request", _OFFSET_NEGATIVE)
+    limit = PAGE if params.limit is None else min(params.limit, PAGE)
+    if limit < 1:
+        return refusal("bad_request", _BAD_LIMIT)
+    # A cursor is a place in the list, since what a search finds is in no
+    # order that an artifact shows by itself. A list that changed meanwhile
+    # has another mark, by which the app starts it again.
+    cursor = params.cursor or "0"
+    if not (cursor.isascii() and cursor.isdecimal() and len(cursor) <= _MOST_DIGITS):
+        return refusal("bad_request", _NOT_A_CURSOR)
+    start = int(cursor)
     library = context.own.get(ArtifactParts).library
     # Taken before the list is read, so a change in between is read again.
     rev = await library.mark()
@@ -65,13 +70,13 @@ async def artifact_all(
         return found
     if params.type is not None:
         found = [each for each in found if each.head.type == params.type]
-    end = offset + _ONE_PIECE
-    shown = await _shown(context, found[offset:end])
+    end = start + limit
+    shown = await _shown(context, found[start:end])
     if isinstance(shown, Failure):
         return shown
     return ArtifactAllReturns(
         artifacts=shown,
-        next_offset=end if end < len(found) else None,
+        next=str(end) if end < len(found) else None,
         rev=rev,
         at_pos=at_pos,
     )

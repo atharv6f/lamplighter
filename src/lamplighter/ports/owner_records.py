@@ -6323,9 +6323,8 @@ class ArtifactCommentDeleteReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactAllParams:
-    """Everything Lamplighter made that is not deleted, the newest change first, in
-    pieces. With words it gives what `search.find` finds, those with the words in the
-    title first."""
+    """Everything Lamplighter made that is not deleted, the newest change first. With
+    words it gives what `search.find` finds, those with the words in the title first."""
 
     # Only these. Left out, all.
     type: ArtifactType | None = None
@@ -6333,22 +6332,23 @@ class ArtifactAllParams:
     # What to look for, at most 256 characters. Left out, everything.
     words: str | None = None
 
-    # Where to start in the list. Left out, at its start. Past its end the piece is
-    # empty.
-    offset: int | None = None
+    # From the last page's `next`. Left out for the first page.
+    cursor: Cursor | None = None
+
+    # How many. Left out, 200, the most.
+    limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactAllReturns:
-    """Everything Lamplighter made that is not deleted, the newest change first, in
-    pieces. With words it gives what `search.find` finds, those with the words in the
-    title first."""
+    """Everything Lamplighter made that is not deleted, the newest change first. With
+    words it gives what `search.find` finds, those with the words in the title first."""
 
-    # A piece of the list.
+    # A page of the list.
     artifacts: tuple[ListedArtifact, ...]
 
-    # Where the next piece starts. Null at the end.
-    next_offset: int | None = None
+    # Where the next page starts. Null at the end.
+    next: Cursor | None = None
 
     # The mark of the `artifacts` collection.
     rev: Rev

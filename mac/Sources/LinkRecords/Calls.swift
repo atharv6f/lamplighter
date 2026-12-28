@@ -189,8 +189,8 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Everything Lamplighter made that is not deleted, the newest change first, in pieces. With
-    /// words it gives what `search.find` finds, those with the words in the title first.
+    /// Everything Lamplighter made that is not deleted, the newest change first. With words it
+    /// gives what `search.find` finds, those with the words in the title first.
     public static let artifactAll =
         Call<ArtifactAllParams, ArtifactAllReturns>(
         row: CallRow(

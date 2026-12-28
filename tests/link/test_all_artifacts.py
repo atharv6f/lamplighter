@@ -14,7 +14,6 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
     SqliteJobStore,
 )
-from lamplighter.app.link import all_artifacts
 from lamplighter.app.link.all_artifacts import artifact_all
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.chat_links import ChatLinkParts
@@ -171,23 +170,31 @@ def test_what_a_run_made_is_its_jobs(bench: ChatBench) -> None:
     assert found.session == row.session_id
 
 
-def test_a_long_list_comes_in_pieces(
-    bench: ChatBench, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(all_artifacts, "_ONE_PIECE", 2)
+def test_a_long_list_comes_a_page_at_a_time(bench: ChatBench) -> None:
     for number in range(1, 4):
         make(bench, number, f"Note {number}")
-    first = all_of(bench)
+    first = all_of(bench, limit=2)
     assert [each.artifact.title for each in first.artifacts] == ["Note 3", "Note 2"]
-    assert first.next_offset == 2
-    rest = all_of(bench, offset=2)
+    assert first.next is not None
+    rest = all_of(bench, limit=2, cursor=first.next)
     assert [each.artifact.title for each in rest.artifacts] == ["Note 1"]
-    assert rest.next_offset is None
-    past = all_of(bench, offset=9)
-    assert (past.artifacts, past.next_offset) == ((), None)
+    assert rest.next is None
+    # The list grew shorter since its first page was read.
+    assert run(store(bench).delete(named(1), YOU, "you")) is None
+    past = all_of(bench, limit=2, cursor=first.next)
+    assert (past.artifacts, past.next) == ((), None)
 
 
-@pytest.mark.parametrize("asked", [{"offset": -1}, {"words": "a" * 257}])
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"limit": 0},
+        {"cursor": "-1"},
+        {"cursor": "\u00b2"},
+        {"cursor": "1" * 5_000},
+        {"words": "a" * 257},
+    ],
+)
 def test_a_wrong_ask_is_refused(bench: ChatBench, asked: dict[str, object]) -> None:
     params = ArtifactAllParams(**asked)  # type: ignore[arg-type]
     found = run(artifact_all(bench.context, params))

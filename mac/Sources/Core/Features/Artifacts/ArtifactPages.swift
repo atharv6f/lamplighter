@@ -16,6 +16,16 @@ public enum ArtifactPages {
         }
     }
 
+    /// The text of a still picture of an artifact, for its card: nothing in
+    /// it can be typed in or dragged. Nil as `text(of:)` gives it.
+    @concurrent public static func still(of shown: ShownArtifact) async -> String? {
+        switch shown.artifact.type {
+        case .sheet: SheetPage.text(of: shown.tables, look: shown.look, canWrite: false)
+        case .whiteboard: await BoardDrawing.drawn(shown).page
+        default: text(of: shown)
+        }
+    }
+
     /// A page is one part, whose body holds the text as it was written.
     private static func page(_ parts: [ArtifactPart]) -> String? {
         guard parts.count == 1, parts[0].kind == "page",

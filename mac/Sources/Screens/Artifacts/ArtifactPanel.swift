@@ -28,6 +28,7 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
+    @State private var updating: UpdateNow
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -73,6 +74,9 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
+        _updating = State(
+            initialValue: UpdateNow(
+                of: artifact, loader: context.source.loader, acts: context.acts))
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -90,6 +94,9 @@ struct ArtifactPanel: View {
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
+            if versions.shown == nil, let control = updating.control {
+                UpdateNowAfter(line: updating.line, control: control, zone: context.zone)
+            }
             if let earlier = versions.shown, !isGone {
                 // Another version is another view.
                 EarlierVersionView(versions: versions, earlier: earlier, context: context)
@@ -133,7 +140,10 @@ struct ArtifactPanel: View {
             // The owner went to a comment, which stands by the newest version.
             if comment != nil { versions.showNewest() }
         }
-        .onDisappear { beside.comments.closed(beside.read.artifact) }
+        .onDisappear {
+            beside.comments.closed(beside.read.artifact)
+            updating.leave()
+        }
     }
 
     /// Whether it was deleted, with every version of it.
@@ -209,6 +219,7 @@ struct ArtifactPanel: View {
         if versions.shown == nil {
             // They are about the newest version.
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            if UpdateNow.isFor(shown.artifact.type) { UpdateNowButton(updating, context) }
             if let acts, LookMenu.isFor(shown.artifact.type) {
                 LookMenu(
                     shown: shown, acts: acts,

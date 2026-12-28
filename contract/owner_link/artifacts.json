@@ -857,7 +857,7 @@
   "artifact.all": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "Everything Lamplighter made that is not deleted, the newest change first, in pieces. With words it gives what `search.find` finds, those with the words in the title first.",
+   "doc": "Everything Lamplighter made that is not deleted, the newest change first. With words it gives what `search.find` finds, those with the words in the title first.",
    "params": [
     [
      "type",
@@ -870,21 +870,26 @@
      "What to look for, at most 256 characters. Left out, everything."
     ],
     [
-     "offset",
+     "cursor",
+     "Cursor?",
+     "From the last page's `next`. Left out for the first page."
+    ],
+    [
+     "limit",
      "int?",
-     "Where to start in the list. Left out, at its start. Past its end the piece is empty."
+     "How many. Left out, 200, the most."
     ]
    ],
    "result": [
     [
      "artifacts",
      "[ListedArtifact]",
-     "A piece of the list."
+     "A page of the list."
     ],
     [
-     "next_offset",
-     "int?",
-     "Where the next piece starts. Null at the end."
+     "next",
+     "Cursor?",
+     "Where the next page starts. Null at the end."
     ],
     [
      "rev",

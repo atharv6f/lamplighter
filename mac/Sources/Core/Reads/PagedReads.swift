@@ -59,6 +59,13 @@ extension RecordDecisionsParams: PagedParams {
     }
 }
 
+extension ArtifactAllParams: PagedParams {
+    /// One page of what was made, of the same type and with the same words.
+    public func page(_ cursor: Cursor?, limit: Int) -> Self {
+        Self(type: type, words: words, cursor: cursor, limit: limit)
+    }
+}
+
 extension NoticeListReturns: PagedReturns {}
 extension SessionListReturns: PagedReturns {}
 extension QuestionHistoryReturns: PagedReturns {}
@@ -67,3 +74,4 @@ extension MemoryListReturns: PagedReturns {}
 extension ExperimentListReturns: PagedReturns {}
 extension PrivacyLeftReturns: PagedReturns {}
 extension RecordDecisionsReturns: PagedReturns {}
+extension ArtifactAllReturns: PagedReturns {}
