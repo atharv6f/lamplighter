@@ -105,32 +105,23 @@ public struct SideMenu<Brand: View, Top: View, Needs: View, Places: View, Chats:
     }
 }
 
-/// The side menu of the settings: the way back, then the settings' pages
-/// under their heading.
+/// The side menu of the settings: the way back, then the settings' pages.
 public struct SettingsMenu<Back: View, Pages: View>: View {
-    let heading: AppWords
     let back: Back
     let pages: Pages
 
-    /// The menu: the heading over the pages, the way back, and the pages.
-    public init(
-        _ heading: AppWords, @ViewBuilder back: () -> Back, @ViewBuilder pages: () -> Pages
-    ) {
-        self.heading = heading
+    /// The menu: the way back, and the pages.
+    public init(@ViewBuilder back: () -> Back, @ViewBuilder pages: () -> Pages) {
         self.back = back()
         self.pages = pages()
     }
 
-    /// The way back, then the pages under their heading.
+    /// The way back, then the pages.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             back
-            VStack(alignment: .leading, spacing: Space.inControl) {
-                Phrase(heading, .sideHeading).padding(.horizontal, Space.blocks).padding(
-                    .bottom, Space.related)
-                pages
-            }
-            .padding(.top, Space.parts)
+            VStack(alignment: .leading, spacing: Space.inControl) { pages }
+                .padding(.top, Space.cards)
             Spacer(minLength: 0)
         }
         .sideMenuFrame(top: 18)

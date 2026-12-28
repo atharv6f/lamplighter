@@ -1,4 +1,4 @@
-// "Keep all work on this Mac": the switch with since when, the card of the
+// "Work offline": the switch with since when, the card of the
 // service's challenge when switching off, what it holds while on, and the
 // work held now, each row opening its chat or its job. The page holds
 // `privacy.keep_here`; the switch shows the service's answer, never a guess,

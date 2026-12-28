@@ -41,6 +41,10 @@ public struct AppPorts {
     public let icons: any AppIcons
     /// The copies of a chat's files that the Mac's preview opens.
     public let copies: any PreviewCopies
+    /// Whether macOS opens the app at login.
+    public let loginItem: any LoginItem
+    /// The key that opens the app from any other app.
+    public let anywhereKey: any AnywhereKey
 
     /// Gathers the adapters.
     public init(
@@ -49,7 +53,7 @@ public struct AppPorts {
         signer: any KeySigner, finger: any FingerWait, events: any MacEvents,
         settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
-        copies: any PreviewCopies
+        copies: any PreviewCopies, loginItem: any LoginItem, anywhereKey: any AnywhereKey
     ) {
         self.transport = transport
         self.clock = clock
@@ -66,6 +70,8 @@ public struct AppPorts {
         self.opener = opener
         self.icons = icons
         self.copies = copies
+        self.loginItem = loginItem
+        self.anywhereKey = anywhereKey
     }
 }
 
@@ -288,6 +294,33 @@ public struct BuiltWith: Sendable, Equatable {
                 navigation.openTop(.setUp(.welcome))
             }
             await changed.wait()
+        }
+    }
+
+    /// Listens for the key that opens the app from any other app while the
+    /// owner has it on, until the task is cancelled.
+    public func followAnywhereSwitch() async {
+        while !Task.isCancelled {
+            let changed = OnceSignal()
+            let on = withObservationTracking {
+                switches.value(of: .openFromAnyApp)
+            } onChange: {
+                Task { @MainActor in changed.fire() }
+            }
+            await ports.anywhereKey.listen(on)
+            await changed.wait()
+        }
+    }
+
+    /// Brings the window forward at a new chat each time that key is pressed,
+    /// until the task is cancelled. A set-up page stays: there is nothing to
+    /// chat with before it is done.
+    public func openOnAnywhereKey() async {
+        while await ports.anywhereKey.nextPress() {
+            if !navigation.current.isSetUpPage {
+                navigation.openTop(.home)
+            }
+            bringWindowForward()
         }
     }
 

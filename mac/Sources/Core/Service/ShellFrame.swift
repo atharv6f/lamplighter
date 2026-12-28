@@ -118,7 +118,7 @@ extension OwnersApp {
             navigation: navigation, clock: ports.clock,
             services: services(
                 stepSource: .main, seen: nil, keepHere: keepHere, keySetUp: keySetUp,
-                update: update))
+                update: update, loginItem: nil))
     }
 
     /// The services of the owner's app, for the shell drawn. The reader
@@ -128,12 +128,13 @@ extension OwnersApp {
             stepSource: .of(shell, at: navigation.current),
             seen: shell == .main || shell == .trial ? seen : nil,
             keepHere: shell == .main ? keepHere : nil,
-            keySetUp: shell == .main ? keySetUp : nil, update: shell == .main ? update : nil)
+            keySetUp: shell == .main ? keySetUp : nil, update: shell == .main ? update : nil,
+            loginItem: shell == .main ? ports.loginItem : nil)
     }
 
     private func services(
         stepSource: StepSource, seen: SeenTracker?, keepHere: KeepHereSwitch?,
-        keySetUp: KeySetUp?, update: SettingsStepPress?
+        keySetUp: KeySetUp?, update: SettingsStepPress?, loginItem: (any LoginItem)?
     ) -> ShellServices {
         ShellServices(
             steps: steps, stepSource: stepSource,
@@ -142,7 +143,7 @@ extension OwnersApp {
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
             switches: switches, alerting: alerting, opener: ports.opener, icons: ports.icons,
-            copies: ports.copies,
+            copies: ports.copies, loginItem: loginItem,
             appVersion: built.appVersion, ids: ports.ids, homeFolder: homeFolder)
     }
 }

@@ -60,6 +60,12 @@ public enum Icon: CaseIterable, Sendable {
     case star
     case sendOut
     case other
+    case sliders
+    case chip
+    case hand
+    case bell
+    case chart
+    case shield
 }
 
 extension Icon {
@@ -121,6 +127,12 @@ extension Icon {
         case .star: "star"
         case .sendOut: "paperplane"
         case .other: "puzzlepiece.extension"
+        case .sliders: "slider.horizontal.3"
+        case .chip: "cpu"
+        case .hand: "hand.raised"
+        case .bell: "bell"
+        case .chart: "chart.bar"
+        case .shield: "shield"
         }
     }
 }

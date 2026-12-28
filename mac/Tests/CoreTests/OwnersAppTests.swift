@@ -48,6 +48,8 @@ private struct NoHomeFolder: FileFacts {
     let settings = SettingsTable()
     let notifier = NotificationList()
     let opener = OpenList(settingsFile: built.settingsFile)
+    let loginItem = LoginItemInMemory()
+    let anywhereKey = HandPressedKey()
     let commands: ScriptedCommands
     let app: OwnersApp
 
@@ -75,7 +77,7 @@ private struct NoHomeFolder: FileFacts {
                 commands: commands, files: tree, presence: ScriptedPresence(),
                 signer: KeysInMemory(), finger: ScriptedFinger(), events: events,
                 settings: settings, notifier: notifier, opener: opener, icons: IconList(),
-                copies: CopyList()),
+                copies: CopyList(), loginItem: loginItem, anywhereKey: anywhereKey),
             built: built)
     }
 }

@@ -12,7 +12,7 @@ public struct CanvasSwitchStyle: ToggleStyle {
     /// The track's colour, and the knob's.
     private func colours(on: Bool) -> (track: Color, knob: Color) {
         switch (on, onNight) {
-        case (true, false): (Palette.ink, Palette.white)
+        case (true, false): (Palette.teal, Palette.white)
         case (true, true): (Palette.ntext, Palette.night)
         case (false, _): (Palette.soft, Palette.white)
         }
@@ -27,9 +27,9 @@ public struct CanvasSwitchStyle: ToggleStyle {
         } label: {
             Capsule()
                 .fill(look.track)
-                .frame(width: 36, height: 22)
+                .frame(width: 44, height: 26)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(look.knob).frame(width: 18, height: 18).padding(2)
+                    Circle().fill(look.knob).frame(width: 20, height: 20).padding(3)
                 }
                 .contentShape(Capsule())
         }

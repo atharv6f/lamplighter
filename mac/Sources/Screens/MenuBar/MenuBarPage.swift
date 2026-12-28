@@ -220,7 +220,7 @@ private struct PanelWorkRow: View {
     }
 }
 
-/// "Keep all work on this Mac", with "On" or "Off" and the switch. Switched
+/// "Work offline", with "On" or "Off" and the switch. Switched
 /// off, or met with a challenge, it opens the keep-here page in the main
 /// window.
 private struct PanelKeepHere: View {

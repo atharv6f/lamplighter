@@ -104,11 +104,10 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .keepHere: return .keepHere
         case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsModelTest,
             .settingsPermissions,
-            .settingsRuleTry, .settingsUsage, .settingsLimits, .settingsPrivacy,
+            .settingsShortcuts, .settingsInstructions, .settingsNotifications, .settingsUsage, .settingsLimits, .settingsPrivacy,
             .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
             .settingsSecrets, .settingsSecretAdd, .settingsDeveloper:
             throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
-        case .developer: return .developer
         case .recordSent: return .recordSent(RunId(rawValue: try field["run"]))
         case .recordCompare:
             return .recordCompare(
@@ -154,18 +153,8 @@ private struct Fields {
         }
         switch page {
         case .secretAdd: return .secretAdd(name: fields["name"])
-        case .ruleTry: return .ruleTry(try values["rule"].map(tried))
         default: return page
         }
-    }
-
-    /// The rule the page tries, written as the link writes a rule.
-    private func tried(_ written: Json) throws -> SettingsRuleTried {
-        let data = try JSONEncoder().encode(written)
-        guard let rule = try? JSONDecoder().decode(Rule.self, from: data),
-            let tried = SettingsRuleTried(offered: rule)
-        else { throw problem("The rule is not a rule the page can try") }
-        return tried
     }
 
     /// A step's number, from 1.
@@ -190,7 +179,9 @@ private func pageName(_ page: SettingsPage) -> String {
     case .deleted: "deleted"
     case .modelTest: "modelTest"
     case .permissions: "permissions"
-    case .ruleTry: "ruleTry"
+    case .shortcuts: "shortcuts"
+    case .instructions: "instructions"
+    case .notifications: "notifications"
     case .usage: "usage"
     case .limits: "limits"
     case .privacy: "privacy"
