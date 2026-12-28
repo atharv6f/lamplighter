@@ -121,6 +121,7 @@ from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.send_places import FindPlaces, SendPlaces
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import (
@@ -211,6 +212,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
+from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActStore,
     Asker,
@@ -347,8 +349,8 @@ async def _no_swap() -> Connectors | None:
 
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
-# whether a phone is paired, the tools of each account connected now and
-# why no job can work by a skill.
+# whether a phone is paired, the tools of each account connected now, why no
+# job can work by a skill, and the places a job may send to by itself.
 type JobTools = Callable[
     [
         JobStore,
@@ -356,6 +358,7 @@ type JobTools = Callable[
         Callable[[], bool],
         Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
+        FindPlaces,
     ],
     ToolProvider,
 ]
@@ -738,6 +741,7 @@ def store_tools(
         phone_paired,
         on_jobs.account_tools,
         on_jobs.skill_problem,
+        on_jobs.places,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     log, gone = opened.stores.log, opened.stores.deleted
@@ -2173,6 +2177,9 @@ class _Service:
                     self._connectors.sets, private
                 ),
                 skill_problem=self._skill_problem,
+                places=SendPlaces(
+                    self._tools_in_use, self._rules_in_use, self._keep_here
+                ).lines,
                 asker="private_run",
             ),
             self._skill_changes(),
@@ -2215,6 +2222,14 @@ class _Service:
             raise ValueError("no act may start work before the workers are made")
         found = await self._of_active(self._config_parts_of)
         return found.deps.tools if isinstance(found, ConfigRunParts) else found
+
+    async def _rules_in_use(self) -> Sequence[Rule] | Failure:
+        if self._config_parts_of is None:
+            raise ValueError("no act may start work before the workers are made")
+        found = await self._of_active(self._config_parts_of)
+        if isinstance(found, Failure):
+            return found
+        return () if found is None else found.spec(False).rules
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors

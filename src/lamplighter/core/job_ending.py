@@ -24,6 +24,7 @@ from lamplighter.ports import (
     JsonObject,
     NextStep,
     Plan,
+    ScheduledJob,
     ServerQuestion,
     ToolEntry,
     ToolProvider,
@@ -230,6 +231,15 @@ def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
             f"a tool is named {END_JOB}, which a job's run uses: rename it"
         )
     return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
+
+
+def words_that_end(job: ScheduledJob) -> str | None:
+    """Give the words that say when the job is over, or None when nothing ends it.
+
+    Words that held once, and on which you kept the job going, end it no more.
+    """
+    words = None if job.until is None else job.until.words
+    return None if words == job.kept_on else words
 
 
 def job_ending(

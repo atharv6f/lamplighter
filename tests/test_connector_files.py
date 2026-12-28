@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ConnectorServer,
     HttpServer,
     OAuthSignIn,
+    SendRule,
     StaticSignIn,
     StdioServer,
 )
@@ -185,6 +186,19 @@ def test_each_file_fits_the_bench_s_made_up_tools(server: str, tmp_path: Path) -
     definitions = {tool["name"]: tool for tool in tools}
     fitted = approved(read_shipped(server, tmp_path), definitions)
     assert isinstance(fitted, ConnectorServer), fitted
+
+
+def test_only_slack_s_messages_can_go_out_by_a_job_itself(tmp_path: Path) -> None:
+    # A mail or a pull request is asked about each time, whatever you agreed to.
+    can = {
+        row.model_name: row.sends
+        for server in ROWS
+        for row in read_shipped(server, tmp_path).rows
+        if row.sends is not None
+    }
+    look_up = "slack__search_channels"
+    rule = SendRule("channel_id", "message", look_up, "query", "Name:", "ID:")
+    assert can == {"slack__send_message": rule}
 
 
 def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:

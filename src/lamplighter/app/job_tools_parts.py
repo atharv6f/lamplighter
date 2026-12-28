@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.ports import (
     Asker,
     Clock,
@@ -31,7 +32,8 @@ class JobToolsParts:
     jobs. `account_tools(private)` gives the names of the tools of each account
     that a private job may use, or any other, by what the account is called
     there. `skill_problem`
-    says why no job can work by a skill, or None when one can. `asker` is
+    says why no job can work by a skill, or None when one can. `places` looks up the
+    places a job may send to by itself. `asker` is
     the kind of run the chat has, which says whether it may know of a private
     job.
     """
@@ -43,6 +45,7 @@ class JobToolsParts:
     clock: Clock
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
+    places: FindPlaces
     asker: Asker
 
     def may_see(self, job: ScheduledJob) -> bool:
