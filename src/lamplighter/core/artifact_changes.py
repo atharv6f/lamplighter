@@ -265,8 +265,9 @@ _STAYS = "That part always stays where it is."
 
 
 def _arrange(asked: _Asked) -> _Done:
-    # Only the app asks for this one, when you drag something. No model is
-    # told of it: where things stand is worked out by code.
+    # Only the app asks for this one, when you drag something or type on it. No
+    # model is told of it: where things stand is worked out by code, and words
+    # it writes go through the other kinds.
     named, text = asked.said("part"), asked.said("settings")
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:

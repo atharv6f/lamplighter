@@ -95,7 +95,7 @@ struct EarlierVersionView: View {
             ScriptedPageView(
                 shown: shown, onPage: SheetOnPage(shown, loader: loader, acts: nil) {})
         } else if shown.artifact.type == .whiteboard {
-            BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) {})
+            BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) { nil })
         } else if slidesText != nil {
             ScriptedPageView(
                 shown: shown, onPage: SlidesOnPage(shown, acts: nil) { nil },

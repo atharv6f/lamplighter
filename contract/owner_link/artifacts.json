@@ -48,7 +48,7 @@
     "add": "Puts `text` after or before a part.",
     "remove": "Takes the part out, with what is under it.",
     "move": "Puts the part after or before another.",
-    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to."
+    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it."
    }
   },
   "CommentState": {

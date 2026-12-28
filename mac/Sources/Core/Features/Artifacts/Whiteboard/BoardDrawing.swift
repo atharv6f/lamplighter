@@ -86,8 +86,8 @@ public struct BoardDrawing: Sendable {
             font: \(Self.short(style.textSize))px "\(style.textFont)", \(fallback) }
             text { fill: \(style.text.css); text-anchor: middle }
             .group rect { fill: \(panel) }
-            .group text, .arrow text { fill: \(style.quiet.css); \
-            font-size: \(Self.short(layout.small.size))px }
+            .group, .arrow { font-size: \(Self.short(layout.small.size))px }
+            .group text, .arrow text { fill: \(style.quiet.css) }
             .group text { text-anchor: start }
             .arrow path, #tip path { fill: none; stroke: \(style.quiet.css); stroke-width: 1.5 }
             .arrow path { marker-end: url(#tip) }
@@ -110,11 +110,13 @@ public struct BoardDrawing: Sendable {
         return isLight ? "#fff" : page.mixed(with: text, 0.09).css
     }
 
-    // The pieces. Each says which part it is, so it can be pressed.
+    // The pieces. Each says which part it is, so it can be pressed, and has its
+    // words whole, so they can be typed anew: they are drawn line by line.
 
     private func group(_ placed: BoardLayout.PlacedGroup) -> String {
         """
-        <g class="group" data-part="\(Self.escaped(placed.group.part))">\
+        <g class="group" data-part="\(Self.escaped(placed.group.part))" \
+        data-words="\(Self.escaped(placed.group.name))">\
         \(Self.rect(placed.rect, round: style.corners * 1.5))\
         <text x="\(Self.short(placed.name.left))" y="\(Self.short(placed.name.bottom - 5))">\
         \(Self.escaped(placed.group.name))</text></g>
@@ -125,7 +127,8 @@ public struct BoardDrawing: Sendable {
         let round = placed.box.shape == .question ? placed.rect.height / 2 : style.corners
         return """
             <g class="box \(placed.box.shape.rawValue)" data-part="\(Self.escaped(placed.box.part))" \
-            data-key="\(Self.escaped(placed.box.key))">\(Self.rect(placed.rect, round: round))\
+            data-key="\(Self.escaped(placed.box.key))" \
+            data-words="\(Self.escaped(placed.box.text))">\(Self.rect(placed.rect, round: round))\
             \(lines(placed.lines, in: placed.rect, layout.text))</g>
             """
     }
@@ -165,7 +168,8 @@ public struct BoardDrawing: Sendable {
         }
         return """
             <g class="arrow\(isAbout ? " about" : "")\(isInside ? " inside" : "")" \
-            data-part="\(Self.escaped(placed.arrow.part))" data-from="\(Self.escaped(placed.arrow.from))" \
+            data-part="\(Self.escaped(placed.arrow.part))" \
+            data-words="\(Self.escaped(placed.arrow.text))" data-from="\(Self.escaped(placed.arrow.from))" \
             data-to="\(Self.escaped(placed.arrow.to))" role="img" aria-label="\(label)">\
             <path d="\(Self.path(placed.points))"/>\(words ?? "")</g>
             """
