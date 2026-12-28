@@ -27,7 +27,7 @@ from lamplighter.app.memory_probe import Arm, ProbeRequest, ProbeResult, probe_a
 from lamplighter.app.own_context import NOTHING_OF_YOURS
 from lamplighter.app.probe_set import ProbeSet
 from lamplighter.app.spend_note import spend_noted
-from lamplighter.core import service_session_started
+from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health, service_session_started
 from lamplighter.ports import (
     ActChange,
     Failure,
@@ -257,8 +257,10 @@ async def _model_answers(tester: MemoryTester, config: Config) -> bool:
         return True
     models = tester.probe.models(config)
     try:
-        check = models.health.get(first.name)
-        return check is None or await check.health() is None
+        # Asked while other acts of yours wait, a stop among them, so quickly.
+        asked = [first.name] if first.name in models.health else []
+        told = await ask_health(models.health, asked, QUICK_HEALTH_SECONDS)
+        return told.get(first.name) is None
     finally:
         await models.close()
 

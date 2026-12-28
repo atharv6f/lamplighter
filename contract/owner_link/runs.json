@@ -676,6 +676,11 @@
      "said",
      "MarkedText?",
      "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
+    ],
+    [
+     "artifact",
+     "ArtifactId?",
+     "The artifact it made or changed. Null when it saved none."
     ]
    ]
   },

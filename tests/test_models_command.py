@@ -53,7 +53,7 @@ def test_a_check_that_does_not_answer_is_listed_as_unavailable(
     hung = SteeredHealth(hang=True)
     lines = listed(both(tmp_path), {"local": hung})
     assert lines[1].endswith(
-        "this Mac  unavailable: The health check did not answer within two seconds."
+        "this Mac  unavailable: The health check did not answer within 2 seconds."
     )
     assert hung.cancelled == 1
 
