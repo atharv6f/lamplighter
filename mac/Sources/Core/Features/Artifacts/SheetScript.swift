@@ -496,8 +496,7 @@ public enum SheetScript {
                 } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
                 else if (tick) parted(tick)?.focus()
                 reach()
-                // A cell that is on its way again has a new answer coming.
-                if (why && !(sent && nameOf(sent.cell) === why.part)) sayWhy(why)
+                if (why) sayWhy(why)
             },
         }
         """#
