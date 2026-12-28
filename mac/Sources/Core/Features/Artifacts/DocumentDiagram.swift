@@ -69,18 +69,69 @@ public enum DocumentDiagram {
         BoardDrawing(diagram: board, style: BoardStyle(look), width: width)
     }
 
-    /// Where everything in each diagram stands, as JSON by the diagram's
-    /// part, for the service to make a Word file with. Nil when it takes too long.
-    @concurrent public static func places(
+    /// The diagrams for a Word file. Nil when it takes too long to place them.
+    @concurrent public static func placed(
         in shown: ShownArtifact, within limit: Duration = .seconds(5)
-    ) async -> String? {
+    ) async -> PlacedDiagrams? {
         let end = ContinuousClock.now + limit
-        var byPart: [String: DrawnDiagram] = [:]
+        var drawings: [(part: String, drawing: BoardDrawing)] = []
         for part in shown.parts where part.kind == "diagram" {
             guard ContinuousClock.now < end else { return nil }
-            byPart[part.id] = Board(diagram: part).map { DrawnDiagram(drawing($0, shown.look)) }
+            if let board = Board(diagram: part) {
+                drawings.append((part.id, drawing(board, shown.look)))
+            }
         }
-        return (try? JSONEncoder().encode(byPart)).map { String(decoding: $0, as: UTF8.self) }
+        return PlacedDiagrams(drawings: drawings)
+    }
+}
+
+/// A document's diagrams, each with its place on a page that shows them one
+/// under another, so a picture can be taken of each.
+public struct PlacedDiagrams: Sendable {
+    /// Where one diagram stands on the page. It starts at the left edge.
+    public struct Place: Sendable {
+        /// The diagram's part.
+        public let part: String
+        /// How far down it starts.
+        public let top: Double
+        /// Its size.
+        public let width: Double
+        /// Its size.
+        public let height: Double
+    }
+
+    let drawings: [(part: String, drawing: BoardDrawing)]
+
+    /// Where each diagram stands, from the top.
+    public var places: [Place] {
+        var top = 0.0
+        return drawings.map { part, drawing in
+            let frame = drawing.layout.frame
+            defer { top += frame.height.rounded(.up) }
+            return Place(part: part, top: top, width: frame.width, height: frame.height)
+        }
+    }
+
+    /// The page. Every text in it is escaped.
+    public var page: String {
+        let rules = drawings.first.map { BoardDrawing.rules($0.drawing.style, in: "div") } ?? ""
+        let shown = drawings.map { _, drawing in
+            let height = BoardDrawing.short(drawing.layout.frame.height.rounded(.up))
+            return "<div style=\"height: \(height)px\">\(drawing.svg)</div>"
+        }
+        return "<title></title><style>body { margin: 0 } \(rules)</style>\(shown.joined())"
+    }
+
+    /// Where everything in each diagram stands, as JSON by the diagram's part,
+    /// with a PNG of those that have one.
+    public func text(pictures: [String: Data]) -> String? {
+        let byPart = Dictionary(
+            drawings.map { ($0.part, DrawnDiagram($0.drawing, picture: pictures[$0.part])) },
+            uniquingKeysWith: { first, _ in first })
+        let encoder = JSONEncoder()
+        // A picture's base64 is full of them.
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return (try? encoder.encode(byPart)).map { String(decoding: $0, as: UTF8.self) }
     }
 }
 
@@ -118,6 +169,8 @@ private struct DrawnDiagram: Encodable {
     let width: Double
     let height: Double
     let items: [Item]
+    /// Written as base64.
+    let picture: Data?
 
     enum Item: Encodable {
         case box(DrawnBox)
@@ -131,7 +184,8 @@ private struct DrawnDiagram: Encodable {
         }
     }
 
-    init(_ drawing: BoardDrawing) {
+    init(_ drawing: BoardDrawing, picture: Data?) {
+        self.picture = picture
         let layout = drawing.layout
         let style = drawing.style
         let start = BoardPoint(x: layout.frame.left, y: layout.frame.top)

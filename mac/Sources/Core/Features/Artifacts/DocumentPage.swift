@@ -7,8 +7,31 @@ import LinkRecords
 public enum DocumentPage {
     /// The whole page.
     public static func text(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
+        page(content(of: parts, look: look), look: look, version: version)
+    }
+
+    /// The whole page as it is printed. A picture stands in one block with the
+    /// headings right above it, so that both come on the same sheet.
+    public static func paper(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
+        var text = ""
+        var plain: [ArtifactPart] = []
+        for part in parts {
+            guard ["chart", "diagram"].contains(part.kind) else {
+                plain.append(part)
+                continue
+            }
+            let headings = Array(plain.reversed().prefix { $0.kind == "heading" }.reversed())
+            text += content(of: Array(plain.dropLast(headings.count)), look: look)
+            text += "<section>\(content(of: headings + [part], look: look))</section>"
+            plain = []
+        }
+        text += content(of: plain, look: look)
+        return page(text, look: look, version: version)
+    }
+
+    private static func page(_ content: String, look: ArtifactLook, version: Int) -> String {
         "<title></title>" + LookScript.element(DocumentStyle.text(look))
-            + "<main data-version=\"\(version)\">\(content(of: parts, look: look))</main>"
+            + "<main data-version=\"\(version)\">\(content)</main>"
     }
 
     /// What stands in the page, to put into it when the document has changed.

@@ -53,11 +53,12 @@ private func shown() -> ShownArtifact {
 }
 
 @Test func placesThatTakeTooLongAreNone() async {
-    #expect(await DocumentDiagram.places(in: shown(), within: .zero) == nil)
+    #expect(await DocumentDiagram.placed(in: shown(), within: .zero) == nil)
 }
 
 @Test func theServiceGetsThePlaceOfEachPiece() async throws {
-    let text = try #require(await DocumentDiagram.places(in: shown()))
+    let placed = try #require(await DocumentDiagram.placed(in: shown()))
+    let text = try #require(placed.text(pictures: ["p-000000000001": Data("picture".utf8)]))
     let places = try JSONDecoder().decode([String: Json].self, from: Data(text.utf8))
     #expect(places.keys.sorted() == ["p-000000000001"])
     let diagram = try #require(places["p-000000000001"]).fields
@@ -65,6 +66,7 @@ private func shown() -> ShownArtifact {
     let lines = items.compactMap { $0["lines"]?.items.compactMap(\.string).joined(separator: " ") }
     #expect(lines == ["", "Hall", "then", "Parcel & letter", "Ours?", "Ask Noor"])
     #expect(items.compactMap { $0["dotted"] } == [.bool(false), .bool(true)])
+    #expect(diagram["picture"] == .string("cGljdHVyZQ=="))
     let width = try #require(diagram["width"]?.number)
     let height = try #require(diagram["height"]?.number)
     for box in items where box["points"] == nil {
@@ -77,4 +79,18 @@ private func shown() -> ShownArtifact {
     // White with a line, as on the page, and a note without one.
     #expect(items[5]["fill"] == .string("ffffff") || items[6]["fill"] == .string("ffffff"))
     #expect(items.last?["edge"] == nil)
+}
+
+@Test func thePageForPicturesHasEachDiagramWhereItSays() async throws {
+    let two = [parts[0], parts[0]]
+    let shown = shown()
+    let placed = try #require(
+        await DocumentDiagram.placed(
+            in: ShownArtifact(
+                artifact: shown.artifact, version: 1, look: shown.look, parts: two)))
+    #expect(placed.page.components(separatedBy: "<svg").count == 3)
+    let (first, second) = (placed.places[0], placed.places[1])
+    #expect(first.top == 0 && second.top == first.height.rounded(.up))
+    let height = BoardDrawing.short(second.top)
+    #expect(placed.page.contains("<div style=\"height: \(height)px\"><svg"))
 }

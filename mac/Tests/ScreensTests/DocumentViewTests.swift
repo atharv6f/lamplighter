@@ -98,18 +98,73 @@ private func answers() -> [HeldAnswer] {
     }
 }
 
+private let plainLook = ArtifactLook(
+    name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
+    accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
+    headingSize: 22, textSize: 12, spacing: .normal, corners: 6)
+
+/// A part of a document, with an id of its own.
+private func part(
+    _ number: Int, _ kind: String, _ settings: [String: Json] = [:], _ body: [String: Json]
+) -> ArtifactPart {
+    ArtifactPart(
+        id: "p-\(100_000_000_000 + number)", kind: kind, parent: nil, name: "",
+        settings: settings, body: body)
+}
+
+private func words(_ text: String) -> [String: Json] {
+    ["runs": .array([.object(["text": .string(text)])])]
+}
+
+/// Which sheet of the document's PDF each of the words stands on.
+@MainActor private func sheets(of parts: [ArtifactPart], with words: [String]) async throws
+    -> [Int?]
+{
+    let html = DocumentPage.paper(of: parts, look: plainLook, version: 1)
+    let data = try #require(await PaperFile.pdf(of: html, on: plainLook.pageColor))
+    let file = try #require(PDFDocument(data: data))
+    let texts = (0..<file.pageCount).map { file.page(at: $0)?.string ?? "" }
+    return words.map { word in texts.firstIndex { $0.contains(word) } }
+}
+
+/// Wherever on the sheet it would begin.
+@MainActor @Test(.timeLimit(.minutes(3)), arguments: [0, 6, 12, 15, 18, 21])
+func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
+    let boxes: [Json] = (1...12).map {
+        .object(["id": .string("b\($0)"), "text": .string("Step\($0)")])
+    }
+    let arrows: [Json] = (1...11).map {
+        .object(["from": .string("b\($0)"), "to": .string("b\($0 + 1)")])
+    }
+    let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
+    let diagram = part(
+        99, "diagram", ["boxes": .array(boxes), "arrows": .array(arrows), "way": .string("down")])
+    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+    let found = try await sheets(
+        of: above + [heading, diagram], with: ["The way"] + (1...12).map { "Step\($0)" })
+    #expect(found.first != .some(nil))
+    #expect(Set(found).count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(3)), arguments: 14...24)
+func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
+    let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
+    let heading = part(98, "heading", ["level": .int(2)], words("The way"))
+    let next = part(99, "paragraph", words("By boat."))
+    let found = try await sheets(of: above + [heading, next], with: ["The way", "By boat."])
+    #expect(found[0] != nil && found[0] == found[1])
+}
+
 @MainActor @Test func aDocumentsDiagramsArePlacedForTheService() async throws {
-    let look = ArtifactLook(
-        name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
-        accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
-        headingSize: 22, textSize: 12, spacing: .normal, corners: 6)
     let part = ArtifactPart(
         id: "p-000000000001", kind: "diagram", parent: nil, name: "", settings: [:],
         body: ["boxes": .array([.object(["id": .string("a"), "text": .string("Start")])])])
     let shown = ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Way",
-            private: false, outside: false, version: 1), version: 1, look: look, parts: [part])
+            private: false, outside: false, version: 1), version: 1, look: plainLook, parts: [part])
     let places = try #require(await measured(shown))
     #expect(places.contains(#""p-000000000001""#) && places.contains("Start"))
+    // The start of every PNG, as base64.
+    #expect(places.contains("iVBORw0KGgo"))
 }
