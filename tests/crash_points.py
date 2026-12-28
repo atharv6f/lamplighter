@@ -63,6 +63,7 @@ WRITES: tuple[Write, ...] = (
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
     Write("TraceSink", "export", "trace"),
+    Write("TraceSink", "clear_other_places", "trace"),
     Write("TraceSink", "forget", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
@@ -129,6 +130,10 @@ WRITES: tuple[Write, ...] = (
     # The undo of a connector change: a call that leaves this Mac. The
     # service makes it when it carries out an undo you said yes to.
     Write("Compensator", "compensate", "compensator"),
+    # Each is made inside a tool's apply or an undo, whose own points stand
+    # around it.
+    Write("Reminders", "add", "reminders"),
+    Write("Reminders", "remove", "reminders"),
     # The owner link saves each act of yours, with the change it makes, in
     # one transaction; a note saves an act whose change is a file; the sweep
     # drops old acts.
@@ -172,6 +177,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
     "SheetCalculator": frozenset({"work_out"}),
+    "WordReader": frozenset({"read"}),
     "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
     "DocumentWriter": frozenset({"write"}),
@@ -221,12 +227,13 @@ READS: Mapping[str, frozenset[str]] = {
     "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
     "FolderStore": frozenset({"all", "filed"}),
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
-    "LinkStore": frozenset({"linked_to"}),
+    # A folder is opened and closed in the service's own transactions.
+    "DiskFolderStore": frozenset({"all"}),
+    "LinkStore": frozenset({"linked_to", "linked_from"}),
     "ChangeStore": frozenset({"of"}),
     "ChangesMade": frozenset({"newest"}),
     "PutOffStore": frozenset({"after"}),
-    "SessionSearch": frozenset({"names", "texts"}),
-    "MissedRunSearch": frozenset({"missed"}),
+    "SessionSearch": frozenset({"names", "texts", "chats", "runs"}),
     "WebSearch": frozenset({"search"}),
     "NameFinder": frozenset({"people_in"}),
     "OperationStore": frozenset({"get", "all"}),
@@ -236,7 +243,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
-    "TraceViewer": frozenset({"holds"}),
+    "TraceViewer": frozenset({"holds", "chat_page"}),
     "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {
@@ -272,6 +279,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
+    "Reminders": frozenset({"has"}),
     "RepoHost": frozenset({"repos"}),
     "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
@@ -331,6 +339,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
         "notice_saved",
         "session_deleted",
         "session_brought_back",
@@ -354,6 +364,8 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "run_seen",
         "message_taken_back",
         "answer_saved",
+        "repeat_offered",
+        "repeat_declined",
         "notice_saved",
         "session_deleted",
         "session_brought_back",
@@ -402,7 +414,6 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "ChangesMade": "changes_made",
     "PutOffStore": "put_off",
     "SessionSearch": "search",
-    "MissedRunSearch": "missed",
     "WebSearch": "web_search",
     "NameFinder": "names",
     "ProofCheck": "proofs",

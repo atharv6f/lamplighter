@@ -60,6 +60,9 @@ CHAT_MODEL_SET = "chat_model_set"
 RUN_SEEN = "run_seen"
 MESSAGE_TAKEN_BACK = "message_taken_back"
 ANSWER_SAVED = "answer_saved"
+# A chat offered to do the same again every week, and you said no to that.
+REPEAT_OFFERED = "repeat_offered"
+REPEAT_DECLINED = "repeat_declined"
 # What the service saves in its own session: its notices, and that a session
 # was deleted, was brought back, or is gone for good.
 NOTICE_SAVED = "notice_saved"
@@ -121,6 +124,8 @@ READ_VERSION = {
     RUN_SEEN: 1,
     MESSAGE_TAKEN_BACK: 1,
     ANSWER_SAVED: 1,
+    REPEAT_OFFERED: 1,
+    REPEAT_DECLINED: 1,
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
     SESSION_DELETED: 2,

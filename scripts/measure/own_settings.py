@@ -23,7 +23,11 @@ _FOLDER_LINES = (
 )
 # The spans of a measurement go under a project of their own, so they
 # never mix with your runs' if your Phoenix is up.
-_PROJECT_LINE = ('project = "lamplighter"', 'project = "lamplighter-measure"')
+_PHOENIX_LINE = 'phoenix_url = "http://127.0.0.1:6006"'
+_PROJECT_LINE = (
+    _PHOENIX_LINE,
+    f'{_PHOENIX_LINE}\nproject = "lamplighter-measure"',
+)
 # What a measurement may use, put at the top of `[service]`.
 LIMITS = """
 daily_dollars = 3.0

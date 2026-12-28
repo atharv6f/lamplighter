@@ -152,6 +152,17 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The artifacts made in the chats filed in a folder, the newest change first.
+    public static let artifactList =
+        Call<ArtifactListParams, ArtifactListReturns>(
+        row: CallRow(
+            name: "artifact.list",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -167,7 +178,7 @@ public enum Calls {
             reasons: []))
 
     /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-    /// bar, the side menu and Activity always agree.
+    /// bar, the side menu and each page always agree.
     public static let attentionList =
         Call<AttentionListParams, AttentionListReturns>(
         row: CallRow(
@@ -271,6 +282,18 @@ public enum Calls {
             confirm: "none",
             safeMode: "kept",
             reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
+
+    /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
+    /// offered again.
+    public static let sessionDeclineOffer =
+        Call<SessionDeclineOfferParams, SessionDeclineOfferReturns>(
+        row: CallRow(
+            name: "session.decline_offer",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["not_open"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -749,6 +772,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn
+    /// of it, with its helpers' work. The app opens it; it draws no trace itself.
+    public static let sessionTrace =
+        Call<SessionTraceParams, SessionTraceReturns>(
+        row: CallRow(
+            name: "session.trace",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The day's report: one UTC day counted from the log.
     public static let recordDay =
         Call<RecordDayParams, RecordDayReturns>(
@@ -852,6 +887,31 @@ public enum Calls {
             confirm: "press",
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
+
+    /// The folders opened, by path.
+    public static let diskFolderList =
+        Call<DiskFolderListParams, DiskFolderListReturns>(
+        row: CallRow(
+            name: "disk_folder.list",
+            kind: CallKind.read,
+            capability: "disk_folders",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Close a folder, with each open folder it lies in and each open one inside it, so nothing in
+    /// it can be reached. It is closed for the next step of a run that is going, too. Nothing in
+    /// the folder changes, and what was changed there can be undone again once it is open to
+    /// change.
+    public static let diskFolderClose =
+        Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
+        row: CallRow(
+            name: "disk_folder.close",
+            kind: CallKind.act,
+            capability: "disk_folders",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
 
     /// Save what was typed into a document in the app as its next version, all of it or none.
     public static let documentType =
@@ -2015,7 +2075,10 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no.
+    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// between leaves the rule and the open question, and the same answer sent again ends it. The
+    /// rule stays when the question closes another way right after, as when a message set it aside.
+    /// After the question's time no rule is added.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -2024,7 +2087,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2142,8 +2205,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
-    /// skills. Nothing about a search leaves the Mac or is saved.
+    /// Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in
+    /// one name or one text, whatever its case. In an artifact it stands at the start of a word.
+    /// Nothing deleted is found, and nothing about a search leaves the Mac or is saved.
     public static let searchFind =
         Call<SearchFindParams, SearchFindReturns>(
         row: CallRow(
@@ -2424,6 +2488,7 @@ public enum Calls {
         artifactCommentKeep.row,
         artifactCommentUndo.row,
         artifactCommentDelete.row,
+        artifactList.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2434,6 +2499,7 @@ public enum Calls {
         sessionTimeline.row,
         sessionStart.row,
         sessionSend.row,
+        sessionDeclineOffer.row,
         imageAdd.row,
         fileAdd.row,
         sessionStop.row,
@@ -2474,6 +2540,7 @@ public enum Calls {
         recordSent.row,
         recordDecisions.row,
         recordTrace.row,
+        sessionTrace.row,
         recordDay.row,
         machineryGet.row,
         recordCompare.row,
@@ -2483,6 +2550,8 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
+        diskFolderList.row,
+        diskFolderClose.row,
         documentType.row,
         folderList.row,
         folderCreate.row,

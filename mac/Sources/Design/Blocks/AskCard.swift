@@ -8,20 +8,25 @@ import Words
 
 /// An open question, in its card.
 public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: View>: View {
+    let label: AppWords?
     let title: Title
     let exact: Exact
     let why: Why
     let actions: Actions
     let foot: Foot
 
-    /// The card, each part handed in. The foot may be left out.
+    /// The card, each part handed in. The label stands over the title of a card
+    /// the owner did not ask for, in place of its dot. The foot may be left
+    /// out.
     public init(
+        _ label: AppWords? = nil,
         @ViewBuilder title: () -> Title,
         @ViewBuilder exact: () -> Exact,
         @ViewBuilder why: () -> Why,
         @ViewBuilder actions: () -> Actions,
         @ViewBuilder foot: () -> Foot = { EmptyView() }
     ) {
+        self.label = label
         self.title = title()
         self.exact = exact()
         self.why = why()
@@ -32,9 +37,16 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
     /// The card.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
-            HStack(spacing: Space.blocks) {
-                Dot(.needs, size: .size9)
-                title.role(.askTitle)
+            if let label {
+                VStack(alignment: .leading, spacing: Space.inControl) {
+                    Phrase(label, .needsYou)
+                    title.role(.askTitle)
+                }
+            } else {
+                HStack(spacing: Space.blocks) {
+                    Dot(.needs, size: .size9)
+                    title.role(.askTitle)
+                }
             }
             exact
             why.role(.askWhy)
@@ -48,7 +60,7 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
         .padding(.vertical, Space.cards)
         .padding(.horizontal, Space.cards)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.sheet))
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
         .dropShadow(.card)
     }

@@ -4,6 +4,7 @@ The SQLite adapter is the only one. Events are saved through the event log
 and the act store, as the service saves them.
 """
 
+import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
+    SqliteJobLedger,
     SqliteSessionSearch,
 )
 from lamplighter.core.answered_comment import AnsweredComment, answered_payload
@@ -33,9 +35,12 @@ from lamplighter.ports import (
     AboutThing,
     ActChange,
     Failure,
+    FoundInRun,
     FoundName,
     FoundText,
+    JobRemoval,
     NewEvent,
+    SavedAct,
     SentLink,
     SessionSearch,
     SideLogEvents,
@@ -43,8 +48,12 @@ from lamplighter.ports import (
     to_plain,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from scripts.made_up_jobs import set_jobs
+from tests.contract.test_job_ledger import row
 from tests.deleted_kit import session_delete
 from tests.fake_clock import FakeClock
+from tests.memory_kit import YOU
+from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, opened, run
 
 LIMIT = 200_000
@@ -58,6 +67,7 @@ class World:
     acts: SqliteActStore
     search: SessionSearch
     folder: Path
+    connection: sqlite3.Connection
 
     def save(self, session: str, kind: str, payload: JsonObject, **more: Any) -> str:
         """Save one made-up event at the end of a session's stream; give its id."""
@@ -105,6 +115,16 @@ class World:
         assert not isinstance(found, Failure), found
         return found
 
+    def chats(self, *words: str, limit: int = 50) -> tuple[FoundText, ...]:
+        found = run(self.search.chats(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
+    def runs(self, *words: str, limit: int = 50) -> tuple[FoundInRun, ...]:
+        found = run(self.search.runs(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
     def names(self, *words: str, limit: int = 50) -> tuple[FoundName, ...]:
         found = run(self.search.names(words, limit))
         assert not isinstance(found, Failure), found
@@ -120,6 +140,7 @@ def world(tmp_path: Path) -> Iterator[World]:
         SqliteActStore(connection, clock, LIMIT),
         SqliteSessionSearch(connection),
         tmp_path,
+        connection,
     )
     connection.close()
 
@@ -332,6 +353,7 @@ def test_the_helper_of_a_comment_is_left_out(world: World) -> None:
     world.replied("sess-b", "The picnic list is shorter now.")
     kept = world.said("sess-a", "Plan the picnic")
     assert [found.event_id for found in world.texts("picnic")] == [kept]
+    assert [found.event_id for found in world.chats("picnic")] == [kept]
 
 
 def test_a_session_with_a_private_run_is_private(world: World) -> None:
@@ -431,3 +453,94 @@ def test_a_name_holds_every_word_whatever_its_case(world: World) -> None:
     world.named("sess-a", name="Garden SHED repairs")
     world.named("sess-b", name="Garden party")
     assert [hit.session_id for hit in world.names("shed", "garden")] == ["sess-a"]
+
+
+# Each chat once, and each job's runs.
+
+
+def started(world: World, session: str, **payload: JsonValue) -> None:
+    """Save a session's first event, with what it says it is for."""
+    world.save(session, SESSION_STARTED, {"channel": "mac", **payload})
+
+
+def helper_of(world: World, session: str) -> str:
+    """Begin a helper's session of this chat."""
+    started(world, f"{session}-helper", parent={"session_id": session})
+    return f"{session}-helper"
+
+
+def ran(world: World, job_id: str, due_at: str) -> str:
+    """Claim a due time of the job and begin its run; give the run's session."""
+    due = row(f"{job_id}@{due_at.replace('.000Z', 'Z')}")
+    ledger = SqliteJobLedger(world.connection)
+    assert run(ledger.record_tick((due,), {}, ())) is None
+    assert not isinstance(run(ledger.move(due.key, "ok", None, AT)), Failure)
+    assert due.session_id is not None
+    started(world, due.session_id, job=job_id)
+    return due.session_id
+
+
+def test_a_chat_is_given_once_by_its_newest_text(world: World) -> None:
+    world.said("sess-a", "the plan for Monday")
+    other = world.said("sess-b", "a plan B")
+    newest = world.replied("sess-a", "Here is the plan.")
+    world.said("sess-a", "Thank you")
+    assert [found.event_id for found in world.chats("plan")] == [newest, other]
+    assert [found.event_id for found in world.chats("plan", limit=1)] == [newest]
+
+
+def test_a_text_of_a_chat_has_the_marks_it_has_among_the_texts(world: World) -> None:
+    world.said("sess-a", "the plan for Monday", outside=True)
+    world.set_private("sess-a", True)
+    [found] = world.chats("plan")
+    assert (found,) == world.texts("plan")
+    assert found.private and found.source == "outside"
+
+
+def test_a_helper_s_words_are_never_found(world: World) -> None:
+    # A helper's session is not deleted with its chat, so its words would be left.
+    helper = helper_of(world, "sess-a")
+    world.replied(helper, "The kettle costs 40 euros.")
+    assert world.texts("kettle") == world.chats("kettle") == ()
+
+
+def test_a_run_is_found_by_its_job_and_is_no_chat(world: World) -> None:
+    run(set_jobs(world.connection, [job("kettles")]))
+    older = ran(world, "kettles", "2026-12-01T09:00:00.000Z")
+    newer = ran(world, "kettles", "2026-12-02T09:00:00.000Z")
+    world.replied(older, "A blue kettle is 40 euros.")
+    newest = world.replied(newer, "The blue kettle is 38 euros.")
+    assert world.chats("kettle") == ()
+    [found] = world.runs("kettle")
+    assert (found.job_id, found.text.session_id) == ("kettles", newer)
+    assert found.text.event_id == newest
+    assert [each.text.session_id for each in world.runs("40")] == [older]
+    assert world.runs("teapot") == ()
+
+
+def test_the_jobs_with_the_newest_texts_come_first_up_to_the_limit(
+    world: World,
+) -> None:
+    run(set_jobs(world.connection, [job("kettles"), job("teapots")]))
+    for job_id, day in (("teapots", "01"), ("kettles", "02")):
+        session = ran(world, job_id, f"2026-12-{day}T09:00:00.000Z")
+        payload: JsonObject = {"text": "Blue ones", "kind": "reply", "held": False}
+        at = f"2026-12-{day}T09:01:00.000Z"
+        event = NewEvent(REPLY_READY, READ_VERSION[REPLY_READY], payload, at)
+        assert not isinstance(run(world.log.append(session, [event], 1)), Failure)
+    assert [found.job_id for found in world.runs("blue")] == ["kettles", "teapots"]
+    assert [found.job_id for found in world.runs("blue", limit=1)] == ["kettles"]
+
+
+def test_the_runs_of_a_deleted_job_are_not_found(world: World) -> None:
+    run(set_jobs(world.connection, [job("kettles")]))
+    session = ran(world, "kettles", "2026-12-01T09:00:00.000Z")
+    world.replied(session, "A blue kettle is 40 euros.")
+    world.named(session, name="The blue one")
+    assert len(world.texts("kettle")) == len(world.names("blue")) == 1
+    removal = ActChange(remove_job=JobRemoval("kettles", YOU))
+    act = SavedAct("req-1", "job.remove", "a" * 64, {}, AT)
+    assert not isinstance(run(world.acts.save(act, removal)), Failure)
+    assert world.runs("kettle") == ()
+    assert world.texts("kettle") == world.chats("kettle") == ()
+    assert world.names("blue") == ()

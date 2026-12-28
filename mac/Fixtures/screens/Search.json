@@ -18,7 +18,10 @@
       "manage_sessions",
       "settings",
       "phone",
-      "secrets"
+      "secrets",
+      "artifacts",
+      "memory",
+      "skills"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -338,7 +341,7 @@
         "result": {
           "hits": [
             {
-              "what": "session",
+              "what": "chat",
               "id": "ses_made_up_11",
               "item": "itm_made_up_1",
               "line": {
@@ -351,14 +354,73 @@
               "private": false
             },
             {
-              "what": "job",
-              "id": "morning-notes",
+              "what": "chat",
+              "id": "ses_made_up_5",
+              "item": "itm_made_up_2",
               "line": {
-                "source": "you",
-                "text": "Replies to your phone, and only when there is news or a problem",
+                "source": "model",
+                "text": "Take a picture of each receipt with your phone as you get it.",
                 "cut": false,
                 "unseen": []
               },
+              "at": "2026-12-05T10:20:00Z",
+              "private": true
+            },
+            {
+              "what": "artifact",
+              "id": "a-00000000000a",
+              "name": {
+                "source": "model",
+                "text": "Phone plans side by side",
+                "cut": false,
+                "unseen": []
+              },
+              "at": "2026-12-09T11:30:00Z",
+              "private": false,
+              "session": "ses_made_up_4",
+              "artifact_type": "document"
+            },
+            {
+              "what": "fact",
+              "id": "mem_made_up_9",
+              "line": {
+                "source": "you",
+                "text": "Your phone plan ends in March.",
+                "cut": false,
+                "unseen": []
+              },
+              "at": "2026-12-08T10:00:00Z",
+              "private": false,
+              "session": "ses_made_up_1"
+            },
+            {
+              "what": "job",
+              "id": "morning-notes",
+              "name": {
+                "source": "you",
+                "text": "Morning notes",
+                "cut": false,
+                "unseen": []
+              },
+              "line": {
+                "source": "you",
+                "text": "Send it to my phone, and only when there is news or a problem",
+                "cut": false,
+                "unseen": []
+              },
+              "at": "2026-11-30T08:00:00Z",
+              "private": false
+            },
+            {
+              "what": "skill",
+              "id": "trip-plans",
+              "line": {
+                "source": "you",
+                "text": "Keep a plan short enough to read on a phone.",
+                "cut": false,
+                "unseen": []
+              },
+              "at": "2026-12-01T08:00:00Z",
               "private": false
             }
           ],

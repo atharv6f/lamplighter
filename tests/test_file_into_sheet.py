@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import fake_workbook
-from lamplighter.core.artifact_replies import NO_FILE, ONLY_SHEETS, TEXT_OR_FILE
+from lamplighter.core.artifact_replies import NO_FILE, TEXT_OR_FILE
+from lamplighter.core.file_into_document import NOT_WORD
 from lamplighter.core.kept_file import keep_file
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_from_file import NO_TABLE
@@ -113,7 +114,7 @@ def test_what_did_not_come_along_is_told(chat: ArtifactChat) -> None:
     [
         (from_file(4), NO_FILE.format(number=4)),
         (from_file(text="{}"), TEXT_OR_FILE),
-        (from_file(type="document"), ONLY_SHEETS),
+        (from_file(type="document"), NOT_WORD),
         (from_file(2), NO_TABLE),
         (from_file(3), NO_TABLE),
     ],

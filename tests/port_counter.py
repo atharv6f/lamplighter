@@ -45,7 +45,7 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     FolderStore,
-    FoundMissed,
+    FoundInRun,
     FoundName,
     FoundText,
     Inbound,
@@ -59,7 +59,6 @@ from lamplighter.ports import (
     JsonObject,
     KeyFile,
     MailMark,
-    MissedRunSearch,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -101,6 +100,7 @@ from lamplighter.ports import (
     ToolProvider,
     ToolResult,
     TraceCursor,
+    TracePlace,
     TraceSink,
     TreeEntry,
     Undoer,
@@ -528,14 +528,22 @@ class CountedSink:
     def leaves_this_mac(self) -> bool:
         return self.inner.leaves_this_mac
 
-    async def export(self, spans: Sequence[Span]) -> Failure | None:
+    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
         return await self.counter.around(
-            "trace.export", lambda: self.inner.export(spans)
+            "trace.export", lambda: self.inner.export(spans, place)
         )
 
-    async def forget(self, session_id: str) -> Failure | None:
+    async def clear_other_places(
+        self, trace_ids: Sequence[str], place: TracePlace
+    ) -> Failure | None:
         return await self.counter.around(
-            "trace.forget", lambda: self.inner.forget(session_id)
+            "trace.clear_other_places",
+            lambda: self.inner.clear_other_places(trace_ids, place),
+        )
+
+    async def forget(self, chat_id: str) -> Failure | None:
+        return await self.counter.around(
+            "trace.forget", lambda: self.inner.forget(chat_id)
         )
 
 
@@ -838,17 +846,18 @@ class CountedSessionSearch:
             "search.texts", lambda: self.inner.texts(words, limit)
         )
 
-
-class CountedMissedRunSearch:
-    # A read, counted so a process that has died dies at it too.
-    def __init__(self, inner: MissedRunSearch, counter: Counter) -> None:
-        self.inner, self.counter = inner, counter
-
-    async def missed(
+    async def chats(
         self, words: Sequence[str], limit: int
-    ) -> tuple[FoundMissed, ...] | Failure:
+    ) -> tuple[FoundText, ...] | Failure:
         return await self.counter.around(
-            "missed.missed", lambda: self.inner.missed(words, limit)
+            "search.chats", lambda: self.inner.chats(words, limit)
+        )
+
+    async def runs(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundInRun, ...] | Failure:
+        return await self.counter.around(
+            "search.runs", lambda: self.inner.runs(words, limit)
         )
 
 

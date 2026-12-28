@@ -100,7 +100,7 @@ private struct SafeModeResumeCard<Content: View>: View {
             .padding(.vertical, Space.cards)
             .padding(.horizontal, Space.parts)
             .frame(maxWidth: 640, alignment: .leading)
-            .background(Palette.bg, in: RoundedRectangle(cornerRadius: Radius.card))
+            .background(Palette.sheet, in: RoundedRectangle(cornerRadius: Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(Palette.line))
             .dropShadow(.card)
             .padding(.vertical, Space.page)

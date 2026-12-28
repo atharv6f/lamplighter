@@ -243,7 +243,7 @@ private struct SetUpModelRow: View {
     private func row(isPicked: Bool) -> some View {
         HStack(spacing: Space.blocks) {
             Circle()
-                .strokeBorder(isPicked ? Palette.ink : Palette.soft, lineWidth: isPicked ? 5 : 1.5)
+                .strokeBorder(isPicked ? Palette.teal : Palette.soft, lineWidth: isPicked ? 5 : 1.5)
                 .frame(width: 16, height: 16)
                 .opacity(model.pick == nil ? 0 : 1)
                 .accessibilityHidden(true)

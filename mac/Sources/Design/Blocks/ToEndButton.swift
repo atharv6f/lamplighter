@@ -30,7 +30,7 @@ public struct ToEndButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.press(.mark(radius: Self.side / 2)))
-        .background(Circle().fill(Palette.bg).dropShadow(.card))
+        .background(Circle().fill(Palette.sheet).dropShadow(.card))
         .overlay(Circle().strokeBorder(Palette.line).allowsHitTesting(false))
         .accessibilityLabel(Text(verbatim: words.text))
         .help(Text(verbatim: words.text))

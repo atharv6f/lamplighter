@@ -90,6 +90,36 @@ private let escape = (code: UInt16(53), character: 27)
         script, arguments: [:], contentWorld: PageScripts.world) as? String
 }
 
+/// One slide for each thing that can be wrong, and what is said of it. The type
+/// is written out: inside `@Test`, Xcode 27.1 gives up working it out.
+private let wrongSlides: [(String, [String])] = [
+    ("<p style=\"font-size:12px\">Rye</p>", ["small Rye"]),
+    ("<p style=\"color:#eee\">Rye</p>", ["unreadable Rye #eeeeee on #ffffff"]),
+    // White on a dark color that is not named in red, green and blue.
+    ("<p style=\"color:#fff;background:oklch(0.2 0.05 260)\">Rye</p>", []),
+    // What fades as a whole is as easy to read inside as before.
+    (
+        "<div style=\"background:#000;opacity:.9\"><p style=\"color:#fff\">Rye</p></div>",
+        []
+    ),
+    (
+        "<p>Rye</p><div style=\"position:absolute;inset:0;background:#36c\"></div>",
+        ["covered Rye"]
+    ),
+    (
+        "<div style=\"position:absolute;background:#036;inset:0\"></div>"
+            + "<p style=\"position:relative;color:#fff\">Rye</p>", []
+    ),
+    (
+        "<div style=\"width:200px;height:20px;background:#eee;font-size:60px\">"
+            + "<p>Rye and oat</p></div>", ["cut_off Rye and oat"]
+    ),
+    ("<p style=\"visibility:hidden;font-size:12px\">Rye</p><p>Oat</p>", []),
+    // Close lines at the very top: only the font's own room stands over.
+    ("<p style=\"font-size:100px;line-height:1\">Rye</p>", []),
+    ("<p style=\"font-size:100px;margin-top:-50px\">Rye</p>", ["off_slide Rye"]),
+]
+
 @Suite(.serialized) @MainActor struct SlidesTests {
     @Test(.timeLimit(.minutes(1))) func theKeysTurnTheSlidesAndANewVersionStaysOnItsSlide()
         async throws
@@ -175,36 +205,7 @@ private let escape = (code: UInt16(53), character: 27)
         #expect(found.slides[1].faults.first?.part_id == "p-22")
     }
 
-    /// One slide for each thing that can be wrong, and what is said of it.
-    @Test(
-        .timeLimit(.minutes(1)),
-        arguments: [
-            ("<p style=\"font-size:12px\">Rye</p>", ["small Rye"]),
-            ("<p style=\"color:#eee\">Rye</p>", ["unreadable Rye #eeeeee on #ffffff"]),
-            // White on a dark color that is not named in red, green and blue.
-            ("<p style=\"color:#fff;background:oklch(0.2 0.05 260)\">Rye</p>", []),
-            // What fades as a whole is as easy to read inside as before.
-            (
-                "<div style=\"background:#000;opacity:.9\"><p style=\"color:#fff\">Rye</p></div>",
-                []
-            ),
-            (
-                "<p>Rye</p><div style=\"position:absolute;inset:0;background:#36c\"></div>",
-                ["covered Rye"]
-            ),
-            (
-                "<div style=\"position:absolute;background:#036;inset:0\"></div>"
-                    + "<p style=\"position:relative;color:#fff\">Rye</p>", []
-            ),
-            (
-                "<div style=\"width:200px;height:20px;background:#eee;font-size:60px\">"
-                    + "<p>Rye and oat</p></div>", ["cut_off Rye and oat"]
-            ),
-            ("<p style=\"visibility:hidden;font-size:12px\">Rye</p><p>Oat</p>", []),
-            // Close lines at the very top: only the font's own room stands over.
-            ("<p style=\"font-size:100px;line-height:1\">Rye</p>", []),
-            ("<p style=\"font-size:100px;margin-top:-50px\">Rye</p>", ["off_slide Rye"]),
-        ])
+    @Test(.timeLimit(.minutes(1)), arguments: wrongSlides)
     func whatIsWrongOnASlideIsFound(html: String, found: [String]) async throws {
         let slide = try await oneSlide(html)
         #expect(

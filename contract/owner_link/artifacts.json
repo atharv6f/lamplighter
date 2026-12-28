@@ -306,6 +306,26 @@
      "Its lines, oldest first. The newest one's `state` is the comment's."
     ]
    ]
+  },
+  "FolderArtifact": {
+   "doc": "An artifact made in a chat of a folder.",
+   "fields": [
+    [
+     "artifact",
+     "Artifact",
+     "What it is."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The chat it was made in."
+    ],
+    [
+     "changed_at",
+     "Time",
+     "When its newest version was saved."
+    ]
+   ]
   }
  },
  "capability": {
@@ -629,6 +649,25 @@
    ],
    "confirm": "press",
    "safe_mode": "works"
+  },
+  "artifact.list": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The artifacts made in the chats filed in a folder, the newest change first.",
+   "params": [
+    [
+     "folder",
+     "FolderId",
+     "Which folder."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[FolderArtifact]",
+     "The artifacts. Deleted ones are left out."
+    ]
+   ]
   }
  },
  "collection": {

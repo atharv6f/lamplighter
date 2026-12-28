@@ -87,6 +87,7 @@ _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
 _SENDS = "sends"
+_UNTIL = "until"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -187,6 +188,11 @@ _SCHEMA: JsonObject = {
             " named the place. Look each place up first. Left out, they are asked"
             " about each message."
         ),
+        _UNTIL: {
+            "type": "string",
+            "description": "What ends the job for good, when the person said so,"
+            " such as: the parcel has arrived. Left out for a job that goes on.",
+        },
         _SKILL: {
             "type": "string",
             "description": "The skill each run works by, named as in your list,"
@@ -434,6 +440,8 @@ class JobProposals:
         fields.update(name=named, zone=zone, starts=starts, told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
+        if arguments.get(_UNTIL):
+            fields[_UNTIL] = {"words": arguments[_UNTIL]}
         if "max_dollars" in arguments:
             most = micro_dollars(arguments["max_dollars"])
             if isinstance(most, str):

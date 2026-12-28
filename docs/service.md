@@ -108,6 +108,20 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
 
+### When a chat offers to keep going
+
+When you ask a chat much the same on the same weekday in three weeks, the chat can offer to do it every week. The offer is one line under the last reply, with **Keep going with this** and **Not now**. A yes is a message of yours, and the job it leads to asks on its own card, as any job does.
+
+A model on this Mac writes what next week's request would be, what it would need from you, and what would end it. Code decides from that. Nothing is offered when it would need something new from you each time. What ends gets an offer with its end, such as "until your parcel has arrived". With no model on this Mac nothing is offered, and no words of a chat leave the Mac for it.
+
+There is at most one offer a day, never the same one twice, and none for four weeks after three noes. No offer shows at all until you've marked four repeats in `lamplighter offers` and wanted three in four of them. That command shows what your chats would have offered.
+
+## Reminders
+
+A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, in your usual list. It asks nothing first, unless the chat's mode asks before each change or the chat uses a skill someone else wrote, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
+
+macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. Without the Mac app the tool isn't there.
+
 ## Limits
 
 There is no limit on what a run or a day may use unless you set one, in the app's settings under Usage or in `[service]` in `lamplighter.toml`. One set in the app holds at once, and one written in the file after a restart. Your limits are in no config, so putting an earlier config back in use never changes them.
@@ -152,11 +166,15 @@ Every run is sent to Phoenix, the trace viewer, on this Mac as soon as its steps
 
 A run is one trace, named by what started it, such as `chat message` or `job`. Under it is each step with the model it asked and the tools it ran. A model call shows the exact messages it was sent, the tools it could use, and its reply. A tool call shows its input and its result. The Metadata card gives the cost, the tokens, and the share of tokens read from the cache, as `lamplighter report` counts them. Phoenix's own "Total Cost" is worked out from a price list of its own, and is $0 for a model that is not on it.
 
+A chat is a session there, and its page shows every turn of the chat. The session has the chat's name and eight characters that tell it from another chat of the same name, such as `Flights to Lisbon (3fa2b91c)`. A job's run has the job's name and the day, such as `Morning news, Dec 24 (90ab12cd)`. Each folder of chats is a project. A chat in no folder is in the project `Chats`, and a job's run in no folder is in `Jobs`. With `project` set under `[traces]`, everything goes to that one project.
+
+Phoenix can't rename or move what it holds. So a chat that you rename or move, and each chat of a folder that you rename, is deleted there and sent again. What you noted on it in Phoenix goes with it. A folder's old project is deleted once nothing is left in it. If Phoenix stops just then, the empty project stays, and you can delete it there. Traces sent before Phoenix had folders stay in the project `lamplighter` until their chat is renamed or moved. `uv run lamplighter traces reset`, then `traces export`, sends every chat again to where it belongs now.
+
 A trace holds what you and the agent said, so:
 
 - It is sent only to `127.0.0.1`. With any other address set, nothing is sent.
 - It is scrubbed of the same secrets as the log before it is sent.
-- Deleting a chat deletes its traces the next time Phoenix answers. The export you made of the chat stays.
+- Deleting a chat deletes its traces the next time Phoenix answers. A chat you bring back within the 30 days is sent again. The export you made of the chat stays.
 - The viewer refuses a request made to any name but `127.0.0.1` or `localhost`, and its page may load nothing from other hosts.
 
 Text the store no longer holds cannot be shown. The span then says so in its place.

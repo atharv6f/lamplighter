@@ -531,6 +531,15 @@ def test_a_message_being_sent_holds_its_session_though_the_delete_names_it(
     assert refused.detail == {"check": "unsent"}
 
 
+def test_a_chat_whose_helper_has_a_run_open_is_not_deleted(world: World) -> None:
+    delete = dataclasses.replace(_session_to_delete(world), helpers=("sess-help",))
+    begun = [NewEvent("run_started", 1, {}, AT, run_id="run-1")]
+    assert run(world.log.append("sess-help", begun, 0)) == 1
+    refused = failure_of(run(world.acts.save(act("delete"), ActChange(delete=delete))))
+    assert refused.detail == {"check": "open_run"}
+    assert run(world.log.read(SESSION, 0)) != ()
+
+
 def test_a_session_with_a_run_open_is_not_deleted(world: World) -> None:
     delete = _session_to_delete(world)
     run(world.log.append(SESSION, [NewEvent(RUN_STARTED, 1, {}, AT, run_id="r1")], 1))
@@ -587,6 +596,9 @@ BROKEN_CHANGES = {
     ),
     "a chat to delete with no saved time": ActChange(
         delete=SessionDelete(deleted_chat(SESSION, at="today"))
+    ),
+    "a chat to delete with a helper whose id breaks the rule": ActChange(
+        delete=session_delete(SESSION, helpers=("has space",))
     ),
     "a chat to delete whose title is not UTF-8": ActChange(
         delete=SessionDelete(deleted_chat(SESSION, title="\ud800"))

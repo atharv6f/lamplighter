@@ -8,7 +8,6 @@
     {"open": {"settings": {"page": "privacyLeft"}}},
     {"open": {"settings": {"page": "protections"}}},
     {"open": {"settings": {"page": "limits"}}},
-    {"open": {"settings": {"page": "phone"}}},
     {"open": {"settings": {"page": "deleted"}}}
   ]
 }

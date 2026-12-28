@@ -282,4 +282,9 @@ TABLES = (
     ),
     # A kept row is JSON whole, so a blob it names stays until it is emptied.
     Table("deleted_rows", json=("row",), plain=("kind", "thing_id", "from_table")),
+    Table(
+        "disk_folders",
+        json=(),
+        plain=("path", "access", "opened_at"),
+    ),
 )

@@ -268,6 +268,14 @@ private func comment(
     #expect(rig.comments.refused != nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func withNoChatNoPartIsPressed() async throws {
+    let rig = await Beside()
+    let comments = ChatComments(ofNoChat: rig.acts.link.loader)
+    comments.press(press(part(1).rawValue), in: try shown())
+    #expect(!comments.canWrite)
+    #expect(comments.pressed == nil)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func thePartIsLetGo() async throws {
     let rig = await Beside()
     let artifact = try shown()

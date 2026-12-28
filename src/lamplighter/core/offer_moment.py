@@ -23,11 +23,15 @@ type OfferKind = Literal[
 
 @dataclass(frozen=True, slots=True)
 class Typed:
-    """One message they typed on an earlier day, and the pages opened to answer it."""
+    """One message they typed on an earlier day, and the pages opened to answer it.
+
+    `chat` is the session it was typed in.
+    """
 
     day: date
     text: str
     pages: tuple[str, ...] = ()
+    chat: str = ""
 
 
 @dataclass(frozen=True, slots=True)

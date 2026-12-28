@@ -95,6 +95,16 @@
      "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
     ],
     [
+     "user_must",
+     "MarkedText?",
+     "What only the owner can do now, in the model's words, at most 120 characters. Null when the run brought only news."
+    ],
+    [
+     "otherwise",
+     "MarkedText?",
+     "What goes wrong if they don't, in the model's words, at most 120 characters. Null when `user_must` is."
+     ],
+     [
      "over",
      "string?",
      "The words that end the job, when the run said that they hold now."

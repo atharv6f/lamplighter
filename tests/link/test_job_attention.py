@@ -65,3 +65,17 @@ def test_what_a_job_asks_and_says_is_over_is_listed_for_a_job_you_have(
     assert _kinds(life, tmp_path) == ["choice", "job_over"]
     life.change(kept_on=UNTIL)
     assert _kinds(life, tmp_path) == ["choice"]
+
+
+def test_a_job_s_question_hides_what_is_yours_to_do_only_while_it_is_open(
+    tmp_path: Path,
+) -> None:
+    life = JobLife()
+    asked = asks("Is the 9th fine?", "Yes", "No")
+    yours = {"user_must": "Pay the deposit", "otherwise": "The room goes"}
+    life.run(ends("One", question=asked, **yours), says("I wrote to a venue."))
+    assert _kinds(life, tmp_path) == ["choice"]
+    # The next run asks something else, so the first one's question is gone.
+    other = asks("Is the 16th fine?", "Yes", "No")
+    life.run(ends("Two", question=other), says("I wrote to another."))
+    assert _kinds(life, tmp_path) == ["choice", "yours_to_do"]

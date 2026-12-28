@@ -76,6 +76,7 @@
    "values": {
     "pdf": "A PDF.",
     "text": "A text file of any kind, such as notes, a table or code.",
+    "word": "A Word file.",
     "workbook": "An Excel file."
    }
   },
@@ -198,6 +199,11 @@
      "choice",
      "ChoiceItem?",
      "Its open choice, whole: what Lamplighter asked the owner, when nothing has answered it yet. Its run has ended, so its state is `idle`."
+    ],
+    [
+     "offer",
+     "RepeatOffer?",
+     "What Lamplighter offers under the newest reply: to do the same again every week. The owner's next message takes it away, whatever it says. Null almost always."
     ],
     [
      "held",
@@ -626,6 +632,41 @@
     ]
    ]
   },
+  "RepeatOffer": {
+   "doc": "An offer to do again every week what the owner asked for on three days a week or more apart. Lamplighter makes it once for the same thing, and nothing happens until the owner says yes.",
+   "fields": [
+    [
+     "id",
+     "ItemId",
+     "Its id, which the press on it names."
+    ],
+    [
+     "weekday",
+     "string",
+     "The day it would be done on, as `Friday`."
+    ],
+    [
+     "times",
+     "int",
+     "On how many of those days they asked."
+    ],
+    [
+     "until",
+     "MarkedText?",
+     "What ends it, in a few words that follow `until`, such as `the parcel has arrived`. Null when it goes on until the owner ends it."
+    ],
+    [
+     "yes",
+     "MarkedText",
+     "The message that says yes to it. Send it with `session.send`, as it is, with the offer's id as `answers`. The job's own question follows, as for any job."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was made."
+    ]
+   ]
+  },
   "HandedItem": {
    "doc": "Something only the owner can finish, such as a payment, with the page to open. Lamplighter never opens it by itself, and it is not done until the owner does it.",
    "fields": [
@@ -1001,7 +1042,7 @@
     [
      "answers",
      "ItemId?",
-     "The choice this message answers by a press. `text` is then one of its answers, or \"Skip this one.\", and nothing is attached. Refused with nothing saved when the choice is closed, or when a press for it already waits."
+     "The choice, or the offer, this message answers by a press. `text` is then one of the choice's answers, or \"Skip this one.\", or the offer's `yes`, and nothing is attached. Refused with nothing saved when it is closed, or when a press for it already waits."
     ]
    ],
    "result": [
@@ -1025,6 +1066,35 @@
     "session_gone",
     "not_open",
     "private_thing"
+   ]
+  },
+  "session.decline_offer": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Say no to the offer under a chat's newest reply. It goes away, and the same thing is not offered again.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "offer",
+     "ItemId",
+     "The offer."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "not_open"
    ]
   },
   "image.add": {
@@ -1498,6 +1568,18 @@
   },
   "session_brought_back": {
    "doc": "A deleted session is back, with every event it held.",
+   "gives": [
+    "session"
+   ]
+  },
+  "repeat_offered": {
+   "doc": "Lamplighter offered to do again every week what the owner keeps asking for.",
+   "gives": [
+    "session"
+   ]
+  },
+  "repeat_declined": {
+   "doc": "The owner said no to that offer.",
    "gives": [
     "session"
    ]
