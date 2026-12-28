@@ -316,23 +316,6 @@ private let startedInRepos = CodeStartReturns(
     #expect(HomeStart(acts: nil, navigation: navigation).chosen == nil)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aPlainChatDoesItsWorkOnceStartedAndStaysPlain()
-    async
-{
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let start = HomeStart(acts: rig.runner, navigation: Navigation())
-    var given: [SessionId] = []
-    start.doOnceStarted { given.append($0) }
-    #expect(start.chosen == nil)
-    start.draft = "Plan the made-up trip"
-    async let sent: Void = start.send(sendOut: false)
-    let line = await sentCall(farEnd)
-    await farEnd.write(resultLine(callNumber(line), started))
-    await sent
-    #expect(given == [SessionId(rawValue: "made-up-new")])
-}
-
 /// The home page's composer as the page makes it each time it is opened.
 @MainActor private func homeStart(_ rig: ActRig, _ navigation: Navigation) -> HomeStart {
     HomeStart(acts: rig.runner, navigation: navigation, unsent: rig.runner.newChat)

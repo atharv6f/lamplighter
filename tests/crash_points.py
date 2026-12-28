@@ -100,6 +100,14 @@ WRITES: tuple[Write, ...] = (
     Write("Workspace", "mark_private", "workspace"),
     Write("Workspace", "send_out", "workspace"),
     Write("Workspace", "end_processes", "workspace"),
+    # Kept apart from the kills of the service's stories: `test_files_here.py`
+    # and the port's contract cut a run off after a write and in a command. A
+    # kill before `drop` or `let_go` leaves a file kept that need not be.
+    Write("FilesKeptHere", "keep", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "drop", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "begin", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "settle", "files_here", on_service_path=False),
+    Write("FilesKeptHere", "let_go", "files_here", on_service_path=False),
     # Each fetch moves refs in the stage, and a push moves a branch of the
     # remote; a kill part way leaves the refs some fetch or push would.
     Write("RepoRemote", "fetch_pull", "remote"),
@@ -229,12 +237,13 @@ READS: Mapping[str, frozenset[str]] = {
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     # A folder is opened and closed in the service's own transactions.
     "DiskFolderStore": frozenset({"all"}),
-    "LinkStore": frozenset({"linked_to"}),
+    "FilesKeptHere": frozenset({"at", "gone"}),
+    "PlaceNames": frozenset({"name_of"}),
+    "LinkStore": frozenset({"linked_to", "linked_from"}),
     "ChangeStore": frozenset({"of"}),
     "ChangesMade": frozenset({"newest"}),
     "PutOffStore": frozenset({"after"}),
-    "SessionSearch": frozenset({"names", "texts", "open_texts"}),
-    "MissedRunSearch": frozenset({"missed"}),
+    "SessionSearch": frozenset({"names", "texts", "open_texts", "chats", "runs"}),
     "WebSearch": frozenset({"search"}),
     "NameFinder": frozenset({"people_in"}),
     "OperationStore": frozenset({"get", "all"}),
@@ -417,7 +426,6 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "ChangesMade": "changes_made",
     "PutOffStore": "put_off",
     "SessionSearch": "search",
-    "MissedRunSearch": "missed",
     "WebSearch": "web_search",
     "NameFinder": "names",
     "ProofCheck": "proofs",

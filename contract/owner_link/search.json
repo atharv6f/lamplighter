@@ -1,42 +1,69 @@
 {
+ "enum": {
+  "FoundKind": {
+   "doc": "What a search found.",
+   "values": {
+    "chat": "A chat, by its name or by a message or a reply in it.",
+    "artifact": "An artifact, by its title or by one of its parts.",
+    "fact": "A saved fact.",
+    "job": "A job, by its name, what it was told, where it stands, or a message or a reply in one of its runs.",
+    "skill": "A skill, by its name or its text."
+   }
+  }
+ },
  "record": {
   "SearchHit": {
-   "doc": "One place the words were found.",
+   "doc": "One thing the words were found in. Each thing is given once, however many places in it hold the words.",
    "fields": [
     [
      "what",
-     "string",
-     "`session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due and did not run: its state is `skipped` or `refused`, and the words are in its job's name."
+     "FoundKind",
+     "What it is."
     ],
     [
      "id",
      "string",
-     "The id of the thing found. For an `occurrence`, its `OccurrenceKey`."
+     "Its id. For a skill, its name."
     ],
     [
-     "item",
-     "ItemId?",
-     "For a session, the item the words are in."
+     "name",
+     "MarkedText?",
+     "The title of an artifact, or the name of a job. Null for a chat, which is read by its id, and for a fact and a skill."
     ],
     [
      "line",
-     "MarkedText",
-     "The words in their surroundings. For an `occurrence`, its job's name and why it did not run, in the harness's words."
+     "MarkedText?",
+     "The words in their surroundings. Null when they are only in its name."
     ],
     [
      "at",
-     "Time?",
-     "When it was saved. For an `occurrence`, when it was due."
+     "Time",
+     "When the words were saved. For a job found by its own words, when it was set up."
     ],
     [
      "private",
      "bool",
-     "Whether it is from a session or a job kept on this Mac."
+     "Whether the chat, the job, the fact or the artifact is kept on this Mac."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat an artifact was made in or a fact came from, while that chat is kept, or the run of a job the words are in."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The item the words are in, in the chat or in the job's run."
     ],
     [
      "replaced",
      "bool?",
-     "True when the words are in an earlier version of the session: the owner has changed a message since. Left out otherwise."
+     "True when the words are in an earlier version of the chat: the owner has changed a message since. Left out otherwise."
+    ],
+    [
+     "artifact_type",
+     "ArtifactType?",
+     "For an artifact, what kind it is."
     ]
    ]
   }
@@ -45,24 +72,24 @@
   "search.find": {
    "kind": "read",
    "needs": "manage_sessions",
-   "doc": "Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills. Nothing about a search leaves the Mac or is saved.",
+   "doc": "Search what is saved on this Mac: chats, artifacts, facts, jobs and skills. Every word is in one name or one text, whatever its case. In an artifact it stands at the start of a word. Nothing deleted is found, and nothing about a search leaves the Mac or is saved.",
    "params": [
     [
      "words",
      "string",
-     "What to look for."
+     "What to look for, at most 256 characters."
     ],
     [
      "limit",
      "int?",
-     "How many."
+     "How many of each kind, at most the limit `page`. Left out, 20."
     ]
    ],
    "result": [
     [
      "hits",
      "[SearchHit]",
-     "Best first."
+     "Kind by kind. In each kind those found by name come first, and then the newest first."
     ]
    ]
   }

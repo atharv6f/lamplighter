@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 18
+LAYOUT_VERSION = 19
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -482,8 +482,17 @@ DISK_FOLDERS_LAYOUT = (
 ) STRICT""",
 )
 
-# What layout version 18 added to version 17: the files a model on this Mac
-# wrote, and a note of each of its commands that has not ended.
+# What layout version 18 added to version 17: the names you gave chats and your
+# turns of Private, each found without going through the whole log. A search
+# reads both, and there are few of them among many events.
+SEARCH_LAYOUT = (
+    "CREATE INDEX events_named ON events (pos) WHERE type = 'session_named'",
+    "CREATE INDEX events_privacy ON events (session_id) WHERE type = 'privacy_changed'",
+)
+
+# What layout version 19 added to version 18: the files a model on this Mac
+# wrote, a note of each of its commands that has not ended, and your yeses to
+# send a chat out, which a search reads as it does your turns of Private.
 FILES_KEPT_HERE_LAYOUT = (
     """CREATE TABLE files_kept_here (
   path    TEXT    PRIMARY KEY,
@@ -496,6 +505,7 @@ FILES_KEPT_HERE_LAYOUT = (
   writer    TEXT    NOT NULL,
   since_ns  INTEGER NOT NULL
 ) STRICT""",
+    "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -751,6 +761,7 @@ _STEPS = (
     DELETED_LAYOUT,
     MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
+    SEARCH_LAYOUT,
     FILES_KEPT_HERE_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))

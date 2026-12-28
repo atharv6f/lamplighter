@@ -81,6 +81,24 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aMessageOnAFoldersPageStartsAChatInTheFolder() async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let folder = FolderId(rawValue: "fld_made_up_1")
+    let navigation = Navigation(top: .folder(folder))
+    let start = PageChatStart(
+        on: nil, in: folder, acts: rig.runner, navigation: navigation)
+    start.draft = "Plan the made-up release"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.start"))
+    #expect(params(line)["folder"] == .string("fld_made_up_1"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(navigation.trail == [.folder(folder), .chat(SessionId(rawValue: "made-up-new"))])
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)))
 func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     let rig = ActRig()

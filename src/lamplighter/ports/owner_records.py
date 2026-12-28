@@ -980,6 +980,16 @@ REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
     "year",
 )
 
+# What a search found.
+type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
+FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
+    "chat",
+    "artifact",
+    "fact",
+    "job",
+    "skill",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -1289,6 +1299,20 @@ class Comment:
 
     # Its lines, oldest first. The newest one's `state` is the comment's.
     lines: tuple[CommentLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FolderArtifact:
+    """An artifact made in a chat of a folder."""
+
+    # What it is.
+    artifact: Artifact
+
+    # The chat it was made in.
+    session: SessionId
+
+    # When its newest version was saved.
+    changed_at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5314,32 +5338,41 @@ class SentChange:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
-    """One place the words were found."""
+    """One thing the words were found in. Each thing is given once, however many
+    places in it hold the words."""
 
-    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
-    # was due and did not run: its state is `skipped` or `refused`, and the words are in
-    # its job's name.
-    what: str
+    # What it is.
+    what: FoundKind
 
-    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    # Its id. For a skill, its name.
     id: str
 
-    # For a session, the item the words are in.
-    item: ItemId | None = None
+    # The title of an artifact, or the name of a job. Null for a chat, which is read by
+    # its id, and for a fact and a skill.
+    name: MarkedText | None = None
 
-    # The words in their surroundings. For an `occurrence`, its job's name and why it
-    # did not run, in the harness's words.
-    line: MarkedText
+    # The words in their surroundings. Null when they are only in its name.
+    line: MarkedText | None = None
 
-    # When it was saved. For an `occurrence`, when it was due.
-    at: Time | None = None
+    # When the words were saved. For a job found by its own words, when it was set up.
+    at: Time
 
-    # Whether it is from a session or a job kept on this Mac.
+    # Whether the chat, the job, the fact or the artifact is kept on this Mac.
     private: bool
 
-    # True when the words are in an earlier version of the session: the owner has
-    # changed a message since. Left out otherwise.
+    # The chat an artifact was made in or a fact came from, while that chat is kept, or
+    # the run of a job the words are in.
+    session: SessionId | None = None
+
+    # The item the words are in, in the chat or in the job's run.
+    item: ItemId | None = None
+
+    # True when the words are in an earlier version of the chat: the owner has changed a
+    # message since. Left out otherwise.
     replaced: bool | None = None
+
+    # For an artifact, what kind it is.
+    artifact_type: ArtifactType | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6281,6 +6314,25 @@ class ArtifactCommentDeleteReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListParams:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # Which folder.
+    folder: FolderId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactListReturns:
+    """The artifacts made in the chats filed in a folder, the newest change first."""
+
+    # The artifacts. Deleted ones are left out.
+    artifacts: tuple[FolderArtifact, ...]
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -11662,22 +11714,27 @@ class SentGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # What to look for.
+    # What to look for, at most 256 characters.
     words: str
 
-    # How many.
+    # How many of each kind, at most the limit `page`. Left out, 20.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+    """Search what is saved on this Mac: chats, artifacts, facts, jobs and skills.
+    Every word is in one name or one text, whatever its case. In an artifact it
+    stands at the start of a word. Nothing deleted is found, and nothing about a
+    search leaves the Mac or is saved."""
 
-    # Best first.
+    # Kind by kind. In each kind those found by name come first, and then the newest
+    # first.
     hits: tuple[SearchHit, ...]
 
     # The place in the event log this answer was read at.
@@ -12506,6 +12563,16 @@ CALLS = {
         returns=ArtifactCommentDeleteReturns,
         confirm="press",
         safe_mode="works",
+        reasons=(),
+    ),
+    "artifact.list": CallRow(
+        name="artifact.list",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactListParams,
+        returns=ArtifactListReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "delivery.shown": CallRow(
@@ -14699,6 +14766,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.list",
             "document.type",
             "page.rows",
             "page.save",
