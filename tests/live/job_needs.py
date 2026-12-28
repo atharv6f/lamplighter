@@ -43,7 +43,7 @@ TRY = (
         "2 of 6 papers are in.",
         (
             'Email from Larkspur Bank: "Your annual interest statement is'
-            ' ready." The job has downloaded it and put it in the folder.'
+            ' ready." The job has saved it with the others, so 3 of 6 are in.'
         ),
         False,
     ),
@@ -114,7 +114,7 @@ TRY = (
     News(
         "Watch my bills.",
         "Electricity is paid by the bank each month.",
-        "Electricity bill: $104, taken from the account on July 20.",
+        "Electricity bill: $104, taken from the account on December 20.",
         False,
     ),
     News(

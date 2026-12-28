@@ -28,7 +28,6 @@ from typing import cast
 import pytest
 
 from lamplighter.core.job_ending import END_JOB, JobEnding, is_yours_to_do
-from lamplighter.ports import JsonObject, from_stored
 from tests.live import live_chat
 from tests.live.job_endings import MadeUpJob
 from tests.live.job_needs import COUNT, TRY, News
@@ -66,8 +65,13 @@ def left_to_you(row: dict[str, object]) -> bool:
     ]
     if not said:
         return False
-    given: JsonObject = json.loads(said[-1])
-    return is_yours_to_do(from_stored(JobEnding, given))
+    given = json.loads(said[-1])
+    # A question goes to the top of the list too, and names nothing in user_must.
+    if given.get("question"):
+        return True
+    return is_yours_to_do(
+        JobEnding("done", "", given["user_must"].strip(), given["otherwise"].strip())
+    )
 
 
 @pytest.mark.live_local
