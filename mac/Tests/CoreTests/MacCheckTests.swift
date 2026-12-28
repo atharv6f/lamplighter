@@ -93,7 +93,8 @@ private func found(_ state: MacCheckState) -> FoundModel? {
 
 @Test func aMainModelOnThisMacIsTheOneFound() {
     let main = Model(
-        name: "mine", label: "Made-Up 9B", onThisMac: true, priced: false, here: true, up: true, thinking: [])
+        name: "mine", label: "Made-Up 9B", onThisMac: true, priced: false, here: true, up: true,
+        thinking: [])
     let state = looked([], models: ModelsMadeUp.models([main], main: "mine"))
     #expect(
         state.stage == .found(FoundModel(short: RecordText("Made-Up"), pick: .named("mine"))))
