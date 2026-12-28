@@ -1,7 +1,6 @@
-// The general settings page: "Keep Lamplighter running" follows the state,
-// the zone's row and its one choice, the steps only where the source may
-// run them and only from their card's second press, and the notification
-// switch staying off unless macOS allows them.
+// The general settings page: opening at login as macOS has it, the zone's row
+// only while it is another one, and the steps only where the source may run
+// them and only from their card's second press.
 
 import Foundation
 import LinkRecords
@@ -45,31 +44,62 @@ private func working(_ session: String, job: String? = nil) -> Working {
     let presses =
         presses
         ?? SetGeneralPresses(
-            acts: nil, steps: nil, source: source, switches: switches, alerting: nil)
+            acts: nil, steps: nil, source: source, switches: switches, loginItem: nil)
     return setGeneralState(inputs, switches: switches, presses: presses)
 }
 
-@MainActor @Test func keepRunningIsOnUnlessLamplighterIsNotSetUp() {
-    #expect(page(inputs(state: .serving)).keepsRunning)
-    #expect(page(inputs(state: .notRunning(since: Time(Date())))).keepsRunning)
-    #expect(!page(inputs(state: .notSetUp(.neverRan))).keepsRunning)
+@MainActor private func presses(_ item: LoginItemInMemory?) -> SetGeneralPresses {
+    SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: AppSwitches(settings: SettingsTable()),
+        loginItem: item)
 }
 
-@MainActor @Test func theZoneSaysWhetherItIsThisMacs() {
-    #expect(page(inputs()).zone.shown == .sameAsThisMac)
+@MainActor @Test func openingAtLoginIsAsMacOSHasIt() async {
+    let presses = presses(LoginItemInMemory(.opens))
+    // Before macOS was asked, the row is not drawn as off.
+    #expect(page(inputs(), presses: presses).opensAtLogin == nil)
+    await presses.readLoginItem()
+    #expect(page(inputs(), presses: presses).opensAtLogin == .on)
+    await presses.openAtLogin(false)
+    #expect(page(inputs(), presses: presses).opensAtLogin == .off)
+}
+
+@MainActor @Test func openingAtLoginWaitsForTheOwnerInSystemSettings() async {
+    let item = LoginItemInMemory(asksInSystemSettings: true)
+    let presses = presses(item)
+    await presses.openAtLogin(true)
+    #expect(page(inputs(), presses: presses).opensAtLogin == .waitsForSystemSettings)
+    await item.allow()
+    await presses.readLoginItem()
+    #expect(page(inputs(), presses: presses).opensAtLogin == .on)
+}
+
+@MainActor @Test func openingAtLoginIsLeftOutWhereMacOSCannotDoIt() async {
+    for item in [LoginItemInMemory(.notPossible), nil] {
+        let presses = presses(item)
+        await presses.openAtLogin(true)
+        #expect(page(inputs(), presses: presses).opensAtLogin == nil)
+    }
+}
+
+@MainActor @Test func theZoneIsARowOnlyWhileItIsNotThisMacs() {
+    #expect(page(inputs()).zone == nil)
+    #expect(page(inputs(settings: .loading)).zone == nil)
     #expect(
-        page(inputs(settings: settings(zone: "Asia/Kolkata"))).zone.shown
+        page(inputs(settings: settings(zone: "Asia/Kolkata"))).zone?.shown
             == .named(RecordText("Asia/Kolkata")))
-    #expect(page(inputs(settings: settings(zone: nil))).zone.shown == .notSet)
-    #expect(page(inputs(settings: .loading)).zone.shown == .loading)
-    #expect(page(inputs(settings: .failed(.noAnswer))).zone.shown == .couldNotRead)
+    #expect(page(inputs(settings: settings(zone: nil))).zone?.shown == .notSet)
+    #expect(page(inputs(settings: .failed(.noAnswer))).zone?.shown == .couldNotRead)
 }
 
 @MainActor @Test func thisMacsZoneIsPickedOnlyWithANameAndTheSettingsRead() {
-    #expect(page(inputs()).zone.pick == .yes)
-    #expect(page(inputs(macZone: nil)).zone.pick == .leftOut)
-    #expect(page(inputs(settings: .loading)).zone.pick == .leftOut)
-    #expect(page(inputs(state: .reconnecting)).zone.pick == .disabled(.reconnecting))
+    let other = settings(zone: "Asia/Kolkata")
+    #expect(page(inputs(settings: other)).zone?.pick == .yes)
+    #expect(page(inputs(settings: other, macZone: nil)).zone?.pick == .leftOut)
+    #expect(page(inputs(settings: .failed(.noAnswer))).zone?.pick == .leftOut)
+    #expect(
+        page(inputs(state: .reconnecting, settings: other)).zone?.pick
+            == .disabled(.reconnecting))
 }
 
 @MainActor @Test func stayingAwakeIsDrawnOnlyOnceTheServiceSaysIt() {
@@ -89,7 +119,7 @@ private func working(_ session: String, job: String? = nil) -> Working {
     let farEnd = await rig.link.connect()
     let presses = SetGeneralPresses(
         acts: rig.runner, steps: nil, source: .main,
-        switches: AppSwitches(settings: SettingsTable()), alerting: nil)
+        switches: AppSwitches(settings: SettingsTable()), loginItem: nil)
     async let flipped: Void = presses.keepAwake(
         true, shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
     let line = await sentCall(farEnd)
@@ -133,10 +163,14 @@ private func working(_ session: String, job: String? = nil) -> Working {
 
 @MainActor @Test func theAppsSwitchesAreReadFromTheAppsSettings() {
     let switches = AppSwitches(settings: SettingsTable())
-    switches.set(.showInMenuBar, to: false)
+    #expect(page(inputs(), switches: switches).openFromAnyApp)
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, loginItem: nil)
+    presses.showInMenuBar(false)
+    presses.openFromAnyApp(false)
     let shown = page(inputs(), switches: switches)
     #expect(!shown.showInMenuBar)
-    #expect(!shown.notifyMe)
+    #expect(!shown.openFromAnyApp)
     #expect(shown.version == RecordText("a1b2c3d", look: .mono))
 }
 
@@ -147,7 +181,7 @@ private func working(_ session: String, job: String? = nil) -> Working {
     let farEnd = await rig.link.connect()
     let presses = SetGeneralPresses(
         acts: rig.runner, steps: nil, source: .main,
-        switches: AppSwitches(settings: SettingsTable()), alerting: nil)
+        switches: AppSwitches(settings: SettingsTable()), loginItem: nil)
     async let picked: Void = presses.pickZone(
         "Europe/Lisbon", shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
     let line = await sentCall(farEnd)
@@ -170,98 +204,20 @@ private let settingsSet = SettingsSetReturns(
         dayFollowsZone: false),
     atPos: 4)
 
-@MainActor @Test func notificationsStayOffWhenMacOSDoesNotAllowThem() async {
-    let switches = AppSwitches(settings: SettingsTable())
-    let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .refused), switches: switches,
-        ids: CountingIds(), open: { _ in })
-    let presses = SetGeneralPresses(
-        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
-    await presses.notifyMe(true)
-    let shown = page(inputs(), presses: presses, switches: switches)
-    #expect(!shown.notifyMe)
-    #expect(shown.notifyNote == SetGeneralWords.notifyRefused(.refused))
-}
-
-@MainActor @Test func notificationsTurnOnWhenMacOSAllowsThemAndOffAtOnce() async {
-    let switches = AppSwitches(settings: SettingsTable())
-    let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .allowed), switches: switches,
-        ids: CountingIds(), open: { _ in })
-    let presses = SetGeneralPresses(
-        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
-    await presses.notifyMe(true)
-    #expect(page(inputs(), presses: presses, switches: switches).notifyMe)
-    #expect(page(inputs(), presses: presses, switches: switches).notifyNote == nil)
-    await presses.notifyMe(false)
-    #expect(!page(inputs(), presses: presses, switches: switches).notifyMe)
-}
-
-@MainActor @Test func anAppThatRaisesNoNotificationsSaysSo() async {
-    let switches = AppSwitches(settings: SettingsTable())
-    let presses = SetGeneralPresses(
-        acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
-    await presses.notifyMe(true)
-    let shown = page(inputs(), presses: presses, switches: switches)
-    #expect(!shown.notifyMe)
-    #expect(shown.notifyNote == SetGeneralWords.notifyRefused(.notPossible))
-}
-
 @MainActor @Test func theMenuBarSwitchIsTheAppsOwn() {
     let switches = AppSwitches(settings: SettingsTable())
     let presses = SetGeneralPresses(
-        acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
+        acts: nil, steps: nil, source: .main, switches: switches, loginItem: nil)
     presses.showInMenuBar(false)
     #expect(!switches.value(of: .showInMenuBar))
     presses.showInMenuBar(true)
     #expect(switches.value(of: .showInMenuBar))
 }
 
-/// A notifier whose owner answers only when the test says.
-private actor AnswersWhenTold: Notifier {
-    private let answers = Mailbox<NotificationPermission>()
-    private(set) var asked = false
-
-    func askPermission() async -> NotificationPermission {
-        asked = true
-        return await answers.take() ?? .notPossible
-    }
-
-    func answer(_ permission: NotificationPermission) async {
-        await answers.put(permission)
-    }
-
-    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
-    func takeBack(token: String) {}
-    func nextClick() async -> String? { nil }
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func whileMacOSAsksThePageSaysWhereToAnswer() async {
-    let notifier = AnswersWhenTold()
-    let switches = AppSwitches(settings: SettingsTable())
-    let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
-        open: { _ in })
-    let presses = SetGeneralPresses(
-        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
-    async let pressed: Void = presses.notifyMe(true)
-    for _ in 0..<1000 where await !notifier.asked {
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(
-        page(inputs(), presses: presses, switches: switches).notifyNote
-            == SetGeneralWords.notifyAsking)
-    await notifier.answer(.allowed)
-    await pressed
-    let shown = page(inputs(), presses: presses, switches: switches)
-    #expect(shown.notifyMe)
-    #expect(shown.notifyNote == nil)
-}
-
 @MainActor @Test func aFirstPressOpensACardThePageBringsIntoView() {
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: AppSwitches(settings: SettingsTable()),
-        alerting: nil)
+        loginItem: nil)
     #expect(!page(inputs(), presses: presses).update.isAsking)
     presses.update.ask()
     #expect(page(inputs(), presses: presses).update.isAsking)
@@ -277,7 +233,7 @@ private actor AnswersWhenTold: Notifier {
     update.ask()
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: AppSwitches(settings: SettingsTable()),
-        alerting: nil, update: update)
+        loginItem: nil, update: update)
     #expect(presses.update === update)
     #expect(page(inputs(), presses: presses).update.isAsking)
 }

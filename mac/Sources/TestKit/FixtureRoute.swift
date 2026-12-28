@@ -39,7 +39,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
             fields: values.compactMapValues {
                 if case .string(let text) = $0 { text } else { nil }
             },
-            values: values, decoder: decoder)
+            decoder: decoder)
         // Every settings page is written under one name, with its page.
         if name == "settings" { return .settings(try field.settingsPage()) }
         guard let routeName = RouteName(rawValue: name) else {
@@ -123,11 +123,9 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     }
 }
 
-/// What a route shows, by the names of its fields: those written as text,
-/// and every field as it was written.
+/// What a route shows, by the names of its fields. Each is written as text.
 private struct Fields {
     let fields: [String: String]
-    let values: [String: Json]
     let decoder: any Decoder
 
     subscript(name: String) -> String {

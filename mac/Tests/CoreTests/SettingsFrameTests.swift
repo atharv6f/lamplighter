@@ -9,14 +9,15 @@ import Testing
 @Test func eachPageIsUnderItsEntryAndAnEntrysPageIsItsOwn() {
     #expect(
         SettingsEntry.allCases.map(\.words) == [
-            "General", "Models", "Permissions", "Usage", "Privacy", "Developer",
+            "General", "Models", "Permissions", "Notifications", "Usage", "Privacy",
+            "Developer",
         ])
     for entry in SettingsEntry.allCases {
         #expect(entry.page.entry == entry)
         #expect(entry.page.reachedFrom == nil)
     }
     #expect(SettingsPage.modelTest.entry == .developer)
-    #expect(SettingsPage.ruleTry(nil).entry == .permissions)
+    #expect(SettingsPage.instructions.entry == .general)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
     #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
@@ -28,9 +29,8 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .deleted, .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections,
-            .signedConfirmation,
-            .secrets, .secretAdd(name: nil),
+            .deleted, .modelTest, .shortcuts, .instructions, .limits, .privacyLeft,
+            .protections, .signedConfirmation, .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -39,9 +39,9 @@ import Testing
         if let entry = SettingsEntry.allCases.first(where: { $0.page == from }) {
             #expect(words == entry.words)
         } else if from == .protections {
-            #expect(words == "How you are protected")
+            #expect(words == "How Lamplighter protects you")
         } else {
-            #expect(from == .secrets && words == "Secrets")
+            #expect(from == .secrets && words == "Saved keys")
         }
     }
     // The form goes back to the secrets whichever secret it was opened on.
@@ -70,10 +70,10 @@ import Testing
 /// calls names it.
 private func capability(_ page: SettingsPage) -> String {
     switch page {
-    case .general, .developer, .signedConfirmation: "settings"
+    case .general, .shortcuts, .notifications, .developer, .signedConfirmation: "settings"
     case .deleted: "deleted"
     case .models, .modelTest: "models"
-    case .permissions, .ruleTry: "rules"
+    case .permissions, .instructions: "rules"
     case .usage: "usage"
     case .limits, .protections: "protections"
     case .privacy, .privacyLeft: "privacy"

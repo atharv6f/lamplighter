@@ -61,7 +61,7 @@ extension SettingsPage {
         case .privacyLeft, .protections, .secrets, .signedConfirmation:
             (.privacy, SettingsEntry.privacy.words)
         case .limits: (.protections, ProtectionsWords.title)
-        case .secretAdd: (.secrets, "Secrets")
+        case .secretAdd: (.secrets, SetSecretsWords.title)
         case .general, .models, .permissions, .notifications, .usage, .privacy, .developer:
             nil
         }

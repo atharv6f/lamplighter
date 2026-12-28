@@ -59,9 +59,9 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 
 @MainActor @Test func aPageIsFoundWhenItsNameHoldsEveryWord() {
     let left = search("left this", answer([]))
-    #expect(left.goTo.map(\.name) == ["What left this Mac"])
+    #expect(left.goTo.map(\.name) == ["Sent from this Mac"])
     #expect(left.goTo.map(\.place) == ["Settings, Privacy"])
-    #expect(search("THIS what", answer([])).goTo.map(\.name) == ["What left this Mac"])
+    #expect(search("THIS what", answer([])).goTo.map(\.name) == ["Sent from this Mac"])
     // A word in a page's line only does not find it.
     #expect(search("keychain", answer([])).goTo.isEmpty)
 }

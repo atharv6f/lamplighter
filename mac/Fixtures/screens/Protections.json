@@ -70,7 +70,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1790
+    "height": 900
   },
   "reads": [
     {
@@ -86,107 +86,6 @@
             "day_follows_zone": false
           },
           "rev": "made-up-settings-rev",
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "protection.list",
-      "answer": {
-        "result": {
-          "protections": [
-            {
-              "id": "sandbox",
-              "wall": true,
-              "line": {
-                "text": "A command can write only in the work folder, cannot read your home folder, and has no network.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "secrets",
-              "wall": true,
-              "line": {
-                "text": "No tool and no model sees a secret.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "private",
-              "wall": true,
-              "line": {
-                "text": "A private chat's own model calls stay on this Mac, and every outward action in it is refused.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "detector",
-              "wall": false,
-              "line": {
-                "text": "A tripwire. It warns when outside text looks like instructions.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "scan",
-              "wall": false,
-              "line": {
-                "text": "Finds a secret that got into saved data. It can miss a form it does not know.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              },
-              "measured_ppm": 950000,
-              "measured_on": "2026-12-06"
-            }
-          ],
-          "not_stopped": [
-            {
-              "text": "A yes you give without reading.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            },
-            {
-              "text": "Text you paste. It counts as your own words.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            },
-            {
-              "text": "A file a private chat leaves in the work folder.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            },
-            {
-              "text": "Another spelling of a command you ruled out.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            },
-            {
-              "text": "A program on this Mac running as you.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            },
-            {
-              "text": "A fault in the sandbox itself.",
-              "source": "harness",
-              "unseen": [],
-              "cut": false
-            }
-          ],
-          "signed_confirmation": true,
           "at_pos": 120
         }
       }

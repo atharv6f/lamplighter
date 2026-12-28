@@ -1,4 +1,4 @@
-// The privacy page and "What left this Mac", as values. Both are read from
+// The privacy page and "Sent from this Mac", as values. Both are read from
 // the record of what left this Mac, never from the model's words: the page
 // sums today's by where it went, and the list shows them one by one for a
 // period and a kind the owner picks.
@@ -113,7 +113,7 @@ private func placeOf(_ sum: OutwardSum) -> SetPrivacyPlace {
     }
 }
 
-/// The period "What left this Mac" shows.
+/// The period "Sent from this Mac" shows.
 public enum PrivacyLeftPeriod: Sendable, Hashable, CaseIterable {
     /// Since the owner's midnight.
     case today
@@ -121,7 +121,7 @@ public enum PrivacyLeftPeriod: Sendable, Hashable, CaseIterable {
     case lastSevenDays
 }
 
-/// What "What left this Mac" reads, and the privacy page's "Today": the
+/// What "Sent from this Mac" reads, and the privacy page's "Today": the
 /// owner's days in their zone, to the end of today, so the params stay the
 /// same all day. `kind` nil is everything.
 public func privacyLeftParams(
@@ -137,7 +137,7 @@ public func privacyLeftParams(
         from: Time(from), to: Time(to), kinds: kind.map { [$0] })
 }
 
-/// One row of "What left this Mac".
+/// One row of "Sent from this Mac".
 public struct PrivacyLeftRow: Sendable, Equatable {
     /// When, in the owner's zone.
     public let time: AppWords
@@ -152,7 +152,7 @@ public struct PrivacyLeftRow: Sendable, Equatable {
     public let rule: RecordText?
 }
 
-/// "What left this Mac" as one value.
+/// "Sent from this Mac" as one value.
 public enum PrivacyLeftState: Sendable, Equatable {
     /// The first page is on its way.
     case loading
@@ -162,7 +162,7 @@ public enum PrivacyLeftState: Sendable, Equatable {
     case listed([PrivacyLeftRow], more: MorePages)
 }
 
-/// "What left this Mac" from its list, the chats the store holds and the
+/// "Sent from this Mac" from its list, the chats the store holds and the
 /// zone.
 public func privacyLeftState(
     _ list: ReadState<PagedList<PrivacyLeftReturns>>, sessions: [SessionId: Session],

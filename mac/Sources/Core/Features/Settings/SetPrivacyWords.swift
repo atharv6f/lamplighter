@@ -96,7 +96,7 @@ public enum SetPrivacyWords {
     }
 }
 
-/// The words of "What left this Mac".
+/// The words of "Sent from this Mac".
 public enum PrivacyLeftWords {
     /// The page's title.
     public static let title: AppWords = "Sent from this Mac"

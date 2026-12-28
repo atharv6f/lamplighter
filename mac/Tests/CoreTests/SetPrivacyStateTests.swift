@@ -1,5 +1,5 @@
-// The privacy page and "What left this Mac": today's sum in one sentence
-// from the record's counts, the switch as the service has it, the owner's
+// The privacy page and "Sent from this Mac": today's rows from the record's
+// sums, the two switches as the service has them, the owner's
 // days as the read's period, and each row by how many and how it left.
 
 import Foundation
@@ -13,7 +13,7 @@ import Words
 private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 private let at = Time(Date(timeIntervalSince1970: 1_796_854_504))
 
-private func left(_ sums: [String: Int], entries: [OutwardEntry] = [])
+private func left(_ sums: [OutwardSum], entries: [OutwardEntry] = [])
     -> ReadState<PagedList<PrivacyLeftReturns>>
 {
     .loaded(
@@ -21,46 +21,87 @@ private func left(_ sums: [String: Int], entries: [OutwardEntry] = [])
             pages: [PrivacyLeftReturns(entries: entries, sums: sums, atPos: 3)], more: .end))
 }
 
-private func page(
-    _ today: ReadState<PagedList<PrivacyLeftReturns>>,
-    keepHere: ReadState<PrivacyKeepHereReturns> = .loading
-) -> SetPrivacyState {
-    setPrivacyState(
-        SetPrivacyInputs(
-            today: today, keepHere: keepHere, zone: zone, leftOpens: true, secretsOpens: true,
-            protectionsOpens: false))
+private func sum(
+    _ kind: OutwardKind, to place: String, changes: Bool = false, _ count: Int
+) -> OutwardSum {
+    OutwardSum(outwardKind: kind, to: place, changes: changes, count: count)
 }
 
-@Test func todaysSumIsOneSentenceFromTheRecordsCounts() {
-    let sum: AppWords =
-        "41 calls to a paid model, 15 web pages, 1 message to your phone, and check-ins "
-        + "to your heartbeat service."
+private func page(
+    _ today: ReadState<PagedList<PrivacyLeftReturns>>,
+    keepHere: ReadState<PrivacyKeepHereReturns> = .loading, keys: [SigningKey]? = nil
+) -> SetPrivacyState {
+    setPrivacyState(today: today, keepHere: keepHere, keys: keys)
+}
+
+@Test func todayHasARowForEachPlaceWithAllThatWentThere() {
+    let shown = page(
+        left([
+            sum(.modelCall, to: "anthropic", 1_041), sum(.pageRead, to: "made-up.example", 15),
+            sum(.connectorCall, to: "gmail", 4), sum(.webSearch, to: "made-up-search", 1),
+            sum(.connectorCall, to: "gmail", changes: true, 1), sum(.push, to: "origin", 0),
+        ]))
     #expect(
-        page(left(["model_call": 41, "page_read": 15, "heartbeat": 288, "phone_message": 1]))
-            .today == .summed(sum))
-    #expect(
-        page(left(["page_read": 2, "web_search": 1])).today
-            == .summed("2 web pages, and 1 web search."))
-    #expect(page(left(["made_up_kind": 2, "other": 1])).today == .summed("3 sent by a tool."))
-    #expect(page(left([:])).today == .summed("Nothing left this Mac today."))
+        shown.today
+            == .went([
+                SetPrivacyRow(place: .model("anthropic"), howMuch: "1,041 messages"),
+                SetPrivacyRow(place: .websites, howMuch: "15 pages, 1 search"),
+                SetPrivacyRow(place: .account("gmail"), howMuch: "4 look-ups, 1 change"),
+            ]))
+    #expect(page(left([])).today == .went([]))
+    #expect(page(.loading).today == .loading)
     #expect(page(.failed(.noAnswer)).today == .couldNotRead)
 }
 
-@Test func theSwitchIsAsTheServiceHasIt() {
-    let on = PrivacyKeepHereReturns(
-        on: true, since: at,
-        held: [
-            HeldWork(
-                wants: MarkedText(text: "a web page", source: .harness, unseen: [], cut: false),
-                since: at)
-        ],
-        heldHash: Hash(rawValue: "made-up-held"), atPos: 3)
+@Test func aWayOutTheAppDoesNotKnowIsStillARow() {
+    let shown = page(left([sum(OutwardKind(rawValue: "made_up"), to: "x", 2)]))
+    #expect(shown.today == .went([SetPrivacyRow(place: .other, howMuch: "2 times")]))
+}
+
+@Test func eachPlaceHasTheNameAPersonKnows() {
+    #expect(SetPrivacyWords.name(.model("anthropic")) == .words("Anthropic"))
+    // A company this app has no words for is named as the record has it.
     #expect(
-        page(left([:]), keepHere: .loaded(on)).keepHere
-            == .on(since: clockTime(at.date, in: zone), held: 1))
-    let off = PrivacyKeepHereReturns(
-        on: false, held: [], heldHash: Hash(rawValue: "made-up-held"), atPos: 3)
-    #expect(page(left([:]), keepHere: .loaded(off)).keepHere == .off)
+        SetPrivacyWords.name(.model("made-up-lab")) == .notKnown(RecordText("made-up-lab")))
+    #expect(SetPrivacyWords.name(.account("gmail")) == .words("Gmail"))
+    // A plan's models are the same company's.
+    #expect(
+        page(left([sum(.modelCall, to: "chatgpt", 2)])).today
+            == .went([SetPrivacyRow(place: .model("openai"), howMuch: "2 messages")]))
+}
+
+@Test func workingOfflineIsAsTheServiceHasIt() {
+    let held = HeldWork(
+        wants: MarkedText(text: "a web page", source: .harness, unseen: [], cut: false),
+        since: at)
+    func offline(_ on: Bool, held: [HeldWork]) -> SetPrivacyOffline? {
+        page(
+            left([]),
+            keepHere: .loaded(
+                PrivacyKeepHereReturns(
+                    on: on, since: on ? at : nil, held: held,
+                    heldHash: Hash(rawValue: "made-up-held"), atPos: 3))
+        ).offline
+    }
+    let does = SetPrivacyWords.offline(on: false, held: 0)
+    #expect(offline(false, held: []) == SetPrivacyOffline(on: false, detail: does))
+    #expect(offline(true, held: []) == SetPrivacyOffline(on: true, detail: does))
+    #expect(
+        offline(true, held: [held]) == SetPrivacyOffline(on: true, detail: "1 thing is waiting"))
+    #expect(
+        offline(true, held: [held, held])
+            == SetPrivacyOffline(on: true, detail: "2 things are waiting"))
+    // The switch is not drawn as off before the service said so.
+    #expect(page(left([])).offline == nil)
+}
+
+@Test func touchIDIsOnOnceAKeyIsEnrolled() {
+    let key = SigningKey(
+        id: "made-up-key", publicKey: "bWFkZS11cA==", algorithm: "p256_sha256",
+        anchor: .adminFile, enrolledAt: at, lastUsedAt: nil, uses: 0)
+    #expect(page(left([]), keys: [key]).needsTouchID == true)
+    #expect(page(left([]), keys: []).needsTouchID == false)
+    #expect(page(left([])).needsTouchID == nil)
 }
 
 @Test func thePeriodIsTheOwnersDaysToTheEndOfToday() {
@@ -82,13 +123,16 @@ private func page(
     let session = SessionId(rawValue: "made-up-session")
     let entries = [
         OutwardEntry(
-            at: at, outwardKind: .modelCall, to: "made-up-provider", session: session,
-            rule: "made-up-rule", count: 27),
-        OutwardEntry(at: at, outwardKind: .pageRead, to: "made-up.example.org", count: 1),
-        OutwardEntry(at: at, outwardKind: OutwardKind(rawValue: "made_up"), to: "x", count: 2),
+            at: at, outwardKind: .modelCall, to: "made-up-provider", changes: false,
+            session: session, rule: "made-up-rule", count: 27),
+        OutwardEntry(
+            at: at, outwardKind: .pageRead, to: "made-up.example.org", changes: false, count: 1),
+        OutwardEntry(
+            at: at, outwardKind: OutwardKind(rawValue: "made_up"), to: "x", changes: false, count: 2
+        ),
     ]
     let state = privacyLeftState(
-        left([:], entries: entries), sessions: [:], zone: zone)
+        left([], entries: entries), sessions: [:], zone: zone)
     guard case .listed(let rows, let more) = state else {
         Issue.record("not listed")
         return

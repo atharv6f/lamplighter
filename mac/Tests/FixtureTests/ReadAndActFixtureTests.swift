@@ -27,7 +27,7 @@ private func fixture(_ name: String) throws -> Fixture {
             chatsRead: frame.source.loader.list(Calls.sessionList, SessionListParams())),
         now: frame.now(), lamp: frame.lamp, live: frame.live,
         route: frame.navigation.current,
-        showsDeveloper: false, opens: { _ in true })
+        opens: { _ in true })
 }
 
 /// A trial shell on the fixture, linked, with its base reads sent. A read

@@ -257,6 +257,35 @@ private struct NoHomeFolder: FileFacts {
     following.cancel()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func theKeyFromAnyAppFollowsItsSwitch() async {
+    let rig = AppRig()
+    let following = Task { await rig.app.followAnywhereSwitch() }
+    await waitUntil { await rig.anywhereKey.isListening }
+    #expect(await rig.anywhereKey.isListening)
+    rig.app.switches.set(.openFromAnyApp, to: false)
+    await waitUntil { await !rig.anywhereKey.isListening }
+    #expect(await !rig.anywhereKey.isListening)
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theKeyFromAnyAppOpensANewChat() async {
+    let rig = AppRig()
+    var broughtForward = 0
+    rig.app.bringWindowForward = { broughtForward += 1 }
+    rig.app.navigation.openTop(.jobs)
+    await rig.anywhereKey.listen(true)
+    let opening = Task { await rig.app.openOnAnywhereKey() }
+    await rig.anywhereKey.press()
+    await waitUntil { broughtForward == 1 }
+    #expect(rig.app.navigation.current == .home)
+    // Nothing can be asked before the set-up is done, so its page stays.
+    rig.app.navigation.openTop(.setUp(.welcome))
+    await rig.anywhereKey.press()
+    await waitUntil { broughtForward == 2 }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    opening.cancel()
+}
+
 @MainActor @Test func theSwitchesStartAsTheMacKeepsThem() {
     #expect(AppRig(showsDeveloper: true).app.switches.value(of: .showDeveloper))
     #expect(!AppRig().app.switches.value(of: .showDeveloper))
@@ -498,8 +527,8 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 
 /// Yields until the condition holds; the test's time limit ends a wait that
 /// never does.
-@MainActor private func waitUntil(_ condition: @MainActor () -> Bool) async {
-    while !condition(), !Task.isCancelled {
+@MainActor private func waitUntil(_ condition: @MainActor () async -> Bool) async {
+    while await !condition(), !Task.isCancelled {
         await Task.yield()
     }
 }

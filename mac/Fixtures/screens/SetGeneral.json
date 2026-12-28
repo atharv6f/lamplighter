@@ -71,7 +71,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1010
+    "height": 900
   },
   "reads": [
     {
@@ -79,13 +79,13 @@
       "answer": {
         "result": {
           "settings": {
-            "zone": "Europe/London",
+            "zone": "Atlantic/Reykjavik",
             "default_mode": "auto",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
             "day_follows_zone": false,
-            "stay_awake": false
+            "stay_awake": true
           },
           "rev": "made-up-settings-rev",
           "at_pos": 120
