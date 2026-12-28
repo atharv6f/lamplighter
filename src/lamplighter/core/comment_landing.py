@@ -79,7 +79,12 @@ async def land(
         asks = words.endswith("?")
         return await _answer(landing, comments, "asks" if asks else "done", words)
     edits = await change.edits(new_text)
-    if end.new_text is None and (not edits or isinstance(edits, Unreadable | Failure)):
+    if end.new_text is None and (
+        not edits
+        or isinstance(edits, Unreadable | Failure)
+        # Nobody told it what this text leaves out, as `change` would have.
+        or await change.others_out(edits)
+    ):
         return await _answer(landing, comments, "asks", NOTHING_WAS_CHANGED)
     if isinstance(edits, Unreadable | Failure):
         # The text could be read when it was kept. Since then the form has

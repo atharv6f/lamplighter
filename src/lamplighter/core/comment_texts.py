@@ -9,6 +9,7 @@ CHANGE = "change"
 CHANGE_DESCRIPTION = "Puts a new text in place of the part the comment is on."
 CHANGE_TEXT = "The whole new text of the part. An empty text takes the part out."
 KEPT = "Kept."
+PART_OUT = "Kept. That part is taken out."
 
 NO_MODEL = "No model can answer now. Reply to try again."
 TOO_LONG = (
@@ -75,6 +76,29 @@ AGAIN_NEXT = (
 def problems_text(problems: Sequence[str]) -> str:
     """Tell a helper why its text can't be put in."""
     return "\n".join(("That can't be put in.", *problems))
+
+
+# More would fill the answer to a whole table.
+MOST_LOST_NAMED = 20
+
+
+def others_lost(names: Sequence[str], more: int) -> str:
+    """Tell a helper that its text leaves out parts the comment isn't on.
+
+    `more` is how many there are besides those named.
+    """
+    rest = [f"- and {more} more"] if more > 0 else []
+    return "\n".join(
+        (
+            "Nothing is changed yet. Your text leaves these out, and they would be"
+            " gone:",
+            *(f"- {name}" for name in names),
+            *rest,
+            "The text has to hold everything that stays, and not only what is new."
+            " Call change again with all of it. Only if they asked for these to go,"
+            " or for other words in them, send the same text again.",
+        )
+    )
 
 
 def kept_with_faults(faults: Sequence[str]) -> str:

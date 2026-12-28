@@ -26,15 +26,19 @@ from lamplighter.core.user_message import (
     user_message_payload,
 )
 from lamplighter.ports import (
+    AddPart,
     ArtifactAt,
     ArtifactComment,
+    ArtifactEdit,
     ArtifactForm,
     ArtifactType,
     CommentLine,
     Failure,
     MarkedWords,
     NewPartId,
+    TakeOutPart,
     ToolResult,
+    Unreadable,
 )
 from tests.artifact_kit import RUN, YOU, World, ids, open_world, text
 from tests.comment_kit import FAULTY, UNREADABLE, PlainForm, desk
@@ -218,10 +222,14 @@ NO_WORDS = dataclasses.replace(GOOD, words="")
 
 
 def landed(
-    folder: Path, end: CommentEnd, attempt: int = 1, form: ArtifactForm = FORM
+    folder: Path,
+    end: CommentEnd,
+    attempt: int = 1,
+    form: ArtifactForm = FORM,
+    parts: tuple[AddPart, ...] = (text(1, "Bread."),),
 ) -> tuple[str | Failure, CommentLine]:
     """Land `end` for a comment on a paragraph; give what came of it."""
-    kit = desk(folder, (text(1, "Bread."),), {})
+    kit = desk(folder, parts, {})
 
     async def go() -> tuple[str | Failure, CommentLine]:
         on = await kit.comment(await kit.add(1, "Make it shorter", ONE))
@@ -337,6 +345,28 @@ def test_the_text_of_a_board_never_reaches_you(
     _, line = landed(tmp_path, end, form=AsBoard())
     assert (line.state, line.text) == (state, said)
     assert (line.landed_in is not None) == (state == "done" and new_text != "Bread.")
+
+
+@dataclasses.dataclass(frozen=True)
+class DropsTheNext(AsBoard):
+    """A form that reads every new text as one without the paragraph after it."""
+
+    async def rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        edits = await super().rewrite(at, scope, text, new_id)
+        assert isinstance(edits, tuple)
+        return (*edits, TakeOutPart(TWO, at.version))
+
+
+def test_a_text_written_to_you_that_leaves_other_parts_out_is_not_put_in(
+    tmp_path: Path,
+) -> None:
+    end = dataclasses.replace(GOOD, words=f"Added it.\n{BOARD}", new_text=None)
+    both = (text(1, "Bread."), text(2, "Cheese."))
+    _, line = landed(tmp_path, end, form=DropsTheNext(), parts=both)
+    assert (line.state, line.text) == ("asks", words.NOTHING_WAS_CHANGED)
+    assert line.landed_in is None
 
 
 FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
@@ -468,6 +498,15 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         " whole new text in the call and not in your reply. If they only asked"
         " something, if you need a fact from them, or if it can't be done, change"
         " nothing."
+    )
+    assert words.PART_OUT == "Kept. That part is taken out."
+    assert words.others_lost(["row: Alma"], 2) == (
+        "Nothing is changed yet. Your text leaves these out, and they would be gone:\n"
+        "- row: Alma\n"
+        "- and 2 more\n"
+        "The text has to hold everything that stays, and not only what is new. Call"
+        " change again with all of it. Only if they asked for these to go, or for"
+        " other words in them, send the same text again."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."

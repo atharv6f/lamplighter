@@ -9,19 +9,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import count
 
-from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_edits import edited_parts, with_edits
 from lamplighter.core.comment_texts import (
     CHANGE,
     CHANGE_DESCRIPTION,
     CHANGE_TEXT,
     KEPT,
+    MOST_LOST_NAMED,
+    PART_OUT,
     kept_with_faults,
+    others_lost,
     problems_text,
 )
 from lamplighter.ports import (
+    ROW,
     ArtifactAt,
     ArtifactEdit,
     ArtifactForm,
+    ArtifactPart,
+    ArtifactType,
     Failure,
     JsonObject,
     Plan,
@@ -36,6 +42,9 @@ from lamplighter.ports import (
 
 _SOURCE = "comment_change"
 _OUTPUT_CAP = 4_000
+# The types whose parts are each a thing of their own. A shorter section of a document
+# has fewer paragraphs, and nobody lost one.
+_PARTS_STAND_ALONE: tuple[ArtifactType, ...] = ("sheet", "whiteboard")
 # A fault names its part by an id, which the helper never saw and might repeat
 # to you.
 _PART_ID = re.compile(r"\s*\(?\bp-[0-9a-f]{12}\b\)?:?")
@@ -81,7 +90,45 @@ class CommentChange:
             gone = self._gone(self.part_id)
             if gone:
                 return await self._with_what_joins_it(self.part_id, gone)
-        return await self._rewrite(self.at, self.scope, text)
+        edits = await self._rewrite(self.at, self.scope, text)
+        if isinstance(edits, tuple) and self._empties_its_row(edits):
+            # A model that is asked to take a row out may empty its cells instead,
+            # and say that the row is gone.
+            return self._gone(self.scope[0])
+        return edits
+
+    async def others_out(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
+        """Give the parts that `edits` take out and the comment isn't on.
+
+        What has to go with the comment's own part, such as the arrows of a box, is
+        not among them, and neither is a part that says nothing.
+        """
+        if self.form.type not in _PARTS_STAND_ALONE:
+            return ()
+        out = _taken_out(edits)
+        if self.part_id in out:
+            alone = await self.edits("")
+            out -= _taken_out(alone) if isinstance(alone, tuple) else {self.part_id}
+        return tuple(
+            part.part_id
+            for part in self.at.parts
+            if part.part_id in out and _says_something(part)
+        )
+
+    def named(self, part_ids: Sequence[str]) -> tuple[str, ...]:
+        """Name parts as a helper knows them, such as `row: City Taxi`."""
+        form, at = self.form, self.at
+        words = {p.part_id: form.word(p) for p in at.parts if p.part_id in part_ids}
+        return tuple(f"{words[each]}: {form.label(at, each)}" for each in part_ids)
+
+    def _empties_its_row(self, edits: Sequence[ArtifactEdit]) -> bool:
+        if self.scope != (self.part_id,) or self.part_id not in edited_parts(edits):
+            return False
+        (row,) = (p for p in self.at.parts if p.part_id == self.part_id)
+        if row.kind != ROW or not row.body:
+            return False
+        after = with_edits(self.at, edits).parts
+        return any(p.part_id == self.part_id and not p.body for p in after)
 
     def _gone(self, part_id: str) -> tuple[ArtifactEdit, ...]:
         # What goes with a part is less than its scope: a box alone, and not
@@ -129,6 +176,7 @@ class CommentTools:
     def __init__(self, change: CommentChange) -> None:
         """Check each text against what `change` lets the helper change."""
         self._change = change
+        self._told_lost: tuple[str, ...] = ()
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the one entry."""
@@ -153,8 +201,18 @@ class CommentTools:
         if isinstance(edits, Unreadable):
             said = problems_text(edits.problems)
             return ToolResult(said, is_error=True, effect="none", refused=True)
+        lost = await self._change.others_out(edits)
+        if lost and lost != self._told_lost:
+            # Most often it wrote only what is new. Sent again, it is meant: they may
+            # have asked for these to go.
+            self._told_lost = lost
+            # A name of a row takes a reading of the whole sheet.
+            named = self._change.named(lost[:MOST_LOST_NAMED])
+            said = others_lost(named, len(lost) - len(named))
+            return ToolResult(said, is_error=True, effect="none", refused=True)
         faults = await self._new_faults(edits)
-        said = kept_with_faults(faults) if faults else KEPT
+        kept = PART_OUT if self._change.part_id in _taken_out(edits) else KEPT
+        said = kept_with_faults(faults) if faults else kept
         return ToolResult(said, is_error=False, effect="none")
 
     async def _new_faults(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
@@ -185,6 +243,14 @@ class CommentTools:
         """Say that nothing is known of a change, since none is made."""
         del probe
         return None
+
+
+def _taken_out(edits: Sequence[ArtifactEdit]) -> set[str]:
+    return {each.part_id for each in edits if isinstance(each, TakeOutPart)}
+
+
+def _says_something(part: ArtifactPart) -> bool:
+    return bool(part.name) or any(part.body.values())
 
 
 def _not_here(name: str) -> Failure:
