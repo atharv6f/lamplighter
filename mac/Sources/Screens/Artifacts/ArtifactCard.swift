@@ -38,8 +38,12 @@ struct ArtifactCard: View {
     @ViewBuilder private var content: some View {
         switch open.state {
         case .reading:
-            // As high as the card's last line, so the chat moves little.
-            Color.clear.frame(height: 44)
+            // As high as the low card or the last line of the other, so the
+            // chat moves little.
+            Color.clear.frame(height: row.changedIn == nil ? 44 : 72)
+        case .gone where row.changedIn != nil:
+            // The card of the answer that made it says so, once and by name.
+            EmptyView()
         case .gone:
             VStack(alignment: .leading, spacing: Space.inControl) {
                 if let title = row.madeAs {

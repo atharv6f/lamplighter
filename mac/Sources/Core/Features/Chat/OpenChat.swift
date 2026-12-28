@@ -396,8 +396,9 @@ import Words
     /// The owner pressed an arrow under a changed message: the chat is shown
     /// as it was with that version of it, or as it is now for the newest.
     public func show(version message: ItemId) {
-        guard edit?.isSending != true else { return }
+        guard edit?.isSending != true, again?.isSending != true else { return }
         edit = nil
+        again = nil
         let items = source.store.timelines[session]?.items ?? []
         version = ChatVersions(items).isEarlier(message) ? message : nil
         turnedTo = message

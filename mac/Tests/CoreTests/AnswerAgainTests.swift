@@ -194,3 +194,9 @@ private func params(_ call: [String: Json]) -> [String: Json] {
     rig.chat.openAgain(try #require(rig.state?.rows.last?.runLine))
     #expect(rig.chat.again == nil && rig.chat.edit != nil)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingToAnotherVersionShutsTheMenu() async throws {
+    let (rig, _) = try await opened()
+    rig.chat.show(version: message)
+    #expect(rig.chat.again == nil)
+}
