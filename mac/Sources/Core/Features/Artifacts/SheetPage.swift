@@ -175,6 +175,8 @@ public enum SheetPage {
             button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;\
             text-align:inherit;cursor:pointer;border-radius:4px}
             :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            /* The script goes to a cell itself, which no browser counts as visible. */
+            td[data-edit]:focus{outline:2px solid var(--accent);outline-offset:-2px}
             .numbers{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
             .number{padding:12px 18px;min-width:132px;border-radius:var(--corners);\
             background:var(--shade)}
