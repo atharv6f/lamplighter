@@ -67,9 +67,9 @@ from lamplighter.ports.owner_records import (
     ModelRenameParams,
     ModelStopTestParams,
     ModelTestParams,
+    PermissionSetParams,
     PresenceProof,
     PrivacySetKeepHereParams,
-    RulePutParams,
     RuleRemoveParams,
     SkillAddParams,
     SkillGoBackParams,
@@ -102,7 +102,7 @@ CLIENT = "Made-up Mac app"
 # The params of each act a test runs, by its call.
 PARAMS: dict[str, Any] = {
     "config.use_draft": ConfigUseDraftParams,
-    "rule.put": RulePutParams,
+    "permission.set": PermissionSetParams,
     "rule.remove": RuleRemoveParams,
     "instructions.save": InstructionsSaveParams,
     "skill.save": SkillSaveParams,

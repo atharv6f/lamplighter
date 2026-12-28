@@ -118,27 +118,6 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(shown.verdict == .words("No clear difference"))
 }
 
-@MainActor @Test func theRuleTriedCountsItsPastQuestions() throws {
-    let frame = try frame("RuleTry")
-    guard case .settings(.ruleTry(let tried?)) = frame.navigation.current else {
-        Issue.record("RuleTry opened \(frame.navigation.current)")
-        return
-    }
-    let loader = frame.source.loader
-    let state = ruleTryState(
-        RuleTryInputs(
-            state: frame.state, tried: tried, trial: loader.state(Calls.ruleTry, tried.trialParams),
-            rules: loader.state(Calls.ruleList, .init()), facts: frame.source.store.facts),
-        presses: RuleTryPresses(acts: nil))
-    guard case .tried(let counts) = state.trial else {
-        Issue.record("RuleTry drew \(state.trial)")
-        return
-    }
-    let counted: [Int] = [counts.wouldRemove, counts.stillAsk, counts.againstANo]
-    #expect(counted == [14, 2, 0])
-    #expect(state.shown == .tool(.named(RecordText("Calendar add private event"))))
-}
-
 @MainActor @Test func usageShowsMoneyOnlyWithAPaidModel() throws {
     guard case .read(let paid) = try usage("SetUsage").shown else {
         Issue.record("SetUsage was not read")
@@ -164,21 +143,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(alone.limits.saved == UsageLimits())
 }
 
-@MainActor @Test func protectionsAndItsLimitsReadOneList() throws {
-    let protections = try frame("Protections")
-    let read = protections.source.loader.state(Calls.protectionList, ProtectionListParams())
-    let state = protectionsState(
-        ProtectionsInputs(
-            state: protections.state, protections: read, facts: protections.source.store.facts,
-            operations: [:], limitsOpens: true, signedSetUpOpens: false),
-        presses: ProtectionsPresses(acts: nil))
-    guard case .listed(let listed) = state.shown else {
-        Issue.record("Protections drew \(state.shown)")
-        return
-    }
-    #expect(listed.walls.count == 3)
-    #expect(listed.nets.map(\.rate).first == .notMeasured)
-    #expect(listed.signed)
+@MainActor @Test func theLimitsAreRead() throws {
     let limits = try frame("Limits").source.loader.state(
         Calls.protectionList, ProtectionListParams())
     guard case .listed(let lines) = limitsState(limits) else {
@@ -186,6 +151,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(lines.count == 6)
+    #expect(try frame("Protections").navigation.current == .settings(.protections))
 }
 
 @MainActor @Test func privacySumsTodayAndListsItOneByOne() throws {
@@ -193,15 +159,16 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let loader = privacy.source.loader
     let today = privacyLeftParams(.today, kind: nil, now: privacy.now(), zone: privacy.zone)
     let state = setPrivacyState(
-        SetPrivacyInputs(
-            today: loader.list(Calls.privacyLeft, today),
-            keepHere: loader.state(Calls.privacyKeepHere, .init()), zone: privacy.zone,
-            leftOpens: true, secretsOpens: true, protectionsOpens: true))
-    guard case .summed = state.today else {
+        today: loader.list(Calls.privacyLeft, today),
+        keepHere: loader.state(Calls.privacyKeepHere, .init()),
+        keys: privacy.source.store.enrolledKeys)
+    guard case .went(let places) = state.today else {
         Issue.record("SetPrivacy drew \(state.today)")
         return
     }
-    #expect(state.keepHere == .off)
+    #expect(places.map(\.place) == [.model("anthropic"), .websites, .account("gmail")])
+    #expect(places.map(\.howMuch) == ["41 messages", "15 pages", "4 look-ups, 1 change"])
+    #expect(state.offline?.on == false)
     let left = try frame("PrivacyLeft")
     let rows = privacyLeftState(
         left.source.loader.list(
@@ -217,72 +184,90 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(listed[1].chat == RecordText("Fix the failing date test"))
 }
 
-@MainActor @Test func generalShowsTheOwnersZoneAndTheTwoSwitches() throws {
-    let frame = try frame("SetGeneral")
+@MainActor private func general(_ screen: String) async throws -> SetGeneralState {
+    let frame = try frame(screen)
     let services = frame.services
     let presses = SetGeneralPresses(
         acts: nil, steps: services.steps, source: services.stepSource,
-        switches: services.switches, alerting: services.alerting)
-    let state = setGeneralState(
+        switches: services.switches, loginItem: services.loginItem)
+    await presses.readLoginItem()
+    return setGeneralState(
         SetGeneralInputs(
             state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts, macZone: frame.macZone(),
             version: services.appVersion, working: frame.source.store.status?.working ?? []),
         switches: services.switches, presses: presses)
-    #expect(state.zone.shown == .named(RecordText("Europe/London")))
-    #expect(state.showInMenuBar)
-    #expect(!state.notifyMe)
 }
 
-@MainActor @Test func generalWaitsToUpdateWhileAChatRuns() throws {
-    let frame = try frame("SetGeneral.waiting")
-    let services = frame.services
-    let presses = SetGeneralPresses(
-        acts: nil, steps: services.steps, source: services.stepSource,
-        switches: services.switches, alerting: services.alerting)
-    let state = setGeneralState(
-        SetGeneralInputs(
-            state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
-            facts: frame.source.store.facts, macZone: frame.macZone(),
-            version: services.appVersion, working: frame.source.store.status?.working ?? []),
-        switches: services.switches, presses: presses)
-    #expect(state.updateWaits == "Can't update while a chat is running")
+@MainActor @Test func generalHasItsSwitchesAndAnotherZonesRow() async throws {
+    let state = try await general("SetGeneral")
+    #expect(state.opensAtLogin == .on)
+    #expect(state.showInMenuBar)
+    #expect(state.stayAwake?.on == true)
+    #expect(state.openFromAnyApp)
+    #expect(state.zone == nil)
+    #expect(
+        try await general("SetGeneral.waiting").zone?.shown
+            == .named(RecordText("Europe/London")))
+}
+
+@MainActor @Test func generalWaitsToUpdateWhileAChatRuns() async throws {
+    #expect(
+        try await general("SetGeneral.waiting").updateWaits
+            == "Can't update while a chat is running")
 }
 
 @MainActor @Test func developerShowsTheViewerAnsweringAndOpensNothingInAPicture() throws {
     let frame = try frame("SetDeveloper")
     let services = frame.services
+    let loader = frame.source.loader
     let state = setDeveloperState(
-        state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
-        facts: frame.source.store.facts, developerOpens: true, modelTestOpens: true,
+        SetDeveloperInputs(
+            state: frame.state, settings: loader.state(Calls.settingsGet, .init()),
+            day: loader.state(
+                Calls.recordDay, RecordDayParams(day: developerToday(frame.now()))),
+            facts: frame.source.store.facts, trial: nil),
         switches: services.switches,
         presses: SetDeveloperPresses(
             acts: nil, switches: services.switches, opener: services.opener))
     #expect(state.viewer == .answering(TraceAddress(port: 6006, path: "/")))
+    #expect(state.newestRun.run != nil)
     #expect(state.port.saved == 6006)
     #expect(!state.opens)
 }
 
-@MainActor @Test func permissionsListTheRulesTheFixedRulesAndTheInstructions() throws {
+@MainActor @Test func permissionsListTheKindsOfWorkAndWhatWasAllowed() throws {
     let frame = try frame("SetPermissions")
     let loader = frame.source.loader
     let state = setPermissionsState(
         SetPermissionsInputs(
-            state: frame.state, settings: loader.state(Calls.settingsGet, .init()),
-            rules: loader.state(Calls.ruleList, .init()),
-            instructions: loader.state(Calls.instructionsGet, .init()),
-            facts: frame.source.store.facts, ruleTryOpens: true),
-        presses: SetPermissionsPresses(acts: nil))
+            state: frame.state, rules: loader.state(Calls.ruleList, .init()),
+            folders: loader.state(Calls.diskFolderList, .init()),
+            facts: frame.source.store.facts))
     guard case .listed(let listed) = state.rules else {
         Issue.record("SetPermissions drew \(state.rules)")
         return
     }
-    #expect(listed.rules.count == 3)
-    #expect(listed.fixed.count == 3)
-    guard case .shown = state.instructions.text else {
-        Issue.record("The instructions drew \(state.instructions.text)")
+    #expect(listed.work.map(\.kind) == PermissionKind.known)
+    #expect(listed.allowed.count == 1)
+    guard case .listed(let folders, _) = state.folders else {
+        Issue.record("SetPermissions drew \(state.folders)")
         return
     }
+    #expect(folders.map(\.name) == [RecordText("House papers")])
+}
+
+@MainActor @Test func theInstructionsAreReadIntoTheirPage() throws {
+    let frame = try frame("SetInstructions")
+    let state = setInstructionsState(
+        frame.source.loader.state(Calls.instructionsGet, .init()), state: frame.state,
+        facts: frame.source.store.facts)
+    guard case .shown(let text, _, let save) = state else {
+        Issue.record("SetInstructions drew \(state)")
+        return
+    }
+    #expect(!text.isEmpty)
+    #expect(save.sends)
 }
 
 @MainActor @Test func secretsListEverySecretAndTheFormOpensOnTheOneNamed() throws {

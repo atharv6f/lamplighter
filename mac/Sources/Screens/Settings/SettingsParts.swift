@@ -89,18 +89,35 @@ extension ActState {
     var button: ActButtonState { self == .sending ? .sending : .ready }
 }
 
-/// A choice drawn as the canvas's chip with a chevron, which opens the
-/// choices in a menu under it: the decision of a rule, the mode a new chat
-/// starts in, what does the work.
+/// A row with a switch at its right.
+struct SettingsSwitchRow: View {
+    let name: AppWords
+    var detail: AppWords?
+    let isOn: Bool
+    /// What flipping it does. The switch moves once `isOn` does.
+    let flip: @MainActor (Bool) -> Void
+
+    var body: some View {
+        SettingsRow(name, detail: detail) {
+            Toggle(isOn: Binding(get: { isOn }, set: { flip($0) })) {
+                Text(verbatim: name.text)
+            }
+            .toggleStyle(.canvasSwitch)
+            .labelsHidden()
+        }
+    }
+}
+
+/// A choice at the right of its row: what is chosen, with a mark that opens
+/// the choices in a menu under it.
 struct SettingsPicker<Value: Hashable>: View {
-    /// The words on the chip: the choice as it stands.
+    /// The words at the right: the choice as it stands.
     let shown: ShownValue
     /// The choices, in the menu's order, with their words.
     let choices: [(value: Value, words: AppWords)]
     /// The one chosen now, ticked in the menu.
     let chosen: Value?
-    /// What VoiceOver calls the chip, where the page has many alike. Else it
-    /// reads the words on it.
+    /// What VoiceOver calls the choice. Else it reads the words of it.
     var spoken: AttributedString?
     /// What picking one does.
     let pick: (Value) -> Void
@@ -110,9 +127,9 @@ struct SettingsPicker<Value: Hashable>: View {
         Button {
             open.toggle()
         } label: {
-            SettingsShown(shown, role: .said)
+            SettingsShown(shown, role: .settingValue)
         }
-        .buttonStyle(.chip)
+        .buttonStyle(.settingChoice)
         .accessibilityLabel(Text(spoken ?? AttributedString()), isEnabled: spoken != nil)
         .menuOverPage(isOpen: open) {
             PageMenu(close: { open = false }) {

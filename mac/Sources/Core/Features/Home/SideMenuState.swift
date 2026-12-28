@@ -11,8 +11,6 @@ import Words
 /// A place of the side menu, in the canvas's order.
 public enum SidePlace: Sendable, Hashable, CaseIterable {
     case jobs, memory, skills, connections
-    /// Listed only while the app's own switch for it is on.
-    case developer
 }
 
 /// The row of the side menu whose page is shown now.
@@ -128,12 +126,12 @@ public struct SideMenuSources {
 }
 
 /// Builds the side menu from its stores, the time now, the lamp, the route
-/// shown, the app's switch for the developer's place, the chats that stay
+/// shown, the chats that stay
 /// listed when their folder closes, the open chat when it keeps its row among
 /// the chats, and whether the gate opens a route.
 @MainActor public func sideMenuState(
     from sources: SideMenuSources, now: Date, lamp: Lamp, live: Bool,
-    route: Route, showsDeveloper: Bool,
+    route: Route,
     staying: Set<SessionId> = [], keepsItsRow: SessionId? = nil, opens: (Route) -> Bool
 ) -> SideMenuState {
     let waiting = needsYouRows(sources.main, now: now)
@@ -151,7 +149,7 @@ public struct SideMenuSources {
                 inside.filter { folder.id == open || staying.contains($0.id) }, asking: asking))
     }
     let filed = Set(folders.map(\.id))
-    let places = SidePlace.allCases.filter { $0 != .developer || showsDeveloper }
+    let places = SidePlace.allCases
     let fixedRows = [SideRow.brand, .newChat, .search, .settings] + places.map(SideRow.place)
     return SideMenuState(
         lamp: lamp, live: live,
@@ -204,7 +202,6 @@ private func pageRoute(of row: SideRow) -> Route {
     case .place(.memory): .memory
     case .place(.skills): .skills
     case .place(.connections): .connections
-    case .place(.developer): .developer
     case .folder(let folder): .folder(folder)
     case .chat(let session): .chat(session)
     }
@@ -284,9 +281,11 @@ private func sideRow(of route: Route) -> SideRow? {
     case .search: return .search
     case .folder(let folder): return .folder(folder)
     case .status, .notices, .keepHere, .leaveSafeMode: return .brand
-    // Past questions opens from the permissions, and the weekly check of
-    // passed runs from the developer settings.
-    case .settings, .questionHistory, .audit, .memoryTest: return .settings
+    // The rest of these open from the developer settings.
+    case .settings, .questionHistory, .audit, .memoryTest, .recordSent, .recordCompare, .rerun,
+        .words, .killTests, .parts, .machinery, .safetyRecord, .improvement, .configs,
+        .experiments:
+        return .settings
     default: return sidePlace(of: route.name).map(SideRow.place)
     }
 }
@@ -298,9 +297,6 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .memory, .memoryFact: .memory
     case .skills, .skill, .addSkill, .newSkill, .candidate: .skills
     case .connections, .connector, .addAccount, .sentAndChanged, .sentOne: .connections
-    case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
-        .safetyRecord, .improvement, .configs, .experiments:
-        .developer
     default: nil
     }
 }

@@ -4,10 +4,9 @@
 
 import Words
 
-/// An entry of the settings' side menu, in the canvas's order. "Developer"
-/// is always listed here, whatever the app's own switch for it says.
+/// An entry of the settings' side menu, in the canvas's order.
 public enum SettingsEntry: Sendable, Hashable, CaseIterable {
-    case general, models, permissions, usage, privacy, developer
+    case general, models, permissions, notifications, usage, privacy, developer
 
     /// The page the entry opens.
     public var page: SettingsPage {
@@ -15,6 +14,7 @@ public enum SettingsEntry: Sendable, Hashable, CaseIterable {
         case .general: .general
         case .models: .models
         case .permissions: .permissions
+        case .notifications: .notifications
         case .usage: .usage
         case .privacy: .privacy
         case .developer: .developer
@@ -28,6 +28,7 @@ public enum SettingsEntry: Sendable, Hashable, CaseIterable {
         case .general: "General"
         case .models: "Models"
         case .permissions: "Permissions"
+        case .notifications: "Notifications"
         case .usage: "Usage"
         case .privacy: "Privacy"
         case .developer: "Developer"
@@ -39,9 +40,10 @@ extension SettingsPage {
     /// The entry the page is under, which the menu marks while it is shown.
     public var entry: SettingsEntry {
         switch self {
-        case .general, .deleted: .general
+        case .general, .deleted, .shortcuts, .instructions: .general
         case .models: .models
-        case .permissions, .ruleTry: .permissions
+        case .permissions: .permissions
+        case .notifications: .notifications
         case .usage: .usage
         case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
             .secretAdd:
@@ -54,13 +56,14 @@ extension SettingsPage {
     /// that page's words. Nil for an entry's own page, which the menu opens.
     public var reachedFrom: (page: SettingsPage, words: AppWords)? {
         switch self {
-        case .deleted: (.general, SettingsEntry.general.words)
+        case .deleted, .shortcuts, .instructions: (.general, SettingsEntry.general.words)
         case .modelTest: (.developer, SettingsEntry.developer.words)
-        case .ruleTry: (.permissions, SettingsEntry.permissions.words)
-        case .privacyLeft, .protections, .secrets: (.privacy, SettingsEntry.privacy.words)
-        case .limits, .signedConfirmation: (.protections, "How you are protected")
-        case .secretAdd: (.secrets, "Secrets")
-        case .general, .models, .permissions, .usage, .privacy, .developer: nil
+        case .privacyLeft, .protections, .secrets, .signedConfirmation:
+            (.privacy, SettingsEntry.privacy.words)
+        case .limits: (.protections, ProtectionsWords.title)
+        case .secretAdd: (.secrets, SetSecretsWords.title)
+        case .general, .models, .permissions, .notifications, .usage, .privacy, .developer:
+            nil
         }
     }
 }
@@ -86,8 +89,6 @@ public func settingsMenuState(page: SettingsPage, opens: (Route) -> Bool) -> Set
 
 /// The settings' frame's own words.
 public enum SettingsFrameWords {
-    /// The heading over the entries.
-    public static let heading: AppWords = "Settings"
     /// The link at the top of the menu, out of the settings.
     public static let back: AppWords = "Back"
 }

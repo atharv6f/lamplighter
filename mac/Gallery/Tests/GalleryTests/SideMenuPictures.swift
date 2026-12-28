@@ -73,12 +73,12 @@ import Testing
 }
 
 @Test @MainActor func theSettingsMenu() {
-    let view = SettingsMenu("Settings") {
+    let view = SettingsMenu {
         SideItem("Back", icon: .back, isHere: false) {}
     } pages: {
-        SideItem("General", level: .chat, isHere: true) {}
-        SideItem("Models", level: .chat, isHere: false) {}
-        SideItem("Permissions", level: .chat, isHere: false) {}
+        SideItem("General", icon: .sliders, isHere: true) {}
+        SideItem("Models", icon: .chip, isHere: false) {}
+        SideItem("Permissions", icon: .hand, isHere: false) {}
     }
     .frame(width: 260, height: 360)
     expectPicture(of: view, named: "Settings menu", in: "blocks")

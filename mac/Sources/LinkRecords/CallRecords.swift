@@ -7306,7 +7306,7 @@ public struct PhoneUnpairReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What left this Mac in a period, one by one and summed by kind.
+/// What left this Mac in a period, one by one and summed by where it went.
 public struct PrivacyLeftParams: Codable, Sendable, Equatable {
     /// From this moment.
     public let from: Time
@@ -7341,13 +7341,14 @@ public struct PrivacyLeftParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What left this Mac in a period, one by one and summed by kind.
+/// What left this Mac in a period, one by one and summed by where it went.
 public struct PrivacyLeftReturns: Codable, Sendable, Equatable {
     /// The page, newest first.
     public let entries: [OutwardEntry]
 
-    /// How many of each kind in the whole period, by kind.
-    public let sums: [String: Int]
+    /// How many in the whole period, by how it left, where it went and whether it changes something
+    /// there. The most first.
+    public let sums: [OutwardSum]
 
     /// Where the next page starts, when there is one.
     public let next: Cursor?
@@ -7356,7 +7357,7 @@ public struct PrivacyLeftReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(entries: [OutwardEntry], sums: [String: Int], next: Cursor? = nil, atPos: Pos) {
+    public init(entries: [OutwardEntry], sums: [OutwardSum], next: Cursor? = nil, atPos: Pos) {
         self.entries = entries
         self.sums = sums
         self.next = next
@@ -8399,27 +8400,23 @@ public struct SettingsSetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The owner's rules in order, the three fixed rules, and how long a question stays open.
+/// What the owner's rules say of each kind of work, and the rules that are apart from those, such
+/// as a command that is always allowed.
 public struct RuleListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
     }
 }
 
-/// The owner's rules in order, the three fixed rules, and how long a question stays open.
+/// What the owner's rules say of each kind of work, and the rules that are apart from those, such
+/// as a command that is always allowed.
 public struct RuleListReturns: Codable, Sendable, Equatable {
-    /// The owner's rules. The first that matches decides. A call no rule matches asks.
+    /// One for each kind of work, in the order Settings shows them.
+    public let permissions: [Permission]
+
+    /// The owner's other rules, in order. A rule that Lamplighter ships with is left out while it
+    /// is as shipped.
     public let rules: [Rule]
-
-    /// The three fixed rules.
-    public let fixed: [FixedRule]
-
-    /// How long a question stays open. The settings ship with 4320, three days.
-    public let questionMinutes: Int
-
-    /// Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action
-    /// that cannot be undone, or for anything after outside text. New to build.
-    public let suggested: [Rule]
 
     /// The owner's draft as it stands. A change passes it back.
     public let draftHash: Hash
@@ -8428,96 +8425,52 @@ public struct RuleListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(rules: [Rule], fixed: [FixedRule], questionMinutes: Int, suggested: [Rule], draftHash: Hash, atPos: Pos) {
+    public init(permissions: [Permission], rules: [Rule], draftHash: Hash, atPos: Pos) {
+        self.permissions = permissions
         self.rules = rules
-        self.fixed = fixed
-        self.questionMinutes = questionMinutes
-        self.suggested = suggested
         self.draftHash = draftHash
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case permissions
         case rules
-        case fixed
-        case questionMinutes = "question_minutes"
-        case suggested
         case draftHash = "draft_hash"
         case atPos = "at_pos"
     }
 }
 
-/// Try a rule against the owner's past questions before it applies. It changes nothing.
-public struct RuleTryParams: Codable, Sendable, Equatable {
-    /// The rule to try.
-    public let rule: Rule
+/// Set what one kind of work may do. It is a change to the config in use: the service changes the
+/// owner's draft and puts it in use in one step. If the draft already differed from the config in
+/// use, the challenge lists every difference, because all of it goes in use.
+public struct PermissionSetParams: Codable, Sendable, Equatable {
+    /// The kind of work.
+    public let kind: PermissionKind
 
-    /// How many past questions to try it against.
-    public let last: Int?
-
-    /// Makes the record from its fields.
-    public init(rule: Rule, last: Int? = nil) {
-        self.rule = rule
-        self.last = last
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case rule
-        case last
-    }
-}
-
-/// Try a rule against the owner's past questions before it applies. It changes nothing.
-public struct RuleTryReturns: Codable, Sendable, Equatable {
-    /// What it would have done.
-    public let trial: RuleTrial
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(trial: RuleTrial, atPos: Pos) {
-        self.trial = trial
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case trial
-        case atPos = "at_pos"
-    }
-}
-
-/// Add a rule or change one. It is a change to the config in use: the service changes the owner's
-/// draft and puts it in use in one step. If the draft already differed from the config in use, the
-/// challenge lists every difference, because all of it goes in use.
-public struct RulePutParams: Codable, Sendable, Equatable {
-    /// The rule as it should be.
-    public let rule: Rule
-
-    /// The id of the rule it goes before. Left out: last.
-    public let before: String?
+    /// `allow`, `ask` or `deny`.
+    public let decision: Decision
 
     /// The draft as the owner saw it.
     public let draftHash: Hash
 
     /// Makes the record from its fields.
-    public init(rule: Rule, before: String? = nil, draftHash: Hash) {
-        self.rule = rule
-        self.before = before
+    public init(kind: PermissionKind, decision: Decision, draftHash: Hash) {
+        self.kind = kind
+        self.decision = decision
         self.draftHash = draftHash
     }
 
     private enum CodingKeys: String, CodingKey {
-        case rule
-        case before
+        case kind
+        case decision
         case draftHash = "draft_hash"
     }
 }
 
-/// Add a rule or change one. It is a change to the config in use: the service changes the owner's
-/// draft and puts it in use in one step. If the draft already differed from the config in use, the
-/// challenge lists every difference, because all of it goes in use.
-public struct RulePutReturns: Codable, Sendable, Equatable {
+/// Set what one kind of work may do. It is a change to the config in use: the service changes the
+/// owner's draft and puts it in use in one step. If the draft already differed from the config in
+/// use, the challenge lists every difference, because all of it goes in use.
+public struct PermissionSetReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

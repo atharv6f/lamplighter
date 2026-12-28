@@ -1,9 +1,9 @@
-// The general page: this Mac's part of Lamplighter, the app's two switches,
-// the time zone, the version, the way to what was deleted, and the two Mac
-// steps behind their cards,
-// "Check now" and "Uninstall". "Keep Lamplighter running" is drawn on and
-// cannot be pressed: no step installs from this page.
+// The general page: opening at login, the lamp in the menu bar, staying awake,
+// the key that opens the app from any other, the version with its update, and
+// the ways to what was deleted, the shortcuts and the instructions. The two
+// Mac steps, the update and uninstalling, run behind their cards.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -25,24 +25,26 @@ struct SetGeneralPage: View {
         _presses = State(
             initialValue: SetGeneralPresses(
                 acts: context.acts, steps: context.steps, source: context.stepSource,
-                switches: context.switches, alerting: context.alerting, update: context.update))
+                switches: context.switches, loginItem: context.services.loginItem,
+                update: context.update))
     }
 
     var body: some View {
         let loader = context.source.loader
-        let settings = loader.state(Calls.settingsGet, SettingsGetParams())
         let macZone = context.macZone()
         let state = setGeneralState(
             SetGeneralInputs(
-                state: context.state, settings: settings, facts: context.source.store.facts,
-                macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion,
-                working: context.source.store.status?.working ?? []),
+                state: context.state,
+                settings: loader.state(Calls.settingsGet, SettingsGetParams()),
+                facts: context.source.store.facts, macZone: macZone.isEmpty ? nil : macZone,
+                version: context.appVersion, working: context.source.store.status?.working ?? []),
             switches: context.switches, presses: presses)
         ScrollViewReader { page in
-            PlacePage(SetGeneralWords.title) {
+            PlacePage(SetGeneralWords.title, width: .settings) {
                 SetGeneralThisMac(
                     state: state, presses: presses, context: context, macZone: macZone)
-                SetGeneralLamplighter(state: state, presses: presses, context: context)
+                SetGeneralVersion(state: state, presses: presses, context: context)
+                SetGeneralMore(state: state, presses: presses, context: context)
             }
             // A step's card is drawn under the group, which can be below the
             // window's bottom: a first press that showed nothing in view
@@ -59,6 +61,12 @@ struct SetGeneralPage: View {
             }
         }
         .reopens(onNewAppOf: state.update, context)
+        .task { await presses.readLoginItem() }
+        // The owner comes back from System Settings, where they may have
+        // allowed it.
+        .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+        ) { _ in Task { await presses.readLoginItem() } }
         .onDisappear {
             presses.zone?.leave()
             presses.stayAwake?.leave()
@@ -68,7 +76,7 @@ struct SetGeneralPage: View {
     }
 }
 
-/// "This Mac": running, staying awake, the menu bar, notifications and the time zone.
+/// How the app and this Mac go together.
 private struct SetGeneralThisMac: View {
     let state: SetGeneralState
     let presses: SetGeneralPresses
@@ -76,63 +84,40 @@ private struct SetGeneralThisMac: View {
     let macZone: String
 
     var body: some View {
-        SettingsGroup(SetGeneralWords.thisMac) {
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.keepRunning, .itemTitle) },
-                detail: { Phrase(SetGeneralWords.keepRunningDetail, .itemDetail) },
-                control: {
-                    Toggle(isOn: .constant(state.keepsRunning)) {
-                        Text(verbatim: SetGeneralWords.keepRunning.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    .labelsHidden()
-                    .disabled(true)
-                })
-            if let stayAwake = state.stayAwake {
-                SettingsRow(
-                    title: { Phrase(SetGeneralWords.stayAwake, .itemTitle) },
-                    detail: { Phrase(SetGeneralWords.stayAwakeDetail, .itemDetail) },
-                    control: { stayAwakeSwitch(stayAwake) })
+        SettingsGroup {
+            if let login = state.opensAtLogin {
+                SettingsSwitchRow(
+                    name: SetGeneralWords.openAtLogin,
+                    detail: login == .waitsForSystemSettings ? SetGeneralWords.allowLogin : nil,
+                    isOn: login != .off
+                ) { on in Task { await presses.openAtLogin(on) } }
             }
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.menuBar, .itemTitle) },
-                detail: { Phrase(SetGeneralWords.menuBarDetail, .itemDetail) },
-                control: {
-                    Toggle(
-                        isOn: Binding(
-                            get: { state.showInMenuBar }, set: { presses.showInMenuBar($0) })
-                    ) {
-                        Text(verbatim: SetGeneralWords.menuBar.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    .labelsHidden()
-                })
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.notify, .itemTitle) },
-                detail: {
-                    VStack(alignment: .leading, spacing: Space.inControl) {
-                        Phrase(SetGeneralWords.notifyDetail, .itemDetail)
-                        if let note = state.notifyNote {
-                            Phrase(note, .note)
-                        }
-                    }
-                },
-                control: {
-                    Toggle(
-                        isOn: Binding(
-                            get: { state.notifyMe },
-                            set: { on in Task { await presses.notifyMe(on) } })
-                    ) {
-                        Text(verbatim: SetGeneralWords.notify.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    .labelsHidden()
-                })
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.zone, .itemTitle) },
-                control: { zone })
+            SettingsSwitchRow(name: SetGeneralWords.menuBar, isOn: state.showInMenuBar) {
+                presses.showInMenuBar($0)
+            }
+            if let stayAwake = state.stayAwake {
+                SettingsSwitchRow(
+                    name: SetGeneralWords.stayAwake, detail: SetGeneralWords.stayAwakeDetail,
+                    isOn: stayAwake.on
+                ) { on in keepAwake(on) }
+                .disabled(!stayAwake.flip.sends || presses.stayAwake?.state.isAtAnEnd != true)
+            }
+            SettingsRow(SetGeneralWords.openFromAnyApp) {
+                SettingsPicker(
+                    shown: .words(
+                        state.openFromAnyApp ? SetGeneralWords.optionSpace : SetGeneralWords.noKey),
+                    choices: [
+                        (value: true, words: SetGeneralWords.optionSpace),
+                        (value: false, words: SetGeneralWords.noKey),
+                    ],
+                    chosen: state.openFromAnyApp
+                ) { presses.openFromAnyApp($0) }
+            }
+            if let zone = state.zone {
+                SettingsRow(SetGeneralWords.zone) { zoneChoice(zone) }
+            }
         }
-        if case .disabled(let off) = state.zone.pick {
+        if case .disabled(let off)? = state.stayAwake?.flip {
             Phrase(off.controlsOffWords, .note)
         }
         if let control = presses.stayAwake {
@@ -147,131 +132,63 @@ private struct SetGeneralThisMac: View {
 
     /// The switch shows what the settings say, so a press that did not go
     /// through leaves it as it was.
-    private func stayAwakeSwitch(_ shown: SetGeneralStayAwake) -> some View {
-        Toggle(
-            isOn: Binding(
-                get: { shown.on },
-                set: { on in
-                    guard let rev = shownRev else { return }
-                    Task { await presses.keepAwake(on, shownRev: rev) { shownRev == rev } }
-                })
-        ) {
-            Text(verbatim: SetGeneralWords.stayAwake.text)
-        }
-        .toggleStyle(.canvasSwitch)
-        .labelsHidden()
-        .disabled(!shown.flip.sends || presses.stayAwake?.state.isAtAnEnd != true)
+    private func keepAwake(_ on: Bool) {
+        guard let rev = shownRev else { return }
+        Task { await presses.keepAwake(on, shownRev: rev) { shownRev == rev } }
     }
 
     /// The mark of the settings as the page draws them now.
     private var shownRev: Rev? {
-        guard
-            case .loaded(let answer) = context.source.loader.state(
-                Calls.settingsGet, SettingsGetParams())
-        else { return nil }
-        return answer.rev
+        context.source.loader.state(Calls.settingsGet, SettingsGetParams()).answer?.rev
     }
 
-    /// The zone as it stands, and "Same as this Mac" to pick when it is not.
-    @ViewBuilder private var zone: some View {
-        switch state.zone.shown {
-        case .sameAsThisMac: Phrase(SetGeneralWords.sameAsThisMac, .said)
-        case .named(let name):
-            HStack(spacing: Space.blocks) {
-                RecordTextView(name, role: .said)
-                pickControl
-            }
-        case .notSet:
-            HStack(spacing: Space.blocks) {
-                Phrase(SetGeneralWords.zoneNotSet, .said)
-                pickControl
-            }
-        case .couldNotRead: Phrase(ReadWords.couldNotRead, .said)
-        case .loading: EmptyView()
+    /// The zone the times are in, with this Mac's to pick in its place.
+    @ViewBuilder private func zoneChoice(_ zone: SetGeneralZone) -> some View {
+        switch zone.shown {
+        case .couldNotRead: Phrase(ReadWords.couldNotRead, .settingValue)
+        case .notSet: zoneChoice(.words(SetGeneralWords.zoneNotSet), pick: zone.pick)
+        case .named(let name): zoneChoice(.notKnown(name), pick: zone.pick)
         }
     }
 
-    @ViewBuilder private var pickControl: some View {
-        if state.zone.pick.drawn,
-            case .loaded(let answer) = context.source.loader.state(
-                Calls.settingsGet, SettingsGetParams())
-        {
-            let loader = context.source.loader
-            let rev = answer.rev
-            ActButton(
-                SetGeneralWords.sameAsThisMac, kind: .line, height: .small,
-                state: state.zone.act.button
-            ) {
-                Task {
-                    await presses.pickZone(macZone, shownRev: rev) {
-                        guard
-                            case .loaded(let now) = loader.state(
-                                Calls.settingsGet, SettingsGetParams())
-                        else { return false }
-                        return now.rev == rev
-                    }
-                }
+    @ViewBuilder private func zoneChoice(_ shown: ShownValue, pick: MaySend) -> some View {
+        if pick.drawn {
+            SettingsPicker(
+                shown: shown, choices: [(value: true, words: SetGeneralWords.sameAsThisMac)],
+                chosen: nil
+            ) { _ in
+                guard let rev = shownRev else { return }
+                Task { await presses.pickZone(macZone, shownRev: rev) { shownRev == rev } }
             }
-            .disabled(!state.zone.pick.sends)
+            .disabled(!pick.sends || presses.zone?.state.isAtAnEnd != true)
+        } else {
+            SettingsShown(shown, role: .settingValue)
         }
     }
 }
 
-/// "Lamplighter": the version with "Check now", updates by itself, the
-/// set-up again, and "Uninstall".
-private struct SetGeneralLamplighter: View {
+/// The version, and "Check now", which updates Lamplighter.
+private struct SetGeneralVersion: View {
     let state: SetGeneralState
     let presses: SetGeneralPresses
     let context: ScreenContext
 
     var body: some View {
-        SettingsGroup(SetGeneralWords.lamplighter) {
+        SettingsGroup {
             SettingsRow(
-                title: { Phrase(SetGeneralWords.appVersion, .itemTitle) },
-                detail: {
-                    VStack(alignment: .leading, spacing: Space.related) {
-                        HStack(spacing: 0) {
-                            RecordTextView(state.version, role: .itemDetail)
-                            Phrase(SetGeneralWords.builtHere, .itemDetail)
-                        }
-                        if let waits = state.updateWaits {
-                            Phrase(waits, .itemDetail)
-                        }
+                title: {
+                    HStack(spacing: Space.inControl) {
+                        Phrase(SetGeneralWords.version, .settingName)
+                        RecordTextView(state.version, role: .settingName)
                     }
                 },
+                detail: { if let waits = state.updateWaits { Phrase(waits, .note) } },
                 control: {
                     if case .drawn(let stage) = state.update {
-                        SettingsStepButton(
-                            words: SetGeneralWords.checkNow, kind: .line, stage: stage,
-                            ask: { presses.update.ask() }
-                        )
-                        .disabled(state.updateWaits != nil)
-                    }
-                })
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.checksByItself, .itemTitle) },
-                detail: { Phrase(SetGeneralWords.checksByItselfDetail, .itemDetail) },
-                control: {
-                    // There is no update feed to ask, so the switch is
-                    // drawn off and cannot be pressed.
-                    Toggle(isOn: .constant(false)) {
-                        Text(verbatim: SetGeneralWords.checksByItself.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    .labelsHidden()
-                    .disabled(true)
-                })
-            if context.opens(.settings(.deleted)) {
-                SetGeneralDeleted(context: context)
-            }
-            SettingsRow(
-                title: { Phrase(SetGeneralWords.uninstall, .itemTitle) },
-                detail: { Phrase(SetGeneralWords.uninstallDetail, .itemDetail) },
-                control: {
-                    if case .drawn(let stage) = state.uninstall {
-                        SettingsStepButton(
-                            words: SetGeneralWords.uninstall, kind: .remove, stage: stage,
-                            ask: { presses.uninstall.ask() })
+                        Button(SetGeneralWords.checkNow.text) { presses.update.ask() }
+                            .buttonStyle(.settingWord)
+                            .disabled(
+                                state.updateWaits != nil || stage == .asking || stage == .running)
                     }
                 })
         }
@@ -287,6 +204,37 @@ private struct SetGeneralLamplighter: View {
                 UpdateReopen(context: context)
             }
         }
+    }
+}
+
+/// The ways to the pages under this one, and uninstalling.
+private struct SetGeneralMore: View {
+    let state: SetGeneralState
+    let presses: SetGeneralPresses
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        SettingsGroup {
+            if context.opens(.settings(.deleted)) {
+                SettingsLinkRow(DeletedWords.row, value: howManyDeleted) {
+                    context.navigation.open(.settings(.deleted))
+                }
+                .holdingRead(Calls.deletedList, DeletedListParams(), in: loader)
+            }
+            SettingsLinkRow(SetShortcuts.title) {
+                context.navigation.open(.settings(.shortcuts))
+            }
+            if context.opens(.settings(.instructions)) {
+                SettingsLinkRow(SetInstructionsWords.title) {
+                    context.navigation.open(.settings(.instructions))
+                }
+            }
+            if case .drawn(let stage) = state.uninstall {
+                SettingsLinkRow(SetGeneralWords.uninstallRow) { presses.uninstall.ask() }
+                    .disabled(stage == .asking || stage == .running)
+            }
+        }
         if case .drawn(let stage) = state.uninstall {
             SettingsStepAfter(
                 stage: stage,
@@ -299,26 +247,11 @@ private struct SetGeneralLamplighter: View {
             .id(SetGeneralCard.uninstall)
         }
     }
-}
 
-/// "Deleted things", with how many there are, which opens their page.
-private struct SetGeneralDeleted: View {
-    let context: ScreenContext
-
-    var body: some View {
-        let loader = context.source.loader
-        SettingsLinkRow(
-            title: { Phrase(DeletedWords.row, .itemTitle) },
-            control: {
-                if case .loaded(let answer) = loader.state(
-                    Calls.deletedList, DeletedListParams())
-                {
-                    Phrase(countWords(answer.things.count), .itemDetail)
-                }
-            },
-            action: { context.navigation.open(.settings(.deleted)) }
-        )
-        .holdingRead(Calls.deletedList, DeletedListParams(), in: loader)
+    private var howManyDeleted: AppWords? {
+        context.source.loader.state(Calls.deletedList, DeletedListParams()).answer.map {
+            countWords($0.things.count)
+        }
     }
 }
 
