@@ -142,7 +142,39 @@ def test_a_model_that_writes_mermaid_is_told_of_the_block() -> None:
     faults = run(FORM.faults(at))
     assert isinstance(faults, tuple)
     (fault,) = faults
-    assert fault.startswith(f"The block {part_id(1)} is Mermaid")
+    assert fault.startswith(f"The code block {part_id(1)} is a drawing in Mermaid.")
+
+
+@pytest.mark.parametrize(
+    "drawn",
+    [
+        "┌─────┐\n│ In  │\n└──┬──┘\n   ▼\n  Out",
+        "+----+\n| In |\n+----+",
+        "In --> Check --> Out",
+        "Parcel comes in\n  ↓\nDamaged?\n  ↓\nSend it back",
+        "In -> Check -> Out",
+    ],
+)
+def test_a_drawing_made_of_signs_is_told_how_a_diagram_is_written(drawn: str) -> None:
+    faults = run(FORM.faults(document(f"Hello.\n\n```\n{drawn}\n```")))
+    assert isinstance(faults, tuple)
+    (fault,) = faults
+    assert fault.startswith(f"The code block {part_id(2)} is a drawing made of signs.")
+    _, _, rest = fault.partition("on the next line ")
+    (told,) = drafts(f"```diagram\n{rest.removesuffix(', then ```.')}\n```")
+    assert "broken" not in told.body
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "```\nphotos/\n├── may/\n│   └── boat.jpg\n└── june/\n```",
+        "```python\ndef a() -> int: ...\ndef b() -> int: ...\n```",
+        "```\nmake check --all\nx = y > 2\n```",
+    ],
+)
+def test_other_code_is_no_drawing(block: str) -> None:
+    assert run(FORM.faults(document(block))) == ()
 
 
 def test_a_diagram_goes_by_its_title() -> None:
