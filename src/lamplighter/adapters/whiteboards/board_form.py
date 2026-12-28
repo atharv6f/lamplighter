@@ -10,7 +10,7 @@ from lamplighter.adapters.board_text import (
     read_board,
     too_full,
 )
-from lamplighter.adapters.whiteboards.board_changes import board_edits
+from lamplighter.adapters.whiteboards.board_changes import board_edits, typed_edits
 from lamplighter.adapters.whiteboards.board_parts import (
     ARROW,
     BOARD,
@@ -156,8 +156,10 @@ class WhiteboardForm:
 
     def arranged(
         self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
-    ) -> tuple[ArtifactEdit, ...] | None:
-        """Give the edit that keeps a box where you dragged it."""
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | None:
+        """Give the edits for a box you dragged, or for words you typed."""
+        if set(asked) == {"text"}:
+            return typed_edits(at, part, asked["text"])
         place = dragged_place(asked.get("at"))
         if part.kind != BOX or place is None or set(asked) != {"at"}:
             return None

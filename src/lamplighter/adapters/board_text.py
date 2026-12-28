@@ -188,8 +188,8 @@ class _Reader:
 
     def box(self, value: Mapping[str, object]) -> Box | None:
         """Give one box, or None and say why."""
-        key, text = _key(value.get("id")), _words(value.get("text"))
-        shape, group = value.get("shape") or "box", _words(value.get("group"))
+        key, text = _key(value.get("id")), plain_words(value.get("text"))
+        shape, group = value.get("shape") or "box", plain_words(value.get("group"))
         if key is None:
             self.problems.append(
                 'Each box needs an "id" such as "b1": letters and digits, at most 24.'
@@ -214,7 +214,7 @@ class _Reader:
     def arrow(self, value: Mapping[str, object]) -> Arrow | None:
         """Give one arrow, or None and say why."""
         start, end = _key(value.get("from")), _key(value.get("to"))
-        text = _words(value.get("text"))
+        text = plain_words(value.get("text"))
         if start is None or end is None:
             self.problems.append(
                 'Each arrow needs "from" and "to", each the id of a box.'
@@ -235,7 +235,7 @@ def _key(value: object) -> str | None:
     return text if isinstance(text, str) and _KEY.fullmatch(text) else None
 
 
-def _words(value: object) -> str | None:
+def plain_words(value: object) -> str | None:
     """Give a text on one line, "" for one left out, and None for no text."""
     if value is None:
         return ""

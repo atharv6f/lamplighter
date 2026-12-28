@@ -88,20 +88,23 @@ struct ArtifactPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Its menu opens over the page.
-            head.zIndex(1)
-            if let earlier = versions.shown, !isGone {
-                // Another version is another view.
-                EarlierVersionView(versions: versions, earlier: earlier, context: context)
-                    .id(earlier.version.version)
-            } else {
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay { SumsBeingWorkedOut(open: open) }
+            // Its menus open over the page and the chat, so the line at the
+            // left is drawn behind them.
+            head.background(alignment: .leading) { edge }.zIndex(1)
+            Group {
+                if let earlier = versions.shown, !isGone {
+                    // Another version is another view.
+                    EarlierVersionView(versions: versions, earlier: earlier, context: context)
+                        .id(earlier.version.version)
+                } else {
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { SumsBeingWorkedOut(open: open) }
+                }
             }
+            .overlay(alignment: .leading) { edge }
         }
         .needs(width: Self.leastWidth)
         .background(Palette.bg)
-        .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
@@ -136,6 +139,9 @@ struct ArtifactPanel: View {
         }
         .onDisappear { beside.comments.closed(beside.read.artifact) }
     }
+
+    /// The line between the chat and the artifact.
+    private var edge: some View { Rectangle().fill(Palette.line).frame(width: 1) }
 
     /// Whether it was deleted, with every version of it.
     private var isGone: Bool { open.state == .gone }
@@ -293,7 +299,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    board: BoardOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    },
                     beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }

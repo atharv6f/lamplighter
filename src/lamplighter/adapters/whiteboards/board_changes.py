@@ -1,4 +1,4 @@
-"""The edits that turn a saved whiteboard into one a model wrote. Pure.
+"""The edits of a saved whiteboard: to one a model wrote, or for typed words. Pure.
 
 A model gives the whole board back, and only what differs is saved. So a box
 it left alone keeps its id, its comments and the place you dragged it to.
@@ -6,8 +6,16 @@ it left alone keeps its id, its comments and the place you dragged it to.
 
 from collections.abc import Iterator
 
-from lamplighter.adapters.board_text import Board
+from lamplighter.adapters.board_text import (
+    LONGEST_LABEL,
+    LONGEST_TEXT,
+    Board,
+    plain_words,
+)
 from lamplighter.adapters.whiteboards.board_parts import (
+    ARROW,
+    BOX,
+    GROUP,
     KeptBoard,
     arrow_draft,
     box_draft,
@@ -17,14 +25,17 @@ from lamplighter.adapters.whiteboards.board_parts import (
 from lamplighter.ports import (
     FIRST,
     LAST,
+    ArtifactAt,
     ArtifactEdit,
     ArtifactPart,
     JsonObject,
+    JsonValue,
     MovePart,
     NewPartId,
     PartDraft,
     ShapePart,
     TakeOutPart,
+    Unreadable,
     WritePart,
     added,
 )
@@ -40,6 +51,42 @@ def board_edits(
     # A new box could get the key a loose arrow still names.
     loose = (TakeOutPart(part.part_id, version) for part in kept.loose)
     return (*loose, *edits)
+
+
+def typed_edits(
+    at: ArtifactAt, part: ArtifactPart, typed: JsonValue
+) -> tuple[ArtifactEdit, ...] | Unreadable | None:
+    """Give the edits for the words you typed on a part, or say what is wrong.
+
+    None for a part that shows no words of its own.
+    """
+    words = plain_words(typed) if isinstance(typed, str) else None
+    if words is None or part.kind not in (BOX, GROUP, ARROW):
+        return None
+    most = LONGEST_TEXT if part.kind == BOX else LONGEST_LABEL
+    if len(words) > most:
+        return Unreadable((f"There is room for {most} characters here.",))
+    if not words and part.kind != ARROW:
+        return Unreadable(("This can't be empty.",))
+    if part.kind != GROUP:
+        body = {**part.body, "text": words}
+        same = part.body == body
+        return () if same else (WritePart(part.part_id, at.version, body, words),)
+    if words == part.name:
+        return ()
+    # A model tells groups apart by their names.
+    if any(other.kind == GROUP and other.name == words for other in at.parts):
+        return Unreadable((f"Another group is called {words} already.",))
+    return _renamed(part, words, at.version)
+
+
+def _renamed(part: ArtifactPart, name: str, version: int) -> tuple[ArtifactEdit, ...]:
+    draft = group_draft(name)
+    return (
+        ShapePart(part.part_id, version, name, part.settings),
+        # What a search finds it by.
+        WritePart(part.part_id, version, draft.body, draft.words),
+    )
 
 
 class _Changes:
@@ -78,9 +125,7 @@ class _Changes:
             part = self._kept.groups.get(name)
             if part is None and (old := self._renamed_from(name, gone)) is not None:
                 part = gone.pop(old)
-                yield self._shaped(part, name, part.settings)
-                # What a search finds it by.
-                yield self._written(part, group_draft(name))
+                yield from _renamed(part, name, self._version)
             if part is None:
                 (new,) = added([group_draft(name)], None, after, self._new_id)
                 yield new

@@ -43,6 +43,8 @@ draw()
 - Write a number with value.toLocaleString("en-US", {maximumFractionDigits: 2}), and
   don't cut zeros off its text: 10 would be 1. Round a time to whole seconds before
   you part it into minutes and seconds, or 7:59.6 is 7:60.
+- A field for a number that can have a part needs step="any". Show a dash where a sum
+  would divide by 0.
 - onChange calls draw each time rows have changed, and not when the page opens, so
   call it once yourself. Let draw ask for the rows and show the whole page from them.
 - behind shows the rows of a number when the user presses it. Call it in draw for
