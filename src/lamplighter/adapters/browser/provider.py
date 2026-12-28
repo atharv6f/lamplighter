@@ -287,7 +287,7 @@ class BrowserTools:
             await self._lose()
             if name == OPEN:
                 return LOST_AT_OPEN
-            return self._error(STATE_LOST)
+            return self._trouble(STATE_LOST)
         if self._held is None and name != OPEN:
             return self._error(NO_PAGE + ("" if self._ever_held else NEVER_HELD))
         return ""
@@ -309,7 +309,7 @@ class BrowserTools:
         if self._held is not None:
             return self._held
         if self._starts > self._settings.restarts:
-            return self._error(
+            return self._trouble(
                 f"The browser stopped {self._starts} times, so this reader cannot"
                 " go on. Say so in your report."
             )
@@ -630,12 +630,12 @@ class BrowserTools:
         match failure.kind:
             case "server_ended":
                 await self._lose()
-                return self._error(STATE_LOST)
+                return self._trouble(STATE_LOST)
             case "timed_out":
                 # The session stays open, as it promises, but the page may
                 # have moved on, so no ref of the last one is used.
                 self._drop_page()
-                return self._error(
+                return self._trouble(
                     f"The browser did not answer in {seconds:g} seconds, so the call"
                     " was cancelled."
                 )
@@ -688,7 +688,7 @@ class BrowserTools:
                     return sent
                 notes.append(clearing.note)
                 said = sent
-        return self._error(KEEPS_OPENING)
+        return self._trouble(KEEPS_OPENING)
 
     async def _read_back(self, download: Download) -> Note | _Ended:
         # The suggested name is the page's own text, so it is shown escaped
@@ -734,7 +734,7 @@ class BrowserTools:
             return worked
         snapshot = read_snapshot(said.text)
         if snapshot is None:
-            return self._error(UNREADABLE)
+            return self._trouble(UNREADABLE)
         held = self._held_now()
         held.snapshot = snapshot
         held.typed = still_on_page(snapshot, held.typed)
@@ -789,6 +789,11 @@ class BrowserTools:
             effect="none",
         )
 
+    def _trouble(self, text: str) -> ToolResult:
+        # An error of the browser's or the page's, which says nothing against
+        # how the call was written.
+        return replace(self._error(text), refused=False)
+
     def _hidden(self, text: str) -> str:
         return replace_values(text, self._values())
 
@@ -799,7 +804,7 @@ class BrowserTools:
     def _playwright_error(self, said: _Said) -> ToolResult:
         network = self._network()
         text = self._error_text(said)
-        return self._error(f"{text}\n{network}" if network else text)
+        return self._trouble(f"{text}\n{network}" if network else text)
 
 
 _ENDED = (ToolResult, Failure)

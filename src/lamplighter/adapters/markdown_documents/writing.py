@@ -5,9 +5,11 @@ from collections.abc import Callable, Sequence
 from typing import cast
 
 from lamplighter.adapters.markdown_documents.charts import chart_text
+from lamplighter.adapters.markdown_documents.diagrams import diagram_text
 from lamplighter.adapters.markdown_documents.reading import (
     CHART,
     CODE,
+    DIAGRAM,
     ITEM,
     RULE,
     item_depth,
@@ -83,7 +85,9 @@ def _plainest(part: ArtifactPart) -> str:
     a number and a dot, gets each of its marks escaped.
     """
     text = _block(part, escaped=False)
-    if part.kind in (CODE, CHART, RULE) or _reads_back(text, part.kind, part.body):
+    if part.kind in (CODE, CHART, DIAGRAM, RULE) or _reads_back(
+        text, part.kind, part.body
+    ):
         return text
     return _block(part, escaped=True)
 
@@ -127,6 +131,10 @@ def _block(part: ArtifactPart, escaped: bool) -> str:
             broken = part.body.get("broken")
             text = broken if isinstance(broken, str) else chart_text(part.body)
             return _fenced(text, "chart")
+        case "diagram":
+            broken = part.body.get("broken")
+            text = broken if isinstance(broken, str) else diagram_text(part.body)
+            return _fenced(text, "diagram")
         case "code":
             return _fenced(str(part.body["text"]), str(part.body.get("language", "")))
         case "rule":

@@ -17,6 +17,8 @@ struct SaveAsMenu: View {
     /// The kind being made. One is made at a time.
     @State private var making = false
     @State private var made: FileToSave?
+    /// What the save panel says over the file made.
+    @State private var note: AppWords?
 
     var body: some View {
         if !files.isEmpty {
@@ -33,6 +35,7 @@ struct SaveAsMenu: View {
             ) { ended in
                 if case .failure(let error) = ended { NSAlert(error: error).runModal() }
             }
+            .fileDialogMessage(note.map { Text(verbatim: $0.text) })
         }
     }
 
@@ -55,16 +58,17 @@ struct SaveAsMenu: View {
         return UTType(filenameExtension: ending) ?? .data
     }
 
-    private func save(_ file: ArtifactFileKind) async {
+    private func save(_ kind: ArtifactFileKind) async {
         guard !making else { return }
         making = true
         defer { making = false }
         couldNotMake = false
-        guard let file = await file.make() else {
+        guard let file = await kind.make() else {
             couldNotMake = true
             return
         }
         open = false
+        note = kind.note
         made = file
     }
 }

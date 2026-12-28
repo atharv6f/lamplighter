@@ -186,6 +186,13 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.diagram_layout import (
+    DiagramLayout,
+    DrawnArrow,
+    DrawnBox,
+    LaidOutDiagram,
+    needs_places,
+)
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
     DiskFolderStore,
@@ -265,7 +272,7 @@ from lamplighter.ports.experiment_ledger import (
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.folder_store import FolderRow, FolderStore
-from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
@@ -366,6 +373,7 @@ from lamplighter.ports.job_store import (
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
+    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -860,6 +868,11 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "DiagramLayout",
+    "DrawnArrow",
+    "DrawnBox",
+    "LaidOutDiagram",
+    "needs_places",
     "UseBy",
     "UseCard",
     "UseCount",
@@ -1449,6 +1462,7 @@ __all__ = [
     "ModelEvent",
     "ModelProfile",
     "HealthCheck",
+    "MODEL_HEALTH_SECONDS",
     "hidden_character",
     "ModelRequest",
     "NewEvent",
@@ -1516,6 +1530,7 @@ __all__ = [
     "is_time_text",
     "read_saved_json",
     "refused_command",
+    "json_in_order",
     "saved_json",
     "saved_size",
     "to_plain",

@@ -52,6 +52,7 @@ private func answers() -> [HeldAnswer] {
         "parts": .array([
             .object([
                 "words": .string("Total"), "shown": .string("$46.50"), "count": .int(1),
+                "columns": .array([.string("Where"), .string("Amount")]),
                 "rows": .array([
                     .object([
                         "part": .string("p-000000000021"),
@@ -126,7 +127,139 @@ private func answers() -> [HeldAnswer] {
     return found
 }
 
+/// Presses a key on the page, as the keyboard does.
+@MainActor private func key(_ code: UInt16, _ letter: String, in window: NSWindow) throws {
+    for kind in [NSEvent.EventType.keyDown, .keyUp] {
+        let event = try #require(
+            NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: letter, charactersIgnoringModifiers: letter,
+                isARepeat: false, keyCode: code))
+        window.sendEvent(event)
+    }
+}
+
+/// What the page's script said, and the page, which nobody else keeps.
+@MainActor private final class Heard {
+    var said: [String] = []
+    var page: WalledPage?
+}
+
 @Suite(.serialized) @MainActor struct SheetViewTests {
+    @Test(.timeLimit(.minutes(2))) func aPressedNumberIsAskedAboutAnewWhenTheSheetIsFilled()
+        async throws
+    {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let number = "<button data-part=\"p-00000000000c\">$46.50</button>"
+        await page.show("<main>\(number)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        try await press("button", in: view)
+        let asked = "{\"part\":\"p-00000000000c\"}"
+        #expect(try await comesTrue { heard.said == [asked] })
+        // The answer to the first asking may come before this or after it.
+        _ = try await page.call("fill", of: SheetScript.name, with: number)
+        #expect(try await comesTrue { heard.said == [asked, asked] })
+        // One that is gone is not.
+        _ = try await page.call("fill", of: SheetScript.name, with: "<p>Nothing yet</p>")
+        _ = try await page.call("fill", of: SheetScript.name, with: number)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(heard.said == [asked, asked])
+    }
+
+    @Test(.timeLimit(.minutes(2))) func whatIsTypedAfterTabGoesInTheNextCell() async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        func drawn(_ tables: String) throws -> String {
+            SheetPage.content(
+                of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+                canWrite: true)
+        }
+        await page.show("<main>\(try drawn(tables))</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        try await press("td[data-words]", in: view)
+        #expect(
+            try await comesTrue {
+                await ask(view, "return document.activeElement.tagName") == "INPUT"
+            })
+        try key(22, "6", in: window)
+        try key(48, "\t", in: window)
+        #expect(try await comesTrue { heard.said.count == 1 })
+        // The service hasn't answered yet, and the owner types on.
+        try key(19, "2", in: window)
+        try key(23, "5", in: window)
+        try key(48, "\t", in: window)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(heard.said.count == 1)
+        let added = tables.replacingOccurrences(
+            of: "}],\n\"rows_left\"",
+            with: #"},{"id":"p-000000000023","cells":[{"text":"6"},{"text":""}]}],"rows_left""#)
+        _ = try await page.call("fill", of: SheetScript.name, with: try drawn(added))
+        let second = #"{"part":"p-000000000023.p-00000000000b","typed":"25"}"#
+        #expect(try await comesTrue { heard.said.last == second })
+        #expect(heard.said.count == 2)
+    }
+
+    /// A change of another's may come just before or after the answer that a
+    /// cell isn't saved. Either way the owner still has what they typed.
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+    func aRefusedCellKeepsItsWordsWhenTheSheetIsFilled(refusedFirst: Bool) async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let sheet = SheetPage.content(
+            of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+            canWrite: true)
+        await page.show("<main>\(sheet)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        let cell = "p-000000000021.p-00000000000b"
+        _ = await ask(view, "document.querySelector('[data-part=\"\(cell)\"]').focus()")
+        try key(21, "4", in: window)
+        try key(28, "8", in: window)
+        try key(36, "\r", in: window)
+        let said = "{\"part\":\"\(cell)\",\"typed\":\"48\"}"
+        #expect(try await comesTrue { heard.said == [said] })
+        let why = SheetScript.why(cell, "No amount.")
+        let steps = [("refused", why), ("fill", sheet)]
+        for (name, text) in refusedFirst ? steps : steps.reversed() {
+            _ = try await page.call(name, of: SheetScript.name, with: text)
+        }
+        #expect(await ask(view, "return document.querySelector('td input')?.value") == "48")
+        #expect(
+            await ask(view, "return document.querySelector('.card')?.innerText") == "No amount.")
+        // Saved at the second try, it is a cell again.
+        try key(28, "8", in: window)
+        try key(36, "\r", in: window)
+        #expect(try await comesTrue { heard.said.count == 2 })
+        _ = try await page.call("fill", of: SheetScript.name, with: sheet)
+        let left = "return String(document.querySelectorAll('td input, .card').length)"
+        #expect(await ask(view, left) == "0")
+    }
+
     @Test(.timeLimit(.minutes(2))) func aPressedNumberShowsWhatIsBehindIt() async throws {
         let window = try windowShown()
         defer { window.close() }
@@ -138,11 +271,54 @@ private func answers() -> [HeldAnswer] {
         try await press(".number", in: page)
         #expect(
             try await comesTrue {
-                await ask(page, card) == "Meals, $46.50 Alma $46.50 From 1 email"
+                await ask(page, card) == "Meals, $46.50 Where Amount Alma $46.50 From 1 email"
             })
         // A press beside it closes it.
         try await press("h1", in: page)
         #expect(try await comesTrue { await ask(page, card) == "" })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aPressChoosesARowOrANumberToWriteAbout() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let marked = """
+            return [...document.querySelectorAll('[data-lamplighter~=pressed]')]
+                .map(each => each.dataset.part).join()
+            """
+        func shows(_ parts: String) async throws -> Bool {
+            try await comesTrue {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return await ask(page, marked) == parts
+            }
+        }
+        // A cell belongs to its row.
+        try await press("td[data-part=\"p-000000000021.p-00000000000b\"]", in: page)
+        #expect(try await shows("p-000000000021"))
+        // A number shows what is behind it, and is chosen too.
+        try await press(".number", in: page)
+        #expect(try await shows("p-00000000000c"))
+        #expect(
+            try await comesTrue {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return await ask(page, "return document.querySelector('.card h2')?.textContent")
+                    == "Meals, $46.50"
+            })
+        // The card stands over the cells below it until a press beside it closes it.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.querySelector('.card') === null)") == "true"
+            })
+        // Who types in a cell writes about nothing.
+        try await press("td[data-part=\"p-000000000022.p-00000000000a\"]", in: page, clicks: 2)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('td input')?.value") == "City Taxi"
+            })
+        #expect(try await shows(""))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await ask(page, marked) == "")
     }
 
     @Test(.timeLimit(.minutes(2))) func aCellIsTypedInAndSaysWhenItIsNotSaved() async throws {
@@ -162,5 +338,26 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await ask(page, field) == "48")
+    }
+
+    @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        try await press("td[data-words]", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
+                    == "true"
+            })
+        _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
+        // The made-up service takes no act, and what was typed stays.
+        try await press("h1", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card')?.innerText")
+                    == ActWords.notRunning.text
+            })
+        #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
     }
 }

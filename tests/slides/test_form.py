@@ -151,6 +151,31 @@ def test_a_new_style_changes_the_style_alone() -> None:
     assert edits == (WritePart(part_id(1), 1, {"css": css}),)
 
 
+@pytest.mark.parametrize(
+    "text", ["h1 { color: red }", "<style>h1 { color: red }</style>"]
+)
+@pytest.mark.parametrize("after", [FIRST, part_id(1), LAST])
+def test_rules_that_are_added_go_after_those_of_the_style(
+    after: str, text: str
+) -> None:
+    edits = run(FORM.insert(saved(), Place(None, after), text, ids_from(100)))
+    css = f"{STYLE}\nh1 {{ color: red }}"
+    assert edits == (WritePart(part_id(1), 1, {"css": css}),)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Make the headings {bold}<script>go()</script>",
+        "h1 { background: url(https://example.com/a.png) }",
+        "Make the headings red.",
+    ],
+)
+def test_what_is_no_rule_is_not_added_to_the_style(text: str) -> None:
+    found = run(FORM.insert(saved(), Place(None, LAST), text, ids_from(100)))
+    assert isinstance(found, Unreadable)
+
+
 def test_a_deck_written_again_keeps_a_slide_that_stays_and_adds_the_new_one() -> None:
     at = saved()
     new = "<section><h1>Why now</h1></section>\n"
@@ -307,6 +332,24 @@ def test_faults_of_the_parts_are_told_even_when_nothing_could_look() -> None:
     plain = saved(DECK.replace("var(--heading-font)", "Georgia"))
     (told,) = _told(run(form.faults(plain)))
     assert "--heading-font" in told
+
+
+@pytest.mark.parametrize(
+    ("font", "is_told"),
+    [
+        ("", False),
+        ("font: 600 90px/1.1 var(--heading-font);", False),
+        ("font-family: inherit;", False),
+        ("font: 600 90px Georgia;", True),
+        ("font-family: Georgia, serif", True),
+    ],
+)
+def test_only_a_font_of_the_deck_s_own_is_told(font: str, is_told: bool) -> None:
+    # A deck that names none has those of the look already.
+    deck = DECK.replace("font-family: var(--heading-font);", font)
+    form = SlidesForm(MadeUpLayout(LaidOutSlides(())))
+    told = _told(run(form.faults(saved(deck))))
+    assert any("Leave out font-family" in each for each in told) == is_told
 
 
 @pytest.mark.parametrize(

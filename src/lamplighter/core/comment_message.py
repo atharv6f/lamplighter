@@ -1,6 +1,7 @@
 """Builds the message a comment's helper gets: the artifact, the part and your words."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from lamplighter.core.comment_texts import (
@@ -108,42 +109,71 @@ def _what_comes_next(work: CommentWork) -> str:
 
 
 def _around(at: ArtifactAt, form: ArtifactForm, scope: Sequence[str]) -> str:
-    # The whole artifact, or as much on both sides of the scope as there is
-    # room for, whole parts at a time.
     everything = form.written(at, form.scope(at, None))
     if len(everything) <= MOST_SHOWN:
         return shown_whole(form.type, at.head.title, everything)
-    blocks = _top_blocks(at)
+    return shown_near(
+        form.type, at.head.title, form.written(at, _near(at, form, scope))
+    )
+
+
+def _near(at: ArtifactAt, form: ArtifactForm, scope: Sequence[str]) -> tuple[str, ...]:
+    # As much on both sides of the scope as there is room for, whole parts at
+    # a time.
+    blocks = _blocks(at, None)
+    over: frozenset[str] = frozenset()
+    top = next(block for block in blocks if not block.isdisjoint(scope))
+    if len(form.written(at, _in_order(at, top))) > MOST_SHOWN:
+        # One row of a very long table: what is near it is in the same table.
+        # The scope is shorter than that, so the table itself isn't in it.
+        over = frozenset(_in_order(at, top)[:1])
+        blocks = _blocks(at, *over)
     mine = [n for n, block in enumerate(blocks) if not block.isdisjoint(scope)]
     first, last = min(mine), max(mine)
-    size = sum(len(_block(at, form, blocks[n])) for n in range(first, last + 1))
-    grew = True
-    while grew:
-        grew = False
-        for beside in (first - 1, last + 1):
-            if not 0 <= beside < len(blocks):
-                continue
-            more = len(_block(at, form, blocks[beside]))
-            if size + more <= MOST_SHOWN:
-                first, last = min(first, beside), max(last, beside)
-                size, grew = size + more, True
-    near = set[str]().union(*blocks[first : last + 1])
-    ids = tuple(part.part_id for part in at.parts if part.part_id in near)
-    return shown_near(form.type, at.head.title, form.written(at, ids))
+
+    def around(before: int, after: int) -> tuple[str, ...]:
+        beside = blocks[max(first - before, 0) : last + 1 + after]
+        return _in_order(at, over.union(*beside))
+
+    def fits(before: int, after: int) -> bool:
+        return len(form.written(at, around(before, after))) <= MOST_SHOWN
+
+    most = len(blocks)
+    both = _most_that(lambda more: fits(more, more), 0, most)
+    before = _most_that(lambda more: fits(more, both), both, most)
+    after = _most_that(lambda more: fits(before, more), both, most)
+    return around(before, after)
 
 
-def _block(at: ArtifactAt, form: ArtifactForm, block: frozenset[str]) -> str:
-    ids = tuple(part.part_id for part in at.parts if part.part_id in block)
-    return form.written(at, ids)
+def _most_that(fits: Callable[[int], bool], fit: int, most: int) -> int:
+    # The largest number from `fit` to `most` that fits, found by doubling and then by
+    # halving, since a table can have thousands of rows and few of them fit.
+    # What fits still fits with less.
+    step = 1
+    while fit + step <= most and fits(fit + step):
+        fit, step = fit + step, step * 2
+    over = min(fit + step, most + 1)
+    while over - fit > 1:
+        middle = (fit + over) // 2
+        if fits(middle):
+            fit = middle
+        else:
+            over = middle
+    return fit
 
 
-def _top_blocks(at: ArtifactAt) -> list[frozenset[str]]:
-    # Each part at the top with all that is under it. A part comes before
-    # those under it, so its own block is known by then.
+def _in_order(at: ArtifactAt, ids: AbstractSet[str]) -> tuple[str, ...]:
+    return tuple(part.part_id for part in at.parts if part.part_id in ids)
+
+
+def _blocks(at: ArtifactAt, parent: str | None) -> list[frozenset[str]]:
+    # Each part right under `parent` with all that is under it. A part comes
+    # before those under it, so its own block is known by then.
     tops: dict[str, str] = {}
     blocks: dict[str, set[str]] = {}
     for part in at.parts:
-        top = part.part_id if part.parent is None else tops[part.parent]
-        tops[part.part_id] = top
-        blocks.setdefault(top, set()).add(part.part_id)
+        top = part.part_id if part.parent == parent else tops.get(part.parent or "")
+        if top is not None:
+            tops[part.part_id] = top
+            blocks.setdefault(top, set()).add(part.part_id)
     return [frozenset(block) for block in blocks.values()]

@@ -128,6 +128,54 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown.
+    public let version: Int
+
+    /// The look.
+    public let look: OfferedLook
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, look: OfferedLook) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+    }
+}
+
+/// Give an artifact one of the looks that all are offered, as its next version. Its words stay as
+/// they are.
+public struct ArtifactLookReturns: Codable, Sendable, Equatable {
+    /// The version that has the look. The one shown, when it had it already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -492,6 +540,127 @@ public struct ArtifactListReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case artifacts
+        case atPos = "at_pos"
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
+/// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
+/// version. A deleted artifact is `no_such`.
+public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
+    /// The versions. `artifact.get` gives any of them whole.
+    public let versions: [ArtifactVersion]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(versions: [ArtifactVersion], atPos: Pos) {
+        self.versions = versions
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case versions
+        case atPos = "at_pos"
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to put back.
+    public let to: Int
+
+    /// The newest version the owner was shown. A later change that going back would lose refuses
+    /// it.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, to: Int, version: Int) {
+        self.artifact = artifact
+        self.to = to
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case to
+        case version
+    }
+}
+
+/// Put an earlier version back exactly, look included, as the artifact's next version. Every
+/// version in between is kept, and the title stays.
+public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
+    /// The version that says it again. The one before, when it said that already.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back.
+public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
@@ -5677,6 +5846,45 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
+    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    public let links: [ArtifactLink]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(links: [ArtifactLink], atPos: Pos) {
+        self.links = links
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case links
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
@@ -6100,6 +6308,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// The name of the model on this Mac that answers private chats, if any.
     public let `private`: String?
 
+    /// The name of the model that work starts on now: the first that can answer, in the order the
+    /// runs try them. It is `main` unless that one is away. Null when none can. It leaves out
+    /// private work, and a chat or a job with a model of its own.
+    public let answersNow: String?
+
+    /// The name of the model on this Mac that private work starts on now, and all work while "Keep
+    /// all work on this Mac" is on. Null when none can answer.
+    public let privateNow: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -6110,13 +6327,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, answersNow: String? = nil, privateNow: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
         self.main = main
         self.backup = backup
         self.`private` = `private`
+        self.answersNow = answersNow
+        self.privateNow = privateNow
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -6129,6 +6348,8 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case main
         case backup
         case `private`
+        case answersNow = "answers_now"
+        case privateNow = "private_now"
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"
@@ -6909,17 +7130,23 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
+    /// The version of the page that is shown, which may name another sheet than the newest does.
+    /// Left out, the newest.
+    public let pageVersion: Int?
+
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
         self.page = page
         self.version = version
         self.offset = offset
+        self.pageVersion = pageVersion
     }
 
     private enum CodingKeys: String, CodingKey {
         case page
         case version
         case offset
+        case pageVersion = "page_version"
     }
 }
 
@@ -7080,6 +7307,75 @@ public struct PageBrokeReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The table's name.
+    public let table: String
+
+    /// The rows' ids.
+    public let rows: [String]
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, table: String, rows: [String]) {
+        self.page = page
+        self.table = table
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case table
+        case rows
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindReturns: Codable, Sendable, Equatable {
+    /// The sheet they are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's title.
+    public let title: String
+
+    /// The names of the table's columns.
+    public let columns: [String]
+
+    /// The first of them in the table's order, 50 at most, with a cell for each column.
+    public let rows: [RowBehind]
+
+    /// How many of them are in the table.
+    public let count: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, title: String, columns: [String], rows: [RowBehind], count: Int, atPos: Pos) {
+        self.sheet = sheet
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+        self.count = count
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case title
+        case columns
+        case rows
+        case count
         case atPos = "at_pos"
     }
 }
@@ -8431,11 +8727,13 @@ public struct SheetValuesReturns: Codable, Sendable, Equatable {
     public let version: Int
 
     /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
-    /// `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it. A column has
-    /// `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether
-    /// a formula fills it) and `total` (null, or a value). A number has `id`, `name` and `value`,
-    /// which is a value too. A row has `id` and `cells`, a value for each column. A value has
-    /// `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31.
+    /// `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it, and `why_not`: null,
+    /// or why its formulas couldn't be worked out, in words for the owner. What was typed is there
+    /// then, and every other value is `wrong`. A column has `id`, `name`, `type`, `choices`,
+    /// `right` (whether it stands on the right), `worked` (whether a formula fills it) and `total`
+    /// (null, or a value). A number has `id`, `name` and `value`, which is a value too. A row has
+    /// `id` and `cells`, a value for each column. A value has `text`, `wrong` when its formula has
+    /// no answer, and `day` when it is one, as 2026-01-31.
     public let tables: String
 
     /// Where the next piece starts. Null at the end.

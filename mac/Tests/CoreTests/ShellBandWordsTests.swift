@@ -63,16 +63,41 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
 @Test func theDownModelsBandSaysWhatWaits() {
     let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
     #expect(
-        ShellBand.modelDown(ModelDown(since: since, onlyModel: false)).words(in: london).text
+        ShellBand.modelDown(ModelDown(since: since, work: .privateWaits(restOn: .paid))).words(
+            in: london
+        ).text
             == "The model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses the paid model."
     )
     #expect(
-        ShellBand.modelDown(ModelDown(since: since, onlyModel: true)).words(in: london).text
+        ShellBand.modelDown(ModelDown(since: since, work: .stops)).words(in: london).text
             == "The model on this Mac is not answering, since 1:52 PM. Nothing can run until it is back."
     )
     #expect(
-        ShellBand.modelDown(ModelDown(since: since, onlyModel: true, ownersApp: .ollama))
+        ShellBand.modelDown(ModelDown(since: since, work: .stops, ownersApp: .ollama))
             .words(in: london).text
             == "The model on this Mac is not answering, since 1:52 PM. Nothing can run until it is back. Open Ollama to start it."
+    )
+}
+
+@Test func theBandSaysWhichModelIsAwayAndWhichWorks() {
+    func said(_ work: WorkWithoutIt) -> String {
+        let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
+        return ShellBand.modelDown(ModelDown(since: since, work: work)).words(in: london).text
+    }
+    #expect(
+        said(.privateWaits(restOn: .onThisMac))
+            == "A model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses another model on this Mac."
+    )
+    #expect(
+        said(.onlyPrivateRuns)
+            == "Your main model is not answering, since 1:52 PM. Only private chats and private jobs run until it is back."
+    )
+    #expect(
+        said(.goesTo(.paid))
+            == "Your main model is not answering, since 1:52 PM. The paid model does its work until it is back."
+    )
+    #expect(
+        said(.goesTo(.onThisMac))
+            == "Your main model is not answering, since 1:52 PM. Another model on this Mac does its work until it is back."
     )
 }

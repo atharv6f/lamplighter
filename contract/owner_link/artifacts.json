@@ -32,6 +32,14 @@
     "airy": "A lot."
    }
   },
+  "OfferedLook": {
+   "doc": "A look that every artifact is offered.",
+   "values": {
+    "plain": "The one an artifact starts with.",
+    "letter": "Warm, in one typeface with serifs, with a lot of room.",
+    "report": "Blue and close together, in one typeface without serifs."
+   }
+  },
   "ArtifactChangeKind": {
    "doc": "What a change does to an artifact.",
    "values": {
@@ -40,7 +48,7 @@
     "add": "Puts `text` after or before a part.",
     "remove": "Takes the part out, with what is under it.",
     "move": "Puts the part after or before another.",
-    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to."
+    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it."
    }
   },
   "CommentState": {
@@ -58,6 +66,24 @@
    "values": {
     "you": "The owner.",
     "lamplighter": "Lamplighter."
+   }
+  },
+  "VersionMaker": {
+   "doc": "Who made a version of an artifact.",
+   "values": {
+    "you": "The owner, in the app.",
+    "lamplighter": "Lamplighter, in a chat, a job or an answer to a comment."
+   }
+  },
+  "VersionWork": {
+   "doc": "What a version of an artifact did.",
+   "values": {
+    "made": "Made the artifact.",
+    "changed": "Changed what it says or how it is laid out.",
+    "look": "Changed only its colors, fonts and spacing.",
+    "title": "Gave it another title.",
+    "went_back": "Put an earlier version back.",
+    "undid": "Took back what an earlier version changed."
    }
   }
  },
@@ -158,7 +184,7 @@
    ]
   },
   "ArtifactChangeAsked": {
-   "doc": "One change to an artifact. A part's text is written as its type is written in a chat: a row of a sheet is a JSON object of its cells by their columns' names, with only the cells that change.",
+   "doc": "One change to an artifact. A part's text is written as its type is written in a chat: a row of a sheet is a JSON object of its cells by their columns' names, with only the cells that change. A row to add is written over the one with its key, unless it has `_new`, which is true.",
    "fields": [
     [
      "kind",
@@ -326,6 +352,41 @@
      "When its newest version was saved."
     ]
    ]
+  },
+  "ArtifactVersion": {
+   "doc": "One version of an artifact, without its parts.",
+   "fields": [
+    [
+     "version",
+     "int",
+     "Its number, from 1."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "by",
+     "VersionMaker",
+     "Who made it."
+    ],
+    [
+     "work",
+     "VersionWork",
+     "What it did."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "A few words of what it changed, on one line. Null when there are none to give."
+    ],
+    [
+     "went_back_to",
+     "Time?",
+     "For `went_back`: when the version it put back was saved."
+    ]
+   ]
   }
  },
  "capability": {
@@ -423,6 +484,41 @@
      "version",
      "int",
      "The version that holds the changes. The one shown, when they change nothing."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  },
+  "artifact.look": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Give an artifact one of the looks that all are offered, as its next version. Its words stay as they are.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner was shown."
+    ],
+    [
+     "look",
+     "OfferedLook",
+     "The look."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that has the look. The one shown, when it had it already."
     ]
    ],
    "confirm": "none",
@@ -668,6 +764,73 @@
      "The artifacts. Deleted ones are left out."
     ]
    ]
+  },
+  "artifact.versions": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The versions of an artifact, the newest first. What the owner changed by hand within ten minutes is given once, as it was at the end. Of a very long list the newest 200 are given, and the first version. A deleted artifact is `no_such`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "versions",
+     "[ArtifactVersion]",
+     "The versions. `artifact.get` gives any of them whole."
+    ]
+   ]
+  },
+  "artifact.go_back": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "to",
+     "int",
+     "The version to put back."
+    ],
+    [
+     "version",
+     "int",
+     "The newest version the owner was shown. A later change that going back would lose refuses it."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that says it again. The one before, when it said that already."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "artifact.delete": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
   }
  },
  "collection": {

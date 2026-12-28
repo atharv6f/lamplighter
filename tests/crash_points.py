@@ -181,6 +181,7 @@ READS: Mapping[str, frozenset[str]] = {
     "WorkbookReader": frozenset({"read"}),
     "WorkbookWriter": frozenset({"write"}),
     "DocumentWriter": frozenset({"write"}),
+    "DiagramLayout": frozenset({"lay_out"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -218,6 +219,7 @@ READS: Mapping[str, frozenset[str]] = {
             "get_at",
             "part_at",
             "versions",
+            "with_setting",
             "all",
             "deleted",
             "find",
