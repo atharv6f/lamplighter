@@ -33,9 +33,9 @@ from lamplighter.app.chosen_routes import (
     assigned_routes,
     chosen_ladder,
     chosen_routes,
+    kept_models_of,
     models_in_use,
     on_this_mac,
-    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, why_refused
@@ -106,6 +106,7 @@ async def model_list(
     entries = entries_of(now.active)
     routes = routes_of(now.active)
     in_use = models_in_use(routes)
+    kept = kept_models_of(routes, entries)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
@@ -128,6 +129,8 @@ async def model_list(
         for entry, model in zip(entries, models, strict=True)
         if entry.profile.model not in coming and _can_answer(model)
     )
+    main = in_use.get("main")
+    kept_now = next((name for name in kept if name in can), None)
     return ModelListReturns(
         models=models,
         choice=_choice(entries, routes),
@@ -135,11 +138,12 @@ async def model_list(
             cast(str, route["id"]): tuple(cast(list[str], route["models"]))
             for route in routes
         },
-        main=in_use.get("main"),
+        main=main,
         backup=in_use.get("backup"),
-        private=private_model(routes, names_here(entries)),
-        answers_now=_first_that_can(routes, can),
-        private_now=private_model(routes, can & names_here(entries)),
+        private=kept[0] if kept else None,
+        # What starts on this Mac never moves to a paid model by itself.
+        answers_now=kept_now if main in kept else _first_that_can(routes, can),
+        private_now=kept_now,
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
