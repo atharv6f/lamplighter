@@ -107,7 +107,7 @@ private func modelChoice(own name: String?, isPrivate: Bool, _ sources: ModelSou
 
 /// The model that a chat not yet started will use, under its message box.
 public struct StartModel: Sendable, Equatable {
-    /// The model.
+    /// The model that would answer now.
     public let model: RecordText
     /// Whether it is on this Mac.
     public let onThisMac: Bool
@@ -119,12 +119,17 @@ public struct StartModel: Sendable, Equatable {
 }
 
 /// The model of a chat to be started, with `own` picked for it. None where
-/// there is nothing to choose.
-func startModel(own: String?, isPrivate: Bool, typed: String, _ sources: ModelSources)
-    -> StartModel?
-{
+/// there is nothing to choose. `keptHere` says that all work is kept on this
+/// Mac.
+func startModel(
+    own: String?, isPrivate: Bool, keptHere: Bool, typed: String, _ sources: ModelSources
+) -> StartModel? {
     guard let choice = modelChoice(own: own, isPrivate: isPrivate, sources) else { return nil }
-    let model = choice.own ?? choice.standard
+    let now = isPrivate || keptHere ? sources.models.privateNow : sources.models.answersNow
+    // While the standard one is away, the line names the one that answers in
+    // its place: it may be a paid one, which the owner must see first.
+    let standIn = choice.standard.isAway ? sources.models.listed(now) : nil
+    let model = choice.own ?? standIn ?? choice.standard
     return StartModel(
         model: modelShown(model), onThisMac: model.onThisMac, standardName: choice.standard.name,
         list: modelPickList(
@@ -135,7 +140,9 @@ extension ReadLoader {
     /// The model of a chat to be started, as the models stand now.
     public func startModel(own: String?, isPrivate: Bool, typed: String) -> StartModel? {
         modelSources.flatMap {
-            Core.startModel(own: own, isPrivate: isPrivate, typed: typed, $0)
+            Core.startModel(
+                own: own, isPrivate: isPrivate, keptHere: store.status?.keepHere == true,
+                typed: typed, $0)
         }
     }
 }
