@@ -172,6 +172,9 @@ private let ownToolPhrases: [String: StepPhrase] = [
     "proposed_job": StepPhrase(
         doneOne: "Set up a job", pastVerb: "Set up", manyVerb: "Set up",
         manyCalls: ("job", "jobs"), atWork: "Setting up a job", kind: .edit),
+    "set_reminder": StepPhrase(
+        doneOne: "Set a reminder", pastVerb: "Set a reminder:", manyVerb: "Set",
+        manyCalls: ("reminder", "reminders"), atWork: "Setting a reminder", kind: .calendar),
     "changed_job": StepPhrase(
         doneOne: "Changed a job", pastVerb: "Changed", beforeAsked: "Changed the job",
         manyVerb: "Made", manyCalls: ("change to your jobs", "changes to your jobs"),
@@ -188,6 +191,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Changed a skill", pastVerb: "Changed", beforeAsked: "Changed the skill",
         manyVerb: "Made", manyCalls: ("change to your skills", "changes to your skills"),
         atWork: "Changing a skill", atWorkOnAsked: "Changing the skill", kind: .skill),
+    "asked_for_folder": StepPhrase(
+        doneOne: "Asked for a folder", pastVerb: "Asked for", manyVerb: "Asked for",
+        manyCalls: ("folder", "folders"), atWork: "Asking for a folder",
+        atWorkOnAsked: "Asking for", kind: .read),
 ]
 
 /// What it does in the owner's mail, calendar, notes and messages.

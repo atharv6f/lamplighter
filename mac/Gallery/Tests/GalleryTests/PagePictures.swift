@@ -9,7 +9,7 @@ import Testing
 
 @Test @MainActor func thePlacePage() {
     let view = PlacePage("Jobs") {
-        BackLink("Activity") {}
+        BackLink("Settings") {}
     } action: {
         Button("New job") {}.buttonStyle(.canvas(.ink))
     } lead: {
@@ -75,11 +75,11 @@ import Testing
     let view = HomeCentre {
         Band(.calm, "Checking the runs that were open when it stopped.")
     } content: {
-        Greeting("Good afternoon", lamp: .lamp) {
-            Phrase("Two things need you, in Activity.", .lead)
+        Greeting("What should I take care of?", lamp: .lamp) {
+            Phrase("One run is worth a second look.", .lead)
         }
         Composer(
-            "Message", prompt: "What should I take care of?", text: .constant(""), onReturn: {}
+            "Message", prompt: "Ask for anything", text: .constant(""), onReturn: {}
         ) {
             Button("Auto") {}.buttonStyle(.modeControl)
         } send: {

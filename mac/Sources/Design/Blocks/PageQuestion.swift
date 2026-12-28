@@ -56,7 +56,7 @@ public struct PageQuestion<Title: View, Line: View, Actions: View>: View {
         .padding(Space.cards)
         .frame(width: 420)
         .background(
-            RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.menu)
+            RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet).dropShadow(.menu)
         )
         .focusable()
         .focusEffectDisabled()

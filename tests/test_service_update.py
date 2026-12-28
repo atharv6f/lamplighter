@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import HELPER
 from lamplighter.app.app_build import (
     APP,
     BUILD_S,
@@ -145,6 +146,25 @@ def test_the_new_app_is_signed_as_the_one_it_replaces(both: Clones) -> None:
     signing = [line for line in both.lines if line[0] == "codesign"]
     assert signing[1][-3:] == ["--sign", SIGNER, built]
     assert signing[2] == ["codesign", "--verify", "--deep", "--strict", built]
+
+
+def test_the_app_for_reminders_inside_is_signed_first_and_keeps_what_it_may(
+    both: Clones,
+) -> None:
+    newer(both)
+    both.signed = Ran(0, f"Authority={SIGNER}\n")
+    both.has_reminders = True
+    assert update(both.mac(), idle) == 0
+    built = both.app_clone / NEXT / APP
+    signing = [line for line in both.lines if line[0] == "codesign"]
+    assert signing[1][-4:] == [
+        "--preserve-metadata=entitlements",
+        "--sign",
+        SIGNER,
+        str(built / HELPER),
+    ]
+    assert signing[2][-3:] == ["--sign", SIGNER, str(built)]
+    assert "--preserve-metadata=entitlements" not in signing[2]
 
 
 def test_an_app_signed_for_this_mac_only_stays_so(both: Clones) -> None:

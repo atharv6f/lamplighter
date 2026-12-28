@@ -326,6 +326,8 @@ public struct KeyRemoval: Sendable, Equatable {
     private func signature(of open: Enrolment, with made: MadeKey) async -> String? {
         let reason = reasonLine(
             nil, otherwise: SignedConfirmationWords.tryReason, source: runner.client.role)
+        await runner.finger?.promptGoesUp()
+        defer { runner.finger?.promptEnded() }
         switch await runner.signer.sign(Array(open.sign.utf8), withKey: made.id, reason: reason) {
         case .signed(let signature):
             return Data(signature).base64EncodedString()

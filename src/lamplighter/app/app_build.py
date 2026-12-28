@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 from typing import cast
 
+from lamplighter.adapters import HELPER
 from lamplighter.app.service_commands import Mac, ran_well, refused, said_failed
 
 # Where `make mac-app` puts the app, in the clone it builds.
@@ -119,6 +120,12 @@ def _signed_like(mac: Mac, built: Path, app: Path) -> bool:
     if signers:
         # The first is the app's own signer. The rest vouch for it.
         sign = ["codesign", "--force", "--timestamp", "--options", "runtime"]
+        # The app inside comes first: the outer signature covers it. It keeps
+        # its one entitlement, without which macOS never asks you about it.
+        keeping = [*sign, "--preserve-metadata=entitlements", "--sign", signers[0]]
+        inside = built / HELPER
+        if inside.is_dir() and not ran_well(mac, [*keeping, str(inside)], None, SIGN_S):
+            return False
         if not ran_well(mac, [*sign, "--sign", signers[0], str(built)], None, SIGN_S):
             return False
     # With no signer the app is signed for this Mac only, as a build is.

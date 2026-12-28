@@ -1,4 +1,4 @@
-"""Whether a press on an answer to what a run asked you may still be sent."""
+"""Whether a press may still be sent: on an answer to a question, or on an offer."""
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.core.asking import SKIPPED
@@ -14,23 +14,39 @@ NOTHING_WITH_IT = "A pressed answer has nothing attached to it."
 async def why_not_pressed(
     context: LinkContext,
     params: records.SessionSendParams,
-    choice: records.ChoiceItem | None,
+    session: records.Session,
 ) -> Refusal | Failure | None:
-    """Give why the press is refused, or None. `choice` is the session's open one.
+    """Give why the press is refused, or None.
 
-    The words are checked against the question's own answers, since they are
-    read as the model's: what a client typed must never pass as pressed.
+    The words are checked against the question's own answers, or the offer's
+    one, since they are not read as yours: what a client typed must never pass
+    as pressed.
     """
-    if choice is None or choice.id != params.answers:
+    fitting = _words_to_press(session, params.answers)
+    if fitting is None:
         return refusal("not_open", ALREADY_CLOSED)
     pending = await context.inbox.pending()
     if isinstance(pending, Failure):
         return pending
-    if any(row.inbound.answers == choice.id and not row.taken_back for row in pending):
+    if any(
+        row.inbound.answers == params.answers and not row.taken_back for row in pending
+    ):
         return refusal("not_open", ALREADY_CLOSED)
-    if params.text not in (SKIPPED, *(answer.text for answer in choice.answers)):
+    if params.text not in fitting:
         return refusal("bad_request", NOT_AN_ANSWER)
     attached = params.images or params.files or params.links
     if attached or params.skill or params.replaces:
         return refusal("bad_request", NOTHING_WITH_IT)
+    return None
+
+
+def _words_to_press(
+    session: records.Session, pressed: str | None
+) -> tuple[str, ...] | None:
+    # What may be sent for the thing pressed, or None once it is closed.
+    choice, offer = session.choice, session.offer
+    if choice is not None and choice.id == pressed:
+        return (SKIPPED, *(answer.text for answer in choice.answers))
+    if offer is not None and offer.id == pressed:
+        return (offer.yes.text,)
     return None

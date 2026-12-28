@@ -41,6 +41,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -91,7 +92,16 @@ from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
+from lamplighter.app.offer_marks import offer_book
+from lamplighter.app.offers import AskModel, model_on_this_mac
+from lamplighter.app.open_folder_tool import OpenFolderTool
+from lamplighter.app.opened_folders import (
+    FileToolsInFolders,
+    OpenedFolders,
+    ToolsOn,
+    UndoInFolders,
+)
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -106,6 +116,7 @@ from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.read_chat import ReadChat
+from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -183,6 +194,7 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -199,6 +211,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
+    DiskFolderStore,
     Event,
     Failure,
     HealthCheck,
@@ -308,10 +321,12 @@ class StoreTools:
     model and to the proposer. Only a private one's
     tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
+    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
+    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -331,6 +346,11 @@ type JobTools = Callable[
     ],
     ToolProvider,
 ]
+
+
+def _no_reminders(zone: Callable[[], str | None]) -> tuple[ToolProvider, ...]:
+    del zone
+    return ()
 
 
 @dataclass(frozen=True)
@@ -397,6 +417,10 @@ class ServiceParts:
     out, or is None in a service a test builds, whose link then offers none.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
+    `folder_tools` builds the file tools on one folder of this Mac you
+    opened, or is None in a service a test builds, which then asks for none.
+    `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
+    where there is no Reminders.
     """
 
     models: Callable[[Config], ModelSet]
@@ -440,8 +464,12 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
+        _no_reminders
+    )
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
+    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -700,9 +728,11 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats, *reminding),
+        opened.stores.disk_folders,
     )
 
 
@@ -713,16 +743,65 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = parts.tooling(config, blobs)
+    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
+        parts.tooling(config, blobs)
+    )
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
 
 
+def never_opened(config: Config, home: Path) -> tuple[str, ...]:
+    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
+
+    A coding session's copy has a wall and frozen files of its own, and the
+    programs and weights of a local model run outside every wall, so a change
+    to one through a folder you opened would pass them all.
+    """
+    code = () if config.code is None else (config.code.dir,)
+    return (
+        *config.protected,
+        config.tools.scratch_dir,
+        config.checks.scratch_dir,
+        str(home / MODELS_FOLDER.removeprefix("~/")),
+        *code,
+    )
+
+
+def with_opened_folders(
+    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
+) -> Callable[[Tooling], Tooling]:
+    """Give what lets a set of tools reach the folders you opened, and ask for one.
+
+    What it changes there, its undoer puts back.
+    """
+
+    def reaching(tooling: Tooling) -> Tooling:
+        if parts.folder_tools is None:
+            return tooling
+        home = Path.home().resolve()
+        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
+        reach = FileToolsInFolders(
+            tooling.tools,
+            OpenedFolders(folders, places),
+            parts.folder_tools(config, blobs),
+        )
+        asks = OpenFolderTool(folders, places)
+        undoer = tooling.undoer
+        return replace(
+            tooling,
+            tools=JoinedTools(reach, asks),
+            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
+        )
+
+    return reaching
+
+
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
-    # These tools write only the store, so they need no wall, and undo
-    # never puts back what they wrote. The undoer stays the tools' own.
+    # These tools write no file of the work folder, so they need no wall, and the
+    # undoer stays the tools' own. Undo takes back only a reminder, by its
+    # own call.
     for each in tools:
         tooling = replace(tooling, tools=JoinedTools(tooling.tools, each))
     return tooling
@@ -870,16 +949,17 @@ class _Service:
             )
         )
         self._comment_helpers = CommentHelpers(self._let_go, self._take_up)
+        self._things = kept_things(
+            opened.connection,
+            stores.memory,
+            opened.artifact_stores,
+            CommentDelete(self._comment_helpers, stores.log, opened.acts),
+            parts.file_sweep,
+            Path(self._config.store.dir),
+        )
         self._emptier = DailyEmptier(
             EmptierParts(
-                things=kept_things(
-                    opened.connection,
-                    stores.memory,
-                    opened.artifact_stores,
-                    CommentDelete(self._comment_helpers, stores.log, opened.acts),
-                    parts.file_sweep,
-                    Path(self._config.store.dir),
-                ),
+                things=self._things,
                 acts=opened.acts,
                 clock=parts.clock,
                 lock=self._act_lock,
@@ -1552,7 +1632,10 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
+                # It gets no folder you opened: a repository's own files may
+                # lie in one, and a coding run writes only its copy.
+                shown = _with_store_tools(copy.tooling, tools)
+                return replace(copy, tooling=shown)
 
             return made
 
@@ -1816,6 +1899,7 @@ class _Service:
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
+            "offers": asyncio.ensure_future(_offering(self._repeat_offers())),
         }
         tasks["intake"] = asyncio.ensure_future(
             self._phone.line.run(
@@ -1825,6 +1909,34 @@ class _Service:
         tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
+
+    def _repeat_offers(self) -> RepeatOffers:
+        opened = self._opened
+        return RepeatOffers(
+            RepeatParts(
+                log=opened.stores.log,
+                acts=opened.acts,
+                jobs=opened.saved_jobs,
+                deleted=self._things.store,
+                outside=self._outside_of,
+                book=offer_book(self._folder),
+                model=self._model_on_this_mac,
+                way=self._way,
+                clock=self._parts.clock,
+                zone=self._zone_now,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
+            )
+        )
+
+    async def _model_on_this_mac(self) -> AskModel | Failure:
+        config = await self._of_active(self._settings_of)
+        if isinstance(config, Failure):
+            return config
+        # The offers' look runs in this very process, so a model file that
+        # Lamplighter holds is not loaded a second time.
+        used = config or self._config
+        return await model_on_this_mac(used, self._models_of(used), False)
 
     def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
         stores = self._opened.stores
@@ -2261,6 +2373,15 @@ async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None
         await project_while_open(projector.run_pass, clock, first_failure, ended)
     except Exception:
         _log.exception("Sending spans stopped after an error in the projector.")
+    return None
+
+
+async def _offering(offers: RepeatOffers) -> Failure | None:
+    # An offer is an extra: a bug in it must not end the service.
+    try:
+        await offers.run()
+    except Exception:
+        _log.exception("The chats' offers stopped after an error.")
     return None
 
 

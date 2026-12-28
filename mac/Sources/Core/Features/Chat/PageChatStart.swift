@@ -56,6 +56,8 @@ public enum PageThing: Sendable, Equatable {
     /// The thing the chat is on. Nil on a page that lists things, unless one is
     /// open in its place there.
     public var thing: PageThing?
+    /// The folder the chat is filed in, on the page of one.
+    private let folder: FolderId?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
@@ -65,9 +67,11 @@ public enum PageThing: Sendable, Equatable {
     /// The box of the page, on the source whose runner this is. It opens with
     /// `beginning` typed in it, so what is sent is always what the owner saw.
     public init(
-        on thing: PageThing?, beginning: String = "", acts: ActRunner?, navigation: Navigation
+        on thing: PageThing?, in folder: FolderId? = nil, beginning: String = "",
+        acts: ActRunner?, navigation: Navigation
     ) {
         self.thing = thing
+        self.folder = folder
         self.beginning = beginning
         draft = beginning
         control = acts?.control(for: Calls.sessionStart)
@@ -86,7 +90,7 @@ public enum PageThing: Sendable, Equatable {
     public func send() async {
         guard let control, hasMessage else { return }
         await control.press(
-            thing?.start(draft) ?? SessionStartParams(text: draft, private: false))
+            thing?.start(draft) ?? SessionStartParams(text: draft, private: false, folder: folder))
         openIfStarted()
     }
 

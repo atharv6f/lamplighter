@@ -45,7 +45,7 @@ from lamplighter.core.undo_offer import (
     STOPPED_ITEM,
     UNDONE,
 )
-from lamplighter.core.undo_step import NO_CONNECTORS
+from lamplighter.core.undo_step import NO_CONNECTORS, save_undo
 from lamplighter.ports import (
     BlobStore,
     Compensated,
@@ -55,6 +55,7 @@ from lamplighter.ports import (
     Undoer,
 )
 from tests.open_handles import handles_on
+from tests.opened_kit import OpenedInMemory, Rig
 from tests.pending_undo_kit import pending_undo
 from tests.redaction_kit import NO_SECRETS
 from tests.run_history import SESSION
@@ -96,6 +97,7 @@ class Command:
     undoer_refused: Failure | None = None
     undoers_left: int = 0
     connectors: Connectors = Connectors()
+    folders: OpenedInMemory = field(default_factory=OpenedInMemory)
 
     def open_stores(self, folder: Path) -> Stores | Failure:
         assert folder == self.store_dir
@@ -112,6 +114,7 @@ class Command:
             memory=InMemoryMemoryStore(),
             deleted=SqliteDeletedStore(sqlite3.connect(":memory:")),
             folders=ListedFolders(),
+            disk_folders=self.folders,
             looks_secret=secret_shape,
             close=self.close,
         )
@@ -624,3 +627,23 @@ def test_a_kill_during_the_undo_kills_the_local_servers_and_leaves(
     assert seen[:2] == ["killed", 128 + ending]
     # The handlers are gone once the command ends.
     assert signal.getsignal(ending) in (signal.SIG_DFL, signal.default_int_handler)
+
+
+@pytest.mark.parametrize("cut_off", [False, True])
+def test_a_file_in_a_folder_you_opened_is_put_back_with_no_service(
+    tmp_path: Path, cut_off: bool
+) -> None:
+    rig = Rig(tmp_path)
+    rig.opened.now(rig.yours, "change")
+    rig.write(rig.file)
+    made = Command(rig.undo, tmp_path / "store", Typed(["yes\n"]), folders=rig.opened)
+    if cut_off:
+        # The yes was saved, and the process killed before anything was put back.
+        events = asyncio.run(rig.undo.loop.events(SESSION))
+        saved = asyncio.run(save_undo(events, rig.offered(), rig.undo.undo_deps))
+        assert isinstance(saved, int), saved
+    # The command is given an undoer on the work folder alone.
+    assert rig.work_folder_undoer is not None
+    rig.undo.undoer = rig.work_folder_undoer
+    assert made.ran(SESSION, "1") == 0, made.errors.getvalue()
+    assert Path(rig.file).read_text() == "old words\n"

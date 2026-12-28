@@ -17,6 +17,10 @@ from lamplighter.ports import from_stored, read_saved_json
 
 OFFERS_FILE = "offers.jsonl"
 OFFER_KINDS: tuple[OfferKind, ...] = get_args(OfferKind.__value__)
+# The silent try has worked once you marked this many repeats, and wanted three
+# in four of them.
+MARKED_FIRST = 4
+WANTED_SHARE = 0.75
 type OfferBook = JsonlBook[LookedAt]
 
 
@@ -54,6 +58,30 @@ def mark_lines(rows: Sequence[LookedAt]) -> list[str]:
                 f"{kind}: {len(mine)} offered, {wanted} wanted, {unwanted} not wanted"
             )
     return lines
+
+
+def silent_try_worked(rows: Sequence[LookedAt]) -> bool:
+    """Say whether you wanted enough of the repeats that were only shown to you."""
+    judged = _judged_repeats(rows)
+    enough = sum(judged) >= len(judged) * WANTED_SHARE
+    return len(judged) >= MARKED_FIRST and enough
+
+
+def shown_yet(rows: Sequence[LookedAt]) -> str:
+    """Say whether the chats offer to keep going by themselves, or what is missing."""
+    if silent_try_worked(rows):
+        return "Your chats now offer to do a weekly request by themselves."
+    judged = _judged_repeats(rows)
+    return (
+        "Your chats offer nothing by themselves until you've marked"
+        f" {MARKED_FIRST} repeats and wanted three in four of them. So far:"
+        f" {len(judged)} marked, {sum(judged)} wanted."
+    )
+
+
+def _judged_repeats(rows: Sequence[LookedAt]) -> list[bool]:
+    marks = (row.wanted for row in rows if row.kind == "repeat")
+    return [wanted for wanted in marks if wanted is not None]
 
 
 def _read(line: str) -> LookedAt:

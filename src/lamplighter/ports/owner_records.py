@@ -207,6 +207,7 @@ type AttentionKind = Literal[
     "choice",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -219,6 +220,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "yours_to_do",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -403,6 +405,13 @@ DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "skill",
 )
 
+# What the file tools may do in a folder of the Mac the owner opened.
+type FolderAccess = Literal["read", "change"]
+FOLDER_ACCESS_VALUES: tuple[FolderAccess, ...] = (
+    "read",
+    "change",
+)
+
 # What was typed into a document.
 type DocumentTypedKind = Literal["write", "tick", "add", "remove"]
 DOCUMENT_TYPED_KIND_VALUES: tuple[DocumentTypedKind, ...] = (
@@ -538,6 +547,7 @@ type CollectionName = Literal[
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -562,6 +572,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -933,6 +944,15 @@ UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
     "cannot_undo",
 )
 
+# How often a reminder comes again.
+type ReminderRepeat = Literal["day", "week", "month", "year"]
+REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
+    "day",
+    "week",
+    "month",
+    "year",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -1260,8 +1280,12 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found. For a held fact, the fact.
+    # harness's sentence, or else what its check found. For something the owner has to
+    # do, what it is. For a held fact, the fact.
     said: MarkedText | None = None
+
+    # What goes wrong if the owner doesn't, when a job's run said so.
+    otherwise: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
     # ends.
@@ -1416,6 +1440,10 @@ class Session:
     # Its open choice, whole: what Lamplighter asked the owner, when nothing has
     # answered it yet. Its run has ended, so its state is `idle`.
     choice: ChoiceItem | None = None
+
+    # What Lamplighter offers under the newest reply: to do the same again every week.
+    # The owner's next message takes it away, whatever it says. Null almost always.
+    offer: RepeatOffer | None = None
 
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
@@ -1716,6 +1744,33 @@ class ChoiceItem:
 
     # When it ended.
     ended_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RepeatOffer:
+    """An offer to do again every week what the owner asked for on three days a week
+    or more apart. Lamplighter makes it once for the same thing, and nothing happens
+    until the owner says yes."""
+
+    # Its id, which the press on it names.
+    id: ItemId
+
+    # The day it would be done on, as `Friday`.
+    weekday: str
+
+    # On how many of those days they asked.
+    times: int
+
+    # What ends it, in a few words that follow `until`, such as `the parcel has
+    # arrived`. Null when it goes on until the owner ends it.
+    until: MarkedText | None = None
+
+    # The message that says yes to it. Send it with `session.send`, as it is, with the
+    # offer's id as `answers`. The job's own question follows, as for any job.
+    yes: MarkedText
+
+    # When it was made.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2225,6 +2280,32 @@ class ConnectionPoint:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolder:
+    """A folder of the Mac, beside the work folder, that the owner opened to the file
+    tools."""
+
+    # Its whole path.
+    path: str
+
+    # What the file tools may do there.
+    access: FolderAccess
+
+    # When it was opened, or its access last changed.
+    opened_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderAsked:
+    """The folder of the Mac a question would open."""
+
+    # Its whole path.
+    path: str
+
+    # What was asked for.
+    access: FolderAccess
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentRun:
     """A piece of a document's text with its marks. A line end in the text is a new
     line in the same part."""
@@ -2603,6 +2684,14 @@ class JobEnding:
     # What it did, or what was missing, in one line of at most 120 characters. The model
     # wrote it, so its source is `model`.
     headline: MarkedText
+
+    # What only the owner can do now, in the model's words, at most 120 characters. Null
+    # when the run brought only news.
+    user_must: MarkedText | None = None
+
+    # What goes wrong if they don't, in the model's words, at most 120 characters. Null
+    # when `user_must` is.
+    otherwise: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4318,6 +4407,16 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`.
+    # Offered only for one plain command of a program on a short list that the service
+    # holds, where no rule but the missing one makes it ask. Null otherwise, and in a
+    # chat that has read text from outside.
+    always: tuple[str, ...] | None = None
+
+    # The folder of the Mac its yes opens to the file tools, in later chats and jobs
+    # too. Null for every other question.
+    opens: DiskFolderAsked | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -4359,6 +4458,10 @@ class Question:
     # Whether it sends something off this Mac.
     outward: bool
 
+    # Whether other people would see it, such as an email that is sent and not one that
+    # is only drafted. Null from a service older than this field.
+    seen_by_others: bool | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4372,6 +4475,15 @@ class Question:
     # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
+    # lists `signature` and `always` is not null. It is another text than `sign`, so a
+    # yes can never be made into an "always".
+    sign_always: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `read_only`, when
+    # `accepts` lists `signature` and `opens` asks for `change`.
+    sign_read_only: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -4455,6 +4567,9 @@ class AlsoAsked:
 
     # Whether it sends something off this Mac.
     outward: bool
+
+    # Whether other people would see it, as in `Question`.
+    seen_by_others: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4893,6 +5008,23 @@ class UndoItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReminderSet:
+    """A reminder a run put in the owner's Reminders, as its line says it."""
+
+    # What it reminds them of.
+    title: MarkedText
+
+    # Its day, as 2026-12-28. Null for one with no time, which never rings.
+    day: str | None = None
+
+    # Its time where the owner is, as 12:30. Null for the whole day.
+    time: str | None = None
+
+    # How often it comes again, or null for once.
+    repeats: ReminderRepeat | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UndoLine:
     """What the plan does with one action."""
 
@@ -4930,6 +5062,11 @@ class UndoLine:
 
     # True when the state before it is not known for sure.
     unsure: bool
+
+    # The reminder the action set, when it set one that will be taken out again. Such a
+    # line has false for `makes_up`: the reminder is gone after it, as if it was never
+    # set.
+    reminder: ReminderSet | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5951,7 +6088,7 @@ class DeliveryShownReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListParams:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -5959,7 +6096,7 @@ class AttentionListParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionListReturns:
     """Everything that needs the owner now, worked out in one place so that the home
-    line, the menu bar, the side menu and Activity always agree."""
+    line, the menu bar, the side menu and each page always agree."""
 
     # Oldest first.
     entries: tuple[AttentionEntry, ...]
@@ -6242,9 +6379,10 @@ class SessionSendParams:
     # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
 
-    # The choice this message answers by a press. `text` is then one of its answers, or
-    # "Skip this one.", and nothing is attached. Refused with nothing saved when the
-    # choice is closed, or when a press for it already waits.
+    # The choice, or the offer, this message answers by a press. `text` is then one of
+    # the choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is
+    # attached. Refused with nothing saved when it is closed, or when a press for it
+    # already waits.
     answers: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -6266,6 +6404,38 @@ class SessionSendReturns:
 
     # True in safe mode.
     kept: bool
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferParams:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # Which.
+    session: SessionId
+
+    # The offer.
+    offer: ItemId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeclineOfferReturns:
+    """Say no to the offer under a chat's newest reply. It goes away, and the same
+    thing is not offered again."""
+
+    # The session as it now is.
+    session: Session
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7848,6 +8018,57 @@ class SelftestPartReturns:
 
     # The run.
     operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListParams:
+    """The folders opened, by path."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListReturns:
+    """The folders opened, by path."""
+
+    # The folders.
+    folders: tuple[DiskFolder, ...]
+
+    # The mark of the `disk_folders` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseParams:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
+
+    # Its whole path, as the list gives it.
+    path: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseReturns:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10707,7 +10928,11 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # Which.
     question: QuestionId
@@ -10720,6 +10945,15 @@ class QuestionAnswerParams:
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
+
+    # With a yes to a question whose `always` is not null: also add that rule, in force
+    # from the next run. A `signature` is then over `sign_always`, and a typed code is
+    # not taken.
+    always: bool | None = None
+
+    # With a yes to a question whose `opens` asks for `change`: open the folder only to
+    # read. A `signature` is then over `sign_read_only`.
+    read_only: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -10741,7 +10975,11 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -12023,6 +12261,16 @@ CALLS = {
             "private_thing",
         ),
     ),
+    "session.decline_offer": CallRow(
+        name="session.decline_offer",
+        kind="act",
+        capability="sessions",
+        params=SessionDeclineOfferParams,
+        returns=SessionDeclineOfferReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("not_open",),
+    ),
     "image.add": CallRow(
         name="image.add",
         kind="read",
@@ -12578,6 +12826,26 @@ CALLS = {
         confirm="press",
         safe_mode="refused",
         reasons=("no_trial_copy",),
+    ),
+    "disk_folder.list": CallRow(
+        name="disk_folder.list",
+        kind="read",
+        capability="disk_folders",
+        params=DiskFolderListParams,
+        returns=DiskFolderListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "disk_folder.close": CallRow(
+        name="disk_folder.close",
+        kind="act",
+        capability="disk_folders",
+        params=DiskFolderCloseParams,
+        returns=DiskFolderCloseReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
     ),
     "document.type": CallRow(
         name="document.type",
@@ -13639,6 +13907,7 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "bad_setting",
         ),
     ),
     "question.history": CallRow(
@@ -14047,6 +14316,7 @@ CAPABILITIES = {
             "session.timeline",
             "session.start",
             "session.send",
+            "session.decline_offer",
             "session.stop",
             "session.waiting",
             "question.answer",
@@ -14189,6 +14459,14 @@ CAPABILITIES = {
             "developer",
             "operations",
         ),
+    ),
+    "disk_folders": CapabilityRow(
+        "disk_folders",
+        (
+            "disk_folder.list",
+            "disk_folder.close",
+        ),
+        ("sessions",),
     ),
     "folders": CapabilityRow(
         "folders",

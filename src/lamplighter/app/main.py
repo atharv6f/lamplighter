@@ -37,11 +37,14 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lamplighter.adapters import (
+    HELPER,
     AdminKeyFolder,
     AppleNameFinder,
+    AppleReminders,
     ChatSearch,
     EcdsaProofs,
     FakeBroker,
+    FakeReminders,
     FileBlobStore,
     FileConfigStore,
     FileLedger,
@@ -52,6 +55,7 @@ from lamplighter.adapters import (
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    ReminderTool,
     ScriptedModel,
     ScriptedReply,
     SearchInTurn,
@@ -81,6 +85,7 @@ from lamplighter.adapters.browser import (
     sweep_browsers,
 )
 from lamplighter.adapters.builtin_tools import (
+    HIDDEN_NAMES,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -201,6 +206,7 @@ from lamplighter.adapters.sqlite import (
     SqliteChangesMade,
     SqliteConversations,
     SqliteDeletedStore,
+    SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteFolderStore,
@@ -225,6 +231,7 @@ from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
+from lamplighter.app.app_build import built_app
 from lamplighter.app.app_models import (
     AppModelsParts,
     file_called,
@@ -342,11 +349,13 @@ from lamplighter.app.file_server import (
     ServedFile,
 )
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import handle_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.jobs_commands import jobs_list
+from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
@@ -430,6 +439,7 @@ from lamplighter.app.offers import (
 )
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.opened_folders import ToolsOn
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
@@ -447,6 +457,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.readers import ChatReader
+from lamplighter.app.reminder_undo import ReminderUndo
 from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import any_sees, offers_of
@@ -484,7 +495,12 @@ from lamplighter.app.secrets import (
     scan_store,
 )
 from lamplighter.app.served_screens import Screens, served_screens
-from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
+from lamplighter.app.service import (
+    EXIT_STORE,
+    ServiceParts,
+    ServiceStores,
+    serve,
+)
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
     Mac,
@@ -581,6 +597,7 @@ from lamplighter.ports import (
     ModelProfile,
     OAuthSignIn,
     OperationStore,
+    Reminders,
     Screen,
     Secret,
     SecretStore,
@@ -1564,7 +1581,8 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded_keys(keys, secrets)
     clock = SystemClock()
-    connectors = ProcessConnectors(secrets, redaction.add)
+    reminders = _reminders(config, clock)
+    connectors = ProcessConnectors(secrets, redaction.add, reminders)
     # Every config's tools work in the place's one folder, through one handle.
     work = SharedWorkFolder(config.tools.work_dir)
     browsers = _reader_place(config, secrets, clock)
@@ -2328,7 +2346,8 @@ def service_parts(
         keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
-    connectors = ProcessConnectors(secrets, redaction.add)
+    reminders = _reminders(config, clock)
+    connectors = ProcessConnectors(secrets, redaction.add, reminders)
     # Every config's tools work in the place's one folder, through one
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
@@ -2377,8 +2396,28 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
+        folder_tools=lambda each, blobs: tools_in_folders(
+            each, clock, open_web(), blobs
+        ),
+        reminder_tools=lambda zone: (
+            () if reminders is None else (ReminderTool(reminders, zone, clock, ids),)
+        ),
         page_layouts=pages,
     )
+
+
+def _reminders(config: Config, clock: Clock) -> Reminders | None:
+    """Give your Reminders, or None where Lamplighter's app for them is not built.
+
+    A trial service keeps its reminders in memory, so nothing you or a test
+    tries there reaches your own lists.
+    """
+    if config.service.instance != "main":
+        return FakeReminders()
+    app = built_app(REPO_ROOT)
+    if app is None or not (app / HELPER).is_dir():
+        return None
+    return AppleReminders(app / HELPER, clock)
 
 
 def _signing_keys(config: Config) -> KeySources:
@@ -2787,6 +2826,40 @@ def builtin_tooling(
     return build
 
 
+def tools_in_folders(
+    config: Config, clock: Clock, web: WebAccess, blobs: BlobStore
+) -> ToolsOn:
+    """Build the file tools on a folder of this Mac you opened, for one call each.
+
+    A search there runs behind a wall of the folder's own, since the work
+    folder's wall is closed to the rest of your home folder. No command runs
+    there, so nothing is copied before one.
+    """
+    walls: dict[str, SeatbeltExecutor] = {}
+
+    @contextlib.contextmanager
+    def tools_on(path: str) -> Generator[BuiltinTools]:
+        tools = dataclasses.replace(config.tools, work_dir=path)
+        if path not in walls:
+            walls[path] = SeatbeltExecutor(
+                path, tools.scratch_dir, config.store.dir, config.protected, clock
+            )
+        with handle_on(path) as folder:
+            yield BuiltinTools(
+                tools,
+                blobs,
+                walls[path],
+                clock,
+                web,
+                work=folder,
+                copies=None,
+                images=image_use(config, blobs),
+                never_searched=HIDDEN_NAMES,
+            )
+
+    return tools_on
+
+
 def coding_build(
     config: Config,
     clock: Clock,
@@ -3072,14 +3145,19 @@ class ProcessConnectors:
     one again opens it again, and the end closes it with the rest.
 
     The broker reads each sign-in from the Keychain when a call needs it,
-    and `on_new_secret` hears of each before it is sent.
+    and `on_new_secret` hears of each before it is sent. An undo of a reminder
+    goes to `reminders`, which no swap changes.
     """
 
     def __init__(
-        self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+        self,
+        secrets: SecretStore,
+        on_new_secret: Callable[[Secret], None],
+        reminders: Reminders | None = None,
     ) -> None:
         self._secrets = secrets
         self._on_new_secret = on_new_secret
+        self._reminders = None if reminders is None else ReminderUndo(reminders)
         # The config the first tools were built on, whose limits a swap
         # reads your files under too.
         self._built_on: tuple[Config, BlobStore] | None = None
@@ -3165,7 +3243,9 @@ class ProcessConnectors:
         self._first_given = True
         # Undo goes to the generation of the time it runs, as a run that
         # began before a swap undoes over the links of now.
-        compensator = None if now.compensator is None else self._compensator
+        compensator = _undone_by(
+            self._reminders, None if now.compensator is None else self._compensator
+        )
         return dataclasses.replace(
             now, close=close, kill=self._kill_all, compensator=compensator
         )
@@ -3191,6 +3271,14 @@ class ProcessConnectors:
         if not ready.servers:
             return _Generation(None, Connectors(left_out=ready.left_out), _no_links)
         return _connectors_of(config, self._secrets, self._on_new_secret, ready, keep)
+
+
+def _undone_by(
+    reminders: Compensator | None, connectors: Compensator | None
+) -> Compensator | None:
+    if reminders is None:
+        return connectors
+    return JoinedCompensator(reminders, connectors)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -3348,12 +3436,19 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         ready = ready_servers(
             config.context.own_dir, config.store.dir, connector_limits(config)
         )
+        found = _reminders(config, clock)
+        reminders = None if found is None else ReminderUndo(found)
         if not ready.servers:
-            return Connectors(left_out=ready.left_out)
+            return Connectors(
+                left_out=ready.left_out, compensator=_undone_by(reminders, None)
+            )
         # The undo makes no tool call, so the provider is left unused.
-        return _connectors_of(
+        built = _connectors_of(
             config, secrets, redaction.add, ready, _keep_none
         ).connectors
+        return dataclasses.replace(
+            built, compensator=_undone_by(reminders, built.compensator)
+        )
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
@@ -3676,6 +3771,7 @@ def stores_on(
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
         deleted=SqliteDeletedStore(connection),
         folders=SqliteFolderStore(connection),
+        disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
