@@ -1428,7 +1428,8 @@
               "state": "there",
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 2,
-              "title": "Evening notes"
+              "title": "Evening notes",
+              "private": false
             },
             {
               "thing_kind": "fact",
