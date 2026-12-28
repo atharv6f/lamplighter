@@ -236,6 +236,9 @@ struct ArtifactPanel: View {
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
+                if let why = open.why {
+                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
+                }
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):

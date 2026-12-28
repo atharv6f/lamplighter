@@ -45,7 +45,13 @@ _MOST_TEXT_CHARS = 400_000
 
 _KINDS: dict[ArtifactType, str] = {
     "document": "a document (a report, a letter, notes, a plan)",
-    "slides": "slides",
+    # Measured with a model on this Mac: named only "slides", it wrote 3 of 8 decks as
+    # Markdown before it was told how, and each was written a second time. Named
+    # like this it asked first in 8 of 8.
+    "slides": (
+        "slides (always call with type alone first: they are written in a way of their"
+        " own)"
+    ),
     "sheet": "a sheet (rows and columns, with formulas, but no button and no chart)",
     "page": (
         "a page (something to press or look at, such as a calculator, a log to fill in"

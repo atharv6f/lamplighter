@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 from html import escape
 
+from lamplighter.app.link.artifact_files import StoreFailed
 from lamplighter.core.page_rows import may_hold_rows, rows_told, sheet_named
 from lamplighter.core.sheet import read_sheet
 from lamplighter.ports import (
@@ -167,10 +168,12 @@ class PageFiles:
     library: ArtifactLibrary
     calculator: SheetCalculator
 
-    async def web_page(self, at: ArtifactAt, today: date) -> bytes | Failure:
+    async def web_page(
+        self, at: ArtifactAt, today: date
+    ) -> bytes | StoreFailed | Failure:
         """Make the file, with the rows as they are now."""
         rows = await self._rows(at, today)
-        if isinstance(rows, Failure):
+        if isinstance(rows, StoreFailed | Failure):
             return rows
         # A `<` in a row could end the script it stands in.
         told = json.dumps(rows, ensure_ascii=False).replace("<", "\\u003c")
@@ -187,11 +190,11 @@ class PageFiles:
 
     async def _rows(
         self, at: ArtifactAt, today: date
-    ) -> dict[str, JsonValue] | Failure:
+    ) -> dict[str, JsonValue] | StoreFailed | Failure:
         named = sheet_named(at.parts)
         sheet = None if named is None else await self.library.get(named)
         if isinstance(sheet, Failure):
-            return sheet
+            return StoreFailed(sheet)
         if sheet is None or not may_hold_rows(at.head, sheet.head):
             return {}
         return await rows_told(self.calculator, read_sheet(sheet.parts), today)
