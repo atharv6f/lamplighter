@@ -53,3 +53,21 @@ import Testing
     #expect(shown.frameAutosaveName == madeUpName)
     shown.setFrameAutosaveName("")
 }
+
+@MainActor @Test func theSetUpHasItsOwnSizeAndTheAppsOwnComesBack() {
+    let madeUpName = "Made-up window a test sets up"
+    forgetTheFrame(savedAs: madeUpName)
+    defer { forgetTheFrame(savedAs: madeUpName) }
+    let shown = window()
+    keepFrame(of: shown, as: madeUpName)
+    let own = NSRect(x: 60, y: 50, width: 700, height: 460)
+    shown.setFrame(own, display: false)
+    showSetUpSize(in: shown)
+    #expect(shown.contentLayoutRect.size == CGSize(width: 1000, height: 680))
+    // Moving the set-up's window is not kept as the app's own place.
+    shown.setFrameOrigin(NSPoint(x: 5, y: 5))
+    showAppSize(in: shown, keptAs: madeUpName)
+    #expect(shown.frame == own)
+    #expect(shown.frameAutosaveName == madeUpName)
+    shown.setFrameAutosaveName("")
+}

@@ -17,6 +17,8 @@ public enum IconSize: CGFloat, Sendable, CaseIterable {
     case size18 = 18
     /// In the tile beside a page's title.
     case size24 = 24
+    /// The fingerprint the set-up asks for.
+    case size64 = 64
 }
 
 /// One of the app's icons, in the current foreground style. It is a mark

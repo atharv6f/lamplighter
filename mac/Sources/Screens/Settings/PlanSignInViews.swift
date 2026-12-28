@@ -32,7 +32,7 @@ struct PlanSignInRow: View {
             case .ready, .failed, .notUsable:
                 SetUpRow(.talk, PlanWords.signIn) { Task { await signIn() } }
                 Phrase(PlanWords.agree, .itemDetail)
-                failure
+                PlanFailure(stage: presses.stage)
             }
         }
     }
@@ -47,9 +47,14 @@ struct PlanSignInRow: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
     }
 
-    /// Why the last try did not work.
-    @ViewBuilder private var failure: some View {
-        switch presses.stage {
+}
+
+/// Why the last sign-in did not work.
+struct PlanFailure: View {
+    let stage: PlanSignInStage
+
+    var body: some View {
+        switch stage {
         case .failed(let outcome):
             switch outcome.saying {
             case .message(let message)?: RecordTextView(message, role: .note)

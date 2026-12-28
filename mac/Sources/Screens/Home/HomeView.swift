@@ -106,6 +106,7 @@ struct HomeView: View {
                 }
                 PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
+            .tourSpot(.page)
             // A list opened from the composer hangs over what comes next.
             .zIndex(1)
             // The starts of a chat of another kind, side by side under

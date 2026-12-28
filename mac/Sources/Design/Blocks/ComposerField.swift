@@ -31,7 +31,8 @@ struct ComposerField: NSViewRepresentable {
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
-        view.takesKeyboard = context.environment.composerTakesTheKeyboard
+        view.takesKeyboard =
+            context.environment.composerTakesTheKeyboard && !context.environment.isOnlyShown
         view.awaitsKeyboard = view.takesKeyboard
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -188,6 +189,10 @@ extension EnvironmentValues {
 
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
+
+    /// Whether the page is only shown, as in the tour, and none of it is to be
+    /// used: a composer inside then never takes the keyboard.
+    @Entry public var isOnlyShown = false
 }
 
 extension View {

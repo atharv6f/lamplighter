@@ -15,6 +15,9 @@
 public protocol PresenceCheck: Sendable {
     /// Asks the owner, showing the reason inside the sentence macOS writes.
     func ask(reason: String) async -> PresenceAnswer
+    /// Asks for the Mac's password alone, for an owner who said they would
+    /// rather type it. It never gives `.confirmedByTouchID`.
+    func askForPassword(reason: String) async -> PresenceAnswer
     /// Takes back the prompt that is up.
     func stopAsking() async
 }

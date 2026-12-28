@@ -20,7 +20,7 @@ import Testing
         .skills,
         // Something else to fill in, or a yes to give.
         .jobForm(draft: nil), .addSkill, .settings(.secretAdd(name: nil)), .keepHere,
-        .leaveSafeMode, .setUp(.welcome),
+        .leaveSafeMode, .setUp(.welcome), .tour(.jobs),
     ]
     for route in without { #expect(pageBoxPrompt(route) == nil, "\(route)") }
 }

@@ -66,6 +66,7 @@ private struct JobsTimelineRowView: View {
             .deletable(context.canDelete(by: Calls.jobRemove)) {
                 context.askToDelete(job: run.job)
             }
+            .tourSpot(.page, when: run.job == TourExample.job)
         case .again(let at, let line):
             JobsRailRow(at: at, dot: .coming) { JobsLineView(line, role: .jobsSaid) }
         case .now(let time):

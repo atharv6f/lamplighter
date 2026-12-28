@@ -165,6 +165,15 @@ private func check(_ book: PresencePromptBook) -> TouchPresence {
     #expect(none.shown == [.touchID])
 }
 
+@Test(.timeLimit(.minutes(1))) func thePasswordCanBeAskedForAlone() async {
+    let book = PresencePromptBook([.password: [.confirmed, .cancelled, .cannotAsk]])
+    let presence = check(book)
+    #expect(await presence.askForPassword(reason: "Made-up reason") == .confirmedByPassword)
+    #expect(await presence.askForPassword(reason: "Made-up reason") == .cancelled)
+    #expect(await presence.askForPassword(reason: "Made-up reason") == .notPossible)
+    #expect(book.shown == [.password, .password, .password])
+}
+
 @Test(.timeLimit(.minutes(1))) func eachAskShowsNewPrompts() async {
     let book = PresencePromptBook([.touchID: [.confirmed, .confirmed]])
     let presence = check(book)

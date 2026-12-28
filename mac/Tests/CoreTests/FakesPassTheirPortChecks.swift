@@ -176,7 +176,9 @@ extension PipeFarEnd: FarEnd {}
             await Task.yield()
         }
     }
-    #expect(await presence.reasons == ["Made-up first reason", "Made-up second reason"])
+    #expect(
+        await presence.reasons
+            == ["Made-up first reason", "Made-up second reason", "Made-up third reason"])
 }
 
 @Test(.timeLimit(.minutes(1))) func theKeysInMemoryPassTheKeyChecks() async {

@@ -404,7 +404,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let ran = await rig.commands.starts.map(\.command.arguments)
     #expect(
         ran.contains(["setup", "write", "--route", "this_mac_only", "--zone", "Europe/Lisbon"]))
-    #expect(rig.app.navigation.current == .setUp(.model))
+    #expect(rig.app.navigation.current == .setUp(.checkMac))
     await waitUntil {
         if case .notSetUp = rig.app.watcher.state { return false }
         return true
@@ -430,17 +430,19 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let rig = AppRig(commandThere: false)
     let running = Task { await rig.app.watcher.run() }
     await waitUntil { rig.app.watcher.state != .connecting }
-    rig.app.navigation.openTop(.setUp(.model))
+    rig.app.navigation.openTop(.setUp(.chooseModel))
     let following = Task { await rig.app.followSetUp() }
     for _ in 0..<100 { await Task.yield() }
-    #expect(rig.app.navigation.current == .setUp(.model))
+    #expect(rig.app.navigation.current == .setUp(.chooseModel))
     running.cancel()
     following.cancel()
 }
 
-/// What the app shows once the service answered which models it has, opened
-/// at a route.
-@MainActor private func shownAfter(_ models: ModelListReturns, from route: Route) async -> Route {
+/// What the app shows once the service answered which models it has and which
+/// are on their way, opened at a route. The two are asked in either order.
+@MainActor private func shownAfter(
+    _ models: ModelListReturns, onTheirWay: [ModelDownload] = [], from route: Route
+) async -> Route {
     let rig = AppRig()
     rig.app.navigation.openTop(route)
     let offering = Task { await rig.app.offerModels() }
@@ -451,23 +453,80 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let hello = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "models"])))
     _ = await connected
-    async let again: Void = rig.app.main.loader.reconnected()
-    let read = await sentCall(farEnd)
-    #expect(read["method"] == .string("model.list"))
-    await farEnd.write(resultLine(callNumber(read), models))
-    await again
+    let again = Task { await rig.app.main.loader.reconnected() }
+    let downloads = ModelDownloadsReturns(downloads: onTheirWay, rev: ModelsMadeUp.rev, atPos: 2)
+    let answering = Task {
+        while true {
+            let read = await sentCall(farEnd)
+            switch read["method"] {
+            case .string("model.list"): await farEnd.write(resultLine(callNumber(read), models))
+            case .string("model.downloads"):
+                await farEnd.write(resultLine(callNumber(read), downloads))
+            default: return
+            }
+        }
+    }
     await offering.value
+    again.cancel()
+    answering.cancel()
     return rig.app.navigation.current
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelIsAskedForWhenNoneCanAnswer() async {
     let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
     let none = ModelsMadeUp.models([absent], main: "local")
-    #expect(await shownAfter(none, from: .home) == .setUp(.model))
+    #expect(await shownAfter(none, from: .home) == .setUp(.chooseModel))
     // A page the owner opened stays.
     #expect(await shownAfter(none, from: .jobs) == .jobs)
     let some = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
     #expect(await shownAfter(some, from: .home) == .home)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aModelOnItsWayIsNotAskedForAgain() async {
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let none = ModelsMadeUp.models([absent], main: "local")
+    #expect(
+        await shownAfter(
+            none, onTheirWay: [ModelsMadeUp.download(.downloading, model: "local")], from: .home)
+            == .home)
+    // One that failed, or another model's, brings no answer.
+    #expect(
+        await shownAfter(
+            none, onTheirWay: [ModelsMadeUp.download(.failed, model: "local")], from: .home)
+            == .setUp(.chooseModel))
+    #expect(
+        await shownAfter(
+            none, onTheirWay: [ModelsMadeUp.download(.downloading, model: "other")], from: .home)
+            == .setUp(.chooseModel))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSetUpLeftPartWayGoesOnOnceTheServiceIsThere() async
+{
+    let rig = AppRig()
+    for step: AppSetting in [.settingUp, .setUpPastCheck, .setUpPastModel] {
+        rig.app.switches.set(step, to: true)
+    }
+    #expect(!rig.app.isSettingUp)
+    await rig.transport.listen(on: OwnersApp.mainSocket(files: rig.tree))
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    #expect(rig.app.navigation.current == .home, "the service has not answered")
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    await waitUntil { rig.app.navigation.current != .home }
+    #expect(rig.app.navigation.current == .setUp(.connectApps))
+    #expect(rig.app.isSettingUp)
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test func aStepOfferedLaterKeepsTheAppsOwnWindow() {
+    let rig = AppRig()
+    rig.app.navigation.openTop(.setUp(.chooseModel))
+    #expect(!rig.app.isSettingUp)
+    rig.app.navigation.openTop(.setUp(.welcome))
+    #expect(rig.app.isSettingUp)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func thePanelIsDrawnFromTheMainSourceWithNoRowsSeen()

@@ -1,14 +1,11 @@
-// The set-up's fixtures drawn into their pages' state, as the gallery draws
-// them: a new Mac with nothing on it, one with models to pick from, and the
-// last page with one account.
+// The set-up's fixtures drawn into their steps' state, as the gallery draws
+// them.
 
 import Core
 import Foundation
 import LinkRecords
-import Ports
 import TestKit
 import Testing
-import Words
 
 private let screensFolder = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()  // FixtureTests
@@ -16,58 +13,73 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .appendingPathComponent("Fixtures/screens")
 
-@MainActor private func drawn(_ screen: String) throws -> (SetModelsState, ShellFrame) {
-    let frame = try Fixture(
-        contentsOf: screensFolder.appendingPathComponent(screen + ".json")
-    ).pictureFrame()
-    let state = setModelsState(
-        SetModelsInputs(
-            state: frame.state, facts: frame.source.store.facts, loader: frame.source.loader),
-        presses: SetModelsPresses(acts: nil, steps: nil, source: .main))
-    return (state, frame)
+@MainActor private func frame(_ screen: String) throws -> ShellFrame {
+    try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
+        .pictureFrame()
 }
 
-@MainActor private func onThisMac(_ screen: String) throws -> SetUpThisMacState {
-    let (models, frame) = try drawn(screen)
+@MainActor private func check(_ screen: String) throws -> MacCheckState {
+    let frame = try frame(screen)
+    #expect(frame.navigation.current == .setUp(.checkMac))
     let loader = frame.source.loader
-    return setUpThisMacState(
-        models, apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
-        downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()), picked: nil)
+    return macCheckState(
+        asked: frame.local["setUp.asked"] == .bool(true),
+        apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
+        memory: loader.state(Calls.modelSuggest, ModelSuggestParams()),
+        models: loader.state(Calls.modelList, ModelListParams()))
 }
 
-@MainActor @Test func theFirstModelPageOffersBothWays() throws {
-    for screen in ["FirstModel", "FirstModel.enteringKey", "FirstModel.signingIn"] {
-        let (models, frame) = try drawn(screen)
-        #expect(frame.navigation.current == .setUp(.model))
-        let page = setUpModelState(models, state: frame.state)
-        #expect(page.isReady && page.offersPlan && page.offersKey && page.offersThisMac)
-        #expect(page.companies == SettingsSecret.modelKeys)
-        #expect(page.wayOut == .notNow)
-    }
-}
-
-@MainActor @Test func theModelsOnThisMacPageHasThreeToPickFrom() throws {
-    guard case .found(let rows, let picked) = try onThisMac("FirstOnThisMac") else {
+@MainActor @Test func theCheckIsDrawnBeforeAndAfter() throws {
+    #expect(try check("FirstCheck").stage == .asking)
+    guard case .found(let model) = try check("FirstCheck.found").stage else {
         Issue.record("no model was found")
         return
     }
-    #expect(
-        rows.map(\.name) == [
-            RecordText("Gemma 4 31B"), RecordText("Example Embed 1B"), RecordText("Example 9B"),
-        ])
-    #expect(rows.map { $0.pick != nil } == [true, false, true])
-    #expect(picked == .onThisMac(.ollama, "gemma4:31b"))
-    #expect(try onThisMac("FirstOnThisMac.noneFound") == .noneFound)
+    #expect(model.short == RecordText("Qwen4"))
+    #expect(try check("FirstCheck.closed").stage == .closed(.lmStudio))
 }
 
-@MainActor @Test func theLastPageHasTheAccountsModelAndRoomForMore() throws {
-    let (models, frame) = try drawn("FirstReady")
-    #expect(frame.navigation.current == .setUp(.ready))
-    guard case .listed(let listed) = models else {
-        Issue.record("the page drew \(models)")
+@MainActor @Test func theModelStepIsDrawnForThreeSizesOfMac() throws {
+    func suggestion(_ screen: String) throws -> ModelSuggestion {
+        let frame = try frame(screen)
+        #expect(frame.navigation.current == .setUp(.chooseModel))
+        let loader = frame.source.loader
+        let ways = modelWays(
+            setModelsState(
+                SetModelsInputs(
+                    state: frame.state, facts: frame.source.store.facts, loader: loader),
+                presses: SetModelsPresses(acts: nil, steps: nil, source: .main)),
+            state: frame.state)
+        #expect(ways.isReady && ways.offersPlan && ways.offersKey)
+        return modelSuggestion(loader.state(Calls.modelSuggest, ModelSuggestParams()))
+    }
+    for screen in ["FirstModel", "FirstModel.enteringKey", "FirstModel.signingIn"] {
+        guard case .large = try suggestion(screen) else {
+            Issue.record("\(screen) is not of a large Mac")
+            return
+        }
+    }
+    guard case .small = try suggestion("FirstModel.small"),
+        case .none = try suggestion("FirstModel.none")
+    else {
+        Issue.record("the smaller Macs have another suggestion")
         return
     }
-    #expect(listed.main.name == RecordText("Claude Opus 5.6"))
-    #expect(listed.backup != nil && listed.backup?.name == nil)
-    #expect(listed.canAdd == [.openai, .google, .openrouter])
+}
+
+@MainActor @Test func theAppsStepIsDrawnWithAndWithoutGmail() throws {
+    func connected(_ screen: String) throws -> Set<SetUpApp> {
+        setUpAppsState(
+            try frame(screen).source.loader.state(Calls.connectorList, ConnectorListParams())
+        ).connected
+    }
+    #expect(try connected("FirstApps").isEmpty)
+    #expect(try connected("FirstApps.connected") == [.gmail])
+}
+
+@MainActor @Test func theTourIsDrawnAtEachStop() throws {
+    let stops = try ["Tour", "Tour.jobs", "Tour.memory", "Tour.skills"].map {
+        try frame($0).navigation.current
+    }
+    #expect(stops == TourStop.allCases.map(Route.tour))
 }

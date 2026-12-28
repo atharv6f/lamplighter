@@ -81,6 +81,24 @@ struct FingerMarkView: View {
     }
 }
 
+/// The mark alone, large, where the set-up asks for a first touch: Apple's own
+/// while a touch is waited for, and otherwise the plain one.
+struct LargeFingerMark: View {
+    let waits: Bool
+    @Environment(\.fingerMark) private var fingerMark
+
+    var body: some View {
+        Group {
+            if waits, let fingerMark {
+                HeldView(view: fingerMark.view())
+            } else {
+                IconView(.touchID, size: .size64).foregroundStyle(StreetPalette.ink)
+            }
+        }
+        .frame(width: IconSize.size64.rawValue, height: IconSize.size64.rawValue)
+    }
+}
+
 /// An AppKit view that is kept elsewhere, put on the screen.
 private struct HeldView: NSViewRepresentable {
     let view: NSView

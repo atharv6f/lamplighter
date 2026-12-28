@@ -38,6 +38,16 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     }
 }
 
+@Test @MainActor func theSetUpsTextCanBeRead() throws {
+    for words in [StreetPalette.ink, StreetPalette.ink2] {
+        #expect(try contrast(words, on: StreetPalette.speech) >= 4.5)
+    }
+    for kind in [StreetButtonKind.main, .other, .plain] {
+        let button = StreetButtonStyle(kind)
+        #expect(try contrast(button.words, on: button.ground) >= 4.5, "the \(kind) button")
+    }
+}
+
 @Test @MainActor func aStampsLetterCanBeRead() throws {
     for (place, ground) in Palette.stamps.enumerated() {
         #expect(try contrast(Palette.white, on: ground) >= 4.5, "stamp \(place)")

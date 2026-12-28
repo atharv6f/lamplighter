@@ -19,6 +19,10 @@ public func checkPresenceCheck(
     await untilAsking()
     await check.stopAsking()
     #expect(endsUnconfirmed(await second.value), "Stopping did not end the ask")
+    let password = Task { await check.askForPassword(reason: "Made-up third reason") }
+    await untilAsking()
+    await check.stopAsking()
+    #expect(endsUnconfirmed(await password.value), "Stopping did not end the password's ask")
 }
 
 /// Whether an answer is one a prompt that was taken back may give.

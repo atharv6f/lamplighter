@@ -47,6 +47,11 @@ public struct DefaultsSettings: AppSettings {
         case .sawPlanWelcome: "sawPlanWelcome"
         case .jobsAsWeek: "jobsAsWeek"
         case .memoryByDate: "memoryByDate"
+        case .settingUp: "settingUp"
+        case .setUpPastCheck: "setUpPastCheck"
+        case .setUpPastModel: "setUpPastModel"
+        case .setUpPastApps: "setUpPastApps"
+        case .setUpPastTouch: "setUpPastTouch"
         }
     }
 }
