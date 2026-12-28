@@ -13,7 +13,6 @@ from lamplighter.app.link import (
     artifact_delete,
     artifact_files,
     artifact_links,
-    artifact_rename,
     artifact_versions,
     artifacts,
     attention,
@@ -159,7 +158,6 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **artifact_change.ACTS,
     **artifact_delete.ACTS,
-    **artifact_rename.ACTS,
     **artifact_versions.ACTS,
     **document_typing.ACTS,
     **attention.ACTS,

@@ -41,6 +41,9 @@ from lamplighter.core.sheet_formula import (
 from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 
 SOURCE = "_from"
+# A row you type in the app is new, whatever its first cell says. A chat's row with a
+# key that is there means that row.
+NEW = "_new"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
 MOST_ROWS_SHOWN = 100
 _MOST_NAME_CHARS = 120
@@ -371,14 +374,16 @@ class TableReader:
         What is put after a column or a number has no row to follow, so it goes last:
         a model that adds a sale to a log often names a column.
 
-        One whose key is there already is written over that row instead.
+        One whose key is there already is written over that row instead, unless it
+        says that it is new.
         """
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
         rows = {row.part_id: row for row in table.rows}
         more: dict[str, SheetRow] = {}
-        for said in self.rows(table, values):
+        for value, said in zip(values, self.rows(table, values), strict=True):
             key = key_of(said.cells, table.columns)
-            part_id = there.get(key) if key else None
+            is_new = isinstance(value, Mapping) and value.get(NEW) is True
+            part_id = there.get(key) if key and not is_new else None
             if part_id is None:
                 part_id = self.new_id()
                 more[part_id] = replace(said, part_id=part_id)
@@ -409,6 +414,8 @@ class TableReader:
         for name, cell in as_object(value, "A row").items():
             if name == SOURCE:
                 source = self._source(cell, where)
+                continue
+            if name == NEW:
                 continue
             column = columns.get(plain_name(name))
             if column is None:

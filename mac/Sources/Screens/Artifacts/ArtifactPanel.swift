@@ -21,12 +21,13 @@ struct ChatBeside {
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
     static let chatWidth: CGFloat = 420
+    /// Narrower than this, too little of a page shows, and none of its title.
+    private static let leastWidth: CGFloat = 400
 
     let close: () -> Void
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
-    @State private var rename: ArtifactRename
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -72,7 +73,6 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
-        _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -90,7 +90,6 @@ struct ArtifactPanel: View {
         VStack(spacing: 0) {
             // Its menu opens over the page.
             head.zIndex(1)
-            ArtifactRenameLines(rename: rename, zone: context.zone)
             if let earlier = versions.shown, !isGone {
                 // Another version is another view.
                 EarlierVersionView(versions: versions, earlier: earlier, context: context)
@@ -99,6 +98,7 @@ struct ArtifactPanel: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(minWidth: Self.leastWidth)
         .background(Palette.bg)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
@@ -133,20 +133,7 @@ struct ArtifactPanel: View {
             // The owner went to a comment, which stands by the newest version.
             if comment != nil { versions.showNewest() }
         }
-        .onChange(of: rename.act?.state) { _, state in
-            // However it was done: at once, or after "Try again".
-            guard let state else { return }
-            Task {
-                await rename.came(to: state) { [open] in
-                    await open.tryAgain()
-                    return if case .shown(let now) = open.state { now.artifact.title } else { nil }
-                }
-            }
-        }
-        .onDisappear {
-            beside.comments.closed(beside.read.artifact)
-            rename.cancel()
-        }
+        .onDisappear { beside.comments.closed(beside.read.artifact) }
     }
 
     /// Whether it was deleted, with every version of it.
@@ -194,18 +181,22 @@ struct ArtifactPanel: View {
     private var head: some View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
-                ArtifactTitle(title: shown.artifact.title, rename: rename)
+                RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
                 if context.takesLinks {
                     ArtifactLinksButton(
                         artifact: shown.artifact.id, session: beside.comments.session,
-                        context: context)
+                        context: context
+                    )
+                    .keepsItsLine()
                 }
             }
             Spacer(minLength: 0)
             if case .shown(let shown) = open.state {
                 if versions.shown == nil {
                     // They are about the newest version.
-                    if let html = slidesText { SlidesHead(html: html, shown: slides) }
+                    if let html = slidesText {
+                        SlidesHead(html: html, shown: slides).keepsItsLine()
+                    }
                     if let acts, LookMenu.isFor(shown.artifact.type) {
                         LookMenu(
                             shown: shown, acts: acts,
@@ -214,7 +205,7 @@ struct ArtifactPanel: View {
                     SaveAsMenu(files: files(of: shown))
                 }
                 EarlierVersionsMenu(versions: versions, context: context)
-                ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
+                ArtifactMoreMenu(artifact: shown.artifact, context: context)
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
@@ -311,6 +302,11 @@ struct ArtifactPanel: View {
             }
         }
     }
+}
+
+extension View {
+    /// Its words stay on one line, and the title beside it gives way first.
+    fileprivate func keepsItsLine() -> some View { lineLimit(1).layoutPriority(1) }
 }
 
 /// What the page is told, once it is there: a page drawn anew is told anew.

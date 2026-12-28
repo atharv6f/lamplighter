@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
-from lamplighter.adapters.whiteboards.board import (
+from lamplighter.adapters.board_text import (
     Board,
     board_text,
     quoted,

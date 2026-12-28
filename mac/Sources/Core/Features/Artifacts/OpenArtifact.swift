@@ -79,6 +79,7 @@ import Observation
         couldNotJoin = false
         why = nil
         let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
+        if case .joined(let shown) = pieces { await DocumentDiagram.draw(in: shown) }
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
         switch pieces {

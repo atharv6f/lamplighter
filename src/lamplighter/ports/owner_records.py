@@ -1213,7 +1213,8 @@ class Artifact:
 class ArtifactChangeAsked:
     """One change to an artifact. A part's text is written as its type is written in
     a chat: a row of a sheet is a JSON object of its cells by their columns' names,
-    with only the cells that change."""
+    with only the cells that change. A row to add is written over the one with its
+    key, unless it has `_new`, which is true."""
 
     # What it does.
     kind: ArtifactChangeKind
@@ -6291,38 +6292,6 @@ class ArtifactGoBackReturns:
 
     # The version that says it again. The one before, when it said that already.
     version: int
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ArtifactRenameParams:
-    """Give an artifact another title, as its next version. What links it, such as a
-    page that keeps its rows in it, goes by its id and stays linked."""
-
-    # Which.
-    artifact: ArtifactId
-
-    # The title the owner was shown. Another one there now refuses it.
-    before: str
-
-    # The new title.
-    title: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ArtifactRenameReturns:
-    """Give an artifact another title, as its next version. What links it, such as a
-    page that keeps its rows in it, goes by its id and stays linked."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12597,19 +12566,6 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
-    "artifact.rename": CallRow(
-        name="artifact.rename",
-        kind="act",
-        capability="artifacts",
-        params=ArtifactRenameParams,
-        returns=ArtifactRenameReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(
-            "bad_change",
-            "changed_since_shown",
-        ),
-    ),
     "artifact.delete": CallRow(
         name="artifact.delete",
         kind="act",
@@ -14801,7 +14757,6 @@ CAPABILITIES = {
             "artifact.list",
             "artifact.versions",
             "artifact.go_back",
-            "artifact.rename",
             "artifact.delete",
             "document.type",
             "page.rows",

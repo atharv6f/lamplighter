@@ -1,4 +1,6 @@
-"""A whiteboard as a model writes it: JSON with boxes and arrows. Pure.
+"""Boxes and arrows as a model writes them: JSON. Pure.
+
+A whiteboard is one of these, and so is a diagram in a document.
 
 The model says what the boxes are and what leads to what. It never says where
 anything stands: the app places it all when it draws the board.
@@ -23,6 +25,9 @@ MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
+# They count as not printable, and hold an emoji of a family or a Persian word
+# together.
+_JOINERS = "\u200c\u200d"
 _WAYS = get_args(Way.__value__)
 _SHAPES = get_args(Shape.__value__)
 # Enough to mend, and no wall of text when all of a board is wrong.
@@ -236,7 +241,7 @@ def _words(value: object) -> str | None:
         return ""
     if not isinstance(value, str):
         return None
-    shown = "".join(c if c.isprintable() or c.isspace() else "" for c in value)
+    shown = "".join(c for c in value if c.isprintable() or c.isspace() or c in _JOINERS)
     return " ".join(shown.split())
 
 

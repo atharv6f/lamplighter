@@ -11,11 +11,11 @@ beside a chat, in a place 480 to 1,200 pixels wide.
 - It works with what is in it. No libraries, and no fonts, pictures or data from an
   address. Draw with SVG or canvas. A pressed link opens nothing, and alert, confirm
   and prompt do nothing, so ask and answer on the page itself.
-- It keeps nothing itself. If it has something to keep, such as a log or a list,
-  make a sheet for it first, or find the one there is. The rows it starts with go in
-  the sheet too. Give the two different titles, such as "Run log" for the page and
-  "Runs" for the sheet. Then put the sheet's id in the page's head. A calculator
-  needs no sheet.
+- It keeps nothing itself, and localStorage is empty each time. If it has something
+  to keep, such as a log or a list, make a sheet for it first, or find the one there
+  is. The rows it starts with go in the sheet too. Give the two different titles,
+  such as "Run log" for the page and "Runs" for the sheet. Then put the sheet's id in
+  the page's head. A calculator needs no sheet.
 
 <meta name="rows" content="a-0123456789ab">
 

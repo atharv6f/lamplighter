@@ -1,6 +1,7 @@
 // Lays an artifact out in a page no one sees, for the service: it checks a
 // deck this way before a chat says that it is done, and makes a PowerPoint
-// file from what is measured. The page has the same walls as every other.
+// file from what is measured. The page has the same walls as every other. It
+// also places a document's diagrams, for a Word file.
 
 import Core
 import PDFKit
@@ -18,10 +19,14 @@ import WebKit
 }
 
 /// Where everything on an artifact's page is, as JSON, or nil when it can't be
-/// laid out or takes too long. Only slides are measured so far.
+/// laid out or takes too long. A document needs no page: its diagrams are
+/// placed by the code that draws them.
 @MainActor func measured(
     _ shown: ShownArtifact, within limit: Duration = .seconds(5)
 ) async -> String? {
+    if shown.artifact.type == .document {
+        return await DocumentDiagram.places(in: shown, within: limit)
+    }
     guard shown.artifact.type == .slides, let html = ArtifactPages.text(of: shown) else {
         return nil
     }

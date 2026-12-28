@@ -60,18 +60,20 @@ let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJS
 
 @Test func aListsItemsStandUnderEachOther() {
     let list = Array(planParts[4...7])
-    let bare = DocumentPage.content(of: list)
+    let bare = DocumentPage.content(of: list, look: sheetLook)
         .replacing(
             #/ (data-part|data-item|contenteditable|aria-[a-z]+|role|class)="[^"]*"/#, with: "")
     #expect(
         bare == "<ul><li><span>Bread</span><ol start=\"3\"><li><span>Rye</span></li>"
             + "<li><span>Oat</span></li></ol></li><li><button></button><span>Soup</span></li></ul>")
-    #expect(DocumentPage.content(of: list).contains(#"aria-checked="true" aria-label="Soup""#))
+    #expect(
+        DocumentPage.content(of: list, look: sheetLook).contains(
+            #"aria-checked="true" aria-label="Soup""#))
 }
 
 @Test func aBulletListAfterANumberedOneIsAListOfItsOwn() {
     let items = [planParts[6], planParts[4]]
-    let text = DocumentPage.content(of: items)
+    let text = DocumentPage.content(of: items, look: sheetLook)
     #expect(text.contains("</li></ol><ul><li "))
 }
 

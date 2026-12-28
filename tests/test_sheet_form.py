@@ -689,6 +689,17 @@ def test_a_number_goes_where_it_is_put() -> None:
         assert names == (order or ["Most", "Least"])
 
 
+def test_a_row_that_says_it_is_new_is_added_beside_one_with_its_key() -> None:
+    # You type a row's first cell in the app. It may be the key of another row.
+    text = {"name": "Sales", "columns": [{"name": "Item", "key": True}, "Count"]}
+    at = made(json.dumps({**text, "rows": [["Mugs", 4]]}))
+    table = Place(tables(at)[0].part_id, LAST)
+    same = after(at, inserted(at, table, {"rows": [{"Item": "Mugs", "Count": 9}]}))
+    assert [row[1] for row in cells(same)] == [9]
+    more = after(at, inserted(at, table, {"rows": [{"Item": "Mugs", "_new": True}]}))
+    assert [row[0] for row in cells(more)] == ["Mugs", "Mugs"]
+
+
 @pytest.mark.parametrize("beside", ["Amount", "Most"])
 def test_a_row_put_after_a_column_or_a_number_goes_last(beside: str) -> None:
     at = made(RECEIPTS)

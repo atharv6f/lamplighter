@@ -121,7 +121,7 @@ struct BoardLayout: Sendable {
         self.board = board
         self.arrangement = arrangement
         text = BoardText(size: textSize)
-        small = BoardText(size: (textSize * 0.86).rounded())
+        small = BoardText(size: Self.smallSize(textSize))
         frame = BoardRect(left: 0, top: 0, right: 0, bottom: 0)
         let text = text
         boxes = board.boxes.map { box in
@@ -136,6 +136,9 @@ struct BoardLayout: Sendable {
                 rect: BoardRect(middle: BoardPoint(x: 0, y: 0), size: size))
         }
     }
+
+    /// The size of a group's name and of an arrow's words.
+    static func smallSize(_ textSize: Double) -> Double { (textSize * 0.86).rounded() }
 
     /// How wide the boxes stand with the least room between them.
     private var boxesWidth: Double {
@@ -408,6 +411,24 @@ struct BoardLayout: Sendable {
         // Words over another arrow can still be read.
         let place = along.first { isClear($0, of: []) }
         return (place ?? along[0], false)
+    }
+}
+
+extension BoardLayout {
+    /// The boxes an arrow leaves and meets.
+    func ends(of placed: PlacedArrow) -> [PlacedBox?] {
+        [placed.arrow.from, placed.arrow.to].map { key in boxes.first { $0.box.key == key } }
+    }
+
+    /// Whether an arrow only says which box a note is about. It leads nowhere.
+    func isAbout(_ placed: PlacedArrow) -> Bool {
+        ends(of: placed).contains { $0?.box.shape == .note }
+    }
+
+    /// Whether an arrow's words stand on the ground of a group.
+    func hasWordsInGroup(_ placed: PlacedArrow) -> Bool {
+        guard let middle = placed.words?.middle else { return false }
+        return groups.contains { $0.rect.contains(middle) }
     }
 }
 

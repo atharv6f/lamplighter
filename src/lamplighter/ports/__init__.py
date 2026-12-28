@@ -186,6 +186,13 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.diagram_layout import (
+    DiagramLayout,
+    DrawnArrow,
+    DrawnBox,
+    LaidOutDiagram,
+    needs_places,
+)
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
     DiskFolderStore,
@@ -859,6 +866,11 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "DiagramLayout",
+    "DrawnArrow",
+    "DrawnBox",
+    "LaidOutDiagram",
+    "needs_places",
     "page_error_name",
     "PageErrorName",
     "PageFault",

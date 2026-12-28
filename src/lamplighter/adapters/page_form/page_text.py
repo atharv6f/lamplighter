@@ -47,7 +47,9 @@ _ANSWERS = {
 }
 _REACHES = "reaches nothing here. A page works with what is in it and its rows."
 _OTHER_DAY = "toISOString() gives the day in UTC. Use lamplighter.today."
-_KEEPS = "keeps nothing here. Keep it as rows in a sheet."
+_KEEPS = (
+    "keeps nothing here. Make a sheet for the rows, then change this page to use it."
+)
 
 
 @dataclass(frozen=True, slots=True)
