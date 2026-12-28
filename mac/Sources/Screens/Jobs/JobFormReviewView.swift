@@ -30,6 +30,10 @@ struct JobFormReviewView: View {
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
             JobFormPlantedView(planted: draft.planted.filter { !$0.wrong }, wrong: false)
+            // Over the card, so it stands there before and after the press.
+            if let paid = context.source.loader.sentTo(draft) {
+                AccountLineView(SendingWords.whatTheJobRead(to: paid), role: .note)
+            }
             switch flow.reviewCard(
                 accounts: context.source.loader.ownersAccounts, zone: context.zone)
             {
@@ -110,7 +114,8 @@ struct JobFormReviewView: View {
                             JobFormReviewWords.draftAgain,
                             kind: flow.reviewGotWrong == nil ? .line : .ink, state: .ready
                         ) {
-                            Task { await flow.draftAgain() }
+                            let sendOut = context.source.loader.sentTo(flow.values) != nil
+                            Task { await flow.draftAgain(sendOut: sendOut) }
                         }
                         .off(flow.whyDraftIsOff)
                     }

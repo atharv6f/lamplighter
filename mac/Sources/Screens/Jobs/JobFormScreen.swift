@@ -96,9 +96,10 @@ private struct JobFormView: View {
                     title: { Text(verbatim: JobFormWords.limits.text) },
                     control: { Phrase(jobsSameAsSettings, .pairValue) })
             }
-            JobFormDraftingView(flow: flow)
+            JobFormDraftingView(flow: flow, loader: context.source.loader)
             FlowRow(spacing: Space.blocks) {
-                JobFormDraftButton(flow: flow, whenNoCheck: JobFormWords.setUp)
+                JobFormDraftButton(
+                    flow: flow, loader: context.source.loader, whenNoCheck: JobFormWords.setUp)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
                     .keyboardShortcut(.cancelAction)
@@ -178,10 +179,10 @@ struct JobFormFields<Safeguards: View>: View {
                         jobsCatchUpChoices, holding: flow.values.catchUpHours, words: jobsCatchUp))
             }
         }
-        SettingsGroup(JobFormWords.theReply) {
-            // The app pairs no phone, so only a job that answers on one paired
-            // earlier has a choice to make.
-            if flow.values.replyPlace == .phone {
+        // The app pairs no phone, so only a job that answers on one paired
+        // earlier has a choice to make.
+        if flow.values.replyPlace == .phone {
+            SettingsGroup(JobFormWords.theReply) {
                 SettingsRow(
                     title: { title(JobFormWords.replyTo) },
                     control: {
@@ -190,16 +191,8 @@ struct JobFormFields<Safeguards: View>: View {
                             choices: jobsReplyChoices)
                     })
             }
-            if context.source.loader.drawsPrivate(isOn: flow.values.isPrivate) {
-                SettingsRow(
-                    title: { title(JobFormWords.private) },
-                    detail: { title(JobFormWords.privateDetail) }
-                ) {
-                    RowPrivateSwitch(
-                        name: JobFormWords.private, isOn: $flow.values.isPrivate, context: context)
-                }
-            }
         }
+        JobModelPart(flow: flow, loader: context.source.loader)
         if context.memoryOffered.contains("connectors") {
             JobAccountsGroup(flow: flow, context: context)
         }
@@ -243,6 +236,7 @@ extension View {
 /// The button that sends the form to be drafted, working while it is.
 struct JobFormDraftButton: View {
     let flow: JobsFormFlow
+    let loader: ReadLoader
     /// What it says when there is no check to draft first.
     let whenNoCheck: AppWords
 
@@ -252,7 +246,8 @@ struct JobFormDraftButton: View {
 
     var body: some View {
         ActButton(words, kind: .ink, state: flow.isDrafting ? .sending : .ready) {
-            Task { await flow.draftItsCheck() }
+            let sendOut = loader.sentTo(flow.values) != nil
+            Task { await flow.draftItsCheck(sendOut: sendOut) }
         }
         .off(flow.whyDraftIsOff)
     }
@@ -263,6 +258,7 @@ struct JobFormDraftButton: View {
 /// service did not take, why.
 struct JobFormDraftingView: View {
     let flow: JobsFormFlow
+    let loader: ReadLoader
 
     var body: some View {
         // A draft with no check to make is ready at once, so there is nothing to
@@ -283,7 +279,9 @@ struct JobFormDraftingView: View {
             ActAfterLines(after, drawing: [.pressAgain, .tryAgain]) { offer in
                 switch offer {
                 case .tryAgain: Task { await drafting.tryAgain() }
-                case .pressAgain: Task { await flow.draftItsCheck() }
+                case .pressAgain:
+                    let sendOut = loader.sentTo(flow.values) != nil
+                    Task { await flow.draftItsCheck(sendOut: sendOut) }
                 case .seeWhatWasSaved, .openWorkingChat: break
                 }
             }
@@ -445,9 +443,6 @@ enum JobFormWords {
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"
     static let replyTo: AppWords = "Reply to"
-    static let `private`: AppWords = "Private"
-    static let privateDetail: AppWords =
-        "A model on this Mac runs it, and replies stay on this Mac"
     static let safeguards: AppWords = "Safeguards"
     static let mode: AppWords = "Permission mode"
     static let modeDetail: AppWords = "How much it may do without asking. Nobody watches a job run."

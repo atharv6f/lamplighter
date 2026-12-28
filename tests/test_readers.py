@@ -117,14 +117,19 @@ def test_a_chat_is_titled_by_its_name_and_versioned_by_its_last_event(
     assert (chat_thing(bench).title, chat_thing(bench).version) == ("Tea room", "1")
 
 
-def test_a_chat_is_private_when_it_is_now_or_a_run_of_it_was(bench: ChatBench) -> None:
+def test_a_chat_is_kept_here_once_its_old_switch_was_on(bench: ChatBench) -> None:
     bench.started(CHAT)
+    assert not chat_thing(bench).private
     set_private(bench, True)
     assert chat_thing(bench).private
+    # Turning the old switch off was no yes to send anything.
     set_private(bench, False)
-    assert not chat_thing(bench).private
+    assert chat_thing(bench).private
+
+
+def test_a_chat_with_a_run_kept_here_is_kept_from_the_others(bench: ChatBench) -> None:
+    bench.started(CHAT)
     bench.save(CHAT, RUN_STARTED, {"private": True}, run_id="r-1")
-    set_private(bench, False)
     assert chat_thing(bench).private
 
 
@@ -146,7 +151,7 @@ def test_a_chat_reads_as_private_when_the_search_says_so(bench: ChatBench) -> No
         seen.append(agree())
     bench.save(CHAT, RUN_STARTED, {"private": True}, run_id="r-1")
     set_private(bench, False)
-    assert [*seen, agree()] == [False, True, False, True]
+    assert [*seen, agree()] == [False, True, True, True]
 
 
 def test_a_chat_that_read_outside_text_is_marked(bench: ChatBench) -> None:

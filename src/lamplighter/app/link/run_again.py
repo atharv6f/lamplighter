@@ -14,7 +14,7 @@ from lamplighter.app.link.by_hand_rows import run_by_hand
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.kept_here import reach_of_new
 from lamplighter.app.link.mac_rows import mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core import job_of
@@ -115,7 +115,7 @@ async def _your_run_again(
     session: records.Session,
 ) -> Plan | Refusal | Failure:
     # The run's newest message, as a new row. It stays on this Mac when
-    # asked, or when its session is private.
+    # asked, or when its session is kept there.
     if session.session_kind not in _YOURS:
         return refusal("bad_request", NOT_YOURS)
     if fold.run is not None and fold.run.state != "ended":
@@ -125,13 +125,14 @@ async def _your_run_again(
         return message
     on_this_mac = params.on_this_mac is True
     now = utc_text(context.clock.now())
-    row = _row(params.request_id, session, message, on_this_mac, now)
+    reach = await reach_of_new(context, session.model, None, session.private)
+    if isinstance(reach, Failure):
+        return reach
+    row = _row(params.request_id, session, reach.kept, message, on_this_mac, now)
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
-    why = await why_it_ends(
-        context, session.private or on_this_mac, session.model, _starts
-    )
+    why = await why_it_ends(context, reach.kept or on_this_mac, session.model, _starts)
     if isinstance(why, Failure):
         return why
     if why is not None:
@@ -152,8 +153,7 @@ async def _job_again(
         return refusal("no_such", NO_RUN)
     if job.rehearsal:
         return refusal("bad_request", REHEARSAL)
-    parts = context.own.get(JobsParts)
-    row = await run_by_hand(parts, job.job, context.clock.now())
+    row = await run_by_hand(context, job.job, context.clock.now())
     if not isinstance(row, OccurrenceRow):
         return row
     # The job as it is now says whether its run is private.
@@ -186,6 +186,7 @@ async def _newest_message(
 def _row(
     request_id: str,
     session: records.Session,
+    kept: bool,
     message: Event,
     on_this_mac: bool,
     now: str,
@@ -198,7 +199,7 @@ def _row(
     row = mac_message(
         request_id,
         session.id,
-        session.private,
+        kept,
         text if isinstance(text, str) else "",
         skill if isinstance(skill, str) else None,
         now,

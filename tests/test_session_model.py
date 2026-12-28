@@ -54,6 +54,14 @@ def to(model: JsonValue, session: str = CHAT) -> JsonObject:
     return {"session": session, "to": model, "client": "Made-up Mac app"}
 
 
+def test_a_kept_chat_whose_own_model_is_gone_starts_on_your_main_one_here() -> None:
+    kept = spec(HERE, private=LOCAL)
+    assert ladders(with_chat_model(kept, "gone")) == ladders(
+        with_chat_model(kept, None)
+    )
+    assert ladders(with_chat_model(kept, "gone"))[0] == (HERE,)
+
+
 def test_the_model_set_last_is_the_chat_s() -> None:
     assert last_set() is None
     assert last_set(to("first"), to("second")) == "second"

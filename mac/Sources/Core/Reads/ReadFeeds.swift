@@ -110,7 +110,7 @@ public let readFeedRows: [ReadFeedRow] = [
     },
     ReadFeedRow(read: "link.list") { arrival, params, _ in
         // A message with a link is an item of the chat it was sent in. What
-        // is linked can be named anew, turn private or go, which its own list
+        // is linked can be named anew or go, which its own list
         // tells, and a chat gains turns.
         switch arrival {
         case .marksMoved(let moved): return !moved.isDisjoint(with: ["sessions", "memory"])

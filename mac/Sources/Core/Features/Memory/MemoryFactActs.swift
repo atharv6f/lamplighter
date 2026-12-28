@@ -1,5 +1,5 @@
-// What an open fact does when the owner presses: say it still holds, and
-// change its words. Forgetting it is the page's, since the fact closes then.
+// What an open fact does when the owner presses: say it still holds,
+// let every chat use it, and change its words. Forgetting it is the page's, since the fact closes then.
 
 import LinkRecords
 import Observation
@@ -10,6 +10,8 @@ import Observation
     public let fact: MemoryId
     /// "Still true".
     public let confirm: ActControl<MemoryConfirmParams, MemoryConfirmReturns>?
+    /// "Use in every chat".
+    public let share: ActControl<MemoryUseInEveryChatParams, MemoryUseInEveryChatReturns>?
     /// The field in the fact's place under "Change".
     public let correcting: MemoryCorrecting
     @ObservationIgnored private let loader: ReadLoader
@@ -20,6 +22,7 @@ import Observation
         self.fact = fact
         self.loader = loader
         confirm = acts?.control(for: Calls.memoryConfirm)
+        share = acts?.control(for: Calls.memoryUseInEveryChat)
         correcting = MemoryCorrecting(acts: acts)
     }
 
@@ -30,6 +33,7 @@ import Observation
     /// read.
     public func closed() {
         confirm?.leave()
+        share?.leave()
         correcting.control?.leave()
     }
 
@@ -43,6 +47,14 @@ import Observation
         guard let confirm else { return }
         await confirm.press(MemoryConfirmParams(memory: fact))
         await readAgainIfTold(confirm.state)
+    }
+
+    /// The owner pressed "Use in every chat" on the fact as it was shown with
+    /// this mark.
+    public func useInEveryChat(shown rev: Rev) async {
+        guard let share else { return }
+        await share.press(MemoryUseInEveryChatParams(memory: fact, factRev: rev))
+        await readAgainIfTold(share.state)
     }
 
     /// The owner pressed "Save" under "Change". It gives the new fact once it

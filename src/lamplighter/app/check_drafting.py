@@ -1,7 +1,7 @@
 """A model drafts a job's check: the model call, and the drafted check written out.
 
 The call goes to the first model of the route a run of the job would take
-that answers. So the check of a private job is drafted on this Mac, and every
+that answers. So the check of a job kept on this Mac is drafted on this Mac, and every
 check while you keep all work here: the brief never leaves it. A model with no
 health check, one that is not on this Mac, counts as answering when it has a
 key to be called with: its failures end the call.

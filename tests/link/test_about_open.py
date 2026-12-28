@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -13,6 +13,8 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
 )
 from lamplighter.app.link import ACTS, JobsParts, OwnParts
+from lamplighter.app.link.about_open import GOES_OUT
+from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.readers import FactReader, JobReader
 from lamplighter.ports import (
@@ -24,9 +26,8 @@ from lamplighter.ports import (
     ScheduledJob,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run
 from tests.link.memory_link import memory_bench
 from tests.memory_kit import by_command
 from tests.saved_jobs_kit import store_of
@@ -39,7 +40,7 @@ WORDS = "The made-up shop closes at six."
 
 
 def _with(bench: ChatBench, *parts: object) -> None:
-    own = OwnParts([bench.parts, *parts])
+    own = OwnParts([bench.parts, bench.context.own.get(VersionStores), *parts])
     bench.context = replace(bench.context, own=own)
 
 
@@ -66,7 +67,7 @@ def _start(
 ) -> object:
     about = records.OpenThing(about_kind=kind, id=thing_id)
     params = records.SessionStartParams(
-        text="Why this?", private=False, about=about, request_id="req-1", **more
+        text="Why this?", about=about, request_id="req-1", **more
     )
     return run(bench.runner(ACTS).run("session.start", params, CLIENT))
 
@@ -89,13 +90,28 @@ def test_a_chat_on_a_job_names_the_job(bench: ChatBench) -> None:
     assert (row.about, row.private) == (AboutThing("job", "notes"), False)
 
 
-def test_a_chat_on_a_private_job_is_private(bench: ChatBench) -> None:
-    _jobs(bench, replace(NOTES, private=True, channel="terminal"))
-    answer = _start(bench, "job", "notes")
-    assert isinstance(answer, dict), answer
-    session = cast(JsonObject, cast(JsonObject, answer)["session"])
-    assert session["private"] is True
-    assert [row.private for row in _saved(bench)] == [True]
+def test_a_chat_on_a_job_kept_here_needs_your_yes_to_go_elsewhere(
+    bench: ChatBench,
+) -> None:
+    _jobs(bench, replace(NOTES, private=True))
+    found = _start(bench, "job", "notes")
+    assert isinstance(found, Refusal), found
+    assert (found.reason, found.message.text) == ("goes_out", GOES_OUT)
+    assert _saved(bench) == []
+    assert isinstance(_start(bench, "job", "notes", send_out=True), dict)
+    (row,) = _saved(bench)
+    # The yes is for the job as it is now, and does not keep the chat here.
+    assert row.about is not None and row.about.sent_out is not None
+    assert not row.private
+
+
+def test_a_chat_on_this_mac_s_model_is_asked_nothing(bench: ChatBench) -> None:
+    _facts(bench, by_command(FACT_ID, WORDS, private=True))
+    local_first(bench)
+    assert isinstance(_start(bench, "fact", FACT_ID), dict)
+    (row,) = _saved(bench)
+    assert row.about == AboutThing("fact", FACT_ID, words=WORDS)
+    assert row.private
 
 
 @pytest.mark.parametrize("tainted", [False, True])
@@ -109,10 +125,22 @@ def test_a_chat_on_a_fact_holds_its_words_from_the_store(
     assert not row.private
 
 
-def test_a_chat_on_a_private_fact_is_private(bench: ChatBench) -> None:
+def test_a_fact_kept_here_goes_elsewhere_only_by_your_yes(bench: ChatBench) -> None:
     _facts(bench, by_command(FACT_ID, WORDS, private=True))
-    assert isinstance(_start(bench, "fact", FACT_ID), dict)
-    assert [row.private for row in _saved(bench)] == [True]
+    found = _start(bench, "fact", FACT_ID)
+    assert isinstance(found, Refusal) and found.reason == "goes_out", found
+    assert WORDS not in found.message.text
+    assert isinstance(_start(bench, "fact", FACT_ID, send_out=True), dict)
+    (row,) = _saved(bench)
+    assert row.about is not None
+    assert row.about.words == WORDS and row.about.sent_out is not None
+
+
+def test_your_yes_for_a_thing_that_needs_none_is_not_saved(bench: ChatBench) -> None:
+    _facts(bench, by_command(FACT_ID, WORDS))
+    assert isinstance(_start(bench, "fact", FACT_ID, send_out=True), dict)
+    (row,) = _saved(bench)
+    assert row.about is not None and row.about.sent_out is None
 
 
 def _refused(found: object, start: str) -> None:

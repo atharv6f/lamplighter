@@ -87,9 +87,7 @@ class CodeParts:
     ids: IdSource
 
 
-async def start_coding(
-    repo: str, base: str | None, private: bool, parts: CodeParts
-) -> int:
+async def start_coding(repo: str, base: str | None, parts: CodeParts) -> int:
     """Talk to a new coding session on `repo`, which your first line starts.
 
     `repo` may name several on GitHub at once, as `owner/one+owner/two`.
@@ -103,13 +101,12 @@ async def start_coding(
         start = records.CodeStartParams(
             repos=repos_in(repo),
             base=base,
-            private=private,
             text=text,
             request_id=request_id,
         )
         return owner_wire.to_wire(start)
 
-    new = NewSession("code.start", private, params)
+    new = NewSession("code.start", params)
     return _said_when_none(
         await start_over_link(parts.socket, new, _talk(parts)), parts
     )
@@ -133,21 +130,21 @@ async def start_review(repo: str, pull: int, base: str | None, parts: CodeParts)
     return _said_when_none(reviewed, parts)
 
 
-async def code_on_copy(workspace_id: str, private: bool, parts: CodeParts) -> int:
+async def code_on_copy(workspace_id: str, parts: CodeParts) -> int:
     """Talk to a new coding session, which your first line starts in a copy.
 
-    The service refuses a copy that is not ready, that an open run holds,
-    or whose privacy is not the session's. The new session works in the
-    copy as its last run left it, with its saves.
+    The service refuses a copy that is not ready, that an open run holds, or
+    that is kept on this Mac when your main model is elsewhere. The new
+    session works in the copy as its last run left it, with its saves.
     """
 
     def params(text: str, request_id: str) -> JsonObject:
         carry_on = records.CodeCarryOnParams(
-            workspace=workspace_id, private=private, text=text, request_id=request_id
+            workspace=workspace_id, text=text, request_id=request_id
         )
         return owner_wire.to_wire(carry_on)
 
-    new = NewSession("code.carry_on", private, params)
+    new = NewSession("code.carry_on", params)
     return _said_when_none(
         await start_over_link(parts.socket, new, _talk(parts)), parts
     )

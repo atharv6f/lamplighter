@@ -1,7 +1,7 @@
 // Linking a chat, a job or a saved fact in a message: when the list an "@" opens is
 // open, what Return picks from it, what a copied link becomes, and what goes
-// with the message. A private thing makes a new chat private and waits in an
-// ordinary one.
+// with the message. One kept on this Mac goes to a paid model only with the
+// message that says so.
 
 import Foundation
 import LinkRecords
@@ -11,16 +11,16 @@ import Testing
 @testable import Core
 
 func madeUpChoice(
-    _ id: String, _ title: String, kind: LinkedKind = .chat, isPrivate: Bool = false
+    _ id: String, _ title: String, kind: LinkedKind = .chat, isKept: Bool = false
 ) -> LinkChoice {
     LinkChoice(
         thingKind: kind, id: id, link: "lamplighter://\(kind.rawValue)/\(id)", title: title,
-        at: Time(text: "2026-12-09T09:00:00Z")!, private: isPrivate)
+        at: Time(text: "2026-12-09T09:00:00Z")!, private: isKept)
 }
 
 private let trip = madeUpChoice("trip", "Trip to Porto")
 private let tea = madeUpChoice("m-0123456789ab", "Tea is green", kind: .fact)
-private let secret = madeUpChoice("secret", "A made-up secret", isPrivate: true)
+private let papers = madeUpChoice("papers", "Tax papers", isKept: true)
 
 private func params(_ line: [String: Json]) -> [String: Json] {
     guard case .object(let params) = line["params"] else { return [:] }
@@ -199,26 +199,23 @@ private let started = SessionStartReturns(
     session: MadeUp.session("made-up-new"), message: ItemId(rawValue: "made-up-message"),
     kept: false, atPos: 4)
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aLinkedPrivateThingStartsAPrivateChat() async {
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     let start = makeStart(rig)
     #expect(!start.hasMessage)
-    start.pick(secret)
-    #expect(start.isPrivate)
-    start.isPrivate = false
-    #expect(start.isPrivate)
+    start.pick(papers)
     // A link alone is a message.
     #expect(start.hasMessage)
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: saidSo)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
-    #expect(params(line)["private"] == .bool(true))
-    #expect(params(line)["links"] == .array([.string("lamplighter://chat/secret")]))
+    #expect((params(line)["send_out"] ?? .null) == (saidSo ? .bool(true) : .null))
+    #expect(params(line)["links"] == .array([.string("lamplighter://chat/papers")]))
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
     #expect(start.links.all.isEmpty)
-    #expect(!start.isPrivate)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aChatInRepositoriesTakesLinksToo() async {
@@ -228,7 +225,7 @@ private let started = SessionStartReturns(
     start.pickOrLetGo(repo: "made-up/site")
     start.pick(tea)
     start.draft = "Fix it"
-    async let sent: Void = start.send()
+    async let sent: Void = start.send(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["links"] == .array([.string("lamplighter://fact/m-0123456789ab")]))
@@ -290,7 +287,7 @@ private let started = SessionStartReturns(
     let source: Source
     let chat: OpenChat
 
-    init(isPrivate: Bool = false) {
+    init(isKept: Bool = false) {
         source = Source(
             role: LinkRole(rawValue: "service"), transport: transport, clock: clock,
             log: LogList(), appVersion: "0.0.1")
@@ -299,7 +296,7 @@ private let started = SessionStartReturns(
             presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
         source.store.applyRead(
             SessionGetReturns(
-                session: MadeUp.session("s1", with: ["private": .bool(isPrivate)]), atPos: 1))
+                session: MadeUp.session("s1", with: ["private": .bool(isKept)]), atPos: 1))
         chat = OpenChat(session: SessionId(rawValue: "s1"), source: source, acts: runner)
     }
 
@@ -314,19 +311,89 @@ private let started = SessionStartReturns(
     }
 }
 
-@MainActor @Test func anOrdinaryChatHoldsAMessageThatLinksSomethingPrivate() {
-    let ordinary = LinkChatRig()
-    ordinary.chat.pick(secret)
-    #expect(ordinary.chat.hasDraft)
-    #expect(ordinary.chat.waitsForPrivate)
-    #expect(!ordinary.chat.canSend)
-    ordinary.chat.links.remove(secret.link)
-    ordinary.chat.pick(trip)
-    #expect(ordinary.chat.canSend)
-    let hidden = LinkChatRig(isPrivate: true)
-    hidden.chat.pick(secret)
-    #expect(!hidden.chat.waitsForPrivate)
-    #expect(hidden.chat.canSend)
+/// Reads whether a link is kept on this Mac, as its chip does.
+@MainActor func readLink(
+    _ link: DraftLink, isKept: Bool, _ loader: ReadLoader, _ farEnd: PipeFarEnd
+) async {
+    async let opened: Void = loader.open(Calls.linkFind, link.asked)
+    let choice = madeUpChoice(link.thing.id, link.thing.title, isKept: isKept)
+    await farEnd.write(
+        resultLine(
+            callNumber(await sentCall(farEnd)), LinkFindReturns(choices: [choice], atPos: 1)))
+    await opened
+}
+
+/// Reads the models as the chat's page does.
+@MainActor private func readModels(
+    _ models: ModelListReturns, _ rig: LinkChatRig, _ farEnd: PipeFarEnd
+) async {
+    async let opened: Void = rig.source.loader.open(Calls.modelList, ModelListParams())
+    await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), models))
+    await opened
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPaidChatSaysWhatOfThisMacAMessageSends() async {
+    let rig = LinkChatRig()
+    let farEnd = await rig.connect()
+    let models = ModelsMadeUp.models([ModelsMadeUp.paid, ModelsMadeUp.local], main: "paid")
+    await readModels(models, rig, farEnd)
+    rig.chat.pick(trip)
+    #expect(rig.chat.sendsOut == nil)
+    rig.chat.pick(papers)
+    #expect(
+        rig.chat.sendsOut.map(said)
+            == "“Tax papers” will be sent to the paid model's company.")
+    #expect(rig.chat.canSend)
+    async let sent: Void = rig.chat.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["send_out"] == .bool(true))
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
+    await sent
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: ["goes_out", "cap_reached"])
+func aStartRefusedForWhatItSendsAsksAgainWhatIsKept(reason: String) async {
+    let rig = LinkChatRig()
+    let farEnd = await rig.connect()
+    let data = madeUpRefusal(reason, kind: .denied)
+    let state = ActState.refused(ActRefusal(refusal: data, shows: .message, isFault: false))
+    let link = DraftLink(trip)
+    await readLink(link, isKept: false, rig.source.loader, farEnd)
+    async let asked: Void = rig.source.loader.askAgain(of: [link], after: state)
+    if reason == "goes_out" {
+        let line = await sentCall(farEnd)
+        #expect(line["method"] == .string("link.find"))
+        #expect(params(line)["words"] == .string(trip.link))
+        await farEnd.write(
+            resultLine(callNumber(line), LinkFindReturns(choices: [trip], atPos: 1)))
+    }
+    await asked
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func aChatThatStaysOnThisMacAsksNothing(isKept: Bool) async {
+    let rig = LinkChatRig(isKept: isKept)
+    let farEnd = await rig.connect()
+    let models = ModelsMadeUp.models(
+        [ModelsMadeUp.paid, ModelsMadeUp.local], main: isKept ? "paid" : "local")
+    await readModels(models, rig, farEnd)
+    rig.chat.pick(papers)
+    #expect(rig.chat.sendsOut == nil)
+    async let sent: Void = rig.chat.send()
+    let line = await sentCall(farEnd)
+    #expect((params(line)["send_out"] ?? .null) == .null)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
+    await sent
+}
+
+private func said(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { if case .shown(let shown) = $0 { shown } else { "?" } }.joined()
+        }
+    }.joined()
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aMessageGoesWithItsLinksAndARefusalGivesThemBack()
@@ -341,7 +408,7 @@ private let started = SessionStartReturns(
     #expect(params(line)["links"] == .array([.string(trip.link)]))
     #expect(rig.chat.links.all.isEmpty)
     await farEnd.write(
-        refusalLine(callNumber(line), madeUpRefusal("private_thing", kind: .invalidInput)))
+        refusalLine(callNumber(line), madeUpRefusal("goes_out", kind: .invalidInput)))
     await sent
     #expect(rig.chat.links.all.map(\.id) == [trip.link])
     #expect(rig.chat.draft == "Look")

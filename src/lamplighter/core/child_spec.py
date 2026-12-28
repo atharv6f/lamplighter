@@ -61,4 +61,5 @@ def child_spec(parent: RunSpec, brief: SubRunBrief) -> RunSpec:
         for_job=False,
         artifact_types=(),
         asks_you=False,
+        go_without=(),
     )

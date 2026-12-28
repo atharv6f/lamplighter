@@ -305,7 +305,8 @@ async def _wrong_account(
         if theirs.who.key != item.who.key:
             return (
                 f"That's {escaped(item.who.shown)}, and the key is of"
-                f" {escaped(theirs.who.shown)}. Nothing was saved."
+                f" {escaped(theirs.who.shown)}. Nothing was saved. Sign in with that"
+                " one, or make a key for this one."
             )
     return await not_this_account(server, item.who, folder, parts.broker)
 

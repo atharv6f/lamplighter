@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.ports.attached_file import SentFile
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart
 from lamplighter.ports.owner_records import ProofKind
 from lamplighter.ports.sent_link import NewerTurns, SentLink
@@ -114,6 +115,20 @@ class SavedProof:
     signed_text: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ChangedCall:
+    """What you changed in one call before you said yes to it.
+
+    `call_index` is the call's place in its reply. `arguments` are the new
+    values of those you changed, by name, and `account` the id of the account
+    you moved it to, or None when it stays where it was.
+    """
+
+    call_index: int
+    arguments: JsonObject
+    account: str | None = None
+
+
 # What a message can be about: a job or a saved fact. A skill is picked for
 # a message instead, which loads it.
 type AboutKind = Literal["job", "fact"]
@@ -126,13 +141,15 @@ class AboutThing:
     `id` is the job's or the fact's id. `words` is what the fact said then,
     and None for a job, which the model looks up. `outside` is set for a
     fact that came after text from outside this Mac: its words are read as
-    that text is.
+    that text is. `sent_out` is the version of a thing kept on this Mac that
+    you said to send to this session's model, and None when none was needed.
     """
 
     kind: AboutKind
     id: str
     words: str | None = None
     outside: bool = False
+    sent_out: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +187,8 @@ class Inbound:
     start puts: the copy it works in. `repair` is set only on a job's brief
     that repairs an attempt whose check failed. `proof` is what a yes was
     confirmed with, and `unexpected` marks a no that says the question was
-    not expected; both come only with an approval answer. `skill` is the
+    not expected; both come only with an approval answer. `changes` are what you
+    changed in the calls of the question, and come only with a yes. `skill` is the
     skill you picked for a message. `about` is what a message is about, when
     you typed it with a job or a fact open. `on_this_mac` asks for the run a
     message starts to use only the model on this Mac. `replaces` is set on a
@@ -184,7 +202,8 @@ class Inbound:
     before these existed reads as your own words, answering nothing, not
     private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer, linking nothing and to no comment's helper.
+    nothing, no pressed answer, linking nothing, changing nothing and to no
+    comment's helper.
     """
 
     channel: str
@@ -215,5 +234,6 @@ class Inbound:
     answers: str | None = None
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
+    changes: tuple[ChangedCall, ...] = ()
     commented: CommentedText | None = None
     v: int = 1

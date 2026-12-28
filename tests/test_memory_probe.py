@@ -328,8 +328,8 @@ def test_a_private_seed_item_stops_the_run_before_any_model_call(
     probing.seeded(by_command("m-0000000000d1", "Sam sees a therapist.", private=True))
     assert probing.run("on") == 1
     assert probing.errors.getvalue() == (
-        "The seed item m-0000000000d1 is private. A probe set's seed holds no"
-        " private fact, since its runs go to the model in the settings.\n"
+        "The seed item m-0000000000d1 is kept on this Mac. A probe set's"
+        " seed holds no such fact, since its runs go to the model in the settings.\n"
     )
     assert probing.model.requests == []
     assert list(probing.results.iterdir()) == []

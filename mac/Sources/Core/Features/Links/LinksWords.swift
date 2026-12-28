@@ -16,12 +16,6 @@ public enum LinksWords {
     public static let addLink: AppWords = "Chat, job, memory or artifact"
     /// The "+" with that menu.
     public static let add: AppWords = "Add"
-    /// Under a draft that links something private in an ordinary chat.
-    public static let isPrivate: AppWords = " is private"
-    /// The same in the first message of a chat, which starts private then.
-    public static let isPrivateSoIsThis: AppWords = " is private, so this chat will be too"
-    /// Beside the first: what lets the message go.
-    public static let makePrivate: AppWords = "Make this chat private"
     /// Over what the chat links, in the menu at its head.
     public static let uses: AppWords = "Uses"
     /// Over the chats that link it.
@@ -35,8 +29,8 @@ public enum LinksWords {
     public static let usedInBefore: AppWords = "Used in "
     /// After them.
     public static let staysThere: AppWords = ". What was read there stays."
-    /// In the card before Private is turned off, before the names of the
-    /// private things the chat links.
+    /// In the card before a chat on this Mac is sent to a paid model, before
+    /// the names of the kept things the chat links.
     public static let alsoSent: AppWords = "That includes what it read of "
     /// After them.
     public static let stop: AppWords = "."
@@ -72,16 +66,6 @@ public enum LinksWords {
         case .artifact: "A deleted artifact"
         case .job: "A deleted job"
         default: "A deleted chat"
-        }
-    }
-
-    /// One that is private now.
-    public static func hidden(_ kind: LinkedKind) -> AppWords {
-        switch kind {
-        case .fact: "A private memory"
-        case .artifact: "A private artifact"
-        case .job: "A private job"
-        default: "A private chat"
         }
     }
 

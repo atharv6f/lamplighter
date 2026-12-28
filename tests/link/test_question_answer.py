@@ -67,11 +67,11 @@ def _asking(
     asked = log.question(reply.seq, code_reason=code_reason, action_class=action_class)
     events += [reply, asked]
     run(save_made(bench.log, *events))
-    _put_in_outbox(bench, "q1", code_reason)
+    put_in_outbox(bench, "q1", code_reason)
     return log
 
 
-def _put_in_outbox(bench: ChatBench, approval_id: str, code_reason: str | None) -> None:
+def put_in_outbox(bench: ChatBench, approval_id: str, code_reason: str | None) -> None:
     # The lane puts each question it asks in the outbox, under its session.
     ask = ApprovalAsk(
         approval_id=approval_id,
@@ -119,12 +119,12 @@ def _question(found: object) -> JsonObject:
     return question
 
 
-def _refused(found: object, reason: str) -> None:
+def refused(found: object, reason: str) -> None:
     assert isinstance(found, Refusal), found
     assert found.reason == reason, found
 
 
-def _waiting(bench: ChatBench) -> list[Inbound]:
+def saved_presses(bench: ChatBench) -> list[Inbound]:
     pending = run(bench.inbox.pending())
     assert not isinstance(pending, Failure), pending
     return [entry.inbound for entry in pending]
@@ -135,15 +135,15 @@ def _saved_answers(bench: ChatBench) -> list[JsonObject]:
     return [event.payload for event in side if event.type == ANSWER_SAVED]
 
 
-def _nothing_saved(bench: ChatBench) -> None:
-    assert _waiting(bench) == [] and _saved_answers(bench) == []
+def nothing_saved(bench: ChatBench) -> None:
+    assert saved_presses(bench) == [] and _saved_answers(bench) == []
     assert bench.requests() == 0
 
 
 def test_a_yes_is_saved_as_a_press_with_the_answer_beside_it(bench: ChatBench) -> None:
     _asking(bench)
     question = _question(_answer(bench))
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert (press.channel, press.conversation, press.kind) == (
         "mac",
         SESSION,
@@ -169,15 +169,15 @@ def test_a_yes_is_saved_as_a_press_with_the_answer_beside_it(bench: ChatBench) -
 def test_not_expected_is_a_no_that_says_so(bench: ChatBench) -> None:
     _asking(bench)
     _answer(bench, answer="unexpected")
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert (press.answer, press.unexpected) == ("no", True)
     assert [saved["answer"] for saved in _saved_answers(bench)] == ["unexpected"]
 
 
 def test_a_question_never_asked_is_not_open(bench: ChatBench) -> None:
     _asking(bench)
-    _refused(_answer(bench, question="q9"), "not_open")
-    _nothing_saved(bench)
+    refused(_answer(bench, question="q9"), "not_open")
+    nothing_saved(bench)
 
 
 def test_a_question_that_closed_is_not_open(bench: ChatBench) -> None:
@@ -191,16 +191,16 @@ def test_a_question_that_closed_is_not_open(bench: ChatBench) -> None:
         "proof": None,
     }
     run(save_made(bench.log, log.in_run(APPROVAL_ANSWERED, payload)))
-    _refused(_answer(bench), "not_open")
-    _nothing_saved(bench)
+    refused(_answer(bench), "not_open")
+    nothing_saved(bench)
 
 
 def test_an_earlier_question_of_the_session_is_not_open(bench: ChatBench) -> None:
     # The session's open question is another one now.
     _asking(bench)
-    _put_in_outbox(bench, "q0", None)
-    _refused(_answer(bench, question="q0"), "not_open")
-    _nothing_saved(bench)
+    put_in_outbox(bench, "q0", None)
+    refused(_answer(bench, question="q0"), "not_open")
+    nothing_saved(bench)
 
 
 def test_a_proof_of_a_kind_not_taken_now_is_refused(bench: ChatBench) -> None:
@@ -208,13 +208,13 @@ def test_a_proof_of_a_kind_not_taken_now_is_refused(bench: ChatBench) -> None:
     _strong(bench)
     bench.service.proofs = ENROLLED
     touched = records.PresenceProof(kind="presence", by="touch_id")
-    _refused(_answer(bench, proof=touched), "proof_refused")
+    refused(_answer(bench, proof=touched), "proof_refused")
     code = records.CodeProof(kind="code", code=approval_code("q1"))
-    _refused(_answer(bench, proof=code), "proof_refused")
-    _nothing_saved(bench)
+    refused(_answer(bench, proof=code), "proof_refused")
+    nothing_saved(bench)
 
 
-def _signature(text: str = QUESTION_TEXT, key: str = KEY_ID) -> records.Proof:
+def signature(text: str = QUESTION_TEXT, key: str = KEY_ID) -> records.Proof:
     signature = made_up_signature(PUBLIC_KEY, text)
     return records.SignatureProof(kind="signature", key=key, signature=signature)
 
@@ -224,8 +224,8 @@ def test_a_yes_signed_by_an_enrolled_key_is_saved_with_the_text_it_signed(
 ) -> None:
     _strong(bench)
     bench.service.proofs = ENROLLED
-    question = _question(_answer(bench, proof=_signature()))
-    (press,) = _waiting(bench)
+    question = _question(_answer(bench, proof=signature()))
+    (press,) = saved_presses(bench)
     assert press.proof == SavedProof(
         kind="signature",
         key=KEY_ID,
@@ -242,11 +242,11 @@ def test_a_yes_signed_by_an_enrolled_key_is_saved_with_the_text_it_signed(
     "proof",
     [
         # Over the text of another question.
-        _signature(question_text("q0", SHOWN, EXPIRES_AT)),
+        signature(question_text("q0", SHOWN, EXPIRES_AT)),
         # Over this question, as it showed another action.
-        _signature(question_text("q1", "b" * 64, EXPIRES_AT)),
+        signature(question_text("q1", "b" * 64, EXPIRES_AT)),
         # By a key that is not enrolled.
-        _signature(key="2" * 64),
+        signature(key="2" * 64),
     ],
 )
 def test_a_signature_that_is_not_good_for_this_question_is_refused(
@@ -254,8 +254,8 @@ def test_a_signature_that_is_not_good_for_this_question_is_refused(
 ) -> None:
     _strong(bench)
     bench.service.proofs = ENROLLED
-    _refused(_answer(bench, proof=proof), "proof_refused")
-    _nothing_saved(bench)
+    refused(_answer(bench, proof=proof), "proof_refused")
+    nothing_saved(bench)
     assert bench.service.keys_used == []
 
 
@@ -267,9 +267,9 @@ def test_a_signed_yes_whose_use_cannot_be_counted_saves_nothing(
     bench.service.key_file_fails = Failure(
         kind="unavailable", effect="none", message="made up", source="KeyFile/test"
     )
-    found = _answer(bench, proof=_signature())
+    found = _answer(bench, proof=signature())
     assert found == bench.service.key_file_fails
-    _nothing_saved(bench)
+    nothing_saved(bench)
 
 
 def test_a_signed_yes_too_large_to_save_counts_no_use(bench: ChatBench) -> None:
@@ -277,16 +277,16 @@ def test_a_signed_yes_too_large_to_save_counts_no_use(bench: ChatBench) -> None:
     bench.service.proofs = ENROLLED
     chat = replace(bench.context.own.get(ChatParts), max_record_bytes=1)
     bench.context = replace(bench.context, own=OwnParts([chat]))
-    found = _answer(bench, proof=_signature())
+    found = _answer(bench, proof=signature())
     assert isinstance(found, Refusal), found
     assert bench.service.keys_used == []
-    _nothing_saved(bench)
+    nothing_saved(bench)
 
 
 def test_a_question_that_changed_since_you_saw_it_is_refused(bench: ChatBench) -> None:
     _asking(bench)
-    _refused(_answer(bench, shown="b" * 64), "changed_since_shown")
-    _nothing_saved(bench)
+    refused(_answer(bench, shown="b" * 64), "changed_since_shown")
+    nothing_saved(bench)
 
 
 def test_a_second_answer_while_the_first_waits_changes_nothing(
@@ -294,8 +294,8 @@ def test_a_second_answer_while_the_first_waits_changes_nothing(
 ) -> None:
     _asking(bench)
     _answer(bench)
-    _refused(_answer(bench, answer="no", request_id="req-other"), "not_open")
-    assert len(_waiting(bench)) == 1 and len(_saved_answers(bench)) == 1
+    refused(_answer(bench, answer="no", request_id="req-other"), "not_open")
+    assert len(saved_presses(bench)) == 1 and len(_saved_answers(bench)) == 1
 
 
 def test_a_repeat_saves_nothing_more_and_gives_the_question_as_it_now_is(
@@ -315,13 +315,13 @@ def test_a_repeat_saves_nothing_more_and_gives_the_question_as_it_now_is(
     run(save_made(bench.log, log.in_run(APPROVAL_ANSWERED, payload)))
     question = _question(_answer(bench))
     assert (question["ending"], question["answer_waiting"]) == ("yes", None)
-    assert len(_waiting(bench)) == 1 and bench.requests() == 1
+    assert len(saved_presses(bench)) == 1 and bench.requests() == 1
 
 
 def test_a_yes_to_a_strong_question_needs_its_proof(bench: ChatBench) -> None:
     _strong(bench)
-    _refused(_answer(bench), "proof_needed")
-    _nothing_saved(bench)
+    refused(_answer(bench), "proof_needed")
+    nothing_saved(bench)
 
 
 def test_a_yes_to_a_strong_question_is_saved_with_its_presence(
@@ -331,7 +331,7 @@ def test_a_yes_to_a_strong_question_is_saved_with_its_presence(
     question = _question(
         _answer(bench, proof=records.PresenceProof(kind="presence", by="touch_id"))
     )
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert press.proof == SavedProof(kind="presence", by="touch_id")
     # The question as sent says what proofs a yes takes now.
     assert question["accepts"] == ["presence", "code"]
@@ -341,7 +341,7 @@ def test_the_question_s_own_code_is_a_proof(bench: ChatBench) -> None:
     _strong(bench)
     code = records.CodeProof(kind="code", code=approval_code("q1"))
     _answer(bench, proof=code)
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert press.proof == SavedProof(kind="code")
 
 
@@ -360,29 +360,29 @@ def test_a_wrong_code_or_a_signature_before_any_key_is_refused(
     bench: ChatBench, proof: records.Proof
 ) -> None:
     _strong(bench)
-    _refused(_answer(bench, proof=proof), "proof_refused")
-    _nothing_saved(bench)
+    refused(_answer(bench, proof=proof), "proof_refused")
+    nothing_saved(bench)
 
 
 def test_a_no_to_a_strong_question_needs_no_proof(bench: ChatBench) -> None:
     _strong(bench)
     _answer(bench, answer="no")
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert (press.answer, press.proof) == ("no", None)
 
 
 def test_a_yes_to_a_question_a_press_answers_keeps_no_proof(bench: ChatBench) -> None:
     _asking(bench)
     _answer(bench, proof=records.PresenceProof(kind="presence", by="touch_id"))
-    (press,) = _waiting(bench)
+    (press,) = saved_presses(bench)
     assert press.proof is None
 
 
 def test_in_safe_mode_an_answer_is_refused(bench: ChatBench) -> None:
     _asking(bench)
     bench.service.safe = True
-    _refused(_answer(bench), "safe_mode")
-    _nothing_saved(bench)
+    refused(_answer(bench), "safe_mode")
+    nothing_saved(bench)
 
 
 class _Asleep(FakeClock):

@@ -50,6 +50,18 @@ DELETE_NOTE: dict[str, Any] = {
         "required": ["id"],
     },
 }
+BOARD_NAME: dict[str, Any] = {
+    "name": "board_name",
+    "description": "Give a board's name.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"title": {"type": "string"}, "short": {"type": "boolean"}},
+        "required": ["title"],
+    },
+}
+NAMED_FILE = HTTP_FILE.replace(
+    'target = ["title"]', 'target = ["title"]\nnamed_by = "board_name"'
+)
 TOOLS = {tool["name"]: tool for tool in (LIST_NOTES, CREATE_NOTE, DELETE_NOTE)}
 
 
@@ -692,4 +704,36 @@ def test_a_gathered_list_must_go_to_a_list_of_the_undo_tool(tmp_path: Path) -> N
     assert approved(mapping(tmp_path, text), TOOLS) == (
         "connectors/notes.toml: tool add_note.undo.from_result_items.id:"
         " delete_note takes no list there."
+    )
+
+
+def test_the_tool_that_names_a_target_is_approved_with_the_row(tmp_path: Path) -> None:
+    tools = {**TOOLS, "board_name": BOARD_NAME}
+    server = approved(mapping(tmp_path, NAMED_FILE), tools)
+    assert isinstance(server, ConnectorServer), server
+    assert server.rows[1].named_by == "board_name"
+    assert server.hashes["board_name"] == definition_hash(BOARD_NAME)
+    assert "board_name" not in [row.server_tool for row in server.rows]
+
+
+@pytest.mark.parametrize(
+    ("properties", "required", "wrong"),
+    [
+        ({"id": {}}, [], "title is not an argument of board_name"),
+        ({"title": {}, "id": {}}, ["id"], "nothing gives board_name its id"),
+    ],
+)
+def test_the_tool_that_names_a_target_must_take_it_alone(
+    tmp_path: Path, properties: dict[str, Any], required: list[str], wrong: str
+) -> None:
+    schema = {"type": "object", "properties": properties, "required": required}
+    tools = {**TOOLS, "board_name": {**BOARD_NAME, "inputSchema": schema}}
+    line = f"connectors/notes.toml: tool add_note.named_by: {wrong}."
+    assert approved(mapping(tmp_path, NAMED_FILE), tools) == line
+
+
+def test_a_file_whose_naming_tool_is_not_there_is_refused(tmp_path: Path) -> None:
+    assert approved(mapping(tmp_path, NAMED_FILE), TOOLS) == (
+        "connectors/notes.toml: tool add_note.named_by: the server has no tool"
+        " board_name."
     )

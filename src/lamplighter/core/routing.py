@@ -126,7 +126,7 @@ async def start_run(
 
     The inbox rows are marked by the next pass, which finds the messages
     in the log. With memory on, a session's first run, and its first after
-    you turn Private on or off, also saves the memory index it gets, before
+    it is kept on this Mac or sent out, also saves the memory index it gets, before
     `run_started`. When memory could not be read, the index is empty and
     you are told once, after the batch, unless the run is a rehearsal. A
     kill between the batch and the notice loses only the notice: the
@@ -238,7 +238,7 @@ async def _snapshot(
 ) -> NewEvent | None:
     # A session gets one index, at its first run, and keeps it to its end,
     # so the front is the same at every step of the session. It gets
-    # another only when you turn Private on or off.
+    # another only when it is kept on this Mac, or sent out.
     if spec.memory is None or spec.private in view.memory_indexes:
         return None
     stored = await deps.memory.items()

@@ -65,6 +65,8 @@ READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
 # A change off this Mac that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
+# A message to an address that is in nothing you said and nothing that was read.
+UNKNOWN_ADDRESS = "unknown_address"
 # A reminder whose day does not fit the words that say when, refused once.
 WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
@@ -75,10 +77,13 @@ _JOB_WORDS = frozenset({"propose_job", "change_job"})
 ACCOUNT_ANSWER = "account_answer"
 ALWAYS_ASKS = "always_asks"
 COMPANY_ACCOUNT = "company_account"
+# A change in such an account that has a private detail of another one.
+CARRIED_OVER = "carried_over"
 RESERVED_IDS = (
     ACCOUNT_ANSWER,
     ALWAYS_ASKS,
     COMPANY_ACCOUNT,
+    CARRIED_OVER,
     PROTECTED_PATH,
     FROZEN_PATH,
     TAINTED_OUTWARD,
@@ -92,6 +97,7 @@ RESERVED_IDS = (
     READER_CHANGE,
     OTHERS_SEE,
     WRONG_DAY,
+    UNKNOWN_ADDRESS,
     WRONG_MOMENT,
     SHADOW_RUN,
     SHADOW_READ,
@@ -271,7 +277,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if leaving is not None:
         return leaving
     if context.standing:
-        return _standing_ask(context)
+        return _standing_ask(action.tool, context)
     if action.action_class == "read":
         return found
     return _change_after_the_table(action, reader, table, found)
@@ -401,13 +407,18 @@ def _marks_match(action: Action, context: PolicyContext) -> bool:
     )
 
 
-def _standing_ask(context: PolicyContext) -> Decision:
+def _standing_ask(tool: str, context: PolicyContext) -> Decision:
     if context.tainted:
         return Decision(
             "ask",
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
             " a job, a skill or a folder of this Mac",
+        )
+    if context.private and tool not in _JOB_WORDS:
+        # The words come from a run kept on this Mac, and the yes lets them out.
+        return Decision(
+            "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
         )
     return Decision(
         "ask",

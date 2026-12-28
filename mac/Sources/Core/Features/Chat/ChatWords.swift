@@ -65,7 +65,7 @@ public enum ChatWords {
     public static let waitingBehindJob: AppWords = "Waiting for the job "
     /// After the job's name.
     public static let waitingBehindJobEnd: AppWords = " to finish"
-    /// When the work ahead is no job's, or a private one's.
+    /// When the work ahead is no job's.
     public static let waitingBehindOther: AppWords = "Waiting for other work to finish"
 
     // A message the owner changes, and its versions.

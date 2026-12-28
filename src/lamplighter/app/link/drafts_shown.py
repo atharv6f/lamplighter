@@ -20,6 +20,7 @@ from lamplighter.app.job_drafts import (
 )
 from lamplighter.app.link.checks import check_in
 from lamplighter.app.link.checks_parts import ChecksParts
+from lamplighter.core.job_kept import sends_out
 from lamplighter.core.link import job_draft_record, job_record
 from lamplighter.ports import Failure, SavedJob
 from lamplighter.ports import owner_records as records
@@ -95,6 +96,7 @@ async def draft_shown(
         (job_shown(folder, drafted, now), draft.replaces),
         before,
         check,
+        current is not None and sends_out(current.job, draft.job),
     )
 
 

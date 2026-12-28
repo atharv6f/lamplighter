@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.app.job_starting import RUN_JOB, RUNNING, STARTED, JobStarts
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.core import run_turn
+from lamplighter.core import job_of, run_turn
 from lamplighter.ports import (
     Failure,
     OccurrenceRow,
@@ -89,13 +89,25 @@ def test_two_runs_in_one_second_take_two_seconds(tmp_path: Path) -> None:
     assert [row.due_at[17:19] for row in rows(bench, "tide-watch")] == ["13", "12"]
 
 
-def test_only_a_private_chat_can_run_a_private_job(tmp_path: Path) -> None:
+def test_only_a_chat_kept_here_can_run_a_job_kept_here(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     found = planned(JobStarts(bench.parts()), "old-letters")
     assert str(found).startswith("No job has the id old-letters.")
     assert isinstance(
         planned(JobStarts(bench.parts("private_run")), "old-letters"), Plan
     )
+
+
+def test_a_run_that_starts_here_is_kept_here(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    starts: tuple[set[str | None], ...] = (set(), {None})
+    for here in starts:
+        bench.here = here
+        tool = JobStarts(bench.parts())
+        applied(tool, "tide-watch", planned(tool, "tide-watch"))
+        newest = rows(bench, "tide-watch")[0]
+        assert job_of(newest).private is bool(here)
+        bench.ended(newest, "ok")
 
 
 def test_the_run_is_the_plan_s_however_long_the_answer_took(tmp_path: Path) -> None:

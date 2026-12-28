@@ -62,11 +62,10 @@
    "values": {
     "moved": "The reply place moved.",
     "mode_changed": "The permission mode changed.",
-    "privacy_changed": "Private was turned on or off.",
     "context_shortened": "Older parts of the conversation were summarised or dropped to fit the model.",
     "context_too_large": "The conversation could not be made to fit the model.",
     "carried_on": "The service carried this run on after a restart.",
-    "marked_private": "The working copy was marked private.",
+    "marked_private": "The working copy was marked as kept on this Mac.",
     "read_outside": "The session read outside text for the first time.",
     "answer_not_taken": "An answer arrived that could not be taken: late, typed where a press was needed, or without its proof."
    }
@@ -86,7 +85,8 @@
     "skipped": "The owner pressed Skip.",
     "typed": "The owner typed something else, which was no question.",
     "newer": "Lamplighter asked something newer.",
-    "replaced": "The owner changed an earlier message, and it fell away with the rest."
+    "replaced": "The owner changed an earlier message, and it fell away with the rest.",
+    "connected": "The owner connected the app it asked for."
    }
   }
  },
@@ -127,12 +127,12 @@
     [
      "private",
      "bool",
-     "Whether it is private. A private session uses only the model on this Mac and never has the phone as its reply place."
+     "Whether it is kept on this Mac: a model on this Mac was set to answer it, and the owner hasn't sent it to another one since. Only a model on this Mac answers it then."
     ],
     [
      "model",
      "string?",
-     "The name of the model the owner set for this chat, in place of the main one. Null when the main model answers. A private chat uses it only when it is on this Mac."
+     "The name of the model the owner set for this chat, in place of the main one. Null when the main model answers. A session kept on this Mac uses it only when it is on this Mac."
     ],
     [
      "read_outside",
@@ -437,7 +437,7 @@
     [
      "held",
      "bool",
-     "True when the reply was held back and not sent on, for example because it is private and its place leaves the Mac."
+     "True when the reply was held back and not sent on, because of a rule about its place."
     ],
     [
      "out_id",
@@ -582,7 +582,7 @@
    ]
   },
   "ChoiceItem": {
-   "doc": "One thing Lamplighter asked the owner because only they know it, with ready answers. Its run ended with it, and the answer starts the next.",
+   "doc": "One thing Lamplighter asked the owner because only they can answer or do it: a question with ready answers, or an app to connect. Its run ended with it, and the answer starts the next.",
    "fields": [
     [
      "kind",
@@ -612,12 +612,17 @@
     [
      "question",
      "MarkedText",
-     "The question, in the model's words."
+     "The question, or why it needs the app, in the model's words."
     ],
     [
      "answers",
      "[MarkedText]",
-     "Two or three ready answers, in the model's words. A press sends one's text as a message."
+     "Two or three ready answers, in the model's words. A press sends one's text as a message. Empty when it asks for an app."
+    ],
+    [
+     "app",
+     "AppNeeded?",
+     "The app to connect. The work goes on by itself once it is. Null for a question."
     ],
     [
      "ending",
@@ -760,12 +765,6 @@
   },
   "modes": {
    "doc": "Permission modes: Read only, Ask and Auto, for a chat or a job. A mode only tightens the owner's rules.",
-   "after": [
-    "sessions"
-   ]
-  },
-  "chat_privacy": {
-   "doc": "Turn Private on or off for a chat that has begun.",
    "after": [
     "sessions"
    ]
@@ -928,11 +927,6 @@
      "The first message."
     ],
     [
-     "private",
-     "bool",
-     "Whether the session is private. `session.set_private` changes it later."
-    ],
-    [
      "mode",
      "PermissionMode?",
      "Its permission mode. Left out: the owner's default."
@@ -960,7 +954,7 @@
     [
      "links",
      "[string]?",
-     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one makes the chat private."
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs `send_out`."
     ],
     [
      "model",
@@ -970,7 +964,12 @@
     [
      "about",
      "OpenThing?",
-     "What was open where the owner typed the message. The model is told it, and a private job or fact makes the chat private. One that is not there any more is `no_such`, and no chat is made."
+     "What was open where the owner typed the message. The model is told it. One that is not there any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out` when the chat's model isn't on it."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the message links or is about to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."
     ]
    ],
    "result": [
@@ -995,7 +994,8 @@
    "reasons": [
     "local_model_down",
     "cap_reached",
-    "no_key"
+    "no_key",
+    "goes_out"
    ]
   },
   "session.send": {
@@ -1031,17 +1031,22 @@
     [
      "links",
      "[string]?",
-     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs `send_out`."
     ],
     [
      "replaces",
      "ItemId?",
-     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a private session's model is not answering."
+     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a session kept on this Mac has no model there that answers."
     ],
     [
      "answers",
      "ItemId?",
      "The choice, or the offer, this message answers by a press. `text` is then one of the choice's answers, or \"Skip this one.\", or the offer's `yes`, and nothing is attached. Refused with nothing saved when it is closed, or when a press for it already waits."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the message links to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."
     ]
    ],
    "result": [
@@ -1064,7 +1069,7 @@
     "changed_since_shown",
     "session_gone",
     "not_open",
-    "private_thing"
+    "goes_out"
    ]
   },
   "session.decline_offer": {
@@ -1301,44 +1306,13 @@
    "confirm": "press",
    "safe_mode": "works",
    "reasons": [
-    "private_stays",
     "phone_not_paired"
-   ]
-  },
-  "session.set_private": {
-   "kind": "act",
-   "needs": "chat_privacy",
-   "doc": "Turn Private on or off for a chat, from its next message on. Once it is off, the next message sends the whole chat to the main model, which may be a paid one, so a control that turns it off says so first.",
-   "params": [
-    [
-     "session",
-     "SessionId",
-     "Which. Only a chat: a job and a coding session keep what they began with."
-    ],
-    [
-     "private",
-     "bool",
-     "True to use only a model on this Mac."
-    ]
-   ],
-   "result": [
-    [
-     "session",
-     "Session",
-     "The session as it now is."
-    ]
-   ],
-   "confirm": "press",
-   "safe_mode": "works",
-   "reasons": [
-    "run_open",
-    "private_stays"
    ]
   },
   "session.set_model": {
    "kind": "act",
    "needs": "chat_model",
-   "doc": "Set the model that answers a chat, from its next message on. The backup model still takes over when it cannot finish.",
+   "doc": "Set the model that answers a chat, from its next message on. The backup model still takes over when it cannot finish, but never from a model on this Mac to one that isn't.",
    "params": [
     [
      "session",
@@ -1349,6 +1323,11 @@
      "model",
      "string?",
      "The model's name in the settings. Null for the main model."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send the whole chat to a model that isn't on this Mac. Left out, one that needs it is refused as `goes_out`."
     ]
    ],
    "result": [
@@ -1362,7 +1341,8 @@
    "safe_mode": "works",
    "reasons": [
     "run_open",
-    "no_key"
+    "no_key",
+    "goes_out"
    ]
   },
   "session.rename": {
@@ -1543,14 +1523,6 @@
     "marker"
    ]
   },
-  "privacy_changed": {
-   "doc": "Private was turned on or off for a chat.",
-   "gives": [
-    "session",
-    "item",
-    "marker"
-   ]
-  },
   "chat_model_set": {
    "doc": "The owner set the model that answers a chat.",
    "gives": [
@@ -1571,6 +1543,12 @@
     "session"
    ]
   },
+  "chat_sent_out": {
+   "doc": "The owner sent a chat that was kept on this Mac to another model.",
+    "gives": [
+     "session"
+    ]
+   },
   "repeat_offered": {
    "doc": "Lamplighter offered to do again every week what the owner keeps asking for.",
    "gives": [

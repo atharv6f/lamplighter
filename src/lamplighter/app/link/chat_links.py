@@ -22,9 +22,7 @@ from lamplighter.ports import (
     LinkStore,
     MemoryStore,
     ThingName,
-    may_know,
     read_thing_link,
-    run_asker,
     thing_link,
     thing_name,
 )
@@ -62,22 +60,16 @@ async def link_find(
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
-    may_be_private = True
     if params.session is not None:
         session = await _session(context, params.session)
         if not isinstance(session, records.Session):
             return session
-        may_be_private = session.private
     linkable = await _linkable(context)
     if isinstance(linkable, Failure):
         return linkable
     fits = _fitting(params.words)
     fitting = [
-        choice
-        for choice in linkable
-        if may_know(run_asker(may_be_private), choice.private)
-        and choice.id != params.session
-        and fits(choice)
+        choice for choice in linkable if choice.id != params.session and fits(choice)
     ]
     fitting.sort(key=lambda choice: (choice.at, choice.id), reverse=True)
     # Cut only now, so a word further on in a long fact finds it too.
@@ -104,7 +96,7 @@ async def link_list(
     told = told_of(live_path(events))
     for (kind, thing_id), at in linked_in(events).items():
         newest = told.get(thing_id, 0)
-        used = await _used(context, session, (kind, thing_id), at, newest)
+        used = await _used(context, (kind, thing_id), at, newest)
         if isinstance(used, Failure):
             return used
         uses.append(used)
@@ -236,7 +228,6 @@ def _has_words(title: str, words: Iterable[str]) -> bool:
 
 async def _used(
     context: LinkContext,
-    session: records.Session,
     linked: tuple[LinkedKind, str],
     at: str,
     told: int,
@@ -249,11 +240,12 @@ async def _used(
         return thing
     if not isinstance(thing, Thing):
         return records.LinkInUse(
-            thing_kind=kind, id=name.id, state="deleted", at=at, newer_turns=0
-        )
-    if not may_know(run_asker(session.private), thing.private):
-        return records.LinkInUse(
-            thing_kind=kind, id=name.id, state="hidden", at=at, newer_turns=0
+            thing_kind=kind,
+            id=name.id,
+            state="deleted",
+            at=at,
+            newer_turns=0,
+            private=False,
         )
     newer = 0
     if kind == "chat":
@@ -268,6 +260,7 @@ async def _used(
         title=_on_one_line(thing.title),
         at=at,
         newer_turns=newer,
+        private=thing.private,
     )
 
 
@@ -283,9 +276,7 @@ async def _used_in(
     users = dict.fromkeys(link.source.id for link in links if link.how == "used")
     found: list[records.LinkInUse] = []
     for user in users:
-        thing = await context.own.get(Things).look(
-            ThingName("chat", user), run_asker(session.private)
-        )
+        thing = await context.own.get(Things).look(ThingName("chat", user), "you")
         if isinstance(thing, Failure):
             return thing
         if not isinstance(thing, Thing):
@@ -303,6 +294,7 @@ async def _used_in(
                     title=_on_one_line(thing.title),
                     at=at,
                     newer_turns=0,
+                    private=thing.private,
                 )
             )
     return found

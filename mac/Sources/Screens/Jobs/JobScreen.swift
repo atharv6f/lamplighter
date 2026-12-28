@@ -292,13 +292,21 @@ private struct JobPageChatBox: View {
     var body: some View {
         @Bindable var start = chat.start
         PageChatBox(
-            prompt: JobsWords.askOrTell, draft: $start.draft, maySend: chat.maySend, send: send
+            prompt: JobsWords.askOrTell, draft: $start.draft, maySend: chat.maySend, send: send,
+            sendsOut: sendsOut
         ) {
             after
         } controls: {
             EmptyView()
         }
         .off(context.acts == nil ? ActWords.notRunning : nil)
+        .holdingModels(in: context.source.loader)
+    }
+
+    /// Only a new chat about the job sends it: the result's own chat goes on
+    /// with the model it has.
+    private var sendsOut: AccountLine? {
+        result == nil ? context.source.loader.sendsOut(chat.start.thing) : nil
     }
 
     /// How the last message went, when it did not open its chat.
@@ -317,7 +325,8 @@ private struct JobPageChatBox: View {
     }
 
     private func send() {
-        Task { await chat.send(to: result.map { .result($0) } ?? .new) }
+        let sendOut = sendsOut != nil
+        Task { await chat.send(to: result.map { .result($0) } ?? .new, sendOut: sendOut) }
     }
 }
 

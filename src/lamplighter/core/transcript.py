@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.changed_call import changed_note
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
     MODEL_RESPONSE,
@@ -108,7 +109,9 @@ def _read(event: Event, numbers: Mapping[int, FirstNumbers]) -> tuple[_Added, ..
     if event.type == TOOL_RESULT:
         part = from_stored(ToolResultPart, event.payload)
         images = shown_result_images(event.payload, numbers[event.seq])
-        return (replace(part, images=images),)
+        note = changed_note(event.payload)
+        text = part.text if note is None else f"{part.text}\n\n{note}"
+        return (replace(part, text=text, images=images),)
     if event.type == MODEL_RESPONSE:
         return _from_reply(from_stored(Reply, event.payload))
     if event.type == REPLY_SENT_BACK:

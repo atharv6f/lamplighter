@@ -9,6 +9,10 @@ from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.value_rules import is_hash, is_id
 
+# The tool name of the rows an undo begins for itself. An undo is never
+# undone in turn: its effects are put back by running the command again.
+UNDO_TOOL = "undo"
+
 
 def check_begin(
     action: Action,
@@ -39,6 +43,16 @@ def check_resolve(
     """Give the Failure for a `resolve` no ledger may accept, or None."""
     named = {"outcome": outcome}
     return _unsaveable(named, source) or _too_large(named, max_record_bytes, source)
+
+
+def left_this_mac(effect: Effect) -> bool:
+    """Say whether an effect is a change outside this Mac that happened, or may have."""
+    action = effect.action
+    if not action.outward or action.action_class == "read" or action.tool == UNDO_TOOL:
+        return False
+    if effect.state == "resolved":
+        return effect.resolution is not None and effect.resolution.happened
+    return effect.state in ("done", "unknown", "undone")
 
 
 def check_undone(effect: Effect, source: str) -> Failure | None:

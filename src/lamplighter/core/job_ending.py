@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from lamplighter.core.connect_app import CONNECT_APP_SPEC
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -122,13 +123,15 @@ def is_yours_to_do(said: JobEnding) -> bool:
 
 
 def job_run_spec(spec: RunSpec) -> RunSpec:
-    """Give the spec of a job's run, which has the tool to say how it went. Pure.
+    """Give the spec of a job's run, which has two tools of its own. Pure.
 
-    Its config id is worked out from `spec`'s and the tool, so a job's run
-    found open after the tool's words changed is ended, and not carried on
-    under words it did not start with.
+    One says how it went, and one asks you for an app it needs. Its config id is
+    worked out from `spec`'s and the tools, so a job's run found open after their
+    words changed is ended, and not carried on under words it did not start with.
     """
-    hashed = saved_json({"job": spec.config_id, "tool": END_JOB_SPEC})
+    hashed = saved_json(
+        {"job": spec.config_id, "tools": [END_JOB_SPEC, CONNECT_APP_SPEC]}
+    )
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
     return replace(spec, config_id=config_id, for_job=True)
 

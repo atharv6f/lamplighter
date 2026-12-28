@@ -10,8 +10,9 @@ import Observation
 public struct DraftLink: Sendable, Equatable, Identifiable {
     /// What it is, with its name.
     public let thing: MessageLink
-    /// Whether only a private chat may link it.
-    public let isPrivate: Bool
+    /// Whether it is kept on this Mac, so that a paid model reads it only once
+    /// the owner sends it there.
+    public let isKept: Bool
 
     /// Its link, by which the message names it.
     public var id: String { thingLink(thing.thingKind, thing.id) }
@@ -19,14 +20,54 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
     /// One the owner picked.
     init(_ choice: LinkChoice) {
         thing = MessageLink(thingKind: choice.thingKind, id: choice.id, title: choice.title)
-        isPrivate = choice.private
+        isKept = choice.private
     }
 
-    /// One a sent message links, which the owner is changing. The service
-    /// took it in this chat, so nothing is asked about it again.
-    init(sent thing: MessageLink) {
+    /// One kept on this Mac that a search left out.
+    init(kept thing: MessageLink) {
         self.thing = thing
-        isPrivate = false
+        isKept = true
+    }
+
+    /// One a sent message links, which the owner is changing. It is read again
+    /// as it is now, which `now` tells of.
+    init(sent thing: MessageLink, now: LinkListReturns?) {
+        self.thing = thing
+        isKept =
+            now?.uses.first { $0.thingKind == thing.thingKind && $0.id == thing.id }?.private
+            ?? false
+    }
+
+    /// The read that says whether it is kept now. A link finds the one thing it
+    /// names.
+    public var asked: LinkFindParams { LinkFindParams(words: id) }
+}
+
+extension ReadLoader {
+    /// Which of these things kept on this Mac a message sends to a paid model,
+    /// and whose that is. A chat may have run on a model on this Mac since it was
+    /// linked, so what the service says of each now counts before what it was.
+    public func willBeSent(_ links: [DraftLink], to paid: PaidModel?) -> JobsLine? {
+        Core.willBeSent(links.filter(isKept).map { RecordText($0.thing.title) }, to: paid)
+    }
+
+    private func isKept(_ link: DraftLink) -> Bool {
+        let now = state(Calls.linkFind, link.asked).answer?.choices.first
+        return now?.private ?? link.isKept
+    }
+
+    /// Asks again whether these are kept, after the service said that one of
+    /// them is and took nothing.
+    public func askAgain(of links: [DraftLink]) async {
+        for link in links { await tryAgain(Calls.linkFind, link.asked) }
+    }
+
+    /// The same for the start of a chat, when that is why nothing started.
+    public func askAgain(of links: [DraftLink], after state: ActState) async {
+        guard case .refused(let refusal) = state, refusal.refusal?.reason == "goes_out" else {
+            return
+        }
+        await askAgain(of: links)
     }
 }
 
@@ -50,6 +91,20 @@ func linkIds(of links: [DraftLink]) -> [String]? {
     links.isEmpty ? nil : links.map(\.id)
 }
 
+/// That these things kept on this Mac go to a paid model, and whose that is. Nil
+/// with none of them, or with a model on this Mac.
+func willBeSent(_ names: [RecordText], to paid: PaidModel?) -> JobsLine? {
+    guard let paid, !names.isEmpty else { return nil }
+    let sent = SendingWords.willBeSent(to: paid)
+    let account: JobsPiece =
+        switch sent.account {
+        case .words(let words): .words(words)
+        case .record(let name): .record(name)
+        }
+    return namesInALine(names, quoted: true)
+        + JobsLine([.words(sent.before), account, .words(sent.after)])
+}
+
 /// What one draft links, and the list to pick more from.
 @MainActor @Observable public final class DraftLinks {
     /// The things linked, in the order they were picked.
@@ -70,9 +125,6 @@ func linkIds(of links: [DraftLink]) -> [String]? {
     private var closedAt: String?
 
     init() {}
-
-    /// Whether one of them is private.
-    public var holdsPrivate: Bool { all.contains(where: \.isPrivate) }
 
     /// Links one more thing. One linked already is not linked twice.
     public func add(_ link: DraftLink) {

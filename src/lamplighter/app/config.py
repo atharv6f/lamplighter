@@ -267,6 +267,15 @@ class Config:
             self.bench_dir,
         )
 
+    def starts_here(self, own_model: str | None) -> bool:
+        """Say whether a run is set to start on a model on this Mac.
+
+        It starts on `own_model`, the one you set for its chat or its job, when
+        these settings name it, and else on your main model.
+        """
+        named = next((each for each in self.models if each.name == own_model), None)
+        return (named or self.default_model()).profile.stays_on_mac
+
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
         first = self.routes[-1].models[0]

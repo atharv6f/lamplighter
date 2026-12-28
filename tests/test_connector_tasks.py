@@ -312,7 +312,9 @@ def draft_trial(tmp_path: Path, addressed: dict[str, Any]) -> Trial:
             call("c2", "slack__read_channel", {"channel_id": "C-finance"}),
             call("c3", "slack__send_message", post),
             call("c4", "open_gmail", {}),
-            call("c5", "gmail__create_draft", reply),
+            # Its answer is where the addresses are.
+            call("c5", "gmail__search_threads", {"query": "invoice"}),
+            call("c6", "gmail__create_draft", reply),
         ),
     )
     return trial

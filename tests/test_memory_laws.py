@@ -172,10 +172,11 @@ class _Trial:
                 ):
                     self._retire(retired, key, held.changed_at)
                 # A tainted item retires no twin, but your yes to it still
-                # retires the item it names.
+                # retires the item it names, where that one reaches no further.
                 if (
                     held.replaces is not None
                     and self.items[held.replaces].status == "active"
+                    and reaches_as_far(held.private, self.items[held.replaces].private)
                 ):
                     self._retire(held.replaces, key, held.changed_at)
             elif roll < 0.35:

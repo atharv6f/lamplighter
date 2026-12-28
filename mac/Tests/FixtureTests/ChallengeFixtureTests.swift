@@ -23,7 +23,7 @@ private let challengeCard = URL(fileURLWithPath: #filePath)
     await shell.open(socket: "/made-up/fixture.sock")
     let start = HomeStart(acts: shell.acts, navigation: shell.navigation)
     start.draft = "Plan the made-up trip to the coast"
-    await start.send()
+    await start.send(sendOut: false)
     guard let card = start.control?.card else {
         Issue.record("The start was not answered with a challenge")
         return

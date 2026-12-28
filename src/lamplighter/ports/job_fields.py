@@ -58,6 +58,8 @@ _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
 # Room for every tool of several accounts of each app.
 _MOST_CONNECTOR_TOOLS = 512
+# More than the apps there are to connect.
+_MOST_APPS = 32
 _MICRO = 1_000_000
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
@@ -98,6 +100,8 @@ def job_fields(job: ScheduledJob) -> JsonObject:
     }
     if job.connector_tools:
         fields["connector_tools"] = list(job.connector_tools)
+    if job.without:
+        fields["without"] = list(job.without)
     if job.permission_mode != "auto":
         fields["permission_mode"] = job.permission_mode
     if job.telling != "always":
@@ -114,6 +118,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             paused_at=job.paused_at,
             paused_until=job.paused_until,
             ended_at=job.ended_at,
+            sent_out_at=job.sent_out_at,
         )
     )
     return fields
@@ -259,12 +264,12 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         paused_at=values.get("paused_at"),
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
+        sent_out_at=values.get("sent_out_at"),
+        without=tuple(sorted(values.get("without", ()))),
     )
 
 
 def _between_fields(job: ScheduledJob) -> str | None:
-    if job.private and job.channel != "terminal":
-        return "a private job replies only on this Mac, so its channel is terminal"
     if job.wake_test is not None and job.wake_on_change is not None:
         return "wake_test and wake_on_change cannot both be set"
     if job.base is not None and job.code is None:
@@ -531,6 +536,14 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("paused_at", _where(_text(is_time_text), f"paused_at {_A_TIME}")),
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
+    ("sent_out_at", _where(_text(is_time_text), f"sent_out_at {_A_TIME}")),
+    (
+        "without",
+        _where(
+            _is_set_of(_MOST_APPS, is_job_id),
+            f"without must be a list of 0 to {_MOST_APPS} different apps",
+        ),
+    ),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

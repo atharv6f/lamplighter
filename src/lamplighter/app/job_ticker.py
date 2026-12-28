@@ -47,6 +47,7 @@ from lamplighter.core import (
     settle,
     tick,
 )
+from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
 from lamplighter.core.occurrence_facts import facts_of
@@ -92,8 +93,8 @@ USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 ONLY_PRIVATE = (
-    "you use {account} only in private chats now. Give the job another account, or"
-    " use that one in more chats"
+    "you use {account} only with a model on this Mac now. Give the job another"
+    " account, or use that one in more chats"
 )
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
@@ -148,6 +149,8 @@ class JobParts:
     says whether you have all work paused, read at each tick. `mail(could_start)`
     gives what the watch of your email found in each account since its mark. The
     mail of a job among `could_start` is given only when a run of it would start.
+    `starts_here(model)` says whether a job with this model of its own, or
+    None for your main one, starts on a model on this Mac now.
     """
 
     folder: Path
@@ -159,6 +162,7 @@ class JobParts:
     clock: Clock
     repos: CodeRepos
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    starts_here: Callable[[str | None], Awaitable[bool | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
@@ -248,8 +252,16 @@ class JobTicker:
         if isinstance(looks, Failure):
             return looks
         mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes)
-        rows = (*plan.rows, *mail.rows)
-        return await ledger.record_tick(rows, plan.horizons, plan.removed, mail.marks)
+        rows = [await self._kept_or_not(row) for row in (*plan.rows, *mail.rows)]
+        failed = next((row for row in rows if isinstance(row, Failure)), None)
+        if failed is not None:
+            return failed
+        kept = [row for row in rows if isinstance(row, OccurrenceRow)]
+        return await ledger.record_tick(kept, plan.horizons, plan.removed, mail.marks)
+
+    async def _kept_or_not(self, row: OccurrenceRow) -> OccurrenceRow | Failure:
+        here = await self._parts.starts_here(job_of(row).model)
+        return here if isinstance(here, Failure) else row_kept_here(row, here)
 
     async def why_not_now(self, job: ScheduledJob) -> tuple[str, str] | None | Failure:
         """Give why a run of the job could not start now, as a reason and its words."""
@@ -267,7 +279,8 @@ class JobTicker:
         if isinstance(jobs, Failure):
             return jobs
         hashes = check_hashes(self._parts.folder, jobs, file_bytes)
-        return rehearsal_row(key, jobs, hashes)
+        row = rehearsal_row(key, jobs, hashes)
+        return None if row is None else await self._kept_or_not(row)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -352,8 +365,29 @@ class JobTicker:
         paused = job_state(job, self._parts.clock.now()) == "paused"
         return paused or job.ended_at is not None
 
+    async def _keep_job_here(self, row: OccurrenceRow) -> Failure | None:
+        # A job you gave a model elsewhere while this run waited goes on there.
+        # The run is kept all the same, and no later one is told of it.
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        job = job_with_id(jobs, row.job_id)
+        if job is not None and job.model is not None:
+            here = await self._parts.starts_here(job.model)
+            if isinstance(here, Failure):
+                return here
+            if not here:
+                return None
+        return await self._parts.saved.keep_here(row.job_id, row.claimed_at)
+
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
+        if job.private:
+            # Before the run can write anything. A kill here does it again at the
+            # next tick.
+            kept = await self._keep_job_here(row)
+            if kept is not None:
+                return kept
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
         rehearsed = await parts.rehearse(row)
@@ -462,7 +496,9 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private:
+        if not job.private or job.model is not None:
+            # A model of the job's own may be one these checks do not ask. Its
+            # run finds out, and says so.
             return None
         answers = await self._local_model_answers()
         if answers is None:
@@ -478,7 +514,7 @@ class JobTicker:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
-        # An account you since made only for private chats is not there for
+        # An account you since made only for a model on this Mac is not there for
         # any other job.
         sets = sets_for(connectors.sets, job.private)
         offered = {tool for each in sets for tool in each.tools}
@@ -704,13 +740,13 @@ def job_spec(
     `yours` are the limits you set for any run, which hold where the job
     has none of its own.
 
-    It is private when the job is, or when the session has become private,
-    as when you attach to it with --private. The hashes of the check and
+    It is private when the job is, or when the session has become private, as
+    when a chat's run in it started on a model on this Mac. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A
     call it holds while you keep all work on this Mac is given up once
     the occurrence's time to catch up ends. Its runs have the tool that
-    says how the job went.
+    says how the job went, and the one that asks for an app it needs.
     """
     job = job_of(row)
     private = job.private or session_private
@@ -733,6 +769,8 @@ def job_spec(
         spec,
         wake=_wake_of(row, job),
         hold_lapses_at=lapses_at,
+        go_without=job.without,
+        own_job_sent_out=None if job.sent_out_at is None else (job.id, job.sent_out_at),
         started_by_mail=bool(row.mail),
     )
 

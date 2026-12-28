@@ -51,14 +51,9 @@ struct MemoryGrouping {
 
     /// One fact as a row.
     func row(_ fact: Fact) -> MemoryRow {
-        let note: AppWords? =
-            if lookAgain.contains(fact.id) {
-                MemoryWords.looksAgain
-            } else {
-                fact.private ? MemoryWords.privateFact : nil
-            }
-        return MemoryRow(
-            id: fact.id, text: fact.text, note: note,
+        MemoryRow(
+            id: fact.id, text: fact.text,
+            note: lookAgain.contains(fact.id) ? MemoryWords.looksAgain : nil,
             day: MemoryDays.short(fact.createdAt.date, now: now, in: zone),
             isForgotten: forgotten.contains(fact.id))
     }

@@ -1,6 +1,7 @@
 """Your jobs in the store's SQLite file: a row for each, and the one way it changes."""
 
 import sqlite3
+from dataclasses import replace
 from typing import cast
 
 from lamplighter.adapters.sqlite.change_store import insert_changes
@@ -104,6 +105,22 @@ class SqliteJobStore:
                 " standing IS NULL OR standing ->> '$.due_at' <= ?)",
                 (standing_json(standing), job_id, standing.due_at),
             )
+
+        return write(self._connection, _SOURCE, body)
+
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        """Mark the job as kept on this Mac, for a run of it claimed at `claimed_at`."""
+        if not is_time_text(claimed_at):
+            text = f"{claimed_at} is not a time in the saved form."
+            return invalid(text, _SOURCE)
+
+        def body(c: sqlite3.Connection) -> None:
+            setup = _setup_of(c, job_id)
+            job = None if setup is None else job_from_json(setup)
+            if job is None or job.private or claimed_at <= (job.sent_out_at or ""):
+                return
+            kept = job_json(replace(job, private=True))
+            c.execute("UPDATE jobs SET setup = ? WHERE job_id = ?", (kept, job_id))
 
         return write(self._connection, _SOURCE, body)
 

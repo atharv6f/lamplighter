@@ -442,7 +442,7 @@ def test_half_the_cap_spent_refuses_no_rehearsal_on_a_model_of_this_mac(
     scene(test)
 
 
-def test_a_private_job_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
+def test_a_job_kept_here_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
     made = rehearsing(tmp_path)
     made.local.up = False
 
@@ -452,7 +452,7 @@ def test_a_private_job_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
             "local_model_down",
             LOCAL_MODEL_DOWN,
         )
-        # A job that is not private takes no model of this Mac.
+        # A job on a model elsewhere takes no model of this Mac.
         assert isinstance(await made.start("notes", "r-2"), dict)
         made.local.up = True
         assert isinstance(await made.start("diary", "r-3"), dict)

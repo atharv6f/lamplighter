@@ -22,6 +22,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_records import PermissionMode
 from tests.fake_clock import FakeClock
 from tests.loop_kit import Loop
+from tests.no_local_main import starts_elsewhere
 from tests.no_pairing import no_pairing
 from tests.run_history import AT, SESSION, inbound, stop
 from tests.sub_run_kit import (
@@ -256,6 +257,7 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         roots=SessionRoots(loop.log),
         default_branches={},
         pairing=no_pairing,
+        starts_here=starts_elsewhere,
     )
 
 

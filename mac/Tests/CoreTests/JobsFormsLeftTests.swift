@@ -45,7 +45,7 @@ private func operation(_ state: String) -> LinkOperation {
     flow.values.name = "Garden water"
     flow.values.brief = "Made-up words of a job."
     flow.values.isChecked = true
-    async let pressed: Void = flow.draftItsCheck()
+    async let pressed: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))
     await farEnd.write(
@@ -154,7 +154,7 @@ func aFormWhoseDraftingFailedCanBeSentAgain() async {
     let flow = await sent(rig, farEnd)
     rig.link.store.operations[work] = operation("failed")
     flow.values.brief = "Other made-up words."
-    async let pressed: Void = flow.draftItsCheck()
+    async let pressed: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))
     rig.link.store.operations[work] = nil

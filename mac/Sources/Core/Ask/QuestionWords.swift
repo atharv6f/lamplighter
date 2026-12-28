@@ -39,7 +39,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
 /// What a question asks to do, as far as its words go. A field a part is
 /// plugged in for wins over the class of the act.
 private enum AskKind {
-    case push, job, skill, skillChange, post, read, several, other
+    case push, job, skill, skillChange, email, post, draft, event, read, several, other
     /// A folder of the Mac, and what was asked for in it.
     case folder(FolderAccess)
     /// A change to a job there is, with the words of its yes.
@@ -58,6 +58,12 @@ private enum AskKind {
             self = .skill
         } else if question.label == changedSkillLabel {
             self = .skillChange
+        } else if question.label == "sent_email" {
+            self = .email
+        } else if question.label == "saved_email_draft" {
+            self = .draft
+        } else if question.label == "added_event" {
+            self = .event
         } else if question.actionClass == .externalMessage {
             self = .post
         } else if question.actionClass == .read {
@@ -74,7 +80,10 @@ private enum AskKind {
         case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep it", "Don't")
         case .skillChange: ("Change", "Don't")
+        case .email: ("Send", "Don't send")
         case .post: ("Post", "Don't post")
+        case .draft: ("Save draft", "Don't save")
+        case .event: ("Add", "Don't add")
         case .folder(.change): ("Read and change", "Not now")
         case .folder: ("Read only", "Not now")
         case .several: ("Do them all", "Do none")
@@ -83,6 +92,27 @@ private enum AskKind {
         case .read, .other: (strong ? "Allow" : "Allow once", "Don't allow")
         }
     }
+}
+
+/// What a yes to the question sends for good, while it waits its few seconds.
+/// Nil when the yes is not held: nothing leaves this Mac, or an undo would put
+/// it back.
+func heldWords(for question: Question) -> AppWords? {
+    let first = question.outward && !question.canUndo && question.actionClass != .read
+    let more = (question.also ?? []).contains {
+        $0.outward && !$0.canUndo && $0.actionClass != .read
+    }
+    guard question.level == .strong, first || more else { return nil }
+    let what: AppWords =
+        switch AskKind(of: question) {
+        case .email: "Your email goes out"
+        case .post: "Your message goes out"
+        case .push: "Your change is pushed"
+        case .event: "The event is added"
+        case .several: "Your changes go out"
+        default: "This goes out"
+        }
+    return what + " in a few seconds."
 }
 
 /// Whether the act stays on this Mac. A read that leaves it says what the
@@ -129,6 +159,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         let what: AppWords =
             switch kind {
             case .push: "A push cannot be undone,"
+            case .email: "An email cannot be unsent,"
             case .post: "A post cannot be unsent,"
             case .several: "Not all of these can be undone,"
             default: "This cannot be undone,"
@@ -211,6 +242,9 @@ public enum QuestionWords {
     /// Under a channel's id: a wrong one looks just like the right one.
     public static let onlyChannelID: AppWords =
         "This is a channel's id. Lamplighter doesn't know the channel's name."
+    /// Under a channel's id whose name was asked for and did not come.
+    public static let channelNameNotRead: AppWords =
+        "This is only an id. The channel's name couldn't be read."
     /// In place of the names, when the change does not say them in a field for it.
     public static let othersWillSee: AppWords =
         "Others will see this. Read the box below for where it goes."
@@ -253,6 +287,19 @@ public enum QuestionWords {
         default: nil
         }
     }
+    /// The control that opens the fields for the owner's own words.
+    public static let changeFirst: AppWords = "Change the words first"
+    /// The control that drops what the owner wrote.
+    public static let cancelChange: AppWords = "Cancel"
+    /// Under a field that holds several values.
+    public static let oneOnEachLine: AppWords = "One on each line"
+    /// Before the account a change would be made in, in its menu.
+    public static let otherAccount: AppWords = "Use another account"
+    /// The service would not take what the owner wrote.
+    public static let changeDoesNotFit: AppWords =
+        "This can't be sent as you wrote it. Check each field."
+    /// The service did not answer when asked about what the owner wrote.
+    public static let changeNotChecked: AppWords = "What you wrote could not be checked. Try again."
     /// The control for the answer `unexpected`.
     public static let notExpected: AppWords = "I did not expect this"
 

@@ -12,6 +12,8 @@ from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
+from lamplighter.core.session_model import starts_on_this_mac
+from lamplighter.core.session_privacy import open_run_is_private
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -59,6 +61,25 @@ class TurnParts:
     copies: CopyParts | None
 
 
+async def kept_if_it_starts_here(
+    parts_when: Callable[[bool], Awaitable[TurnParts | Failure]],
+    private: bool,
+    is_open: bool,
+) -> TurnParts | Failure:
+    """Give a turn's parts, private when its new run is set to start on this Mac.
+
+    This is the one place that says so for every way a run starts: your
+    message, a job, a run done again. `parts_when(private)` gives the parts
+    either way, and `private` says that something the run works on is kept
+    already. An open run, `is_open`, stays what it began as, so choosing
+    another main model while it waits for you changes nothing in it.
+    """
+    turn = await parts_when(private)
+    if isinstance(turn, Failure) or private or is_open:
+        return turn
+    return await parts_when(True) if starts_on_this_mac(turn.spec) else turn
+
+
 class RunConfigs:
     """Chooses the stored config of each turn's run, and gives the parts of it.
 
@@ -75,8 +96,8 @@ class RunConfigs:
     - A rehearsal beside a job that has not started gets None once its
       rollout has left the shadow stage, so it never starts. A rehearsal
       you asked for takes the active config.
-    - A rehearsal of a private job is private: it runs on the private
-      deps, on a model of this Mac.
+    - A rehearsal of a job kept on this Mac, or one that starts on a model
+      here, is kept here too: it runs on the private deps.
     """
 
     def __init__(
@@ -115,22 +136,29 @@ class RunConfigs:
         is not to start: no candidate is in shadow.
         """
         origin: RunOrigin = "rehearsal" if is_rehearsal_key(row.key) else "shadow"
-        private = job_of(row).private
-        run = RunFrom(origin, row.key, private=private, first_config=None)
+        open_one = open_run_is_private(events)
+        kept = job_of(row).private if open_one is None else open_one
+        run = RunFrom(origin, row.key, first_config=None)
         config_id = await _config_id(self._rollout, events, run)
         if config_id is None or isinstance(config_id, Failure):
             return config_id
         parts = await self._built(config_id)
         if isinstance(parts, Failure):
             return parts
-        # Nobody watches a rehearsal, so no line of it is shown anywhere.
-        chosen = parts.private_deps if private else parts.deps
-        deps = dataclasses.replace(chosen, observers=Observers())
-        spec = parts.shadow_spec(row, private)
-        if origin == "rehearsal":
-            spec = dataclasses.replace(spec, reads_off_mac=True)
-        # A rehearsal is never carried on in a copy.
-        return TurnParts(spec, deps, None)
+
+        async def parts_when(private: bool) -> TurnParts:
+            # Nobody watches a rehearsal, so no line of it is shown anywhere.
+            chosen = parts.private_deps if private else parts.deps
+            deps = dataclasses.replace(chosen, observers=Observers())
+            spec = parts.shadow_spec(row, private)
+            if origin == "rehearsal":
+                spec = dataclasses.replace(spec, reads_off_mac=True)
+            # A rehearsal is never carried on in a copy.
+            return TurnParts(spec, deps, None)
+
+        return await kept_if_it_starts_here(
+            parts_when, kept, is_open=open_one is not None
+        )
 
 
 def is_no_config(failure: Failure) -> bool:
@@ -176,11 +204,10 @@ async def _config_id(
 
 def _run_from(events: Sequence[Event], job: OccurrenceRow | None) -> RunFrom:
     if job is None:
-        return RunFrom("chat", None, private=False, first_config=None)
+        return RunFrom("chat", None, first_config=None)
     return RunFrom(
         "job",
         job.key,
-        private=job_of(job).private,
         first_config=_first_config(events),
     )
 

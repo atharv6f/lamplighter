@@ -106,7 +106,7 @@ def test_the_message_after_one_taken_back_runs_without_it(tmp_path: Path) -> Non
     asyncio.run(scenario())
 
 
-def test_a_private_message_taken_back_leaves_the_next_run_not_private() -> None:
+def test_a_message_with_words_kept_here_taken_back_keeps_nothing_here() -> None:
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     assert isinstance(loop.inbox, InMemoryInbox)
     loop.inbox = TakingBack(loop.inbox, {"n1"})

@@ -47,8 +47,10 @@ def with_chat_model(spec: RunSpec, name: str | None) -> RunSpec:
     takes it only when it is on this Mac.
     """
     known = profiles(spec)
-    if name is None or name not in known or not known[name].tool_calls:
-        return spec
+    if name is None:
+        return _kept_on_main(spec)
+    if name not in known or not known[name].tool_calls:
+        return _kept_on_main(spec)
     # The last route is the one every run can take: your main model, and then
     # its backups.
     backups = [model for model in spec.routes[-1].models[1:] if model != name]
@@ -56,6 +58,35 @@ def with_chat_model(spec: RunSpec, name: str | None) -> RunSpec:
     routes = tuple(
         _starting_on(name, route, here if route.when == "private" else backups)
         if route.when == "always" or known[name].stays_on_mac
+        else route
+        for route in spec.routes
+    )
+    return dataclasses.replace(spec, routes=routes)
+
+
+def starts_on_this_mac(spec: RunSpec) -> bool:
+    """Say whether a run on `spec` is set to start on a model on this Mac.
+
+    What such a run reads and writes is kept from the models elsewhere. It
+    goes by what is set, not by what answers: a chat on a paid model that is
+    down is that model's already, also while one on this Mac answers for it.
+    """
+    # The last route is the one that every run can take.
+    first = spec.routes[-1].models[0]
+    return profiles(spec)[first].stays_on_mac
+
+
+def _kept_on_main(spec: RunSpec) -> RunSpec:
+    # Kept runs have a route of their own. A main model on this Mac answers
+    # them as well, so the same model answers whether a chat is kept or not.
+    if not starts_on_this_mac(spec):
+        return spec
+    ladder = spec.routes[-1].models
+    known = profiles(spec)
+    here = [model for model in ladder[1:] if known[model].stays_on_mac]
+    routes = tuple(
+        _starting_on(ladder[0], route, here)
+        if route.when == "private" and route.models[0] != ladder[0]
         else route
         for route in spec.routes
     )

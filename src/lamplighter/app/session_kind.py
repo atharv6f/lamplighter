@@ -1,4 +1,4 @@
-"""Whether a session is a coding session, and whether its next run is private."""
+"""Whether a session is a coding session, and whether it is kept on this Mac."""
 
 from dataclasses import dataclass
 
@@ -11,7 +11,8 @@ class SessionKind:
     """What a chat that attaches to a session must know of it.
 
     `coding` says its first run, or the line that will start it, asks for
-    a copy. `private` says its runs are private, or its next one will be.
+    a copy. `private` says that it is kept on this Mac, or that its
+    waiting line will make it so.
     """
 
     coding: bool
