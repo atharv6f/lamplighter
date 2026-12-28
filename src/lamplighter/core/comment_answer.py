@@ -8,33 +8,47 @@ since it may be a warning.
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from lamplighter.ports import ArtifactType
 
 # None of these may start a long match at every character of a long run, such as
 # blank lines: the service does nothing else while it reads an answer.
 _FENCED = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
+# A fence with what is said of its language, and the one that closes it.
+_FENCE = re.compile(r"\A```[^\n{\[<]*|```\Z")
 _JSON_BEGINS = re.compile(r"[{\[]\s*[\"{\[]")
 _TAG = re.compile(r"<(!doctype|[a-z][\w-]*)\b[^<>]*>", re.IGNORECASE)
 # A tag of these is no mere mention of one, also when its end is missing.
 _HOLDS_MUCH = ("!doctype", "html", "body", "style", "section", "div")
 
 
-def without_artifact_text(words: str, kind: ArtifactType) -> str:
-    """Give an answer with no JSON of a sheet or board, and no HTML of a page or deck.
+@dataclass(frozen=True, slots=True)
+class PlainAnswer:
+    """An answer without the artifact's text, and each such text it held."""
+
+    words: str
+    texts: tuple[str, ...]
+
+
+def plain_answer(words: str, kind: ArtifactType) -> PlainAnswer:
+    """Take JSON of a sheet or board, or HTML of a page or deck, out of an answer.
 
     A document's text is plain words, and a line of code in an answer about one
     is meant for you, so nothing is taken out there.
     """
     if kind in ("sheet", "whiteboard"):
-        return _without(words, _json_at)
+        return _taken_apart(words, _json_at)
     if kind in ("page", "slides"):
-        return _without(words, _html_at)
-    return words
+        return _taken_apart(words, _html_at)
+    return PlainAnswer(words, ())
 
 
-def _without(words: str, block_at: Callable[[str], tuple[int, int] | None]) -> str:
+def _taken_apart(
+    words: str, block_at: Callable[[str], tuple[int, int] | None]
+) -> PlainAnswer:
     kept: list[str] = []
+    texts: list[str] = []
 
     def keep(text: str) -> None:
         # What is left of the quote marks around a block, and a colon that led to it.
@@ -44,15 +58,16 @@ def _without(words: str, block_at: Callable[[str], tuple[int, int] | None]) -> s
 
     found = block_at(words)
     if found is None:
-        return words
+        return PlainAnswer(words, ())
     while found is not None:
         start, end = found
         before = words[:start].rstrip().rstrip("`").rstrip()
         keep(f"{before[:-1]}." if before.endswith(":") else before)
+        texts.append(_FENCE.sub("", words[start:end]).strip())
         words = words[end:]
         found = block_at(words)
     keep(words)
-    return "\n".join(kept)
+    return PlainAnswer("\n".join(kept), tuple(texts))
 
 
 def _json_at(words: str) -> tuple[int, int] | None:

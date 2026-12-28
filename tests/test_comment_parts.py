@@ -12,7 +12,7 @@ import pytest
 from lamplighter.core import comment_texts as words
 from lamplighter.core.artifact_tools import artifact_run_spec
 from lamplighter.core.asking import asking_run_spec
-from lamplighter.core.comment_answer import without_artifact_text
+from lamplighter.core.comment_answer import plain_answer
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_landing import Landing, land
@@ -307,14 +307,13 @@ BOARD = '{"boxes": [{"id": "b1", "text": "Item returned"}]}'
 @pytest.mark.parametrize(
     ("new_text", "answer", "state", "said"),
     [
-        # It was asked again and still made no change, so it isn't called done.
-        (
-            None,
-            f"Shortened it.\n{BOARD}",
-            "asks",
-            f"Shortened it.\n{words.NOTHING_WAS_CHANGED}",
-        ),
-        (None, BOARD, "asks", words.NOT_TAKEN),
+        # It was asked again and still wrote the new text to you: that is the change.
+        (None, f"{BOARD}\n\nShortened it.", "done", "Shortened it."),
+        (None, f"```json\n{BOARD}\n```", "done", "Changed a paragraph."),
+        # These are no change to make, and what was said of one isn't repeated.
+        (None, f"Done.\n{BOARD}\n{BOARD}", "asks", words.NOTHING_WAS_CHANGED),
+        (None, f"{BOARD}\nLike this?", "asks", words.NOTHING_WAS_CHANGED),
+        (None, f'Done. {{"no": "{UNREADABLE}"}}', "asks", words.NOTHING_WAS_CHANGED),
         ("Rolls.", f"Shortened it.\n\n{BOARD}", "done", "Shortened it."),
         ("Rolls.", BOARD, "done", "Changed a paragraph."),
         # The same text as before.
@@ -327,6 +326,7 @@ def test_the_text_of_a_board_never_reaches_you(
     end = dataclasses.replace(GOOD, words=answer, new_text=new_text)
     _, line = landed(tmp_path, end, form=PlainForm("whiteboard"))
     assert (line.state, line.text) == (state, said)
+    assert (line.landed_in is not None) == (state == "done" and new_text != "Bread.")
 
 
 FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
@@ -355,7 +355,30 @@ FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
 def test_what_is_left_of_an_answer(
     kind: ArtifactType, answer: str, left: str | None
 ) -> None:
-    assert without_artifact_text(answer, kind) == (answer if left is None else left)
+    assert plain_answer(answer, kind).words == (answer if left is None else left)
+
+
+@dataclasses.dataclass(frozen=True)
+class LongPart(PlainForm):
+    """A form whose parts are much longer than the board above."""
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return super().written(at, scope) + "." * 200
+
+
+def test_a_piece_quoted_from_a_long_part_is_not_taken_for_all_of_it(
+    tmp_path: Path,
+) -> None:
+    end = dataclasses.replace(GOOD, words=f"It says {BOARD} there.", new_text=None)
+    _, line = landed(tmp_path, end, form=LongPart("whiteboard"))
+    assert (line.text, line.landed_in) == (words.NOTHING_WAS_CHANGED, None)
+
+
+def test_the_text_taken_out_is_given_without_its_fence() -> None:
+    assert plain_answer(FENCED, "sheet").texts == ('{"way": "down"}',)
+    page = "Blue.\n```html\n<p>Hi</p>\n```"
+    assert plain_answer(page, "page").texts == ("<p>Hi</p>",)
+    assert plain_answer("Red. <p>Hi</p>", "page").texts == ("<p>Hi</p>",)
 
 
 @pytest.mark.parametrize("kind", ["whiteboard", "page"])
@@ -379,7 +402,7 @@ def test_what_is_left_of_an_answer(
 )
 def test_a_long_run_of_anything_is_read_quickly(kind: ArtifactType, piece: str) -> None:
     began = time.process_time()
-    without_artifact_text(f"Done.{piece * 12_000}x", kind)
+    plain_answer(f"Done.{piece * 12_000}x", kind)
     assert time.process_time() - began < 1
 
 

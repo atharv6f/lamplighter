@@ -22,7 +22,7 @@ PART_TAKEN_OUT = "That part is gone. Undo brings it back."
 KEPT_CHANGING = "This part kept changing while I worked on it. Reply to try again."
 NOT_TAKEN = "This change couldn't be put in. Reply to try again."
 NOTHING_TO_CHANGE = "Nothing to change."
-NOTHING_WAS_CHANGED = "Nothing was changed."
+NOTHING_WAS_CHANGED = "Nothing was changed. Reply to try again."
 
 
 def comment_system(kind: str) -> str:
