@@ -255,6 +255,7 @@ extension StepKind {
         case .mail: .mail
         case .calendar: .calendar
         case .account: .link
+        case .question: .talk
         case .other: .tool
         }
     }

@@ -10,7 +10,7 @@ extension View {
     /// rows, its top 40 points under the control's and their edges in line:
     /// the right ones, or the left ones for a control at the left. It opens
     /// over the control when only there the window has room for all of it.
-    /// Only a `PlacePage` and a `HomeCentre` draw it.
+    /// Only a `PlacePage`, a `HomeCentre` and a chat's talk draw it.
     public func menuOverPage(
         isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
     ) -> some View {

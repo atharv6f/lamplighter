@@ -8,7 +8,7 @@ import Observation
 import Words
 
 /// Another way to have a message answered.
-public enum AnswerWay: Sendable, Equatable {
+public enum AnswerWay: Sendable, Hashable {
     /// With this much thinking, one step more than before.
     case longer(Thinking)
     /// In fewer words.
@@ -48,6 +48,9 @@ struct AnswerBefore {
     let message: MessageEdit
     /// The ways to choose from, in the menu's order, but for another model.
     public let ways: [AnswerWay]
+    /// The models to pick from, the one that answered marked. Nil when it is
+    /// the only one.
+    public let models: ModelPickList?
     /// Whether the menu shows the models to pick one from.
     public var picksModel = false
     /// What waits for the owner's yes, since it sends out more than before.
@@ -55,10 +58,11 @@ struct AnswerBefore {
 
     private let before: AnswerBefore
 
-    init(run: RunId, message: MessageEdit, before: AnswerBefore) {
+    init(run: RunId, message: MessageEdit, before: AnswerBefore, models: ModelPickList? = nil) {
         self.run = run
         self.message = message
         self.before = before
+        self.models = models
         let longer = before.longer.map { [AnswerWay.longer($0)] } ?? []
         ways = longer + [.shorter, .explained]
     }
@@ -98,7 +102,28 @@ struct AnswerBefore {
     }
 }
 
+extension Source {
+    /// Whether the service can answer a chat in another way than it is set to,
+    /// and the models it has are known.
+    public var answersInOtherWays: Bool {
+        store.facts?.offers("chat_model") == true && loader.modelSources?.models.main != nil
+    }
+}
+
 extension ModelSources {
+    /// The models that can answer again, a few of them, with the one that
+    /// answered marked. Nil when there is no other.
+    func others(than answered: AnswerBefore, in session: Session, recent: [String])
+        -> ModelPickList?
+    {
+        guard let gave = answered.model ?? used(by: session).models.main else { return nil }
+        let few = fewModels(chosen: gave, recent: recent, self)
+        // One found by a search may not be in the settings yet, and only those
+        // that are can be asked, so nothing is searched here.
+        let list = ModelPickList(groups: few.groups, isLong: false)
+        return list.groups.reduce(0) { $0 + $1.rows.count } > 1 ? list : nil
+    }
+
     /// How a run came to its answer, for a chat that uses these models.
     func before(_ run: Run, in session: Session) -> AnswerBefore {
         let used = used(by: session).models.main

@@ -39,7 +39,7 @@ struct ChatRowView: View {
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
-            AnswerFoot(line: line, session: session, forms: chat.replyForms, context: context)
+            AnswerFoot(line: line, chat: chat, context: context)
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):

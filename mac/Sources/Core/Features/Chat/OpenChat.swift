@@ -281,8 +281,10 @@ import Words
             let item = held(message), let run = source.store.runs[line.run],
             let chat = source.store.sessions[session], let models = source.loader.modelSources
         else { return }
+        let before = models.before(run, in: chat)
         again = AnswerAgain(
-            run: line.run, message: edit(of: item, acts), before: models.before(run, in: chat))
+            run: line.run, message: edit(of: item, acts), before: before,
+            models: models.others(than: before, in: chat, recent: source.recentModels))
     }
 
     /// The menu closed with nothing sent.
@@ -294,12 +296,16 @@ import Words
     /// The owner picked a way in that menu. What would send out more than
     /// before asks first, and goes on `sendOutAgain`.
     public func tryAgain(_ way: AnswerWay) async {
-        guard let again, !again.isSending else { return }
-        if let sends = sendsOut(again.message, again.once(way)) {
-            again.ask(way, sends: sends)
-        } else {
-            await send(again, way, sendOut: false)
-        }
+        guard let again, !again.isSending, !asksFirst(way) else { return }
+        await send(again, way, sendOut: false)
+    }
+
+    /// Asks in the open menu before an answer that would send out more than
+    /// before. False when this one doesn't.
+    public func asksFirst(_ way: AnswerWay) -> Bool {
+        guard let again, let sends = sendsOut(again.message, again.once(way)) else { return false }
+        again.ask(way, sends: sends)
+        return true
     }
 
     /// The owner said yes to what the menu asked.
