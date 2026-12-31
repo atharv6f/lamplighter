@@ -247,6 +247,13 @@ def test_two_long_texts_are_both_cut_where_one_is_not_enough() -> None:
     assert len(shown.text) <= 900 and shown.text.count("more characters") == 2
 
 
+def test_the_longest_text_is_cut_first_and_a_shorter_one_stays_whole() -> None:
+    subject = "s" * 600
+    call = email("x" * 5_000, a_subject=subject)
+    shown = summary_within(3_500, call, NO_RULE_ASK, None)
+    assert subject in shown.text and shown.text.count("more characters") == 1
+
+
 def test_what_is_long_for_another_reason_stays_too_long() -> None:
     many = {f"field{n}": "x" * 40 for n in range(50)}
     shown = summary_within(900, email("Hello", **many), NO_RULE_ASK, None)
