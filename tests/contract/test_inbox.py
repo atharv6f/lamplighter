@@ -409,3 +409,10 @@ def test_an_unexpected_no_a_skill_and_this_mac_are_kept(inbox: Inbox) -> None:
 def test_a_message_is_pending_as_not_taken_back(inbox: Inbox) -> None:
     run(inbox.accept(inbound()))
     assert [e.taken_back for e in pending(inbox)] == [False]
+
+
+def test_what_is_pending_is_said_before_any_other_work_goes_on(inbox: Inbox) -> None:
+    asking = inbox.pending()
+    with pytest.raises(StopIteration) as answered:
+        asking.send(None)
+    assert answered.value.value == ()
