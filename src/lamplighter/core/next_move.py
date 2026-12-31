@@ -1233,7 +1233,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
         return UseUp(row, request.approval_id, "closed")
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
-    if inbound.answer == "yes" and request.code_reason is not None:
+    if inbound.answer == "yes" and _takes_more(request):
         return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 
@@ -1254,9 +1254,14 @@ def _typed_with_buttons(
             return UseUp(row, request.approval_id, "only_on_mac")
         return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
-        reason = _what_it_needs(request) if needs_code else "typed"
+        reason = _what_it_needs(request) if _takes_more(request) else "typed"
         return UseUp(row, request.approval_id, reason)
     return SetAside(view.open_calls, request)
+
+
+def _takes_more(request: Request) -> bool:
+    # Whether the phone's button alone gives no yes.
+    return request.code_reason is not None or request.only_on_mac
 
 
 def _what_it_needs(request: Request) -> NotTaken:
