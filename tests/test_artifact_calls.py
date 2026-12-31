@@ -391,6 +391,7 @@ def test_a_later_run_that_writes_at_once_makes_none_until_it_was_told(
     said = plain_text(early)
     assert said.startswith("Nothing was made. Stop first.")
     assert f"- {artifact_id}, {was}, version 1\n" in said
+    assert "a chat can have any number" in said
     assert "artifact" not in early
     # It was told, so the one it asks for now is one that is wanted.
     assert saved(later)[0] != artifact_id

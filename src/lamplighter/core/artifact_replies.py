@@ -43,7 +43,8 @@ MAKE_IT_NOW = (
     " and text."
 )
 # Seen in a real chat: a model that took over from another was asked for a change,
-# and made a page of the whiteboard that was there.
+# and made a page of the whiteboard that was there. Measured with a model on this Mac:
+# without its last words, one asked for a second board said that a chat has only one.
 _OTHERS = "Stop first. This chat has these already, also if another model made them:"
 _HERE_ALREADY = """\
 {others}
@@ -51,8 +52,8 @@ _HERE_ALREADY = """\
 Does the user want one of them other than it is, in its looks, its order or what is \
 in it? Then don't make a new one. Change that one with change_artifact, and it keeps \
 its type: do what the type can, and tell the user what it can't. Only if they asked \
-for something else, for one more, or named another type: call make_artifact with \
-type, title and text."""
+for something else, for one more, or named another type: make it now, since a chat can \
+have any number. Call make_artifact with type, title and text, and it is saved."""
 DELETED = "The user deleted {id}. It can't be read or changed."
 NO_FORM = "A {type} can't be read or changed in a chat yet."
 NO_PART = "No part of {id} has the id {part}. Read it without a part."
