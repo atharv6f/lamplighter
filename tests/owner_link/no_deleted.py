@@ -6,11 +6,13 @@ from typing import cast
 from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.kept_things import KeptThings
+from lamplighter.app.send_delete import SendDelete
 from lamplighter.ports import (
     ActStore,
     ArtifactComments,
     ArtifactHead,
     ArtifactLibrary,
+    ArtifactSends,
     ArtifactStore,
     DeletedThing,
     Failure,
@@ -57,12 +59,14 @@ def kept_things(loop: Loop) -> KeptThings:
         store=cast(ArtifactStore, None),
         library=cast(ArtifactLibrary, NoArtifacts()),
         comments=cast(ArtifactComments, None),
+        sends=cast(ArtifactSends, None),
     )
     return KeptThings(
         NothingDeleted(),
         loop.memory,
         artifacts,
         CommentDelete(NO_HELPERS, loop.log, cast(ActStore, None)),
+        SendDelete(loop.log, cast(ActStore, None)),
         _no_files,
         _no_packets,
         lambda: True,

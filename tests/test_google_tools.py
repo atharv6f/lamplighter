@@ -11,18 +11,20 @@ from typing import Any
 import httpx
 import pytest
 
-from lamplighter.adapters.extra_tools import ExtraTools
+from lamplighter.adapters.extra_tools import ExtraTools, ServerCall
 from lamplighter.adapters.google_tools import (
     DELETE_DRAFT,
     DELETE_EVENT,
     SEND_EMAIL,
+    SEND_FILE,
     CalendarTools,
     GmailTools,
 )
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_session import McpSession
 from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
-from lamplighter.ports import Secret
+from lamplighter.ports import BlobHandle, HandedFile, Secret
 
 TOKEN = "made-up-google-token"
 MAIL = "/gmail/v1/users/me"
@@ -34,6 +36,9 @@ EMAIL: dict[str, Any] = {
     "body": "Hi Mira,\nThursday works.\n",
 }
 MADE = "2026-12-27T10:00:00.000Z"
+
+# Files are read from here, and only by a test that sends one.
+GMAIL = GmailTools(InMemoryBlobStore(1_000))
 
 type Answer = httpx.Response | httpx.HTTPError
 
@@ -64,7 +69,9 @@ def ran(
 ) -> dict[str, Any] | SessionFailure:
     async def scenario() -> dict[str, Any] | SessionFailure:
         async with httpx.AsyncClient(transport=httpx.MockTransport(google)) as http:
-            return await tools.call(http, name, arguments)
+            got = await tools.call(http, name, arguments)
+            assert not isinstance(got, ServerCall)
+            return got
 
     return asyncio.run(scenario())
 
@@ -85,9 +92,7 @@ def event(**fields: Any) -> httpx.Response:
 
 def test_a_draft_nobody_changed_is_deleted() -> None:
     google = MadeUpGoogle(get=draft("m-1"), delete=httpx.Response(204))
-    assert said(ran(google, GmailTools(), DELETE_DRAFT, DRAFT)) == (
-        "The draft is deleted."
-    )
+    assert said(ran(google, GMAIL, DELETE_DRAFT, DRAFT)) == ("The draft is deleted.")
     assert google.did() == [
         ("GET", f"{MAIL}/drafts/r-1"),
         ("DELETE", f"{MAIL}/drafts/r-1"),
@@ -96,7 +101,7 @@ def test_a_draft_nobody_changed_is_deleted() -> None:
 
 def test_a_changed_draft_is_left_alone() -> None:
     google = MadeUpGoogle(get=draft("m-2"))
-    got = ran(google, GmailTools(), DELETE_DRAFT, DRAFT)
+    got = ran(google, GMAIL, DELETE_DRAFT, DRAFT)
     assert isinstance(got, SessionFailure)
     assert (got.kind, got.message) == (
         "left_alone",
@@ -106,19 +111,29 @@ def test_a_changed_draft_is_left_alone() -> None:
 
 
 def test_a_draft_that_is_gone_is_said_to_be_deleted_or_sent() -> None:
-    got = ran(MadeUpGoogle(get=httpx.Response(404)), GmailTools(), DELETE_DRAFT, DRAFT)
+    got = ran(
+        MadeUpGoogle(get=httpx.Response(404)),
+        GMAIL,
+        DELETE_DRAFT,
+        DRAFT,
+    )
     assert isinstance(got, SessionFailure)
     assert got.kind == "left_alone" and "deleted or sent" in got.message
 
 
 def test_a_draft_deleted_between_the_look_and_the_delete_is_gone() -> None:
     google = MadeUpGoogle(get=draft("m-1"), delete=httpx.Response(404))
-    assert said(ran(google, GmailTools(), DELETE_DRAFT, DRAFT))
+    assert said(ran(google, GMAIL, DELETE_DRAFT, DRAFT))
 
 
 def test_an_id_cannot_reach_another_address() -> None:
     google = MadeUpGoogle(get=httpx.Response(404))
-    ran(google, GmailTools(), DELETE_DRAFT, {"id": "../messages/x?y", "messageId": "m"})
+    ran(
+        google,
+        GMAIL,
+        DELETE_DRAFT,
+        {"id": "../messages/x?y", "messageId": "m"},
+    )
     assert google.asked[0].url.raw_path.startswith(
         f"{MAIL}/drafts/..%2Fmessages%2Fx%3Fy?".encode()
     )
@@ -161,13 +176,13 @@ def test_an_event_already_deleted_is_done() -> None:
 
 def test_a_look_that_breaks_off_changed_nothing() -> None:
     google = MadeUpGoogle(get=httpx.ReadError("made up"))
-    got = ran(google, GmailTools(), DELETE_DRAFT, DRAFT)
+    got = ran(google, GMAIL, DELETE_DRAFT, DRAFT)
     assert isinstance(got, SessionFailure) and got.kind == "left_alone"
 
 
 def test_a_delete_that_breaks_off_may_have_happened() -> None:
     google = MadeUpGoogle(get=draft("m-1"), delete=httpx.ReadError("made up"))
-    got = ran(google, GmailTools(), DELETE_DRAFT, DRAFT)
+    got = ran(google, GMAIL, DELETE_DRAFT, DRAFT)
     assert isinstance(got, SessionFailure) and got.kind == "server_ended"
 
 
@@ -189,7 +204,7 @@ def test_an_email_is_sent_once_and_looked_up_among_the_sent() -> None:
         post=httpx.Response(200, json={"id": "m-9"}), get_after=labelled("SENT")
     )
     arguments = {**EMAIL, "subject": "Thursday, café", "bcc": ["me@example.com"]}
-    got = ran(google, GmailTools(), SEND_EMAIL, arguments)
+    got = ran(google, GMAIL, SEND_EMAIL, arguments)
     assert said(got) == "The email is sent. It is among your sent emails."
     email, body = sent_email(google)
     assert email["To"] == "mira@example.com" and email["Bcc"] == "me@example.com"
@@ -203,11 +218,11 @@ def test_an_email_not_found_among_the_sent_is_not_said_to_be_there() -> None:
     google = MadeUpGoogle(
         post=httpx.Response(200, json={"id": "m-9"}), get_after=httpx.Response(500)
     )
-    assert "isn't among" in said(ran(google, GmailTools(), SEND_EMAIL, EMAIL))
+    assert "isn't among" in said(ran(google, GMAIL, SEND_EMAIL, EMAIL))
     # Gmail has the message, and it hasn't gone yet.
     waits = httpx.Response(200, json={"id": "m-9", "labelIds": ["DRAFT"]})
     google = MadeUpGoogle(post=httpx.Response(200, json={"id": "m-9"}), get_after=waits)
-    assert "isn't among" in said(ran(google, GmailTools(), SEND_EMAIL, EMAIL))
+    assert "isn't among" in said(ran(google, GMAIL, SEND_EMAIL, EMAIL))
 
 
 def test_an_answer_goes_into_the_same_conversation() -> None:
@@ -222,7 +237,14 @@ def test_an_answer_goes_into_the_same_conversation() -> None:
         post=httpx.Response(200, json={"id": "m-9"}),
         get_after=labelled("SENT"),
     )
-    said(ran(google, GmailTools(), SEND_EMAIL, {**EMAIL, "replyToMessageId": "m-5"}))
+    said(
+        ran(
+            google,
+            GMAIL,
+            SEND_EMAIL,
+            {**EMAIL, "replyToMessageId": "m-5"},
+        )
+    )
     email, body = sent_email(google)
     assert body["threadId"] == "t-5"
     assert email["In-Reply-To"] == "<b@example.com>"
@@ -252,7 +274,7 @@ def test_an_answer_goes_into_the_same_conversation() -> None:
 )
 def test_an_email_with_wrong_parts_is_not_sent(change: dict[str, Any]) -> None:
     google = MadeUpGoogle()
-    got = ran(google, GmailTools(), SEND_EMAIL, {**EMAIL, **change})
+    got = ran(google, GMAIL, SEND_EMAIL, {**EMAIL, **change})
     assert isinstance(got, SessionFailure) and got.code == -32602
     assert google.asked == []
 
@@ -274,7 +296,7 @@ def test_a_send_that_fails_says_whether_it_may_have_gone(
     answer: Answer, kind: str
 ) -> None:
     google = MadeUpGoogle(post=answer)
-    got = ran(google, GmailTools(), SEND_EMAIL, EMAIL)
+    got = ran(google, GMAIL, SEND_EMAIL, EMAIL)
     assert isinstance(got, SessionFailure) and got.kind == kind
     assert len(google.asked) == 1
 
@@ -314,7 +336,9 @@ def test_the_tools_are_listed_beside_the_servers_and_never_reach_it() -> None:
 
     async def scenario() -> tuple[Any, Any]:
         transport = HttpTransport(
-            "https://mcp.example.com/mcp", httpx.MockTransport(server), GmailTools()
+            "https://mcp.example.com/mcp",
+            httpx.MockTransport(server),
+            GMAIL,
         )
         transport.use_token(Secret("made_up", TOKEN))
         session = McpSession(transport, "gmail", "1")
@@ -326,7 +350,50 @@ def test_the_tools_are_listed_beside_the_servers_and_never_reach_it() -> None:
         return listed, got
 
     listed, got = asyncio.run(scenario())
-    assert [tool["name"] for tool in listed] == ["search", DELETE_DRAFT, SEND_EMAIL]
+    assert [tool["name"] for tool in listed] == [
+        "search",
+        DELETE_DRAFT,
+        SEND_EMAIL,
+        SEND_FILE,
+    ]
     assert said(got) == "The draft is deleted."
     assert server.hosts == ["gmail.googleapis.com"] * 2
     assert server.tokens == {f"Bearer {TOKEN}"}
+
+
+def test_an_email_carries_the_file_your_yes_was_to() -> None:
+    google = MadeUpGoogle(
+        post=httpx.Response(200, json={"id": "m-9"}), get_after=labelled("SENT")
+    )
+    blobs = InMemoryBlobStore(1_000)
+    kept = asyncio.run(blobs.put(b"made-up Word file", "application/x-made-up"))
+    assert isinstance(kept, BlobHandle)
+    file = HandedFile("Plan für Mai.docx", kept).argument
+    said(ran(google, GmailTools(blobs), SEND_FILE, {**EMAIL, "body": "", "file": file}))
+    email, _ = sent_email(google)
+    (sent,) = email.iter_attachments()
+    assert sent.get_filename() == "Plan für Mai.docx"
+    assert sent.get_content_type() == "application/x-made-up"
+    assert sent.get_payload(decode=True) == b"made-up Word file"
+
+
+@pytest.mark.parametrize(
+    ("change", "kind"),
+    [
+        ({"sha256": "0" * 64}, "left_alone"),
+        ({"size": 1}, "left_alone"),
+        ({"name": "a\nBcc: x@example.com"}, "protocol_error"),
+    ],
+    ids=["not kept", "another size", "a header"],
+)
+def test_an_email_whose_file_is_wrong_is_not_sent(
+    change: dict[str, Any], kind: str
+) -> None:
+    google = MadeUpGoogle()
+    blobs = InMemoryBlobStore(1_000)
+    kept = asyncio.run(blobs.put(b"made-up", "application/x-made-up"))
+    assert isinstance(kept, BlobHandle)
+    file = {**HandedFile("Plan.docx", kept).argument, **change}
+    got = ran(google, GmailTools(blobs), SEND_FILE, {**EMAIL, "file": file})
+    assert isinstance(got, SessionFailure) and got.kind == kind
+    assert google.asked == []

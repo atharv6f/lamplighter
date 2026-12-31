@@ -142,6 +142,11 @@ private let twoOfOneApp = [
     #expect(mayUse(tools) == ["Gmail: Star messages", "Gmail (gmail2): Star messages"])
 }
 
+// Emailing a file is for a press of the owner's, so no job has that tool.
+@Test func aCardSaysThatAJobMaySendEmail() {
+    #expect(mayUse(["gmail__send_email"]) == ["Gmail: Send email"])
+}
+
 @Test func aCardNamesAToolItHasNoWordsFor() {
     // One read of six is not all of "Read your email", so it goes by its name.
     #expect(mayUse(["gmail__get_thread"]) == ["Gmail: gmail__get_thread"])

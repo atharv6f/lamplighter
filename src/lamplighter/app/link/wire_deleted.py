@@ -16,6 +16,7 @@ from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_memory import wire_memory
+from lamplighter.app.send_delete import SendDelete
 from lamplighter.ports import AUDIT_FOLDER, MemoryStore
 
 
@@ -56,6 +57,8 @@ def kept_things(
         memory=memory,
         artifacts=artifacts,
         comments=comments,
+        # Both are saved with the same acts, over the same log.
+        sends=SendDelete(comments.log, comments.acts),
         files_unused=(lambda _hashes: None) if sweep is None else sweep.unused,
         remove_packets=partial(remove_packets, folder / AUDIT_FOLDER),
         clear_log=partial(clear_log, connection),

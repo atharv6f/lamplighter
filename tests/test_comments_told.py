@@ -70,6 +70,7 @@ class Chat:
                 at_version=1,
                 marked=None,
                 session_id=SESSION,
+                written_in_chat=True,
                 text=words,
                 by=YOU,
                 asker="private_run" if private else "you",

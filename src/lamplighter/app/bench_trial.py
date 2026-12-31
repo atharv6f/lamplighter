@@ -515,12 +515,11 @@ def _with_servers(
     if links is None:
         return tooling
     # The run is granted every row of the task's servers, as a chat is.
+    granted = granted_sets(servers, accounts_with_no_name(servers), REACHES, {})
     return dataclasses.replace(
         tooling,
         tools=JoinedTools(tooling.tools, links.tools),
-        connectors=Connectors(
-            sets=granted_sets(servers, accounts_with_no_name(servers), REACHES, {})
-        ),
+        connectors=Connectors(sets=tuple(each for each in granted if not each.by_hand)),
     )
 
 

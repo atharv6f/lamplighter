@@ -29,7 +29,7 @@ _NARROWEST = 8
 _WIDEST = 40
 
 
-def add_table(file: Document, part: ArtifactPart, look: Look, wide: Emu) -> None:
+def add_table(file: Document, part: ArtifactPart, look: Look, wide: Emu) -> Table:
     """Add the table, with its first row said again on every page."""
     lines = [_items(part.body["columns"]), *map(_items, _items(part.body["rows"]))]
     sides = [str(side) for side in _items(part.settings.get("align", []))]
@@ -52,6 +52,7 @@ def add_table(file: Document, part: ArtifactPart, look: Look, wide: Emu) -> None
         marks.append(parse_xml(f"<w:cantSplit {nsdecls('w')}/>"))
         if not number:
             marks.append(parse_xml(f"<w:tblHeader {nsdecls('w')}/>"))
+    return table
 
 
 def _items(value: JsonValue) -> Sequence[JsonValue]:

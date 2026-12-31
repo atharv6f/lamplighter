@@ -12,6 +12,11 @@ MOST_WORD_BYTES = 50_000_000
 # links count too, and each place of a table and change of marks as a few.
 MOST_WORD_CHARS = 2_000_000
 
+# A Word file made here has a bookmark on the words of each part, whose name is
+# this and the id of the part without its `p-`. Word shows no bookmark whose name
+# starts with a low line.
+PART_BOOKMARK = "_ll_"
+
 # What a Word file can hold that is no text of it. Each is named when the file
 # has it.
 type NotText = Literal[
@@ -43,9 +48,14 @@ class ReadWordFile:
     `parts` are of the kinds a document has: headings, paragraphs, items of
     lists, tables, notes, quotes, code and lines across the page. A kind of
     text that a document doesn't have is a paragraph.
+
+    `part_ids` has for each of them the id in the bookmark that a file made here
+    has there, or None. Anyone can write such a bookmark, so it is a help to tell
+    parts apart and no proof of anything.
     """
 
     parts: tuple[PartDraft, ...]
+    part_ids: tuple[str | None, ...]
     left_out: tuple[NotText, ...] = ()
 
 

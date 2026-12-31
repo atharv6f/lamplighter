@@ -43,6 +43,8 @@ func aPressOnASheetIsOnTheSmallestPartThatHoldsIt(
     // What goes along is shown before it goes.
     #expect(found.shownMarked == about.map { RecordText($0) })
     #expect(found.version == 3)
+    // All of what was pressed is marked, and not only the words that go along.
+    #expect(found.mark == PageMark(key: "pressed", part: said, marked: nil))
 }
 
 @Test func wordsMarkedInACellGoAlongInItsPlace() throws {
@@ -50,6 +52,7 @@ func aPressOnASheetIsOnTheSmallestPartThatHoldsIt(
     #expect(found.part.rawValue == row)
     #expect(found.marked?.words == "Past")
     #expect(found.shownMarked == RecordText("Past"))
+    #expect(found.mark.words == "Past")
 }
 
 @Test(
