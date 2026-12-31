@@ -69,9 +69,10 @@ import Observation
             ask(ChatDelete(of: shown, in: store, acts: acts), acts: acts)
         case .chats(let chats, let group):
             let shown = chats.compactMap { store.sessions[$0] }
-            guard let picked = PickedDelete(of: shown, group, in: store, acts: acts) else {
-                return
-            }
+            // A window just opened holds the chat it shows before the others.
+            guard shown.count == chats.count,
+                let picked = PickedDelete(of: shown, group, in: store, acts: acts)
+            else { return }
             ask(picked, acts: acts)
         case .job(let job):
             ask(deletion(ofJob: job, acts: acts), acts: acts)
