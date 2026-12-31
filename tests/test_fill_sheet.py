@@ -6,9 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.core import fill_sheet
+from lamplighter.core import artifact_replies as replies
+from lamplighter.core import artifact_run_spec, artifact_tools, fill_sheet, job_run_spec
+from lamplighter.core.artifact_changes import Edited
 from lamplighter.core.artifact_tools import artifact_entries, job_artifact_entries
+from lamplighter.core.left_as_yours import KeptYours
 from lamplighter.core.rehearsals import rehearsal_tools
+from lamplighter.core.sheet_filling import Filled
 from lamplighter.ports import LookUp, ToolCallPart, WriteCells
 from tests.artifact_chat import plain_text
 from tests.artifact_kit import ARTIFACT, change, done
@@ -24,7 +28,7 @@ from tests.look_up_kit import (
     looks,
     session,
 )
-from tests.page_kit import SHEET_ID
+from tests.page_kit import SHEET_ID, SHEETS
 from tests.run_history import SPEC
 from tests.sqlite.helpers import run
 
@@ -79,6 +83,38 @@ def test_the_rows_come_from_the_answer_and_the_look_up_is_kept(gym: Gym) -> None
     assert gym.world.now(SHEET_ID).head.outside
 
 
+def test_a_thing_with_no_key_is_told_of_only_when_there_is_one(gym: Gym) -> None:
+    done = Filled(Edited(gym.world.now(SHEET_ID), ()), rows=2, without_key=0)
+    assert replies.filled_text(done) == "Rows in the answer: 2."
+    left_out = replies.filled_text(dataclasses.replace(done, without_key=3))
+    assert " 3 more had nothing in the key columns" in left_out
+
+
+def test_only_so_much_of_yours_is_named() -> None:
+    yours = [KeptYours(f"p-{n}", "Weight", n, 0) for n in range(41)]
+    assert "more" not in replies.kept_yours_text(yours[:40])
+    told = replies.kept_yours_text(yours).splitlines()
+    assert told[-2:] == [
+        "- p-39, Weight: 39, where you would have put 0",
+        "- and 1 more.",
+    ]
+
+
+def test_a_changed_word_of_the_tool_ends_only_the_runs_that_have_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def ids() -> tuple[str, str]:
+        chat = artifact_run_spec(SPEC, {"sheet": SHEETS})
+        job = artifact_run_spec(job_run_spec(SPEC), {"sheet": SHEETS})
+        return chat.config_id, job.config_id
+
+    chat, job = ids()
+    other = dataclasses.replace(fill_sheet.SPEC, description="Other words.")
+    monkeypatch.setattr(artifact_tools, "FILL_SPEC", other)
+    assert ids()[0] == chat
+    assert ids()[1] != job
+
+
 def test_the_look_up_is_kept_when_nothing_is_new(gym: Gym) -> None:
     gym.told(looks(), fills())
     version, before = gym.sheet_version(), gym.look_ups()
@@ -130,7 +166,7 @@ def test_a_run_past_the_most_look_ups_is_told_what_to_do_instead(
     assert fill_sheet.TOO_MANY.format(most=2) in one_more
     # One it made before may be made again.
     assert "Rows in the answer" in again
-    assert {each.arguments["week"] for each in gym.look_ups()} == {0, 1}
+    assert [each.arguments for each in gym.look_ups()] == [{"week": 1}, {"week": 0}]
 
 
 def test_an_answer_too_long_for_the_model_is_read_whole(gym: Gym) -> None:
