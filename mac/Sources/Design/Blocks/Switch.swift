@@ -14,10 +14,10 @@ public struct CanvasSwitchStyle: ToggleStyle {
             configuration.isOn.toggle()
         } label: {
             Capsule()
-                .fill(configuration.isOn ? Palette.ink : Palette.soft)
-                .frame(width: 36, height: 22)
+                .fill(configuration.isOn ? Palette.teal : Palette.soft)
+                .frame(width: 44, height: 26)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(Palette.white).frame(width: 18, height: 18).padding(2)
+                    Circle().fill(Palette.white).frame(width: 20, height: 20).padding(3)
                 }
                 .contentShape(Capsule())
         }

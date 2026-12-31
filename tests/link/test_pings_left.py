@@ -97,7 +97,7 @@ def test_the_account_sums_each_ping_of_a_stretch(tmp_path: Path) -> None:
     got = asyncio.run(privacy_left(link.context, params))
     assert isinstance(got, PrivacyLeftReturns), got
     assert [(e.outward_kind, e.count) for e in got.entries] == [("heartbeat", 7)]
-    assert got.sums == {"heartbeat": 7}
+    assert [(s.outward_kind, s.count) for s in got.sums] == [("heartbeat", 7)]
 
 
 def test_a_last_heartbeat_older_than_the_start_means_one_ping() -> None:

@@ -1,4 +1,4 @@
-// "How the machinery ran": the model on this Mac first, each model's speed
+// "Speed and saved text": the model on this Mac first, each model's speed
 // and the share of text a paid model read from its cache, and times written
 // the same way everywhere.
 
