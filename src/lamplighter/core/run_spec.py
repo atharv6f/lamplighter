@@ -21,6 +21,7 @@ from lamplighter.ports import (
     WorkspaceAsk,
     WorkspaceHandle,
 )
+from lamplighter.ports.owner_records import Thinking
 
 type RunKind = Literal["chat", "trial", "shadow", "comment"]
 
@@ -197,6 +198,9 @@ class RunSpec:
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
 
+    `thinking` is how much the run's model thinks. It is not in the config id,
+    as each message says it for the run it starts.
+
     `started_by_mail` says new email started the job's run, which reads a web
     page only when its address was given to it. It is not in the config id, as the
     occurrence fixes it for all its runs.
@@ -258,6 +262,7 @@ class RunSpec:
     hold_lapses_at: str | None = None
     started_by_mail: bool = False
     reads_off_mac: bool = False
+    thinking: Thinking = "normal"
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

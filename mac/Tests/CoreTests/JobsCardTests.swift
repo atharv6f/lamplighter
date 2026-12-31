@@ -252,7 +252,8 @@ private func proposed(brief: String, before: String? = nil) -> JobsCard {
         "draft_1", job: "tea", checkDrafted: false, jobFields: ["model": .string("other")],
         changed: ["model"], before: ["model": .string("other-2")])
     let twin = Model(
-        name: "other-2", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true)
+        name: "other-2", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true,
+        thinking: [])
     let card = jobsCardOf(draft, models: [ModelsMadeUp.other, twin], zone: london)
     #expect(shown(card.lines) == ["Model: Made-Up Other 4B", "Becomes: Made-Up Other 4B"])
 }

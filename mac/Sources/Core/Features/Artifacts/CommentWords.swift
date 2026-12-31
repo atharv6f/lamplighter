@@ -1,6 +1,7 @@
 // The words of the comments on an artifact: in the message box, in the chat
 // and on the cards beside the page.
 
+import LinkRecords
 import Words
 
 /// The words of the comments on an artifact.
@@ -21,6 +22,16 @@ public enum CommentWords {
     public static let lamplighter: AppWords = "Lamplighter"
     /// In an answer's place while it is worked on.
     public static let working: AppWords = "Working on it"
+
+    /// What was done for a comment so far. Nil for a step this app does not know.
+    public static func did(_ step: CommentStep) -> AppWords? {
+        switch step {
+        case .wroteChange: "Wrote a change"
+        case .changeDidNotFit: "The change didn't fit, trying again"
+        default: nil
+        }
+    }
+
     /// Takes back what a comment changed.
     public static let undo: AppWords = "Undo"
     /// Keeps it, and puts the card away.

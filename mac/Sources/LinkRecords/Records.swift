@@ -286,6 +286,31 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// What is being done for a comment now.
+public struct CommentWork: Codable, Sendable, Equatable {
+    /// When this work on it began.
+    public let since: Time
+
+    /// What the model thinks, or last thought. Null while nothing is known of it.
+    public let thinking: ThoughtSoFar?
+
+    /// What it did so far, oldest first.
+    public let steps: [CommentStep]
+
+    /// Makes the record from its fields.
+    public init(since: Time, thinking: ThoughtSoFar? = nil, steps: [CommentStep]) {
+        self.since = since
+        self.thinking = thinking
+        self.steps = steps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case since
+        case thinking
+        case steps
+    }
+}
+
 /// An artifact and the chat it was made in.
 public struct FolderArtifact: Codable, Sendable, Equatable {
     /// What it is.
@@ -581,6 +606,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// main model answers. A session kept on this Mac uses it only when it is on this Mac.
     public let model: String?
 
+    /// How much its model thinks. One that has no such step uses the nearest below.
+    public let thinking: Thinking
+
+    /// How long its answers are.
+    public let answers: AnswerStyle
+
     /// Whether it has read outside text. From then on every outward action asks, but for a web page
     /// read in Auto.
     public let readOutside: Bool
@@ -636,7 +667,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, thinking: Thinking, answers: AnswerStyle, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -645,6 +676,8 @@ public struct Session: Codable, Sendable, Equatable {
         self.replyPlace = replyPlace
         self.`private` = `private`
         self.model = model
+        self.thinking = thinking
+        self.answers = answers
         self.readOutside = readOutside
         self.mode = mode
         self.folder = folder
@@ -672,6 +705,8 @@ public struct Session: Codable, Sendable, Equatable {
         case replyPlace = "reply_place"
         case `private`
         case model
+        case thinking
+        case answers
         case readOutside = "read_outside"
         case mode
         case folder
@@ -875,6 +910,32 @@ public struct OpenThing: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case aboutKind = "about_kind"
         case id
+    }
+}
+
+/// How one message is answered, in place of what its chat is set to. Each one left out is as the
+/// chat has it.
+public struct AnswerOnce: Codable, Sendable, Equatable {
+    /// The name in the settings of the model that answers it.
+    public let model: String?
+
+    /// How much the model thinks.
+    public let thinking: Thinking?
+
+    /// How long the answer is.
+    public let answers: AnswerStyle?
+
+    /// Makes the record from its fields.
+    public init(model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil) {
+        self.model = model
+        self.thinking = thinking
+        self.answers = answers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case thinking
+        case answers
     }
 }
 
@@ -4978,6 +5039,122 @@ public struct WritingSignal: Codable, Sendable, Equatable {
     }
 }
 
+/// What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or
+/// short titles.
+public struct ThoughtSoFar: Codable, Sendable, Equatable {
+    /// What it has thought so far. Of a long one only the end, which `cut` then says.
+    public let text: MarkedText
+
+    /// When the call began.
+    public let since: Time
+
+    /// When it stopped thinking and went on to write or to use a tool. Null while it thinks.
+    public let until: Time?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, since: Time, until: Time? = nil) {
+        self.text = text
+        self.since = since
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case since
+        case until
+    }
+}
+
+/// The model is thinking in a session's run. None is sent for a call whose provider gives nothing
+/// of it. The step's own record holds all of it once the call is over. A client that does not know
+/// it shows that alone.
+public struct ThinkingSignal: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// The model call, counted as in `writing`, and shown only as long as its text is.
+    public let step: Int
+
+    /// All there is of it now, so a client replaces what it holds.
+    public let thinking: ThoughtSoFar
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, step: Int, thinking: ThoughtSoFar) {
+        self.session = session
+        self.run = run
+        self.step = step
+        self.thinking = thinking
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case run
+        case step
+        case thinking
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.thinking = try container.decode(ThoughtSoFar.self, forKey: .thinking)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("thinking", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(thinking, forKey: .thinking)
+    }
+}
+
+/// What works on a comment moved on. Nothing of it is saved: the comment's answer takes its place.
+/// A client that does not know it only shows that the comment has no answer yet.
+public struct CommentWorkSignal: Codable, Sendable, Equatable {
+    /// The comment.
+    public let comment: CommentId
+
+    /// All there is of it now. Null once nothing works on the comment, as when it is done or has to
+    /// wait.
+    public let work: CommentWork?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, work: CommentWork? = nil) {
+        self.comment = comment
+        self.work = work
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case comment
+        case work
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.comment = try container.decode(CommentId.self, forKey: .comment)
+        self.work = try container.decodeIfPresent(CommentWork.self, forKey: .work)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("comment_work", forKey: .kind)
+        try container.encode(comment, forKey: .comment)
+        try container.encodeIfPresent(work, forKey: .work)
+    }
+}
+
 /// A long piece of work moved on or ended.
 public struct OperationSignal: Codable, Sendable, Equatable {
     /// The operation as it now is.
@@ -5474,11 +5651,15 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether it sees images.
     public let images: Bool?
 
+    /// How much it can be told to think, from the least. Empty for a model with no such choice, or
+    /// when nothing says which it has.
+    public let thinking: [Thinking]
+
     /// What runs it, for a model on this Mac that the owner put there. Null for any other.
     public let app: ModelApp?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
+    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, thinking: [Thinking], app: ModelApp? = nil) {
         self.name = name
         self.label = label
         self.shownAs = shownAs
@@ -5490,6 +5671,7 @@ public struct Model: Codable, Sendable, Equatable {
         self.weightsHash = weightsHash
         self.keySet = keySet
         self.images = images
+        self.thinking = thinking
         self.app = app
     }
 
@@ -5505,6 +5687,7 @@ public struct Model: Codable, Sendable, Equatable {
         case weightsHash = "weights_hash"
         case keySet = "key_set"
         case images
+        case thinking
         case app
     }
 }
@@ -7106,6 +7289,13 @@ public struct Run: Codable, Sendable, Equatable {
     /// The permission mode it ran under.
     public let mode: PermissionMode
 
+    /// How much its model thought. Null for a model with no such choice, and until it is first
+    /// asked.
+    public let thinking: Thinking?
+
+    /// How long its answer was to be.
+    public let answers: AnswerStyle
+
     /// The config it ran with.
     public let config: ConfigId
 
@@ -7141,7 +7331,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, modelChosenAt: Time? = nil, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, modelChosenAt: Time? = nil, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, thinking: Thinking? = nil, answers: AnswerStyle, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -7161,6 +7351,8 @@ public struct Run: Codable, Sendable, Equatable {
         self.differs = differs
         self.`private` = `private`
         self.mode = mode
+        self.thinking = thinking
+        self.answers = answers
         self.config = config
         self.codeRevision = codeRevision
         self.totals = totals
@@ -7193,6 +7385,8 @@ public struct Run: Codable, Sendable, Equatable {
         case differs
         case `private`
         case mode
+        case thinking
+        case answers
         case config
         case codeRevision = "code_revision"
         case totals
@@ -7897,6 +8091,12 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// The permission mode a new chat starts in.
     public let defaultMode: PermissionMode
 
+    /// How much the model of a new chat thinks.
+    public let defaultThinking: Thinking
+
+    /// How long the answers in a new chat are.
+    public let defaultAnswers: AnswerStyle
+
     /// Whether notices that need the owner are copied to a paired phone.
     public let noticesToPhone: Bool
 
@@ -7916,9 +8116,11 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     public let stayAwake: Bool?
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, defaultThinking: Thinking, defaultAnswers: AnswerStyle, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
+        self.defaultThinking = defaultThinking
+        self.defaultAnswers = defaultAnswers
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
@@ -7929,6 +8131,8 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case zone
         case defaultMode = "default_mode"
+        case defaultThinking = "default_thinking"
+        case defaultAnswers = "default_answers"
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"

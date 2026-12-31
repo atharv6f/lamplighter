@@ -213,6 +213,26 @@ public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
 }
 
+/// One thing done for a comment while it is worked on.
+public struct CommentStep: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A change that fits is written. It is made together with the answer.
+    public static let wroteChange = CommentStep(rawValue: "wrote_change")
+
+    /// A change was written and could not be taken, so it is written again.
+    public static let changeDidNotFit = CommentStep(rawValue: "change_did_not_fit")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentStep] = [CommentStep.wroteChange, CommentStep.changeDidNotFit]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -333,6 +353,57 @@ public struct PermissionMode: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [PermissionMode] = [PermissionMode.readOnly, PermissionMode.ask, PermissionMode.auto]
+}
+
+/// How much the model of a chat thinks before it answers. Each word means the same for every model,
+/// and a model has only some of them.
+public struct Thinking: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// As little as the model can, where that is less than its maker set.
+    public static let quick = Thinking(rawValue: "quick")
+
+    /// As its maker set it. The default.
+    public static let normal = Thinking(rawValue: "normal")
+
+    /// One step more than normal.
+    public static let deep = Thinking(rawValue: "deep")
+
+    /// The most the model can, where that is more than deep.
+    public static let max = Thinking(rawValue: "max")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Thinking] = [Thinking.quick, Thinking.normal, Thinking.deep, Thinking.max]
+}
+
+/// How long the answers in a chat are. It never changes what the owner asks to have written, nor
+/// how thoroughly the work is done.
+public struct AnswerStyle: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The answer first, and then only what is needed. Warnings, errors and corrections stay whole.
+    public static let short = AnswerStyle(rawValue: "short")
+
+    /// As Lamplighter answers by itself. The default.
+    public static let normal = AnswerStyle(rawValue: "normal")
+
+    /// The answer, and then why it is so in plain words, with an example.
+    public static let explain = AnswerStyle(rawValue: "explain")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AnswerStyle] = [AnswerStyle.short, AnswerStyle.normal, AnswerStyle.explain]
 }
 
 /// What a message can be about.

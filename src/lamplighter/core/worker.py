@@ -60,8 +60,9 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
+from lamplighter.core.session_answering import answering_as, how_run_answers
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
-from lamplighter.core.session_model import model_now, with_chat_model
+from lamplighter.core.session_model import model_now
 from lamplighter.core.session_privacy import (
     open_run_is_private,
     private_now,
@@ -724,6 +725,8 @@ class Worker:
         if isinstance(name, Failure):
             return name
 
+        how = how_run_answers(events, rows)
+
         async def parts_when(private: bool) -> TurnParts | Failure:
             if job is None or not yours:
                 turn = await self._parts.run_parts(events, job, private)
@@ -732,7 +735,7 @@ class Worker:
             if isinstance(turn, Failure):
                 return turn
             spec = follow_up_spec(turn.spec) if asks else turn.spec
-            return replace(turn, spec=with_chat_model(spec, name))
+            return replace(turn, spec=answering_as(spec, name, how))
 
         return await kept_if_it_starts_here(
             parts_when, private, is_open=open_one is not None

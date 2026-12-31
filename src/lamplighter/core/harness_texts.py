@@ -1168,6 +1168,31 @@ def skills_changed(now: Sequence[str], gone: Sequence[str]) -> str:
     return f"[{chr(10).join(lines)}]"
 
 
+# How long the answers in a chat are to be, said once when you change it and
+# again after a summary, beside your own words. The front never says it, since a
+# front that changed would be read again at the full price.
+ANSWER_STYLES = {
+    "short": (
+        "Answer briefly from here on: the answer first, then only what the user"
+        " needs to act on it. A simple question takes one to three sentences. Keep"
+        " warnings, errors and corrections whole, and work as thoroughly as ever."
+        " What the user asks you to write or to explain in detail gets the length"
+        " it needs."
+    ),
+    "normal": "Answer at your usual length from here on.",
+    "explain": (
+        "Explain from here on: the answer first, then why it is so, in plain words,"
+        " with one concrete example. Say what a term means the first time you use"
+        " it."
+    ),
+}
+
+
+def answer_style_note(style: str) -> str:
+    """Give the note that sets how long the answers are from a message on."""
+    return f"<answer_style>{ANSWER_STYLES[style]}</answer_style>"
+
+
 SUMMARY_NOTE = (
     "Note from the harness, not from the user: the conversation before this point"
     " was replaced by the summary below, to keep the prompt inside its limit. The"
@@ -1693,6 +1718,20 @@ def zone_change_asked(was: str | None, to: str) -> str:
 def default_mode_change_asked(was: str, to: str) -> str:
     """Say in a challenge which change of the mode new chats start in a yes makes."""
     return f"New chats start in {_MODE_WORDS[to]} rather than {_MODE_WORDS[was]}."
+
+
+_THINKING_WORDS = {"quick": "Quick", "normal": "Normal", "deep": "Deep", "max": "Max"}
+_ANSWER_WORDS = {"short": "Short", "normal": "Normal", "explain": "Explain"}
+
+
+def default_thinking_asked(to: str) -> str:
+    """Say in a challenge how much the model of a new chat thinks after a yes."""
+    return f"Thinking in new chats changes to {_THINKING_WORDS[to]}."
+
+
+def default_answers_asked(to: str) -> str:
+    """Say in a challenge how long the answers in a new chat are after a yes."""
+    return f"Answers in new chats change to {_ANSWER_WORDS[to]}."
 
 
 def phone_copies_asked(on: bool) -> str:

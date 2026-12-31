@@ -492,7 +492,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aModelIsAskedForWhenNoneCanAnswer() async {
-    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false, thinking: [])
     let none = ModelsMadeUp.models([absent], main: "local")
     #expect(await shownAfter(none, from: .home) == .setUp(.model))
     // A page the owner opened stays.

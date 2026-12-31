@@ -248,6 +248,8 @@ struct ChatRowsInput: Sendable {
     let holdsStart: Bool
     /// The call the session's model is writing in, as last told.
     var writing: WritingCall? = nil
+    /// The call the session's model thinks in, as last told.
+    var thinking: WritingCall? = nil
     /// Whether the chat waits for its model to download. Then nothing works,
     /// and no line says that something does.
     var waitsForModel = false

@@ -468,6 +468,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["run_open", "no_key", "goes_out"]))
 
+    /// Set how much the model of a chat thinks, or how long its answers are, from its next message
+    /// on. It may be set while a run is open, which goes on as it began.
+    public static let sessionSetAnswering =
+        Call<SessionSetAnsweringParams, SessionSetAnsweringReturns>(
+        row: CallRow(
+            name: "session.set_answering",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Give a session a name, or take its name away.
     public static let sessionRename =
         Call<SessionRenameParams, SessionRenameReturns>(
@@ -2733,6 +2745,7 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetModel.row,
+        sessionSetAnswering.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,
