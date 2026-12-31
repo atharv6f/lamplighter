@@ -104,7 +104,7 @@ struct AccountChooseForm: View {
 extension ConnectorActs {
     /// Whether an approval, or a change to the account, is on its way or
     /// waits for the owner's yes. What is picked meanwhile would not be in it.
-    fileprivate var isBusy: Bool {
+    var isBusy: Bool {
         waits(approve) || waits(setAnswers) || waits(change)
     }
 
