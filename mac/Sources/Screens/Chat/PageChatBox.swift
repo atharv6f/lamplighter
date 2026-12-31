@@ -133,11 +133,14 @@ struct ListPageChatBox: View {
             OpenChat(session: $0, source: source, acts: acts)
         }
         let answersHere = folder == nil ? answer : nil
-        _start = State(
-            initialValue: PageChatStart(
-                on: about, page: page, in: folder, beginning: beginning.text,
-                acts: context.acts, navigation: context.navigation,
-                answersHere: answersHere))
+        let start = PageChatStart(
+            on: about, page: page, in: folder, beginning: beginning.text,
+            acts: context.acts, navigation: context.navigation, answersHere: answersHere)
+        // Only the pictures' fixtures say this.
+        if case .string(let session) = context.local["page.answer"] {
+            start.show(SessionId(rawValue: session))
+        }
+        _start = State(initialValue: start)
     }
 
     var body: some View {

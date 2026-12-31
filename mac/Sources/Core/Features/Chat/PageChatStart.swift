@@ -111,6 +111,11 @@ public enum PageThing: Sendable, Equatable {
         return state.composer.stops
     }
 
+    /// Opens with the answer of a chat over the box, as a picture shows it.
+    public func show(_ session: SessionId) {
+        answer = answersHere?(session)
+    }
+
     /// Sends the draft: to the chat over the box, or else as the first message
     /// of a new chat, on the thing if the page has one. `sendOut` says that the
     /// page told the owner that the thing goes to a paid model.

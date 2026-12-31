@@ -3,7 +3,8 @@
 // tools is answered with a challenge for the strong yes, and the page draws
 // its card under the button, with the service's words and "Confirm, with
 // Touch ID", since a strong yes is given with Touch ID. And each field of
-// signing in takes what is typed after a click into it.
+// signing in takes what is typed after a click into it. And what is asked in
+// the page's box is answered over it, with the page still there.
 
 import XCTest
 
@@ -38,6 +39,44 @@ final class ConnectionsUITests: XCTestCase {
         }
         XCTAssertNotNil(statement, "The card does not say what is approved")
         XCTAssertTrue(app.buttons["Cancel"].exists)
+    }
+
+    @MainActor func testAnAnswerComesOverTheBoxAndOpensAsItsChat() throws {
+        let app = launched(on: "Connections")
+        let box = app.textViews["Message"]
+        XCTAssertTrue(box.waitForExistence(timeout: drawn))
+        ask("What can you use without asking me?", in: app)
+        let answer = app.showing("I can read your mail and your events")
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "No answer over the box")
+        XCTAssertTrue(app.buttons["Permissions"].exists, "The answer opens no page")
+        // The page's title, so the page is still under the answer.
+        XCTAssertTrue(app.showing("Connections").exists)
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "answer_over_the_box"
+        picture.lifetime = .keepAlways
+        add(picture)
+
+        app.links["Open as a chat"].click()
+        XCTAssertTrue(app.links["Open as a chat"].waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "Its chat did not open")
+    }
+
+    @MainActor func testAClosedAnswerLeavesThePageAsItWas() throws {
+        let app = launched(on: "Connections")
+        XCTAssertTrue(app.textViews["Message"].waitForExistence(timeout: drawn))
+        ask("What can you use without asking me?", in: app)
+        let answer = app.showing("I can read your mail and your events")
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "No answer over the box")
+        app.buttons["Close"].firstMatch.click()
+        XCTAssertTrue(answer.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.textViews["Message"].exists)
+    }
+
+    @MainActor private func ask(_ words: String, in app: XCUIApplication) {
+        let box = app.textViews["Message"]
+        box.click()
+        box.typeText(words)
+        app.buttons["Send"].click()
     }
 
     @MainActor func testAnAccountCanBeDisconnectedBeforeItIsAllowed() throws {

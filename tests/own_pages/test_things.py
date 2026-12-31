@@ -30,7 +30,7 @@ def test_a_folder_that_is_not_there_is_not_made(short_tmp: Path) -> None:
     async def scene(you: Talk) -> None:
         chat = await you.start("Put this in Work.")
         [told] = await you.results(chat)
-        assert "Work" in told
+        assert told.startswith("There is no folder Work.")
         folders = await you.read("folder.list", records.FolderListReturns)
         assert folders.folders == ()
 
