@@ -10,6 +10,39 @@ public enum SendOutWords {
     public static let sendOrSave: AppWords = "Send or save"
     /// Over the places a copy can go.
     public static let sendTo: AppWords = "Send to"
+    /// Over the apps on this Mac that open it.
+    public static let openIn: AppWords = "Open in"
+    /// Looks for what was changed in a copy.
+    public static let look: AppWords = "Look for changes"
+    /// While it looks.
+    public static let looking: AppWords = "Looking for changes…"
+    /// Under a copy whose changes come back.
+    public static let comeBack: AppWords = "Changes you make there come back here."
+    /// A look found none.
+    public static let nothingNew: AppWords = "Nothing new there."
+    /// A look found only a changed chart or diagram.
+    public static let shownOnly: AppWords =
+        "A chart or diagram was changed there. That stays there."
+    /// Takes the picked changes in.
+    public static let takeIn: AppWords = "Take them in"
+    /// Lets all of them go.
+    public static let leaveOut: AppWords = "Leave them out"
+    /// Over what the document says now.
+    public static let yours: AppWords = "Here now"
+    /// A part that was changed in both.
+    public static let both: AppWords = "You changed this here too."
+    /// The copy could not be read.
+    public static let notRead: AppWords = "The changes couldn't be read. Try again."
+    /// Pages doesn't have the document open.
+    public static let notOpen: AppWords = "Open the document in Pages first."
+    /// Pages has two of the same name.
+    public static let severalOpen: AppWords =
+        "Two documents with this name are open in Pages. Close the other one."
+    /// The owner or macOS doesn't let Pages be asked.
+    public static let notAllowed: AppWords =
+        "Your Mac doesn't let Lamplighter ask Pages. Turn it on in System Settings, under Privacy & Security, Automation."
+    /// The app on this Mac did not open the copy.
+    public static let couldNotOpen: AppWords = "The document couldn't be opened there."
     /// Over what the chat can make from it.
     public static let makeFrom: AppWords = "Make from this"
     /// Opens the Mac's own share menu.
@@ -41,6 +74,8 @@ public enum SendOutWords {
         case .googleDrive: "Google Drive"
         case .notion: "Notion"
         case .gmail: "Gmail"
+        case .word: "Word"
+        case .pages: "Pages"
         default: nil
         }
     }
@@ -52,6 +87,8 @@ public enum SendOutWords {
         case (.googleDrive, .sheet): "Google Sheets"
         case (.googleDrive, .slides): "Google Slides"
         case (.notion, .document): "Notion"
+        case (.word, .document): "Word"
+        case (.pages, .document): "Pages"
         case (.gmail, .document), (.gmail, .sheet), (.gmail, .slides): "Email"
         default: nil
         }
@@ -70,6 +107,7 @@ public enum SendOutWords {
             ]
         case .sent:
             let at = nearMoment(send.at.date, now: now, in: zone)
+            if send.session == nil { return [.words("Opened in " + place + ", " + at)] }
             guard send.place == .gmail else { return [.words("In " + place + " since " + at)] }
             guard let to = send.to else { return [.words("Emailed, " + at)] }
             return [.words("Emailed "), .record(RecordText(to.text)), .words(", " + at)]
@@ -81,6 +119,33 @@ public enum SendOutWords {
             ]
         case .notSent: return [.words("Nothing was sent.")]
         default: return [.words(unsure(send.place))]
+        }
+    }
+
+    /// How many changes came back, and from where.
+    public static func changes(_ count: Int, in place: SendPlace) -> AppWords {
+        let there = name(of: place, for: .document) ?? "another app"
+        return "\(countWords(count)) " + (count == 1 ? "change made in " : "changes made in ")
+            + there
+    }
+
+    /// Over what the copy says.
+    public static func theirs(_ place: SendPlace) -> AppWords {
+        "In " + (name(of: place, for: .document) ?? "another app")
+    }
+
+    /// When the copy was last changed.
+    public static func saved(_ at: Time, now: Date, in zone: DrawingZone) -> AppWords {
+        "Changed " + nearMoment(at.date, now: now, in: zone)
+    }
+
+    /// What was done to a part.
+    public static func sort(_ change: CameBackChange) -> AppWords {
+        switch change.sort {
+        case .added: "New"
+        case .removed: "Taken out"
+        case .moved: "Moved"
+        default: "Changed"
         }
     }
 

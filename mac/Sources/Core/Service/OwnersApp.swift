@@ -41,6 +41,8 @@ public struct AppPorts {
     public let icons: any AppIcons
     /// The copies of a chat's files that the Mac's preview opens.
     public let copies: any PreviewCopies
+    /// Word and Pages, for a copy of a document.
+    public let documents: any DocumentApps
 
     /// Gathers the adapters.
     public init(
@@ -49,7 +51,7 @@ public struct AppPorts {
         signer: any KeySigner, finger: any FingerWait, events: any MacEvents,
         settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
-        copies: any PreviewCopies
+        copies: any PreviewCopies, documents: any DocumentApps
     ) {
         self.transport = transport
         self.clock = clock
@@ -66,6 +68,7 @@ public struct AppPorts {
         self.opener = opener
         self.icons = icons
         self.copies = copies
+        self.documents = documents
     }
 }
 

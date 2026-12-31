@@ -76,7 +76,8 @@ struct LamplighterApp: App {
             signer: signer, finger: mark, events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
             opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
-            copies: DiskCopies(under: files.temporaryFolder()))
+            copies: DiskCopies(under: files.temporaryFolder()),
+            documents: OpenedDocuments.ofThisApp(commands: ProcessRunner()))
         return OwnersApp(ports: ports, built: built)
     }
 }

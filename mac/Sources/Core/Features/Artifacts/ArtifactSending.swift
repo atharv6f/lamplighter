@@ -5,6 +5,7 @@
 import Foundation
 import LinkRecords
 import Observation
+import Ports
 import Words
 
 /// The act that hands a copy over.
@@ -23,6 +24,15 @@ public struct SendOffer: Sendable, Equatable, Identifiable {
     public static func offers(for type: ArtifactType) -> [SendOffer] {
         [SendPlace.googleDrive, .notion, .gmail].compactMap { place in
             SendOutWords.name(of: place, for: type).map { SendOffer(place: place, title: $0) }
+        }
+    }
+
+    /// The apps on this Mac that open a document.
+    public static func opening(_ apps: [DocumentApp]) -> [SendOffer] {
+        apps.compactMap { app in
+            SendOutWords.name(of: app.place, for: .document).map {
+                SendOffer(place: app.place, title: $0)
+            }
         }
     }
 }
@@ -60,11 +70,19 @@ public enum SendStep: Sendable, Equatable {
     /// The copies whose line the owner closed.
     private var closed: Set<SendId> = []
 
+    /// Whether the app on this Mac did not open the copy made for it.
+    public private(set) var couldNotOpen = false
+
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
+    @ObservationIgnored private let apps: (any DocumentApps)?
 
-    /// The sending of an artifact of a source.
-    public init(of artifact: ArtifactId, loader: ReadLoader, acts: ActRunner) {
+    /// The sending of an artifact of a source. `apps` are Word and Pages.
+    public init(
+        of artifact: ArtifactId, loader: ReadLoader, acts: ActRunner,
+        apps: (any DocumentApps)? = nil
+    ) {
+        self.apps = apps
         read = ArtifactSendsParams(artifact: artifact)
         self.loader = loader
         self.acts = acts
@@ -85,10 +103,8 @@ public enum SendStep: Sendable, Equatable {
     /// The newest copy, while it says something: it isn't settled, it is there to
     /// be opened, or it was made while the artifact is open.
     private var shownCopy: ArtifactSend? {
-        guard let newest = loader.newestAnswer(Calls.artifactSends, read)?.sends.first,
-            !closed.contains(newest.id)
-        else { return nil }
-        let isThere = newest.state == .sent && newest.link != nil
+        guard let newest = copies.first, !closed.contains(newest.id) else { return nil }
+        let isThere = newest.state == .sent && (newest.link != nil || newest.file != nil)
         let isSettled = [.sent, .notSent, .takenBack].contains(newest.state)
         return madeHere.contains(newest.id) || isThere || !isSettled ? newest : nil
     }
@@ -128,6 +144,8 @@ public enum SendStep: Sendable, Equatable {
     public func start(_ place: SendPlace, version: Int) async {
         guard press?.state.isAtAnEnd != false else { return }
         leave()
+        couldNotOpen = false
+        if await openedAgain(in: place, version: version) { return }
         self.place = place
         await goOn(version: version)
     }
@@ -186,8 +204,57 @@ public enum SendStep: Sendable, Equatable {
         guard case .done = control.state, let made = control.result else { return }
         madeHere.insert(made.send)
         await readAgain()
+        await open(made.send)
         guard control === press else { return }
         leave()
+    }
+
+    /// Opens the copy made for an app on this Mac, once its file is there.
+    private func open(_ made: SendId) async {
+        guard let copy = copies.first(where: { $0.id == made }), let opened = Self.opened(copy),
+            let app = DocumentApp(copy.place), let apps
+        else { return }
+        guard let data = await file(of: made), await apps.put(data, as: opened),
+            await apps.open(opened, in: app) == .opened
+        else {
+            couldNotOpen = true
+            return
+        }
+    }
+
+    /// Opens the copy there is, when it is of this very version. A second copy
+    /// beside it would leave the owner with two of the same.
+    private func openedAgain(in place: SendPlace, version: Int) async -> Bool {
+        guard let copy = copies.first(where: { $0.place == place }), copy.version == version,
+            let opened = Self.opened(copy), let app = DocumentApp(place), let apps,
+            await apps.open(opened, in: app) == .opened
+        else { return false }
+        closed.remove(copy.id)
+        madeHere.insert(copy.id)
+        return true
+    }
+
+    private static func opened(_ copy: ArtifactSend) -> OpenedCopy? {
+        copy.file.map { OpenedCopy(id: copy.id.rawValue, name: $0.name) }
+    }
+
+    private func file(of made: SendId) async -> Data? {
+        var data = Data()
+        while true {
+            let params = ArtifactSentFileParams(send: made, offset: data.count)
+            guard case .answered(let piece) = await loader.readOnce(Calls.artifactSentFile, params),
+                let more = Data(base64Encoded: piece.base64)
+            else { return nil }
+            data += more
+            guard let next = piece.nextOffset else { return data }
+            // A piece that brings nothing would be asked for again for ever.
+            guard next == data.count, !more.isEmpty else { return nil }
+        }
+    }
+
+    /// The copies made so far, the newest first.
+    public var copies: [ArtifactSend] {
+        loader.newestAnswer(Calls.artifactSends, read)?.sends ?? []
     }
 
     /// Reads the copies again: one was made or taken back.

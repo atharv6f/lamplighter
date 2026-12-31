@@ -14,6 +14,8 @@ struct SendOrSaveMenu: View {
     let files: [ArtifactFileKind]
     /// The places a copy can be sent to. None where nothing can be sent.
     let offers: [SendOffer]
+    /// The apps on this Mac that can open it.
+    let apps: [SendOffer]
     /// Sends a copy to one of them.
     let send: (SendPlace) -> Void
     /// Asks the chat beside it for another kind. Nil where it can't make one.
@@ -29,11 +31,12 @@ struct SendOrSaveMenu: View {
 
     /// `opened` is for a picture that shows the menu.
     init(
-        files: [ArtifactFileKind], offers: [SendOffer], opened: Bool,
+        files: [ArtifactFileKind], offers: [SendOffer], opened: Bool, apps: [SendOffer],
         send: @escaping (SendPlace) -> Void, make: ((ArtifactType) -> Void)?
     ) {
         self.files = files
         self.offers = offers
+        self.apps = apps
         self.send = send
         self.make = make
         _open = State(initialValue: opened)
@@ -76,6 +79,15 @@ struct SendOrSaveMenu: View {
                 }
             }
             MenuEntry(SendOutWords.share) { Task { await share() } }
+            if !apps.isEmpty {
+                MenuHeading(SendOutWords.openIn)
+                ForEach(apps) { app in
+                    MenuEntry(app.title) {
+                        open = false
+                        send(app.place)
+                    }
+                }
+            }
             if let make {
                 MenuHeading(SendOutWords.makeFrom)
                 ForEach([ArtifactType.slides, .whiteboard], id: \.self) { type in

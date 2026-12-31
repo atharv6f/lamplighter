@@ -33,6 +33,8 @@ struct ArtifactPanel: View {
     @State private var rename: ArtifactRename
     /// Nil on a source that only reads.
     @State private var sending: ArtifactSending?
+    @State private var back: ComingBack?
+    @State private var opensIn: [SendOffer] = []
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -81,7 +83,14 @@ struct ArtifactPanel: View {
         _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
         _sending = State(
             initialValue: context.acts.map {
-                ArtifactSending(of: artifact, loader: context.source.loader, acts: $0)
+                ArtifactSending(
+                    of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
+            })
+        _back = State(
+            initialValue: context.acts.map {
+                ComingBack(
+                    loader: context.source.loader, acts: $0, apps: context.documents,
+                    ids: context.ids)
             })
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
@@ -104,9 +113,11 @@ struct ArtifactPanel: View {
             head.background(alignment: .leading) { edge }.zIndex(1)
             VStack(spacing: 0) {
                 ArtifactRenameLines(rename: rename, zone: context.zone)
-                if let sending, versions.shown == nil, case .shown(let shown) = open.state {
+                if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
+                {
                     SendingStrip(
-                        shown: shown, sending: sending, files: files(of: shown), context: context)
+                        shown: shown, sending: sending, back: back, files: files(of: shown),
+                        context: context, changed: { [open] in await open.tryAgain() })
                 }
                 if let earlier = versions.shown, !isGone {
                     // Another version is another view.
@@ -125,6 +136,7 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
+        .task { opensIn = SendOffer.opening(await context.documents?.installed() ?? []) }
         .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
         .task(id: Drawn(page: openPage, began: beside.began, text: marks)) {
             // Many changes close together are marked once. The page is told what
@@ -256,6 +268,7 @@ struct ArtifactPanel: View {
                 files: files(of: shown),
                 offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
                 opened: context.local["artifact.send_open"] == .bool(true),
+                apps: shown.artifact.type == .document ? opensIn : [],
                 send: { place in
                     Task { await sending?.start(place, version: shown.version) }
                 },

@@ -1,11 +1,18 @@
 // The strip over an artifact's page while a copy is on its way out: what is
 // missing, the question of the copy, and where the copy is.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
 import SwiftUI
 import Words
+
+/// What the list of changes is worked out from.
+private struct Looked: Equatable {
+    let copies: [SendId]
+    let version: Int
+}
 
 /// The step of a send, over the page of the artifact.
 struct SendingStrip: View {
@@ -13,7 +20,10 @@ struct SendingStrip: View {
     let sending: ArtifactSending
     /// The kinds of file it can be saved as, for the Mac's own email app.
     let files: [ArtifactFileKind]
+    let back: ComingBack
     let context: ScreenContext
+    /// Shows the page anew, once changes were taken in.
+    let changed: () async -> Void
     @Environment(\.chatParts) private var plugged
     @State private var asks = QuestionAsks()
     @State private var undo: SentUndo
@@ -24,9 +34,11 @@ struct SendingStrip: View {
     private static let leastWidth: CGFloat = 340
 
     init(
-        shown: ShownArtifact, sending: ArtifactSending, files: [ArtifactFileKind],
-        context: ScreenContext
+        shown: ShownArtifact, sending: ArtifactSending, back: ComingBack,
+        files: [ArtifactFileKind], context: ScreenContext, changed: @escaping () async -> Void
     ) {
+        self.back = back
+        self.changed = changed
         self.shown = shown
         self.sending = sending
         self.files = files
@@ -37,8 +49,9 @@ struct SendingStrip: View {
     var body: some View {
         let store = context.source.store
         VStack(alignment: .leading, spacing: 0) {
-            if let step = sending.step(asked: questionsAskedNow(store, now: context.now())) {
-                VStack(alignment: .leading, spacing: Space.related) { view(of: step) }
+            let step = sending.step(asked: questionsAskedNow(store, now: context.now()))
+            if step != nil || isBack {
+                VStack(alignment: .leading, spacing: Space.related) { lines(step) }
                     .frame(minWidth: Self.leastWidth, maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, Space.related)
@@ -61,7 +74,36 @@ struct SendingStrip: View {
             guard !now.subtracting(before).isEmpty else { return }
             Task { await sending.accountCame(version: shown.version) }
         }
+        // Found once the copies are known, once one was sent, once the text here is
+        // another, and when the owner comes back from the app they changed it in.
+        .task(id: Looked(copies: sending.copies.map(\.id), version: shown.version)) {
+            await back.look(at: sending.copies)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+        ) { _ in
+            Task { await back.look(at: sending.copies) }
+        }
         .onChange(of: undo.putBack) { Task { await sending.readAgain() } }
+    }
+
+    private var isBack: Bool {
+        if case .changed = back.state { true } else { false }
+    }
+
+    /// The changes that came back, unless the owner is sending just now.
+    @ViewBuilder private func lines(_ step: SendStep?) -> some View {
+        if case .changed(let copy, let came) = back.state, sending.place == nil {
+            CameBackView(
+                copy: copy, came: came, back: back, zone: context.zone, now: context.now()
+            ) {
+                await sending.readAgain()
+                await changed()
+            }
+        } else if let step {
+            view(of: step)
+            if sending.couldNotOpen { Phrase(SendOutWords.couldNotOpen, .notice) }
+        }
     }
 
     @ViewBuilder private func view(of step: SendStep) -> some View {
@@ -74,8 +116,11 @@ struct SendingStrip: View {
             QuestionAsk(question: question, asks: asks, plugged: plugged, context: context)
         case .copy(let copy):
             SendLine(
-                copy: copy, shown: shown, undo: undo, context: context,
-                close: { sending.close(copy) })
+                copy: copy, shown: shown, undo: undo, back: back, context: context,
+                close: {
+                    back.close()
+                    sending.close(copy)
+                })
         }
     }
 
@@ -184,6 +229,7 @@ private struct SendLine: View {
     let copy: ArtifactSend
     let shown: ShownArtifact
     let undo: SentUndo
+    let back: ComingBack
     let context: ScreenContext
     let close: () -> Void
     @Environment(\.webPageOpener) private var opener
@@ -201,6 +247,13 @@ private struct SendLine: View {
         if copy.state == .sent, copy.version < shown.version, copy.place != .gmail {
             Phrase(SendOutWords.changedSince, .note)
         }
+        if back.comesBack(copy) {
+            if back.state == .quiet {
+                Phrase(SendOutWords.comeBack, .note)
+            } else {
+                LookSaid(back: back)
+            }
+        }
         if let why = copy.whyNot {
             MarkedTextView(why, role: .note, outsideLabel: ShellWords.fromOutside)
         }
@@ -212,12 +265,17 @@ private struct SendLine: View {
 
     private var buttons: some View {
         HStack(spacing: Space.blocks) {
-            if let effect = copy.effect, copy.canUndo {
+            if back.comesBack(copy) {
+                Button(SendOutWords.look.text) { Task { await back.look(into: copy) } }
+                    .buttonStyle(.canvas(.line, height: .small))
+                    .disabled(back.state == .looking)
+            }
+            if let effect = copy.effect, let session = copy.session, copy.canUndo {
                 let may = context.state.maySend(
                     Calls.undoApply.row, offered: context.source.store.facts)
                 if may.drawn {
                     Button(SentWords.undo.text) {
-                        Task { await undo.press(effect, of: copy.session) }
+                        Task { await undo.press(effect, of: session) }
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(!may.sends || !undo.takesPress)

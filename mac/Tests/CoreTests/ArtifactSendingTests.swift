@@ -3,6 +3,7 @@
 
 import Foundation
 import LinkRecords
+import Ports
 import TestKit
 import Testing
 
@@ -30,9 +31,11 @@ private func copy(
     private(set) var sending: ArtifactSending!
 
     /// `accounts` are those connected. Nil leaves them unknown.
-    init(_ copies: [ArtifactSend] = [], accounts: [Connector]? = nil) async {
+    init(
+        _ copies: [ArtifactSend] = [], accounts: [Connector]? = nil, apps: OpenedList? = nil
+    ) async {
         farEnd = await rig.link.connect()
-        sending = ArtifactSending(of: id, loader: rig.link.loader, acts: rig.runner)
+        sending = ArtifactSending(of: id, loader: rig.link.loader, acts: rig.runner, apps: apps)
         async let read: Void = rig.link.loader.open(Calls.artifactSends, sending.read)
         _ = await answer("artifact.sends") { resultLine($0, listed(copies)) }
         await read
@@ -214,4 +217,77 @@ private func line(_ copy: ArtifactSend, of type: ArtifactType = .document) -> St
     #expect(
         line(copy("k-1", .unknown, place: .gmail))
             == "It may not have gone out. Look in Sent in Gmail.")
+}
+
+private func opened(_ name: String, version: Int = 1) -> ArtifactSend {
+    ArtifactSend(
+        id: SendId(rawValue: name), version: version, place: .word, at: Time(now), state: .sent,
+        canUndo: false,
+        file: SentFile(
+            name: "Harvest plan.docx",
+            blob: BlobRef(id: "made-up", bytes: 6)))
+}
+
+@Test func onlyTheAppsOnThisMacAreOffered() {
+    #expect(SendOffer.opening([]).isEmpty)
+    #expect(SendOffer.opening([.pages]).map(\.title.text) == ["Pages"])
+    #expect(SendOffer.opening(DocumentApp.allCases).map(\.place) == [.word, .pages])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyForWordIsKeptOnThisMacAndOpened() async {
+    let apps = OpenedList()
+    let desk = await Desk(apps: apps)
+    let copy = opened("k-1")
+    async let pressed: Void = desk.sending.start(.word, version: 1)
+    let params = await desk.take([copy])
+    #expect(params["place"] == .string("word"))
+    // The file comes in pieces.
+    for (offset, piece, next) in [(0, "made", 4), (4, " up", nil)] as [(Int, String, Int?)] {
+        let asked = await desk.answer("artifact.sent_file") {
+            resultLine(
+                $0,
+                ArtifactSentFileReturns(
+                    base64: Data(piece.utf8).base64EncodedString(), nextOffset: next, atPos: 3))
+        }
+        #expect(asked["offset"] == .int(offset))
+    }
+    await pressed
+    let file = OpenedCopy(id: "k-1", name: "Harvest plan.docx")
+    #expect(await apps.copies == [file: Data("made up".utf8)])
+    #expect(await apps.opened == [file])
+    #expect(!desk.sending.couldNotOpen)
+    #expect(line(copy) == "Opened in Word, \(clockTime(now, in: zone).text)")
+    // The same version again is the same file again, and no second copy.
+    await desk.sending.start(.word, version: 1)
+    #expect(await apps.opened == [file, file])
+    #expect(desk.sending.step(asked: [:]) == .copy(copy))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyThatDidNotOpenSaysSo() async {
+    let apps = OpenedList()
+    let desk = await Desk(apps: apps)
+    async let pressed: Void = desk.sending.start(.word, version: 1)
+    _ = await desk.take([opened("k-1")])
+    // A piece that brings nothing is not asked for again.
+    _ = await desk.answer("artifact.sent_file") {
+        resultLine($0, ArtifactSentFileReturns(base64: "", nextOffset: 0, atPos: 3))
+    }
+    await pressed
+    #expect(desk.sending.couldNotOpen)
+    #expect(await apps.copies.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherVersionIsAnotherCopy() async {
+    let apps = OpenedList()
+    let old = opened("k-1")
+    _ = await apps.put(Data(), as: OpenedCopy(id: "k-1", name: "Harvest plan.docx"))
+    let desk = await Desk([old], apps: apps)
+    async let pressed: Void = desk.sending.start(.word, version: 2)
+    let params = await desk.take([opened("k-2", version: 2), old])
+    _ = await desk.answer("artifact.sent_file") {
+        resultLine($0, ArtifactSentFileReturns(base64: "", atPos: 3))
+    }
+    await pressed
+    #expect(params["version"] == .int(2))
+    #expect(await apps.opened.map(\.id) == ["k-2"])
 }
