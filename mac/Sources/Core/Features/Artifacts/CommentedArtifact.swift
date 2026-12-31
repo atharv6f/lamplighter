@@ -23,6 +23,11 @@ import Observation
     @ObservationIgnored public var isOnButton = false {
         didSet { if !isOnButton { over = underPointer } }
     }
+    /// Whether the pointer is on an open card or field. What lies under that
+    /// in the page is not offered.
+    public var isOnCard = false {
+        didSet { leavePointer() }
+    }
     /// How often the script began in a page, which then has no marks yet.
     public private(set) var began = 0
     /// Where the page is scrolled to, as its script wrote it, to go back
@@ -102,7 +107,7 @@ import Observation
     /// is on those, also when the pointer crosses other parts to the button.
     private var hovers: Bool {
         guard comments.canWrite, case .shown(let shown) = open.state,
-            pressed?.hasMarkedWords != true
+            pressed?.hasMarkedWords != true, !isOnCard
         else { return false }
         return [.document, .page].contains(shown.artifact.type)
     }

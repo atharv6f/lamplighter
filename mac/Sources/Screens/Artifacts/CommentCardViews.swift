@@ -2,6 +2,7 @@
 // one right at what it is on, one open card there, and a small mark at the
 // page's edge for each folded one.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -27,12 +28,15 @@ struct CommentsOverPage: View {
             if comments.isWriting, beside.pressed != nil {
                 NewCommentField(comments: comments, on: beside.pressed)
                     .id(comments.timesOpened)
+                    .modifier(KeepsThePointer(beside: beside))
                     .modifier(At(beside.placeToWrite, size: $size, room: roomForOpen(room.size)))
             } else if let card = beside.cards.cards.first(where: { $0.id == comments.opened }) {
                 CommentCardView(card: card, comments: comments, context: context)
                     .id(card.id)
+                    .modifier(KeepsThePointer(beside: beside))
                     .modifier(
-                        At(beside.place(of: card.id), size: $size, room: roomForOpen(room.size)))
+                        At(beside.place(of: card.id), size: $size, room: roomForOpen(room.size))
+                    )
             }
         }
     }
@@ -99,6 +103,18 @@ struct CommentsOverPage: View {
     }
 }
 
+/// Tells the page when the pointer is on what stands over it.
+private struct KeepsThePointer: ViewModifier {
+    let beside: CommentedArtifact
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { beside.isOnCard = $0 }
+            // What closes under the pointer never says that the pointer left.
+            .onDisappear { beside.isOnCard = false }
+    }
+}
+
 /// The round look of what stands over the page and opens a comment.
 private struct RoundCommentButton<Mark: View>: View {
     let words: AppWords
@@ -152,6 +168,7 @@ private struct NewCommentField: View {
     let comments: ChatComments
     let part: PressedPart?
     @FocusState private var focused: Bool
+    @State private var hasBegun = false
 
     init(comments: ChatComments, on part: PressedPart?) {
         self.comments = comments
@@ -170,6 +187,7 @@ private struct NewCommentField: View {
                 Task { await comments.sendFromThere() }
             }
             .takesTheKeyboard($focused)
+            .onChange(of: focused) { if focused { goOnFromTheEnd() } }
             .onExitCommand { comments.letGo() }
             if let refused = comments.refusedThere {
                 ActAfterLines(refused, drawing: []) { _ in }
@@ -179,6 +197,21 @@ private struct NewCommentField: View {
         // What is typed now is this comment, and no message.
         .takesTheKeyboardFromTheComposer()
         .accessibilityElement(children: .contain)
+    }
+
+    /// The Mac selects all of a field that gets the keyboard, and the next letter
+    /// would take the place of what was left in it. A later click places the
+    /// cursor itself.
+    private func goOnFromTheEnd() {
+        guard !hasBegun else { return }
+        hasBegun = true
+        // The Mac selects it in the same turn.
+        Task { @MainActor in
+            guard let field = NSApp.keyWindow?.firstResponder as? NSTextView,
+                field.string == comments.draft
+            else { return }
+            field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
+        }
     }
 }
 

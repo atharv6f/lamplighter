@@ -733,6 +733,14 @@ private func comment(
     #expect(rig.beside.placeOfButton != nil)
     rig.beside.isOnButton = false
     #expect(rig.beside.placeOfButton == nil)
+    // Under an open card the page's parts are not what the owner points at.
+    rig.pointer(part(1))
+    rig.beside.isOnCard = true
+    rig.pointer(part(1))
+    #expect(rig.beside.placeOfButton == nil)
+    #expect(rig.beside.marks.contains(#""hovers":false"#))
+    rig.beside.isOnCard = false
+    #expect(rig.beside.placeOfButton == nil)
     // A new version of the page knows nothing of where the pointer was.
     rig.pointer(part(1))
     rig.beside.heard(#"{"say":"began"}"#)
