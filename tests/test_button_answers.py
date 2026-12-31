@@ -132,6 +132,16 @@ def test_a_yes_that_only_the_mac_gives_is_not_taken_from_the_phone() -> None:
     assert move(history, no) == save(history, no, "no")
 
 
+def test_a_question_whose_text_is_cut_takes_no_yes_from_the_phone() -> None:
+    history = History().start()
+    reply = history.step_with(call("call_a"))
+    asked(history, reply.seq, code_reason=None, only_on_mac=True)
+    no = press("no")
+    for yes in (press("yes"), on_phone("m3", "yes")):
+        assert move(history, yes) == UseUp(yes, "ap-1", "only_on_mac")
+    assert move(history, no) == save(history, no, "no")
+
+
 def test_a_press_of_yes_where_the_code_is_needed_is_used_up() -> None:
     history = needing_code()
     yes, no = press("yes"), press("no")

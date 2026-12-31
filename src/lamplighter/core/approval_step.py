@@ -51,6 +51,8 @@ from lamplighter.core.policy import (
     CARRIED_OVER,
     HELD_SEND,
     JOB_LINE,
+    JOB_SET_UP,
+    LEFT_OUT,
     MODE_READ_ONLY,
     POLICY_ERROR,
     PRIVATE_DETAIL,
@@ -68,7 +70,12 @@ from lamplighter.core.policy import (
     decide,
     with_marks,
 )
-from lamplighter.core.put_aside import FOLLOW_UP, put_aside_of, puts_aside
+from lamplighter.core.put_aside import (
+    FOLLOW_UP,
+    is_of_a_job,
+    put_aside_of,
+    puts_aside,
+)
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     child_question_text,
@@ -78,7 +85,7 @@ from lamplighter.core.question import (
     server_asks_decision,
     server_lines,
     set_aside_text,
-    summary_of,
+    summary_within,
 )
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
@@ -106,6 +113,7 @@ from lamplighter.core.tool_step import (
     run_reads,
     warned_if_repeated,
 )
+from lamplighter.core.undo_only import WithUndoOnly
 from lamplighter.ports import (
     Action,
     ApprovalAsk,
@@ -132,6 +140,9 @@ _DECISION_FIELDS = ("decision", "rule_id", "approval_id", "approval_place")
 # How much longer the question about a call put aside may be in its follow-up,
 # which may say another reason, or which account of two it goes to.
 _MORE_IN_A_FOLLOW_UP = 300
+# What a question about a saved copy keeps free for the copy's paths and its diff,
+# when the call has a long text of its own.
+_ROOM_FOR_A_SAVE = 1_500
 # The refusals after which the model may do the same thing in another way.
 _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
@@ -140,6 +151,7 @@ _REFUSED_TEXTS = {
     WRONG_DAY: harness_texts.wrong_day,
     UNKNOWN_ADDRESS: harness_texts.unknown_address,
     HELD_SEND: harness_texts.held_send,
+    LEFT_OUT: harness_texts.left_out,
     WRONG_MOMENT: harness_texts.wrong_moment,
 }
 
@@ -215,8 +227,8 @@ async def decide_and_run(
     if may_run and late is not None:
         call = replace(call, request=late)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
-    server_asks = may_run and action.action_hash in view.server_questions
-    if (server_asks or decision.decision == "ask") and puts_aside(view, spec, entry):
+    server_asks = may_run and _server_waits(decision, action, view, spec)
+    if (server_asks or decision.decision == "ask") and puts_aside(view, spec):
         shown = _shown(decision, action, view)
         return await _put_aside(session_id, view, (as_made, action), entry, shown, deps)
     if server_asks:
@@ -242,6 +254,18 @@ def _looks_first(
     if entry.saves_first or view.trigger == HANDED:
         return False
     return looked_at_first(action, approved.at, deps.clock.now())
+
+
+def _server_waits(
+    decision: Decision, action: Action, view: RunView, spec: RunSpec
+) -> bool:
+    # Whether the call's server asked for a yes that you have not given. In a job's
+    # run it gets the one you gave the job, where the policy lets the call run and
+    # nobody else sees what it does.
+    if action.action_hash not in view.server_questions:
+        return False
+    allowed = decision.decision == "allow" and not action.seen_by_others
+    return not (allowed and is_of_a_job(view, spec))
 
 
 def goes_by_the_line(
@@ -329,7 +353,14 @@ async def _as_decided(
     call = move.call
     match decision.decision:
         case "allow":
-            fields = {"decision": "allow", "rule_id": decision.rule_id}
+            fields: JsonObject = {"decision": "allow", "rule_id": decision.rule_id}
+            asked_too = view.server_questions.get(action.action_hash)
+            if asked_too is not None:
+                fields = {
+                    **fields,
+                    "confirmed": asked_too.hash,
+                    "confirmed_action": action.action_hash,
+                }
             return await _run(session_id, view, call, entry, spec, deps, fields)
         case "deny":
             return await deny(session_id, view, (call, action.target), decision, deps)
@@ -575,13 +606,10 @@ async def _put_aside(
         planned = await deps.tools.plan(call.call.name, action.args)
         if not isinstance(planned, Plan):
             return await nothing_to_change(session_id, view, call, entry, planned, deps)
-    summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, shown, call.pick
-    )
     server_asked = view.server_questions.get(action.action_hash)
-    if server_asked is not None:
-        summary = f"{summary}\n{server_lines(server_asked.question)}"
-    if len(summary) > MOST_SUMMARY_CHARS - _MORE_IN_A_FOLLOW_UP:
+    after = () if server_asked is None else (server_lines(server_asked.question),)
+    most = MOST_SUMMARY_CHARS - _MORE_IN_A_FOLLOW_UP - _length(after)
+    if len(summary_within(most, action, shown, call.pick).text) > most:
         return await _too_long(session_id, view, call, action, deps)
     found = await line_of(session_id, call, entry, deps)
     if isinstance(found, Failure):
@@ -693,9 +721,11 @@ def _decided(
         # the policy nor your yes can answer for it.
         _log.warning("No names were looked for: %s", leaving.unread.message)
         return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
+    in_job = is_of_a_job(view, spec)
+    agreed_skills = view.jobs_skills if in_job else frozenset[str]()
     context = PolicyContext(
         tainted=view.tainted,
-        others_skill=view.others_skill,
+        others_skill=bool(view.others_skills - agreed_skills),
         private=_is_private(view, spec),
         work_dir=spec.work_dir,
         protected=spec.protected,
@@ -710,6 +740,9 @@ def _decided(
         held_back=leaving.held_back,
         repeat=view.repeats.of(action.target, action.reply_seq),
         job_line=isinstance(sending, Sending),
+        in_job=in_job,
+        page_given=leaving.page_given,
+        carried_over=leaving.carried_over is not None,
     )
     try:
         found = decide(action, context, spec.rules)
@@ -740,6 +773,9 @@ async def _run(
 ) -> Failure | None:
     if entry.action_class == "read":
         return await _read(session_id, view, call, entry, spec, deps, fields)
+    if fields["rule_id"] == JOB_SET_UP and spec.workspace is None:
+        # A coding job's copy has a wall of its own, which keeps its git files.
+        deps = replace(deps, tools=WithUndoOnly(deps.tools))
     return await run_change(session_id, view, call, entry, spec, deps, fields)
 
 
@@ -953,9 +989,10 @@ async def ask(
     call on the saved copy shows that save too, and the yes is bound to it.
     So does a call whose server asked a question, with the server's words.
 
-    A question too long to read is not asked: the call is refused. A
-    question nobody has answered goes into the outbox on the next pass,
-    which waits for it. `decided` is the policy's decision and the tool's
+    A long text is cut in the question, which is then answered in the app, where
+    it is shown whole. One that is too long for what else it shows is not asked,
+    and the call is refused. A question nobody has answered goes into the outbox on
+    the next pass, which waits for it. `decided` is the policy's decision and the tool's
     plan, when it made one: what it shows whole is saved with the question.
     """
     action, entry = called
@@ -963,21 +1000,21 @@ async def ask(
     # `decision` is the policy's own, which says what code may answer;
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
-    summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, shown, call.pick
-    )
-    if plan is not None and plan.said is not None:
-        summary = f"{summary}\n  {escaped(plan.said)}"
     saved = _saved_for(entry, view, spec)
-    if saved is not None:
-        room = MOST_SUMMARY_CHARS - len(summary) - 1
-        saved_lines = await _saved_shown(saved, action.target, spec, room, deps)
-        if isinstance(saved_lines, Failure):
-            return saved_lines
-        summary = f"{summary}\n{saved_lines}"
     server_asked = view.server_questions.get(action.action_hash)
-    if server_asked is not None:
-        summary = f"{summary}\n{server_lines(server_asked.question)}"
+    said = () if plan is None or plan.said is None else (f"  {escaped(plan.said)}",)
+    asks = () if server_asked is None else (server_lines(server_asked.question),)
+    most = MOST_SUMMARY_CHARS - _length((*said, *asks))
+    kept = most if saved is None else most - _ROOM_FOR_A_SAVE
+    card = summary_within(kept, action, shown, call.pick)
+    save: tuple[str, ...] = ()
+    if saved is not None:
+        room = most - len(card.text) - 1
+        lines = await _saved_shown(saved, action.target, spec, room, deps)
+        if isinstance(lines, Failure):
+            return lines
+        save = (lines,)
+    summary = "\n".join((card.text, *said, *save, *asks))
     if len(summary) > MOST_SUMMARY_CHARS:
         return await _too_long(session_id, view, call, action, deps)
     place = await goes_to(action.tool, action.args, deps)
@@ -994,7 +1031,8 @@ async def ask(
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "code_reason": needed.reason,
-        "only_on_mac": needed.only_on_mac,
+        # What the summary leaves out is shown whole in the app alone.
+        "only_on_mac": needed.only_on_mac or not card.whole,
         **_told(action, shown),
         **place,
         **_details_kept(decision),
@@ -1025,6 +1063,11 @@ async def ask(
     return await _append(session_id, view, batch, deps)
 
 
+def _length(lines: Sequence[str]) -> int:
+    # With the line's end before each.
+    return sum(len(line) + 1 for line in lines)
+
+
 def _changeable(call: OpenCall, entry: ToolEntry, spec: RunSpec) -> JsonObject:
     changeable = may_change(call.pick, entry, spec)
     return {} if changeable is None else {"may_change": changeable}
@@ -1040,7 +1083,7 @@ def _rule_offered(
     command.
     """
     kept = command_to_allow(action, shown, spec.rules)
-    if kept is None or view.tainted or view.others_skill:
+    if kept is None or view.tainted or view.others_skills:
         return {}
     return {"always": list(kept)}
 

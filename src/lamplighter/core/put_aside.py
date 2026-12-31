@@ -28,7 +28,6 @@ from lamplighter.ports import (
     Message,
     StopEvent,
     ToolCallPart,
-    ToolEntry,
     Usage,
     from_stored,
     to_plain,
@@ -76,20 +75,27 @@ class PutAside:
         return self.key == older.key or (same_place and self.target != self.name)
 
 
-def puts_aside(view: RunView, spec: RunSpec, entry: ToolEntry) -> bool:
+def puts_aside(view: RunView, spec: RunSpec) -> bool:
     """Say whether a call that needs your yes is put aside, and not asked about.
 
-    A read is asked about at once, since the job can't do its work without it.
-    So is a change of a coding job: its follow-up would hold the job's copy,
-    and the job's next run would wait for that. A rehearsal skips its changes.
+    That is each one of a job's own run, so that no run waits for you. A read is
+    among them only where its server asks and others see it, since the policy lets
+    any other run or refuses it. A rehearsal skips its changes, and a trial has code
+    to answer.
     """
-    return (
-        spec.for_job
-        and spec.kind == "chat"
-        and spec.workspace is None
-        and view.trigger in JOB_TRIGGERS
-        and entry.action_class != "read"
-    )
+    return spec.for_job and spec.kind == "chat" and view.trigger in JOB_TRIGGERS
+
+
+def is_of_a_job(view: RunView, spec: RunSpec) -> bool:
+    """Say whether your yes to a job at its set-up holds for this run.
+
+    It does for the job's own runs, for the one that asks about what such a run
+    put aside, and for a rehearsal, which reads what the real run would. A run you
+    start yourself in the job's session follows a chat's rules.
+    """
+    if spec.kind == "shadow":
+        return True
+    return spec.kind == "chat" and view.trigger in (*JOB_TRIGGERS, FOLLOW_UP)
 
 
 def put_aside_of(call: OpenCall, target: str) -> JsonObject:

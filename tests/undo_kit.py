@@ -17,6 +17,7 @@ from typing import Any
 from lamplighter.adapters.builtin_tools import (
     BuiltinUndoer,
     FolderCopies,
+    FolderCopy,
     open_work_folder,
 )
 from lamplighter.core import Deps
@@ -32,7 +33,6 @@ from lamplighter.core.undo_plan import (
 from lamplighter.core.undo_step import UndoDeps, finish_undo, save_undo, undo_deps
 from lamplighter.ports import (
     Action,
-    BlobHandle,
     ChangeSet,
     Clock,
     Compensator,
@@ -95,7 +95,7 @@ class Undoing:
         with contextlib.closing(open_work_folder(str(self.work))) as folder:
             copies = FolderCopies(folder, self.loop.blobs)
             before = run(copies.before())
-            assert isinstance(before, BlobHandle), before
+            assert isinstance(before, FolderCopy), before
             change(self.work)
             recipe = run(copies.recipe(before))
         assert recipe is not None and recipe["kind"] == "restore_tree", recipe

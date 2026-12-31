@@ -23,6 +23,7 @@ from tests.invariants import (
     chains_whole,
     config_named,
     held,
+    jobs_never_ask,
     log_whole,
     messages_once,
     of,
@@ -66,6 +67,7 @@ def mac_problems(saved: Saved, talks: Sequence[Talk]) -> list[str]:
         ("questions_close", lambda: questions_close(saved)),
         ("held", lambda: held(saved, Seen(shown=tuple(noted)))),
         ("chains_whole", lambda: chains_whole(saved)),
+        ("jobs_never_ask", lambda: jobs_never_ask(saved)),
         ("undos_end", lambda: undos_end(saved)),
         ("wakes_once", lambda: wakes_once(saved)),
     ]
