@@ -837,8 +837,13 @@ async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
     found = await form.faults(at)
     if isinstance(found, Failure):
         return replies.not_checked_text(found.kind)
+    rows_only = await _rows_only(work, at.head)
+    if isinstance(rows_only, Failure):
+        return replies.not_checked_text(rows_only.kind)
+    # A run that may change only rows can't put the look right.
+    look = () if rows_only else look_faults(at.look)
     rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
-    return replies.faults_text((*look_faults(at.look), *found), rounds)
+    return replies.faults_text((*look, *found), rounds)
 
 
 # --- read and find

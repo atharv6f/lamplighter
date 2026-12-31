@@ -83,6 +83,15 @@ def test_a_run_changes_no_more_than_rows(page: JobPage) -> None:
     assert (page.world.now(), page.world.now(SHEET_ID)) == before
 
 
+def test_a_run_is_not_told_of_a_look_it_can_t_put_right(page: JobPage) -> None:
+    wrong = "is hard to read"
+    in_a_run = page.said(page.changing(page.add(squat(62))))
+    assert in_a_run.startswith("Saved") and wrong not in in_a_run
+    row = page.run(ends(), says("Done."))
+    page.ask(row, "It was 64.", page.changing(page.add(squat(64))))
+    assert wrong in plain_text(page.results(row)[-1])
+
+
 def test_a_run_puts_no_earlier_version_back(page: JobPage) -> None:
     correct(page, 0, "Weight", 70)
     asked = ToolCallPart(
