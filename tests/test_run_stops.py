@@ -324,10 +324,10 @@ class StopAfterRead:
 def test_a_stop_saved_just_after_the_inbox_read_keeps_the_model_from_starting() -> None:
     async def scenario() -> None:
         loop, _, model = loop_with(long_note(1), DONE)
-        # The fourth read is the pass that calls the model: the first starts
-        # the run, the second marks the message and the third saves the
+        # The fifth read is the pass that calls the model: the first two start
+        # the run, the third marks the message and the fourth saves the
         # run's choice of model.
-        loop.inbox = StopAfterRead(loop, on=4)
+        loop.inbox = StopAfterRead(loop, on=5)
         ended = await (await start(loop))
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
         assert model.requests == []

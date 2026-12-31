@@ -58,8 +58,15 @@ public enum ChatWords {
     public static let notKnownWhetherSaved: AppWords = "This may not have been saved"
     /// Under a message safe mode holds.
     public static let kept: AppWords = "Waiting for Lamplighter to leave safe mode"
-    /// Under a message the owner took back.
-    public static let takenBack: AppWords = "Taken back"
+    /// Under a message sent while a run works, until the run reads it.
+    public static let next: AppWords = "Waiting for this step to finish"
+    /// Under a message that waits: takes it out of the chat.
+    public static let remove: AppWords = "Remove"
+    /// Under a message that waits for a run: stops the run, and the message is
+    /// answered at once.
+    public static let sendNow: AppWords = "Send now"
+    /// The tooltip of that.
+    public static let sendNowHelp: AppWords = "Stops the current work"
     /// Under a waiting message when another session is ahead of it: a job,
     /// whose name goes between the first two parts, or other work.
     public static let waitingBehindJob: AppWords = "Waiting for the job "
@@ -258,6 +265,8 @@ public enum ChatWords {
         guard let seconds else { return "At " + time }
         return "At " + time + ", took " + shortTime(seconds: seconds)
     }
+    /// How long an answer took, as it is read aloud. The screen shows the time alone.
+    public static func took(_ time: AppWords) -> AppWords { "Took " + time }
     /// How long a step took, under it once it is opened.
     static func took(seconds: Double) -> AppWords { "Took " + shortTime(seconds: seconds) }
     /// The control that shows the rest of a text, with its count of lines

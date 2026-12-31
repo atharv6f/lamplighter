@@ -113,7 +113,7 @@ private struct MessageRowView: View {
                 MessageFiles(shown: message.files, files: context.source.imageFiles)
             }
             if message.hasWords {
-                OwnerMessage {
+                OwnerMessage(isRead: isRead) {
                     switch message.text {
                     case .saved(let text):
                         MarkedTextView(
@@ -162,12 +162,14 @@ private struct MessageRowView: View {
         case .waiting(let ahead):
             if let ahead {
                 WaitingLine(ahead: ahead)
+                waitingTools(sendNow: nil)
             }
+        case .next(let run):
+            Phrase(ChatWords.next, note)
+            waitingTools(sendNow: run)
         case .kept:
             Phrase(ChatWords.kept, note)
             PartsHost(kind: .chatRowControl, plugged: parts, context: context)
-        case .takenBack:
-            Phrase(ChatWords.takenBack, note)
         case .notConfirmed:
             HStack(spacing: Space.inCard) {
                 Phrase(ActWords.notConfirmed, note)
@@ -183,6 +185,21 @@ private struct MessageRowView: View {
                     press { await $0.seeWhatWasSaved(send) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func waitingTools(sendNow run: RunId?) -> some View {
+        if message.canTakeBack, context.offersTakeBack {
+            WaitingMessageTools(
+                message: ItemId(rawValue: message.id), chat: chat, run: run, context: context)
+        }
+    }
+
+    /// Whether a run has read it.
+    private var isRead: Bool {
+        switch message.moment {
+        case .waiting, .next, .kept: false
+        default: true
         }
     }
 

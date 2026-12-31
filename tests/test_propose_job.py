@@ -46,7 +46,7 @@ from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.no_places import no_places
-from tests.question_kit import DONE, asks, of_type, results
+from tests.question_kit import DONE, asks, of_type
 from tests.run_history import SESSION, SPEC, inbound
 from tests.saved_jobs_kit import jobs_saved
 from tests.sqlite.helpers import opened
@@ -773,7 +773,7 @@ def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:
     assert jobs_saved(tmp_path) == ()
 
 
-def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
+def test_the_question_shows_a_job_s_script_whole_and_a_long_one_cut(
     tmp_path: Path,
 ) -> None:
     ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=TIDY))
@@ -782,11 +782,12 @@ def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
     # Shown as the saved JSON the yes is bound to, every character escaped
     # that would not show as itself.
     assert f"  check: {value_text(TIDY)}\n" in str(asked.payload["summary"])
-    # A script too long to read on a phone is refused, not asked.
+    # A longer one is shown whole in the app alone.
     long: JsonObject = {"name": "notes-tidy", "script": "# " + "x" * 3_500 + "\n"}
     ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=long))
-    assert of_type(events, "approval_asked") == []
-    assert results(events)[-1]["rule_id"] == "too_long_to_show"
+    (asked,) = of_type(events, "approval_asked")
+    assert "more characters. The app on your Mac" in str(asked.payload["summary"])
+    assert asked.payload["only_on_mac"] is True
     assert not (tmp_path / "checks").exists()
 
 

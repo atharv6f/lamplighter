@@ -540,10 +540,11 @@ def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> N
     assert [out.maybe_duplicate for out in asked] == [False]
 
 
-def test_a_take_back_after_the_lane_picks_wins_and_one_after_it_reads_loses() -> None:
-    picked, reading = (calm(scenario).resumer for scenario in RACED)
+def test_a_take_back_wins_until_the_lane_has_saved_the_message() -> None:
+    picked, read, saved = (calm(scenario).resumer for scenario in RACED)
     assert picked is not None and picked.taken is not None
-    assert reading is not None and reading.lost and reading.taken is None
+    assert read is not None and read.taken is not None
+    assert saved is not None and saved.lost and saved.taken is None
 
 
 def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:

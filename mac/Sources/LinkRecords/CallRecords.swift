@@ -544,6 +544,43 @@ public struct ArtifactListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The artifacts made in a chat, the newest change first. A chat that made none has an empty list,
+/// and so has one that is deleted.
+public struct ArtifactOfChatParams: Codable, Sendable, Equatable {
+    /// Which chat.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The artifacts made in a chat, the newest change first. A chat that made none has an empty list,
+/// and so has one that is deleted.
+public struct ArtifactOfChatReturns: Codable, Sendable, Equatable {
+    /// The artifacts. Deleted ones are left out.
+    public let artifacts: [FolderArtifact]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifacts: [FolderArtifact], atPos: Pos) {
+        self.artifacts = artifacts
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifacts
+        case atPos = "at_pos"
+    }
+}
+
 /// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
 /// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
 /// version. A deleted artifact is `no_such`.
@@ -1502,8 +1539,9 @@ public struct SessionWaitingReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Take back a message that has not started a run yet, such as one kept in safe mode. The session's
-/// record keeps that it was sent and taken back, and it will not run.
+/// Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a
+/// run is open, which the run reads before its next model call. The session's record keeps that it
+/// was sent and taken back, and it will not run.
 public struct SessionTakeBackParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
@@ -1523,8 +1561,9 @@ public struct SessionTakeBackParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Take back a message that has not started a run yet, such as one kept in safe mode. The session's
-/// record keeps that it was sent and taken back, and it will not run.
+/// Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a
+/// run is open, which the run reads before its next model call. The session's record keeps that it
+/// was sent and taken back, and it will not run.
 public struct SessionTakeBackReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

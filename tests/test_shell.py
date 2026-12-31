@@ -8,8 +8,11 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeExecutor
+from lamplighter.adapters.builtin_tools.shell import NO_COPY_TAKEN
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core.arguments_check import problems
 from lamplighter.ports import (
+    UNDO_ONLY,
     Command,
     ExecResult,
     Failure,
@@ -50,6 +53,48 @@ def on_fake(work: Path, answer: ExecResult | Failure, **more: Any) -> object:
     given: JsonObject = {"command": "true", **more}
     plan = Plan(target=".", probe=None, undo=None)
     return asyncio.run(tools_on(work, executor=fake).apply("shell", given, plan))
+
+
+def held_command(work: Path, *big: str, copies: bool = True) -> object:
+    """What a command held to what can be undone was run with, or its result."""
+    seen: list[Command] = []
+
+    def answer(command: Command) -> ExecResult:
+        seen.append(command)
+        return ExecResult(0, None, b"", False, False, False)
+
+    for name in big:
+        (work / name).write_bytes(b"x" * 2_000)
+    tools = tools_on(
+        work,
+        executor=FakeExecutor(work, answer),
+        blobs=InMemoryBlobStore(1_000),
+        copies=copies,
+    )
+    given: JsonObject = {"command": "true", UNDO_ONLY: True}
+    plan = Plan(target=".", probe=None, undo=None)
+    result = asyncio.run(tools.apply("shell", given, plan))
+    return seen[0] if seen else result
+
+
+def test_a_command_held_to_what_can_be_undone_changes_no_file_with_no_copy(
+    work: Path,
+) -> None:
+    (work / "small.txt").write_text("made up")
+    given = held_command(work, "big.bin")
+    assert isinstance(given, Command)
+    assert given.git_shut and given.held == (f"{work}/big.bin",)
+
+
+def test_such_a_command_does_not_run_where_no_copy_could_be_taken(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert held_command(work, copies=False) == NO_COPY_TAKEN
+    many = [f"{place}.bin" for place in range(3)]
+    monkeypatch.setattr("lamplighter.adapters.builtin_tools.shell.MOST_HELD", 2)
+    assert held_command(work, *many) == NO_COPY_TAKEN
+    monkeypatch.setattr("lamplighter.adapters.builtin_tools.tree_copy.MOST_ENTRIES", 1)
+    assert held_command(work) == NO_COPY_TAKEN
 
 
 def ran(text: str, is_error: bool) -> ToolResult:

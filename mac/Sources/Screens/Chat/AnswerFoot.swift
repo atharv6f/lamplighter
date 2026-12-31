@@ -1,6 +1,7 @@
 // What stands under the answer of a run that ended: a quiet line when the
 // owner should know how it came out, a card for what it changed, with its
-// undo, then what can be done with the answer: copy it, open its details.
+// undo, then what can be done with the answer: copy it, open its details, with
+// how long it took beside them.
 
 import AppKit
 import Core
@@ -78,6 +79,11 @@ struct AnswerFoot: View {
                     PressWords(ChatWords.details)
                 }
                 .buttonStyle(.press(.link))
+            }
+            if let took = line.took {
+                Phrase(took, .chatStepAside)
+                    .monospacedDigit()
+                    .accessibilityLabel(Text(verbatim: ChatWords.took(took).text))
             }
         }
     }
