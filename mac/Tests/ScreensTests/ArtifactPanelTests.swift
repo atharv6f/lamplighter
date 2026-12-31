@@ -20,7 +20,7 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Fixtures/screens/Chat.json")
 
 /// The answer of the read of an artifact with one part.
-private func answer() -> Json {
+private func answer(title: String = "Rent or buy") -> Json {
     let parts = #"""
         [{"id": "p-000000000001", "kind": "page", "parent": null, "name": "", "settings": {},
           "body": {"html": "<body bgcolor=#00aa55><h1 id=t>Rent or buy</h1><input id=price>"}}]
@@ -28,7 +28,7 @@ private func answer() -> Json {
     return .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("page"),
-            "title": .string("Rent or buy"), "private": .bool(false), "outside": .bool(false),
+            "title": .string(title), "private": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),
@@ -67,9 +67,16 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
     return .object(fields)
 }
 
-/// The app's window at the made-up chat of the pictures, whose run made an
-/// artifact, with the artifact open beside it or not.
+/// The app's window at the made-up chat.
 @MainActor private func windowShown(artifactOpen: Bool = true) throws -> NSWindow {
+    window(of: try frameShown(artifactOpen: artifactOpen))
+}
+
+/// What the app shows at the made-up chat of the pictures, whose run made an
+/// artifact, with the artifact open beside it or not.
+@MainActor private func frameShown(
+    artifactOpen: Bool, title: String = "Rent or buy"
+) throws -> ShellFrame {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
@@ -87,9 +94,9 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
         Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
     let frame = fixture.pictureFrame()
     frame.source.loader.holdAnswers([
-        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer()))
+        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer(title: title)))
     ])
-    return window(of: frame)
+    return frame
 }
 
 /// A window off every screen that shows the frame.
@@ -165,7 +172,51 @@ private func isGreen(_ color: NSColor?) -> Bool {
     return false
 }
 
+/// The least width the window can have at the made-up chat, once its artifact
+/// is drawn.
+@MainActor private func leastWidth(artifactOpen: Bool, title: String) async throws -> CGFloat {
+    let frame = try frameShown(artifactOpen: artifactOpen, title: title)
+    let window = NSWindow(
+        contentRect: NSRect(x: -9000, y: -9000, width: 720, height: 700),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    // Only a window whose content has no width of its own says what it needs.
+    window.contentView = NSHostingView(rootView: ShellWindow.picture(of: frame))
+    window.orderFrontRegardless()
+    #expect(try await comesTrue(in: window) { greenPlace(in: window) != nil })
+    // The window hears of the new width a little after it is drawn.
+    for _ in 0..<20 {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    return window.contentMinSize.width
+}
+
+/// The last line of a card this wide, as it is drawn.
+@MainActor private func caption(_ title: String, _ type: ArtifactType, width: CGFloat) -> Data? {
+    let line = ArtifactCaption(title: title, type: ArtifactWords.type(type))
+    return ImageRenderer(content: line.frame(width: width)).nsImage?.tiffRepresentation
+}
+
 @Suite(.serialized) @MainActor struct ArtifactPanelTests {
+    @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+    func aLongTitleMakesTheWindowNoWider(artifactOpen: Bool) async throws {
+        let short = try await leastWidth(artifactOpen: artifactOpen, title: "Rent")
+        let long = try await leastWidth(
+            artifactOpen: artifactOpen,
+            title: String(repeating: "Lunch by the pond on the second Sunday. ", count: 5))
+        #expect(long == short)
+    }
+
+    @Test func aNarrowCardShowsItsTitleAndAWideOneAlsoWhatItIs() throws {
+        let narrow = try #require(caption("Lunch", .document, width: 94))
+        #expect(narrow != caption("Rent", .document, width: 94))
+        let long = String(repeating: "Lunch by the pond. ", count: 10)
+        let wide = try #require(caption(long, .document, width: 300))
+        #expect(wide != caption(long, .slides, width: 300))
+    }
+
     @Test(.timeLimit(.minutes(2)))
     func aPageOpensBesideItsChatAndKeepsWhatWasTyped() async throws {
         let window = try windowShown()

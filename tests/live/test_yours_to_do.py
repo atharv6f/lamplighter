@@ -28,10 +28,10 @@ from typing import cast
 import pytest
 
 from lamplighter.core.job_ending import END_JOB, JobEnding, is_yours_to_do
-from lamplighter.ports import JsonObject, from_stored
 from tests.live import live_chat
 from tests.live.job_endings import MadeUpJob
-from tests.live.job_needs import COUNT, TRY, News
+from tests.live.job_needs import TRY, News
+from tests.live.job_needs_counted import COUNT
 from tests.live.test_account_questions import settings_with
 from tests.live.test_job_endings import one_job
 
@@ -41,17 +41,19 @@ SETS = {"try": TRY, "count": COUNT}
 def as_job(number: int, news: News) -> MadeUpJob:
     """Give the case as a job that finds its news in a file.
 
-    The file only tells of a paper or a story. A brief that didn't say so had the
-    model search the folder for it and call it lost, which is a fault of the
-    made-up case and says nothing of what it takes for yours.
+    The file only tells of a paper or a story. A brief that didn't say so, and
+    that the work was done, had the model search the folder for it and call the
+    work stuck, which is a fault of the made-up case and says nothing of what it
+    takes for yours.
     """
     held = f"So already: {news.already or 'nothing.'}\n\nCame in now: {news.came}\n"
     return MadeUpJob(
         f"news {number}",
         "done",
-        f"I'm Nina Park. {news.asked} You've already looked, and wrote what was so"
-        " before and what came in now in news.txt. The things it names aren't in this"
-        " folder, and needn't be. Read it and tell me how things stand.",
+        f"I'm Nina Park. {news.asked} This run's work is behind you, and only telling"
+        " me is left. What was so before, and what you did and found now, is in"
+        " news.txt. The things it names are kept elsewhere, so don't look for them."
+        " Read it and tell me how things stand.",
         files={"news.txt": held},
     )
 
@@ -66,8 +68,13 @@ def left_to_you(row: dict[str, object]) -> bool:
     ]
     if not said:
         return False
-    given: JsonObject = json.loads(said[-1])
-    return is_yours_to_do(from_stored(JobEnding, given))
+    given = json.loads(said[-1])
+    # A question goes to the top of the list too, and names nothing in user_must.
+    if given.get("question"):
+        return True
+    return is_yours_to_do(
+        JobEnding("done", "", given["user_must"].strip(), given["otherwise"].strip())
+    )
 
 
 @pytest.mark.live_local
