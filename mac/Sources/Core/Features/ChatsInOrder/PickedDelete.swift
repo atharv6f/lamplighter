@@ -23,6 +23,13 @@ import Words
     /// The chats, by how many.
     public var thing: Deletable { .chats(going ?? max(1, left.count(where: waits))) }
 
+    /// The chats that wait to go.
+    public var chats: [SessionId] {
+        left.filter(waits).compactMap { chat in
+            if case .chat(let session) = chat.thing { session } else { nil }
+        }
+    }
+
     /// The chat that can't go, or that did not, or the only one there is. Nil
     /// for several, since the question is about them all.
     public var name: DeletableName? {

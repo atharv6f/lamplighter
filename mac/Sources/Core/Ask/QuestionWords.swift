@@ -42,6 +42,8 @@ private enum AskKind {
     case push, job, skill, skillChange, email, post, draft, event, read, several, other
     /// A folder of the Mac, and what was asked for in it.
     case folder(FolderAccess)
+    /// A check, new or changed, with the words of its yes.
+    case check(yes: AppWords)
     /// A change to a job there is, with the words of its yes.
     case jobChange(yes: AppWords)
 
@@ -50,6 +52,8 @@ private enum AskKind {
             self = .several
         } else if question.changedFiles != nil || question.change != nil {
             self = .push
+        } else if let draft = question.proposesJob, draft.watch != nil {
+            self = .check(yes: checkYes(draft))
         } else if let draft = question.proposesJob {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if let opens = question.opens {
@@ -77,6 +81,7 @@ private enum AskKind {
         switch self {
         case .push: ("Push", "Don't push")
         case .job: ("Keep it going", "Don't")
+        case .check(let yes): (yes, CheckWords.dont)
         case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep it", "Don't")
         case .skillChange: ("Change", "Don't")
@@ -136,6 +141,9 @@ private func pressWords(_ question: Question, kind: AskKind) -> AppWords {
         // The tool has no undo of its own. The skill's page lists each
         // earlier text, with the way back to it.
         return "The skill's page keeps the old text, so one press is enough."
+    }
+    if case .check = kind {
+        return "It only reads and tells you here. You can pause or delete it at any time."
     }
     if question.actionClass == .read {
         return "Nothing on your Mac changes, so one press is enough."

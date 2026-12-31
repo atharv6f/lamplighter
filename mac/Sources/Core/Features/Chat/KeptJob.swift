@@ -1,6 +1,7 @@
 // The line under a chat's answer that says a job set up there goes on by itself
 // now, with the way to its page. The proposal's own line among the steps only
-// says that the owner said yes.
+// says that the owner said yes. A check goes on in the chat itself, so it has a row of
+// its own there.
 
 import LinkRecords
 import Words
@@ -16,6 +17,14 @@ public struct KeptJobRow: Sendable, Equatable {
     /// Whether nothing came after it in the chat. Only then is there an Undo
     /// beside it: later the job has a life of its own, and its page deletes it.
     public let isLast: Bool
+}
+
+/// A check the owner said yes to in the chat, where it lives.
+public struct KeptCheckRow: Sendable, Equatable {
+    /// The question they said yes to.
+    public let id: QuestionId
+    /// The check.
+    public let job: JobId
 }
 
 /// The words of that line.
@@ -35,6 +44,11 @@ func keptJobs(in items: [Item]) -> [RunId: [ChatRow]] {
     var kept: [RunId: [ChatRow]] = [:]
     for case .question(let question) in items where question.ending == .yes {
         guard let draft = newJob(in: question) else { continue }
+        guard draft.watch == nil else {
+            kept[question.run, default: []].append(
+                .keptCheck(KeptCheckRow(id: question.id, job: draft.job.id)))
+            continue
+        }
         kept[question.run, default: []].append(
             .keptJob(
                 KeptJobRow(

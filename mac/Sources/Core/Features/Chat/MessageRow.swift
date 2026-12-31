@@ -11,6 +11,8 @@ public struct MessageRow: Sendable, Equatable {
     public let id: String
     /// The message.
     public let text: MessageText
+    /// The ready answers the owner marked, over what they typed beside them.
+    public let picked: [RecordText]
     /// Its images, in order.
     public let images: [MessageImage]
     /// Its files, in order.
@@ -30,6 +32,8 @@ public struct MessageRow: Sendable, Equatable {
     public let send: Int?
     /// The message it stands in for, when the owner changed one.
     var replaces: ItemId? = nil
+    /// What Lamplighter asked, when the owner's message answers it.
+    public internal(set) var asked: MarkedText? = nil
     /// Its versions, once the owner changed it.
     public internal(set) var versions: MessageVersions? = nil
     /// Whether the owner can change it.
@@ -68,7 +72,10 @@ public enum MessageMoment: Sendable, Equatable {
 
 extension MessageRow {
     /// Whether it has any words to draw. One of images or files alone has none.
-    public var hasWords: Bool {
+    public var hasWords: Bool { !picked.isEmpty || hasTyped }
+
+    /// Whether the owner typed any of them.
+    public var hasTyped: Bool {
         switch text {
         case .saved(let saved): !saved.text.isEmpty
         case .typed(let typed): !typed.drawnPieces.isEmpty
@@ -90,6 +97,7 @@ extension MessageRow {
             }
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
+            picked: (message.picked ?? []).map { RecordText($0.text) },
             images: message.images ?? [], files: message.files ?? [],
             links: message.links ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),

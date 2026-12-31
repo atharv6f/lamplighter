@@ -44,6 +44,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case keepGoing(KeepGoingRow)
     /// A job set up in the chat, which goes on by itself now.
     case keptJob(KeptJobRow)
+    /// A check set up in the chat, as it stands now.
+    case keptCheck(KeptCheckRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -63,6 +65,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
         case .keptJob(let row): "kept:" + row.id.rawValue
+        case .keptCheck(let row): "check:" + row.id.rawValue
         }
     }
 
@@ -78,7 +81,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob: false
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .keptCheck: false
         }
     }
 
@@ -270,6 +273,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let ofRuns = RunItems(input.items)
     let kept = keptJobs(in: input.items)
     let needed = appsNeeded(input.items)
+    let asked = askedByAnswer(input.items)
     var rows: [ChatRow] = []
     /// Where each run's rows begin: none of them stands above its first item.
     var firstRowOfRun: [RunId: Int] = [:]
@@ -313,7 +317,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             } else if index == 0, opensReview {
                 rows.append(.handedOn(item))
             } else {
-                rows += itemRows(item, ahead: input.ahead, needed: needed)
+                rows += itemRows(item, ahead: input.ahead, needed: needed, asked: asked)
             }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
@@ -336,7 +340,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
-        rows.append(messageRow(message, ahead: input.ahead, needed: needed))
+        rows.append(messageRow(message, ahead: input.ahead, needed: needed, asked: asked))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
@@ -416,10 +420,12 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
 
 /// The rows an item gives by itself. A reply here is the service's notice: the
 /// model's is added by `add`, which looks at the rows above it.
-private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded]) -> [ChatRow] {
+private func itemRows(
+    _ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded], asked: AskedByAnswer
+) -> [ChatRow] {
     switch item {
     case .message(let message):
-        return [messageRow(message, ahead: ahead, needed: needed)]
+        return [messageRow(message, ahead: ahead, needed: needed, asked: asked)]
     case .reply(let reply):
         return [
             .notice(
@@ -442,7 +448,9 @@ private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeede
     case .copySaved, .fact:
         return [.handedOn(item)]
     case .choice(let choice):
-        return choice.ending == nil ? [] : [.reply(ReplyRow(asked: choice))]
+        // One that was answered stands over its answer.
+        let isSaid = choice.ending != nil && !asked.isOverItsAnswer(choice.id)
+        return isSaid ? [.reply(ReplyRow(asked: choice))] : []
     case .handed(let handed):
         return [.handed(handed)]
     case .use(let use):
@@ -459,13 +467,46 @@ private func appsNeeded(_ items: [Item]) -> [ItemId: AppNeeded] {
     return needed
 }
 
+/// What Lamplighter asked, for the messages that answer it by a press.
+private struct AskedByAnswer {
+    /// The questions, by their id.
+    var questions: [ItemId: MarkedText] = [:]
+    /// The ones a message answers.
+    var answered: Set<ItemId> = []
+
+    func isOverItsAnswer(_ choice: ItemId) -> Bool { answered.contains(choice) }
+}
+
+private func askedByAnswer(_ items: [Item]) -> AskedByAnswer {
+    var asked = AskedByAnswer()
+    for item in items {
+        switch item {
+        case .choice(let choice) where choice.app == nil:
+            asked.questions[choice.id] = asChatText(choice.question)
+        case .message(let message) where !message.takenBack:
+            if let choice = message.answers, asked.questions[choice] != nil {
+                asked.answered.insert(choice)
+            }
+        default: break
+        }
+    }
+    return asked
+}
+
 /// The row of a message. The one the service sends once an app is connected is
 /// in its own words, so it is a line and never the owner's.
 private func messageRow(
-    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded]
+    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded],
+    asked: AskedByAnswer
 ) -> ChatRow {
     guard message.text.source == .harness else {
-        return .message(MessageRow(saved: message, ahead: ahead))
+        var row = MessageRow(saved: message, ahead: ahead)
+        // One still in the inbox may be taken back, and the question stands in the
+        // talk until it is read.
+        row.asked = message.answers.flatMap {
+            asked.isOverItsAnswer($0) ? asked.questions[$0] : nil
+        }
+        return .message(row)
     }
     guard let app = message.answers.flatMap({ needed[$0] }) else {
         // The ask is further back than what was read.

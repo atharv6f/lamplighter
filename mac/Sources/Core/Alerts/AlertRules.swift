@@ -12,6 +12,8 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
     case question
     /// A job's run failed, or its check did.
     case failedJobRun
+    /// A check found something to tell the owner.
+    case found
     /// The service went into safe mode.
     case safeMode
     /// A key for the stronger confirmation was enrolled or removed.
@@ -22,6 +24,7 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
         switch self {
         case .question: "A question is waiting"
         case .failedJobRun: "A job's run failed"
+        case .found: "A check found something"
         case .safeMode: "Lamplighter is in safe mode"
         case .keyChanged: "A confirmation key was set up or removed"
         }
@@ -54,7 +57,12 @@ public enum AlertStep: Sendable, Equatable {
     private var places: [String: Route] = [:]
     /// The key notices the owner has seen.
     private var seenNotices: Set<ItemId> = []
+    /// What the checks found that the owner has seen in its chat.
+    private var seenFindings: Set<String> = []
     private var caughtUpBefore = false
+    /// Whether the jobs were read before. What their checks had found by then
+    /// raises nothing.
+    private var knewTheJobs = false
     /// Whether the store was caught up when it was last looked at.
     private var wasCaughtUp = false
 
@@ -65,19 +73,29 @@ public enum AlertStep: Sendable, Equatable {
 
     /// What to show and take back now that the store, or the place the
     /// window shows in front, changed. `front` is nil when the window is not
-    /// the front window.
-    public func look(at store: Store, front: Route?) -> [AlertStep] {
+    /// the front window. `jobs` is nil until they are read.
+    ///
+    /// A finding is looked for among the jobs and not in its chat, since it waits
+    /// there while the chat is busy, which can be for long.
+    public func look(at store: Store, jobs: [Job]?, front: Route?) -> [AlertStep] {
         // What is held while the stream catches up is not yet what is so, so
         // nothing is raised or taken back from it.
         guard store.caughtUp else {
             wasCaughtUp = false
             return []
         }
-        let now = Set(alertThings(in: store))
+        let found = findings(jobs ?? [])
+        seenFindings.formUnion(found.filter { $0.place == front }.map(\.id))
+        if jobs != nil, !knewTheJobs {
+            knewTheJobs = true
+            handled.formUnion(found)
+        }
+        let unseen = found.filter { !seenFindings.contains($0.id) }
+        let now = Set(alertThings(in: store) + unseen)
         defer { wasCaughtUp = true }
         guard caughtUpBefore else {
             caughtUpBefore = true
-            handled = now
+            handled.formUnion(now)
             return []
         }
         let fresh = now.subtracting(handled)
@@ -99,8 +117,16 @@ public enum AlertStep: Sendable, Equatable {
         places[token] ?? .home
     }
 
-    /// The things that need the owner now, by the four kinds that raise a
-    /// notification.
+    /// What the checks found, each with the chat it is told in.
+    private func findings(_ jobs: [Job]) -> [AlertThing] {
+        jobs.flatMap { job in
+            (job.watch?.found ?? []).compactMap { finding in
+                job.fromChat.map { AlertThing(kind: .found, id: finding.id, place: .chat($0)) }
+            }
+        }
+    }
+
+    /// The things in the store that need the owner now.
     private func alertThings(in store: Store) -> [AlertThing] {
         var things = store.openQuestions.values.map {
             AlertThing(kind: .question, id: $0.id.rawValue, place: .chat($0.session))

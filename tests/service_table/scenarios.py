@@ -617,17 +617,18 @@ ASKS = found_by_look(
 
 
 def _look_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
-    # A look says what it found and then stops. The first is given two messages, and
-    # finds something in each. The second finds nothing new in its one.
+    # A look says what it found and then stops. The one that is given the first
+    # message finds two things, and any other finds nothing. A kill moves the looks,
+    # so the messages may be shared between more of them.
     check_request(request)
     if all(tool.name != END_LOOK for tool in request.tools):
         return text("Hello.")
     if any(isinstance(part, ToolResultPart) for part in request.messages[-1].parts):
         return text("Done.")
     told = " ".join(your_texts(request))
-    if "m1" in told:
-        return _as_call("first-look", ends_look(SENT, ASKS))
-    return _as_call("second-look", ends_look())
+    given = [mail.id for mail in CHECK_FINDS.mail if mail.id in told]
+    found = (SENT, ASKS) if "m1" in given else ()
+    return _as_call("-".join(["look", *given]), ends_look(*found))
 
 
 def _as_call(call_id: str, reply: ScriptedReply) -> ScriptedReply:

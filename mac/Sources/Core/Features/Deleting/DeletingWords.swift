@@ -30,6 +30,7 @@ extension Deletable {
         case .chats(1): "Delete 1 chat?"
         case .chats(let count): "Delete \(count) chats?"
         case .job: "Delete this job?"
+        case .check: "Delete this check?"
         case .jobDraft(_, isChange: false): "Delete this unsaved job?"
         case .jobDraft(_, isChange: true): "Delete this unsaved change?"
         case .folder: "Delete this folder?"
@@ -53,6 +54,8 @@ extension Deletable {
         case .chats: DeletingWords.theyComeBack
         case .job:
             "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
+        case .check:
+            "It stops looking, and the chat it is in stays. " + DeletingWords.comesBack
         case .jobDraft(_, isChange: false): "This can't be undone."
         case .jobDraft(_, isChange: true): "The job stays as it is."
         case .folder(_, chats: 0): DeletingWords.comesBack

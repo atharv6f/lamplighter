@@ -15,6 +15,8 @@ public enum Deletable: Sendable, Hashable {
     case chats(Int)
     /// A job.
     case job(JobId)
+    /// A check, which lives in a chat.
+    case check(JobId)
     /// A new job that is not saved, or a change to one.
     case jobDraft(String, isChange: Bool)
     /// A folder, with how many chats are filed in it.
@@ -104,6 +106,13 @@ public final class PlainDeletion<
     PlainDeletion(
         of: .job(job), named: .record(jobsName(job)), by: Calls.jobRemove,
         JobRemoveParams(job: job), acts: acts)
+}
+
+/// The deletion of a check. The chat it lives in stays.
+@MainActor public func deletion(ofCheck row: CheckListRow, acts: ActRunner) -> any Deletion {
+    PlainDeletion(
+        of: .check(row.id), named: .record(row.name), by: Calls.jobRemove,
+        JobRemoveParams(job: row.id), acts: acts)
 }
 
 /// The deletion of a new job, or of a change to one, that is not saved.

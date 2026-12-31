@@ -41,6 +41,11 @@ extension Question {
     /// The heading of the call the question's own fields name. Nil for a label
     /// this app has no question for.
     private var ownHeading: QuestionHeading? {
+        if let draft = proposesJob, draft.watch != nil {
+            guard draft.before == nil else { return .setsUp(checkChangeHeading(draft)) }
+            return .setsUp(
+                JobsLine("Start the check ") + JobsLine([.record(jobsName(draft.job))]) + "?")
+        }
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
             let name = JobsLine([.record(jobsName(draft.job))])
