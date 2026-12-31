@@ -14,6 +14,7 @@ from lamplighter.core.artifact_history import built_on
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
+from lamplighter.core.page_rows import sheet_named
 from lamplighter.core.session_privacy import private_now
 from lamplighter.ports import (
     ArtifactAt,
@@ -68,10 +69,11 @@ _TAKEN_ID = "comment: another comment has that id."
 _NO_SELECTOR = "marked.at: must be a plain selector of at most 400 characters."
 
 # The page may be one a model wrote, and this goes to a model as the app's own
-# words. So it holds names and places only, and no room for a sentence.
+# words. So it holds places and short names only: a page chooses its names, and
+# a long one could say something.
 _SELECTOR = re.compile(
-    r"(?=.{1,400}$)[a-z][a-z0-9-]*(#[\w-]{1,40})?(\.[\w-]{1,40})?(:nth-of-type\(\d{1,5}\))?"
-    r"( > [a-z][a-z0-9-]*(\.[\w-]{1,40})?(:nth-of-type\(\d{1,5}\))?)*",
+    r"(?=.{1,400}$)[a-z][a-z0-9-]{0,19}(#[\w-]{1,24})?(:nth-of-type\(\d{1,5}\))?"
+    r"( > [a-z][a-z0-9-]{0,19}(:nth-of-type\(\d{1,5}\))?)*",
     re.ASCII,
 )
 # The most marked words a comment may be about, with the few beside them. A
@@ -185,6 +187,9 @@ async def artifact_comment(
     asker = await _asker_beside(context, params.session)
     if isinstance(asker, Refusal | Failure):
         return asker
+    outside = await _may_hold_outside_words(context, head, params)
+    if isinstance(outside, Failure):
+        return outside
     marked = params.marked
     new = NewComment(
         comment_id=params.comment,
@@ -201,7 +206,7 @@ async def artifact_comment(
         text=params.text,
         by=ByYou(client),
         asker=asker,
-        outside=False,
+        outside=outside,
     )
 
     async def write() -> ArtifactCommentReturns | Refusal | Failure:
@@ -214,6 +219,28 @@ async def artifact_comment(
         return ArtifactCommentReturns(comment=comment, at_pos=0)
 
     return Plan(Written(write), state="", session_id=params.session)
+
+
+async def _may_hold_outside_words(
+    context: LinkContext, head: ArtifactHead, params: ArtifactCommentParams
+) -> bool | Failure:
+    """Say whether what you marked can be text from outside that a page only shows.
+
+    A page shows the rows of its sheet and doesn't hold them. So a page that is
+    all yours can show a row that came from a mail.
+    """
+    if head.type != "page" or params.marked is None:
+        return False
+    library = context.own.get(CommentsLink).artifacts.library
+    page = await library.get_at(head.artifact_id, params.version)
+    if page is None or isinstance(page, Failure):
+        # A version that never was is refused when the comment is saved.
+        return False if page is None else page
+    named = sheet_named(page.parts)
+    sheet = None if named is None else await library.head(named)
+    if isinstance(sheet, Failure):
+        return sheet
+    return sheet is not None and sheet.outside
 
 
 def _wrong_in(params: ArtifactCommentParams) -> str | None:

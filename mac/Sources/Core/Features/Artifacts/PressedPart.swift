@@ -21,10 +21,16 @@ public struct PressedPart: Sendable, Equatable {
     public let label: RecordText
     /// The words in it the owner marked, or nil for the whole part.
     public let marked: MarkedWords?
+    /// Whether the owner marked words, and not only pressed something.
+    let hasMarkedWords: Bool
     /// The same words as the owner sees them before the comment goes, or nil
     /// when the label says it all. A page can choose other words than those
     /// the owner marked.
     public let shownMarked: RecordText?
+
+    /// What of the page goes along, as the owner sees it at the part itself.
+    /// Nil when only the part does.
+    public var goesAlong: RecordText? { shownMarked ?? (marked == nil ? nil : label) }
 
     /// The most characters of a name.
     static let mostInLabel = 60
@@ -65,6 +71,7 @@ public struct PressedPart: Sendable, Equatable {
         version = shown.version
         self.part = PartId(rawValue: part)
         element = said.part ?? part
+        hasMarkedWords = !said.words.isEmpty
         let name = Self.oneLine(name)
         label = RecordText(
             name.count <= Self.mostInLabel

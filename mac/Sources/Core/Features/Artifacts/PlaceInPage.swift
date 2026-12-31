@@ -51,8 +51,8 @@ public struct PlaceInPage: Sendable, Equatable, Decodable {
 /// Where the folded comments stand along the page's edge.
 public enum FoldedPlaces {
     /// The top of each, in the order of `places`: level with what it is on, and
-    /// lower when another one is there already. One whose place isn't in the
-    /// page stands at the top. Nil for one that is scrolled out of view.
+    /// lower when another one is there already, or higher when there is no more
+    /// room under it. One whose place isn't in the page stands at the top. Nil for one that is scrolled out of view.
     public static func tops(_ places: [PlaceInPage?], each height: Double, in room: Double)
         -> [Double?]
     {
@@ -66,6 +66,13 @@ public enum FoldedPlaces {
             let top = max(places[index]?.top ?? 0, free)
             tops[index] = top
             free = top + height
+        }
+        // Those that stand past the bottom push the ones over them up.
+        var bottom = room
+        for index in order.reversed() {
+            guard let top = tops[index] else { continue }
+            tops[index] = max(min(top, bottom - height), 0)
+            bottom = min(top, bottom - height)
         }
         return tops
     }

@@ -25,7 +25,8 @@ struct CommentsOverPage: View {
             if !comments.areHidden { folded(in: room.size) }
             if let place = beside.placeOfButton { button(at: place, in: room.size) }
             if comments.isWriting, beside.pressed != nil {
-                NewCommentField(comments: comments)
+                NewCommentField(comments: comments, on: beside.pressed)
+                    .id(comments.timesOpened)
                     .modifier(At(beside.placeToWrite, size: $size, room: room.size))
             } else if let card = beside.cards.cards.first(where: { $0.id == comments.opened }) {
                 CommentCardView(card: card, comments: comments, context: context)
@@ -76,11 +77,14 @@ struct CommentsOverPage: View {
             // folded mark was.
             let edge = room.width - CommentsOverPage.width - Space.blocks
             let place = place?.card(
-                width: size.width, height: size.height, in: (room.width, room.height))
+                width: size.width, height: size.height,
+                in: (Double(room.width), Double(room.height)))
             content
                 .frame(width: min(CommentsOverPage.width, room.width))
                 .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
-                .offset(x: place?.left ?? max(edge, 0), y: place?.top ?? Space.blocks)
+                .offset(
+                    x: place.map { CGFloat($0.left) } ?? max(edge, 0),
+                    y: place.map { CGFloat($0.top) } ?? Space.blocks)
         }
     }
 }
@@ -136,11 +140,19 @@ private struct FoldedComment: View {
 /// The field at the part pressed.
 private struct NewCommentField: View {
     let comments: ChatComments
+    let part: PressedPart?
     @FocusState private var focused: Bool
+
+    init(comments: ChatComments, on part: PressedPart?) {
+        self.comments = comments
+        self.part = part
+    }
 
     var body: some View {
         @Bindable var comments = comments
         VStack(alignment: .leading, spacing: Space.related) {
+            // The page can choose other words than those the owner sees marked.
+            if let words = part?.goesAlong { RecordTextView(words, role: .note).lineLimit(3) }
             FieldWithSend(
                 CommentWords.comment, prompt: CommentWords.commentPrompt, text: $comments.draft
             ) {
@@ -205,21 +217,20 @@ private struct CommentCardView: View {
             ForEach(card.lines, id: \.number, content: line)
             if card.state == .working { working }
             if comments.question?.card.id == card.id {
-                LaterChangeQuestion(comments: comments)
+                LaterChangeQuestion(comments: comments).disabled(isBusy)
             } else if card.state != .working {
                 FieldWithSend(CommentWords.reply, prompt: CommentWords.reply, text: reply) {
                     Task { await comments.reply(card) }
                 }
+                .disabled(isBusy)
                 .onExitCommand { comments.fold() }
-                presses
             }
+            if card.onItsWay == nil { foot }
             if let problem = comments.problems[card.id] {
                 ActAfterLines(problem, drawing: []) { _ in }
             }
         }
-        .disabled(comments.busy.contains(card.id) || !comments.canWrite)
-        // The cross stands over the first line, which leaves it room. A card can
-        // be put away while a press on it is on its way too.
+        // The cross stands over the first line, which leaves it room.
         .overlay(alignment: .topTrailing) {
             IconButton(.close, CommentWords.fold, size: .small) { comments.fold() }
                 .offset(x: Space.related, y: -Space.related)
@@ -227,6 +238,9 @@ private struct CommentCardView: View {
         .commentCard()
         .accessibilityElement(children: .contain)
     }
+
+    /// Whether it takes no press now, but to fold or to delete it.
+    private var isBusy: Bool { comments.busy.contains(card.id) || !comments.canWrite }
 
     @ViewBuilder private func line(_ line: CommentLine) -> some View {
         let words = MarkedTextView(
@@ -262,13 +276,18 @@ private struct CommentCardView: View {
         }
     }
 
-    private var presses: some View {
+    private var foot: some View {
         HStack(spacing: Space.inCard) {
-            if card.changed {
-                TextLink(CommentWords.keep) { Task { await comments.keep(card) } }
-                TextLink(CommentWords.undo) { Task { await comments.undo(card) } }
-            } else {
-                TextLink(CommentWords.settled) { Task { await comments.keep(card) } }
+            if card.state != .working, comments.question?.card.id != card.id {
+                Group {
+                    if card.changed {
+                        TextLink(CommentWords.keep) { Task { await comments.keep(card) } }
+                        TextLink(CommentWords.undo) { Task { await comments.undo(card) } }
+                    } else {
+                        TextLink(CommentWords.settled) { Task { await comments.keep(card) } }
+                    }
+                }
+                .disabled(isBusy)
             }
             Spacer(minLength: 0)
             if context.canDelete(by: Calls.artifactCommentDelete), let said = card.lines.first {

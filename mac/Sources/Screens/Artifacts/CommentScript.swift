@@ -71,37 +71,32 @@ enum CommentScript {
                 element = above(element)
             return element && !/^(html|body)$/.test(tagOf(element)) ? element : null
         }
-        // Where a thing stands: names and places only, from the page's body or
-        // from the nearest element with a name of its own. The app takes no other
-        // letters, and no more than 400.
-        const plain = /^[a-zA-Z][\w-]{0,39}$/, tag = /^[a-z][a-z0-9-]*$/
+        // Where a thing stands: its place in each thing around it, from the page's
+        // body or from the nearest element with a name of its own. The app takes
+        // short names only, and no more than 400 letters.
+        const plain = /^[a-zA-Z][\w-]{0,23}$/, tag = /^[a-z][a-z0-9-]{0,19}$/
         const step = node => {
-            const name = tagOf(node), own = (read(node, 'class') ?? '').trim().split(/\s+/)[0]
+            const name = tagOf(node)
             const same = [...get(Element, 'children')(above(node))].filter(each => tagOf(each) === name)
-            return name + (plain.test(own) ? `.${own}` : '')
-                + (same.length > 1 ? `:nth-of-type(${same.indexOf(node) + 1})` : '')
+            return same.length > 1 ? `${name}:nth-of-type(${same.indexOf(node) + 1})` : name
         }
         const selectorOf = thing => {
             const steps = []
-            for (let node = thing; node && tagOf(node) !== 'body'; node = above(node)) {
-                if (!tag.test(tagOf(node)) || !above(node)) return null
+            for (let node = thing; node; node = above(node)) {
+                if (!tag.test(tagOf(node))) return null
+                if (tagOf(node) === 'body') { steps.unshift('body'); break }
                 const id = read(node, 'id') ?? ''
-                const isAlone = plain.test(id) && all(document, `#${id}`).length === 1
-                const next = isAlone ? `${tagOf(node)}#${id}` : step(node)
-                if ([next, ...steps].join(' > ').length > 400) break
-                steps.unshift(next)
-                if (isAlone) break
+                if (plain.test(id) && all(document, `#${id}`).length === 1) {
+                    steps.unshift(`${tagOf(node)}#${id}`)
+                    break
+                }
+                if (!above(node)) return null
+                steps.unshift(step(node))
             }
-            return steps.join(' > ')
+            const at = steps.join(' > ')
+            return at.length <= 400 && thingBy(at) === thing ? at : null
         }
-        // A class says how a thing looks now, so one that is gone is no loss.
-        const thingBy = at => {
-            for (const asked of [at, at.replace(/\.[\w-]+/g, '')]) {
-                const [found] = all(document, asked)
-                if (found) return found
-            }
-            return null
-        }
+        const thingBy = at => all(document, at)[0] ?? null
 
         // A press on something of the page's own is for the page. A number that
         // shows the rows behind it is one too.
@@ -149,6 +144,7 @@ enum CommentScript {
         const chosenAt = from => {
             const part = partAt(from), thing = !part && isBare() ? thingAt(from) : null
             return {
+                element: part ?? thing ?? from,
                 part: part ? read(part, 'data-part') : null, at: thing && selectorOf(thing),
                 name: part || thing ? nameOf(part ?? thing) : '',
             }
@@ -190,7 +186,13 @@ enum CommentScript {
 
         const asPress = ({part, at, name}) =>
             ({part, at: at ?? null, label: name, words: '', before: '', after: ''})
-        const tellPart = chosen => tell({say: 'pressed', press: asPress(chosen)})
+        // Where it is goes first, so that the field opens there at once.
+        const tellPressed = (press, at) => {
+            placesNow = {...placesNow, pressed: at.height ? corners(at) : undefined}
+            tell({say: 'places', places: placesNow})
+            tell({say: 'pressed', press})
+        }
+        const tellPart = chosen => tellPressed(asPress(chosen), box(chosen.element))
         const pressed = (start, far, range) => {
             const words = wordsOf(range)
             if (!words) {
@@ -211,10 +213,10 @@ enum CommentScript {
                 around.before = before.toString().slice(-60)
                 around.after = after.toString().slice(0, 60)
             }
-            tell({say: 'pressed', press: {
+            tellPressed({
                 part: part ? read(part, 'data-part') : null, at: null,
                 label: part ? nameOf(part) : words, words, ...around,
-            }})
+            }, range.getBoundingClientRect())
         }
 
         // What is under the pointer is outlined, and the app draws the button for a
@@ -222,16 +224,13 @@ enum CommentScript {
         let over = null, leaves = 0
         const goOver = element => {
             if (element === over) return
+            const chosen = element && chosenAt(element)
+            // What can't be named takes no comment.
+            if (chosen && !chosen.part && !chosen.at) return goOver(null)
             over = element
             clearTimeout(leaves)
             if (marks) draw()
-            if (over) {
-                const at = box(over)
-                return tell({
-                    say: 'over', press: asPress(chosenAt(over)),
-                    box: [at.left, at.top, at.width, at.height].map(Math.round),
-                })
-            }
+            if (over) return tell({say: 'over', press: asPress(chosen), box: corners(box(over))})
             // The pointer may be on its way to that button.
             leaves = setTimeout(() => tell({say: 'over'}), 250)
         }
@@ -312,18 +311,21 @@ enum CommentScript {
             return {elements, range}
         }
 
-        let marks = null, spots = new Map(), told = ''
+        const corners = at => [at.left, at.top, at.width, at.height].map(Math.round)
+        let marks = null, spots = new Map(), told = '', placesNow = {}
         const tellPlaces = () => {
+            // A version that loads out of sight has nothing to say yet.
+            if (!marks) return
             const places = {}
             for (const [key, {elements, range}] of spots) {
                 // On a slide that isn't shown it has no height.
                 const at = range ? range.getBoundingClientRect() : elements[0] && box(elements[0])
-                if (at?.height)
-                    places[key] = [at.left, at.top, at.width, at.height].map(Math.round)
+                if (at?.height) places[key] = corners(at)
             }
             const now = JSON.stringify(places)
             if (now !== told) tell({say: 'places', places})
             told = now
+            placesNow = places
         }
         const draw = () => {
             const found = new Map(), words = {comment: [], pressed: []}

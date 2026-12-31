@@ -44,6 +44,16 @@ import Testing
     #expect(chats.open("s2").pickedSkill == nil)
 }
 
+@MainActor @Test func whatWasTypedAtAPartIsThereWhenTheChatOpensAgain() {
+    let chats = TwoChats()
+    let left = chats.open("s1")
+    left.comments.draft = "A made-up comment, half"
+    left.close()
+    #expect(chats.open("s1").comments.draft == "A made-up comment, half")
+    #expect(chats.open("s2").comments.draft.isEmpty)
+    #expect(chats.acts.holdsUnsent)
+}
+
 @MainActor @Test func aChatOpenedAgainDoesNotTakeBackWhatTheOwnerCleared() {
     let chats = TwoChats()
     let first = chats.open("s1", typed: "made-up words")

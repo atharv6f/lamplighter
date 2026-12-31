@@ -196,13 +196,54 @@ private func comment(
     let farEnd: PipeFarEnd
     let comments: ChatComments
     let beside: CommentedArtifact
+    private let open: OpenArtifact
 
     init() async {
         farEnd = await acts.link.connect()
-        comments = ChatComments(session: chat, acts: acts.runner, loader: acts.link.loader)
-        beside = CommentedArtifact(
-            of: OpenArtifact(id, loader: acts.link.loader), beside: comments,
-            loader: acts.link.loader)
+        comments = ChatComments(
+            session: chat, acts: acts.runner, loader: acts.link.loader,
+            unsent: ChatDraft(text: "", attachments: nil))
+        open = OpenArtifact(id, loader: acts.link.loader)
+        beside = CommentedArtifact(of: open, beside: comments, loader: acts.link.loader)
+    }
+
+    /// Answers the read of the artifact itself, which is then on the screen.
+    func shows(_ type: ArtifactType) async throws {
+        let made = try shown(parts: 1, type: type)
+        let loader = acts.link.loader
+        async let first: Void = loader.open(Calls.artifactGet, open.read)
+        await answer(
+            ArtifactGetReturns(
+                artifact: made.artifact, version: 7, look: made.look,
+                parts: #"[{"id":"\#(part(1).rawValue)","kind":"text","parent":null,"name":"","#
+                    + #""settings":{},"body":{}}]"#,
+                nextOffset: nil, rev: Rev(rawValue: "1"), atPos: 1))
+        await first
+        await open.follow()
+    }
+
+    /// What the page says of the pointer.
+    func pointer(_ part: PartId?) {
+        guard let part else { return beside.heard(#"{"say":"over"}"#) }
+        let press =
+            #"{"part":"\#(part.rawValue)","label":"a","words":"","before":"","after":""}"#
+        beside.heard(#"{"say":"over","press":\#(press),"box":[1,2,3,4]}"#)
+    }
+
+    /// Writes this at the first part and sends it, and gives the refusal once
+    /// `meanwhile` is done.
+    func refusedThere(_ words: String, meanwhile: () throws -> Void) async throws -> CommentId {
+        comments.press(press(part(1).rawValue), in: try shown())
+        comments.write()
+        comments.draft = words
+        async let sent: Void = comments.sendFromThere()
+        let call = await sentCall(farEnd)
+        let name = try #require(comments.opened)
+        try meanwhile()
+        await farEnd.write(
+            refusalLine(callNumber(call), madeUpRefusal("no_such", kind: .conflict)))
+        await sent
+        return name
     }
 
     /// Answers the reads of the chat's comments and the artifact's.
@@ -526,6 +567,9 @@ private func comment(
     let tops = FoldedPlaces.tops(
         [at(100), nil, at(90), at(-50), at(900), at(-5)], each: 34, in: 400)
     #expect(tops == [124, 0, 90, nil, nil, 34])
+    // At the bottom they push each other up, so each can be pressed.
+    let low = FoldedPlaces.tops([at(390), at(380), at(300)], each: 34, in: 400)
+    #expect(low == [366, 332, 298])
 }
 
 /// Sends a comment and drops the link before its answer. The composer the
@@ -659,4 +703,139 @@ private func comment(
     #expect(rig.beside.placeToShow != nil)
     rig.comments.closed(id)
     #expect(rig.comments.shown == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theButtonKeepsTheWordsThatAreMarked()
+    async throws
+{
+    let rig = await Beside()
+    try await rig.shows(.document)
+    rig.pointer(part(1))
+    #expect(rig.beside.placeOfButton?.top == 2)
+    rig.comments.press(press(part(1).rawValue, words: "bread"), in: try shown())
+    rig.beside.heard(#"{"say":"places","places":{"pressed":[0,50,9,9]}}"#)
+    // The pointer crosses the part again on its way to the button.
+    rig.pointer(part(1))
+    #expect(rig.beside.placeOfButton?.top == 50)
+    rig.beside.write()
+    #expect(rig.comments.isWriting && rig.comments.pressed?.shownMarked == RecordText("bread"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theButtonGoesWithWhatIsUnderThePointer()
+    async throws
+{
+    let rig = await Beside()
+    try await rig.shows(.document)
+    rig.pointer(part(1))
+    // The pointer leaves the part for the button, and then leaves that.
+    rig.beside.isOnButton = true
+    rig.pointer(nil)
+    #expect(rig.beside.placeOfButton != nil)
+    rig.beside.isOnButton = false
+    #expect(rig.beside.placeOfButton == nil)
+    // A new version of the page knows nothing of where the pointer was.
+    rig.pointer(part(1))
+    rig.beside.heard(#"{"say":"began"}"#)
+    #expect(rig.beside.placeOfButton == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingToACommentElsewhereOpensItsCard()
+    async throws
+{
+    let rig = await Beside()
+    let name = CommentId(rawValue: "c1")
+    rig.comments.show(name, on: id)
+    // The artifact that was open before closes only now.
+    rig.comments.closed(ArtifactId(rawValue: "a-00000000000b"))
+    #expect(rig.comments.opened == name)
+    rig.comments.closed(id)
+    #expect(rig.comments.opened == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionFromTheChatLeavesTheOpenCardAlone()
+    async throws
+{
+    let rig = await Beside()
+    let saved = ["c1", "c2"].map { comment($0, .waiting, .done, changed: true) }
+    await rig.holds(saved)
+    let other = CommentId(rawValue: "c2")
+    rig.comments.open(other)
+    async let pressed: Void = rig.comments.undo(try rig.card("c1"))
+    await rig.answer(ArtifactCommentUndoReturns(comment: saved[0], changedUpTo: 9, atPos: 2))
+    try await pressed
+    #expect(rig.comments.question?.card.id.rawValue == "c1")
+    #expect(rig.comments.opened == other)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedCommentNeverTakesThePlaceOfAReply()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([comment("c1", .waiting, .asks)])
+    let card = try #require(rig.comments.rows.first?.card)
+    rig.comments.takeBack = { _ in
+        Issue.record("it would go under the other comment")
+        return true
+    }
+    rig.comments.press(press(part(1).rawValue), in: try shown())
+    async let sent: Void = rig.comments.send("Shorter")
+    let call = await sentCall(rig.farEnd)
+    rig.comments.answer(card)
+    await rig.farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("no_such", kind: .conflict)))
+    await sent
+    #expect(rig.comments.pressed == nil && rig.comments.answering == card)
+    #expect(rig.comments.rows.map(\.onItsWay) == [nil, .notSaved])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReplyGoesUnderTheNewestAnswerOrSaysWhyNot()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([comment("c1", .waiting, .asks)])
+    let card = try #require(rig.comments.rows.first?.card)
+    let loader = rig.acts.link.loader
+    func nowHolds(_ states: CommentState...) async {
+        var saved = comment("c1", .waiting, .asks)
+        if states.count == 4 { saved = comment("c1", states[0], states[1], states[2], states[3]) }
+        if states.count == 3 { saved = comment("c1", states[0], states[1], states[2]) }
+        async let again: Void = loader.tryAgain(Calls.sessionComments, rig.comments.read)
+        await rig.answer(
+            SessionCommentsReturns(comments: [saved], rev: Rev(rawValue: "2"), atPos: 3))
+        await again
+    }
+    rig.comments.answer(card)
+    await nowHolds(.waiting, .asks, .waiting, .asks)
+    async let replied = rig.comments.reply("Rye")
+    let sent = await rig.answer(
+        ArtifactCommentReplyReturns(comment: comment("c1", .waiting, .asks, .waiting), atPos: 2))
+    #expect(await replied)
+    #expect(sent["after"] == .int(4))
+    // Once it is closed there is nothing to reply to, and that is said where
+    // the words went back to.
+    rig.comments.answer(card)
+    await nowHolds(.waiting, .asks, .kept)
+    async let late = rig.comments.reply("Rye")
+    await rig.refuse("changed_since_shown")
+    #expect(await late == false)
+    #expect(!rig.comments.takeTheNext)
+    #expect(rig.comments.refused?.message?.text == "made-up words")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusalStaysOnItsCardWhenTheOwnerIsElsewhere()
+    async throws
+{
+    let rig = await Beside()
+    // They closed the artifact.
+    let first = try await rig.refusedThere("Shorter") { rig.comments.closed(id) }
+    #expect(rig.comments.pressed == nil && rig.comments.draft.isEmpty)
+    #expect(rig.comments.problems[first] != nil)
+    #expect(try rig.card(first.rawValue).onItsWay == .notSaved)
+    // They write at another part.
+    let second = try await rig.refusedThere("Longer") {
+        rig.comments.press(press(part(2).rawValue), in: try shown())
+        rig.comments.write()
+    }
+    #expect(rig.comments.pressed?.part == part(2) && rig.comments.draft.isEmpty)
+    #expect(rig.comments.refusedThere == nil && rig.comments.problems[second] != nil)
 }

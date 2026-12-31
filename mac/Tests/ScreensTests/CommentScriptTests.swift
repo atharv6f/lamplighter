@@ -146,7 +146,7 @@ private let html = """
             """, arguments: [:], contentWorld: .page)
         // The words stand in a line of the card, and the card is what is meant.
         try await press("main > div:nth-of-type(2) b", in: view)
-        let at = "main > div.card:nth-of-type(2)"
+        let at = "body > main > div:nth-of-type(2)"
         let press = SaidPress(part: nil, at: at, label: "Tuesday", words: "", before: "", after: "")
         #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
         let marks = PageMarks(comments: [

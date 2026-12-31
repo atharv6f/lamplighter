@@ -93,8 +93,9 @@ import Words
         }
         self.model = model
         afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
-        comments = ChatComments(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments = ChatComments(
+            session: session, acts: acts, loader: source.loader, unsent: unsent)
         comments.takeBack = { [unsent] text in
             guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
             unsent.text = text
@@ -185,7 +186,10 @@ import Words
         let text = draft
         draft = ""
         guard comments.answering != nil else { return await comments.send(text) }
-        if await !comments.reply(text), draft.isEmpty { draft = text }
+        guard await !comments.reply(text) else { return }
+        // No row holds a reply that was not saved, so its words go back, before
+        // what was typed since.
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and

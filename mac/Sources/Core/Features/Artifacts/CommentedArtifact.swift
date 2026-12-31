@@ -13,11 +13,16 @@ import Observation
     public let comments: ChatComments
     /// Where each mark in the page is now, by its key.
     private var places: [String: PlaceInPage] = [:]
-    /// What is under the pointer in the page.
+    /// What the button for a comment stands beside.
     private var over: PartUnderPointer?
-    /// Whether the pointer is on the button beside it, which stands over the
-    /// page: what is under the button there is not what the owner means.
-    @ObservationIgnored public var isOnButton = false
+    /// What the page last said is under the pointer.
+    @ObservationIgnored private var underPointer: PartUnderPointer?
+    /// Whether the pointer is on that button, which stands over the page: what
+    /// is under the button there is not what the owner means, until they leave
+    /// it.
+    @ObservationIgnored public var isOnButton = false {
+        didSet { if !isOnButton { over = underPointer } }
+    }
     /// How often the script began in a page, which then has no marks yet.
     public private(set) var began = 0
     /// Where the page is scrolled to, as its script wrote it, to go back
@@ -57,16 +62,25 @@ import Observation
     /// or by the part pressed. Nil while the field is open.
     public var placeOfButton: PlaceInPage? {
         guard comments.canWrite, !comments.isWriting else { return nil }
-        return over?.place ?? (pressed == nil ? nil : placeToWrite)
+        return offered?.place ?? (pressed == nil ? nil : placeToWrite)
     }
 
     /// The owner pressed that button.
     public func write() {
-        if let over, case .shown(let shown) = open.state { comments.press(over.press, in: shown) }
-        over = nil
-        isOnButton = false
+        if let offered, case .shown(let shown) = open.state {
+            comments.press(offered.press, in: shown)
+        }
+        leavePointer()
         comments.write()
     }
+
+    private func leavePointer() {
+        underPointer = nil
+        isOnButton = false
+    }
+
+    /// What is under the pointer, when a comment can be on it.
+    private var offered: PartUnderPointer? { hovers ? over : nil }
 
     /// What is marked in the page, as its script takes it.
     public var marks: String {
@@ -83,10 +97,13 @@ import Observation
         ).text
     }
 
-    /// Whether what is under the pointer is offered. The others have a mark of
-    /// their own for what a press would choose.
+    /// Whether what is under the pointer is offered. The other kinds have a mark
+    /// of their own for what a press would choose. With words marked, a comment
+    /// is on those, also when the pointer crosses other parts to the button.
     private var hovers: Bool {
-        guard comments.canWrite, case .shown(let shown) = open.state else { return false }
+        guard comments.canWrite, case .shown(let shown) = open.state,
+            pressed?.hasMarkedWords != true
+        else { return false }
         return [.document, .page].contains(shown.artifact.type)
     }
 
@@ -109,10 +126,15 @@ import Observation
             guard case .shown(let shown) = open.state else { return }
             comments.press(press, in: shown)
         case .letGo: comments.escape()
-        case .over(let now): if !isOnButton { over = now }
+        case .over(let now):
+            underPointer = now
+            if !isOnButton { over = now }
         case .places(let now): places = now
         case .scrolled(let to): scrolledTo = to
-        case .began: began += 1
+        case .began:
+            began += 1
+            // What it said was of the page before.
+            leavePointer()
         case nil: break
         }
     }

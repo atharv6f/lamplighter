@@ -10,11 +10,18 @@ import Observation
 @MainActor @Observable public final class ChatComments {
     /// The part the next message goes to. Nil while it goes to the chat.
     public private(set) var pressed: PressedPart?
+    /// How often the field at a part was opened: each time it is a new one, which
+    /// takes the keyboard back from the page.
+    public private(set) var timesOpened = 0
     /// Whether the field at that part is open.
     public private(set) var isWriting = false
     /// What the owner typed in that field and has not sent. It stays when the
-    /// field closes, and is there again at the next part.
-    public var draft = ""
+    /// field closes or the owner goes to another page, and is there again at
+    /// the next part.
+    public var draft: String {
+        get { unsent.comment }
+        set { unsent.comment = newValue }
+    }
     /// The answer the next message in the chat replies to.
     public private(set) var answering: CommentCard?
     /// The one comment whose card is open. The others are folded.
@@ -45,21 +52,25 @@ import Observation
     @ObservationIgnored public let session: SessionId
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let loader: ReadLoader
+    @ObservationIgnored private let unsent: ChatDraft
     /// Takes back the text of a comment that saved nothing, and says whether
     /// it did: a composer with other words in it doesn't.
     @ObservationIgnored var takeBack: @MainActor (String) -> Bool = { _ in false }
 
-    init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
+    init(session: SessionId, acts: ActRunner?, loader: ReadLoader, unsent: ChatDraft) {
         self.session = session
         self.acts = acts
         self.loader = loader
+        self.unsent = unsent
     }
 
     /// For an artifact whose chat is deleted. Its cards can be read, and no
     /// press is taken, since there is no chat to answer in. The session has no
     /// name, and nothing asks for it: only a chat's page holds `read`.
     public convenience init(ofNoChat loader: ReadLoader) {
-        self.init(session: SessionId(rawValue: ""), acts: nil, loader: loader)
+        self.init(
+            session: SessionId(rawValue: ""), acts: nil, loader: loader,
+            unsent: ChatDraft(text: "", attachments: nil))
     }
 
     /// The read of the chat's comments, which its page holds.
@@ -116,6 +127,7 @@ import Observation
     public func write() {
         guard pressed != nil else { return }
         isWriting = true
+        timesOpened += 1
         opened = nil
         areHidden = false
         refusedThere = nil
@@ -170,11 +182,11 @@ import Observation
     /// The artifact's page closed, or another one took its place.
     public func closed(_ artifact: ArtifactId) {
         if pressed?.artifact == artifact { letGo() }
-        opened = nil
         areHidden = false
         refusedThere = nil
         // The owner may be on the way to a comment on another one.
         if shown?.artifact == artifact { shown = nil }
+        opened = shown?.comment
         question = nil
     }
 
@@ -209,14 +221,28 @@ import Observation
     /// Sends what the owner typed in the chat under an answer. It gives whether
     /// it was saved.
     func reply(_ text: String) async -> Bool {
-        guard let card = answering else { return false }
+        guard let asked = answering else { return false }
         answering = nil
+        refused = nil
+        // It may have been answered once more since.
+        let card = answered(asked.id) ?? asked
         let typed = replies[card.id]
         replies[card.id] = text
         let saved = await reply(card)
         replies[card.id] = typed
-        if !saved, !takeTheNext { answering = card }
+        guard !saved, !takeTheNext else { return saved }
+        answering = answered(asked.id)
+        // It was kept, undone or deleted, or is being worked on. Its row has no
+        // place to say why.
+        if answering == nil { refused = problems.removeValue(forKey: card.id) }
         return saved
+    }
+
+    /// The card of a comment as it is now, or nil when it has no open answer.
+    private func answered(_ comment: CommentId) -> CommentCard? {
+        let card = loader.newestAnswer(Calls.sessionComments, read)?.comments
+            .first { $0.id == comment }.flatMap { CommentCard($0) }
+        return card?.state == .working ? nil : card
     }
 
     private func send(_ text: String, writtenInChat: Bool) async {
@@ -241,7 +267,7 @@ import Observation
     public func tryAgain(_ comment: CommentId) async {
         guard let send = sends.first(where: { $0.id == comment }) else { return }
         refused = nil
-        refusedThere = nil
+        problems[comment] = nil
         if send.control.state == .notConfirmed {
             await send.control.tryAgain()
         } else {
@@ -305,7 +331,8 @@ import Observation
                 continue
             }
             await undo(card, upTo: nil)
-            if question != nil || problems[card.id] != nil { return }
+            // Its card says what came of it.
+            if question != nil || problems[card.id] != nil { return open(card.id) }
         }
     }
 
@@ -319,9 +346,8 @@ import Observation
             Calls.artifactCommentUndo,
             ArtifactCommentUndoParams(comment: card.id, after: card.last, upTo: upTo), on: card)
         if let later = result?.changedUpTo {
+            // Its card asks, or the chat under the answer when that is folded.
             question = LaterChange(card: card, upTo: later)
-            // The question is on its card, or in the chat under its answer.
-            if !card.isWrittenInChat || opened != nil { opened = card.id }
         }
     }
 
@@ -348,31 +374,32 @@ import Observation
         switch send.control.state {
         case .done:
             send.savedBefore = loader.sendNumber(Calls.sessionComments, read)
-            return
-        case .refused(let refusal):
-            let why = refusedAfter(refusal)
-            if send.params.writtenInChat { refused = why } else { refusedThere = why }
-        case .ended(.notSent): break
-        default: return settleLater(send)
+        case .refused(let refusal): takeBack(send, because: refusedAfter(refusal))
+        case .ended(.notSent): takeBack(send, because: nil)
+        default: settleLater(send)
         }
-        // With other words in its place it stays by itself, and says that it
-        // was not saved.
-        guard send.params.writtenInChat ? takeBack(send.params.text) : takeBackThere(send) else {
-            return
-        }
-        sends.removeAll { $0 === send }
-        if pressed == nil { pressed = send.part }
     }
 
-    /// Puts a text that saved nothing back into the field at its part, unless
-    /// the owner writes something else by now.
-    private func takeBackThere(_ send: CommentSend) -> Bool {
-        guard draft.isEmpty, !takeTheNext else { return false }
-        draft = send.params.text
+    /// Puts a text that saved nothing back where it was typed, with its part
+    /// pressed. When the owner is at something else by now, it stays by itself
+    /// and says that it was not saved.
+    private func takeBack(_ send: CommentSend, because why: ActAfter?) {
+        if send.params.writtenInChat {
+            refused = why
+            guard !takeTheNext, takeBack(send.params.text) else { return }
+        } else {
+            // With its card still open, the owner is still there.
+            guard !takeTheNext, opened == send.id, draft.isEmpty else {
+                problems[send.id] = why
+                return
+            }
+            draft = send.params.text
+        }
+        sends.removeAll { $0 === send }
         pressed = send.part
-        isWriting = true
-        if opened == send.id { opened = nil }
-        return true
+        guard !send.params.writtenInChat else { return }
+        write()
+        refusedThere = why
     }
 
     /// A send with no answer goes once more by itself when the link is back
