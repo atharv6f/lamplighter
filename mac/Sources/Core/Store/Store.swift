@@ -33,6 +33,9 @@ import Observation
     /// The timelines held, by session: the open chat's and those of the chats
     /// opened just before it.
     public internal(set) var timelines: [SessionId: Timeline] = [:]
+    /// The newest reply the stream brought of each session, also of one whose
+    /// timeline is not held: a notification says how its answer begins.
+    public internal(set) var newestReplies: [SessionId: ReplyItem] = [:]
     /// The notices read or told so far.
     public internal(set) var notices: [ItemId: Notice] = [:]
     /// The operations read or told so far.
@@ -98,6 +101,7 @@ import Observation
         runs = [:]
         timelines = [:]
         timelineOrder = []
+        newestReplies = [:]
         openQuestions = [:]
         attention = []
         waiting = []

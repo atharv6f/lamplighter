@@ -114,7 +114,7 @@ private actor AnswersWhenTold: Notifier {
         await answers.put(permission)
     }
 
-    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
+    func show(_ text: NotificationText, token: String) -> NotificationShowing { .notAllowed }
     func takeBack(token: String) {}
     func nextClick() async -> String? { nil }
 }
