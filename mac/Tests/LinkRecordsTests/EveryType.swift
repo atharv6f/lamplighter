@@ -127,7 +127,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "QueueSignal": { try JSONEncoder().encode(try JSONDecoder().decode(QueueSignal.self, from: $0)) },
     "WaitingSignal": { try JSONEncoder().encode(try JSONDecoder().decode(WaitingSignal.self, from: $0)) },
     "WritingSignal": { try JSONEncoder().encode(try JSONDecoder().decode(WritingSignal.self, from: $0)) },
-    "Thinking": { try JSONEncoder().encode(try JSONDecoder().decode(Thinking.self, from: $0)) },
+    "ThoughtSoFar": { try JSONEncoder().encode(try JSONDecoder().decode(ThoughtSoFar.self, from: $0)) },
     "ThinkingSignal": { try JSONEncoder().encode(try JSONDecoder().decode(ThinkingSignal.self, from: $0)) },
     "CommentWorkSignal": { try JSONEncoder().encode(try JSONDecoder().decode(CommentWorkSignal.self, from: $0)) },
     "OperationSignal": { try JSONEncoder().encode(try JSONDecoder().decode(OperationSignal.self, from: $0)) },

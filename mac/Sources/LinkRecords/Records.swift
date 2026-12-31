@@ -292,13 +292,13 @@ public struct CommentWork: Codable, Sendable, Equatable {
     public let since: Time
 
     /// What the model thinks, or last thought. Null while nothing is known of it.
-    public let thinking: Thinking?
+    public let thinking: ThoughtSoFar?
 
     /// What it did so far, oldest first.
     public let steps: [CommentStep]
 
     /// Makes the record from its fields.
-    public init(since: Time, thinking: Thinking? = nil, steps: [CommentStep]) {
+    public init(since: Time, thinking: ThoughtSoFar? = nil, steps: [CommentStep]) {
         self.since = since
         self.thinking = thinking
         self.steps = steps
@@ -5014,7 +5014,7 @@ public struct WritingSignal: Codable, Sendable, Equatable {
 
 /// What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or
 /// short titles.
-public struct Thinking: Codable, Sendable, Equatable {
+public struct ThoughtSoFar: Codable, Sendable, Equatable {
     /// What it has thought so far. Of a long one only the end, which `cut` then says.
     public let text: MarkedText
 
@@ -5052,10 +5052,10 @@ public struct ThinkingSignal: Codable, Sendable, Equatable {
     public let step: Int
 
     /// All there is of it now, so a client replaces what it holds.
-    public let thinking: Thinking
+    public let thinking: ThoughtSoFar
 
     /// Makes the record from its fields.
-    public init(session: SessionId, run: RunId, step: Int, thinking: Thinking) {
+    public init(session: SessionId, run: RunId, step: Int, thinking: ThoughtSoFar) {
         self.session = session
         self.run = run
         self.step = step
@@ -5076,7 +5076,7 @@ public struct ThinkingSignal: Codable, Sendable, Equatable {
         self.session = try container.decode(SessionId.self, forKey: .session)
         self.run = try container.decode(RunId.self, forKey: .run)
         self.step = try container.decode(Int.self, forKey: .step)
-        self.thinking = try container.decode(Thinking.self, forKey: .thinking)
+        self.thinking = try container.decode(ThoughtSoFar.self, forKey: .thinking)
     }
 
     /// Writes the record with its fixed tag.

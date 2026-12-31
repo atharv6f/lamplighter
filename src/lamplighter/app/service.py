@@ -6,7 +6,7 @@ import logging
 import os
 import signal
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -90,6 +90,7 @@ from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
+from lamplighter.app.link.live_thinking import LiveComments, LiveThoughts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorParts
@@ -961,10 +962,16 @@ class _Service:
         self._awake = StayAwake(parts.keep_awake, self._stays_awake)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
-        # The text each session's model is writing now, for the app.
-        self._live = LiveReplies(
-            lambda: working_sessions(self._readies), opened.signals.writing_changed
-        )
+
+        def carried() -> Collection[str]:
+            return working_sessions(self._readies)
+
+        # What each session's model writes and thinks now, and what is done for
+        # each comment, for the app.
+        moved = opened.signals.writing_changed
+        self._live = LiveReplies(carried, moved)
+        self._thoughts = LiveThoughts(carried, moved)
+        self._live_comments = LiveComments(moved)
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
@@ -1315,6 +1322,8 @@ class _Service:
             proofs=self._proofs,
             key_used=self._key_used,
             writing=self._live.now,
+            thinking=self._thoughts.now,
+            comments=self._live_comments.now,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1679,6 +1688,8 @@ class _Service:
                     self._opened.signals.collections_changed,
                     ("artifacts", "comments"),
                 ),
+                watch=self._live_comments.watch,
+                unwatch=self._live_comments.ended,
             )
         )
         # Undo puts back the work folder, which is the place's and not a
@@ -1946,7 +1957,9 @@ class _Service:
             ids=parts.ids,
             # A client of the link draws a run's steps from its events, and
             # is told a reply's text as the model writes it.
-            observers=Observers(writing=(self._live.write,)),
+            observers=Observers(
+                writing=(self._live.write,), thinking=(self._thoughts.think,)
+            ),
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,

@@ -518,7 +518,7 @@
     ]
    ]
   },
-  "Thinking": {
+  "ThoughtSoFar": {
    "doc": "What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or short titles.",
    "fields": [
     [
@@ -563,7 +563,7 @@
     ],
     [
      "thinking",
-     "Thinking",
+     "ThoughtSoFar",
      "All there is of it now, so a client replaces what it holds."
     ]
    ]

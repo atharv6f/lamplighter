@@ -1454,7 +1454,7 @@ class CommentWork:
     since: Time
 
     # What the model thinks, or last thought. Null while nothing is known of it.
-    thinking: Thinking | None = None
+    thinking: ThoughtSoFar | None = None
 
     # What it did so far, oldest first.
     steps: tuple[CommentStep, ...]
@@ -4061,7 +4061,7 @@ class WritingSignal:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Thinking:
+class ThoughtSoFar:
     """What a model thinks in one call, as it thinks it. Some models give all of it,
     some a summary or short titles."""
 
@@ -4095,7 +4095,7 @@ class ThinkingSignal:
     step: int
 
     # All there is of it now, so a client replaces what it holds.
-    thinking: Thinking
+    thinking: ThoughtSoFar
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
