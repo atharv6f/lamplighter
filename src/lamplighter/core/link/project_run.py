@@ -20,7 +20,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import said_beside_calls, tool_calls
+from lamplighter.core.reply_shape import final_text, said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary, sub_runs_cost
 from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
@@ -130,8 +130,12 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
         reply = from_stored(Reply, event.payload)
     except ValueError:
         return None
+    calls = tool_calls(reply)
     newest = NewestReply(
-        seq=event.seq, calls=tool_calls(reply), said=said_beside_calls(reply)
+        seq=event.seq,
+        calls=calls,
+        said=said_beside_calls(reply),
+        last_words="" if calls else final_text(reply),
     )
     return totals_moved(replace(fold, reply=newest, steps={}), event)
 

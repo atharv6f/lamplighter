@@ -33,13 +33,15 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
-    `said` is what the model wrote beside the calls, or empty. `picks` is the
+    `said` is what the model wrote beside the calls, or empty, and `last_words` what a
+    reply without calls says, or empty. `picks` is the
     account each call of a connected app was given, by the call's id.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
     said: str
+    last_words: str = ""
     picks: Mapping[str, SavedPick] = field(default_factory=dict[str, SavedPick])
 
 

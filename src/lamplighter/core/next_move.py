@@ -54,6 +54,7 @@ from lamplighter.core.harness_texts import (
     reply_cut_notice,
 )
 from lamplighter.core.job_ending import JobQuestion, job_ending
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -100,6 +101,7 @@ from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
 from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -1533,7 +1535,12 @@ def _said(view: RunView, reply: Reply) -> str:
     # What the model wrote beside its calls on the way is part of what it
     # tells you: a reply may answer a question, then call a tool, and say
     # only what the tool did at the end.
-    return "\n\n".join(text for text in (*view.said_before, _shown(reply)) if text)
+    said, shown = view.said_before, _shown(reply)
+    if view.trigger in JOB_TRIGGERS:
+        # A job's model is asked for its whole reply after it said how the job went,
+        # and often had written it already.
+        said = without_what_comes_again(said, shown)
+    return "\n\n".join(text for text in (*said, shown) if text)
 
 
 def _shown(reply: Reply) -> str:
