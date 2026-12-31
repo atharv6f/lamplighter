@@ -1121,6 +1121,25 @@ def test_a_rule_for_a_program_never_lets_it_into_gits_folder(line: str) -> None:
     assert table_decision("shell", "irreversible", named, [allow]).decision == "allow"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "git add .",
+        "cp hook.sh .git/hooks/post-checkout",
+        "echo made-up > .git/hooks/post-checkout",
+        "cd '.GIT' && ls",
+        "cat a | tee ./notes/.git/config",
+    ],
+)
+def test_allowing_every_command_never_lets_one_into_gits_folder(line: str) -> None:
+    allow = Rule("run_commands_shell", "allow", tool="shell")
+    args: JsonObject = {"command": line}
+    found = table_decision("shell", "irreversible", args, [allow]).decision
+    assert found == ("allow" if line == "git add ." else "ask")
+    other: JsonObject = {"command": "cat a.gitignore > b.git; ls .github"}
+    assert table_decision("shell", "irreversible", other, [allow]).decision == "allow"
+
+
 # A skill someone else wrote.
 
 

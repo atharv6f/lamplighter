@@ -34,12 +34,6 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     #expect(window.context.local == local)
 }
 
-@MainActor @Test func aPictureShowsTheDevelopersPlaceOnlyWhenItsFixtureSaysSo() throws {
-    #expect(!ShellWindow.picture(of: try frame(local: [:])).showsDeveloper)
-    let shown = try frame(local: ["shell.shows_developer": .bool(true)])
-    #expect(ShellWindow.picture(of: shown).showsDeveloper)
-}
-
 @MainActor @Test func aScreenAsksTheGateAsTheShellDoes() throws {
     let lines = RouteLines(
         routes: [

@@ -469,14 +469,15 @@ def test_a_rule_for_an_artifact_tool_is_taken(tmp_path: Path) -> None:
     assert refused_config(record) is None
 
 
-def test_a_rule_for_the_explorer_is_taken_unless_no_sub_run_may_start(
+def test_a_rule_for_the_explorer_is_taken_even_when_no_sub_run_may_start(
     tmp_path: Path,
 ) -> None:
     rule = {"id": "x", "decision": "deny", "tool": "explore"}
     record = changed(made_up_record(tmp_path), "settings", "policy", "rules", to=[rule])
     assert refused_config(record) is None
+    # The rule must still stand once they may start again.
     none = changed(record, "settings", "sub_runs", to={"offered": False})
-    assert "explore is not a listed tool" in refusal(none)
+    assert refused_config(none) is None
 
 
 def test_a_tool_name_longer_than_a_file_of_tools_takes_is_refused(

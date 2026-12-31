@@ -138,6 +138,23 @@ private func group(group: Int, of match: NSTextCheckingResult, in text: String) 
     }
 }
 
+/// A list's own text styles are smaller and bolder than a setting's, and a
+/// `RecordTextView` may set its text in mono. Either one in a settings page
+/// makes its rows look unlike those of the page beside it.
+@Test func everySettingsPageSetsItsRowsInTheSameText() throws {
+    let otherText =
+        /(role: |, )\.(itemTitle|itemDetail|said)\b|RecordTextView\(.*role: \.(settingName|settingValue|note)\b/
+    let pages = swiftFiles(of: "Screens").filter {
+        $0.hasPrefix("Screens/Settings/") && $0.contains(/(Page|Parts)\.swift$/)
+    }
+    #expect(pages.count > 12)
+    for file in pages {
+        for (number, line) in try numberedLines(of: file) {
+            #expect(!line.contains(otherText), "\(file):\(number) sets a row in another text")
+        }
+    }
+}
+
 /// A file's lines with their numbers from 1, empty lines counted, so a
 /// failure names the line an editor shows.
 private func numberedLines(of file: String) throws -> [(Int, Substring)] {
