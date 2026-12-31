@@ -42,7 +42,8 @@ struct ArtifactCard: View {
             // chat moves little.
             Color.clear.frame(height: row.changedIn == nil ? 44 : 72)
         case .gone where row.changedIn != nil:
-            // The card of the answer that made it says so, once and by name.
+            // The answer that made it says so, once and by name. Nothing here
+            // names one that another chat made.
             EmptyView()
         case .gone:
             VStack(alignment: .leading, spacing: Space.inControl) {

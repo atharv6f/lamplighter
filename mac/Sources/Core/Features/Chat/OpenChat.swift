@@ -354,9 +354,13 @@ import Words
         return true
     }
 
-    /// The owner said yes to what the menu asked.
+    /// The owner said yes to what the menu asked. Their yes is for the company
+    /// it named, so when that is another by now, the menu asks again.
     public func sendOutAgain() async {
         guard let again, !again.isSending, let asked = again.asked else { return }
+        if let sends = sendsOut(again.message, again.once(asked.way)), sends != asked.sends {
+            return again.ask(asked.way, sends: sends)
+        }
         await send(again, asked.way, sendOut: true)
     }
 

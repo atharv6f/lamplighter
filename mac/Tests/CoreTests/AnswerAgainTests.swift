@@ -175,6 +175,24 @@ private func params(_ call: [String: Json]) -> [String: Json] {
     #expect(rig.chat.again?.asked == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aYesIsOnlyForTheModelTheMenuNamed() async throws {
+    let (rig, farEnd) = try await opened(isPrivate: true, main: "local")
+    await rig.chat.tryAgain(.by("paid"))
+    // The name stands for another model by now.
+    let moved = Model(
+        name: "paid", label: "Made-Up Paid 3", onThisMac: false, priced: true, keySet: true,
+        thinking: [])
+    async let models: Void = rig.source.loader.tryAgain(Calls.modelList, ModelListParams())
+    await farEnd.write(
+        resultLine(
+            callNumber(await sentCall(farEnd, "model.list")),
+            ModelsMadeUp.models([moved, ModelsMadeUp.local], main: "local")))
+    await models
+    await rig.chat.sendOutAgain()
+    #expect(rig.chat.sends?.sends.isEmpty == true)
+    #expect(rig.chat.again?.asked?.sends.paid.model == RecordText("Made-Up Paid 3"))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherModelOnThisMacAsksNothing() async throws {
     let (rig, farEnd) = try await opened(isPrivate: true, main: "local")
     async let sent: Void = rig.chat.tryAgain(.by("local"))
