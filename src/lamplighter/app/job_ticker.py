@@ -51,6 +51,7 @@ from lamplighter.core import (
     tick,
     told_before,
 )
+from lamplighter.core.follow_up import AskingStores, let_go_of_the_copy
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
@@ -403,6 +404,11 @@ class JobTicker:
         before = await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
         if isinstance(before, Failure):
             return before
+        if job.code is not None:
+            stores = AskingStores(parts.log, parts.inbox, parts.ledger, parts.clock)
+            freed = await let_go_of_the_copy(row, stores)
+            if freed is not None:
+                return freed
         if job.private:
             # Before the run can write anything. A kill here does it again at the
             # next tick.

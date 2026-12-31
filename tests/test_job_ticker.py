@@ -417,6 +417,23 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("codes", [True, False])
+def test_only_a_coding_job_lets_go_of_its_copy_before_its_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codes: bool
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY + 'code = "shop"\n' * codes)
+    started(jobs)
+    jobs.at(5)
+    with monkeypatch.context() as broken:
+        broken.setattr(job_ticker, "let_go_of_the_copy", _not_read)
+        done = run(jobs.ticker.tick())
+    # The next tick lets it go and puts the brief.
+    assert (done == MADE_UP_FAILURE) == codes and len(_waiting(jobs)) == (not codes)
+    jobs.tick()
+    assert len(_waiting(jobs)) == 1
+
+
 def test_a_tick_again_puts_no_second_brief_and_starts_no_second_run(
     tmp_path: Path,
 ) -> None:

@@ -101,18 +101,21 @@ def question_of(
     """
     closes = time_seen_on(today, datetime.fromisoformat(ask.expires_at), zone)
     aside = " A message you send sets it aside." if ask.message_sets_aside else ""
-    if ask.code_reason is None:
+    if ask.only_on_mac:
+        why = "It has more text than fits here"
+        if ask.code_reason is not None:
+            why = _WHY[ask.code_reason]
+        how = (
+            f"{why}. Say yes to it in the app on your Mac."
+            f" Press No to refuse.{aside} Answer by {closes}."
+        )
+        row = [_button("No", f"n:{ask.approval_id}")]
+    elif ask.code_reason is None:
         how = f"Press Yes to run it once, or No.{aside} Answer by {closes}."
         row = [
             _button("Yes", f"y:{ask.approval_id}"),
             _button("No", f"n:{ask.approval_id}"),
         ]
-    elif ask.only_on_mac:
-        how = (
-            f"{_WHY[ask.code_reason]}. Say yes to it in the app on your Mac."
-            f" Press No to refuse.{aside} Answer by {closes}."
-        )
-        row = [_button("No", f"n:{ask.approval_id}")]
     else:
         other = " Any other message sets it aside." if ask.message_sets_aside else ""
         how = (
