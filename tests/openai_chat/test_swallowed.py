@@ -138,3 +138,31 @@ def test_an_argument_with_two_values_is_a_call_nobody_can_read(
     call = the_call(dialect, came)
     assert call.arguments is None and call.raw_arguments == json.dumps(came)
     assert call.parse_error == "an argument was written twice, with two values"
+
+
+BEGUN = "</think><tool_call>\n<function=edit_list>\n<parameter=path>\nlist.txt"
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_text_that_ends_in_the_next_call_makes_one_nobody_can_read(
+    dialect: Dialect,
+) -> None:
+    came = {"new_text": f"- tea\n{BEGUN}"}
+    call = the_call(dialect, came)
+    assert call.arguments is None and call.raw_arguments == json.dumps(came)
+    assert call.parse_error == "a text in it ran on into the next call"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A whole call, as a text about such markup shows it.
+        f"{BEGUN}\n</parameter>\n</function>\n</tool_call>",
+        # The request has no such tool.
+        BEGUN.replace("edit_list", "made_up"),
+        "It begins with <tool_call>.",
+    ],
+)
+def test_a_text_about_calls_stays_as_it_came(text: str) -> None:
+    call = the_call(DIALECTS[0], {"new_text": text})
+    assert call.arguments == {"new_text": text}

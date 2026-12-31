@@ -15,16 +15,44 @@ argument: `new_text` comes as `</parameter>`, `<parameter=old_text>` and
 makes the model write it once more. Run as it came, the call would write that
 markup into a file. The fault is llama.cpp's issue 33752, open in
 December 2026. Without it, this finds nothing to give back.
+
+A model can also begin its next call before it has ended a text. The server then
+reads that beginning into the text, to its very end:
+
+    - tea bags
+    </think><tool_call>
+    <function=end_job>
+    <parameter=ending>
+    done
 """
 
 import json
 import re
+from collections.abc import Collection
 from typing import cast
 
 from lamplighter.ports import JsonObject, JsonValue
 
 # The last argument can be empty too, and then nothing follows its name.
 _SWALLOWED = re.compile(r"</parameter>\n<parameter=([^>\n]+)>(?:\n|\Z)")
+_CALL_END = "</function>"
+_CALL_BEGIN = re.compile(r"<tool_call>\s*<function=([^>\n]+)>")
+
+
+def runs_into_a_call(arguments: JsonObject, tools: Collection[str]) -> bool:
+    """Say whether a text ends in the beginning of a call of one of `tools`.
+
+    Nobody can say where the text was to end, so the call is for the model to write
+    again. A text about such markup shows whole calls, and stays.
+    """
+    texts = [value for value in arguments.values() if isinstance(value, str)]
+    # Only what follows the last whole call can be one that is not ended.
+    begun = {
+        name
+        for text in texts
+        for name in _CALL_BEGIN.findall(text.rpartition(_CALL_END)[2])
+    }
+    return not begun.isdisjoint(tools)
 
 
 def give_back_swallowed(arguments: JsonObject, schema: JsonObject) -> JsonObject | None:
