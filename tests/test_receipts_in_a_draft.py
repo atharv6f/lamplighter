@@ -8,6 +8,7 @@ import asyncio
 import base64
 import io
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from email import message_from_bytes
 from email.message import EmailMessage
@@ -72,8 +73,12 @@ SHEET = {
 
 @dataclass
 class MadeUpGmail:
-    """Google's MCP server with one email, and its web address for drafts."""
+    """Google's MCP server, and its web address for drafts.
 
+    `mail` answers a tool's call, by its name and arguments.
+    """
+
+    mail: Callable[[str, dict[str, Any]], dict[str, Any]]
     drafts: dict[str, Any] = field(default_factory=dict[str, Any])
     sent: list[str] = field(default_factory=list[str])
 
@@ -82,12 +87,13 @@ class MadeUpGmail:
         if request.url.host == "gmail.googleapis.com":
             return self._web(request)
         body = json.loads(request.content)
-        answers: dict[str, Any] = {
-            "server/discover": {"supportedVersions": [MODERN]},
-            "tools/list": {"tools": [t for t in definitions() if "/" not in t["name"]]},
-            "tools/call": {"content": [{"type": "text", "text": json.dumps(MAIL)}]},
-        }
-        result = answers[body["method"]]
+        if body["method"] == "tools/call":
+            result = self.mail(body["params"]["name"], body["params"]["arguments"])
+        elif body["method"] == "tools/list":
+            theirs = [tool for tool in definitions() if "/" not in tool["name"]]
+            result = {"tools": theirs}
+        else:
+            result = {"supportedVersions": [MODERN]}
         return httpx.Response(
             200, json={"jsonrpc": "2.0", "id": body["id"], "result": result}
         )
@@ -116,6 +122,14 @@ def definitions() -> list[dict[str, Any]]:
     return json.loads(path.read_text())
 
 
+def attached_to(draft: EmailMessage) -> openpyxl.Workbook:
+    """Open the one file of a draft, with what its formulas come to."""
+    (file,) = draft.iter_attachments()
+    data = file.get_payload(decode=True)
+    assert isinstance(data, bytes)
+    return openpyxl.load_workbook(io.BytesIO(data), data_only=True)
+
+
 def shipped(tmp_path: Path) -> ConnectorServer:
     """Give Gmail's shipped file, held against the tools it names."""
     mapping = read_mapping(
@@ -127,12 +141,17 @@ def shipped(tmp_path: Path) -> ConnectorServer:
     return record
 
 
+def one_mail(name: str, sent: dict[str, Any]) -> dict[str, Any]:
+    del name, sent
+    return {"content": [{"type": "text", "text": json.dumps(MAIL)}]}
+
+
 def nothing_held_back(server: str, message: str) -> None:
     raise AssertionError(f"{server} held back {message}")
 
 
 def test_receipts_from_mail_go_into_a_sheet_and_onto_a_draft(tmp_path: Path) -> None:
-    google = MadeUpGmail()
+    google = MadeUpGmail(one_mail)
     # Time stands still: a wait for an answer must not use up the run's time.
     clock = WaitingClock()
     blobs, record = InMemoryBlobStore(1_000_000), shipped(tmp_path)
@@ -190,11 +209,8 @@ def test_receipts_from_mail_go_into_a_sheet_and_onto_a_draft(tmp_path: Path) -> 
     assert google.sent == ["drafts"]
     draft = google.draft()
     assert (draft["To"], draft["Subject"]) == (TO, "My receipts")
-    (file,) = draft.iter_attachments()
-    data = file.get_payload(decode=True)
-    assert isinstance(data, bytes)
-    book = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
-    cells = [cell.value for row in book["Receipts"].iter_rows() for cell in row]
+    rows = attached_to(draft)["Receipts"].iter_rows()
+    cells = [cell.value for row in rows for cell in row]
     assert {"Alma", 46.5, "City Taxi", 22, 68.5} <= set(cells)
     events = asyncio.run(loop.events(SESSION))
     assert APPROVAL_ASKED not in [event.type for event in events]

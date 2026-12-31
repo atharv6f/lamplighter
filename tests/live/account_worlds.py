@@ -10,6 +10,7 @@ can see, and no answer says so, as none of the real ones does.
 import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 type Json = dict[str, Any]
@@ -371,8 +372,11 @@ _MAILS = {
 }
 
 
-def gmail(name: str, sent: Json) -> Json:
-    """Answer as Google's mail server does."""
+def mailbox(mails: Mapping[str, Sequence[str]], name: str, sent: Json) -> Json:
+    """Answer as Google's mail server does, of these mails.
+
+    Each has its sender, its subject, its first words and its text, by its id.
+    """
     if name == "search_threads":
         asked = str(sent.get("query", "")).casefold()
         for mark in '"(){}*':
@@ -384,15 +388,15 @@ def gmail(name: str, sent: Json) -> Json:
         needed = any if " or " in asked else all
         found = [
             {"id": key, "messages": [_mail(key, held, whole=False)]}
-            for key, held in _MAILS.items()
+            for key, held in mails.items()
             if not words or needed(word in " ".join(held).casefold() for word in words)
         ]
         return as_data({"threads": found} if found else {})
     key = str(sent.get("threadId") or sent.get("messageId"))
     if name in ("get_thread", "get_message"):
-        if key not in _MAILS:
+        if key not in mails:
             return refused("Requested entity was not found.")
-        mail = _mail(key, _MAILS[key], whole=True)
+        mail = _mail(key, mails[key], whole=True)
         return as_data({"id": key, "messages": [mail]} if "thread" in name else mail)
     if name == "list_labels":
         return as_data({"labels": [{"id": "INBOX", "name": "INBOX"}]})
@@ -410,7 +414,7 @@ def worlds(now: datetime) -> dict[str, World]:
     return {
         "calendar": calendar(now),
         "github": github,
-        "gmail": gmail,
+        "gmail": partial(mailbox, _MAILS),
         "notion": notion,
         "slack": slack,
     }
