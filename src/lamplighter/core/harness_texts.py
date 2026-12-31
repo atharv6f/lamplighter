@@ -280,6 +280,14 @@ def look_never_asks(name: str, reason: str) -> str:
     )
 
 
+def look_elsewhere(name: str, reason: str) -> str:
+    """Tell a check's look that it would open a page its own pages don't lead to."""
+    return (
+        f"{name} was not run: {reason} is no page of this check, and none of them"
+        " links to it as written. Open only those, or a link one of them gives, whole."
+    )
+
+
 def wrong_day(name: str, reason: str) -> str:
     """Tell the model a call that leaves this Mac names a day that looks wrong."""
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"

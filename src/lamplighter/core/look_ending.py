@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, time, tzinfo
 
+from lamplighter.core.given_addresses import FETCH_THE_WEB
 from lamplighter.core.job_ending import (
     MOST_LINE_CHARS,
     JobEnding,
@@ -18,7 +19,6 @@ from lamplighter.core.job_ending import (
     JobQuestion,
     job_ending,
 )
-from lamplighter.core.policy import WEB_READS
 from lamplighter.core.run_spec import LookRules, RunSpec
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -34,6 +34,8 @@ from lamplighter.ports import (
 )
 
 END_LOOK = "end_look"
+# The rest of a long email or page, which a look can't leave unread.
+_READ_ON = "read_output"
 MOST_FINDINGS = 5
 MOST_FINDING_CHARS = 400
 # A day with no time on it lasts until the end of its working hours.
@@ -223,13 +225,13 @@ def look_run_spec(spec: RunSpec, look: LookRules) -> RunSpec:
 def look_tools(
     entries: Sequence[ToolEntry], spec: RunSpec, look: LookRules
 ) -> tuple[ToolEntry, ...]:
-    """Give the tools of a look, by name: reads of its accounts or of the web.
+    """Give the tools of a look, by name: reads of its accounts, or of its pages.
 
     One that reads an account has no web, so nothing in a stranger's email can
     make it send what it read to a page.
     """
     granted = {tool for each in spec.connector_sets for tool in each.tools}
-    allowed = set(WEB_READS) if look.web else granted
+    allowed = ({FETCH_THE_WEB} if look.pages else granted) | {_READ_ON}
     reads = [
         entry
         for entry in entries
@@ -319,17 +321,17 @@ def _wrong(said: LookEnding, topics: int) -> str | None:
             return f"topic must be the number of a topic, from 1 to {topics}."
         if not found.headline.strip() or not found.words.strip():
             return "Each finding needs a headline and words."
-        if found.by is not None and not _is_moment(found.by):
+        if found.by is not None and not _is_day_or_moment(found.by):
             return "by must be a local time as 2027-01-04T17:00, or a day."
     return None
 
 
-def _is_moment(text: str) -> bool:
+def _is_day_or_moment(text: str) -> bool:
+    # A year such as 9999, for a thing with no end, has no instant in every zone.
     try:
-        datetime.fromisoformat(text)
+        return 2000 <= datetime.fromisoformat(text).year < 3000
     except ValueError:
         return False
-    return True
 
 
 def _one_lined(said: LookEnding) -> LookEnding:

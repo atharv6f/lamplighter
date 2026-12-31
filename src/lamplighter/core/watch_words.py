@@ -74,7 +74,7 @@ class WatchPiece:
 
 @dataclass(frozen=True, slots=True)
 class WatchRow:
-    """A line under the sentence: a further topic with its time, or the night."""
+    """A line under the sentence: a page's address, a further topic, or the night."""
 
     label: WatchPiece
     value: WatchPiece
@@ -107,7 +107,8 @@ def watch_words(
         raise ValueError("only a check has these words")
     sentence = [*_looks(watch, job.starts, connected), *_until(job.until, today)]
     sentence += [WatchPiece(". "), *_tells(watch), WatchPiece(".")]
-    rows = [
+    rows = _pages(watch)
+    rows += [
         WatchRow(WatchPiece(_capital(topic.about), "tells"), _when(topic))
         for topic in watch.tells[1:]
     ]
@@ -157,6 +158,17 @@ def _names(watched: Sequence[Watched]) -> list[WatchPiece]:
             pieces.append(WatchPiece(" and " if n == len(watched) - 1 else ", "))
         pieces.append(WatchPiece(one.name, "looks_at", one.at))
     return pieces
+
+
+def _pages(watch: Watch) -> list[WatchRow]:
+    # The service itself asks for each address again and again, so you see the whole
+    # of it before you press Start, and not only what a model called it.
+    if watch.account is not None:
+        return []
+    return [
+        WatchRow(WatchPiece(_capital(one.name), "looks_at"), WatchPiece(one.at))
+        for one in watch.looks_at
+    ]
 
 
 def _until(until: Until | None, today: date) -> list[WatchPiece]:

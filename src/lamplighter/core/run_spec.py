@@ -72,12 +72,12 @@ class LookRules:
     """What a check's look may give and read.
 
     `topics` are the things worth telling, in the check's words, which the look
-    names by number. `web` says it looks at pages. One that doesn't reads its
-    account alone.
+    names by number. `pages` are the addresses it looks at. A look with none reads
+    its account alone.
     """
 
     topics: tuple[str, ...]
-    web: bool
+    pages: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

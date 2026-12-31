@@ -46,6 +46,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.heard import (
     heard_in,
+    look_elsewhere_refusal,
     unknown_address_refusal,
     wrong_day_refusal,
     wrong_moment_refusal,
@@ -760,6 +761,7 @@ async def _decided_with_what_was_said(
             wrong_moment_refusal(arguments, entry, view, heard)
             or wrong_day_refusal(arguments, entry, view, heard)
             or unknown_address_refusal(arguments, entry, spec, heard)
+            or look_elsewhere_refusal(arguments, entry, spec, events)
         )
 
     def with_carried(call: OpenCall, sends: Leaving) -> Leaving:

@@ -24,6 +24,7 @@ from tests.watch_kit import (
     OFFICE,
     PAGE,
     PARKING,
+    PASSPORTS,
     ROSA,
     check_job,
 )
@@ -145,3 +146,11 @@ def test_a_check_of_pages_has_no_account_and_wakes_on_its_pages() -> None:
     job = job_of_watch(check_job(), WatchPlan("x", PAGE, (MORNINGS,), None, TOOLS))
     assert job.connector_tools == () and job.starts == (MORNINGS,)
     assert job.wake_on_change == ("https://passports.example/times",)
+
+
+def test_each_page_s_whole_address_stands_under_the_sentence() -> None:
+    # What a model called it could be anything, and the service asks for it again
+    # and again.
+    first, *_ = watch_words(check_job(PAGE), {}, TODAY).rows
+    assert (first.label.text, first.label.field) == ("The passport office", "looks_at")
+    assert (first.value.text, first.value.field) == (PASSPORTS.at, None)

@@ -823,8 +823,8 @@ def job_spec(
         run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
     )
     if job.watch is not None:
-        rules = tuple(topic.about for topic in job.watch.tells)
-        spec = look_run_spec(spec, LookRules(rules, web=job.watch.account is None))
+        topics = tuple(topic.about for topic in job.watch.tells)
+        spec = look_run_spec(spec, LookRules(topics, job.wake_on_change or ()))
     spec = with_chat_model(spec, job.model)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     spec = held_to(spec, job_limits(job, yours))

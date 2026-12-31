@@ -145,7 +145,9 @@ def _where(plan: WatchPlan) -> str:
     watch = plan.watch
     if watch.account is None:
         pages = ", ".join(map(_named, watch.looks_at))
-        return f"these pages, one of which has changed since the last look: {pages}"
+        return (
+            f"these pages, since one of them changed or this is the first look: {pages}"
+        )
     account = name_of_account(watch.account, plan.tools)
     if watch.is_wide:
         also = "" if watch.tells else ", and at the calendars for today and tomorrow"

@@ -50,6 +50,8 @@ SHADOW_READ = "shadow_read"
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
 # A call of a check's look that would ask you, which has nobody to ask.
 LOOK_NEVER_ASKS = "look_never_asks"
+# A page that a check's look would open, whose address no page of the check gave.
+LOOK_ELSEWHERE = "look_elsewhere"
 # A change of a check that can only make it tell you more, which asks for no yes.
 TELLS_MORE = "tells_more"
 NO_RULE = "no_rule"
@@ -112,6 +114,7 @@ RESERVED_IDS = (
     SHADOW_RUN,
     SHADOW_READ,
     LOOK_NEVER_ASKS,
+    LOOK_ELSEWHERE,
     TELLS_MORE,
     NO_RULE,
     POLICY_ERROR,

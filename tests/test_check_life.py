@@ -15,6 +15,7 @@ from tests.check_life_kit import (
     DONE,
     FETCH,
     READ,
+    READ_ON,
     SEND,
     CheckLife,
     ends_look,
@@ -57,7 +58,7 @@ def test_a_quiet_look_reaches_nobody(life: CheckLife) -> None:
 def test_a_look_has_only_reads_of_its_account_and_no_web(life: CheckLife) -> None:
     life.mail_came("m1")
     life.look(looks((SEND, {}), (FETCH, {})), ends_look(), DONE)
-    assert [tool.name for tool in life.asked[-1].tools] == [END_LOOK, READ]
+    assert [tool.name for tool in life.asked[-1].tools] == [END_LOOK, READ, READ_ON]
     assert life.called == []
 
 

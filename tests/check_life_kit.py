@@ -49,8 +49,18 @@ from tests.watch_kit import EMAIL
 READ, SEND, FETCH = "gmail__search", "gmail__send", "web_fetch"
 PLACE: MailPlace = ("the-lease", "gmail")
 MAIL = GrantedSet("gmail", "Made-up mail.", (READ, SEND))
+READ_ON = "read_output"
 _ANY: JsonObject = {"type": "object", "properties": {}}
 DONE = says("Done.")
+
+
+class _NamedByAddress(ScriptedTools):
+    """Scripted tools whose fetch names the page it opens, as the real one does."""
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give the address of a page, and `.` for anything else."""
+        del name
+        return str(arguments.get("url", "."))
 
 
 def looks(*calls: tuple[str, JsonObject]) -> ScriptedReply:
@@ -82,6 +92,8 @@ class CheckLife(CheckChat):
     def __init__(self, folder: Path, watch: Watch = EMAIL) -> None:
         super().__init__(folder, watch)
         self.called: list[str] = []
+        # What each page that is opened says.
+        self.page = "URL: made up\n\nNo free times."
         self.skills: frozenset[str] | None = frozenset()
         self.mail: dict[MailPlace, MailLook] = {}
         self.rehearsed = 0
@@ -129,12 +141,15 @@ class CheckLife(CheckChat):
             async def answer(arguments: JsonObject) -> ToolResult:
                 del arguments
                 self.called.append(name)
-                return ToolResult("Rosa: the lease is attached.", False, "none")
+                said = self.page if name == FETCH else "Rosa: the lease is attached."
+                return ToolResult(said, False, "none")
 
             spec = ToolSpec(name, "A made-up tool.", _ANY)
             return ScriptedTool(spec, answer, taints=True, outward=outward)
 
-        return ScriptedTools([tool(READ), tool(SEND, outward=True), tool(FETCH)])
+        return _NamedByAddress(
+            [tool(READ), tool(SEND, outward=True), tool(FETCH), tool(READ_ON)]
+        )
 
     async def _starts_here(self, model: str | None) -> bool | Failure:
         del model
