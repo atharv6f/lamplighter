@@ -715,6 +715,10 @@ BREAKS: dict[str, tuple[str, Break]] = {
         "chains_whole",
         lambda saved, seen: (_chain(_attempt(0, held=True)), seen),
     ),
+    "a job's run that stopped to ask": (
+        "jobs_never_ask",
+        lambda saved, seen: (_chain(_asking(_attempt(0))), seen),
+    ),
     "a message saved as said and as taken back": (
         "messages_once",
         lambda saved, seen: (_with_side_log(saved, _taken_back("m1")), seen),
@@ -962,6 +966,7 @@ def test_every_rule_has_a_break() -> None:
         "claims_true",
         "held",
         "chains_whole",
+        "jobs_never_ask",
         "no_secret_leaked",
         "side_logs_named",
         "deleted_gone",
@@ -1389,6 +1394,18 @@ def _attempt(
         ),
         ("run_end", {"reason": "done", "detail": ""}),
     ]
+
+
+def _asking(
+    attempt: list[tuple[str, dict[str, Any]]],
+) -> list[tuple[str, dict[str, Any]]]:
+    # The attempt with a question right after its brief, closed in time. It has no
+    # reply, since a made-up chain's reply is in no outbox.
+    asked = {"approval_id": "job-asks", "call_id": "none", "expires_at": LATER}
+    closed = {"approval_id": "job-asks"}
+    asks = [("approval_asked", asked), ("approval_expired", closed)]
+    rest = [step for step in attempt[2:] if step[0] != "reply_ready"]
+    return [*attempt[:2], *asks, *rest]
 
 
 def _chain(*attempts: list[tuple[str, dict[str, Any]]]) -> Saved:

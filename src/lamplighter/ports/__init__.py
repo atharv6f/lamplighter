@@ -220,6 +220,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -243,6 +244,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    closes_more,
     no_closed_paths,
     refused_command,
 )
@@ -309,6 +311,7 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -450,6 +453,7 @@ from lamplighter.ports.model import (
     Part,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -739,6 +743,7 @@ from lamplighter.ports.thing_name import (
 )
 from lamplighter.ports.tool_provider import (
     CLOSED_PATHS,
+    UNDO_ONLY,
     LeftOut,
     Plan,
     ServerQuestion,
@@ -881,8 +886,12 @@ from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
     "CLOSED_PATHS",
+    "UNDO_ONLY",
     "UNDO_TOOL",
     "left_this_mac",
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -1459,6 +1468,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1467,6 +1478,7 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
     "CameBefore",
     "FollowUp",
     "Inbound",
@@ -1498,6 +1510,7 @@ __all__ = [
     "UNDO_PLANNED",
     "EFFECTS_UNDONE",
     "ReasoningEvent",
+    "ReasoningTextEvent",
     "ReasoningPart",
     "RepairOf",
     "Sender",
@@ -1554,6 +1567,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "closes_more",
     "no_closed_paths",
     "refused_command",
     "json_in_order",

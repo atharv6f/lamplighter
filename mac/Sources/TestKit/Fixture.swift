@@ -105,10 +105,13 @@ public struct FixtureRecords: Decodable, Sendable {
     public let operations: [LinkOperation]
     /// The keys the service takes a signature from, when they were read.
     public let keys: [SigningKey]?
+    /// What the service told last that is nowhere saved, in order, such as
+    /// what a model thinks now.
+    public let signals: [Signal]
 
     private enum CodingKeys: String, CodingKey {
         case status, sessions, folders, runs, questions, attention, waiting, timelines, notices
-        case operations, keys
+        case operations, keys, signals
     }
 
     /// Reads the tables, each left out when empty.
@@ -125,6 +128,7 @@ public struct FixtureRecords: Decodable, Sendable {
         notices = try tables.decodeIfPresent([Notice].self, forKey: .notices) ?? []
         operations = try tables.decodeIfPresent([LinkOperation].self, forKey: .operations) ?? []
         keys = try tables.decodeIfPresent([SigningKey].self, forKey: .keys)
+        signals = try tables.decodeIfPresent([Signal].self, forKey: .signals) ?? []
     }
 }
 

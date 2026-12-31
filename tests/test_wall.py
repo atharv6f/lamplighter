@@ -139,6 +139,8 @@ class Place:
         profile: Profile = "workspace_write",
         wall: SeatbeltExecutor | None = None,
         closed: tuple[Path, ...] = (),
+        git_shut: bool = False,
+        held: tuple[str, ...] = (),
     ) -> ExecResult:
         command = Command(
             argv=argv,
@@ -148,13 +150,23 @@ class Place:
             wall_ms=30_000,
             capture_bytes=1_000_000,
             closed=tuple(str(path) for path in closed),
+            git_shut=git_shut,
+            held=held,
         )
         ended = asyncio.run((wall or self.wall()).run(command))
         assert isinstance(ended, ExecResult), ended
         return ended
 
-    def shell(self, line: str, profile: Profile = "workspace_write") -> ExecResult:
-        return self.run("/bin/sh", "-c", line, profile=profile)
+    def shell(
+        self,
+        line: str,
+        profile: Profile = "workspace_write",
+        git_shut: bool = False,
+        held: tuple[str, ...] = (),
+    ) -> ExecResult:
+        return self.run(
+            "/bin/sh", "-c", line, profile=profile, git_shut=git_shut, held=held
+        )
 
 
 @pytest.fixture
@@ -633,6 +645,83 @@ def test_a_command_cannot_make_a_hard_link_to_a_closed_file(
     made = place.run("/bin/ln", str(target), "linked.toml", wall=wall)
     assert made.exit_code != 0, made
     assert not (place.work / "linked.toml").exists()
+
+
+GIT_WRITES = {
+    "a hook": "echo made-up > repo/.git/hooks/post-commit",
+    "a setting": "git -C repo config core.fsmonitor made-up",
+    "another case": "echo made-up > repo/.GIT/hooks/post-commit",
+    "through a link": "ln -s repo/.git g && echo made-up > g/hooks/post-commit",
+    "through a hard link": "ln repo/.git/config c && echo made-up > c",
+    "a repository of its own": "git init -q mine",
+    "one put in place": "mkdir -p d/hooks && mv d/hooks new && mv new other/.git",
+    "one in the scratch folder": 'git init -q "$TMPDIR/mine"',
+    "a removal": "rm -rf repo/.git",
+    "a move": "mv repo/.git repo/old",
+    "the folder above, moved": "mv repo r && echo made-up > r/.git/hooks/post-commit",
+}
+
+
+@pytest.mark.parametrize("line", GIT_WRITES.values(), ids=GIT_WRITES.keys())
+def test_a_command_with_git_shut_writes_in_no_git_folder(
+    place: Place, line: str
+) -> None:
+    (place.work / "other").mkdir()
+    made = place.shell("git init -q repo && mkdir -p repo/.git/hooks")
+    assert made.exit_code == 0, made
+    before = files_under(place.work / "repo/.git")
+    ended = place.shell(line, git_shut=True)
+    assert ended.exit_code != 0, ended
+    found = [path for path in place.work.rglob("*") if path.name.lower() == ".git"]
+    assert len(found) == 1 and files_under(found[0]) == before
+    assert not (place.scratch / "tmp/mine/.git").exists()
+
+
+HELD_WRITES = {
+    "a write": "echo made-up > shop/big.bin",
+    "a removal": "rm -f shop/big.bin",
+    "the folder, removed": "rm -rf shop",
+    "a move": "mv shop/big.bin other.bin",
+    "the folder above, moved": "mv shop yard && rm -f yard/big.bin",
+    "through a link": "ln -s shop/big.bin b && echo made-up > b",
+    "through a hard link": "ln shop/big.bin b && echo made-up > b",
+    "one put over it": "echo made-up > new && mv -f new shop/big.bin",
+}
+
+
+@pytest.mark.parametrize("line", HELD_WRITES.values(), ids=HELD_WRITES.keys())
+def test_a_held_file_is_read_and_never_changed(place: Place, line: str) -> None:
+    (place.work / "shop").mkdir()
+    big = place.work / "shop/big.bin"
+    big.write_text("as it was")
+    held = (os.path.realpath(big),)
+    read = place.shell("cat shop/big.bin > shop/copy.txt", held=held)
+    assert read.exit_code == 0, read
+    ended = place.shell(line, held=held)
+    assert ended.exit_code != 0, ended
+    assert big.read_text() == "as it was"
+
+
+def files_under(folder: Path) -> dict[str, bytes]:
+    return {
+        str(path.relative_to(folder)): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_a_command_with_git_shut_still_reads_git_and_writes_beside_it(
+    place: Place,
+) -> None:
+    made = place.shell("git init -q repo && echo made-up > repo/a.txt")
+    assert made.exit_code == 0, made
+    ended = place.shell(
+        "git -C repo status --short && sort repo/a.txt > repo/b.txt"
+        " && echo node_modules > repo/.gitignore",
+        git_shut=True,
+    )
+    assert ended.exit_code == 0 and b"a.txt" in ended.output, ended
+    assert (place.work / "repo/b.txt").read_text() == "made-up\n"
 
 
 # What must work behind the wall.

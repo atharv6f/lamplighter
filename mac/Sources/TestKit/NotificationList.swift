@@ -9,7 +9,7 @@ public actor NotificationList: Notifier {
     private var allowed = false
     private let clicks = Mailbox<String>()
     /// The notifications shown and not taken back, in the order shown.
-    public private(set) var shown: [(token: String, title: String)] = []
+    public private(set) var shown: [(token: String, text: NotificationText)] = []
     /// How many times permission was asked.
     public private(set) var permissionAsks = 0
 
@@ -26,9 +26,9 @@ public actor NotificationList: Notifier {
     }
 
     /// Puts the notification on the list, once permission was given.
-    public func show(title: String, token: String) -> NotificationShowing {
+    public func show(_ text: NotificationText, token: String) -> NotificationShowing {
         guard allowed else { return .notAllowed }
-        shown.append((token, title))
+        shown.append((token, text))
         return .shown
     }
 

@@ -42,6 +42,9 @@ extension FixtureRecords {
             store.applyNewestPage(
                 SessionTimelineReturns(items: items, runs: [], earlier: nil, atPos: place), of: id)
         }
+        for signal in signals {
+            store.applySignal(signal)
+        }
         if caughtUp {
             store.applyCaughtUp(WatchCaughtUpParams(pos: place))
         }

@@ -6,8 +6,8 @@ import logging
 import os
 import signal
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -59,6 +59,7 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -90,6 +91,7 @@ from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
+from lamplighter.app.link.live_thinking import LiveComments, LiveThoughts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorParts
@@ -451,6 +453,8 @@ class ServiceParts:
     go nowhere, and in a service a test builds, whose link then gives no
     trace. `page_layouts` holds the pages that wait for the app to lay them
     out, or is None in a service a test builds, whose link then offers none.
+    `levels_said` holds what Ollama and LM Studio say of how hard their models
+    can be told to think, which the owner link asks them.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
     `folder_tools` builds the file tools on one folder of this Mac you
@@ -500,6 +504,7 @@ class ServiceParts:
     signing: KeySources | None = None
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
+    levels_said: LevelsSaid = field(default_factory=LevelsSaid)
     trace_viewer: Callable[[str], TraceViewer] | None = None
     reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
         _no_reminders
@@ -970,10 +975,16 @@ class _Service:
         self._awake = StayAwake(parts.keep_awake, self._stays_awake)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
-        # The text each session's model is writing now, for the app.
-        self._live = LiveReplies(
-            lambda: working_sessions(self._readies), opened.signals.writing_changed
-        )
+
+        def carried() -> Collection[str]:
+            return working_sessions(self._readies)
+
+        # What each session's model writes and thinks now, and what is done for
+        # each comment, for the app.
+        moved = opened.signals.writing_changed
+        self._live = LiveReplies(carried, moved)
+        self._thoughts = LiveThoughts(carried, moved)
+        self._live_comments = LiveComments(moved)
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
@@ -1324,6 +1335,8 @@ class _Service:
             proofs=self._proofs,
             key_used=self._key_used,
             writing=self._live.now,
+            thinking=self._thoughts.now,
+            comments=self._live_comments.now,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1688,6 +1701,8 @@ class _Service:
                     self._opened.signals.collections_changed,
                     ("artifacts", "comments"),
                 ),
+                watch=self._live_comments.watch,
+                unwatch=self._live_comments.ended,
             )
         )
         # Undo puts back the work folder, which is the place's and not a
@@ -1907,14 +1922,17 @@ class _Service:
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
-            # The limits as you have them now, not as they were at the start.
-            return held_to(specs[private], self._run_limits.get())
+            # The limits as you have them now, not as they were at the start, and
+            # what the apps have said of their models since.
+            spec = parts.levels_said.put_in(specs[private], config.models)
+            return held_to(spec, self._run_limits.get())
 
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             yours = self._run_limits.get()
             spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
+            spec = parts.levels_said.put_in(spec, config.models)
             return self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
@@ -1955,7 +1973,9 @@ class _Service:
             ids=parts.ids,
             # A client of the link draws a run's steps from its events, and
             # is told a reply's text as the model writes it.
-            observers=Observers(writing=(self._live.write,)),
+            observers=Observers(
+                writing=(self._live.write,), thinking=(self._thoughts.think,)
+            ),
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,

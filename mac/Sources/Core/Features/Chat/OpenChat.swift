@@ -24,6 +24,10 @@ import Words
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
     /// The model of this chat, when the owner sets one for it.
     public let model: ChatModel
+    /// How much its model thinks, and how long it answers.
+    public let answering: ChatAnswering
+    /// "Use for new chats", in the same menu.
+    public let forNewChats: NewChatsPresses
     /// What follows a run that got no answer.
     public let afterNoAnswer: AfterNoAnswer
     /// The comments the owner writes on the artifacts beside it.
@@ -92,6 +96,8 @@ import Words
             return paidModel(pick, sources)
         }
         self.model = model
+        answering = ChatAnswering(session: session, acts: acts)
+        forNewChats = NewChatsPresses(acts: acts, loader: source.loader)
         afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
         comments = ChatComments(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
@@ -266,6 +272,25 @@ import Words
             linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
     }
 
+    /// The message as it waits in the inbox. Nil once a run has read it.
+    func waiting(_ message: ItemId) -> MessageItem? {
+        source.store.waiting.map(\.message).first { $0.id == message }
+    }
+
+    /// The owner took a waiting message back to change it: it is in the message
+    /// box again with all that went with it, before what they typed there since.
+    func write(again message: MessageItem) {
+        comments.letGo()
+        let was = MessageEdit(
+            message, since: nil,
+            linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
+        draft = [was.text, draft].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if let attachments { attachments.putBack(was.attachments + attachments.all) }
+        let ids = Set(was.links.map(\.id))
+        links.putBack(was.links + links.all.filter { !ids.contains($0.id) })
+        pickedSkill = pickedSkill ?? was.skill
+    }
+
     /// The owner pressed "Cancel" in the message's box.
     public func cancelChange() {
         guard edit?.isSending != true else { return }
@@ -344,6 +369,8 @@ import Words
         carryOnHere?.leave()
         afterNoAnswer.leave()
         model.leave()
+        answering.leave()
+        forNewChats.leave()
         comments.leave()
     }
 

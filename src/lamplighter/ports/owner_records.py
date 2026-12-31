@@ -227,6 +227,13 @@ VERSION_WORK_VALUES: tuple[VersionWork, ...] = (
     "undid",
 )
 
+# One thing done for a comment while it is worked on.
+type CommentStep = Literal["wrote_change", "change_did_not_fit"]
+COMMENT_STEP_VALUES: tuple[CommentStep, ...] = (
+    "wrote_change",
+    "change_did_not_fit",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
@@ -288,6 +295,25 @@ PERMISSION_MODE_VALUES: tuple[PermissionMode, ...] = (
     "read_only",
     "ask",
     "auto",
+)
+
+# How much the model of a chat thinks before it answers. Each word means the same for
+# every model, and a model has only some of them.
+type Thinking = Literal["quick", "normal", "deep", "max"]
+THINKING_VALUES: tuple[Thinking, ...] = (
+    "quick",
+    "normal",
+    "deep",
+    "max",
+)
+
+# How long the answers in a chat are. It never changes what the owner asks to have
+# written, nor how thoroughly the work is done.
+type AnswerStyle = Literal["short", "normal", "explain"]
+ANSWER_STYLE_VALUES: tuple[AnswerStyle, ...] = (
+    "short",
+    "normal",
+    "explain",
 )
 
 # What a message can be about.
@@ -1500,8 +1526,22 @@ class Comment:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CommentWork:
+    """What is being done for a comment now."""
+
+    # When this work on it began.
+    since: Time
+
+    # What the model thinks, or last thought. Null while nothing is known of it.
+    thinking: ThoughtSoFar | None = None
+
+    # What it did so far, oldest first.
+    steps: tuple[CommentStep, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FolderArtifact:
-    """An artifact made in a chat of a folder."""
+    """An artifact and the chat it was made in."""
 
     # What it is.
     artifact: Artifact
@@ -1693,6 +1733,12 @@ class Session:
     # this Mac.
     model: str | None = None
 
+    # How much its model thinks. One that has no such step uses the nearest below.
+    thinking: Thinking
+
+    # How long its answers are.
+    answers: AnswerStyle
+
     # Whether it has read outside text. From then on every outward action asks, but for
     # a web page read in Auto.
     read_outside: bool
@@ -1839,6 +1885,21 @@ class OpenThing:
 
     # The job's or the fact's id.
     id: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AnswerOnce:
+    """How one message is answered, in place of what its chat is set to. Each one
+    left out is as the chat has it."""
+
+    # The name in the settings of the model that answers it.
+    model: str | None = None
+
+    # How much the model thinks.
+    thinking: Thinking | None = None
+
+    # How long the answer is.
+    answers: AnswerStyle | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4085,6 +4146,61 @@ class WritingSignal:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ThoughtSoFar:
+    """What a model thinks in one call, as it thinks it. Some models give all of it,
+    some a summary or short titles."""
+
+    # What it has thought so far. Of a long one only the end, which `cut` then says.
+    text: MarkedText
+
+    # When the call began.
+    since: Time
+
+    # When it stopped thinking and went on to write or to use a tool. Null while it
+    # thinks.
+    until: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ThinkingSignal:
+    """The model is thinking in a session's run. None is sent for a call whose
+    provider gives nothing of it. The step's own record holds all of it once the call
+    is over. A client that does not know it shows that alone."""
+
+    # `thinking`.
+    kind: Literal["thinking"] = "thinking"
+
+    # The session.
+    session: SessionId
+
+    # The run.
+    run: RunId
+
+    # The model call, counted as in `writing`, and shown only as long as its text is.
+    step: int
+
+    # All there is of it now, so a client replaces what it holds.
+    thinking: ThoughtSoFar
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CommentWorkSignal:
+    """What works on a comment moved on. Nothing of it is saved: the comment's answer
+    takes its place. A client that does not know it only shows that the comment has
+    no answer yet."""
+
+    # `comment_work`.
+    kind: Literal["comment_work"] = "comment_work"
+
+    # The comment.
+    comment: CommentId
+
+    # All there is of it now. Null once nothing works on the comment, as when it is done
+    # or has to wait.
+    work: CommentWork | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OperationSignal:
     """A long piece of work moved on or ended."""
 
@@ -4383,6 +4499,10 @@ class Model:
 
     # Whether it sees images.
     images: bool | None = None
+
+    # How much it can be told to think, from the least. Empty for a model with no such
+    # choice, or when nothing says which it has.
+    thinking: tuple[Thinking, ...]
 
     # What runs it, for a model on this Mac that the owner put there. Null for any
     # other.
@@ -5323,6 +5443,13 @@ class Run:
     # The permission mode it ran under.
     mode: PermissionMode
 
+    # How much its model thought. Null for a model with no such choice, and until it is
+    # first asked.
+    thinking: Thinking | None = None
+
+    # How long its answer was to be.
+    answers: AnswerStyle
+
     # The config it ran with.
     config: ConfigId
 
@@ -5738,6 +5865,12 @@ class OwnerSettings:
 
     # The permission mode a new chat starts in.
     default_mode: PermissionMode
+
+    # How much the model of a new chat thinks.
+    default_thinking: Thinking
+
+    # How long the answers in a new chat are.
+    default_answers: AnswerStyle
 
     # Whether notices that need the owner are copied to a paired phone.
     notices_to_phone: bool
@@ -6388,6 +6521,8 @@ type Signal = (
     | QueueSignal
     | WaitingSignal
     | WritingSignal
+    | ThinkingSignal
+    | CommentWorkSignal
     | OperationSignal
     | DroppedSignal
 )
@@ -6440,6 +6575,8 @@ UNIONS = {
             "queue": QueueSignal,
             "waiting": WaitingSignal,
             "writing": WritingSignal,
+            "thinking": ThinkingSignal,
+            "comment_work": CommentWorkSignal,
             "operation": OperationSignal,
             "dropped": DroppedSignal,
         },
@@ -6823,6 +6960,27 @@ class ArtifactListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactOfChatParams:
+    """The artifacts made in a chat, the newest change first. A chat that made none
+    has an empty list, and so has one that is deleted."""
+
+    # Which chat.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactOfChatReturns:
+    """The artifacts made in a chat, the newest change first. A chat that made none
+    has an empty list, and so has one that is deleted."""
+
+    # The artifacts. Deleted ones are left out.
+    artifacts: tuple[FolderArtifact, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactVersionsParams:
     """The versions of an artifact, the newest first. What the owner changed by hand
     within ten minutes is given once, as it was at the end. Of a very long list the
@@ -7193,6 +7351,12 @@ class SessionStartParams:
     # one. Left out: the main model.
     model: str | None = None
 
+    # How much its model thinks. Left out: the owner's default.
+    thinking: Thinking | None = None
+
+    # How long its answers are. Left out: the owner's default.
+    answers: AnswerStyle | None = None
+
     # What was open where the owner typed the message. The model is told it. One that is
     # not there any more is `no_such`, and no chat is made. One that is kept on this Mac
     # needs `send_out` when the chat's model isn't on it.
@@ -7265,6 +7429,12 @@ class SessionSendParams:
     # saved at the day's limit, or when a session kept on this Mac has no model there
     # that answers.
     replaces: ItemId | None = None
+
+    # How this message is answered, in place of what the chat is set to, which stays as
+    # it is. Only with `replaces`, to have a message answered again in another way. A
+    # model that isn't on this Mac, for a chat kept on it, needs `send_out`, and the
+    # chat isn't kept on this Mac from then on.
+    once: AnswerOnce | None = None
 
     # The choice, or the offer, this message answers by a press. `text` is then one of
     # the choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is
@@ -7469,9 +7639,9 @@ class SessionWaitingReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionTakeBackParams:
-    """Take back a message that has not started a run yet, such as one kept in safe
-    mode. The session's record keeps that it was sent and taken back, and it will not
-    run."""
+    """Take back a message that no run has read yet, such as one kept in safe mode,
+    or one sent while a run is open, which the run reads before its next model call.
+    The session's record keeps that it was sent and taken back, and it will not run."""
 
     # Which.
     session: SessionId
@@ -7489,9 +7659,9 @@ class SessionTakeBackParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionTakeBackReturns:
-    """Take back a message that has not started a run yet, such as one kept in safe
-    mode. The session's record keeps that it was sent and taken back, and it will not
-    run."""
+    """Take back a message that no run has read yet, such as one kept in safe mode,
+    or one sent while a run is open, which the run reads before its next model call.
+    The session's record keeps that it was sent and taken back, and it will not run."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7591,6 +7761,41 @@ class SessionSetModelReturns:
     """Set the model that answers a chat, from its next message on. The backup model
     still takes over when it cannot finish, but never from a model on this Mac to one
     that isn't."""
+
+    # The session as it now is.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetAnsweringParams:
+    """Set how much the model of a chat thinks, or how long its answers are, from its
+    next message on. It may be set while a run is open, which goes on as it began."""
+
+    # Which. One the owner sends messages to.
+    session: SessionId
+
+    # How much its model thinks. Left out: as it is.
+    thinking: Thinking | None = None
+
+    # How long its answers are. Left out: as they are.
+    answers: AnswerStyle | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetAnsweringReturns:
+    """Set how much the model of a chat thinks, or how long its answers are, from its
+    next message on. It may be set while a run is open, which goes on as it began."""
 
     # The session as it now is.
     session: Session
@@ -7796,6 +8001,12 @@ class CodeStartParams:
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
+
+    # How much its model thinks. Left out: the owner's default.
+    thinking: Thinking | None = None
+
+    # How long its answers are. Left out: the owner's default.
+    answers: AnswerStyle | None = None
 
     # The owner's yes to send what the message links to a model that isn't on this Mac.
     # Left out, one that needs it is refused as `goes_out`.
@@ -12547,6 +12758,12 @@ class SettingsSetParams:
     # The mode a new chat starts in.
     default_mode: PermissionMode | None = None
 
+    # How much the model of a new chat thinks.
+    default_thinking: Thinking | None = None
+
+    # How long the answers in a new chat are.
+    default_answers: AnswerStyle | None = None
+
     # Copy notices that need the owner to the phone.
     notices_to_phone: bool | None = None
 
@@ -13435,6 +13652,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.of_chat": CallRow(
+        name="artifact.of_chat",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactOfChatParams,
+        returns=ArtifactOfChatReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "artifact.versions": CallRow(
         name="artifact.versions",
         kind="read",
@@ -13683,6 +13910,16 @@ CALLS = {
             "no_key",
             "goes_out",
         ),
+    ),
+    "session.set_answering": CallRow(
+        name="session.set_answering",
+        kind="act",
+        capability="chat_model",
+        params=SessionSetAnsweringParams,
+        returns=SessionSetAnsweringReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
     ),
     "session.rename": CallRow(
         name="session.rename",
@@ -15741,6 +15978,7 @@ CAPABILITIES = {
             "artifact.comment_undo",
             "artifact.comment_delete",
             "artifact.list",
+            "artifact.of_chat",
             "artifact.versions",
             "artifact.go_back",
             "artifact.rename",
@@ -15808,7 +16046,10 @@ CAPABILITIES = {
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
     "chat_model": CapabilityRow(
         "chat_model",
-        ("session.set_model",),
+        (
+            "session.set_model",
+            "session.set_answering",
+        ),
         (
             "sessions",
             "models",

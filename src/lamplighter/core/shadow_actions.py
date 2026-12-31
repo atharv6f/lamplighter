@@ -1,7 +1,7 @@
 """The actions a shadow run wanted and did not get, read from its log.
 
-A rehearsal skips each change and each outward call, and answers no at
-once to a read a rule would ask you about. `loop show` and `loop promote`
+A rehearsal skips each change and each outward call, and answers no at once to a
+read that others see and whose server asks you first. `loop show` and `loop promote`
 list them, so you see what the candidate would have done before your yes.
 """
 

@@ -387,6 +387,7 @@ from lamplighter.app.launchd import (
     run_program,
     unit,
 )
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     LinkStores,
     LinkWiring,
@@ -953,7 +954,7 @@ def _names_coming(hub: ModelHub | None) -> frozenset[str]:
     return frozenset(file_called(model.name) for model in coming)
 
 
-def _app_models(hub: ModelHub | None) -> AppModelsParts:
+def _app_models(hub: ModelHub | None, said: LevelsSaid) -> AppModelsParts:
     linked = functools.partial(linked_models, Path.home())
     own = Path(os.path.expanduser(MODELS_FOLDER))
     servers = LocalServers(own, INSTALLED, listener_on, linked)
@@ -964,6 +965,7 @@ def _app_models(hub: ModelHub | None) -> AppModelsParts:
         of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
         memory_bytes=physical_memory(),
         coming=none_downloaded if hub is None else hub.downloads.coming,
+        said=said,
     )
 
 
@@ -2120,7 +2122,7 @@ def link_wired(
             sheet_source(config),
             _word_source(parts.page_layouts),
             _link_reader(),
-            _app_models(hub),
+            _app_models(hub, parts.levels_said),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
             ModelTestParts(

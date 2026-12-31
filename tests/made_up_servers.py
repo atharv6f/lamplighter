@@ -4,6 +4,7 @@ The answers have the shape that Ollama 0.40.23 and llama.cpp b13209 gave for
 a tiny model of made-up weights, and that LM Studio's own pages document.
 """
 
+import asyncio
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -118,13 +119,18 @@ class MadeUpMac:
             httpx.MockTransport(self._answer),
         )
 
-    def _answer(self, request: httpx.Request) -> httpx.Response:
+    async def _answer(self, request: httpx.Request) -> httpx.Response:
         # A whole number is a status with no words, and text is another
-        # address that the caller is sent to.
+        # address that the caller is sent to. A number with a point is how many
+        # seconds pass with no answer, and an error is raised.
         self.asked.append(f"{request.method} {request.url}")
         page = self.pages.get(str(request.url), 404)
         if isinstance(page, int):
             return httpx.Response(page)
+        if isinstance(page, float):
+            await asyncio.sleep(page)
+        if isinstance(page, Exception):
+            raise page
         if isinstance(page, str):
             return httpx.Response(302, headers={"location": page})
         if isinstance(page, bytes):

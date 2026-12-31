@@ -25,7 +25,10 @@ struct ChatLinksButton: View {
         // A stack holds the read, since a button that isn't there is no view.
         HStack(spacing: 0) {
             if let menu = chatLinksMenu(context.links(of: session), of: session) {
-                LinksButton(count: menu.count, isOpen: $isOpen, opensToward: .topTrailing) {
+                CountButton(
+                    icon: .link, words: LinksWords.count(menu.count), isOpen: $isOpen,
+                    opensToward: .topTrailing
+                ) {
                     ChatLinksMenuView(menu: menu, session: session, context: context) {
                         isOpen = false
                     }
@@ -36,9 +39,10 @@ struct ChatLinksButton: View {
     }
 }
 
-/// "2 links", and the menu it opens under itself.
-struct LinksButton<Menu: View>: View {
-    let count: Int
+/// "2 links" or "3 artifacts", and the menu it opens under itself.
+struct CountButton<Menu: View>: View {
+    let icon: Icon
+    let words: AppWords
     @Binding var isOpen: Bool
     /// The corner of the button that the menu lines up with.
     let opensToward: Alignment
@@ -49,8 +53,8 @@ struct LinksButton<Menu: View>: View {
             isOpen.toggle()
         } label: {
             HStack(spacing: Space.related) {
-                IconView(.link, size: .size14)
-                Text(verbatim: LinksWords.count(count).text).textStyle(.body)
+                IconView(icon, size: .size14)
+                Text(verbatim: words.text).textStyle(.body)
             }
             .foregroundStyle(Palette.ink3)
             .padding(.vertical, Space.inControl)

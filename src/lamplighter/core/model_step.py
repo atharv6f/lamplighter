@@ -30,12 +30,11 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME, MODEL_STOPPED
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
+from lamplighter.core.live_call import LiveCall
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
-    ModelWriting,
     notify,
-    tell_writing,
 )
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
@@ -46,9 +45,11 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
+from lamplighter.core.thinking import effort_for, least_effort, thinking_used
 from lamplighter.ports import (
     BlobHandle,
     Clock,
+    Effort,
     ErrorEvent,
     Event,
     Failure,
@@ -86,20 +87,16 @@ _STOPPED = ErrorEvent(
 
 @dataclass(frozen=True, slots=True)
 class _Kinds:
-    # The event types a call saves before it and after it, whether its
-    # model may reason first, and whether its text is told to the writing
-    # observers as it comes. A summary's is not asked to reason: a model
-    # that reasons on a summary request tends to carry on the task in its
-    # head instead of writing the summary. Nor is its text told, since it
-    # is no reply to the owner. A stop keeps only a text that was told.
+    # The event types a call saves before it and after it, and whether its
+    # text is told to the writing observers as it comes. A summary's is not,
+    # since it is no reply to the owner. A stop keeps only a text that was told.
     asked: str
     answered: str
-    reasoning_allowed: bool
     told_as_written: bool
 
 
-_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True, True)
-_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False)
 
 
 async def call_model(
@@ -120,7 +117,8 @@ async def call_model(
     that is less.
 
     The request is saved with the hash of what its history is shown under,
-    its size, its estimate, the output it asks for, its cache hints and
+    its size, its estimate, the output it asks for, how hard the model is
+    told to think, its cache hints and
     `blobs`, the handles of the blobs it brings into a prompt, which are
     saved already. The first request of a
     session under a hash lists that text's blob there too; later ones name
@@ -155,7 +153,8 @@ async def call_for_summary(
     """Save `compaction_request`, call the run's model for a summary, save `compaction`.
 
     The call is made as a step's is, with its own output limit, and counts
-    as a step. It asks the model for no tool call and no reasoning. Both
+    as a step. It asks the model for no tool call and as little thinking as it
+    can do. Both
     events carry the cut. Tool calls in the reply, if a model makes one
     anyway, are saved as they came and never run.
     """
@@ -189,6 +188,7 @@ async def _exchange(
     if view.route is None:
         raise ValueError("a model is called only after the run chose one")
     named = spec.model(view.route.model)
+    effort = _effort(kinds, named, spec)
     deadline_ms = min(spec.model_deadline_ms, time_left_ms(view, spec))
     # The request and its reply carry the step the request begins.
     asked = replace(view, step=view.step + 1)
@@ -207,6 +207,7 @@ async def _exchange(
         "cache_hints": [to_plain(hint) for hint in built.cache_hints],
         "estimate": built.estimate,
         "blobs": [to_plain(handle) for handle in blobs],
+        **_told_to_think(named, spec, effort),
     }
     request_event = in_run(asked, utc_text(deps.clock.now()), kinds.asked, asking)
     request_seq = await deps.log.append(session_id, (request_event,), view.last_seq)
@@ -214,21 +215,20 @@ async def _exchange(
         return request_seq
     request = replace(
         built.request(max_output, deadline_ms, spec.model_retries),
-        reasoning_allowed=kinds.reasoning_allowed,
+        effort=effort,
     )
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
 
-    def written(text: str) -> None:
-        if kinds.told_as_written:
-            record = ModelWriting(session_id, run_id, step, text)
-            tell_writing(deps.observers.writing, record)
-
-    written("")
+    told = (
+        LiveCall(deps.observers, deps.clock, session_id, run_id, step).take
+        if kinds.told_as_written
+        else _told_to_nobody
+    )
     start = deps.clock.monotonic()
     first_text: list[float] = []
-    reply = await _ask(session_id, named, request, first_text, written, spec, deps)
+    reply = await _ask(session_id, named, request, first_text, told, spec, deps)
     if reply == "gave_way":
         gave = in_run(
             asked,
@@ -276,6 +276,24 @@ async def _exchange(
     return None
 
 
+def _effort(kinds: _Kinds, named: NamedModel, spec: RunSpec) -> Effort | None:
+    if kinds is _SUMMARY:
+        # A model that thinks before a summary tends to carry on the task in
+        # its head instead of writing the summary.
+        return least_effort(named.profile)
+    return effort_for(named.profile, spec.thinking)
+
+
+def _told_to_think(
+    named: NamedModel, spec: RunSpec, effort: Effort | None
+) -> JsonObject:
+    # The word is for you to read: which of yours the effort stands for. A model
+    # with no such choice has none, and one told nothing has no effort.
+    word = thinking_used(named.profile, spec.thinking)
+    told: JsonObject = {} if effort is None else {"effort": effort}
+    return told if word is None else {**told, "thinking": word}
+
+
 async def ask_aside(
     session_id: str,
     named: NamedModel,
@@ -291,8 +309,8 @@ async def ask_aside(
     return await _ask(session_id, named, request, [], _told_to_nobody, spec, deps)
 
 
-def _told_to_nobody(text: str) -> None:
-    """Take the text of a call that is no reply to you."""
+def _told_to_nobody(event: ModelEvent) -> None:
+    """Take what a call gives that is no reply to you."""
 
 
 async def _ask(
@@ -300,7 +318,7 @@ async def _ask(
     named: NamedModel,
     request: ModelRequest,
     first_text: list[float],
-    written: Callable[[str], None],
+    told: Callable[[ModelEvent], None],
     spec: RunSpec,
     deps: Deps,
 ) -> Reply | Literal["gave_way"] | None:
@@ -310,7 +328,7 @@ async def _ask(
     got: list[ModelEvent] = []
     raced = await interruptible(
         _read_stream(
-            deps.models[named.name], request, got, first_text, written, deps.clock
+            deps.models[named.name], request, got, first_text, told, deps.clock
         ),
         call_signal(stop, deps.way, named.profile.stays_on_mac),
         deps.clock,
@@ -339,39 +357,19 @@ async def _read_stream(
     request: ModelRequest,
     got: list[ModelEvent],
     first_text: list[float],
-    written: Callable[[str], None],
+    told: Callable[[ModelEvent], None],
     clock: Clock,
 ) -> None:
     # The events are kept outside the task, so the part of a reply that
     # arrived before a cut is not lost. Closing the stream, which a cancel
     # does here, ends the call. The time of the first piece of text is kept
     # the same way, so the time to a first reply can be read from the log.
-    text = _TextSoFar()
     async with aclosing(model.stream(request)) as stream:
         async for event in stream:
-            if isinstance(event, TextEvent):
-                if not first_text:
-                    first_text.append(clock.monotonic())
-                written(text.add(event))
+            if isinstance(event, TextEvent) and not first_text:
+                first_text.append(clock.monotonic())
+            told(event)
             got.append(event)
-
-
-class _TextSoFar:
-    # The text of a reply as it streams in, with its text parts joined by a
-    # blank line, as the reply's final text joins them. A piece of a new
-    # part starts that part. Pieces arrive in order, so a part never
-    # resumes after the next one starts.
-
-    def __init__(self) -> None:
-        self._text = ""
-        self._part: int | None = None
-
-    def add(self, piece: TextEvent) -> str:
-        if self._part is not None and piece.index != self._part and self._text:
-            self._text += "\n\n"
-        self._part = piece.index
-        self._text += piece.text
-        return self._text
 
 
 def reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
