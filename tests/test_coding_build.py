@@ -600,6 +600,7 @@ def test_a_copy_of_a_repository_with_no_remote_has_no_push(tmp_path: Path) -> No
         (
             True,
             {
+                "load_skill",
                 "read_file",
                 "read_only_shell",
                 "read_output",
@@ -610,7 +611,14 @@ def test_a_copy_of_a_repository_with_no_remote_has_no_push(tmp_path: Path) -> No
         ),
         (
             False,
-            {"read_file", "read_output", "search_files", "web_fetch", "web_search"},
+            {
+                "load_skill",
+                "read_file",
+                "read_output",
+                "search_files",
+                "web_fetch",
+                "web_search",
+            },
         ),
     ],
     ids=["your branch", "a fork's"],

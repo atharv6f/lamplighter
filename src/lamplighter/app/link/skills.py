@@ -85,6 +85,7 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     Skill,
     SkillAuthor,
+    SkillFromChat,
     SkillGetParams,
     SkillGetReturns,
     SkillGoBackParams,
@@ -164,11 +165,13 @@ async def skill_get(
         text=_body(current),
         files=files,
         websites=_websites(current, files),
+        from_chat=_from_chat(current),
         versions=tuple(
             SkillVersion(
                 skill_rev=earlier.rev,
                 saved_at=earlier.since,
                 author=_author(earlier),
+                from_chat=_from_chat(earlier),
                 text=_body(earlier),
             )
             for earlier in _earlier(held)
@@ -679,6 +682,13 @@ def _header(text: str) -> SkillFile:
 
 def _body(held: SkillText) -> MarkedText:
     return marked(_header(held.text).body, _SOURCE[_author(held)])
+
+
+def _from_chat(held: SkillText) -> SkillFromChat | None:
+    if held.ask is None:
+        return None
+    said = tuple(marked(line, "model") for line in held.ask.said)
+    return SkillFromChat(session=held.ask.session, said=said)
 
 
 def _author(held: SkillText) -> SkillAuthor:

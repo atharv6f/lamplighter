@@ -24,6 +24,8 @@ A chat and a job may both change the work folder, so each change there waits for
 
 A model that runs on this Mac answers one request at a time. So a chat's turn takes the Mac's models from its first call of one until the turn is over, and any other run's call that is on its way there is dropped. That run saves `model_gave_way`, does nothing more until the chat's turn is over, and then asks again. A dropped call does not count to a run's step limit. A run on a hosted model goes on beside the chat.
 
+Chats take turns, and your answer to a question goes before them all. A chat that is working when you answer another chat's question stops after the step it is at, a model's reply or a tool call. The answered chat then has its turn, and the one that stopped goes on from where it was.
+
 **Pause everything** holds all work but your chats: jobs, checks and coding work. Each run stops before its next step, and nothing new starts. A call of a model on this Mac is dropped at once. A call of a hosted model, a command or a message that is already going is let finish, and its result saved. A chat, a stop, an undo and your answer to a question all work as ever: a yes is saved at once, and what it allows runs once you resume. The pause is saved in `owner.toml`, so it lasts over a restart until you resume. Then the runs that were stopped go on first, and the jobs whose times went by are caught up as after a sleep.
 
 With `stay_awake` on, the service keeps the Mac from sleeping on power, through `caffeinate -s`, so jobs run on time. The display may still sleep, and on the battery the Mac sleeps as ever. It lets go while all work is paused and in safe mode, where nothing would run.

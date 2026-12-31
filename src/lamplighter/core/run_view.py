@@ -65,6 +65,7 @@ from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
+from lamplighter.core.skill_news import SkillsTold, skills_told
 from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -438,6 +439,7 @@ class RunView:
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
     session has saved a memory index: private ones, others, or both.
+    `skills` is what the session was told of the skills there are.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
     its reply. `open_requests` is the number of the session's questions
@@ -521,6 +523,7 @@ class RunView:
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_indexes: frozenset[bool] = frozenset()
+    skills: SkillsTold = SkillsTold({})
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
@@ -655,6 +658,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 {each.approval_id for each in requests.values() if not each.closed}
             ),
             memory_indexes=saved_indexes(events),
+            skills=skills_told(live),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
@@ -783,6 +787,7 @@ def _run_view(
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_indexes=base.memory_indexes,
+        skills=base.skills,
         session_size=base.session_size,
         unscreened=base.unscreened,
         had_run=True,

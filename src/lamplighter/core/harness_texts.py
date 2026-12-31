@@ -1071,8 +1071,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " are and what you can do, and mention a part when it would help with"
         " what the user is doing. They describe Lamplighter as a whole: this"
         " session has the parts whose tools you have.",
-        "- Chats: the user talks to you in a terminal chat or on Telegram. A"
-        " service on the Mac answers both all day and runs scheduled jobs.",
+        "- Chats: the user talks to you in the Lamplighter app on this Mac, in a"
+        " terminal, or from a phone on Telegram once that is set up. A service on"
+        " the Mac answers all day and runs scheduled jobs.",
         f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
         " or on this Mac. What one here reads goes to others only by their yes, but"
         " it may search the web; `Work offline` in the app stops that.",
@@ -1088,11 +1089,13 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " reply: a check of what the run changed, from its record of actions,"
         " and how to undo it with `lamplighter undo`.",
         "- Memory: remember, recall and forget keep short facts about the user"
-        " between sessions. Some facts wait for the user's approval in"
-        " `lamplighter memory review`.",
-        "- Skills: the user's standing instructions and skills, if any, are"
-        " above. propose_skill suggests a new skill, which changes nothing"
-        " until the user approves it.",
+        " between sessions. Some facts wait for the user's approval, on the"
+        " app's Memory page or in `lamplighter memory review`.",
+        "- Skills: the user's standing instructions, if any, and skills are"
+        " above. propose_skill makes a new skill and change_skill changes one,"
+        " each after the user's yes. It can be used at once, in this chat too.",
+        "- Artifacts: documents, sheets, slides, whiteboards and pages that you"
+        " make with the user, who opens and edits them in the app.",
         "- Jobs: the service runs the user's jobs on a schedule or on new"
         " email, with nobody watching. look_at_jobs tells what they are and"
         " what they found."
@@ -1143,7 +1146,26 @@ LOAD_SKILL_LINE = (
 
 def picked_skill(name: str) -> str:
     """Give the line over a message for which you picked a skill by name."""
-    return f"[Use the skill {name} for this message: load it before you answer.]"
+    # The next message may be about something else, and an earlier one may have had
+    # the same skill loaded, whose text then stands in the chat still.
+    return (
+        f"[Use the skill {name} for this message only. If its instructions are not"
+        " above, load it before you answer.]"
+    )
+
+
+def skills_changed(now: Sequence[str], gone: Sequence[str]) -> str:
+    """Give the lines over a message for how the skills differ from the chat's list.
+
+    `now` holds a line for each that is new or described anew, and `gone` the
+    names of those taken out.
+    """
+    lines = ["The skills have changed since the list at the start of this chat."]
+    if now:
+        lines += ["New or changed:", *(f"- {line}" for line in now)]
+    if gone:
+        lines.append(f"Not there any more: {', '.join(gone)}.")
+    return f"[{chr(10).join(lines)}]"
 
 
 SUMMARY_NOTE = (

@@ -550,7 +550,6 @@
             "level": "strong",
             "made_at": "2026-12-09T14:11:00Z"
           },
-          "proposes_skill": null,
           "changed_files": null,
           "change": null,
           "ending": "yes",
@@ -726,7 +725,6 @@
               "level": "strong",
               "made_at": "2026-12-09T14:11:00Z"
             },
-            "proposes_skill": null,
             "changed_files": null,
             "change": null,
             "ending": "yes",
@@ -887,7 +885,6 @@
                     "level": "strong",
                     "made_at": "2026-12-09T14:11:00Z"
                   },
-                  "proposes_skill": null,
                   "changed_files": null,
                   "change": null,
                   "ending": "yes",

@@ -52,7 +52,6 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "ChatModeOutside", calls: ["session.set_mode"], steps: []),
     ScreenRow(name: "ChatReadOnly", calls: ["session.timeline"], steps: []),
     ScreenRow(name: "TouchID", calls: ["question.answer"], steps: []),
-    ScreenRow(name: "SkillUnmeasured", calls: ["candidate.promote"], steps: []),
     ScreenRow(name: "PastQuestions", calls: ["question.history"], steps: []),
     ScreenRow(name: "Audit", calls: ["audit.sample", "audit.label"], steps: []),
     ScreenRow(name: "Jobs", calls: ["job.list"], steps: []),

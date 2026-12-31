@@ -9,7 +9,8 @@ import pytest
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.skill_proposal import PROPOSE_SKILL
+from lamplighter.app.skill_header import SkillFile, read_skill_file
+from lamplighter.app.skill_making import PROPOSE_SKILL
 from lamplighter.core import NamedModel, TurnEnd, Waiting, run_turn
 from lamplighter.core.arguments_check import problems
 from lamplighter.ports import (
@@ -29,9 +30,9 @@ from tests.no_places import no_places
 from tests.question_kit import DONE, asks, of_type, results, typed
 from tests.run_history import PRICES, SESSION, SPEC, inbound, open_run
 from tests.saved_jobs_kit import store_of
+from tests.skill_kit import SkillKit
 from tests.stub_tools import StubTools
-from tests.test_skill_proposal import kit_of
-from tests.waiting_clock import JumpingClock
+from tests.waiting_clock import JumpingPastThreadsClock
 
 JOB: JsonObject = {
     "id": "evening-walk",
@@ -61,7 +62,7 @@ def job_tool(store: Path, saved: JobStore) -> JobProposals:
         lambda private: {},
         any_skill,
         no_places,
-        JumpingClock(),
+        JumpingPastThreadsClock(),
     )
 
 
@@ -69,7 +70,7 @@ def run_to_a_yes(
     tool: ToolProvider, call: ToolCallPart, private: bool, outside: bool
 ) -> tuple[Event, ...]:
     """Propose in a session of these marks, say yes, and give the events."""
-    clock = JumpingClock()
+    clock = JumpingPastThreadsClock()
     played = in_order(asks(call), DONE, DONE)
     tools = JoinedTools(StubTools(clock), tool)
     loop = in_memory(ModelByRequest(played), clock, tools)
@@ -126,7 +127,7 @@ def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
 ) -> None:
     # A chat is made private by its switch, with settings that are not.
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
-    clock = JumpingClock()
+    clock = JumpingPastThreadsClock()
     tools = JoinedTools(StubTools(clock), job_tool(tmp_path, store_of()))
     loop = in_memory(ModelByRequest(in_order(DONE)), clock, tools)
 
@@ -142,20 +143,18 @@ def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
 def test_a_skill_takes_its_session_s_outside_mark(
     tmp_path: Path, outside: bool
 ) -> None:
-    kit = kit_of(tmp_path)
+    kit = SkillKit(tmp_path)
     call = ToolCallPart(id="k1", name=PROPOSE_SKILL, arguments=SKILL)
     events = run_to_a_yes(kit.tool, call, False, outside)
     check_question(events, False, outside)
-    (row,) = kit.candidates()
-    assert row.body.from_outside is outside
+    made = read_skill_file(kit.in_use(str(SKILL["name"])))
+    assert isinstance(made, SkillFile) and made.outside is outside
 
 
 def test_a_model_may_give_neither_mark(tmp_path: Path) -> None:
-    for tool, given in (
-        (job_tool(tmp_path, store_of()), JOB),
-        (kit_of(tmp_path).tool, SKILL),
-    ):
-        (entry,) = tool.list_tools()
+    (job,) = job_tool(tmp_path, store_of()).list_tools()
+    _, skill = SkillKit(tmp_path).tool.list_tools()
+    for entry, given in ((job, JOB), (skill, SKILL)):
         assert problems(entry.spec.arguments_schema, given) == ()
         for mark in ("private", "outside"):
             assert problems(entry.spec.arguments_schema, {**given, mark: False})

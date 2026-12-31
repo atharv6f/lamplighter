@@ -6356,9 +6356,6 @@ public struct Question: Codable, Sendable, Equatable {
     /// For a question that sets up a job: the job, its check and its first-look script, whole.
     public let proposesJob: JobDraft?
 
-    /// For a question that saves a skill: the skill's text, whole.
-    public let proposesSkill: MarkedText?
-
     /// For a push: the changed files, each one that can run code marked.
     public let changedFiles: [ChangedFile]?
 
@@ -6386,7 +6383,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -6424,7 +6421,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = job
         self.parent = parent
         self.proposesJob = proposesJob
-        self.proposesSkill = proposesSkill
         self.changedFiles = changedFiles
         self.change = change
         self.ending = ending
@@ -6474,7 +6470,6 @@ public struct Question: Codable, Sendable, Equatable {
         case job
         case parent
         case proposesJob = "proposes_job"
-        case proposesSkill = "proposes_skill"
         case changedFiles = "changed_files"
         case change
         case ending
@@ -6525,7 +6520,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = try container.decodeIfPresent(JobName.self, forKey: .job)
         self.parent = try container.decodeIfPresent(SessionId.self, forKey: .parent)
         self.proposesJob = try container.decodeIfPresent(JobDraft.self, forKey: .proposesJob)
-        self.proposesSkill = try container.decodeIfPresent(MarkedText.self, forKey: .proposesSkill)
         self.changedFiles = try container.decodeIfPresent([ChangedFile].self, forKey: .changedFiles)
         self.change = try container.decodeIfPresent(MarkedText.self, forKey: .change)
         self.ending = try container.decodeIfPresent(QuestionEnding.self, forKey: .ending)
@@ -6577,7 +6571,6 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(job, forKey: .job)
         try container.encodeIfPresent(parent, forKey: .parent)
         try container.encodeIfPresent(proposesJob, forKey: .proposesJob)
-        try container.encodeIfPresent(proposesSkill, forKey: .proposesSkill)
         try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
         try container.encodeIfPresent(change, forKey: .change)
         try container.encodeIfPresent(ending, forKey: .ending)
@@ -8534,14 +8527,18 @@ public struct SkillVersion: Codable, Sendable, Equatable {
     /// Who wrote it.
     public let author: SkillAuthor
 
+    /// The ask in a chat that made it, when one did.
+    public let fromChat: SkillFromChat?
+
     /// The text.
     public let text: MarkedText
 
     /// Makes the record from its fields.
-    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, text: MarkedText) {
+    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, fromChat: SkillFromChat? = nil, text: MarkedText) {
         self.skillRev = skillRev
         self.savedAt = savedAt
         self.author = author
+        self.fromChat = fromChat
         self.text = text
     }
 
@@ -8549,7 +8546,28 @@ public struct SkillVersion: Codable, Sendable, Equatable {
         case skillRev = "skill_rev"
         case savedAt = "saved_at"
         case author
+        case fromChat = "from_chat"
         case text
+    }
+}
+
+/// What one ask in a chat did to a skill. All it changed is one version.
+public struct SkillFromChat: Codable, Sendable, Equatable {
+    /// The chat.
+    public let session: SessionId
+
+    /// What changed, in Lamplighter's words, a line for each time it saved.
+    public let said: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, said: [MarkedText]) {
+        self.session = session
+        self.said = said
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case said
     }
 }
 
@@ -8599,12 +8617,15 @@ public struct FoundSkill: Codable, Sendable, Equatable {
     /// The sites its texts name, by their host.
     public let websites: [MarkedText]
 
-    /// The files that are not added, by name: programs, pictures and any other file that is no
-    /// text.
+    /// The lines that have something installed, in the order they stand. The owner decides by them.
+    public let installs: [SkillInstall]
+
+    /// The files that are not added, by name: programs, pictures, and texts its instructions don't
+    /// name.
     public let leftOut: [MarkedText]
 
     /// Makes the record from its fields.
-    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], leftOut: [MarkedText]) {
+    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], installs: [SkillInstall], leftOut: [MarkedText]) {
         self.found = found
         self.name = name
         self.description = description
@@ -8613,6 +8634,7 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         self.text = text
         self.files = files
         self.websites = websites
+        self.installs = installs
         self.leftOut = leftOut
     }
 
@@ -8625,7 +8647,28 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         case text
         case files
         case websites
+        case installs
         case leftOut = "left_out"
+    }
+}
+
+/// A line of a skill someone else wrote that has something installed.
+public struct SkillInstall: Codable, Sendable, Equatable {
+    /// The file the line stands in.
+    public let file: MarkedText
+
+    /// The line.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(file: MarkedText, line: MarkedText) {
+        self.file = file
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case file
+        case line
     }
 }
 

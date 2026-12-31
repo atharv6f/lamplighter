@@ -242,6 +242,10 @@ def _record(skill: OutsideSkill) -> records.FoundSkill:
             for name, text in skill.references()
         ),
         websites=tuple(_outside(site) for site in skill.websites),
+        installs=tuple(
+            records.SkillInstall(file=_outside(each.file), line=_outside(each.line))
+            for each in skill.installs
+        ),
         left_out=tuple(_outside(path) for path in skill.left_out),
     )
 

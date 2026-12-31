@@ -1013,7 +1013,7 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
-def test_main_builds_the_ten_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
+def test_main_builds_the_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(
@@ -1022,6 +1022,7 @@ def test_main_builds_the_ten_built_in_tools_behind_the_wall(tmp_path: Path) -> N
     close_at_end(built.close)
     assert [entry.spec.name for entry in built.tools.list_tools()] == [
         "edit_file",
+        "load_skill",
         "look_at_page",
         "read_file",
         "read_only_shell",

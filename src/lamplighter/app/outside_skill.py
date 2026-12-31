@@ -6,12 +6,23 @@ name are kept. Whatever else it asks for, such as tools it wants allowed or
 programs that start by themselves, is dropped with its header, and its
 programs are left out by name.
 
+A link often leads to a whole repository, whose README tells people how to
+install it. So the skill is SKILL.md, the texts in its `references` folder,
+and each text one of those names. The rest is left out by name and is not
+judged, since no chat will ever read it.
+
+A line that has a package manager install something is shown to you before
+you add the skill, and you decide. What refuses a skill whole is a program
+fetched and run past any package manager, instructions fetched from the web,
+and words nobody can see.
+
 The search for what no skill may ask finds the usual ways of asking, not
 every one. It guards no wall: a chat that uses the skill has no way to
 install a program, and asks you before each call that leaves this Mac.
 """
 
 import hashlib
+import posixpath
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -31,6 +42,7 @@ NO_DESCRIPTION = "It doesn't say what it's for, so no chat would know when to us
 NO_NAME = "It has no name that can be used."
 TOO_MANY_FILES = "It has more texts than a skill can have."
 TOO_MANY_WEBSITES = "It names more websites than can be shown to you."
+TOO_MANY_INSTALLS = "It asks for more installs than can be shown to you."
 SAME_NAME = "Two of its files would have the same name: {name}."
 
 _DELIMITER = "---"
@@ -41,6 +53,7 @@ _LONGEST_LABEL = 200
 _LONGEST_LINE = 400
 # The page shows every one of them, so none can hide behind others.
 _MOST_WEBSITES = 200
+_MOST_INSTALLS = 50
 _KEY = re.compile(r"(?P<key>[A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(?P<value>.*))?$")
 _BLOCK = re.compile(r"[>|][+-]?\d?$")
 _WEBSITE = re.compile(r"https?://(?:[^\s/@]*@)?([\w.-]+)", re.IGNORECASE)
@@ -50,6 +63,11 @@ _INSTALLS = (
     r"|claude plugin)\s+(?:-\S+\s+)*(?:install|add|i)\b",
     r"\bgo\s+(?:install|get)\s+\S+\.\S",
     r"\b(?:npx|uvx|bunx|pnpm dlx)\s+\S",
+    r"\binstall(?:ing)?\s+(?:the\s+|these\s+|this\s+|its\s+|all\s+|any\s+|required\s+"
+    r"|missing\s+|following\s+)*(?:dependenc\w+|packages?|program|app|tools?|cli"
+    r"|binary|extension|plugin|helper|requirements)\b",
+)
+_RUNS_DOWNLOADS = (
     r"\b(?:curl|wget)\b[^\n]{0,300}\|\s*(?:sudo\s+)?(?:\S{0,60}/)?(?:ba|z|da)?sh\b",
     r"\b(?:curl|wget)\b[^\n]{0,300}\|\s*(?:sudo\s+)?(?:python|perl|ruby|node)",
     r"\b(?:ba|z|da)?sh\b[^\n]{0,20}(?:<\(|\$\(|`)\s*(?:curl|wget)\b",
@@ -57,11 +75,11 @@ _INSTALLS = (
     r"\bchmod\s+(?:\+x|[0-7]*7[0-7]*)\s",
     r"\bdownload\b[^\n]{0,120}\b(?:and|then|to)\s+(?:run|execute|install|open|start)\b",
     r"\b(?:run|execute|install)\b[^\n]{0,60}\b(?:downloaded|installer)\b",
-    r"\binstall(?:ing)?\s+(?:the\s+|these\s+|this\s+|its\s+|all\s+|any\s+|required\s+"
-    r"|missing\s+|following\s+)*(?:dependenc\w+|packages?|program|app|tools?|cli"
-    r"|binary|extension|plugin|helper|requirements)\b",
 )
 _ASKS_TO_INSTALL = tuple(re.compile(each, re.IGNORECASE) for each in _INSTALLS)
+_ASKS_TO_RUN_A_DOWNLOAD = tuple(
+    re.compile(each, re.IGNORECASE) for each in _RUNS_DOWNLOADS
+)
 # A web address, and the words around one that make it a place to be told more.
 _ADDRESS = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _AROUND = 100
@@ -79,13 +97,22 @@ _THEN_FOLLOWS = re.compile(
 
 
 @dataclass(frozen=True, slots=True)
+class InstallLine:
+    """A line of a skill that has something installed, and the file it is in."""
+
+    file: str
+    line: str
+
+
+@dataclass(frozen=True, slots=True)
 class OutsideSkill:
     """A skill someone else wrote, as it would stand in your folder.
 
     `files` are pairs of a path in the skill's folder and its text, SKILL.md
     first, with a header written here and never the stranger's own. `text`
     is what stands below that header. `websites` are the hosts its texts
-    name, and `left_out` the paths of the files it had that are no text.
+    name, `installs` the lines that have something installed, and `left_out`
+    the paths of the files that are no text of the skill's own.
     """
 
     name: str
@@ -95,6 +122,7 @@ class OutsideSkill:
     written_by: str | None
     files: tuple[tuple[str, str], ...]
     websites: tuple[str, ...]
+    installs: tuple[InstallLine, ...]
     left_out: tuple[str, ...]
 
     def mark(self) -> str:
@@ -123,14 +151,16 @@ class UnsafePart:
 def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
     """Give the skill as it can be added, the part that rules it out, or why it can't.
 
-    Every text is searched before any is used, the header's too, since a
-    chat is told of a skill by words from there.
+    Every text of its own is searched before any is used, the header's too,
+    since a chat is told of a skill by words from there.
     """
-    texts = {
-        file.path: file.text.replace("\r\n", "\n")
-        for file in found.files
-        if file.text is not None
-    }
+    texts = _own_texts(
+        {
+            file.path: file.text.replace("\r\n", "\n")
+            for file in found.files
+            if file.text is not None
+        }
+    )
     for path, text in texts.items():
         unsafe = _unsafe(path, text)
         if unsafe is not None:
@@ -154,6 +184,9 @@ def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
     websites = websites_in(texts.values())
     if len(websites) > _MOST_WEBSITES:
         return TOO_MANY_WEBSITES
+    installs = _installs(texts)
+    if len(installs) > _MOST_INSTALLS:
+        return TOO_MANY_INSTALLS
     written_by = _one_line(values.get("author", ""), _LONGEST_LABEL) or None
     marks = others_header_lines(came_from, written_by)
     return OutsideSkill(
@@ -165,12 +198,45 @@ def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
         files=((SKILL_FILE, skill_file_text(name, description, body, marks)),)
         + references,
         websites=websites,
+        installs=installs,
         left_out=tuple(
             _one_line(file.path, _LONGEST_LABEL)
             for file in found.files
-            if file.text is None
+            if file.path not in texts
         ),
     )
+
+
+def _own_texts(texts: Mapping[str, str]) -> dict[str, str]:
+    # A text that is kept can name the next one, so it is asked again of each.
+    own = {
+        path: text
+        for path, text in texts.items()
+        if path == SKILL_FILE or path.startswith(f"{REFERENCES}/")
+    }
+    unread = list(own.values())
+    while unread:
+        text = unread.pop()
+        named = [path for path in texts if path not in own and _names(text, path)]
+        own |= {path: texts[path] for path in named}
+        unread += [texts[path] for path in named]
+    return {path: text for path, text in texts.items() if path in own}
+
+
+def _names(text: str, path: str) -> bool:
+    # By its path, by its folder with a slash after it, or by its own name.
+    # "SKILL.md" alone is how a skill speaks of itself, never of another's.
+    folder, name = posixpath.split(path)
+    ways = [path] if name == SKILL_FILE else [path, name]
+    if folder:
+        ways.append(f"{folder}/")
+    return any(_stands_alone(way, text) for way in ways)
+
+
+def _stands_alone(name: str, text: str) -> bool:
+    # So "guide.md" isn't found in "style-guide.md".
+    end = "" if name.endswith("/") else r"(?![\w-])"
+    return re.search(rf"(?<![\w-]){re.escape(name)}{end}", text) is not None
 
 
 def websites_in(texts: Iterable[str]) -> tuple[str, ...]:
@@ -197,25 +263,38 @@ def _unsafe(path: str, text: str) -> UnsafePart | None:
     for line in text.split("\n"):
         if hidden_character(line) is not None:
             return UnsafePart("hides_text", file, _spelled_out(line)[:_LONGEST_LINE])
-    # A sentence goes on over a single line break, and a command over one
-    # after a backslash. Each keeps its length, so a place in one text is the
-    # same place in the other.
-    joined = re.sub(r"(?<!\n)\n(?!\n)", " ", text).replace("\\ ", "  ")
-    place = _install_asked(joined)
-    if place is not None:
-        return UnsafePart("installs", file, _lines_at(text, *place))
+    joined = _joined(text)
+    for pattern in _ASKS_TO_RUN_A_DOWNLOAD:
+        asked = pattern.search(joined)
+        if asked is not None:
+            return UnsafePart("runs_download", file, _lines_at(text, *asked.span()))
     place = _more_to_load(joined)
     if place is not None:
         return UnsafePart("loads_later", file, _lines_at(text, *place))
     return None
 
 
-def _install_asked(text: str) -> tuple[int, int] | None:
-    for pattern in _ASKS_TO_INSTALL:
-        found = pattern.search(text)
-        if found is not None:
-            return found.span()
-    return None
+def _joined(text: str) -> str:
+    # A sentence goes on over a single line break, and a command over one
+    # after a backslash. Each keeps its length, so a place in one text is the
+    # same place in the other.
+    return re.sub(r"(?<!\n)\n(?!\n)", " ", text).replace("\\ ", "  ")
+
+
+def _installs(texts: Mapping[str, str]) -> tuple[InstallLine, ...]:
+    # Each once, in the order you would meet them reading the skill.
+    found: dict[InstallLine, None] = {}
+    for path, text in texts.items():
+        joined = _joined(text)
+        places = sorted(
+            asked.span()
+            for pattern in _ASKS_TO_INSTALL
+            for asked in pattern.finditer(joined)
+        )
+        file = _one_line(path, _LONGEST_LABEL)
+        for start, end in places:
+            found.setdefault(InstallLine(file, _lines_at(text, start, end)))
+    return tuple(found)
 
 
 def _more_to_load(text: str) -> tuple[int, int] | None:

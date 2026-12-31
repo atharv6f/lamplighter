@@ -570,8 +570,6 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
 @pytest.mark.parametrize(
     ("asked", "says"),
     [
-        ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
-        ({"do": "replace", "old": "e", "new": "x"}, "times"),
         (
             {"do": "replace", "old": "noon"},
             "replace needs old, the words in it now, and new",
@@ -594,6 +592,49 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     text = str(result["text"])
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
+@pytest.mark.parametrize(
+    ("wrong", "says"),
+    [
+        ({"old": "supper"}, 'The words "supper" aren\'t there.'),
+        ({"old": "e"}, "times"),
+    ],
+)
+def test_a_change_whose_words_are_not_found_is_the_only_one_to_make_again(
+    chat: ArtifactChat, wrong: JsonObject, says: str
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    last: JsonObject = {"do": "add", "after": "last", "text": "Bring cups."}
+    asked: JsonObject = {"do": "replace", "new": "x", **wrong}
+
+    (result,) = chat.run(change(artifact_id, 1, good, asked, last))
+
+    text = str(result["text"])
+    assert text.startswith("Saved. ") and result["is_error"] is False
+    told = text.split("All but this was changed. Make only this again:\n")[1]
+    assert told.startswith("Change 2: ") and says in told.split("\n")[0]
+    after = now(chat, artifact_id)
+    assert after.version == 2
+    assert whole(after) == PLAN.replace("noon", "one") + "\n\nBring cups."
+
+
+def test_words_looked_for_in_the_wrong_part_are_told_with_the_part_they_are_in(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    at = now(chat, artifact_id)
+    bread, meet = id_of(at, "Bread"), id_of(at, "We meet")
+    wrong: JsonObject = {"do": "replace", "part": bread, "old": "noon", "new": "one"}
+
+    (result,) = chat.run(change(artifact_id, 1, wrong))
+
+    assert result["is_error"] is True
+    assert result["text"] == (
+        f'Nothing was changed. The words "noon" aren\'t in {bread}. They are in {meet}.'
+    )
     assert whole(now(chat, artifact_id)) == PLAN
 
 

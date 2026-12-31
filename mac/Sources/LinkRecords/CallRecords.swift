@@ -9317,6 +9317,9 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     /// For a skill someone else wrote, the sites its texts name. Empty for any other.
     public let websites: [MarkedText]
 
+    /// The ask in a chat that made the text in use, when one did.
+    public let fromChat: SkillFromChat?
+
     /// Its earlier texts, newest first.
     public let versions: [SkillVersion]
 
@@ -9324,11 +9327,12 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], versions: [SkillVersion], atPos: Pos) {
+    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], fromChat: SkillFromChat? = nil, versions: [SkillVersion], atPos: Pos) {
         self.skill = skill
         self.text = text
         self.files = files
         self.websites = websites
+        self.fromChat = fromChat
         self.versions = versions
         self.atPos = atPos
     }
@@ -9338,6 +9342,7 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
         case text
         case files
         case websites
+        case fromChat = "from_chat"
         case versions
         case atPos = "at_pos"
     }

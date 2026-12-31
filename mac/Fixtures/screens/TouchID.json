@@ -459,7 +459,6 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": null,
           "changed_files": [
             {
               "path": "src/dates.py",
@@ -554,7 +553,6 @@
         "job": null,
         "parent": null,
         "proposes_job": null,
-        "proposes_skill": null,
         "changed_files": [
           {
             "path": "src/dates.py",

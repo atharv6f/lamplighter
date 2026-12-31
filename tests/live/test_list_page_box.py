@@ -58,7 +58,7 @@ import pytest
 
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.skill_proposal import PROPOSE_SKILL
+from lamplighter.app.skill_making import PROPOSE_SKILL
 from lamplighter.core import MODEL_RESPONSE, Reply, Waiting
 from lamplighter.ports import (
     Event,
@@ -81,7 +81,7 @@ from tests.live.test_job_endings import GivesWay
 from tests.live.test_job_questions import JobsPlace
 from tests.live.test_open_thing import FACTS, SEAT, SISTER
 from tests.memory_kit import YOU
-from tests.test_skill_proposal import Kit, kit_of
+from tests.skill_kit import SkillKit
 
 RUNS = 3
 # The page each kind of line is typed on, with how many of its chats must be right.
@@ -165,7 +165,9 @@ ASKS_FOR = {
 }
 
 
-async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, object]:
+async def one_chat(
+    folder: Path, model: str, line: Line, kit: SkillKit
+) -> dict[str, object]:
     """Say one line in a new chat, and judge what it did or asked for."""
     chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
     for item in FACTS:
@@ -281,7 +283,7 @@ def test_a_model_on_this_mac_does_what_the_page_is_for(
             continue
         folder = tmp_path / str(number)
         folder.mkdir()
-        rows.append(asyncio.run(one_chat(folder, model, line, kit_of(folder))))
+        rows.append(asyncio.run(one_chat(folder, model, line, SkillKit(folder))))
         with out.open("a", encoding="utf-8") as file:
             file.write(json.dumps(rows[-1]) + "\n")
     show(rows)

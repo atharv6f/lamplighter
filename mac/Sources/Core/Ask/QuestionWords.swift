@@ -54,7 +54,7 @@ private enum AskKind {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if let opens = question.opens {
             self = .folder(opens.access)
-        } else if question.proposesSkill != nil {
+        } else if question.label == newSkillLabel {
             self = .skill
         } else if question.label == changedSkillLabel {
             self = .skillChange
@@ -78,7 +78,7 @@ private enum AskKind {
         case .push: ("Push", "Don't push")
         case .job: ("Keep it going", "Don't")
         case .jobChange(let yes): (yes, "Don't")
-        case .skill: ("Keep it", "Don't")
+        case .skill: ("Make it", "Don't")
         case .skillChange: ("Change", "Don't")
         case .email: ("Send", "Don't send")
         case .post: ("Post", "Don't post")
@@ -132,6 +132,9 @@ private func whatItIs(_ question: Question, kind: AskKind) -> AppWords {
 
 /// Why one press is enough.
 private func pressWords(_ question: Question, kind: AskKind) -> AppWords {
+    if case .skill = kind {
+        return "You can turn it off or delete it at any time, so one press is enough."
+    }
     if case .skillChange = kind {
         // The tool has no undo of its own. The skill's page lists each
         // earlier text, with the way back to it.

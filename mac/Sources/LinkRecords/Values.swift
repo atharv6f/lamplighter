@@ -2698,8 +2698,8 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// It asks for another program to be downloaded or installed.
-    public static let installs = UnsafeSkill(rawValue: "installs")
+    /// It has a program fetched from the web and run.
+    public static let runsDownload = UnsafeSkill(rawValue: "runs_download")
 
     /// It tells Lamplighter to read more instructions from the web when it is used, which the owner
     /// could not read before adding it.
@@ -2709,7 +2709,7 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
     public static let hidesText = UnsafeSkill(rawValue: "hides_text")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
+    public static let known: [UnsafeSkill] = [UnsafeSkill.runsDownload, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }
 
 /// What a row of the usage page is of.

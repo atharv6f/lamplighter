@@ -74,7 +74,8 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     let job = askWords(
         for: asked(strong.merging(["proposes_job": madeUpJob]) { $1 }), now: askedOn, in: london)
     let skill = askWords(
-        for: asked(strong.merging(["proposes_skill": madeUpText]) { $1 }), now: askedOn, in: london)
+        for: asked(strong.merging(["label": .string("proposed_skill")]) { $1 }), now: askedOn,
+        in: london)
     let post = askWords(
         for: asked([
             "action_class": .string("external_message"), "level": .string("strong"),
@@ -83,7 +84,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     let write = askWords(
         for: asked(["action_class": .string("reversible_write")]), now: askedOn, in: london)
     #expect([job.yes.text, job.no.text] == ["Keep it going, with Touch ID", "Don't"])
-    #expect([skill.yes.text, skill.no.text] == ["Keep it, with Touch ID", "Don't"])
+    #expect([skill.yes.text, skill.no.text] == ["Make it, with Touch ID", "Don't"])
     #expect([post.yes.text, post.no.text] == ["Post, with Touch ID", "Don't post"])
     #expect([write.yes.text, write.no.text] == ["Allow once", "Don't allow"])
     #expect(job.sentence.text.hasPrefix("A job runs without you"))
@@ -104,6 +105,19 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
         words.sentence.text
             == "This changes what Lamplighter may do from now on, so this yes needs the stronger"
             + " confirmation. No answer by 2:41 PM means no.")
+}
+
+@Test func aNewSkillSaysHowToBeRidOfIt() {
+    let words = askWords(
+        for: asked([
+            "label": .string("proposed_skill"), "action_class": .string("irreversible"),
+            "can_undo": .bool(false),
+        ]), now: askedOn, in: london)
+    #expect([words.yes.text, words.no.text] == ["Make it", "Don't"])
+    #expect(
+        words.sentence.text
+            == "You can turn it off or delete it at any time, so one press is enough."
+            + " No answer by 2:41 PM means no.")
 }
 
 @Test func aChangeOfASkillSaysWhereTheOldTextIs() {

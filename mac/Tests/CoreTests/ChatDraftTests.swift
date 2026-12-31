@@ -44,6 +44,14 @@ import Testing
     #expect(chats.open("s2").pickedSkill == nil)
 }
 
+@MainActor @Test func aSkillPickedForAMessageNeverWrittenIsLetGoWithThePage() {
+    let chats = TwoChats()
+    let left = chats.open("s1", typed: " \n")
+    left.pick(SkillName(rawValue: "made-up-skill"))
+    left.close()
+    #expect(chats.open("s1").pickedSkill == nil)
+}
+
 @MainActor @Test func aChatOpenedAgainDoesNotTakeBackWhatTheOwnerCleared() {
     let chats = TwoChats()
     let first = chats.open("s1", typed: "made-up words")

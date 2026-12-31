@@ -50,10 +50,10 @@ def test_instructions_and_skills_are_read_and_their_files_hashed(
     ]
 
 
-def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None:
-    names = [entry.spec.name for entry in tool_entries(loaded(tmp_path))]
-    assert "load_skill" not in names
+def test_the_first_skill_changes_no_tool_a_run_lists(tmp_path: Path) -> None:
+    without = tool_entries(loaded(tmp_path))
     write_skill(tmp_path / "own", "pdf-forms")
+    assert tool_entries(loaded(tmp_path)) == without
     entries = {entry.spec.name: entry for entry in tool_entries(loaded(tmp_path))}
     assert entries["load_skill"].action_class == "read"
     skill = entries["load_skill"]
@@ -200,14 +200,13 @@ def test_a_description_of_a_listed_tool_is_kept_and_of_no_tool_left_out(
 ) -> None:
     own = tmp_path / "own"
     write_tool_description(own, "shell.md", "Run one made-up command.")
-    write_tool_description(own, "load_skill.md", "Load a made-up skill.")
+    write_tool_description(own, "no_such.md", "Do a made-up thing.")
     config = loaded(tmp_path)
     assert config.own.tool_descriptions == (("shell", "Run one made-up command."),)
     assert [path for path, _ in config.own.files] == ["tools/shell.md"]
-    # load_skill is listed only when there is a skill, and there is none.
     assert config.own.refused == (
-        "The tool description in tools/load_skill.md is left out: a run lists"
-        " no tool named load_skill.",
+        "The tool description in tools/no_such.md is left out: a run lists"
+        " no tool named no_such.",
     )
 
 
@@ -245,7 +244,7 @@ def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
     assert offered > not_offered
 
 
-def test_a_load_skill_description_goes_when_every_skill_is_left_out(
+def test_a_load_skill_description_stays_when_every_skill_is_left_out(
     tmp_path: Path,
 ) -> None:
     own = tmp_path / "own"
@@ -253,12 +252,8 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
     write_tool_description(own, "load_skill.md", "Load a made-up skill.")
     config = loaded(tmp_path)
     assert config.own.skills == ()
-    assert config.own.tool_descriptions == ()
-    assert config.own.files == ()
-    assert config.own.refused[-1] == (
-        "The tool description in tools/load_skill.md is left out: a run lists"
-        " no tool named load_skill."
-    )
+    assert config.own.tool_descriptions == (("load_skill", "Load a made-up skill."),)
+    assert [path for path, _ in config.own.files] == ["tools/load_skill.md"]
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
@@ -285,7 +280,6 @@ def test_a_skill_turned_off_is_read_and_no_run_is_told_of_it(tmp_path: Path) -> 
     config = loaded(tmp_path)
     assert [skill.name for skill in config.own.skills] == ["pdf-forms"]
     assert config.own.index() == () and config.own.loadable() == ()
-    assert "load_skill" not in [entry.spec.name for entry in tool_entries(config)]
 
 
 def test_a_skill_someone_else_wrote_is_served_as_theirs(tmp_path: Path) -> None:

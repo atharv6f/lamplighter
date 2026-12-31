@@ -265,12 +265,7 @@ private let offersARule: [String: Json] = [
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aFieldWithNoPartOrAPartNotWholeDisablesTheYes() async
 {
-    let skill: [String: Json] = [
-        "proposes_skill": .object([
-            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
-            "cut": .bool(false),
-        ])
-    ]
+    let skill: [String: Json] = ["label": .string("proposed_skill")]
     let rig = ActRig()
     let bare = rig.card(question(skill))
     await rig.arm(bare)
@@ -289,12 +284,7 @@ private let offersARule: [String: Json] = [
 @MainActor @Test(.timeLimit(.minutes(1))) func aPartIsToldOfANewRecordOnlyWhenItsMarkChanged()
     async
 {
-    let skill: [String: Json] = [
-        "proposes_skill": .object([
-            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
-            "cut": .bool(false),
-        ])
-    ]
+    let skill: [String: Json] = ["label": .string("proposed_skill")]
     let rig = ActRig()
     let part = MadeUpPart(isWhole: true)
     let card = rig.card(question(skill), parts: [.skill: part])
@@ -558,30 +548,46 @@ private func editQuestion(newTextCut: Bool = false, replaceAll: String = "false"
     #expect(other.named(in: other.changes[0]).map(\.index) == [0, 1])
 }
 
-/// A change of one line of a made-up skill, with the marks the service puts in.
-private func skillQuestion(old: String?, new: String) -> Question {
-    let before = old.map { [argument("old", $0)] } ?? []
-    let marks = [argument("private", "false"), argument("outside", "true")]
-    return question([
+/// A change of a made-up skill, its lines as the one argument that lists them.
+private func skillQuestion(changes: String) -> Question {
+    question([
         "label": .string("changed_skill"),
-        "arguments": .array(
-            [argument("skill", "trip-plan")] + before + [argument("new", new)] + marks),
+        "arguments": .array([
+            argument("skill", "trip-plan"), argument("changes", changes),
+            argument("what_changed", "Went by train"), argument("outside", "true"),
+        ]),
     ])
 }
 
-@MainActor @Test func aSkillIsAskedAboutByTheLineThatChanges() {
-    let card = ActRig().card(skillQuestion(old: "Go by car.", new: "Go by train."))
-    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added])
+@MainActor @Test func aSkillIsAskedAboutByTheLinesThatChange() {
+    let card = ActRig().card(
+        skillQuestion(
+            changes: #"[{"new":"Go by train.","old":"Go by car."},{"new":"Pack light.","old":""}]"#
+        ))
+    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added, .added])
     #expect(
-        card.changes[0].edit.map(\.pieces) == [[.shown("Go by car.")], [.shown("Go by train.")]])
+        card.changes[0].edit.map(\.pieces) == [
+            [.shown("Go by car.")], [.shown("Go by train.")], [.shown("Pack light.")],
+        ])
     // The heading names the skill, and the reason says what was read.
-    #expect(card.named(in: card.changes[0]).isEmpty)
-    for none in [nil, ""] {
-        let added = ActRig().card(skillQuestion(old: none, new: "Go by train."))
-        #expect(added.changes[0].edit.map(\.kind) == [.added])
-    }
-    let out = ActRig().card(skillQuestion(old: "Go by car.", new: ""))
+    #expect(card.named(in: card.changes[0]).map(\.argument.name) == ["what_changed"])
+    let out = ActRig().card(skillQuestion(changes: #"[{"new":"","old":"Go by car."}]"#))
     #expect(out.changes[0].edit.map(\.kind) == [.removed])
+}
+
+@MainActor @Test func aHiddenCharacterInAChangedLineIsNamed() {
+    let card = ActRig().card(
+        skillQuestion(changes: #"[{"new":"Go\u200b by train.","old":""}]"#))
+    #expect(
+        card.changes[0].edit.map(\.pieces) == [
+            [.shown("Go"), .unseen("ZERO WIDTH SPACE"), .shown(" by train.")]
+        ])
+}
+
+@MainActor @Test func changesThatDoNotReadAreShownAsTheyCame() {
+    let card = ActRig().card(skillQuestion(changes: #"[{"new":"Go by train."}]"#))
+    #expect(card.changes[0].edit.isEmpty)
+    #expect(card.named(in: card.changes[0]).map(\.argument.name).contains("changes"))
 }
 
 @MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {

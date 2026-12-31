@@ -140,7 +140,7 @@ class BuiltinTools:
         """Run a read: a file in a worker thread, and the rest behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
-        if name == load_skill.NAME and self._skills:
+        if name == load_skill.NAME:
             return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
@@ -261,8 +261,10 @@ def builtin_entries(
     it, comes from off it. What a built-in tool sends off this machine can be seen by
     others, as a page's owner sees a fetch's address and a search service
     its query, so `seen_by_others` is `outward` for each of them.
-    `load_skill` is one of them only when there is a skill. It reads text
-    from your own folder, so it has no flag, unless a skill there holds words
+    `load_skill` is one of them with no skill too: the tools stand first in every
+    request, so one that came with the first skill would make a model read
+    each chat again from its start. It reads text from your own folder, so it
+    has no flag, unless a skill there holds words
     written after text from outside was read. Then it taints, and says of each
     other skill that it is clean.
     `zoom_image` and `look_at_page` are two, and `read_file` says it reads
@@ -280,9 +282,8 @@ def builtin_entries(
         (web_fetch.SPEC, "read", True, True, True),
         (web_search.SPEC, "read", True, True, True),
     ]
-    if skills:
-        taints = any(skill.outside for skill in skills)
-        kinds.append((load_skill.SPEC, "read", taints, False, False))
+    taints = any(skill.outside for skill in skills)
+    kinds.append((load_skill.SPEC, "read", taints, False, False))
     if sees_images:
         kinds.append((zoom_image.SPEC, "read", True, False, False))
         kinds.append((look_at_page.SPEC, "read", True, False, False))

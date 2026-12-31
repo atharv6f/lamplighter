@@ -372,7 +372,7 @@
             "not_measured": false,
             "read_outside": false,
             "skill_rev": "rev_made_up_invoice-names",
-            "in_use_since": "2026-11-23T09:00:00Z",
+            "in_use_since": "2026-12-07T10:12:00Z",
             "loaded": 6,
             "asked": 2,
             "last_used": {
@@ -399,12 +399,23 @@
                 "text": "Name the file as date, sender, amount: 2026-03-14 Brightwater 84.20.pdf\nTake the date from the invoice itself, not from the day the file was saved.\nWrite the sender as the invoice does, without Ltd or Inc.\nIf the amount cannot be read, leave it out and say which file.\nNever rename a file that is not an invoice.",
                 "cut": false,
                 "unseen": []
+              },
+              "from_chat": {
+                "session": "ses_made_up_11",
+                "said": [
+                  {
+                    "source": "model",
+                    "text": "Said where the date and the sender come from",
+                    "cut": false,
+                    "unseen": []
+                  }
+                ]
               }
             },
             {
               "skill_rev": "rev_made_up_invoice_first",
               "saved_at": "2026-11-02T16:40:00Z",
-              "author": "lamplighter",
+              "author": "you",
               "text": {
                 "source": "model",
                 "text": "Name the file as date, sender, amount.\nNever rename a file that is not an invoice.",
@@ -415,7 +426,18 @@
           ],
           "at_pos": 40,
           "files": [],
-          "websites": []
+          "websites": [],
+          "from_chat": {
+            "session": "ses_made_up_1",
+            "said": [
+              {
+                "source": "model",
+                "text": "Numbered the steps, and put the name in code",
+                "cut": false,
+                "unseen": []
+              }
+            ]
+          }
         }
       }
     },

@@ -147,7 +147,7 @@ from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_changing import SkillChanges
+from lamplighter.app.skill_tools import SkillTools
 from lamplighter.app.stay_awake import StayAwake
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
@@ -393,9 +393,8 @@ class ServiceParts:
     built to run where `place` says.
     `job_tools(saved, zone, phone_paired)` gives the tool that proposes a
     job, on the store's saved jobs, a reader of your zone, which gives None when
-    none is set, and one that says whether a phone is paired. `skill_tools`
-    is the tool that proposes a skill. `open_stores` opens the stores once
-    the folder is locked. `held` holds the model
+    none is set, and one that says whether a phone is paired. `open_stores`
+    opens the stores once the folder is locked. `held` holds the model
     key, the bot's token and the ping URL from the Keychain (see
     `HeldSecrets` for when each is read), `secrets` is the Keychain store
     itself, and `redaction` the scrubber every store and log line was
@@ -456,7 +455,6 @@ class ServiceParts:
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: JobTools
-    skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
@@ -738,15 +736,15 @@ def store_tools(
     zone: Callable[[], str | None],
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
-    skill_changes: tuple[ToolProvider, ...],
+    skill_tools: tuple[ToolProvider, ...],
     told_zone: Callable[[], ZoneInfo],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
     with every job in sight: a session that may use any model gets only the
-    jobs that are not kept on this Mac. `skill_changes` is the tool that
-    changes a skill, or nothing in a service that has no settings file.
+    jobs that are not kept on this Mac. `skill_tools` are the tools that make
+    and change a skill, or nothing in a service that has no settings file.
     `told_zone` gives the zone of the days your use is counted in, which are
     the days the app shows.
     """
@@ -775,8 +773,7 @@ def store_tools(
             *chats,
             use_for("run"),
             *reminding,
-            parts.skill_tools,
-            *skill_changes,
+            *skill_tools,
         ),
         (
             jobs,
@@ -784,8 +781,7 @@ def store_tools(
             *private_chats,
             use_for("private_run"),
             *reminding,
-            parts.skill_tools,
-            *skill_changes,
+            *skill_tools,
         ),
         opened.stores.disk_folders,
     )
@@ -2262,12 +2258,12 @@ class _Service:
                 models=self._models_for_jobs,
                 phone_paired=self._phone_paired,
             ),
-            self._skill_changes(),
+            self._skill_tools(),
             self._told_zone,
         )
 
-    def _skill_changes(self) -> tuple[ToolProvider, ...]:
-        # The tool that changes a skill writes your draft too. A service a test
+    def _skill_tools(self) -> tuple[ToolProvider, ...]:
+        # The tools that write a skill write your draft too. A service a test
         # builds with no wiring has no settings file to read a draft from.
         wiring = self._parts.wiring
         if wiring is None:
@@ -2284,7 +2280,7 @@ class _Service:
         )
         # A client with a page of any of these open hears of the change.
         told = partial(self._opened.signals.collections_changed, VERSION_COLLECTIONS)
-        return (SkillChanges(stores, told),)
+        return (SkillTools(stores, self._opened.stores.deleted, told),)
 
     async def _skill_problem(self, name: str) -> str | Failure | None:
         # A job runs on the active config, whatever the chat that sets it up

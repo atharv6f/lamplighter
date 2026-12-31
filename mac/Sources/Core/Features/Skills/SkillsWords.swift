@@ -22,14 +22,13 @@ public enum SkillsWords {
     /// What the list says when no skill in use fits what was typed.
     public static let noSkillFits: AppWords = "No skill in use has that name."
     /// In the composer, before the skill picked for the next message.
-    public static let pickedFor: AppWords = "With the skill"
+    public static let pickedFor: AppWords = "Skill for this message:"
     /// Drops the skill picked.
     public static let dropPick: AppWords = "Don't use it"
-    /// By the card of a question that saves a skill, besides "Write it
-    /// yourself" and "All skills".
-    public static let putInUseNow: AppWords = "Put it in use now, without a trial"
-    /// Why that control is off on a live service.
-    public static let keepItFirst: AppWords = "Keep it first, then put it in use from Skills"
+    /// On the card of a question that makes a skill, shows its text.
+    public static let showItsText: AppWords = "Show its instructions"
+    /// Puts that text away again.
+    public static let hideItsText: AppWords = "Hide its instructions"
     /// The page "Improvement".
     public static let improvement: AppWords = "Improvement"
     /// What the page "Improvement" says under its title.
@@ -229,12 +228,14 @@ public enum SkillsWords {
     /// The menu on a skill's page.
     public static let more: AppWords = "More"
     /// The page of the texts a skill had before, and the press that opens it.
-    public static let earlierVersions: AppWords = "Earlier versions"
-    /// Why that press is off.
-    public static let noEarlierVersion: AppWords = "There's no earlier version yet."
+    public static let itsVersions: AppWords = "Versions"
     /// What that page says under its title.
     public static let versionsOfOneLead: AppWords =
-        "Open one to see what going back to it would change."
+        "Open an earlier one to see what going back to it would change."
+    /// By the version in use.
+    public static let inUseNow: AppWords = "In use now"
+    /// Before the chat a version was asked in.
+    public static let askedIn: AppWords = "Asked in"
     /// Before who wrote a version.
     public static let by: AppWords = "by"
     /// The press that puts a version back.
@@ -253,6 +254,8 @@ public enum SkillsWords {
     public static let namesNoWebsite: AppWords = "It names no website."
     /// Before the websites its texts name.
     public static let namesWebsites: AppWords = "It names these websites:"
+    /// Before the lines of it that have something installed.
+    public static let asksToInstall: AppWords = "It asks for something to be installed:"
     /// Before the files that came with it and are not added.
     public static let leftOut: AppWords = "These came with it and won't be added:"
     /// Before the one line every chat is given about it.
@@ -304,7 +307,7 @@ public enum SkillsWords {
     public static let cantBeAdded: AppWords = "This can't be added"
     /// What a refused skill asks for.
     public static let unsafe = WordTable<UnsafeSkill>([
-        .installs: "It asks for another program to be installed.",
+        .runsDownload: "It would have a program fetched from the web and run.",
         .loadsLater:
             "It asks for more instructions from the web each time it's used, so you couldn't read them first.",
         .hidesText: "It has characters that don't show on a screen, so words can hide in it.",

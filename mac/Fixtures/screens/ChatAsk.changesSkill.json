@@ -444,36 +444,18 @@
               }
             },
             {
-              "name": "old",
+              "name": "changes",
               "value": {
-                "text": "- End with the names of everyone who came.",
+                "text": "[{\"old\":\"- End with the names of everyone who came.\",\"new\":\"- End with who does what by when.\"},{\"old\":\"\",\"new\":\"- Keep it to one page.\"}]",
                 "source": "model",
                 "unseen": [],
                 "cut": false
               }
             },
             {
-              "name": "new",
+              "name": "what_changed",
               "value": {
-                "text": "- End with who does what by when.",
-                "source": "model",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "name": "private",
-              "value": {
-                "text": "false",
-                "source": "model",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "name": "outside",
-              "value": {
-                "text": "false",
+                "text": "Ended with who does what, on one page",
                 "source": "model",
                 "unseen": [],
                 "cut": false
@@ -497,7 +479,6 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": null,
           "changed_files": null,
           "change": null,
           "ending": null,
@@ -546,36 +527,18 @@
             }
           },
           {
-            "name": "old",
+            "name": "changes",
             "value": {
-              "text": "- End with the names of everyone who came.",
+              "text": "[{\"old\":\"- End with the names of everyone who came.\",\"new\":\"- End with who does what by when.\"},{\"old\":\"\",\"new\":\"- Keep it to one page.\"}]",
               "source": "model",
               "unseen": [],
               "cut": false
             }
           },
           {
-            "name": "new",
+            "name": "what_changed",
             "value": {
-              "text": "- End with who does what by when.",
-              "source": "model",
-              "unseen": [],
-              "cut": false
-            }
-          },
-          {
-            "name": "private",
-            "value": {
-              "text": "false",
-              "source": "model",
-              "unseen": [],
-              "cut": false
-            }
-          },
-          {
-            "name": "outside",
-            "value": {
-              "text": "false",
+              "text": "Ended with who does what, on one page",
               "source": "model",
               "unseen": [],
               "cut": false
@@ -599,7 +562,6 @@
         "job": null,
         "parent": null,
         "proposes_job": null,
-        "proposes_skill": null,
         "changed_files": null,
         "change": null,
         "ending": null,
@@ -656,36 +618,18 @@
                 }
               },
               {
-                "name": "old",
+                "name": "changes",
                 "value": {
-                  "text": "- End with the names of everyone who came.",
+                  "text": "[{\"old\":\"- End with the names of everyone who came.\",\"new\":\"- End with who does what by when.\"},{\"old\":\"\",\"new\":\"- Keep it to one page.\"}]",
                   "source": "model",
                   "unseen": [],
                   "cut": false
                 }
               },
               {
-                "name": "new",
+                "name": "what_changed",
                 "value": {
-                  "text": "- End with who does what by when.",
-                  "source": "model",
-                  "unseen": [],
-                  "cut": false
-                }
-              },
-              {
-                "name": "private",
-                "value": {
-                  "text": "false",
-                  "source": "model",
-                  "unseen": [],
-                  "cut": false
-                }
-              },
-              {
-                "name": "outside",
-                "value": {
-                  "text": "false",
+                  "text": "Ended with who does what, on one page",
                   "source": "model",
                   "unseen": [],
                   "cut": false
@@ -709,7 +653,6 @@
             "job": null,
             "parent": null,
             "proposes_job": null,
-            "proposes_skill": null,
             "changed_files": null,
             "change": null,
             "ending": "yes",
@@ -768,36 +711,18 @@
                       }
                     },
                     {
-                      "name": "old",
+                      "name": "changes",
                       "value": {
-                        "text": "- End with the names of everyone who came.",
+                        "text": "[{\"old\":\"- End with the names of everyone who came.\",\"new\":\"- End with who does what by when.\"},{\"old\":\"\",\"new\":\"- Keep it to one page.\"}]",
                         "source": "model",
                         "unseen": [],
                         "cut": false
                       }
                     },
                     {
-                      "name": "new",
+                      "name": "what_changed",
                       "value": {
-                        "text": "- End with who does what by when.",
-                        "source": "model",
-                        "unseen": [],
-                        "cut": false
-                      }
-                    },
-                    {
-                      "name": "private",
-                      "value": {
-                        "text": "false",
-                        "source": "model",
-                        "unseen": [],
-                        "cut": false
-                      }
-                    },
-                    {
-                      "name": "outside",
-                      "value": {
-                        "text": "false",
+                        "text": "Ended with who does what, on one page",
                         "source": "model",
                         "unseen": [],
                         "cut": false
@@ -821,7 +746,6 @@
                   "job": null,
                   "parent": null,
                   "proposes_job": null,
-                  "proposes_skill": null,
                   "changed_files": null,
                   "change": null,
                   "ending": "yes",

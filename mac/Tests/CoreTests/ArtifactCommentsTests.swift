@@ -17,7 +17,7 @@ private func part(_ number: Int) -> PartId {
 }
 
 /// An artifact with this many parts.
-private func shown(parts: Int = 2) throws -> ShownArtifact {
+func artifactShown(parts: Int = 2) throws -> ShownArtifact {
     let text = (1...parts).map {
         #"{"id":"\#(part($0).rawValue)","kind":"text","name":"","settings":{},"body":{}}"#
     }
@@ -68,7 +68,7 @@ private func comment(
 }
 
 @Test func aPressIsTakenOnlyOnAPartTheArtifactHas() throws {
-    let artifact = try shown()
+    let artifact = try artifactShown()
     let pressed = try #require(
         PressedPart(press(part(2).rawValue, " What \n to  bring "), in: artifact))
     #expect(pressed.part == part(2))
@@ -81,7 +81,7 @@ private func comment(
 }
 
 @Test func theWordsMarkedGoAlongAndAreNeverTooLong() throws {
-    let artifact = try shown()
+    let artifact = try artifactShown()
     let id = part(1).rawValue
     let some = try #require(PressedPart(press(id, words: "bread"), in: artifact))
     #expect(some.marked == MarkedWords(before: "a ", words: "bread", after: " b"))
@@ -94,13 +94,13 @@ private func comment(
 }
 
 @Test func onAPageOfOnePartTheThingPressedIsWhatTheCommentIsAbout() throws {
-    let pressed = try #require(PressedPart(press(nil, "Rent"), in: shown(parts: 1)))
+    let pressed = try #require(PressedPart(press(nil, "Rent"), in: artifactShown(parts: 1)))
     #expect(pressed.part == part(1))
     #expect(pressed.marked == MarkedWords(before: "", words: "Rent", after: ""))
     #expect(pressed.shownMarked == nil)
     // No more goes along than the label shows.
     let long = String(repeating: "x", count: 100)
-    let cut = try #require(PressedPart(press(nil, long), in: shown(parts: 1)))
+    let cut = try #require(PressedPart(press(nil, long), in: artifactShown(parts: 1)))
     #expect(cut.label == RecordText((cut.marked?.words ?? "") + "…"))
 }
 
@@ -223,7 +223,7 @@ private func comment(
     async throws
 {
     let rig = await Beside()
-    rig.comments.press(press(part(2).rawValue, words: "bread"), in: try shown())
+    rig.comments.press(press(part(2).rawValue, words: "bread"), in: try artifactShown())
     #expect(rig.beside.marks.contains(#""pressed":"\#(part(2).rawValue)""#))
     async let sent = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
@@ -253,7 +253,7 @@ private func comment(
     async throws
 {
     let rig = await Beside()
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     let part = rig.comments.pressed
     var back: [String] = []
     rig.comments.takeBack = {
@@ -271,14 +271,14 @@ private func comment(
 @MainActor @Test(.timeLimit(.minutes(1))) func withNoChatNoPartIsPressed() async throws {
     let rig = await Beside()
     let comments = ChatComments(ofNoChat: rig.acts.link.loader)
-    comments.press(press(part(1).rawValue), in: try shown())
+    comments.press(press(part(1).rawValue), in: try artifactShown())
     #expect(!comments.canWrite)
     #expect(comments.pressed == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func thePartIsLetGo() async throws {
     let rig = await Beside()
-    let artifact = try shown()
+    let artifact = try artifactShown()
     rig.comments.press(press(part(1).rawValue), in: artifact)
     rig.comments.press(press("p-0000000000ff"), in: artifact)
     #expect(rig.comments.pressed == nil)
@@ -376,7 +376,7 @@ private func comment(
 {
     let composer = Composer(isEmpty: composerIsEmpty)
     rig.comments.takeBack = { composer.take($0) }
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     async let sent: Void = rig.comments.send("Shorter")
     _ = await sentCall(rig.farEnd)
     rig.acts.sendSwitch.mayBeSent = false
@@ -467,7 +467,7 @@ private func comment(
 {
     let rig = await Beside()
     await rig.holds([])
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     async let sent: Void = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
     guard case .object(let params)? = call["params"], case .string(let made)? = params["comment"]

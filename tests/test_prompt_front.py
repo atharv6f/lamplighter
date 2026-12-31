@@ -18,6 +18,7 @@ from lamplighter.core.harness_texts import (
     MODEL_AT_A_PROVIDER,
     MODEL_ON_THIS_MAC,
 )
+from lamplighter.core.prompt_front import with_skills
 from lamplighter.ports import Event
 
 SYSTEM = "You are a made-up helper."
@@ -45,16 +46,19 @@ def test_instructions_that_are_empty_are_left_out(instructions: str | None) -> N
     )
 
 
-def test_the_index_is_left_out_when_there_is_no_skill() -> None:
-    assert front_texts(SYSTEM, None, ()) == (SYSTEM, AUTHORITY_ORDER, ABOUT_LAMPLIGHTER)
-
-
-def test_the_facts_come_after_the_instructions_when_there_is_no_skill() -> None:
-    texts = front_texts(SYSTEM, "Answer in metric units.", ())
-    assert texts[2:] == (
-        "<standing_instructions>\nAnswer in metric units.\n</standing_instructions>",
+def test_an_empty_index_is_there_when_there_is_no_skill() -> None:
+    assert front_texts(SYSTEM, None, ()) == (
+        SYSTEM,
+        AUTHORITY_ORDER,
+        f"<available_skills>\n</available_skills>\n{LOAD_SKILL_LINE}",
         ABOUT_LAMPLIGHTER,
     )
+
+
+def test_a_chats_own_list_of_skills_takes_the_place_of_the_runs() -> None:
+    begun = front_texts(SYSTEM, "A.", ())
+    assert with_skills(front_texts(SYSTEM, "A.", SKILLS), ()) == begun
+    assert with_skills(begun, SKILLS) == front_texts(SYSTEM, "A.", SKILLS)
 
 
 def test_a_sessions_memory_index_comes_last_after_the_facts() -> None:
@@ -104,7 +108,7 @@ def test_every_text_the_code_puts_in_the_front_is_one_of_the_fixed_texts() -> No
 
 def test_instructions_are_put_in_as_they_are() -> None:
     text = "  <b>keep</b> & this\r\n"
-    (_, _, wrapped, _) = front_texts(SYSTEM, text, ())
+    (_, _, wrapped, _, _) = front_texts(SYSTEM, text, ())
     assert wrapped == f"<standing_instructions>\n{text}\n</standing_instructions>"
 
 

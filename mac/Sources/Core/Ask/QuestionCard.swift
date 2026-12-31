@@ -15,7 +15,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     case change
     /// `proposes_job`: a job and its check.
     case job
-    /// `proposes_skill`: a skill's text.
+    /// A new skill: the line that says when it is used, and its text.
     case skill
 }
 
@@ -77,7 +77,7 @@ public struct AskedChange: Sendable, Equatable {
     /// "replace all" when it is off, as it is unless the call says so.
     func named(besides shown: Set<String>) -> [(index: Int, argument: Argument)] {
         let isEdit = !edit.isEmpty
-        let inEdit = isEdit ? EditArguments.of(label: label)?.all : nil
+        let inEdit = isEdit ? argumentsInEdit(label: label) : nil
         let drawn = shown.union(inEdit ?? [])
         return arguments.enumerated().filter { _, argument in
             let isOff = argument.name == "replace_all" && argument.value.text == "false"
@@ -584,7 +584,7 @@ extension Question {
         var set: Set<CardField> = []
         if changedFiles != nil || change != nil { set.insert(.change) }
         if proposesJob != nil { set.insert(.job) }
-        if proposesSkill != nil { set.insert(.skill) }
+        if label == newSkillLabel, also?.isEmpty != false { set.insert(.skill) }
         return set
     }
 }
