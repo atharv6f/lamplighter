@@ -34,6 +34,9 @@ public struct MessageRow: Sendable, Equatable {
     public internal(set) var versions: MessageVersions? = nil
     /// Whether the owner can change it.
     public internal(set) var canChange = false
+    /// Whether the owner can take it back, to change it or to leave it out.
+    /// Only one that no run has read.
+    public private(set) var canTakeBack = false
 }
 
 /// The words of a message.
@@ -51,10 +54,10 @@ public enum MessageMoment: Sendable, Equatable {
     /// Saved and waiting for a worker, with the work ahead of it when
     /// another session is ahead in the line.
     case waiting(WorkAhead?)
+    /// Sent while a run works, which reads it before it asks its model again.
+    case next(RunId)
     /// Held by safe mode. Nothing has run.
     case kept
-    /// The owner took it back before it ran.
-    case takenBack
     /// On its way, with no answer yet.
     case sending
     /// The service answered with its id, and nothing more has come.
@@ -76,17 +79,17 @@ extension MessageRow {
     }
 
     /// The row of a message item. One with no run is waiting, unless safe
-    /// mode holds it or it was taken back.
-    init(saved message: MessageItem, ahead: WorkAhead?) {
+    /// mode holds it: for the open run, if there is one, or for a worker.
+    init(saved message: MessageItem, ahead: WorkAhead?, openRun: RunId? = nil) {
         let moment: MessageMoment =
-            if message.takenBack {
-                .takenBack
-            } else if message.kept {
+            if message.kept {
                 .kept
-            } else if message.run == nil {
-                .waiting(ahead)
-            } else {
+            } else if message.run != nil {
                 .saved
+            } else if let openRun, message.standsInFor == nil {
+                .next(openRun)
+            } else {
+                .waiting(ahead)
             }
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
@@ -94,6 +97,11 @@ extension MessageRow {
             links: message.links ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
             send: nil, replaces: message.standsInFor)
+        // A press on an answer, a message about a thing on a page, and one in
+        // place of another can't be written again in the message box.
+        canTakeBack =
+            message.run == nil && !message.kept && message.answers == nil
+            && message.about == nil && message.replaces == nil
     }
 }
 
