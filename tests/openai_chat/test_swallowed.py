@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from lamplighter.adapters.openai_chat.swallowed import give_back_swallowed
+from lamplighter.adapters.openai_chat.swallowed import as_it_ended, give_back_swallowed
 from lamplighter.ports import (
     JsonObject,
     JsonValue,
@@ -32,7 +32,6 @@ SCHEMA: dict[str, Any] = {
         "times": {"type": "integer"},
     },
 }
-TOOLS = ("edit_list", "end_job")
 
 
 def swallowed(name: str, text: str) -> str:
@@ -42,7 +41,7 @@ def swallowed(name: str, text: str) -> str:
 
 def test_the_argument_after_an_empty_one_is_given_back() -> None:
     came = {"path": "list.txt", "new_text": swallowed("old_text", "- tea\n- milk")}
-    assert give_back_swallowed(came, SCHEMA, TOOLS) == {
+    assert give_back_swallowed(came, SCHEMA) == {
         "path": "list.txt",
         "new_text": "",
         "old_text": "- tea\n- milk",
@@ -51,12 +50,12 @@ def test_the_argument_after_an_empty_one_is_given_back() -> None:
 
 def test_an_empty_one_before_an_empty_last_one_is_given_back() -> None:
     came = {"new_text": "</parameter>\n<parameter=old_text>"}
-    assert give_back_swallowed(came, SCHEMA, TOOLS) == {"new_text": "", "old_text": ""}
+    assert give_back_swallowed(came, SCHEMA) == {"new_text": "", "old_text": ""}
 
 
 def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
     came = {"new_text": swallowed("note", swallowed("old_text", "- tea"))}
-    assert give_back_swallowed(came, SCHEMA, TOOLS) == {
+    assert give_back_swallowed(came, SCHEMA) == {
         "new_text": "",
         "note": "",
         "old_text": "- tea",
@@ -64,21 +63,43 @@ def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
 
 
 CALL_ENDED = "</parameter>\n</function>\n</tool_call>"
-NEXT = "<tool_call>\n<function=end_job>\n<parameter=ending>\ndone"
+AGAIN = "<tool_call>\n<function=edit_list>\n<parameter=path>\n"
 
 
-@pytest.mark.parametrize("after", ["", NEXT, f"\n{NEXT}"])
-def test_an_empty_last_one_holds_nothing_of_what_comes_after_its_call(
-    after: str,
-) -> None:
-    last = CALL_ENDED + after
-    came = {"new_text": "- tea", "old_text": last}
-    given = give_back_swallowed(came, SCHEMA, TOOLS)
-    assert given == {"new_text": "- tea", "old_text": ""}
-    # So a local model leaves two empty in a row.
-    came = {"new_text": "</parameter>\n<parameter=old_text>", "old_text": last}
-    given = give_back_swallowed(came, SCHEMA, TOOLS)
-    assert given == {"new_text": "", "old_text": ""}
+def raw(*pairs: tuple[str, JsonValue]) -> str:
+    """Give arguments as a server's text, in which a name can come twice."""
+    return "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in pairs) + "}"
+
+
+@pytest.mark.parametrize("after", ["", f"{AGAIN}list.txt", f"\n{AGAIN}list.txt"])
+def test_a_call_ends_where_the_model_ended_it(after: str) -> None:
+    # What the server made the model write after its call is not the call's.
+    came = raw(
+        ("path", "list.txt"),
+        ("new_text", "- tea"),
+        ("old_text", CALL_ENDED + after),
+        ("note", "placeholder"),
+        ("new_text", "- made up"),
+    )
+    wrote = {"path": "list.txt", "new_text": "- tea", "old_text": ""}
+    assert as_it_ended("edit_list", came) == wrote
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        # Another call began there. Taken as ended, that one would be lost.
+        f"{CALL_ENDED}{AGAIN}other.txt",
+        CALL_ENDED + AGAIN.replace("edit_list", "end_job") + "list.txt",
+        # A text about the end of a call.
+        f"{CALL_ENDED} ends a call.",
+        f"It ends with {CALL_ENDED}",
+        "- milk",
+    ],
+)
+def test_a_call_that_did_not_end_inside_a_value_is_let_be(last: str) -> None:
+    came = raw(("path", "list.txt"), ("new_text", last), ("old_text", "- tea"))
+    assert as_it_ended("edit_list", came) is None
 
 
 @pytest.mark.parametrize(
@@ -92,7 +113,7 @@ def test_an_empty_last_one_holds_nothing_of_what_comes_after_its_call(
     ],
 )
 def test_it_is_read_as_its_own_kind(name: str, text: str, read: object) -> None:
-    given = give_back_swallowed({"new_text": swallowed(name, text)}, SCHEMA, TOOLS)
+    given = give_back_swallowed({"new_text": swallowed(name, text)}, SCHEMA)
     assert given == {"new_text": "", name: read}
 
 
@@ -103,7 +124,7 @@ def test_one_the_model_wrote_once_more_is_there_once(
     name: str, text: str, read: JsonValue
 ) -> None:
     came: JsonObject = {"new_text": swallowed(name, text), name: read}
-    assert give_back_swallowed(came, SCHEMA, TOOLS) == {"new_text": "", name: read}
+    assert give_back_swallowed(came, SCHEMA) == {"new_text": "", name: read}
 
 
 @pytest.mark.parametrize(
@@ -115,16 +136,12 @@ def test_one_the_model_wrote_once_more_is_there_once(
         {"new_text": "It ends with " + swallowed("old_text", "- tea")},
         # Its name is followed by more on the same line.
         {"new_text": "</parameter>\n<parameter=old_text>- tea"},
-        # A text about the end of a call goes on, or names a tool nobody has.
-        {"new_text": f"{CALL_ENDED} ends a call."},
-        {"new_text": CALL_ENDED + NEXT.replace("end_job", "made_up")},
-        {"new_text": f"It ends with {CALL_ENDED}"},
         {"new_text": "", "old_text": "- tea"},
         {"times": 2},
     ],
 )
 def test_any_other_call_stays_as_it_came(came: dict[str, Any]) -> None:
-    assert give_back_swallowed(came, SCHEMA, TOOLS) == came
+    assert give_back_swallowed(came, SCHEMA) == came
 
 
 def the_call(dialect: Dialect, came: dict[str, Any]) -> ToolCallPart:
@@ -190,3 +207,22 @@ def test_a_text_that_ends_in_the_next_call_makes_one_nobody_can_read(
 def test_a_text_about_calls_stays_as_it_came(text: str) -> None:
     call = the_call(DIALECTS[0], {"new_text": text})
     assert call.arguments == {"new_text": text}
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_two_empty_ones_at_the_end_of_a_call_are_read_as_empty(
+    dialect: Dialect,
+) -> None:
+    came = {
+        "path": "list.txt",
+        "new_text": "</parameter>\n<parameter=old_text>",
+        "old_text": f"{CALL_ENDED}{AGAIN}list.txt",
+        "note": "placeholder",
+    }
+    call = the_call(dialect, came)
+    assert call.arguments == {"path": "list.txt", "new_text": "", "old_text": ""}
+
+
+def test_a_call_that_ran_on_into_another_is_refused() -> None:
+    came = {"path": "a.txt", "old_text": f"{CALL_ENDED}{AGAIN}b.txt", "new_text": "- b"}
+    assert the_call(DIALECTS[0], came).arguments is None
