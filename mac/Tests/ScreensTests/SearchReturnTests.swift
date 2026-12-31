@@ -45,12 +45,36 @@ private let search = URL(fileURLWithPath: #filePath)
     window.sendEvent(event)
 }
 
+@MainActor private func fields(in view: NSView) -> [NSTextField] {
+    ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+}
+
+/// The search's own context, which says when the search has worked out a row
+/// that leads to one route: its rows are no views of AppKit's to look for.
+@MainActor private final class RowsWorkedOut {
+    private var routes: [Route] = []
+
+    func has(_ route: Route) -> Bool { routes.contains(route) }
+
+    func watching(_ context: ScreenContext) -> ScreenContext {
+        ScreenContext(
+            source: context.source, acts: context.acts, navigation: context.navigation,
+            state: context.state, lamp: context.lamp, zone: context.zone, now: context.now,
+            partViews: context.partViews, local: context.local,
+            opens: { route in
+                self.routes.append(route)
+                return context.opens(route)
+            }, macZone: context.macZone, services: context.services)
+    }
+}
+
 @MainActor @Test(.timeLimit(.minutes(2)))
 func returnOpensTheFirstRowWhenTheAnswerCameAfterTheWords() async throws {
     let (frame, answer) = try openedSearch()
     let context = ShellWindow.picture(of: frame).context
+    let rows = RowsWorkedOut()
     let host = NSHostingView(
-        rootView: SearchView(context: context).frame(width: 1000, height: 700))
+        rootView: SearchView(context: rows.watching(context)).frame(width: 1000, height: 700))
     // Far off every screen, and with no title bar: AppKit moves a window that
     // has one onto the screen, in front of whoever is working on this Mac.
     let window = NSWindow(
@@ -73,10 +97,18 @@ func returnOpensTheFirstRowWhenTheAnswerCameAfterTheWords() async throws {
         return true
     }
 
-    // The search takes the keys as it opens.
-    try #require(await draws(within: .seconds(50)) { window.firstResponder is NSTextView })
-    let field = try #require(window.firstResponder as? NSTextView)
-    field.insertText("phone", replacementRange: NSRange(location: NSNotFound, length: 0))
+    /// The field's keyboard. A window that another test opens at the same time
+    /// can take it from this one, and then it is given back.
+    func keyboard() throws -> NSTextView {
+        if !(window.firstResponder is NSTextView) {
+            window.makeFirstResponder(fields(in: host).first)
+        }
+        return try #require(window.firstResponder as? NSTextView)
+    }
+
+    try #require(await draws(within: .seconds(50)) { !fields(in: host).isEmpty })
+    let nowhere = NSRange(location: NSNotFound, length: 0)
+    try keyboard().insertText("phone", replacementRange: nowhere)
     // The words' read goes out, so the view has drawn them with no answer.
     let asked = { frame.source.loader.entries.keys.contains { $0.call == answer.method } }
     try #require(await draws(within: .seconds(50), until: asked))
@@ -84,17 +116,18 @@ func returnOpensTheFirstRowWhenTheAnswerCameAfterTheWords() async throws {
 
     frame.source.loader.holdAnswers([answer])
     let params = try #require(searchParams("phone"))
-    let first = searchState(
-        words: "phone", answer: frame.source.loader.state(Calls.searchFind, params),
-        store: frame.source.store, now: context.now(), zone: context.zone, opens: context.opens
-    ).openings.first
-    #expect(first != nil)
-    // The rows are no views of AppKit's to look for, and before they are drawn
-    // Return has nothing to open. A busy Mac draws late, so Return is pressed again.
-    for _ in 1...40 where frame.navigation.current == .home {
-        _ = try await draws(within: .milliseconds(500)) { false }
-        try pressReturn(in: window)
-        _ = try await draws(within: .milliseconds(500)) { frame.navigation.current != .home }
-    }
-    #expect(frame.navigation.current == first)
+    let first = try #require(
+        searchState(
+            words: "phone", answer: frame.source.loader.state(Calls.searchFind, params),
+            store: frame.source.store, now: context.now(), zone: context.zone,
+            opens: context.opens
+        ).openings.first)
+    try #require(await draws(within: .seconds(50)) { rows.has(first) })
+    // Time for what was worked out to reach the screen.
+    _ = try await draws(within: .milliseconds(200)) { false }
+
+    // Once: a second press would open the row also when the first was lost.
+    _ = try keyboard()
+    try pressReturn(in: window)
+    #expect(try await draws(within: .seconds(10)) { frame.navigation.current == first })
 }
