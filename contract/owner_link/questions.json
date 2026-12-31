@@ -249,11 +249,6 @@
      "For a question that sets up a job: the job, its check and its first-look script, whole."
     ],
     [
-     "proposes_skill",
-     "MarkedText?",
-     "For a question that saves a skill: the skill's text, whole."
-    ],
-    [
      "changed_files",
      "[ChangedFile]?",
      "For a push: the changed files, each one that can run code marked."

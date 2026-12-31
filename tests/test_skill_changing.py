@@ -65,7 +65,7 @@ def asked(
     made_up: JsonObject = {
         "skill": "letters",
         "changes": [{"old": old, "new": new}],
-        "said": "Signed with first names",
+        "what_changed": "Signed with first names",
         "private": False,
         "outside": False,
         "from_chat": "chat-1",
@@ -124,14 +124,16 @@ def test_all_that_one_ask_changes_is_one_version_however_often_it_saves(
 ) -> None:
     kit = Kit(tmp_path)
     kit.changed()
-    kit.changed(old="", new="- Add the date.", said="Added the date")
+    kit.changed(old="", new="- Add the date.", what_changed="Added the date")
     held = kit.history()
     # The way back leads to before the whole ask.
     assert [text.text for text in held.earlier] == [LETTERS]
     assert held.current is not None and held.current.ask is not None
     assert held.current.ask.said == ("Signed with first names", "Added the date")
     # The next ask makes the next version.
-    kit.changed(old="", new="- Add the place.", said="Added it", from_run="run-2")
+    kit.changed(
+        old="", new="- Add the place.", what_changed="Added it", from_run="run-2"
+    )
     held = kit.history()
     assert len(held.earlier) == 2
     assert held.current is not None and held.current.ask is not None
@@ -176,7 +178,11 @@ def test_a_line_is_added_and_taken_out(tmp_path: Path) -> None:
 def test_the_model_has_to_say_which_line_it_replaces(tmp_path: Path) -> None:
     entry, _ = Kit(tmp_path).tool.list_tools()
     schema = entry.spec.arguments_schema
-    given: JsonObject = {"skill": "letters", "changes": [{"new": NEW}], "said": "x"}
+    given: JsonObject = {
+        "skill": "letters",
+        "changes": [{"new": NEW}],
+        "what_changed": "x",
+    }
     whole: JsonObject = {**given, "changes": [{"old": "", "new": NEW}]}
     assert problems(schema, given) and not problems(schema, whole)
 
@@ -441,7 +447,7 @@ def test_a_row_that_may_have_been_written_is_checked(tmp_path: Path) -> None:
 
 def change_call() -> ToolCallPart:
     """Give the change as the model asks for it, with nothing the harness puts in."""
-    given = {key: asked()[key] for key in ("skill", "changes", "said")}
+    given = {key: asked()[key] for key in ("skill", "changes", "what_changed")}
     return ToolCallPart(id="k1", name=CHANGE_SKILL, arguments=given)
 
 

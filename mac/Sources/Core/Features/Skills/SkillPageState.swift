@@ -36,6 +36,12 @@ public struct SkillShown: Sendable, Equatable {
     public let lines: [SkillsLine]
     /// Its other texts, which its instructions can name.
     public let files: [SkillFile]
+    /// Who wrote the text in use.
+    public let author: SkillAuthor
+    /// Since when it is in use. Nil when the service does not know.
+    public let inUseSince: Time?
+    /// The ask in a chat that made it, when one did.
+    public let fromChat: SkillFromChat?
     /// The texts it had before, newest first.
     public let versions: [SkillVersion]
     /// After a save: what the page says about it.
@@ -86,6 +92,9 @@ public func skillPageState(
                 text: answer.text,
                 lines: skillPageLines(answer.text, earlier: savedAt == nil ? nil : earlier?.text),
                 files: answer.files,
+                author: answer.skill.author,
+                inUseSince: answer.skill.inUseSince,
+                fromChat: answer.fromChat,
                 versions: answer.versions,
                 saved: savedAt.map {
                     skillSavedWords(at: $0, hasEarlier: earlier != nil, zone: zone)

@@ -8588,22 +8588,6 @@
    "sends_out": true,
    "strength": "necessary_only"
   },
-  "proposes_skill": {
-   "cut": true,
-   "source": "outside",
-   "text": "made-up text",
-   "unseen": [
-    {
-     "end": 7,
-     "name": "made-up text",
-     "start": 7
-    }
-   ],
-   "whole": {
-    "bytes": 7,
-    "id": "made-up text"
-   }
-  },
   "rule": "made-up text",
   "rule_reason": {
    "cut": true,
@@ -8967,22 +8951,6 @@
     "sends_out": true,
     "strength": "necessary_only"
    },
-   "proposes_skill": {
-    "cut": true,
-    "source": "outside",
-    "text": "made-up text",
-    "unseen": [
-     {
-      "end": 7,
-      "name": "made-up text",
-      "start": 7
-     }
-    ],
-    "whole": {
-     "bytes": 7,
-     "id": "made-up text"
-    }
-   },
    "rule": "made-up text",
    "rule_reason": {
     "cut": true,
@@ -9222,16 +9190,6 @@
      "replaces": "made-up Hash",
      "sends_out": true,
      "strength": "necessary_only"
-    },
-    "proposes_skill": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
     },
     "rule": "made-up text",
     "rule_reason": {
@@ -16579,16 +16537,6 @@
      "replaces": "made-up Hash",
      "sends_out": true,
      "strength": "necessary_only"
-    },
-    "proposes_skill": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
     },
     "rule": "made-up text",
     "rule_reason": {

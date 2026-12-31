@@ -431,7 +431,6 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": null,
           "changed_files": null,
           "change": null,
           "ending": "yes",

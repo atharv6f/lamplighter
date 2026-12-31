@@ -6293,9 +6293,6 @@ public struct Question: Codable, Sendable, Equatable {
     /// For a question that sets up a job: the job, its check and its first-look script, whole.
     public let proposesJob: JobDraft?
 
-    /// For a question that saves a skill: the skill's text, whole.
-    public let proposesSkill: MarkedText?
-
     /// For a push: the changed files, each one that can run code marked.
     public let changedFiles: [ChangedFile]?
 
@@ -6323,7 +6320,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -6361,7 +6358,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = job
         self.parent = parent
         self.proposesJob = proposesJob
-        self.proposesSkill = proposesSkill
         self.changedFiles = changedFiles
         self.change = change
         self.ending = ending
@@ -6411,7 +6407,6 @@ public struct Question: Codable, Sendable, Equatable {
         case job
         case parent
         case proposesJob = "proposes_job"
-        case proposesSkill = "proposes_skill"
         case changedFiles = "changed_files"
         case change
         case ending
@@ -6462,7 +6457,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = try container.decodeIfPresent(JobName.self, forKey: .job)
         self.parent = try container.decodeIfPresent(SessionId.self, forKey: .parent)
         self.proposesJob = try container.decodeIfPresent(JobDraft.self, forKey: .proposesJob)
-        self.proposesSkill = try container.decodeIfPresent(MarkedText.self, forKey: .proposesSkill)
         self.changedFiles = try container.decodeIfPresent([ChangedFile].self, forKey: .changedFiles)
         self.change = try container.decodeIfPresent(MarkedText.self, forKey: .change)
         self.ending = try container.decodeIfPresent(QuestionEnding.self, forKey: .ending)
@@ -6514,7 +6508,6 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(job, forKey: .job)
         try container.encodeIfPresent(parent, forKey: .parent)
         try container.encodeIfPresent(proposesJob, forKey: .proposesJob)
-        try container.encodeIfPresent(proposesSkill, forKey: .proposesSkill)
         try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
         try container.encodeIfPresent(change, forKey: .change)
         try container.encodeIfPresent(ending, forKey: .ending)

@@ -4848,9 +4848,6 @@ class Question:
     # whole.
     proposes_job: JobDraft | None = None
 
-    # For a question that saves a skill: the skill's text, whole.
-    proposes_skill: MarkedText | None = None
-
     # For a push: the changed files, each one that can run code marked.
     changed_files: tuple[ChangedFile, ...] | None = None
 

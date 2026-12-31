@@ -84,7 +84,7 @@ SPEC = ToolSpec(
                     "additionalProperties": False,
                 },
             },
-            "said": {
+            "what_changed": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100,
@@ -93,7 +93,7 @@ SPEC = ToolSpec(
                 " The person finds this version by it later.",
             },
         },
-        "required": ["skill", "changes", "said"],
+        "required": ["skill", "changes", "what_changed"],
         "additionalProperties": False,
     },
 )
@@ -127,7 +127,7 @@ def changed_skill(before: Before, arguments: JsonObject) -> SkillWrite | ToolRes
         before=in_use[name],
         after=after,
         record=record,
-        chat=from_chat(name, text_in(arguments, "said"), arguments),
+        chat=from_chat(name, text_in(arguments, "what_changed"), arguments),
         told=CHANGED.format(name=name),
     )
 

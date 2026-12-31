@@ -88,12 +88,15 @@ private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
 /// The argument that names what the call is about, for a label whose target
 /// does not say it as a person would.
 private let questionsNamingArgument = [
-    questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
+    questionsPressLabel: "element", "ran_job": "job", newSkillLabel: "name",
     changedSkillLabel: "skill", "sent_email": "subject", "saved_email_draft": "subject",
     "added_event": "summary",
 ]
 
-/// The label of a change to a line of a skill.
+/// The label of a new skill to make.
+let newSkillLabel = "proposed_skill"
+
+/// The label of a change to a skill.
 let changedSkillLabel = "changed_skill"
 
 /// The label of an ask for one folder of the Mac.
@@ -123,7 +126,7 @@ extension QuestionWords {
         case "researched_web": "Research this on the web?"
         case "ran_command": "Run this command?"
         case "ran_job": "Run this job now?"
-        case "proposed_skill": "Keep this new skill?"
+        case newSkillLabel: "Make this skill?"
         case changedSkillLabel: "Change this skill from now on?"
         case questionsPressLabel: "Press this on the page?"
         case "sent_email": "Send this email?"
