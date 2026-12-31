@@ -66,6 +66,8 @@ import Ports
     public let copies: (any PreviewCopies)?
     /// Word and Pages, for a copy of a document, in the owner's app only.
     public let documents: (any DocumentApps)?
+    /// Whether macOS opens the app at login, in the owner's app only.
+    public let loginItem: (any LoginItem)?
     /// The app's version, as it says it in its hello.
     public let appVersion: String
     /// New ids.
@@ -82,8 +84,8 @@ import Ports
         setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?,
         update: SettingsStepPress?, seen: SeenTracker?, trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
-        icons: (any AppIcons)?, copies: (any PreviewCopies)?,
-        documents: (any DocumentApps)?, appVersion: String, ids: any IdSource,
+        icons: (any AppIcons)?, copies: (any PreviewCopies)?, documents: (any DocumentApps)?,
+        loginItem: (any LoginItem)?, appVersion: String, ids: any IdSource,
         homeFolder: String?
     ) {
         self.steps = steps
@@ -101,6 +103,7 @@ import Ports
         self.icons = icons
         self.copies = copies
         self.documents = documents
+        self.loginItem = loginItem
         self.appVersion = appVersion
         self.ids = ids
         self.homeFolder = homeFolder

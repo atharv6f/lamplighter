@@ -1063,7 +1063,7 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " service on the Mac answers both all day and runs scheduled jobs.",
         f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
         " or on this Mac. What one here reads goes to others only by their yes, but"
-        " it may search the web; `Keep all work on this Mac` in the app stops that.",
+        " it may search the web; `Work offline` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -1690,7 +1690,7 @@ def stay_awake_asked(on: bool) -> str:
 
 
 def keep_here_asked(on: bool, held: int) -> str:
-    """Say in a challenge what switching "Keep all work on this Mac" does.
+    """Say in a challenge what switching "Work offline" does.
 
     `held` is how many pieces of work are held now, each named on a line
     of its own after this one.

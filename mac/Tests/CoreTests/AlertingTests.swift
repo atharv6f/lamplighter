@@ -177,6 +177,16 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     rig.stop()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aKindTheOwnerTurnedOffIsNotShown() async {
+    let rig = AlertRig()
+    rig.switches.set(.tellQuestions, to: false)
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    rig.stop()
+}
+
 @MainActor @Test func theSwitchStaysOffWhenTheOwnerDoesNotAllowThem() async {
     let notifier = NotificationList(ownerAnswers: .refused)
     let settings = SettingsTable()

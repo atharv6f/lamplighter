@@ -24,7 +24,7 @@ struct MemoryTestScreen: View {
             last: loader.state(Calls.memoryTestLast, MemoryTestLastParams()),
             operations: context.source.store.operations,
             today: context.source.store.status?.today, now: context.now(), zone: context.zone)
-        PlacePage(MemoryWords.testTitle) {
+        PlacePage(SetDeveloperWords.memoryTest) {
             BackLink(SetDeveloperWords.title) {
                 context.navigation.openTop(.settings(.developer))
             }

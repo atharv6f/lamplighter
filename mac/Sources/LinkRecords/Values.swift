@@ -2409,6 +2409,36 @@ public struct CameBackSort: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [CameBackSort] = [CameBackSort.changed, CameBackSort.added, CameBackSort.removed, CameBackSort.moved]
 }
 
+/// A kind of work the owner sets to Allow, Ask or Never in Settings.
+public struct PermissionKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Reads files in the folders the owner allowed.
+    public static let readFiles = PermissionKind(rawValue: "read_files")
+
+    /// Changes files in the folders the owner allowed.
+    public static let changeFiles = PermissionKind(rawValue: "change_files")
+
+    /// Opens websites and searches the web, and starts a helper that does.
+    public static let readWebsites = PermissionKind(rawValue: "read_websites")
+
+    /// Changes something in a connected app that nobody else sees and an undo takes back, such as a
+    /// draft.
+    public static let saveDrafts = PermissionKind(rawValue: "save_drafts")
+
+    /// Runs a command.
+    public static let runCommands = PermissionKind(rawValue: "run_commands")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PermissionKind] = [PermissionKind.readFiles, PermissionKind.changeFiles, PermissionKind.readWebsites, PermissionKind.saveDrafts, PermissionKind.runCommands]
+}
+
 /// What kind of failure a refusal is. These are the code's own kinds.
 public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

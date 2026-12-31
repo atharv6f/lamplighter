@@ -59,6 +59,9 @@ import SwiftUI
             Task { await app.alerting.run() }
             Task { await app.followFront() }
             Task { await app.followSetUp() }
+            // Option-Space opens the window also while it is closed.
+            Task { await app.followAnywhereSwitch() }
+            Task { await app.openOnAnywhereKey() }
             Task { await app.offerModels() }
             // A job may make slides with the window closed.
             Task { await layPagesOut(for: app) }

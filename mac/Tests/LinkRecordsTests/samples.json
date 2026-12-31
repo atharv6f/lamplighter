@@ -3799,25 +3799,6 @@
    }
   }
  },
- "FixedRule": {
-  "id": "made-up text",
-  "line": {
-   "cut": true,
-   "source": "outside",
-   "text": "made-up text",
-   "unseen": [
-    {
-     "end": 7,
-     "name": "made-up text",
-     "start": 7
-    }
-   ],
-   "whole": {
-    "bytes": 7,
-    "id": "made-up text"
-   }
-  }
- },
  "Folder": {
   "id": "made-up FolderId",
   "name": "made-up text",
@@ -7950,12 +7931,19 @@
  "OutwardEntry": {
   "at": "2026-12-09T22:15:04Z",
   "bytes": 7,
+  "changes": true,
   "count": 7,
   "outward_kind": "other",
   "rule": "made-up text",
   "run": "made-up RunId",
   "session": "made-up SessionId",
   "step": "made-up ItemId",
+  "to": "made-up text"
+ },
+ "OutwardSum": {
+  "changes": true,
+  "count": 7,
+  "outward_kind": "other",
   "to": "made-up text"
  },
  "OwnerFacts": {
@@ -8101,6 +8089,18 @@
   "path_kind": "made-up text",
   "to": "made-up text"
  },
+ "Permission": {
+  "decision": "skipped",
+  "kind": "run_commands"
+ },
+ "PermissionSetParams": {
+  "decision": "skipped",
+  "draft_hash": "made-up Hash",
+  "kind": "run_commands"
+ },
+ "PermissionSetReturns": {
+  "at_pos": 7
+ },
  "Phone": {
   "paired": true,
   "pairing_code": "made-up text",
@@ -8209,6 +8209,7 @@
    {
     "at": "2026-12-09T22:15:04Z",
     "bytes": 7,
+    "changes": true,
     "count": 7,
     "outward_kind": "other",
     "rule": "made-up text",
@@ -8219,9 +8220,14 @@
    }
   ],
   "next": "made-up Cursor",
-  "sums": {
-   "made_up_key": 7
-  }
+  "sums": [
+   {
+    "changes": true,
+    "count": 7,
+    "outward_kind": "other",
+    "to": "made-up text"
+   }
+  ]
  },
  "PrivacySetKeepHereParams": {
   "held_hash": "made-up Hash",
@@ -10429,29 +10435,18 @@
   ],
   "decision": "skipped",
   "id": "made-up text",
-  "shipped": true,
   "tool": "made-up text"
  },
  "RuleListParams": {},
  "RuleListReturns": {
   "at_pos": 7,
   "draft_hash": "made-up Hash",
-  "fixed": [
+  "permissions": [
    {
-    "id": "made-up text",
-    "line": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
-    }
+    "decision": "skipped",
+    "kind": "run_commands"
    }
   ],
-  "question_minutes": 7,
   "rules": [
    {
     "action_class": "external_message",
@@ -10460,39 +10455,9 @@
     ],
     "decision": "skipped",
     "id": "made-up text",
-    "shipped": true,
-    "tool": "made-up text"
-   }
-  ],
-  "suggested": [
-   {
-    "action_class": "external_message",
-    "command": [
-     "made-up text"
-    ],
-    "decision": "skipped",
-    "id": "made-up text",
-    "shipped": true,
     "tool": "made-up text"
    }
   ]
- },
- "RulePutParams": {
-  "before": "made-up text",
-  "draft_hash": "made-up Hash",
-  "rule": {
-   "action_class": "external_message",
-   "command": [
-    "made-up text"
-   ],
-   "decision": "skipped",
-   "id": "made-up text",
-   "shipped": true,
-   "tool": "made-up text"
-  }
- },
- "RulePutReturns": {
-  "at_pos": 7
  },
  "RuleRemoveParams": {
   "draft_hash": "made-up Hash",
@@ -10500,72 +10465,6 @@
  },
  "RuleRemoveReturns": {
   "at_pos": 7
- },
- "RuleTrial": {
-  "against_a_no": 7,
-  "examples": [
-   "made-up QuestionId"
-  ],
-  "looked_at": 7,
-  "refused": {
-   "cut": true,
-   "source": "outside",
-   "text": "made-up text",
-   "unseen": [
-    {
-     "end": 7,
-     "name": "made-up text",
-     "start": 7
-    }
-   ],
-   "whole": {
-    "bytes": 7,
-    "id": "made-up text"
-   }
-  },
-  "still_ask": 7,
-  "would_remove": 7
- },
- "RuleTryParams": {
-  "last": 7,
-  "rule": {
-   "action_class": "external_message",
-   "command": [
-    "made-up text"
-   ],
-   "decision": "skipped",
-   "id": "made-up text",
-   "shipped": true,
-   "tool": "made-up text"
-  }
- },
- "RuleTryReturns": {
-  "at_pos": 7,
-  "trial": {
-   "against_a_no": 7,
-   "examples": [
-    "made-up QuestionId"
-   ],
-   "looked_at": 7,
-   "refused": {
-    "cut": true,
-    "source": "outside",
-    "text": "made-up text",
-    "unseen": [
-     {
-      "end": 7,
-      "name": "made-up text",
-      "start": 7
-     }
-    ],
-    "whole": {
-     "bytes": 7,
-     "id": "made-up text"
-    }
-   },
-   "still_ask": 7,
-   "would_remove": 7
-  }
  },
  "Run": {
   "attempt": 7,
