@@ -108,6 +108,29 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
 
+### Checks that live in a chat
+
+A check watches one thing and tells you when it matters. Example: "I'm away for two weeks. If Rosa or the building office emails about the lease, tell me." It is a job with a `watch` and no page of its own. You set it up in a chat with `set_up_check`, it speaks in that chat, and all checks are listed at the foot of Jobs.
+
+- A check reads email of one account, or web pages, and not both. Code works out the job's times, tools and brief from `watch`, so what its card says and what is read can't drift apart. `change_job` and the job form refuse a check.
+- The model may ask you three questions in a row at most, in any chat. A fourth is refused, and it goes on with its best guess.
+- **Start** is a plain press and no touch. A look can only read what is connected and tell you, and it changes nothing.
+- `change_check` works only in the check's own chat. A change that makes it tell you more, sooner or for longer is made at once, with Undo, unless the chat asks before each change. One that reads something new or can tell you less asks first. A mail that talks the model into something can then never quietly silence a check.
+
+Each look is a run in a session of its own, which is shown nowhere. It has read tools only: the mail of its account, or the web, and also the calendars when it looks for anything that can't wait. A call that would need your yes is refused and never asked. A look at email also starts when new email comes, as "New email" above says. It ends with `end_look`, which holds what it found. A look that never calls it has failed.
+
+What a look found is saved in the `findings` table before the occurrence is settled, with ids made from the occurrence, so saving it twice saves it once. At each tick code decides what is told now:
+
+- A topic is told right away or at the time you gave. One you must act on before that time is told at once.
+- From 10 PM to 7 AM only what is due by the end of the next day is told, unless you said otherwise. The rest waits for 7.
+- A check that reads email from anyone tells two things a day at most as they come. The rest comes in one message at 7 the next morning, except what would be too late by then.
+
+The service writes what was found into the check's chat as one whole run, in one write, with no model. It waits while that chat has an open run, but the notification and the Jobs list don't wait. After a kill at any point the next tick sees what is there and does the rest.
+
+A failed look loses no mail: the next one gets everything since the last good look. A look at email is tried again after 5 minutes, then after an hour, then every 6 hours. The chat gets one message after two failures in a row, and the next only after a good look came between.
+
+When a look says that the words of the check's end hold, its card asks "This looks finished", with **End it** and **Keep going**. Only you end it, since a mail's author could otherwise switch a check off. A check stops while its chat is deleted, and goes on when the chat is brought back.
+
 ### When a chat offers to keep going
 
 When you ask a chat much the same on the same weekday in three weeks, the chat can offer to do it every week. The offer is one line under the last reply, with **Keep going with this** and **Not now**. A yes is a message of yours, and the job it leads to asks on its own card, as any job does.
