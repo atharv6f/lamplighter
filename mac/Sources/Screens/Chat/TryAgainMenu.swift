@@ -85,6 +85,7 @@ private struct TryAgainMenu: View {
             ChangesSinceList(since: since, isOpen: opened)
         }
         .padding(.horizontal, Space.blocks)
+        .padding(.bottom, Space.related)
     }
 
     private func go(_ way: AnswerWay) {
