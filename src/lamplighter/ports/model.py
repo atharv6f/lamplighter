@@ -177,6 +177,19 @@ class TextEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class ReasoningTextEvent:
+    """One piece of what the model thinks, as it thinks it. For showing only.
+
+    `index` is the place of the reasoning part it belongs to, which may still
+    follow as a whole `ReasoningEvent`. Nothing of the reply is made of these.
+    """
+
+    index: int
+    text: str
+    kind: Literal["reasoning_text"] = "reasoning_text"
+
+
+@dataclass(frozen=True, slots=True)
 class ReasoningEvent:
     """A whole reasoning part, at place `index` in the reply."""
 
@@ -230,7 +243,13 @@ class ErrorEvent:
 
 
 type ModelEvent = (
-    TextEvent | ReasoningEvent | ToolCallEvent | UsageEvent | StopEvent | ErrorEvent
+    TextEvent
+    | ReasoningTextEvent
+    | ReasoningEvent
+    | ToolCallEvent
+    | UsageEvent
+    | StopEvent
+    | ErrorEvent
 )
 
 
@@ -272,6 +291,8 @@ class ModelClient(Protocol):
     - `stream` yields text pieces, whole reasoning parts and whole tool calls
       in the order the model produced them, then at most one UsageEvent, then
       exactly one StopEvent or ErrorEvent. Nothing follows that last event.
+    - What the model thinks comes in pieces too, before its whole part, when
+      the provider gives it. A provider may give a summary, titles or nothing.
     - Each tool call arrives once, with an id that is unique in the reply.
     - The `index` on an event is the place of its part in the reply. It starts
       at 0 and has no gaps.
@@ -284,7 +305,9 @@ class ModelClient(Protocol):
       blobs its images point at are there. In place of an image whose blob is
       gone, or that the model can't see, it is told so in words, and the
       call goes on.
-    - A retry happens only before the first event has been yielded.
+    - A retry happens only before the first event has been yielded, pieces of
+      thinking aside: they are only shown, and the next try thinks anew, from
+      index 0.
     - Parts taken from a reply are accepted unchanged in the next request.
     - Closing the stream ends the call. Nothing more is yielded.
     """

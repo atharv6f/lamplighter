@@ -51,7 +51,10 @@ CONNECT_APP_SPEC = ToolSpec(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 160,
-                "description": "What you need it for, in one short sentence.",
+                "description": (
+                    "What you need it for, in one short sentence. Name a day as they"
+                    " did, such as Friday, with no date."
+                ),
             },
         },
         "required": ["app", "why"],

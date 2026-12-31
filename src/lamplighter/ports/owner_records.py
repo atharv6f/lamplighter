@@ -227,6 +227,13 @@ VERSION_WORK_VALUES: tuple[VersionWork, ...] = (
     "undid",
 )
 
+# One thing done for a comment while it is worked on.
+type CommentStep = Literal["wrote_change", "change_did_not_fit"]
+COMMENT_STEP_VALUES: tuple[CommentStep, ...] = (
+    "wrote_change",
+    "change_did_not_fit",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
@@ -1449,6 +1456,20 @@ class Comment:
 
     # Its lines, oldest first. The newest one's `state` is the comment's.
     lines: tuple[CommentLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CommentWork:
+    """What is being done for a comment now."""
+
+    # When this work on it began.
+    since: Time
+
+    # What the model thinks, or last thought. Null while nothing is known of it.
+    thinking: ThoughtSoFar | None = None
+
+    # What it did so far, oldest first.
+    steps: tuple[CommentStep, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4052,6 +4073,61 @@ class WritingSignal:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ThoughtSoFar:
+    """What a model thinks in one call, as it thinks it. Some models give all of it,
+    some a summary or short titles."""
+
+    # What it has thought so far. Of a long one only the end, which `cut` then says.
+    text: MarkedText
+
+    # When the call began.
+    since: Time
+
+    # When it stopped thinking and went on to write or to use a tool. Null while it
+    # thinks.
+    until: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ThinkingSignal:
+    """The model is thinking in a session's run. None is sent for a call whose
+    provider gives nothing of it. The step's own record holds all of it once the call
+    is over. A client that does not know it shows that alone."""
+
+    # `thinking`.
+    kind: Literal["thinking"] = "thinking"
+
+    # The session.
+    session: SessionId
+
+    # The run.
+    run: RunId
+
+    # The model call, counted as in `writing`, and shown only as long as its text is.
+    step: int
+
+    # All there is of it now, so a client replaces what it holds.
+    thinking: ThoughtSoFar
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CommentWorkSignal:
+    """What works on a comment moved on. Nothing of it is saved: the comment's answer
+    takes its place. A client that does not know it only shows that the comment has
+    no answer yet."""
+
+    # `comment_work`.
+    kind: Literal["comment_work"] = "comment_work"
+
+    # The comment.
+    comment: CommentId
+
+    # All there is of it now. Null once nothing works on the comment, as when it is done
+    # or has to wait.
+    work: CommentWork | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OperationSignal:
     """A long piece of work moved on or ended."""
 
@@ -6385,6 +6461,8 @@ type Signal = (
     | QueueSignal
     | WaitingSignal
     | WritingSignal
+    | ThinkingSignal
+    | CommentWorkSignal
     | OperationSignal
     | DroppedSignal
 )
@@ -6437,6 +6515,8 @@ UNIONS = {
             "queue": QueueSignal,
             "waiting": WaitingSignal,
             "writing": WritingSignal,
+            "thinking": ThinkingSignal,
+            "comment_work": CommentWorkSignal,
             "operation": OperationSignal,
             "dropped": DroppedSignal,
         },

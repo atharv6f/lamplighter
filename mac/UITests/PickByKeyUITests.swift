@@ -41,10 +41,10 @@ final class PickByKeyUITests: XCTestCase {
         let search = app.textFields["Find a model"]
         XCTAssertTrue(search.waitForExistence(timeout: drawn))
 
-        search.typeText("haiku")
+        search.typeText("qwen")
         app.typeKey(.tab, modifierFlags: [])
         // Its row in the list, and the button under the menu.
-        XCTAssertTrue(named("Claude Haiku 5.5", in: app).waitForExistence(timeout: drawn))
+        XCTAssertTrue(named("Qwen4 35B", in: app).waitForExistence(timeout: drawn))
         XCTAssertEqual(search.value as? String, "", "The search is ready for another word")
 
         search.typeText("opus 5.6")

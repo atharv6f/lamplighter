@@ -7,7 +7,9 @@ import Testing
 /// Runs every check of `Notifier`.
 public func checkNotifier(_ notifier: any Notifier) async {
     let permission = await notifier.askPermission()
-    let showing = await notifier.show(title: "A made-up kind of thing", token: "made-up-token")
+    let text = NotificationText(
+        title: "A made-up chat", body: "A made-up question?", whenHidden: "A made-up kind of thing")
+    let showing = await notifier.show(text, token: "made-up-token")
     #expect(showing == (permission == .allowed ? .shown : .notAllowed))
     await notifier.takeBack(token: "made-up-token")
     await notifier.takeBack(token: "made-up-token")

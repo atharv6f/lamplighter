@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from collections.abc import Sequence
 
 from lamplighter.adapters.anthropic.blocks import (
@@ -12,6 +11,7 @@ from lamplighter.adapters.anthropic.blocks import (
     made_under,
     to_block,
 )
+from lamplighter.adapters.anthropic.thinking import asked_thinking
 from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.ports import (
     JsonValue,
@@ -23,13 +23,6 @@ from lamplighter.ports import (
     TextPart,
     ToolSpec,
 )
-
-# These think only in a call that says so, and by the other models' rules once it
-# does. Older ones refuse to be told in this way, and have no effort to choose:
-# https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
-_THINKS_WHEN_TOLD = re.compile(r"claude-(?:opus-4-[678]|sonnet-4-6)(?:-|$)")
-# What is more than Anthropic's own effort for those models.
-_MORE_THAN_USUAL = ("xhigh", "max")
 
 
 def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
@@ -48,10 +41,9 @@ def render_request(model: str, request: ModelRequest, images: LoadedImages) -> b
         # Another effort than the last call's makes the provider read the
         # messages again at the full price, once.
         body["output_config"] = {"effort": request.effort}
-        # At less than that they stay as they are with no effort sent, or asking
-        # for less thinking would give more.
-        if request.effort in _MORE_THAN_USUAL and _THINKS_WHEN_TOLD.match(model):
-            body["thinking"] = {"type": "adaptive"}
+    asked = asked_thinking(model, request.effort)
+    if asked is not None:
+        body["thinking"] = asked.field
     return _to_bytes(body)
 
 

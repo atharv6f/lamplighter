@@ -145,6 +145,7 @@ from lamplighter.ports.connector_server import (
     StdioServer,
     UndoRule,
     definition_hash,
+    same_person,
     signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
@@ -451,6 +452,7 @@ from lamplighter.ports.model import (
     Part,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -1125,6 +1127,7 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "same_person",
     "signed_in_as",
     "ServerTransport",
     "SignIn",
@@ -1504,6 +1507,7 @@ __all__ = [
     "UNDO_PLANNED",
     "EFFECTS_UNDONE",
     "ReasoningEvent",
+    "ReasoningTextEvent",
     "ReasoningPart",
     "RepairOf",
     "Sender",

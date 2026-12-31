@@ -7,6 +7,7 @@ from typing import Any
 from lamplighter.app.config_record import DraftReader, draft_now
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.live_replies import LiveReply
+from lamplighter.app.link.live_thinking import LiveThought
 from lamplighter.app.link.long_work import LongWork
 from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -16,6 +17,7 @@ from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
 from lamplighter.ports.owner_records import (
     AttentionEntry,
     CollectionName,
+    CommentWork,
     PermissionMode,
     Rev,
     Status,
@@ -55,10 +57,11 @@ class LinkContext:
     `key_used(key_id, at)` counts one confirmation a key signed, under the
     act lock; a link where no key can be anchored leaves both out.
     `writing` gives, for each session whose model is writing a reply now,
-    what it has written so far; a link where no run is made, such as the
-    reader's, leaves it out. `draft` reads your draft from a settings
-    file: from its files at each call, except in one pass of the marks,
-    which reads each file once.
+    what it has written so far, `thinking` what it thinks, and `comments`
+    what is being done for each comment worked on now; a link where no run is
+    made, such as the reader's, leaves all three out. `draft` reads
+    your draft from a settings file: from its files at each call, except in one
+    pass of the marks, which reads each file once.
     """
 
     log: EventLog
@@ -81,6 +84,8 @@ class LinkContext:
     proofs: Callable[[], ProofsNow] = no_key
     key_used: Callable[[str, str], Awaitable[Failure | None]] = _nothing_counted
     writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
+    thinking: Callable[[], Mapping[str, LiveThought]] = dict[str, LiveThought]
+    comments: Callable[[], Mapping[str, CommentWork]] = dict[str, CommentWork]
     draft: DraftReader = draft_now
 
 
