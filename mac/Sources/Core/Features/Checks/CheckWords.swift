@@ -49,10 +49,25 @@ public enum CheckWords {
     public static let livesInAChat: AppWords = "This check lives in the chat where you set it up."
     /// Opens that chat.
     public static let openItsChat: AppWords = "Open its chat"
-    /// In the question before a chat that has a check is deleted.
-    public static let stopsWithChat: AppWords = "Its check stops too."
-    /// The same for a chat with several.
-    public static let stopWithChat: AppWords = "Its checks stop too."
+
+    /// In the question before chats that have checks are deleted.
+    static func stop(_ checks: Int, with chats: Int) -> AppWords {
+        switch (checks, chats) {
+        case (1, 1): "Its check stops too."
+        case (_, 1): "Its checks stop too."
+        case (1, _): "A check in them stops too."
+        default: "The checks in them stop too."
+        }
+    }
+
+    /// What the press that turns a check off or on says.
+    public static func turn(_ power: CheckPower) -> AppWords {
+        switch power {
+        case .on: pause
+        case .paused: resume
+        case .ended: startAgain
+        }
+    }
 
     /// How often a check would have told the owner last month.
     public static func wouldHaveTold(_ times: Int) -> AppWords {

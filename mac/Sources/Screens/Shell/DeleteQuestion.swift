@@ -37,6 +37,12 @@ import Words
         ask(deletion(ofJob: job, acts: acts), acts)
     }
 
+    /// Asks whether to delete a check.
+    func askToDelete(check: JobId, named name: RecordText) {
+        guard let acts else { return }
+        ask(deletion(ofCheck: check, named: name, acts: acts), acts)
+    }
+
     /// Asks whether to delete a job, or a change to one, that isn't saved.
     func askToDelete(draft: JobsDraftRow) {
         guard let acts else { return }
@@ -173,8 +179,8 @@ private struct DeleteQuestion<Asked: Deletion>: View {
     }
 
     /// What happens with it, or why it can't go yet. For a skill also the
-    /// jobs that won't run without it, for a chat the chats that used it, and
-    /// for a sheet the pages that won't work without it.
+    /// jobs that won't run without it, for chats the checks in them, for one the
+    /// chats that used it too, and for a sheet the pages that won't work without it.
     @ViewBuilder private var consequence: some View {
         if let notYet = deletion.notYet {
             Phrase(notYet, .askWhy)
@@ -182,6 +188,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             Phrase(deletion.thing.consequence, .askWhy)
             if case .skill(let skill) = deletion.thing {
                 JobsStopWithoutLine(skill: skill, context: context)
+            }
+            if !deletion.chats.isEmpty {
+                ChecksStopLine(chats: deletion.chats, context: context)
             }
             if case .chat(let chat) = deletion.thing, context.takesLinks {
                 ChatUsedInLine(session: chat, context: context)

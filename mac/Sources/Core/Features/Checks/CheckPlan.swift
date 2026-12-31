@@ -8,7 +8,7 @@ import LinkRecords
 import Words
 
 /// A few words of a check that the owner can press.
-public struct CheckWord: Sendable, Equatable {
+public struct CheckWord: Sendable, Hashable {
     /// The words.
     public let text: RecordText
     /// What part of the check they show.

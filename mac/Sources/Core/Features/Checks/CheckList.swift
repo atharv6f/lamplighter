@@ -33,11 +33,14 @@ func checkRows(
     return rows.filter(\.needsYou) + rows.filter { !$0.needsYou }
 }
 
+/// The chat a check lives in. Nil for a job that is none.
+func checkHome(_ job: Job) -> SessionId? { job.watch == nil ? nil : job.fromChat }
+
 /// The row of a check. Nil for a job that is none.
 func checkRow(
     _ job: Job, asking: Set<SessionId>, now: Date, zone: DrawingZone
 ) -> CheckListRow? {
-    guard let watch = job.watch, let chat = job.fromChat else { return nil }
+    guard let watch = job.watch, let chat = checkHome(job) else { return nil }
     let power = checkPower(job, now: now, zone: zone)
     // Only the newest: what was found before it may be answered long since.
     let needsYou = asking.contains(chat)
@@ -63,10 +66,14 @@ private func recorded(_ text: MarkedText) -> JobsLine {
     JobsLine([.record(RecordText(text.text))])
 }
 
-/// The checks that stop with a chat when it is deleted, from the jobs' read. A
-/// check that has ended is over already.
-func checksIn(_ chat: SessionId, jobs: [Job], now: Date, zone: DrawingZone) -> Int {
-    jobs.count {
-        $0.watch != nil && $0.fromChat == chat && !jobIsOver($0, now: now, zone: zone)
+/// That the checks in these chats stop when the chats are deleted. Nil when none
+/// is there, or the jobs aren't read yet. One that has ended is over already.
+public func checksStop(
+    with chats: [SessionId], in list: ReadState<JobListReturns>, now: Date, zone: DrawingZone
+) -> AppWords? {
+    guard case .loaded(let answer) = list else { return nil }
+    let count = answer.jobs.count { job in
+        checkHome(job).map(chats.contains) == true && !jobIsOver(job, now: now, zone: zone)
     }
+    return count == 0 ? nil : CheckWords.stop(count, with: chats.count)
 }

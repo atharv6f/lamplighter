@@ -39,6 +39,8 @@ public struct JobsTile: Sendable, Equatable, Identifiable {
     public let id: JobId
     /// What the card opens: its page, or for a check the chat it lives in.
     public let opens: Route
+    /// Whether it is a check, which has no page.
+    public let isCheck: Bool
     /// Its name.
     public let name: RecordText
     /// Where it stands, in a few words.
@@ -215,8 +217,8 @@ private func jobsTile(_ job: Job, _ facts: JobsTileFacts) -> JobsTile {
         facts.stopped[job.id] != nil
         ? .needsYou : newest?.isNews == true ? .new : nil
     return JobsTile(
-        id: job.id, opens: job.watch == nil ? .job(job.id) : job.fromChat.map { .chat($0) } ?? .jobs,
-        name: jobsName(job), headline: stands.headline,
+        id: job.id, opens: checkHome(job).map { .chat($0) } ?? .job(job.id),
+        isCheck: job.watch != nil, name: jobsName(job), headline: stands.headline,
         line: jobsTileLine(job, stands: stands, facts), mark: mark)
 }
 

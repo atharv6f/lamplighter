@@ -69,6 +69,8 @@ struct ChatRowView: View {
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
         case .keptJob(let kept):
             KeptJobView(kept: kept, context: context)
+        case .keptCheck(let kept):
+            CheckRowView(check: kept.job, context: context)
         }
     }
 }
@@ -111,16 +113,7 @@ private struct MessageRowView: View {
                 MessageFiles(shown: message.files, files: context.source.imageFiles)
             }
             if message.hasWords {
-                OwnerMessage {
-                    switch message.text {
-                    case .saved(let text):
-                        MarkedTextView(
-                            text, role: TextRole.chatMessage.on(ground),
-                            outsideLabel: ShellWords.fromOutside)
-                    case .typed(let text):
-                        RecordTextView(text, role: TextRole.chatMessage.on(ground))
-                    }
-                }
+                OwnerMessage { said }
             }
             if let about = message.about {
                 aboutLine(about)
@@ -128,6 +121,27 @@ private struct MessageRowView: View {
             moment
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// What the owner said, under what they were asked when it answers that.
+    private var said: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            if let asked = message.asked {
+                MarkedTextView(
+                    asked, role: TextRole.itemDetail.on(ground),
+                    outsideLabel: ShellWords.fromOutside)
+            }
+            ForEach(Array(message.said.enumerated()), id: \.offset) { _, words in
+                switch words {
+                case .saved(let text):
+                    MarkedTextView(
+                        text, role: TextRole.chatMessage.on(ground),
+                        outsideLabel: ShellWords.fromOutside)
+                case .typed(let text):
+                    RecordTextView(text, role: TextRole.chatMessage.on(ground))
+                }
+            }
+        }
     }
 
     /// What was open where the owner typed it, pressed to go back there.

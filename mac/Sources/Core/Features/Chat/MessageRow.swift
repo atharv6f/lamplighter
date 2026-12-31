@@ -12,7 +12,7 @@ public struct MessageRow: Sendable, Equatable {
     /// The message.
     public let text: MessageText
     /// The ready answers the owner marked, over what they typed beside them.
-    public let picked: [RecordText]
+    public let picked: [MessageText]
     /// Its images, in order.
     public let images: [MessageImage]
     /// Its files, in order.
@@ -74,6 +74,10 @@ extension MessageRow {
     /// Whether it has any words to draw. One of images or files alone has none.
     public var hasWords: Bool { !picked.isEmpty || hasTyped }
 
+    /// What the owner said, a line for each: the answers they marked, then what
+    /// they typed.
+    public var said: [MessageText] { picked + (hasTyped ? [text] : []) }
+
     /// Whether the owner typed any of them.
     public var hasTyped: Bool {
         switch text {
@@ -97,7 +101,7 @@ extension MessageRow {
             }
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
-            picked: (message.picked ?? []).map { RecordText($0.text) },
+            picked: (message.picked ?? []).map { .saved(asChatText($0)) },
             images: message.images ?? [], files: message.files ?? [],
             links: message.links ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),

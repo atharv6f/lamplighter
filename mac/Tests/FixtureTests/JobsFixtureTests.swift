@@ -22,12 +22,12 @@ private func screenFixture(_ name: String) throws -> Fixture {
         list: loader.state(Calls.jobList, JobListParams()),
         newest: loader.state(Calls.jobNewest, JobNewestParams()),
         left: [], store: frame.source.store, now: frame.now(), zone: frame.zone)
-    guard case .loaded(let cards, let finished, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list is \(state)")
         return
     }
     #expect(
-        cards.map(said) == [
+        page.cards.map(said) == [
             "[Needs you] Bills reminder: One invoice is due on Friday | The last run failed",
             "[Needs you] Morning mail: The last run couldn't finish"
                 + " | No Gmail account is connected, so there was no mail to read",
@@ -38,8 +38,8 @@ private func screenFixture(_ name: String) throws -> Fixture {
             "Tidy downloads: 31 files moved | None deleted.",
             "Inbox digest: Three need an answer | Running now",
         ])
-    #expect(finished.map(said) == ["Concert tickets: Tickets are on sale | They cost $45."])
-    #expect(drafts.isEmpty)
+    #expect(page.finished.map(said) == ["Concert tickets: Tickets are on sale | They cost $45."])
+    #expect(page.drafts.isEmpty)
 }
 
 /// A card in one string: its mark, its name, its headline and its line.

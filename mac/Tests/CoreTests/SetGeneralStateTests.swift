@@ -173,7 +173,8 @@ private let settingsSet = SettingsSetReturns(
 @MainActor @Test func notificationsStayOffWhenMacOSDoesNotAllowThem() async {
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .refused), switches: switches,
+        loader: LoaderRig().loader, notifier: NotificationList(ownerAnswers: .refused),
+        switches: switches,
         ids: CountingIds(), open: { _ in })
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
@@ -186,7 +187,8 @@ private let settingsSet = SettingsSetReturns(
 @MainActor @Test func notificationsTurnOnWhenMacOSAllowsThemAndOffAtOnce() async {
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .allowed), switches: switches,
+        loader: LoaderRig().loader, notifier: NotificationList(ownerAnswers: .allowed),
+        switches: switches,
         ids: CountingIds(), open: { _ in })
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
@@ -240,7 +242,7 @@ private actor AnswersWhenTold: Notifier {
     let notifier = AnswersWhenTold()
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        loader: LoaderRig().loader, notifier: notifier, switches: switches, ids: CountingIds(),
         open: { _ in })
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)

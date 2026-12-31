@@ -94,6 +94,8 @@ public enum ToolNames {
         ("look_at_jobs", "Look at your jobs"),
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
+        ("set_up_check", "Set up a check"),
+        ("change_check", "Change a check"),
         ("run_job", "Run a job now"),
         ("propose_skill", "Suggest a new skill"),
         ("change_skill", "Change a skill"),

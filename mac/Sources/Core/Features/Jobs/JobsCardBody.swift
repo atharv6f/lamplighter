@@ -118,7 +118,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 }
 
 /// What a call that sets up or changes a check gives, each said by its sentence
-/// and the lines under it. How it is told apart from others is its heading.
+/// and the lines under it, or for a name by its row in the chat once it runs.
 private let checkArguments: Set<String> = [
     "name", "email", "pages", "tells", "at_night", "until", "last_month", "check", "state",
 ]

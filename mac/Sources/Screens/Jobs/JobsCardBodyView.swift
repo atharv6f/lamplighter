@@ -29,12 +29,15 @@ struct JobsCardBodyView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            JobsCardBodyDrawn(
-                lines: job.lines(accounts: loader.ownersAccounts, zone: loader.ownerZone),
-                reaches: job.reaches(accounts: loader.ownersAccounts), check: job.text(.check),
-                firstLook: job.text(.firstLook), foot: foot
-            ) { which in
-                Task { await job.showWhole(which) }
+            // A check's card says what it does in its sentence, over this.
+            if job.draft?.watch == nil {
+                JobsCardBodyDrawn(
+                    lines: job.lines(accounts: loader.ownersAccounts, zone: loader.ownerZone),
+                    reaches: job.reaches(accounts: loader.ownersAccounts), check: job.text(.check),
+                    firstLook: job.text(.firstLook), foot: foot
+                ) { which in
+                    Task { await job.showWhole(which) }
+                }
             }
             // Nearest the yes, which is a yes to this too.
             if let paid = job.draft.flatMap(loader.sentTo) {

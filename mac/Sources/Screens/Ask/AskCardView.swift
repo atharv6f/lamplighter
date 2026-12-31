@@ -45,6 +45,8 @@ struct AskCardView: View {
     /// Whether all of the card could be seen when it was last armed. A card that
     /// moved is armed again, so this is looked up again too.
     @State private var isInSight = false
+    /// The chat the card stands in, which a changed word of a check goes to.
+    @Environment(\.chatPart) private var chatPart
 
     var body: some View {
         if let ending = card.question.ending {
@@ -92,7 +94,43 @@ struct AskCardView: View {
 
     private var question: Question { card.question }
 
-    private var openCard: some View {
+    @ViewBuilder private var openCard: some View {
+        // Asked with other changes, it stands among them with all it says.
+        if card.changes.count == 1, let plan = question.proposesJob.flatMap(checkPlan) {
+            checkCard(plan)
+        } else {
+            plainCard
+        }
+    }
+
+    /// A check only reads and tells, so its card is its sentence and one press.
+    private func checkCard(_ plan: CheckPlan) -> some View {
+        let sends = chatPart?.chat.sends
+        let change = sends.map { sends in { (words: String) in ask(for: words, sends) } }
+        return VStack(alignment: .leading, spacing: Space.inCard) {
+            if let title = plan.title { JobsLineView(title, role: .askTitle) }
+            TallBox(takesFreeRoom: true) {
+                card.boxShows(to: $0, of: $1)
+            } content: {
+                VStack(alignment: .leading, spacing: Space.blocks) {
+                    CheckPlanView(plan: plan, change: answerIsAtAnEnd ? change : nil)
+                    // Such as which words of it go to a paid model.
+                    bodies[.job]
+                }
+            }
+            actions(
+                card.controls(facts.maySend, pick: facts.pick),
+                words: askWords(for: question, now: facts.now, in: facts.zone))
+        }
+        .askCardFace()
+    }
+
+    /// The owner wrote other words in the place of some on a check's card.
+    private func ask(for change: String, _ sends: ChatSends) {
+        Task { await sends.send(change) }
+    }
+
+    private var plainCard: some View {
         let controls = card.controls(facts.maySend, pick: facts.pick)
         let words = askWords(for: question, now: facts.now, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)

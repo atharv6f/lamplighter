@@ -8,8 +8,10 @@ import Testing
 @testable import Core
 
 /// A question of the run that proposes a job, ended as given.
-private func proposal(run: String = "r1", ending: String, changes: Bool = false) throws -> String {
-    let draft = JobsMadeUp.draft("draft_1", job: "evening-notes", checkDrafted: true)
+private func proposal(
+    run: String = "r1", ending: String, changes: Bool = false,
+    of draft: JobDraft = JobsMadeUp.draft("draft_1", job: "evening-notes", checkDrafted: true)
+) throws -> String {
     var written = try JSONDecoder().decode(
         [String: Json].self, from: try JSONEncoder().encode(draft))
     if changes { written["before"] = written["job"] }
@@ -25,10 +27,26 @@ private func proposal(run: String = "r1", ending: String, changes: Bool = false)
         """#
 }
 
-@MainActor private func kept(_ items: [String], runs: [String] = ["r1"]) throws -> [KeptJobRow] {
+@MainActor private func rows(_ items: [String], runs: [String] = ["r1"]) throws -> [ChatRow] {
     let store = try chatStore(
         session: sessionJSON(), items: items, runs: runs.map { runJSON($0, fields: endedDone) })
-    return shownRows(store).compactMap { if case .keptJob(let row) = $0 { row } else { nil } }
+    return shownRows(store)
+}
+
+@MainActor private func kept(_ items: [String], runs: [String] = ["r1"]) throws -> [KeptJobRow] {
+    try rows(items, runs: runs).compactMap { if case .keptJob(let row) = $0 { row } else { nil } }
+}
+
+@MainActor @Test func aYesToACheckKeepsItsRowInTheChat() throws {
+    let asks = messageJSON("m1", "Watch my lease")
+    let shown = try rows([asks, proposal(ending: "yes", of: ChecksMadeUp.draft())])
+    #expect(
+        shown.contains(
+            .keptCheck(
+                KeptCheckRow(id: QuestionId(rawValue: "q_r1"), job: JobId(rawValue: "the-lease")))))
+    #expect(try kept([asks, proposal(ending: "yes", of: ChecksMadeUp.draft())]).isEmpty)
+    let refused = try rows([asks, proposal(ending: "no", of: ChecksMadeUp.draft())])
+    #expect(!refused.contains { if case .keptCheck = $0 { true } else { false } })
 }
 
 @MainActor @Test func aYesToANewJobSaysThatItIsInJobs() throws {

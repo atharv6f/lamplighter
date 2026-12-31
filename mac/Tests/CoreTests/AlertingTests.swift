@@ -33,14 +33,6 @@ private func asked(_ pos: Pos, _ id: String, ending: String? = nil) -> WatchChan
         ])
 }
 
-private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
-    guard let line = await farEnd.readLine(),
-        let object = try? JSONDecoder().decode([String: Json].self, from: Data(line)),
-        case .int(let id) = object["id"]
-    else { return nil }
-    return id
-}
-
 /// Waits until the condition holds, for five seconds at most.
 @MainActor private func waitUntil(_ condition: @MainActor () async -> Bool) async {
     for _ in 0..<1000 where await !condition() {
@@ -58,12 +50,15 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     let store = Store()
     let transport = PipeTransport(listeningOn: [socket])
     let client: LinkClient
+    let loader: ReadLoader
     let notifier = NotificationList()
     let switches = AppSwitches(settings: SettingsTable())
     let alerting: Alerting
     let openedPlaces: OpenedPlaces
     var opened: [Route] { openedPlaces.routes }
     private var running: Task<Void, Never>?
+    /// The jobs the service answers with.
+    var jobs: [Job] = []
 
     init(switchedOn: Bool = true) {
         client = LinkClient(
@@ -73,8 +68,11 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
         switches.set(.notifyMe, to: switchedOn)
         let opened = OpenedPlaces()
         self.openedPlaces = opened
+        loader = ReadLoader(
+            client: client, store: store,
+            clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)))
         alerting = Alerting(
-            store: store, notifier: notifier, switches: switches, ids: CountingIds(),
+            loader: loader, notifier: notifier, switches: switches, ids: CountingIds(),
             open: { opened.routes.append($0) })
         let alerting = alerting
         running = Task { await alerting.run() }
@@ -82,6 +80,22 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
 
     func stop() {
         running?.cancel()
+    }
+
+    /// The next call but the alerts' own read of the jobs, which is answered here.
+    private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
+        while let line = await farEnd.readLine() {
+            guard let object = try? JSONDecoder().decode([String: Json].self, from: Data(line)),
+                case .int(let id) = object["id"]
+            else { return nil }
+            guard object["method"] == .string("job.list") else { return id }
+            await farEnd.write(
+                answer(
+                    id,
+                    JobListReturns(
+                        jobs: jobs, drafts: [], rev: Rev(rawValue: "made-up"), atPos: 1)))
+        }
+        return nil
     }
 
     /// Connects, answering the hello and `watch.open` with an empty snapshot.
@@ -177,12 +191,29 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     rig.stop()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func whatACheckFoundIsSaidWhateverPageIsOpen() async {
+    let rig = AlertRig()
+    let farEnd = await rig.connect()
+    let caughtUp = message("watch.caught_up", WatchCaughtUpParams(pos: 10))
+    await rig.write(caughtUp, to: farEnd)
+    // The first read of the jobs says what was there already.
+    await rig.write(caughtUp, to: farEnd)
+    rig.jobs = [ChecksMadeUp.check("lease", found: [("f1", true)])]
+    // As the loader does when the service says that the jobs moved.
+    async let again: Void = rig.loader.tryAgain(Calls.jobList, JobListParams())
+    await rig.write(caughtUp, to: farEnd)
+    await rig.write(caughtUp, to: farEnd)
+    await again
+    #expect(await rig.shown(atLeast: 1) == ["A check found something"])
+    rig.stop()
+}
+
 @MainActor @Test func theSwitchStaysOffWhenTheOwnerDoesNotAllowThem() async {
     let notifier = NotificationList(ownerAnswers: .refused)
     let settings = SettingsTable()
     let switches = AppSwitches(settings: settings)
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        loader: LoaderRig().loader, notifier: notifier, switches: switches, ids: CountingIds(),
         open: { _ in })
     #expect(await alerting.turnOn() == .refused)
     #expect(switches.value(of: .notifyMe) == false)
@@ -259,7 +290,7 @@ private actor OwnerAnswersLater: Notifier {
     let notifier = OwnerAnswersLater()
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        loader: LoaderRig().loader, notifier: notifier, switches: switches, ids: CountingIds(),
         open: { _ in })
     async let first = alerting.turnOn()
     await waitUntil { await notifier.permissionAsks == 1 }

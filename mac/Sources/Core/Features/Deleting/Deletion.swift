@@ -54,6 +54,8 @@ public enum DeletableName: Sendable, Equatable {
     /// Its name when the owner was asked. Nil for several things that have none
     /// together.
     var name: DeletableName? { get }
+    /// The chats that go with it, whose checks stop.
+    var chats: [SessionId] { get }
     /// The act that deletes it.
     var control: ActControl<Params, Returns> { get }
     /// Where the deletion stands: its act's own state, unless it takes more
@@ -66,6 +68,11 @@ public enum DeletableName: Sendable, Equatable {
 }
 
 extension Deletion {
+    /// The chat it is, or none for anything else.
+    public var chats: [SessionId] {
+        if case .chat(let chat) = thing { [chat] } else { [] }
+    }
+
     /// Its one act's state.
     public var state: ActState { control.state }
 }
@@ -109,10 +116,12 @@ public final class PlainDeletion<
 }
 
 /// The deletion of a check. The chat it lives in stays.
-@MainActor public func deletion(ofCheck row: CheckListRow, acts: ActRunner) -> any Deletion {
+@MainActor public func deletion(
+    ofCheck check: JobId, named name: RecordText, acts: ActRunner
+) -> any Deletion {
     PlainDeletion(
-        of: .check(row.id), named: .record(row.name), by: Calls.jobRemove,
-        JobRemoveParams(job: row.id), acts: acts)
+        of: .check(check), named: .record(name), by: Calls.jobRemove,
+        JobRemoveParams(job: check), acts: acts)
 }
 
 /// The deletion of a new job, or of a change to one, that is not saved.

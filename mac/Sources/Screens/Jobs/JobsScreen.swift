@@ -5,8 +5,8 @@
 // a menu with "Delete". New job opens the home page's box, which asks what the job
 // should look after; the box at this page's foot asks the same.
 //
-// What a job makes, such as a table it keeps, will stand on its card under its
-// line, and the list of checks under the cards.
+// Under the cards come the checks, which live in chats and have no page. What a job
+// makes, such as a table it keeps, will stand on its card under its line.
 
 import Core
 import Design
@@ -108,21 +108,23 @@ private struct JobsListView: View {
             EmptyView()
         case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
-        case .loaded(let cards, let finished, let drafts)
-        where cards.isEmpty && finished.isEmpty && drafts.isEmpty:
+        case .loaded(let page) where page.isEmpty:
             Phrase(JobsWords.noJobs, .lead)
-        case .loaded(let cards, let finished, let drafts):
-            if let first = cards.first {
+        case .loaded(let page):
+            if let first = page.cards.first {
                 VStack(spacing: Space.inCard) {
                     JobsCardTile(tile: first, context: context)
                         .fixedSize(horizontal: false, vertical: true)
-                    TileGrid(items: Array(cards.dropFirst()), columns: 2) {
+                    TileGrid(items: Array(page.cards.dropFirst()), columns: 2) {
                         JobsCardTile(tile: $0, context: context)
                     }
                 }
             }
-            if !finished.isEmpty { JobsFinishedView(finished: finished, context: context) }
-            if !drafts.isEmpty { drawn(drafts) }
+            if !page.checks.isEmpty { CheckListView(checks: page.checks, context: context) }
+            if !page.finished.isEmpty {
+                JobsFinishedView(finished: page.finished, context: context)
+            }
+            if !page.drafts.isEmpty { drawn(page.drafts) }
         }
     }
 
@@ -213,10 +215,14 @@ private struct JobsFinishedView: View {
                 RowList {
                     ForEach(finished) { tile in
                         JobsRowView(name: tile.name, detail: tile.headline) {
-                            context.navigation.open(.job(tile.id))
+                            context.navigation.open(tile.opens)
                         }
                         .deletable(context.canDelete(by: Calls.jobRemove)) {
-                            context.askToDelete(job: tile.id)
+                            if tile.isCheck {
+                                context.askToDelete(check: tile.id, named: tile.name)
+                            } else {
+                                context.askToDelete(job: tile.id)
+                            }
                         }
                     }
                 }

@@ -29,7 +29,9 @@ struct JobsDraftLinks: View {
     @Environment(\.chatItem) private var item
 
     var body: some View {
-        if case .question(let question) = item, let draft = newJob(in: question) {
+        if case .question(let question) = item, let draft = newJob(in: question),
+            draft.watch == nil
+        {
             let route = Route.jobForm(draft: draft.draft)
             if context.opens(route) {
                 ChatLink(JobsWords.changeTheDetails) { context.navigation.open(route) }

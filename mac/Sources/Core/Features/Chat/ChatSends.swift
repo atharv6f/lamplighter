@@ -72,14 +72,15 @@ import Observation
     }
 
     /// The owner typed an answer of their own on the card of what Lamplighter
-    /// asked. It goes as any message they type, and closes the question. When
-    /// nothing was saved it comes back to the composer.
+    /// asked. It goes as any message they type, and closes the question. The card
+    /// holds it until the service saved it.
     public func send(typed answer: String, instead choice: ItemId) async {
         guard !isAnswered(choice) else { return }
         refused = nil
-        await press(
+        let send = await press(
             answer, skill: nil, attachments: [], links: [], sendOut: false, replaces: nil,
             closes: choice)
+        if givenBack?.send == send.number { givenBack = nil }
     }
 
     /// The owner sent the answers they marked, with what they typed beside them.
@@ -137,7 +138,8 @@ import Observation
         pressed += 1
         let send = ChatSend(
             number: pressed, text: text, skill: skill, attachments: attachments, links: links,
-            replaces: replaces, closes: answers ?? closes, picked: picked, control: acts.control(for: Calls.sessionSend),
+            replaces: replaces, closes: answers ?? closes, picked: picked,
+            control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
         await send.control.press(
@@ -234,7 +236,8 @@ import Observation
     init(
         number: Int, text: String, skill: SkillName?, attachments: [Attachment],
         links: [DraftLink], replaces: ItemId?, closes: ItemId?,
-        picked: [String], control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
+        picked: [String], control: ActControl<SessionSendParams, SessionSendReturns>,
+        drawnAtPress: Set<String>
     ) {
         self.number = number
         self.text = text
@@ -341,7 +344,7 @@ struct HeldMessage: Equatable {
         rows.append(
             MessageRow(
                 id: id, text: .typed(RecordText(send.text)),
-                picked: send.picked.map { RecordText($0) },
+                picked: send.picked.map { .typed(RecordText($0)) },
                 images: send.attachments.compactMap(\.image),
                 files: send.attachments.compactMap(\.file), links: send.links.map(\.thing),
                 moment: moment, skill: send.skill, about: nil,

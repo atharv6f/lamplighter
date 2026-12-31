@@ -20,7 +20,7 @@ public enum CheckPower: Sendable, Equatable {
 }
 
 /// Whether the job, a check, looks now.
-func checkPower(_ job: Job, now: Date, zone: DrawingZone) -> CheckPower {
+public func checkPower(_ job: Job, now: Date, zone: DrawingZone) -> CheckPower {
     if jobIsOver(job, now: now, zone: zone) { return .ended }
     return job.enabled ? .on : .paused(jobPaused(job, now: now, zone: zone))
 }
