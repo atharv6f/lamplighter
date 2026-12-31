@@ -65,6 +65,9 @@ struct SendingStrip: View {
             }
         }
         .environment(\.mostBoxHeight, NeedCard.mostBoxHeight)
+        // The room over a chat's message box says nothing about this panel. A box
+        // that waited to measure it would stay at its least height.
+        .environment(\.mostChatFoot, nil)
         .background {
             // Held also while there is no step, by which the first one is known.
             Color.clear
