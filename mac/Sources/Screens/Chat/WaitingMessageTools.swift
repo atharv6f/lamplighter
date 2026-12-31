@@ -62,7 +62,7 @@ struct WaitingMessageTools: View {
     }
 }
 
-extension ScreenContext {
+@MainActor extension ScreenContext {
     /// Whether the service takes a waiting message back.
     var offersTakeBack: Bool {
         acts != nil && source.store.facts?.offers("safe_mode_messages") == true
