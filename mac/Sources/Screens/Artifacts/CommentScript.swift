@@ -365,9 +365,12 @@ enum CommentScript {
         }
         const mark = text => {
             if (!marks) lamplighter.stage?.follow(tellPlaces)
+            const before = JSON.stringify(marks?.pressed)
             marks = JSON.parse(text)
             told = ''
-            if (!marks.hovers) over = null
+            // The app forgets what is under the pointer once a part is chosen, or let
+            // go. The pointer may stay in it, so it is told of again.
+            if (!marks.hovers || JSON.stringify(marks.pressed) !== before) over = null
             draw()
         }
         // A page may put new elements in place of the marked ones. One that
