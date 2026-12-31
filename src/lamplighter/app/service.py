@@ -357,6 +357,12 @@ class StoreTools:
     folders: DiskFolderStore
 
 
+# How often an account nobody is known for is asked for again, and how soon it
+# is looked at whether the runs are over.
+_ASK_WHOSE_S = 3_600.0
+_RUNS_OVER_S = 5.0
+
+
 async def _no_swap() -> Connectors | None:
     return None
 
@@ -435,7 +441,9 @@ class ServiceParts:
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
-    connectors that never change. `memory_probe` builds the memory test's
+    connectors that never change. `name_accounts()` asks each app whose account
+    it is, where that isn't known, and gives the accounts now known.
+    `memory_probe` builds the memory test's
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
@@ -489,6 +497,7 @@ class ServiceParts:
     loop_waits: Callable[[], bool] = lambda: False
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
+    name_accounts: Callable[[], Awaitable[tuple[str, ...]]] | None = None
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
@@ -2015,6 +2024,10 @@ class _Service:
                 lambda channel: run_chat_intake(self._intake(channel, False))
             )
         )
+        if parts.name_accounts is not None:
+            tasks["account names"] = asyncio.ensure_future(
+                self._accounts_named(parts.name_accounts)
+            )
         tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
@@ -2323,6 +2336,24 @@ class _Service:
         self._connectors = swapped
         if self._config_parts_of is not None:
             self._config_parts_of.forget()
+
+    async def _accounts_named(
+        self, name_accounts: Callable[[], Awaitable[tuple[str, ...]]]
+    ) -> None:
+        # Knowing whose an account is helps, and no run needs it: a bug here
+        # must not end the service.
+        clock = self._parts.clock
+        try:
+            while True:
+                if await name_accounts():
+                    # Building the connectors again ends their open sessions,
+                    # which would cut a call that a run is making.
+                    while self._running.any():
+                        await clock.sleep(_RUNS_OVER_S)
+                    await self._connectors_changed()
+                await clock.sleep(_ASK_WHOSE_S)
+        except Exception:
+            _log.exception("Asking whose the accounts are stopped after an error.")
 
     def _held_back(self, text: str) -> None:
         # A connector says it from inside a call, which cannot wait for the
