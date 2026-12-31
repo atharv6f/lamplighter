@@ -309,7 +309,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             } else if index == 0, opensReview {
                 rows.append(.handedOn(item))
             } else {
-                rows += itemRows(item, ahead: input.ahead, needed: needed)
+                rows += itemRows(item, input: input, needed: needed)
             }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
@@ -331,7 +331,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
-        rows.append(messageRow(message, ahead: input.ahead, needed: needed))
+        rows.append(messageRow(message, input: input, needed: needed))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
@@ -411,10 +411,13 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
 
 /// The rows an item gives by itself. A reply here is the service's notice: the
 /// model's is added by `add`, which looks at the rows above it.
-private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded]) -> [ChatRow] {
+private func itemRows(
+    _ item: Item, input: ChatRowsInput, needed: [ItemId: AppNeeded]
+) -> [ChatRow] {
     switch item {
     case .message(let message):
-        return [messageRow(message, ahead: ahead, needed: needed)]
+        // One the owner took back is gone from the chat. The record keeps it.
+        return message.takenBack ? [] : [messageRow(message, input: input, needed: needed)]
     case .reply(let reply):
         return [
             .notice(
@@ -454,13 +457,19 @@ private func appsNeeded(_ items: [Item]) -> [ItemId: AppNeeded] {
     return needed
 }
 
+/// The run that is open in the chat, which reads what the owner sends now.
+private func openRun(of session: Session) -> RunId? {
+    session.state == .working || session.state == .asking ? session.run : nil
+}
+
 /// The row of a message. The one the service sends once an app is connected is
 /// in its own words, so it is a line and never the owner's.
 private func messageRow(
-    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded]
+    _ message: MessageItem, input: ChatRowsInput, needed: [ItemId: AppNeeded]
 ) -> ChatRow {
     guard message.text.source == .harness else {
-        return .message(MessageRow(saved: message, ahead: ahead))
+        return .message(
+            MessageRow(saved: message, ahead: input.ahead, openRun: openRun(of: input.session)))
     }
     guard let app = message.answers.flatMap({ needed[$0] }) else {
         // The ask is further back than what was read.

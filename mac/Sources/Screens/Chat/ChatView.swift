@@ -211,6 +211,10 @@ struct ChatView: View {
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
             HStack(spacing: Space.blocks) {
+                if context.source.store.facts?.offers("artifacts") == true {
+                    ChatArtifactsButton(
+                        session: state.session, shown: artifact, context: context)
+                }
                 if context.takesLinks { ChatLinksButton(session: state.session, context: context) }
                 IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                     .overlay(alignment: .topTrailing) {
