@@ -97,6 +97,7 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
+from lamplighter.core.page_given import page_given
 from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
@@ -695,10 +696,7 @@ async def _tool_move(
     if isinstance(mode, Failure):
         return mode
     if isinstance(move, RunReads):
-        sends = [
-            await leaving(call, events, view, spec, deps.name_finder)
-            for call in move.calls
-        ]
+        sends = [await _leaving(call, events, view, spec, deps) for call in move.calls]
         return await decide_and_run_reads(
             session_id, view, move, shown, spec, deps, mode, sends
         )
@@ -726,6 +724,22 @@ def _typed(view: RunView, events: Sequence[Event], spec: RunSpec) -> tuple[str, 
     told = {event.seq for event in events if event.payload.get("job_id") is not None}
     texts = (text for seq, text in view.your_words if seq not in told)
     return (*texts, *(file.name for file in view.files))
+
+
+async def _leaving(
+    call: OpenCall,
+    events: tuple[Event, ...],
+    view: RunView,
+    spec: RunSpec,
+    deps: Deps,
+) -> Leaving:
+    # Where the address of a page came from matters only when new mail started
+    # the run, and finding it reads the whole session.
+    sends = await leaving(call, events, view, spec, deps.name_finder)
+    if not spec.started_by_mail or call.call.name != "web_fetch":
+        return sends
+    given = page_given((call.call.arguments or {}).get("url"), events)
+    return replace(sends, page_given=given)
 
 
 async def _decided_with_what_was_said(
@@ -777,7 +791,7 @@ async def _decided_with_what_was_said(
         spec,
         deps,
         mode,
-        with_carried(call, await leaving(call, events, view, spec, deps.name_finder)),
+        with_carried(call, await _leaving(call, events, view, spec, deps)),
         wrong,
         [
             NextCall(e, shown[e.call.name], slip(e), with_carried(e, Leaving()))
