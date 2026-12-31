@@ -69,8 +69,9 @@ def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:
         " answer, ask again."
     )
     assert asking_checks.STILL_THEIRS == (
-        "The user finishes this, and can choose that there. Call hand_over now"
-        " with the words you have."
+        "If this is about what only the user can finish, they choose it there:"
+        " call hand_over now with the words you have. If it's about something"
+        " else, ask again."
     )
     assert asking_checks.FIRST_VERSION == (
         "The user can change all of it later. Make a first version with what you"
