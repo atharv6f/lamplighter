@@ -136,8 +136,9 @@ def test_a_question_whose_text_is_cut_takes_no_yes_from_the_phone() -> None:
     history = History().start()
     reply = history.step_with(call("call_a"))
     asked(history, reply.seq, code_reason=None, only_on_mac=True)
-    yes, no = press("yes"), press("no")
-    assert move(history, yes) == UseUp(yes, "ap-1", "only_on_mac")
+    no = press("no")
+    for yes in (press("yes"), on_phone("m3", "yes")):
+        assert move(history, yes) == UseUp(yes, "ap-1", "only_on_mac")
     assert move(history, no) == save(history, no, "no")
 
 
