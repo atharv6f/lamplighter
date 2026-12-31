@@ -1,10 +1,11 @@
 """The front of a session's prompts: the run's front, and the session's own texts.
 
-Pure. They are its memory index and, once two models have answered in it,
-a text that says so. The index is the one saved at the session's first run,
-so the front is the same at every step of the session that one model
-answers, whatever is saved to memory during it. A chat that is kept on
-this Mac, or sent out, gets the other index with its next run.
+Pure. They are its list of skills, its memory index and, once two models have
+answered in it, a text that says so. The list and the index are those saved at
+the session's first run, so the front is the same at every step of the session
+that one model answers, whatever is saved to memory or made a skill during it.
+A chat that is kept on this Mac, or sent out, gets the other index with its
+next run, and one that was summed up gets the skills it was told of since.
 """
 
 import dataclasses
@@ -12,23 +13,34 @@ from collections.abc import Sequence
 
 from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE
 from lamplighter.core.memory_snapshot import index_of_newest_run
-from lamplighter.core.prompt_front import Front, switch_text
+from lamplighter.core.prompt_front import Front, switch_text, with_skills
+from lamplighter.core.reductions import reductions_in_force
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import final_text
 from lamplighter.core.route_table import NamedModel
+from lamplighter.core.skill_news import skills_known, skills_told
 from lamplighter.ports import Event, from_stored
 
 
 def session_front(front: Front, events: Sequence[Event]) -> Front:
-    """Give `front` with the session's memory index as its last system text.
+    """Give `front` with the session's own skills index and memory index.
 
-    A session with no snapshot, or whose snapshot has an empty text, gets
-    `front` as it is.
+    The skills index takes the place of the run's. The memory index comes last,
+    and an empty one adds nothing. A session with no snapshot gets `front` as it is.
     """
-    text = _index_of(events)
-    if not text:
+    index = index_of_newest_run(events)
+    if index is None:
         return front
-    return dataclasses.replace(front, system=(*front.system, text))
+    texts = front.system
+    # A summary took the messages below its cut out of the chat, and the news of
+    # skills with them. The chat is read again then anyway, so the list may change.
+    cut = reductions_in_force(events).cut
+    private = index.payload.get("private") is True
+    skills = skills_known(skills_told(events), private, cut)
+    if skills is not None:
+        texts = with_skills(texts, skills)
+    text = _index_of(events)
+    return dataclasses.replace(front, system=(*texts, text) if text else texts)
 
 
 def after_a_switch(front: Front, events: Sequence[Event], model: NamedModel) -> Front:

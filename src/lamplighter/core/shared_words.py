@@ -11,6 +11,7 @@ instructions.
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import chain
 from typing import cast
 from urllib.parse import unquote_plus
 
@@ -23,6 +24,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_links import links_of
+from lamplighter.core.skill_news import skills_told
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
 from lamplighter.core.user_message import about_of, before_of, is_typed
 from lamplighter.ports import (
@@ -126,8 +128,10 @@ class SessionWords:
         match event.type:
             case event_types.USER_MESSAGE:
                 self._read_message(payload)
+                self._read_skills(event)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
+                self._read_skills(event)
             case event_types.APPROVAL_ASKED:
                 self._asked[payload.get("approval_id")] = _details(payload)
             case event_types.TOOL_INTENT:
@@ -161,6 +165,13 @@ class SessionWords:
             self._put(False, {"text": f"{before.told}\n{before.said}"})
         for link in links_of(payload):
             self._put(False, {"text": f"{link.title}\n{link.shown}"})
+
+    def _read_skills(self, event: Event) -> None:
+        # One that was taken out since is in none of the run's own system texts.
+        told = skills_told([event])
+        listed = [skills for _, skills in told.at_start.values()]
+        for skill in chain(*listed, *(news.now for _, news in told.news)):
+            self._put(False, {"text": f"{skill.name}\n{skill.description}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})

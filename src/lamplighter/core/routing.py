@@ -21,6 +21,7 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.session_copy import kept_handle
+from lamplighter.core.skill_news import news_for
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -173,12 +174,18 @@ async def start_run(
             cause=_event_id(first),
         )
     )
+    # A message that replaces an earlier one is told what that one was, too.
+    before = view.event_ids.get(first.replaces or "", view.last_seq + 1)
+    news = news_for(view.skills, spec.skills, spec.private, before)
     batch.extend(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
             payload=user_message_payload(
-                row.inbound, deps.zone(), told.get(row.inbox_id, ())
+                row.inbound,
+                deps.zone(),
+                told.get(row.inbox_id, ()),
+                news if row is messages[0] else None,
             ),
             at=at,
             run_id=run_id,
@@ -305,7 +312,11 @@ async def _snapshot(
         return None
     stored = await deps.memory.items()
     payload = snapshot_payload(
-        stored, spec.memory, spec.private, spec.context.estimate_bytes_per_token
+        stored,
+        spec.memory,
+        spec.private,
+        spec.context.estimate_bytes_per_token,
+        spec.skills,
     )
     return NewEvent(
         type=MEMORY_SNAPSHOT,
