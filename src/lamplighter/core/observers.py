@@ -54,6 +54,23 @@ class ModelWriting:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelThinking:
+    """What a step's model call has thought so far, as far as its provider tells.
+
+    `text` is the whole of it, as in `ModelWriting`. `since` is when the call
+    began. `until` is when the model went on to write or to call a tool, and
+    None while it thinks. A call that gives no thinking is never told.
+    """
+
+    session_id: str
+    run_id: str
+    step: int
+    text: str
+    since: str
+    until: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ToolCallStarted:
     """A tool intent is saved and the tool is about to be called."""
 
@@ -77,27 +94,30 @@ class ToolCallEnded:
 
 type Observer[T] = Callable[[T], Coroutine[Any, Any, None]]
 
-# Told of each piece of text as it arrives, so it is called in the middle
-# of reading the stream. It must return at once and never wait.
-type WritingObserver = Callable[[ModelWriting], None]
+# Told of each piece as it arrives, so it is called in the middle of reading
+# the stream. It must return at once and never wait.
+type LiveObserver[T] = Callable[[T], None]
 
 
 @dataclass(frozen=True, slots=True)
 class Observers:
-    """Four lists of observers. Each list is called at one point of a call.
+    """Lists of observers. Each list is called at one point of a call.
 
     `before_model` and `before_tool` are called after the event that opens
     the call is saved. `after_model` is called once a reply is saved, which
     a call cut short by a stop never has. `after_tool` is called once the
     result of a tool that was called is saved. `writing` is called after
     `before_model` with no text, then after each piece of a step's text.
+    `thinking` is called after each piece of a step's thinking, and once more
+    when the thinking is over.
     """
 
     before_model: tuple[Observer[ModelCallStarted], ...] = ()
     after_model: tuple[Observer[ModelCallEnded], ...] = ()
     before_tool: tuple[Observer[ToolCallStarted], ...] = ()
     after_tool: tuple[Observer[ToolCallEnded], ...] = ()
-    writing: tuple[WritingObserver, ...] = ()
+    writing: tuple[LiveObserver[ModelWriting], ...] = ()
+    thinking: tuple[LiveObserver[ModelThinking], ...] = ()
 
 
 async def notify[T](observers: Sequence[Observer[T]], record: T, clock: Clock) -> None:
@@ -120,16 +140,16 @@ async def notify[T](observers: Sequence[Observer[T]], record: T, clock: Clock) -
             _log.warning("An observer took more than a second and was cancelled.")
 
 
-def tell_writing(observers: Sequence[WritingObserver], record: ModelWriting) -> None:
-    """Call each writing observer in turn with the record.
+def tell_at_once[T](observers: Sequence[LiveObserver[T]], record: T) -> None:
+    """Call each live observer in turn with the record.
 
     An observer that raises is logged, and the loop goes on as if it had
     none, as `notify` does. One that never returns cannot be cut short
-    here, which is why a writing observer must not wait.
+    here, which is why a live observer must not wait.
     """
     for observer in observers:
         try:
             observer(record)
         except Exception:
             # An observer's own fault must not reach the run.
-            _log.warning("A writing observer raised. The run goes on.", exc_info=True)
+            _log.warning("A live observer raised. The run goes on.", exc_info=True)

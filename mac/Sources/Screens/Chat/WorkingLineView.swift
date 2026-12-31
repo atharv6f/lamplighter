@@ -1,5 +1,5 @@
-// What a chat shows under a run at work: the reply as the model writes it,
-// then a turning star, an emoji line for the kind of work, how long the run
+// What a chat shows under a run at work: what the model thinks and the reply,
+// each as it comes, then a turning star, an emoji line for the kind of work, how long the run
 // has worked and what it has cost. A held run says what it waits for
 // instead. Everything moves on the app's own clock, so a picture of the
 // page, taken at a set time, always looks the same.
@@ -10,13 +10,20 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The reply being written, then the working line.
+/// What the model thinks and the reply being written, then the working line.
 struct WorkingView: View {
     let working: WorkingNow
     let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
+            if working.showsThinking,
+                let thought = context.source.store.thinking.thought(of: working.session)
+            {
+                // Another call thinks anew, so what was opened of this one closes.
+                LiveThoughtView(live: thought)
+                    .id(context.source.store.thinking.calls[working.session]?.step)
+            }
             if working.showsText, let live = context.source.store.writing.text(of: working.session)
             {
                 LiveTextView(live: live)

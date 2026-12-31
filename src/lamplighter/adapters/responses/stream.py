@@ -22,6 +22,7 @@ from lamplighter.ports import (
     Failure,
     ModelEvent,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -49,11 +50,9 @@ _PASSED_OVER = frozenset(
         "response.refusal.done",
         "response.function_call_arguments.delta",
         "response.function_call_arguments.done",
-        "response.reasoning_text.delta",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
         "response.reasoning_summary_part.done",
-        "response.reasoning_summary_text.delta",
         "response.reasoning_summary_text.done",
     }
 )
@@ -81,6 +80,10 @@ class ReplyAssembler:
         self._usage: Usage | None = None
         # The place in the reply of each text, by where the wire has it.
         self._texts: dict[tuple[int, int], int] = {}
+        # The place of each reasoning item, by where the wire has it, and the
+        # piece of it that came last.
+        self._thoughts: dict[int, int] = {}
+        self._thought_last: tuple[int, str, int] | None = None
         self._parts = 0
         self._call_ids: set[str] = set()
         self._refused = False
@@ -120,8 +123,12 @@ class ReplyAssembler:
             case "response.refusal.delta":
                 self._refused = True
                 return self._text(data)
+            case "response.reasoning_summary_text.delta":
+                return self._thought(data, "summary_index")
+            case "response.reasoning_text.delta":
+                return self._thought(data, "content_index")
             case "response.output_item.done":
-                return self._item(as_object(data.get("item")))
+                return self._item(data, as_object(data.get("item")))
             case "response.completed" | "response.incomplete":
                 return self._stop(self._read_response(data))
             case "response.failed":
@@ -156,7 +163,21 @@ class ReplyAssembler:
             self._texts[place] = self._next_part()
         return [TextEvent(index=self._texts[place], text=text)]
 
-    def _item(self, item: dict[str, Any]) -> list[ModelEvent]:
+    def _thought(self, data: dict[str, Any], numbered_by: str) -> list[ModelEvent]:
+        text = text_in(data, "delta")
+        if text == "":
+            return []
+        item = whole_in(data, "output_index")
+        now = (item, numbered_by, whole_in(data, numbered_by))
+        last, self._thought_last = self._thought_last, now
+        if last is not None and last[0] == item and last != now:
+            # Parted as the whole part has them.
+            text = f"\n\n{text}"
+        if item not in self._thoughts:
+            self._thoughts[item] = self._next_part()
+        return [ReasoningTextEvent(index=self._thoughts[item], text=text)]
+
+    def _item(self, data: dict[str, Any], item: dict[str, Any]) -> list[ModelEvent]:
         match text_in(item, "type"):
             case "message":
                 pass  # Its text came piece by piece.
@@ -166,7 +187,9 @@ class ReplyAssembler:
                 return [self._call(item)]
             case "reasoning":
                 part = reasoning_part(self._provider, self._asked, item)
-                return [ReasoningEvent(index=self._next_part(), part=part)]
+                shown = self._thoughts.get(data.get("output_index", -1))
+                place = self._next_part() if shown is None else shown
+                return [ReasoningEvent(index=place, part=part)]
             case _:
                 self._skipped += 1
         return []

@@ -24,6 +24,10 @@ import Words
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
     /// The model of this chat, when the owner sets one for it.
     public let model: ChatModel
+    /// How much its model thinks, and how long it answers.
+    public let answering: ChatAnswering
+    /// "Use for new chats", in the same menu.
+    public let forNewChats: NewChatsPresses
     /// What follows a run that got no answer.
     public let afterNoAnswer: AfterNoAnswer
     /// The comments the owner writes on the artifacts beside it.
@@ -92,6 +96,8 @@ import Words
             return paidModel(pick, sources)
         }
         self.model = model
+        answering = ChatAnswering(session: session, acts: acts)
+        forNewChats = NewChatsPresses(acts: acts, loader: source.loader)
         afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
         comments = ChatComments(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
@@ -363,6 +369,8 @@ import Words
         carryOnHere?.leave()
         afterNoAnswer.leave()
         model.leave()
+        answering.leave()
+        forNewChats.leave()
         comments.leave()
     }
 

@@ -28,6 +28,7 @@ from lamplighter.ports import (
     FailureKind,
     JsonValue,
     ModelEvent,
+    ReasoningTextEvent,
     StopEvent,
     UsageEvent,
 )
@@ -84,7 +85,7 @@ class FailureWords:
 class _Refused:
     """An attempt that failed before it gave any content.
 
-    Nothing of it has reached the caller, so another attempt may follow. If
+    Nothing of the reply has reached the caller, so another attempt may follow. If
     none does, `usage` and `error` end the stream.
     """
 
@@ -188,7 +189,10 @@ class StreamedHttp:
     async def _attempt(
         self, url: str, body: bytes, assembler: Assembler, deadline: float
     ) -> AsyncGenerator[ModelEvent | _Refused]:
-        """Make one HTTP call and yield its events, or one _Refused and nothing else."""
+        """Make one HTTP call and yield its events, or one _Refused.
+
+        Only pieces of thinking may come before a _Refused.
+        """
         response = await self._open(url, body, deadline)
         if isinstance(response, _Refused):
             yield response
@@ -206,6 +210,9 @@ class StreamedHttp:
                     elif isinstance(event, ErrorEvent) and not gave_content:
                         retry = self._words.may_retry(event.failure)
                         yield _Refused(usage=usage, error=event, retry=retry)
+                    elif isinstance(event, ReasoningTextEvent):
+                        # Only shown, so it doesn't stand in a retry's way.
+                        yield event
                     elif isinstance(event, (StopEvent, ErrorEvent)):
                         if usage is not None:
                             yield usage

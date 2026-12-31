@@ -126,7 +126,7 @@ struct StepPlace {
 }
 
 /// One line of the row: its icon, and what stands beside it.
-private struct IconLine<Mark: View, Content: View>: View {
+struct IconLine<Mark: View, Content: View>: View {
     @ViewBuilder let mark: Mark
     @ViewBuilder let content: Content
 
@@ -202,7 +202,7 @@ private struct ThoughtView: View {
 
 /// A line that opens and closes what is under it, its chevron turned while
 /// it is open.
-private struct FoldLine<Label: View>: View {
+struct FoldLine<Label: View>: View {
     @Binding var open: Bool
     @ViewBuilder let label: Label
 

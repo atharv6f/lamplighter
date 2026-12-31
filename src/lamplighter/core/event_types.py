@@ -58,6 +58,8 @@ MODE_CHANGED = "mode_changed"
 # Written by the switch for private chats, which is gone. It is still read.
 PRIVACY_CHANGED = "privacy_changed"
 CHAT_MODEL_SET = "chat_model_set"
+# How much a chat's model thinks and how long its answers are.
+CHAT_ANSWERING_SET = "chat_answering_set"
 # Your yes to send all of a chat that this Mac's model answered to another one.
 CHAT_SENT_OUT = "chat_sent_out"
 RUN_SEEN = "run_seen"
@@ -124,6 +126,7 @@ READ_VERSION = {
     MODE_CHANGED: 1,
     PRIVACY_CHANGED: 1,
     CHAT_MODEL_SET: 1,
+    CHAT_ANSWERING_SET: 1,
     CHAT_SENT_OUT: 1,
     RUN_SEEN: 1,
     MESSAGE_TAKEN_BACK: 1,

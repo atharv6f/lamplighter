@@ -1,6 +1,7 @@
 """The service answers comments on artifacts beside its chats."""
 
 import asyncio
+import dataclasses
 from pathlib import Path
 
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
@@ -8,12 +9,21 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import run_service
+from lamplighter.core.link import status_record
 from lamplighter.ports import ArtifactComment, Failure, NewComment
 from lamplighter.ports.owner_link import Refusal
-from lamplighter.ports.owner_records import LinkHelloReturns
+from lamplighter.ports.owner_records import (
+    CommentWork,
+    CommentWorkSignal,
+    LinkHelloReturns,
+    Signal,
+)
 from tests.artifact_forms import ids_from
 from tests.artifact_kit import ARTIFACT, YOU, World, open_world
 from tests.comment_kit import Does, helper_model
+from tests.link.signal_samples import hearing
+from tests.link.test_status_record import FACTS
+from tests.model_samples import REASONING
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import (
     PID,
@@ -92,6 +102,37 @@ def test_a_comment_saved_before_the_start_is_answered(short_tmp: Path) -> None:
     assert form.written(at, form.scope(at, None)) == "Bring rolls.\n\nBring cheese."
     # Nobody is sent it: the answer is under the comment.
     assert made.api.sent_texts() == []
+    world.connection.close()
+
+
+def test_the_work_on_a_comment_is_signalled_to_the_link(short_tmp: Path) -> None:
+    thought = dataclasses.replace(REASONING, text="A made-up thought.")
+    does = {"Shorter": Does("Shorter.", lambda message: "Rolls.", thinks=thought)}
+    made = served(short_tmp, helper_model(does), held=True)
+    world = world_of(made)
+    commented(world)
+    heard: list[Signal] = []
+
+    def works() -> list[CommentWork | None]:
+        told = [signal for signal in heard if isinstance(signal, CommentWorkSignal)]
+        return [signal.work for signal in told if signal.comment == COMMENT]
+
+    async def scenario() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+        made.signals[-1].join(hearing(heard), status, (), {})
+        await until(lambda: len(works()) == 1, "say that it is worked on")
+        made.model.release()
+        await until(lambda: works()[-1] is None, "say that the work is over")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scenario()) == 0
+    last = works()[-2]
+    assert last is not None and last.thinking is not None
+    assert last.thinking.text.text == thought.text
+    assert last.steps == ("wrote_change",)
     world.connection.close()
 
 
