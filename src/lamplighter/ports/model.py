@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.effort import Effort
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
@@ -126,10 +127,11 @@ class ModelRequest:
     long the whole call may take, with retries and waits included. `retries`
     is how many more attempts may be made after the first.
 
-    With `reasoning_allowed` False the adapter asks the server to answer
-    with no reasoning, where the server has a setting for that. Where it
-    has none, as for a model that always reasons, the request is sent as
-    it is, so a caller still leaves room for reasoning in `max_output`.
+    `effort` is how hard the model is to think: one of the profile's
+    `efforts`, or None to leave it as the model's maker set it, with nothing
+    sent. A model on this Mac also takes `none` when its profile names no
+    efforts, and one that has no such switch thinks all the same. So a caller
+    always leaves room for thinking in `max_output`.
     """
 
     system: tuple[str, ...]
@@ -139,7 +141,7 @@ class ModelRequest:
     cache_hints: tuple[CacheHint, ...]
     deadline_ms: int
     retries: int
-    reasoning_allowed: bool = True
+    effort: Effort | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +174,19 @@ class TextEvent:
     index: int
     text: str
     kind: Literal["text"] = "text"
+
+
+@dataclass(frozen=True, slots=True)
+class ReasoningTextEvent:
+    """One piece of what the model thinks, as it thinks it. For showing only.
+
+    `index` is the place of the reasoning part it belongs to, which may still
+    follow as a whole `ReasoningEvent`. Nothing of the reply is made of these.
+    """
+
+    index: int
+    text: str
+    kind: Literal["reasoning_text"] = "reasoning_text"
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,7 +243,13 @@ class ErrorEvent:
 
 
 type ModelEvent = (
-    TextEvent | ReasoningEvent | ToolCallEvent | UsageEvent | StopEvent | ErrorEvent
+    TextEvent
+    | ReasoningTextEvent
+    | ReasoningEvent
+    | ToolCallEvent
+    | UsageEvent
+    | StopEvent
+    | ErrorEvent
 )
 
 
@@ -243,7 +264,9 @@ class ModelProfile:
     how many requests the server runs at once. `stays_on_mac` says every
     byte of a call goes only to this Mac. The settings loader works it out
     from the adapter and its address, and never reads it from a setting.
-    `images` says the model sees images.
+    `images` says the model sees images. `efforts` are how hard it can be told
+    to think, from the least, and `usual_effort` is the one of them it uses when
+    told nothing. `EffortRange` says when they are empty and None.
     """
 
     adapter: str
@@ -256,6 +279,8 @@ class ModelProfile:
     concurrent_requests: int
     stays_on_mac: bool
     images: bool = False
+    efforts: tuple[Effort, ...] = ()
+    usual_effort: Effort | None = None
 
 
 class ModelClient(Protocol):
@@ -266,6 +291,8 @@ class ModelClient(Protocol):
     - `stream` yields text pieces, whole reasoning parts and whole tool calls
       in the order the model produced them, then at most one UsageEvent, then
       exactly one StopEvent or ErrorEvent. Nothing follows that last event.
+    - What the model thinks comes in pieces too, before its whole part, when
+      the provider gives it. A provider may give a summary, titles or nothing.
     - Each tool call arrives once, with an id that is unique in the reply.
     - The `index` on an event is the place of its part in the reply. It starts
       at 0 and has no gaps.
@@ -278,7 +305,9 @@ class ModelClient(Protocol):
       blobs its images point at are there. In place of an image whose blob is
       gone, or that the model can't see, it is told so in words, and the
       call goes on.
-    - A retry happens only before the first event has been yielded.
+    - A retry happens only before the first event has been yielded, pieces of
+      thinking aside: they are only shown, and the next try thinks anew, from
+      index 0.
     - Parts taken from a reply are accepted unchanged in the next request.
     - Closing the stream ends the call. Nothing more is yielded.
     """

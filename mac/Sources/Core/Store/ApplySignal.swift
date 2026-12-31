@@ -26,6 +26,10 @@ extension Store {
             operations[told.operation.id] = told.operation
         case .writing(let told):
             writing.apply(told)
+        case .thinking(let told):
+            thinking.apply(told)
+        case .commentWork(let told):
+            commentWork[told.comment] = told.work.map(asChatWork)
         case .dropped:
             // A dropped `queue` signal is made good by the next one for its
             // session, so the line is not read.

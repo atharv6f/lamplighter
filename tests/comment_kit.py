@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader, ScriptedReply
+from lamplighter.app.link.live_thinking import LiveComments
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.right_of_way import RightOfWay
@@ -29,6 +30,7 @@ from lamplighter.ports import (
     NewComment,
     NewPartId,
     Place,
+    ReasoningPart,
     TakeOutPart,
     TextPart,
     ToolCallPart,
@@ -37,6 +39,7 @@ from lamplighter.ports import (
     WritePart,
     comment_session_id,
 )
+from lamplighter.ports.owner_records import CommentWork
 from tests.artifact_kit import ARTIFACT, YOU, World, open_world
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
@@ -153,12 +156,13 @@ class Does:
 
     `new` is given the message, so it can build on the text it was shown.
     `first_says` is what it writes in place of making its change, until it is told
-    that nothing is changed.
+    that nothing is changed. `thinks` is what it thinks before each step.
     """
 
     says: str
     new: Callable[[str], str] | None = None
     first_says: str | None = None
+    thinks: ReasoningPart | None = None
 
 
 def newest_message(messages: Sequence[Message]) -> str:
@@ -191,16 +195,19 @@ def helper_model(does: Mapping[str, Does]) -> Callable[[ModelRequest], ScriptedR
     def choose(request: ModelRequest) -> ScriptedReply:
         message = newest_message(request.messages)
         doing = does[message.rsplit("\n", 1)[1]]
+        thought = () if doing.thinks is None else (doing.thinks,)
         last = request.messages[-1].parts[-1]
         kept = isinstance(last, ToolResultPart) and not last.is_error
         told = isinstance(last, TextPart) and last.text.startswith(FROM_THE_HARNESS)
         if doing.first_says is not None and not told and not kept:
-            return ScriptedReply((TextPart(text=doing.first_says),), "end", USAGE)
+            return ScriptedReply(
+                (*thought, TextPart(text=doing.first_says)), "end", USAGE
+            )
         if doing.new is None or kept:
-            return ScriptedReply((TextPart(text=doing.says),), "end", USAGE)
+            return ScriptedReply((*thought, TextPart(text=doing.says)), "end", USAGE)
         text = doing.new(message)
         call = ToolCallPart(id="call_a", name="change", arguments={"text": text})
-        return ScriptedReply((call,), "tool_calls", USAGE)
+        return ScriptedReply((*thought, call), "tool_calls", USAGE)
 
     return choose
 
@@ -220,6 +227,9 @@ class Desk:
 
     def __post_init__(self) -> None:
         self.desk: CommentDesk | None = None
+        # Each state of the work on the comments, as the app is told of it.
+        self.told: list[dict[str, CommentWork]] = []
+        self.live = LiveComments(lambda: self.told.append(dict(self.live.now())))
         self.way = RightOfWay(self._freed, lambda: self.paused)
 
     def _freed(self) -> None:
@@ -256,6 +266,8 @@ class Desk:
                 ),
                 way=self.way,
                 changed=changed,
+                watch=self.live.watch,
+                unwatch=self.live.ended,
             )
         )
         return self.desk

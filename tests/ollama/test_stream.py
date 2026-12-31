@@ -10,6 +10,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelRequest,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     ToolCallEvent,
@@ -54,7 +55,11 @@ def test_a_reply_that_thinks_speaks_and_calls_comes_in_that_order() -> None:
         + line({"tool_calls": [call("read_file", {"path": "b.txt"}, "two")]})
         + last(counts=COUNTS)
     )
-    thought, first, second, one, two, usage, stop = play(body)
+    *pieces, thought, first, second, one, two, usage, stop = play(body)
+    assert pieces == [
+        ReasoningTextEvent(0, "It is in "),
+        ReasoningTextEvent(0, "the file."),
+    ]
     assert isinstance(thought, ReasoningEvent)
     assert (thought.index, thought.part.text) == (0, "It is in the file.")
     assert thought.part.made_by == "ollama"
@@ -75,7 +80,7 @@ def test_the_thinking_before_a_call_comes_before_it() -> None:
         + line({"tool_calls": [call("read_file", {"path": "list.txt"}, "one")]})
         + last(counts=COUNTS)
     )
-    thought, one, *_ = play(body)
+    _, thought, one, *_ = play(body)
     assert isinstance(thought, ReasoningEvent)
     assert isinstance(one, ToolCallEvent)
     assert (thought.index, one.index) == (0, 1)
@@ -87,7 +92,7 @@ def test_one_line_may_hold_the_end_of_the_thinking_and_the_first_text() -> None:
         + line({"thinking": " Yes.", "content": "Y"})
         + last()
     )
-    thought, text, *_ = events
+    _, _, thought, text, *_ = events
     assert isinstance(thought, ReasoningEvent)
     assert thought.part.text == "Easy. Yes."
     assert text == TextEvent(1, "Y")

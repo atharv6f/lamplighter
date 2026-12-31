@@ -9,7 +9,8 @@ import Testing
 @testable import Core
 
 private let absent = Model(
-    name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, here: false)
+    name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, here: false,
+    thinking: [])
 private let account = Secret(name: "openai", set: true, works: true)
 
 @MainActor private func models(

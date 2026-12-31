@@ -47,6 +47,7 @@ TABLES: dict[str, Any] = {
     "notices": tuple[r.Notice, ...],
     "operations": tuple[r.Operation, ...],
     "keys": tuple[r.SigningKey, ...],
+    "signals": tuple[r.Signal, ...],
 }
 
 

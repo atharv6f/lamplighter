@@ -33,6 +33,9 @@ import Observation
     /// The timelines held, by session: the open chat's and those of the chats
     /// opened just before it.
     public internal(set) var timelines: [SessionId: Timeline] = [:]
+    /// The newest reply the stream brought of each session, also of one whose
+    /// timeline is not held: a notification says how its answer begins.
+    public internal(set) var newestReplies: [SessionId: ReplyItem] = [:]
     /// The notices read or told so far.
     public internal(set) var notices: [ItemId: Notice] = [:]
     /// The operations read or told so far.
@@ -41,6 +44,11 @@ import Observation
     /// page that reads only which call is writing is not made again for
     /// every piece of text.
     public let writing = LiveWriting()
+    /// What the models think now. It tracks its own reads, as `writing` does.
+    public let thinking = LiveThinking()
+    /// What is being done for each comment on an artifact, while something
+    /// works on it.
+    public internal(set) var commentWork: [CommentId: CommentWork] = [:]
     /// The keys the service takes a signature from. Nil until read. Only the
     /// main source reads them.
     public internal(set) var enrolledKeys: [SigningKey]?
@@ -98,6 +106,7 @@ import Observation
         runs = [:]
         timelines = [:]
         timelineOrder = []
+        newestReplies = [:]
         openQuestions = [:]
         attention = []
         waiting = []
@@ -105,6 +114,7 @@ import Observation
         notices = [:]
         operations = [:]
         writing.dropEverything()
+        thinking.dropEverything()
         enrolledKeys = nil
         keyProofs = nil
         toldMarks = [:]
