@@ -274,7 +274,7 @@ class SkillChanges:
             is_error=False,
             effect="done",
             clean=not header.outside,
-            others_skill=header.came_from is not None,
+            others_skill=None if header.came_from is None else name,
         )
 
 

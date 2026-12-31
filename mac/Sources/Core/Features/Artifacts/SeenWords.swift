@@ -3,7 +3,7 @@
 import Foundation
 
 /// Words a page wrote, made fit for a place of the app's own.
-enum SeenWords {
+public enum SeenWords {
     /// As much as is read before it is sent.
     static let most = 500
 
@@ -15,6 +15,16 @@ enum SeenWords {
         let seen = String(String.UnicodeScalarView(few))
         let line = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(line.prefix(most))
+    }
+
+    /// Code as its reader sees it, for the clipboard: lines and spaces stay, and
+    /// a letter nobody sees goes, since the code may be pasted where it runs.
+    public static func code(_ text: String) -> String {
+        let letters = Array(text.unicodeScalars)
+        let seen = letters.indices.filter {
+            isSeen(letters[$0]) || isPartOfEmoji($0, in: letters)
+        }
+        return String(String.UnicodeScalarView(seen.map { letters[$0] }))
     }
 
     private static func isSeen(_ letter: Unicode.Scalar) -> Bool {

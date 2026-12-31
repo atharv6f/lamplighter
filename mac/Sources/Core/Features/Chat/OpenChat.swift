@@ -266,6 +266,25 @@ import Words
             linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
     }
 
+    /// The message as it waits in the inbox. Nil once a run has read it.
+    func waiting(_ message: ItemId) -> MessageItem? {
+        source.store.waiting.map(\.message).first { $0.id == message }
+    }
+
+    /// The owner took a waiting message back to change it: it is in the message
+    /// box again with all that went with it, before what they typed there since.
+    func write(again message: MessageItem) {
+        comments.letGo()
+        let was = MessageEdit(
+            message, since: nil,
+            linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
+        draft = [was.text, draft].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if let attachments { attachments.putBack(was.attachments + attachments.all) }
+        let ids = Set(was.links.map(\.id))
+        links.putBack(was.links + links.all.filter { !ids.contains($0.id) })
+        pickedSkill = pickedSkill ?? was.skill
+    }
+
     /// The owner pressed "Cancel" in the message's box.
     public func cancelChange() {
         guard edit?.isSending != true else { return }

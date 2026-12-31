@@ -1434,7 +1434,7 @@ class Comment:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FolderArtifact:
-    """An artifact made in a chat of a folder."""
+    """An artifact and the chat it was made in."""
 
     # What it is.
     artifact: Artifact
@@ -6764,6 +6764,27 @@ class ArtifactListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactOfChatParams:
+    """The artifacts made in a chat, the newest change first. A chat that made none
+    has an empty list, and so has one that is deleted."""
+
+    # Which chat.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactOfChatReturns:
+    """The artifacts made in a chat, the newest change first. A chat that made none
+    has an empty list, and so has one that is deleted."""
+
+    # The artifacts. Deleted ones are left out.
+    artifacts: tuple[FolderArtifact, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactVersionsParams:
     """The versions of an artifact, the newest first. What the owner changed by hand
     within ten minutes is given once, as it was at the end. Of a very long list the
@@ -7410,9 +7431,9 @@ class SessionWaitingReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionTakeBackParams:
-    """Take back a message that has not started a run yet, such as one kept in safe
-    mode. The session's record keeps that it was sent and taken back, and it will not
-    run."""
+    """Take back a message that no run has read yet, such as one kept in safe mode,
+    or one sent while a run is open, which the run reads before its next model call.
+    The session's record keeps that it was sent and taken back, and it will not run."""
 
     # Which.
     session: SessionId
@@ -7430,9 +7451,9 @@ class SessionTakeBackParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionTakeBackReturns:
-    """Take back a message that has not started a run yet, such as one kept in safe
-    mode. The session's record keeps that it was sent and taken back, and it will not
-    run."""
+    """Take back a message that no run has read yet, such as one kept in safe mode,
+    or one sent while a run is open, which the run reads before its next model call.
+    The session's record keeps that it was sent and taken back, and it will not run."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -13411,6 +13432,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.of_chat": CallRow(
+        name="artifact.of_chat",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactOfChatParams,
+        returns=ArtifactOfChatReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "artifact.versions": CallRow(
         name="artifact.versions",
         kind="read",
@@ -15727,6 +15758,7 @@ CAPABILITIES = {
             "artifact.comment_undo",
             "artifact.comment_delete",
             "artifact.list",
+            "artifact.of_chat",
             "artifact.versions",
             "artifact.go_back",
             "artifact.rename",
