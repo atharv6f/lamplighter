@@ -199,8 +199,8 @@ class RunSpec:
     `thinking` is how much the run's model thinks. It is not in the config id,
     as each message says it for the run it starts.
 
-    `started_by_mail` says new email started the job's run, which asks before
-    it reads the web, in every mode. It is not in the config id, as the
+    `started_by_mail` says new email started the job's run, which reads a web
+    page only when its address was given to it. It is not in the config id, as the
     occurrence fixes it for all its runs.
 
     `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web

@@ -47,13 +47,15 @@ class Leaving:
     refused for. A second call with one of them is put to you. `unread`
     says why the names in the call could not be looked for, or is None.
     `carried_over` says what a change takes from one account into an
-    organization's, as `carried_over.py` finds it.
+    organization's, as `carried_over.py` finds it. `page_given` says that the
+    address it fetches was given to the run, as `page_given.py` finds it.
     """
 
     details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
     unread: Failure | None = None
     carried_over: str | None = None
+    page_given: bool = False
 
 
 async def leaving(

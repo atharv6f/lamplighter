@@ -1,5 +1,7 @@
 """Which saved events hold text you did not type, or a skill you did not write."""
 
+from collections.abc import Iterable
+
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.user_message import has_outside_words
 from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event
@@ -31,6 +33,21 @@ def holds_outside_text(event: Event) -> bool:
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True
 
 
-def holds_others_skill(event: Event) -> bool:
-    """Say whether an event gave the model a skill someone else wrote."""
-    return event.type == TOOL_RESULT and event.payload.get("others_skill") is True
+def others_skills(events: Iterable[Event]) -> frozenset[str]:
+    """Give the names of the skills someone else wrote that the model was given."""
+    return frozenset(
+        str(event.payload["others_skill"])
+        for event in events
+        if event.type == TOOL_RESULT and "others_skill" in event.payload
+    )
+
+
+def skills_of_the_job(events: Iterable[Event]) -> frozenset[str]:
+    """Give the skills that the briefs of the session's job name, as you agreed."""
+    return frozenset(
+        str(event.payload["skill"])
+        for event in events
+        if event.type == USER_MESSAGE
+        and event.payload.get("job_id") is not None
+        and event.payload.get("skill") is not None
+    )
