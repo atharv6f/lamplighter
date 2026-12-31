@@ -38,6 +38,14 @@ public struct CommentRow: Sendable, Equatable {
     let at: Time?
 
     var id: String { "\(comment.rawValue):\(line)" }
+
+    /// The artifact as the card under the answer shows it, when the answer
+    /// changed it and that still stands. One written at the part has none, since
+    /// its line leads there already.
+    public var changed: ArtifactRow? {
+        guard isWrittenInChat, answer != nil, landedIn != nil, !undone else { return nil }
+        return ArtifactRow(id: artifact, madeAs: nil, changedBy: .comment(comment))
+    }
 }
 
 /// Where a comment is before the service's record holds it.

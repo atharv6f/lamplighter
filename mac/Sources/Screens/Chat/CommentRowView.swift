@@ -80,6 +80,9 @@ struct CommentRowView: View {
                             answer, role: TextRole.chatReply.on(ground),
                             outsideLabel: ShellWords.fromOutside)
                     }
+                    if let changed = row.changed {
+                        ArtifactCard(row: changed, session: session, context: context)
+                    }
                     if row.undone {
                         Phrase(CommentWords.undone, TextRole.note.on(ground))
                     }

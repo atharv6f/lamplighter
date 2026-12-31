@@ -68,6 +68,21 @@ private func comment(
         })
 }
 
+@Test func anAnswerThatChangedTheArtifactHasItsCardUnderIt() {
+    let made = commentRows(comment("c1", .waiting, .done, changed: true, landedIn: 8))
+    #expect(made.map(\.changed?.id) == [id])
+    #expect(made.first?.changed?.changedBy == .comment(CommentId(rawValue: "c1")))
+    let none = [
+        // It only answered, it is still at it, or the change was taken back.
+        comment("c2", .waiting, .done), comment("c3", .waiting),
+        comment("c4", .waiting, .done, .undone, landedIn: 8),
+        // The line of one written at the part leads to the artifact already.
+        comment("c5", .waiting, .done, changed: true, landedIn: 8, inChat: false),
+    ]
+    #expect(none.flatMap(commentRows).count == 4)
+    #expect(none.flatMap(commentRows).allSatisfy { $0.changed == nil })
+}
+
 @Test func aPressIsTakenOnlyOnAPartTheArtifactHas() throws {
     let artifact = try shown()
     let pressed = try #require(
