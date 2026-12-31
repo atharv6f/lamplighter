@@ -35,9 +35,9 @@ def wire_artifact_updates(sources: WireSources) -> UpdateParts | None:
         parts = await service.run_parts_in_use()
         if parts is None or isinstance(parts, Failure):
             return parts
-        deps = parts.private_deps if private else parts.deps
+        # The accounts' tools are the same for every run. The sets say whose is whose.
         sets = service.connectors().sets
-        return ReadsInUse(deps.tools, parts.spec(private).rules, sets)
+        return ReadsInUse(parts.deps.tools, parts.spec(private).rules, sets)
 
     return UpdateParts(reads, service.day_zone)
 
