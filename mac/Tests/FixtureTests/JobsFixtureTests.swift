@@ -73,7 +73,8 @@ private func said(_ card: JobsTile) -> String {
             "Later: Compare the new config file with yours",
         ])
     #expect(
-        line(facts.reaches) == "It reads files on this Mac and the web, and only writes to you.")
+        line(facts.reaches) == "It reads files on this Mac and the web, and only writes to you."
+            + " It can change files and run commands in the work folder without asking.")
     #expect(quietSince == "Looked 2 times and found nothing new, so no run started.")
     #expect(
         results.map { "\($0.day.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [

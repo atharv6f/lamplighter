@@ -191,7 +191,8 @@ private func text(_ words: String) -> Json {
     #expect(made?.lines.contains { $0.name.text == "May use" } == true)
     #expect(
         body.reaches(accounts: []).map { jobsLineText($0) }
-            == "It'll read Gmail, files on this Mac and the web, and only write to you.")
+            == "It'll read Gmail, files on this Mac and the web, and only write to you."
+            + " It can change files and run commands in the work folder without asking.")
     #expect(
         question.heading
             == .setsUp(
