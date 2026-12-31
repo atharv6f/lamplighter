@@ -113,11 +113,12 @@ struct AnswerMenuList: View {
     @Binding var typed: String
     let actions: AnswerMenuActions
     let close: () -> Void
+    @Environment(\.heightForMenu) private var height
 
     var body: some View {
         PageMenu(width: .medium, close: close) {
             if let list = menu.list {
-                ModelPickRows(list: list, typed: $typed, tallest: Self.tallest, pick: actions.pick)
+                ModelPickRows(list: list, typed: $typed, tallest: tallest, pick: actions.pick)
                     .disabled(!menu.canPick)
                 MenuRule()
             }
@@ -159,8 +160,14 @@ struct AnswerMenuList: View {
     }
 
     /// The models scroll past this height, so the rest of the menu stays in a
-    /// small window.
-    private static let tallest: CGFloat = 240
+    /// small window. They keep room for three.
+    private var tallest: CGFloat {
+        max(120, min(240, height - Self.besideTheModels))
+    }
+
+    /// How tall the menu is without its models: the search, the two rows of
+    /// levels, the last entry, and what is between them.
+    private static let besideTheModels: CGFloat = 284
 }
 
 /// What came of "Use for new chats".
