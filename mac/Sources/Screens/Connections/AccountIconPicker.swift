@@ -37,7 +37,7 @@ struct AccountIconButton: View {
         // taller than that.
         .background(alignment: .bottom) {
             Color.clear
-                .frame(height: 32)
+                .frame(height: 24)
                 .menuOverPage(isOpen: isOpen && mayChange, edge: .leading) {
                     PageMenu(width: .fitted, close: { isOpen = false }) {
                         AccountIconPicker(stamp: head.stamp, acts: acts)
@@ -53,22 +53,26 @@ private struct AccountIconPicker: View {
     let acts: ConnectorActs
 
     private static let across = 6
-    private static let cell: CGFloat = 44
+    private static let cell = CGSize(width: 48, height: 44)
+    /// The colours are as wide as the pictures over them, so "Use letter" ends
+    /// where the last picture does.
+    private static let width =
+        CGFloat(across) * cell.width + CGFloat(across - 1) * Space.inControl
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             LazyVGrid(
                 columns: Array(
-                    repeating: GridItem(.fixed(Self.cell), spacing: Space.inControl),
+                    repeating: GridItem(.fixed(Self.cell.width), spacing: Space.inControl),
                     count: Self.across),
                 spacing: Space.inControl
             ) {
                 ForEach(AccountStamp.symbols, id: \.self) { symbol(for: $0) }
             }
             .fixedSize()
-            HStack(spacing: Space.related) {
+            HStack(spacing: Space.inControl) {
                 ForEach(AccountStamp.colours, id: \.self) { swatch(of: $0) }
-                Spacer(minLength: Space.blocks)
+                Spacer(minLength: 0)
                 Button {
                     pick(.letter)
                 } label: {
@@ -78,6 +82,7 @@ private struct AccountIconPicker: View {
                 .menuChoice { pick(.letter) }
                 .disabled(stamp.symbol == nil)
             }
+            .frame(width: Self.width)
         }
         .padding(Space.related)
         .disabled(acts.isBusy)
@@ -91,7 +96,7 @@ private struct AccountIconPicker: View {
             if let icon = accountIcon(symbol) {
                 IconView(icon, size: .size18)
                     .foregroundStyle(Palette.ink)
-                    .frame(width: Self.cell, height: Self.cell)
+                    .frame(width: Self.cell.width, height: Self.cell.height)
                     .background(
                         RoundedRectangle(cornerRadius: Radius.control)
                             .fill(isPicked ? Palette.picked : .clear)
