@@ -134,7 +134,11 @@ class PageForm:
         return Unreadable((_ONE_PART,))
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None

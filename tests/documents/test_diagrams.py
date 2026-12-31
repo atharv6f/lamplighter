@@ -67,6 +67,11 @@ def test_a_title_is_found_wherever_a_model_writes_it(block: str) -> None:
             f"title: Post\n{json.dumps({'title': 'Parcels', **BOARD})}",
             'It has two titles, "Post" and "Parcels".',
         ),
+        # Those are for a whiteboard. Word would show a plain box.
+        (
+            json.dumps({"boxes": [{"id": "a", "text": "Post", "shape": "oval"}]}),
+            'The "shape" of the box a must be one of box, question, note.',
+        ),
     ],
 )
 def test_words_that_would_be_lost_are_kept_and_named(block: str, problem: str) -> None:

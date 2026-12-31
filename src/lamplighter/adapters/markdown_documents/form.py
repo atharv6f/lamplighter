@@ -172,7 +172,11 @@ class MarkdownDocuments:
         return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None

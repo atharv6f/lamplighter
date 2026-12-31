@@ -143,7 +143,11 @@ class ArtifactForm(Protocol):
         ...
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | Unreadable | None:
         """Give the edits for what you changed on a part by hand in the app.
 

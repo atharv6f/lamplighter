@@ -336,7 +336,7 @@ def _arrange(asked: _Asked) -> _Done:
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:
         return Refused("arrange needs part and settings.")
-    edits = asked.form.arranged(asked.at, part, _object_in(text))
+    edits = asked.form.arranged(asked.at, part, _object_in(text), asked.new_id)
     return Refused("That part can't be laid out so.") if edits is None else edits
 
 

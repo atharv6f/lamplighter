@@ -184,7 +184,11 @@ class SlidesForm:
         return Unreadable(("Only a slide holds boxes. Name a slide to add one to.",))
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         """Give the edits for a box, or a card round some, changed with the mouse."""
         hand, slide = read_by_hand(asked), _parent_of(at, part)
