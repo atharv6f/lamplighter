@@ -22,6 +22,7 @@ def phone_left(sent: Iterable[SentRow]) -> Iterator[Left]:
             at=row.sent_at,
             outward_kind="phone_message",
             to=PHONE_CHANNEL,
+            changes=False,
             session=row.session_id,
             count=1,
         )

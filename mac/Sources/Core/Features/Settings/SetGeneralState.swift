@@ -1,9 +1,6 @@
-// The general settings page as one value, row by row as the canvas draws it,
-// with the four rows the owner's build changes: "Keep Lamplighter running"
-// is drawn and disabled, the version is the checkout's, "Check now" updates
-// from the checkout after a card, and the switch for checking by itself is
-// drawn off and disabled. The app's two switches are its own; the zone is
-// the service's.
+// The general settings page as one value, row by row as the canvas draws it.
+// Two rows are left out while the owner has no use for them: opening at login
+// where macOS can't do it, and the time zone while it is this Mac's.
 
 import LinkRecords
 import Ports
@@ -11,21 +8,19 @@ import Words
 
 /// The general settings page.
 public struct SetGeneralState: Sendable, Equatable {
-    /// "Keep Lamplighter running": drawn on unless Lamplighter is not set
-    /// up, and never pressable. No step installs from this page.
-    public let keepsRunning: Bool
+    /// Whether the app opens at login. None until macOS said, and where it
+    /// can't do it.
+    public let opensAtLogin: SetGeneralOpensAtLogin?
     /// The switch that keeps this Mac from sleeping on power. None until the
     /// settings are read, and from a service that has no such setting.
     public let stayAwake: SetGeneralStayAwake?
     /// The app's switch for the lamp in the menu bar.
     public let showInMenuBar: Bool
-    /// The app's switch for notifications.
-    public let notifyMe: Bool
-    /// The note under the notifications switch: where macOS asks while it
-    /// asks, then what it said when it did not allow them.
-    public let notifyNote: AppWords?
-    /// The time zone's row.
-    public let zone: SetGeneralZone
+    /// Whether Option-Space opens the app from any other app.
+    public let openFromAnyApp: Bool
+    /// The time zone's row. None while the zone is the one this Mac is in,
+    /// when there is nothing to say or to pick.
+    public let zone: SetGeneralZone?
     /// The version this copy was built from: the checkout's short revision.
     public let version: RecordText
     /// "Check now", which updates Lamplighter from the checkout.
@@ -36,6 +31,14 @@ public struct SetGeneralState: Sendable, Equatable {
     public let updateWaits: AppWords?
     /// "Uninstall".
     public let uninstall: SettingsStepControl
+}
+
+/// "Open at login", as macOS has it.
+public enum SetGeneralOpensAtLogin: Sendable, Equatable {
+    case on
+    case off
+    /// It is asked for, and the owner has yet to allow it in System Settings.
+    case waitsForSystemSettings
 }
 
 /// "Keep working while plugged in", as the settings have it.
@@ -59,14 +62,10 @@ public struct SetGeneralZone: Sendable, Equatable {
 
 /// What the time zone's row shows.
 public enum SetGeneralZoneShown: Sendable, Equatable {
-    /// The zone is the one this Mac is in now.
-    case sameAsThisMac
     /// Another zone, by its name.
     case named(RecordText)
     /// No zone is set: times are drawn in UTC.
     case notSet
-    /// The settings are on their way.
-    case loading
     /// The settings could not be read.
     case couldNotRead
 }
@@ -106,19 +105,25 @@ public struct SetGeneralInputs: Sendable {
     _ inputs: SetGeneralInputs, switches: AppSwitches, presses: SetGeneralPresses
 ) -> SetGeneralState {
     SetGeneralState(
-        keepsRunning: !inputs.state.isNotSetUp,
+        opensAtLogin: opensAtLogin(presses.opensAtLogin),
         stayAwake: stayAwake(inputs),
         showInMenuBar: switches.value(of: .showInMenuBar),
-        notifyMe: switches.value(of: .notifyMe),
-        notifyNote: presses.askingMacOS
-            ? SetGeneralWords.notifyAsking
-            : presses.notifyAnswer.flatMap(SetGeneralWords.notifyRefused),
+        openFromAnyApp: switches.value(of: .openFromAnyApp),
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),
         update: presses.update.control(inputs.state),
         updateWaits: updateWaits(inputs.working),
         uninstall: presses.uninstall.control(inputs.state)
     )
+}
+
+private func opensAtLogin(_ said: LoginItemState?) -> SetGeneralOpensAtLogin? {
+    switch said {
+    case .opens: .on
+    case .doesNotOpen: .off
+    case .waitsForSystemSettings: .waitsForSystemSettings
+    case .notPossible, nil: nil
+    }
 }
 
 private func stayAwake(_ inputs: SetGeneralInputs) -> SetGeneralStayAwake? {
@@ -133,15 +138,15 @@ private func updateWaits(_ working: [Working]) -> AppWords? {
     return SetGeneralWords.updateWaits(chats: working.count - jobs, jobs: jobs)
 }
 
-private func zoneRow(_ inputs: SetGeneralInputs, act: ActState) -> SetGeneralZone {
+private func zoneRow(_ inputs: SetGeneralInputs, act: ActState) -> SetGeneralZone? {
     let shown: SetGeneralZoneShown
     switch inputs.settings {
-    case .notAsked, .loading: shown = .loading
+    case .notAsked, .loading: return nil
     case .failed: shown = .couldNotRead
     case .loaded(let answer):
         switch answer.settings.zone {
         case nil: shown = .notSet
-        case let zone? where zone == inputs.macZone: shown = .sameAsThisMac
+        case let zone? where zone == inputs.macZone: return nil
         case let zone?: shown = .named(RecordText(zone))
         }
     }
