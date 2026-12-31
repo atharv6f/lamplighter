@@ -47,9 +47,12 @@ struct ConfigsPage: View {
         PlacePage(
             SkillsWords.versions,
             back: {
+                // Named for the page it came from: the developer settings, or
+                // the page of improvement.
                 SkillsBack(
-                    words: SkillsWords.improvement, route: .improvement,
-                    navigation: context.navigation)
+                    words: context.navigation.settingsOpenedFrom?.entry.words
+                        ?? SkillsWords.improvement,
+                    route: .improvement, navigation: context.navigation)
             },
             lead: { Phrase(SkillsWords.versionsLead, .lead) }
         ) {
@@ -184,12 +187,12 @@ private struct ConfigsDraftGroup: View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow(
-                    title: { Phrase(SkillsWords.yourDraft, .itemTitle) },
+                    title: { Phrase(SkillsWords.yourDraft, .settingName) },
                     detail: {
-                        Phrase(SkillsWords.yourDraftRow, .itemDetail)
+                        Phrase(SkillsWords.yourDraftRow, .note)
                         if let problem = draft.problem {
                             MarkedTextView(
-                                problem, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+                                problem, role: .note, outsideLabel: ShellWords.fromOutside)
                         }
                     },
                     control: {

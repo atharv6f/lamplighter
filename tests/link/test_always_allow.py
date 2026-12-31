@@ -102,7 +102,7 @@ def _rules(bench: ChatBench) -> list[tuple[str, tuple[str, ...] | None]]:
     # The rules in force, with what each new one allows.
     found = run(rule_list(bench.context, records.RuleListParams()))
     assert not isinstance(found, Failure), found
-    return [(rule.id, rule.command) for rule in found.rules][2:]
+    return [(rule.id, rule.command) for rule in found.rules]
 
 
 def _edit(bench: ChatBench, text: str) -> None:

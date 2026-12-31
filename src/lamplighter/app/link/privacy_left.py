@@ -19,7 +19,12 @@ from lamplighter.app.link.pings_left import pings_left
 from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.ports import Event, EventLog, Failure, is_time_text
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
-from lamplighter.ports.owner_records import PrivacyLeftParams, PrivacyLeftReturns
+from lamplighter.ports.owner_records import (
+    OutwardKind,
+    OutwardSum,
+    PrivacyLeftParams,
+    PrivacyLeftReturns,
+)
 
 # How many events each read of the log takes.
 _READ_BATCH = 1_000
@@ -46,18 +51,28 @@ async def privacy_left(
     alive_now = context.own.get(PrivacyParts).alive_now()
     pings = pings_left(events, params.from_, params.to, alive_now)
     found = _in_period((*outward_left(events), *phone_left(sent), *pings), params)
-    sums: Counter[str] = Counter()
-    for left in found:
-        # A heartbeat entry stands for each ping it counts.
-        sums[left.entry.outward_kind] += left.entry.count
     later = [left for left in found if before is None or left.key < before]
     page = later[:limit]
     more = len(later) > limit
     return PrivacyLeftReturns(
         entries=tuple(left.entry for left in page),
-        sums=dict(sums),
+        sums=_sums(found),
         next=" ".join(page[-1].key) if more else None,
         at_pos=at_pos,
+    )
+
+
+def _sums(found: Iterable[Left]) -> tuple[OutwardSum, ...]:
+    counts: Counter[tuple[OutwardKind, str, bool]] = Counter()
+    for left in found:
+        entry = left.entry
+        # A heartbeat entry stands for each ping it counts.
+        counts[entry.outward_kind, entry.to, entry.changes] += entry.count
+    # Places with the same count go by their names, so a reread moves no row.
+    most_first = sorted(counts.items(), key=lambda each: (-each[1], each[0]))
+    return tuple(
+        OutwardSum(outward_kind=kind, to=to, changes=changes, count=count)
+        for (kind, to, changes), count in most_first
     )
 
 

@@ -4387,7 +4387,7 @@ public struct Status: Codable, Sendable, Equatable {
     /// Messages to the owner that no client has shown yet.
     public let resultsWaiting: Int
 
-    /// Whether "Keep all work on this Mac" is on. New to build.
+    /// Whether "Work offline" is on. New to build.
     public let keepHere: Bool
 
     /// Since when the owner has all work but the chats paused. Null while it is not.
@@ -6012,6 +6012,10 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
     /// Where it went: a provider, a host, an account.
     public let to: String
 
+    /// Whether it changes something where it went, as a draft or an email does. False for what only
+    /// asks or reads.
+    public let changes: Bool
+
     /// The session it belongs to.
     public let session: SessionId?
 
@@ -6032,10 +6036,11 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
     public let bytes: Int?
 
     /// Makes the record from its fields.
-    public init(at: Time, outwardKind: OutwardKind, to: String, session: SessionId? = nil, run: RunId? = nil, step: ItemId? = nil, rule: String? = nil, count: Int, bytes: Int? = nil) {
+    public init(at: Time, outwardKind: OutwardKind, to: String, changes: Bool, session: SessionId? = nil, run: RunId? = nil, step: ItemId? = nil, rule: String? = nil, count: Int, bytes: Int? = nil) {
         self.at = at
         self.outwardKind = outwardKind
         self.to = to
+        self.changes = changes
         self.session = session
         self.run = run
         self.step = step
@@ -6048,12 +6053,43 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
         case at
         case outwardKind = "outward_kind"
         case to
+        case changes
         case session
         case run
         case step
         case rule
         case count
         case bytes
+    }
+}
+
+/// How many times something left this Mac in one way for one place.
+public struct OutwardSum: Codable, Sendable, Equatable {
+    /// How it left.
+    public let outwardKind: OutwardKind
+
+    /// Where it went, as an entry has it.
+    public let to: String
+
+    /// Whether they change something there.
+    public let changes: Bool
+
+    /// How many.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(outwardKind: OutwardKind, to: String, changes: Bool, count: Int) {
+        self.outwardKind = outwardKind
+        self.to = to
+        self.changes = changes
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outwardKind = "outward_kind"
+        case to
+        case changes
+        case count
     }
 }
 
@@ -7881,8 +7917,28 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     }
 }
 
+/// What the owner's rules say of one kind of work.
+public struct Permission: Codable, Sendable, Equatable {
+    /// The kind of work.
+    public let kind: PermissionKind
+
+    /// `allow`, `ask` or `deny`. Null when the rules treat parts of it differently.
+    public let decision: Decision?
+
+    /// Makes the record from its fields.
+    public init(kind: PermissionKind, decision: Decision? = nil) {
+        self.kind = kind
+        self.decision = decision
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case decision
+    }
+}
+
 /// One line of the owner's rule table. It follows the code's `Rule`. A rule is matched by tool, by
-/// kind of action, or by a command's first words; a rule for one web site cannot be written.
+/// kind of action, or by a command's first words.
 public struct Rule: Codable, Sendable, Equatable {
     /// Its id.
     public let id: String
@@ -7899,17 +7955,13 @@ public struct Rule: Codable, Sendable, Equatable {
     /// Or: the first words of a command it is for.
     public let command: [String]?
 
-    /// True for a rule Lamplighter ships with.
-    public let shipped: Bool
-
     /// Makes the record from its fields.
-    public init(id: String, decision: Decision, tool: String? = nil, actionClass: ActionClass? = nil, command: [String]? = nil, shipped: Bool) {
+    public init(id: String, decision: Decision, tool: String? = nil, actionClass: ActionClass? = nil, command: [String]? = nil) {
         self.id = id
         self.decision = decision
         self.tool = tool
         self.actionClass = actionClass
         self.command = command
-        self.shipped = shipped
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7918,68 +7970,6 @@ public struct Rule: Codable, Sendable, Equatable {
         case tool
         case actionClass = "action_class"
         case command
-        case shipped
-    }
-}
-
-/// One of the two rules nobody can switch off. They are in the code. No call changes them.
-public struct FixedRule: Codable, Sendable, Equatable {
-    /// The rule's id in the code.
-    public let id: String
-
-    /// The rule in plain words.
-    public let line: MarkedText
-
-    /// Makes the record from its fields.
-    public init(id: String, line: MarkedText) {
-        self.id = id
-        self.line = line
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case line
-    }
-}
-
-/// What a rule would have done to past questions, had it been in force.
-public struct RuleTrial: Codable, Sendable, Equatable {
-    /// Past questions it was tried against.
-    public let lookedAt: Int
-
-    /// Questions it would have removed, all of which the owner answered yes.
-    public let wouldRemove: Int
-
-    /// Questions that would still have been asked, because a fixed rule or the stronger
-    /// confirmation asks them.
-    public let stillAsk: Int
-
-    /// Questions the owner answered no that it would have allowed.
-    public let againstANo: Int
-
-    /// A few of each, to read.
-    public let examples: [QuestionId]
-
-    /// Why this rule can never be added, when it cannot.
-    public let refused: MarkedText?
-
-    /// Makes the record from its fields.
-    public init(lookedAt: Int, wouldRemove: Int, stillAsk: Int, againstANo: Int, examples: [QuestionId], refused: MarkedText? = nil) {
-        self.lookedAt = lookedAt
-        self.wouldRemove = wouldRemove
-        self.stillAsk = stillAsk
-        self.againstANo = againstANo
-        self.examples = examples
-        self.refused = refused
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case lookedAt = "looked_at"
-        case wouldRemove = "would_remove"
-        case stillAsk = "still_ask"
-        case againstANo = "against_a_no"
-        case examples
-        case refused
     }
 }
 
