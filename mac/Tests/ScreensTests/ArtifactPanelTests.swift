@@ -60,6 +60,7 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
         case .array(var items)? = chats["ses_made_up_1"],
         case .object(var step) = items[1]
     else { throw CocoaError(.fileReadCorruptFile) }
+    step["label"] = .string("made_page")
     step["artifact"] = .string("a-00000000000a")
     items[1] = .object(step)
     chats["ses_made_up_1"] = .array(items)
