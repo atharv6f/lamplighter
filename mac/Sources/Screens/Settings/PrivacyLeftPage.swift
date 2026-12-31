@@ -97,8 +97,11 @@ private struct PrivacyLeftRowView: View {
     let row: PrivacyLeftRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: Space.inCard) {
-            When(row.time)
+        HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
+            Phrase(row.time, .note)
+                .monospacedDigit()
+                .fixedSize()
+                .frame(width: 96, alignment: .leading)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 SettingsShown(row.what, role: .settingName)
                 pair(PrivacyLeftWords.to, row.to, role: .note)
@@ -116,7 +119,7 @@ private struct PrivacyLeftRowView: View {
     private func pair(_ name: AppWords, _ text: RecordText, role: TextRole) -> some View {
         HStack(spacing: Space.inControl) {
             Phrase(name, role)
-            RecordTextView(text, role: role)
+            SettingsRecord(text, role: role)
         }
     }
 }

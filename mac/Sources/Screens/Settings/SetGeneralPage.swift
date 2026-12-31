@@ -179,7 +179,7 @@ private struct SetGeneralVersion: View {
                 title: {
                     HStack(spacing: Space.inControl) {
                         Phrase(SetGeneralWords.version, .settingName)
-                        RecordTextView(state.version, role: .settingName)
+                        SettingsRecord(state.version, role: .settingName)
                     }
                 },
                 detail: { if let waits = state.updateWaits { Phrase(waits, .note) } },
