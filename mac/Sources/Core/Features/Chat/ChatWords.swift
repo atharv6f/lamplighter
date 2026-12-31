@@ -70,7 +70,7 @@ public enum ChatWords {
 
     // A message the owner changes, and its versions.
 
-    /// What VoiceOver calls the pencil under a message.
+    /// Under a message: opens it where it stands, to be changed.
     public static let change: AppWords = "Edit"
     /// What VoiceOver calls the field a message is changed in.
     public static let yourMessage: AppWords = "Your message"
@@ -86,8 +86,13 @@ public enum ChatWords {
     /// Beside that line.
     public static let backToLatest: AppWords = "Back to the latest"
 
-    /// The tick in the message's box, with what was changed beside it.
-    public static let undoChangesSince: AppWords = "Undo changes made since"
+    /// The tick in the message's box, with how many changes it undoes, or nil
+    /// while they are not known.
+    public static func undoChangesSince(_ count: Int?) -> AppWords {
+        guard let count else { return "Undo the changes made since" }
+        return "Undo the \(countWords(count)) " + (count == 1 ? "change" : "changes")
+            + " made since"
+    }
     /// What VoiceOver calls the control that lists them.
     public static let showChanges: AppWords = "Show the changes"
     /// And the control that puts the list away.
@@ -126,9 +131,9 @@ public enum ChatWords {
 
     // A run's line under its reply, and what ends a run.
 
-    /// The links on a run's line.
+    /// The press on the card of a change.
     public static let undo: AppWords = "Undo"
-    /// The link that opens the run's details.
+    /// Under an answer: opens the run's details.
     public static let details: AppWords = "Details"
     /// Before the name of the job a message is about.
     public static let aboutJob: AppWords = "About the job "
@@ -165,8 +170,7 @@ public enum ChatWords {
             : "Undid \(countWords(undone)) of \(countWords(planned)) changes"
     }
     static let undoing: AppWords = "Undoing"
-    /// On a run's line and in its details, once an undo put back some of
-    /// what it changed.
+    /// On the card of a run's changes, once an undo put back some of them.
     static func undone(_ undone: Int, of changes: Int) -> AppWords {
         undone >= changes ? "Undone" : "\(countWords(undone)) of \(countWords(changes)) undone"
     }
@@ -323,11 +327,11 @@ public enum ChatWords {
     static func undoChanges(_ count: Int) -> AppWords {
         count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
     }
-    /// Before what one change of a run touched.
+    /// Under the name of what one change of a run touched.
     static let changedOne: AppWords = "Changed"
-    /// Before a command a run ran.
+    /// Under a command a run ran.
     static let ranOne: AppWords = "Ran"
-    /// Before what a reminder says.
+    /// Under what a reminder says.
     static let setAReminder: AppWords = "Set a reminder"
     /// The no, which closes the panel.
     public static let keepEverything: AppWords = "Cancel"

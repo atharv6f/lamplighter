@@ -59,16 +59,18 @@ struct ArtifactCard: View {
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
-            VStack(spacing: 0) {
-                if page != nil { top }
-                caption(shown.artifact)
+            AnswerCard {
+                VStack(spacing: 0) {
+                    if page != nil { top }
+                    ArtifactCaption(
+                        title: shown.artifact.title,
+                        type: ArtifactWords.type(shown.artifact.type))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.large))
             }
-            .background(Palette.bg)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.press(.card(radius: Radius.card)))
+        .buttonStyle(.press(.card(radius: Radius.large)))
         .disabled(!context.opens(route))
         .task(id: page) {
             guard let page else { return picture = nil }
@@ -95,16 +97,37 @@ struct ArtifactCard: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
         .accessibilityHidden(true)
     }
+}
 
-    private func caption(_ artifact: Artifact) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            RecordTextView(RecordText(artifact.title), role: .artifactTitle)
-            Spacer(minLength: 0)
-            if let type = ArtifactWords.type(artifact.type) {
-                Phrase(type, .artifactType).fixedSize()
+/// The last line of an artifact's card: its title and what it is.
+struct ArtifactCaption: View {
+    /// How much of a title must show beside what the artifact is.
+    private static let leastTitle: CGFloat = 80
+
+    let title: String
+    let type: AppWords?
+
+    var body: some View {
+        // Beside an open artifact in a narrow window the card has no room for
+        // both, and the title is what tells one card from another.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
+                cutTitle
+                if let type { Phrase(type, .artifactType) }
             }
+            cutTitle
         }
         .padding(.vertical, Space.blocks)
         .padding(.horizontal, Space.inCard)
+    }
+
+    /// The title, as wide as there is room for. The width it likes is only the
+    /// least it needs, so that a long title doesn't leave out what it is.
+    private var cutTitle: some View {
+        RecordTextView(RecordText(title), role: .artifactTitle)
+            .lineLimit(1)
+            .frame(
+                minWidth: 0, idealWidth: Self.leastTitle, maxWidth: .infinity,
+                alignment: .leading)
     }
 }

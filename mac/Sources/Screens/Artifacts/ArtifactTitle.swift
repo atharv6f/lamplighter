@@ -14,7 +14,7 @@ struct ArtifactTitle: View {
 
     var body: some View {
         if rename.typed == nil {
-            RecordTextView(RecordText(title), role: .artifactTitle)
+            RecordTextView(RecordText(title), role: .artifactTitle).lineLimit(1)
         } else {
             TextField(text: $rename.typed.typedName) {
                 Text(verbatim: ArtifactWords.title.text)
