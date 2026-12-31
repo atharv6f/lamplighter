@@ -1,5 +1,5 @@
 // The developer settings page: the app's own switch, the trace viewer's row
-// from the settings, a port that is sent only when it is a port, and the
+// from the settings, the rows about one run on today's newest run, a port that is sent only when it is a port, and the
 // two things the page opens.
 
 import Foundation
@@ -24,12 +24,12 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 @MainActor private func page(
     _ read: ReadState<SettingsGetReturns>, state: WatcherState = .serving,
     presses: SetDeveloperPresses? = nil,
-    switches: AppSwitches = AppSwitches(settings: SettingsTable()), developerOpens: Bool = true,
-    modelTestOpens: Bool = true
+    switches: AppSwitches = AppSwitches(settings: SettingsTable()),
+    day: ReadState<RecordDayReturns> = .notAsked
 ) -> SetDeveloperState {
     setDeveloperState(
-        state: state, settings: read, facts: facts, developerOpens: developerOpens,
-        modelTestOpens: modelTestOpens, switches: switches,
+        SetDeveloperInputs(state: state, settings: read, day: day, facts: facts, trial: nil),
+        switches: switches,
         presses: presses
             ?? SetDeveloperPresses(
                 acts: nil, switches: switches, opener: OpenList(settingsFile: "/made-up")))
@@ -44,17 +44,31 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     #expect(page(.failed(.notLinked)).viewer == .couldNotRead)
 }
 
-@MainActor @Test func theTrialCopysRowOpensTheDeveloperPlaceAtItsTrialCopy() {
-    let row = page(settings(port: nil, up: false)).trialCopy
-    #expect(row == .developerTrial)
-    // The developer's page draws it, so its line and the gate are the page's.
-    #expect(row?.name == .developer)
-    #expect(page(settings(port: nil, up: false), developerOpens: false).trialCopy == nil)
+@MainActor @Test func theRowsAboutOneRunOpenOnTodaysNewestRun() {
+    let day = RecordDayReturns(
+        models: [],
+        runs: [
+            developerRun("r1", began: "09:00"), developerRun("r2", began: "14:00"),
+            developerRun("r3", began: "11:00"),
+        ], checks: [:], noReplyCalls: 0, lines: [], atPos: 3)
+    let shown = page(.loading, day: .loaded(day))
+    #expect(shown.newestRun == .run(RunId(rawValue: "r2")))
+    let empty = RecordDayReturns(
+        models: [], runs: [], checks: [:], noReplyCalls: 0, lines: [], atPos: 3)
+    #expect(
+        page(.loading, day: .loaded(empty)).newestRun
+            == .none)
 }
 
-@MainActor @Test func theRowThatMeasuresAnotherModelIsThereWhileItsPageOpens() {
-    #expect(page(settings(port: nil, up: false)).modelTest == .settings(.modelTest))
-    #expect(page(settings(port: nil, up: false), modelTestOpens: false).modelTest == nil)
+@MainActor @Test func theRowsAboutOneRunSayNothingFalseWhileTodaysRunsAreRead() {
+    // While the report is on its way the rows wait: no "No run today yet".
+    #expect(
+        page(.loading, day: .loading).newestRun == .looking)
+    #expect(
+        page(.loading, day: .notAsked).newestRun == .looking)
+    #expect(
+        page(.loading, day: .failed(.noAnswer)).newestRun
+            == .notRead)
 }
 
 @MainActor @Test func thePortsFieldIsOnlyForSettingsThatWereRead() {
@@ -112,11 +126,11 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     let switches = AppSwitches(settings: SettingsTable())
     let presses = SetDeveloperPresses(
         acts: nil, switches: switches, opener: OpenList(settingsFile: "/made-up"))
-    presses.showDeveloper(true)
+    presses.showInChats(true)
     #expect(
         page(settings(port: 6006, up: true), presses: presses, switches: switches)
-            .showsDeveloper)
-    presses.showDeveloper(false)
+            .showsInChats)
+    presses.showInChats(false)
     #expect(!switches.value(of: .showDeveloper))
 }
 

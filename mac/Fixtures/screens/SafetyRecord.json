@@ -471,9 +471,6 @@
       }
     }
   ],
-  "local": {
-    "shell.shows_developer": true
-  },
   "app": {
     "width": 1440,
     "height": 1340

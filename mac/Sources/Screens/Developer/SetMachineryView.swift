@@ -1,4 +1,4 @@
-// "How the machinery ran": for the period picked, each model's speed and the
+// "Speed and saved text": for the period picked, each model's speed and the
 // time spent in it, the share of text a paid model read from its cache, the
 // model on this Mac's first word, and the runs ended for repeating.
 
@@ -136,7 +136,7 @@ private struct SetMachineryRow<Value: View>: View {
 
 /// The page's words.
 private enum SetMachineryWords {
-    static let title: AppWords = "How the machinery ran"
+    static let title = SetDeveloperWords.speed
     static let lead: AppWords =
         "For people who like to see it. None of this is needed to get work done."
     static let onThisMac: AppWords = "The model on this Mac"

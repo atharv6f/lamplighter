@@ -63,6 +63,15 @@ final class SearchUITests: XCTestCase {
         XCTAssertTrue(field(of: app).waitForNonExistence(timeout: drawn))
     }
 
+    @MainActor func testCommandKOpensSearch() throws {
+        let app = openSearch()
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field(of: app).waitForNonExistence(timeout: drawn))
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+    }
+
     @MainActor func testTheArrowsAndReturnOpenARow() throws {
         let app = openSearch()
         XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
