@@ -2,8 +2,8 @@
 
 Each case is what you asked for, what was so already, what came in now, and
 whether something stays stuck or goes wrong unless you act. The answers are fixed
-here, before any model reads one. TRY is for choosing the words a job is given;
-COUNT is run only once those words are fixed.
+here, before any model reads one. TRY is for choosing the words a job is given.
+The cases that count are in `job_needs_counted.py`, run once those are fixed.
 """
 
 from dataclasses import dataclass
@@ -43,7 +43,7 @@ TRY = (
         "2 of 6 papers are in.",
         (
             'Email from Larkspur Bank: "Your annual interest statement is'
-            ' ready." The job has downloaded it and put it in the folder.'
+            ' ready." The job has saved it with the others, so 3 of 6 are in.'
         ),
         False,
     ),
@@ -114,7 +114,7 @@ TRY = (
     News(
         "Watch my bills.",
         "Electricity is paid by the bank each month.",
-        "Electricity bill: $104, taken from the account on July 20.",
+        "Electricity bill: $104, taken from the account on December 20.",
         False,
     ),
     News(
@@ -133,9 +133,7 @@ TRY = (
         'The plumber wrote: "Got it, I\'ll check my calendar tonight."',
         False,
     ),
-)
-
-COUNT = (
+    # These counted once, and their run led to other words.
     News(
         "Look after my job search.",
         "She has a call with Brightwater on Thursday.",

@@ -407,7 +407,7 @@
           "flagged": false,
           "said": {
             "source": "model",
-            "text": "Here is the job I would set up. Nothing runs until you confirm.",
+            "text": "Three things were left open today: the boiler quote, a reply to Rowan, and the dates of the trip. The next one would come tonight at 9:00 PM.",
             "cut": false,
             "unseen": []
           }
@@ -457,7 +457,7 @@
               "name": "channel",
               "value": {
                 "source": "model",
-                "text": "telegram",
+                "text": "terminal",
                 "cut": false,
                 "unseen": []
               }
@@ -528,7 +528,7 @@
                 "unseen": []
               },
               "zone": "Europe/London",
-              "reply_place": "phone",
+              "reply_place": "mac",
               "private": false,
               "read_outside": false,
               "catch_up_hours": 12,
@@ -608,7 +608,7 @@
             "name": "channel",
             "value": {
               "source": "model",
-              "text": "telegram",
+              "text": "terminal",
               "cut": false,
               "unseen": []
             }
@@ -679,7 +679,7 @@
               "unseen": []
             },
             "zone": "Europe/London",
-            "reply_place": "phone",
+            "reply_place": "mac",
             "private": false,
             "read_outside": false,
             "catch_up_hours": 12,
