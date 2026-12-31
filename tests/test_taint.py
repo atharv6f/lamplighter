@@ -232,7 +232,7 @@ def test_after_someone_elses_skill_a_read_off_this_mac_asks_in_every_later_run()
 ):
     async def load(arguments: JsonObject) -> ToolResult:
         del arguments
-        return ToolResult("Made up.", False, "none", clean=True, others_skill=True)
+        return ToolResult("Made up.", False, "none", clean=True, others_skill="sorting")
 
     skill = ToolSpec("load_skill", "Load a made-up skill.", SEND.arguments_schema)
     tools = ScriptedTools(
@@ -254,6 +254,6 @@ def test_after_someone_elses_skill_a_read_off_this_mac_asks_in_every_later_run()
 
     events = asyncio.run(body())
     (loaded,) = results(events)
-    assert loaded["others_skill"] is True and "tainted" not in loaded
+    assert loaded["others_skill"] == "sorting" and "tainted" not in loaded
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["rule_id"] == "others_skill"

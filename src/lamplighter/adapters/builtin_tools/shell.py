@@ -14,6 +14,7 @@ from lamplighter.adapters.builtin_tools.settings import (
 )
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.ports import (
+    UNDO_ONLY,
     Command,
     ExecResult,
     Executor,
@@ -87,6 +88,15 @@ def _spec(name: str, description: str, settings: ToolSettings) -> ToolSpec:
 # Nothing can check what a command did. Its undo recipe is known only after
 # it ran, from the copy taken right before it.
 SHELL_PLAN = Plan(target=".", probe=None, undo=None)
+# The wall gets a rule for each file held, so there is a most.
+MOST_HELD = 200
+NO_COPY_TAKEN = ToolResult(
+    "The command was not run. Nobody is watching this run, and the work folder holds"
+    " more than can be copied first, so what a command changed could not be put back."
+    " Use the file tools, or leave it out and say so in your reply.",
+    True,
+    "none",
+)
 
 
 async def run_shell(
@@ -106,18 +116,26 @@ async def run_shell(
     gets no recipe, as what it left is not known to be its end. A cancel
     during either copy still answers with the true result: during the
     first nothing ran, and during the second the command's result stands.
+
+    A command held to what can be undone needs that copy. It can change neither a
+    file that the copy could not keep nor a `.git`, where git keeps what it runs.
     """
     command = _command("shell", "workspace_write", settings, arguments)
     if isinstance(command, ToolResult):
         return command
+    undo_only = arguments.get(UNDO_ONLY) is True
     if copies is None:
-        return await _ran(command, "done", executor)
+        return NO_COPY_TAKEN if undo_only else await _ran(command, "done", executor)
     try:
         before = await copies.before()
     except asyncio.CancelledError:
         return ToolResult(NOT_STARTED, True, "none")
     if isinstance(before, Failure):
         return before
+    if undo_only:
+        if before is None or len(before.not_kept) > MOST_HELD:
+            return NO_COPY_TAKEN
+        command = replace(command, held=before.not_kept, git_shut=True)
     ran = await executor.run(command)
     if isinstance(ran, Failure):
         return ran
