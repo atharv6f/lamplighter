@@ -12,7 +12,11 @@ from lamplighter.adapters.openai_chat.parts import (
     signature_part,
     summary_part,
 )
-from lamplighter.adapters.openai_chat.swallowed import give_back_swallowed
+from lamplighter.adapters.openai_chat.swallowed import (
+    as_it_ended,
+    give_back_swallowed,
+    runs_into_a_call,
+)
 from lamplighter.adapters.openai_chat.thought_tags import ThoughtTags, Told
 from lamplighter.adapters.sse import SseEvent
 from lamplighter.adapters.wire_calls import call_id, tool_call_part, wrote_markup
@@ -60,6 +64,7 @@ _NO_INDEX = "a tool call piece had no index"
 _SPLIT_CALL = "a tool call came in pieces split by another part"
 # Why a call's arguments could not be read. The model is told so.
 _TWO_VALUES = "an argument was written twice, with two values"
+_RAN_ON = "a text in it was not ended before the next call began"
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
@@ -349,9 +354,12 @@ class ReplyAssembler:
         schema = self._schemas.get(call.name)
         if schema is None or call.arguments is None:
             return call
-        arguments = give_back_swallowed(call.arguments, schema)
+        came = as_it_ended(call.name, text) or call.arguments
+        arguments = give_back_swallowed(came, schema)
         if arguments is None:
             return ToolCallPart(call.id, call.name, None, text, _TWO_VALUES)
+        if runs_into_a_call(arguments, self._schemas):
+            return ToolCallPart(call.id, call.name, None, text, _RAN_ON)
         return replace(call, arguments=arguments)
 
     def _signed(self, made: str, opened: _Open) -> list[ModelEvent]:

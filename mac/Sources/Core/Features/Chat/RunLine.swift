@@ -31,6 +31,8 @@ public struct RunLine: Sendable, Equatable {
     /// The run's last reply, which "Copy" copies, or nil when the run gave
     /// none.
     public let reply: ReplyRow?
+    /// The message to send again for another answer, or nil when it can't be.
+    public internal(set) var tryAgain: ItemId?
 
     /// How long the answer took: "42s", "2m 05s". Nil when the service didn't
     /// say when the run ended.
