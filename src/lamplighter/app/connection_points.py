@@ -11,6 +11,7 @@ from lamplighter.ports import (
     ArtifactComments,
     ArtifactForm,
     ArtifactLibrary,
+    ArtifactSends,
     ArtifactStore,
     BenchJobs,
     BlobStore,
@@ -118,6 +119,7 @@ POINTS: tuple[Point, ...] = (
         ("test_artifact_form.py",),
     ),
     Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
+    Point(ArtifactSends, ("SqliteArtifactSends",), ("test_artifact_sends.py",)),
     Point(
         ArtifactStore,
         ("SqliteArtifactStore",),

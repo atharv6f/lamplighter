@@ -156,7 +156,10 @@ private struct Choices: Sendable {
 private let choices = [
     Choices(
         server: "gmail", lookUps: [.words("Read your email")],
-        changes: [.words("Write drafts"), .words("Send email"), .words("Star messages")], tools: 10),
+        changes: [
+            .words("Write drafts"), .words("Send email"),
+            .words("Email a file you send from here"), .words("Star messages"),
+        ], tools: 10),
     Choices(
         server: "calendar", lookUps: [.words("See your calendars")],
         changes: [.words("Add private events")], tools: 5),
@@ -202,7 +205,7 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
         Issue.record("an account does not show the page of its state")
         return
     }
-    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .never])
+    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .ask, .never])
     #expect(gmail.renew == nil && github.renew != nil)
     #expect(github.signIn.detail == "Expires on January 31")
     #expect(slack.trouble == AccountWords.notAnswering)
