@@ -128,4 +128,16 @@ public enum Limits {
     public static let smallestWindowWidth = 1000.0
     /// The smallest the window may be, in points.
     public static let smallestWindowHeight = 640.0
+
+    // Notifications.
+
+    /// The longest title of a notification, in characters. macOS shows one
+    /// line of it.
+    public static let notificationTitleCharacters = 80
+    /// The longest text under it. macOS keeps what a notification says in its
+    /// own list, so it is the start of a text and never a whole message.
+    public static let notificationTextCharacters = 150
+    /// How much of a text is read for what is said of it, so that a long one
+    /// costs no more than a short one.
+    public static let notificationReadCharacters = 1_000
 }
