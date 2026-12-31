@@ -356,14 +356,22 @@ def test_a_starting_run_gets_its_rehearsal_on_the_candidate() -> None:
     assert rollout.rehearsed_keys() == [row.key]
 
 
-def test_only_a_run_due_since_the_shadow_of_a_job_not_private_is_rehearsed() -> None:
+def test_only_a_run_due_since_the_shadow_is_rehearsed() -> None:
     rollout = in_shadow()
     before = occurrence(9)
-    private = occurrence(12, "private = true", 'channel = "terminal"')
-    rollout.claimed(before, private)
+    rollout.claimed(before)
     assert run(rollout.ticker.rehearse(before)) is None
-    assert run(rollout.ticker.rehearse(private)) is None
     assert rollout.rehearsed_keys() == []
+
+
+def test_the_rehearsal_of_a_job_kept_here_is_kept_here() -> None:
+    rollout = in_shadow()
+    kept = occurrence(12, "private = true")
+    rollout.claimed(kept)
+    assert run(rollout.ticker.rehearse(kept)) is None
+    pending = run(rollout.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.private for entry in pending] == [True]
 
 
 def test_no_run_is_rehearsed_before_the_shadow_or_on_other_code() -> None:

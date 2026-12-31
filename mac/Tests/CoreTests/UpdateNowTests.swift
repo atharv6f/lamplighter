@@ -83,7 +83,7 @@ func aPressLooksItUpAgainAndSaysWhatCame(changed: Bool, says: String) async {
     #expect(arrow.updating.canPress)
 }
 
-@Test func onlyASheetOrAPageHasTheArrow() {
+@MainActor @Test func onlyASheetOrAPageHasTheArrow() {
     let types: [ArtifactType] = [.document, .slides, .sheet, .page, .whiteboard]
     #expect(types.filter(UpdateNow.isFor) == [.sheet, .page])
 }

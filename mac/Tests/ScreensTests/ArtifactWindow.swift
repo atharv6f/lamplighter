@@ -21,6 +21,13 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
 @MainActor func artifactWindow(
     _ answers: [HeldAnswer], local: [String: Json] = [:]
 ) throws -> NSWindow {
+    window(of: ShellWindow.picture(of: try artifactFrame(answers, local: local)))
+}
+
+/// What that window is drawn from.
+@MainActor func artifactFrame(
+    _ answers: [HeldAnswer], local: [String: Json] = [:]
+) throws -> ShellFrame {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
@@ -36,12 +43,16 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
         Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
     let frame = fixture.pictureFrame()
     frame.source.loader.holdAnswers(answers)
+    return frame
+}
+
+/// A window off every screen that shows the view.
+@MainActor func window(of view: some View) -> NSWindow {
     let window = NSWindow(
         contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
         styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(
-        rootView: ShellWindow.picture(of: frame).frame(width: 1440, height: 900))
+    window.contentView = NSHostingView(rootView: view.frame(width: 1440, height: 900))
     window.orderFrontRegardless()
     return window
 }

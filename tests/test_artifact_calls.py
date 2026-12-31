@@ -26,6 +26,7 @@ from lamplighter.ports import (
     JsonObject,
     Look,
     SavedVersion,
+    SentLink,
     SetLook,
     SetTitle,
     WritePart,
@@ -282,6 +283,72 @@ def test_one_that_is_private_or_never_was_looks_the_same(
     assert artifact_id not in open_one.one(call("find_artifacts"), session="other")
 
 
+@pytest.mark.parametrize("words", [None, "bread"])
+def test_one_kept_on_this_mac_is_named_to_you_and_not_to_the_model(
+    tmp_path: Path, words: str | None
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    artifact_id = made_by(kept)
+    title = now(kept, artifact_id).head.title
+    asked = {} if words is None else {"words": words}
+    # To a chat on this Mac nothing is left out.
+    (found,) = kept.run(call("find_artifacts", **asked), session="third")
+    assert "left_out" not in found
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    named = [{"kind": "artifact", "id": artifact_id, "title": title}]
+    (found,) = paid.run(call("find_artifacts", **asked), session="other")
+    assert found["left_out"] == named
+    assert title not in plain_text(found) and artifact_id not in plain_text(found)
+    (read,) = paid.run(call("read_artifact", id=artifact_id), session="other")
+    assert read["left_out"] == named
+
+
+def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
+    # The service starts a run that is not kept in such a chat only after your yes.
+    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    artifact_id = made_by(kept)
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    assert artifact_id in paid.one(call("find_artifacts", words="bread"))
+    assert "None found" not in paid.one(call("find_artifacts"))
+    warm: JsonObject = {"page": "#fff4e5"}
+    changed = paid.one(change(artifact_id, 1, title="Our picnic", look=warm))
+    assert "version 2" in changed
+    back = call("change_artifact", id=artifact_id, version=2, back_to=1)
+    assert "version 3" in paid.one(back)
+    # It stays kept from every other chat.
+    assert now(paid, artifact_id).head.private
+    told = paid.one(call("read_artifact", id=artifact_id), session="other")
+    assert "No artifact has the id" in told
+
+
+def test_your_yes_opens_one_kept_here_as_it_was_then(tmp_path: Path) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    artifact_id = made_by(kept)
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    link = SentLink("artifact", artifact_id, "Picnic", "", False, 1, sent_out="1")
+    look = call("read_artifact", id=artifact_id)
+    assert "We meet at noon" in paid.one(look, session="other", links=(link,))
+    # The yes is for that chat alone.
+    assert "No artifact has the id" in paid.one(look, session="third")
+    # The two share an inbox, which takes each message number once.
+    kept.messages, paid.messages = 10, 20
+    kept.run(change(artifact_id, 1, title="A secret picnic"), session="fourth")
+    assert now(kept, artifact_id).version == 2
+    told = paid.one(look, session="fifth", links=(link,))
+    assert "No artifact has the id" in told
+
+
+def test_what_another_chat_wrote_in_it_does_not_go_with_the_chat(
+    tmp_path: Path,
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    artifact_id = made_by(kept)
+    kept.one(change(artifact_id, 1, title="Our secret picnic"), session="other")
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    told = paid.one(call("read_artifact", id=artifact_id))
+    assert "No artifact has the id" in told
+
+
 def test_a_deleted_one_is_told_as_deleted(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     asyncio.run(chat.world.store.delete(artifact_id, YOU, "you"))
@@ -330,6 +397,14 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     _, third, fourth = chat.run(call(PAGE.name), make(long), rewritten, session="other")
     assert plain_text(third).endswith("in nothing you were given: 52.")
     assert asked not in plain_text(fourth)
+
+
+def test_what_can_not_stay_is_not_told_that_it_can(chat: ArtifactChat) -> None:
+    drawn = "# Parcels\n\n```\nIn --> Check --> Out\n```"
+    _, early = chat.run(call(PAGE.name), lambda _: make(drawn))
+    said = plain_text(early)
+    assert "is a drawing made of signs." in said
+    assert "It can stay as you wrote it." not in said
 
 
 def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -> None:

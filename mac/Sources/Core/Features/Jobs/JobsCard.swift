@@ -50,12 +50,23 @@ public func jobsCardLines(
     lines += jobsCardAccounts(job.connectorTools, among: accounts).map {
         JobsCardLine(name: "May use", value: .line($0))
     }
+    lines += jobsCardSends(job.sends, among: accounts).map {
+        JobsCardLine(name: "Sends to", value: .line($0))
+    }
+    if let page = draft.page {
+        lines.append(jobsCardPage(page))
+    }
     if let addresses = job.firstLook?.addresses, !addresses.isEmpty {
         let pages = addresses.map { JobsLine([.record(RecordText($0, look: .host))]) }
         lines.append(JobsCardLine(name: "Looks first at", value: .line(jobsList(pages))))
     }
     lines.append(JobsCardLine(name: "Check", value: .line(JobsLine(jobsCardCheck(draft)))))
     return lines
+}
+
+/// The page or sheet its runs keep up to date.
+func jobsCardPage(_ title: String) -> JobsCardLine {
+    JobsCardLine(name: "Keeps up to date", value: .line(JobsLine([.record(RecordText(title))])))
 }
 
 /// When it runs, and how late a missed time may still run.
@@ -76,15 +87,13 @@ private func jobsCardWhen(
     }
 }
 
-/// Where its reply goes, and whether it is private.
+/// Where its reply goes.
 private func jobsCardReply(_ job: Job) -> JobsLine {
-    let place: JobsLine =
-        switch job.replyPlace {
-        case .mac: JobsLine("This Mac")
-        case .phone: JobsLine("Your phone")
-        default: JobsLine([.record(RecordText(job.replyPlace.rawValue, look: .mono))])
-        }
-    return job.private ? place + ". Private" : place
+    switch job.replyPlace {
+    case .mac: JobsLine("This Mac")
+    case .phone: JobsLine("Your phone")
+    default: JobsLine([.record(RecordText(job.replyPlace.rawValue, look: .mono))])
+    }
 }
 
 /// The mode, as a chat's chip says it.

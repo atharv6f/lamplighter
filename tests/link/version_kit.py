@@ -2,7 +2,7 @@
 
 import asyncio
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -31,6 +31,7 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
+from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.wire_bench import BenchBook
 from lamplighter.app.link.wire_deleted import kept_things
@@ -40,6 +41,7 @@ from lamplighter.app.link.wire_usage import UsageParts
 from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, Held
 from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -143,6 +145,22 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
     )
 
 
+def made_up_version(folder: Path) -> Callable[[WireSources], VersionStores]:
+    """Give a wire of a version in use with settings of its own, in `folder`.
+
+    A test's service runs made-up models, which its own settings may not hold.
+    A chat it starts still asks which model is your main one.
+    """
+    version = version_stores(folder)
+    put_in_use(version)
+
+    def wire(sources: WireSources) -> VersionStores:
+        del sources
+        return version
+
+    return wire
+
+
 def models_running(has_key: bool = True) -> ModelsParts:
     """Give a running service's models' parts: no check, none down, the key read."""
     return ModelsParts(health=dict, down=lambda: {}, has_key=lambda _: has_key)
@@ -157,6 +175,7 @@ def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
         caps=caps,
         run_limits=Held(NO_LIMITS),
         day_zone=lambda: zone,
+        use=OwnUse(log),
     )
 
 
@@ -252,6 +271,7 @@ class VersionLink:
                 payload=event.payload,
                 at=event.at,
                 run_id=event.run_id,
+                duration_ms=event.duration_ms,
                 cause=event.cause,
                 # Only a few types carry their own id; the log makes the rest.
                 event_id=event.event_id if event.type in _OWN_IDS else None,

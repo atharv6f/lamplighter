@@ -55,7 +55,7 @@ private func job(_ id: String, keeps: Bool = false) -> ArtifactJob {
     #expect(
         rows.map(\.from.text) == [
             "Kept by a job", "Today, from a chat", "Yesterday, from a job", "Sunday",
-            "December 1, from a chat",
+            "Dec 1, from a chat",
         ])
 }
 

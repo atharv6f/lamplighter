@@ -288,4 +288,6 @@ TABLES = (
         json=(),
         plain=("path", "access", "opened_at"),
     ),
+    Table("files_kept_here", json=(), plain=("path", "writer")),
+    Table("commands_kept_here", json=(), plain=("writer",)),
 )

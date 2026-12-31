@@ -41,8 +41,11 @@ _RECEIPTS = (
 class FailingCalculator:
     """Works nothing out, as when a sheet is too heavy for this Mac."""
 
+    asked = 0
+
     async def work_out(self, grid: Grid) -> Failure:
         """Give the failure, whatever the grid is."""
+        self.asked += 1
         return Failure("too_large", "none", "This sheet takes too long.", "made_up")
 
 

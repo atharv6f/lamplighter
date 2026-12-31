@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.job_ending import JobEnding
-from lamplighter.core.job_past import readable_standing
+from lamplighter.core.job_past import PastReader, readable_standing
 from lamplighter.core.run_view import RunView
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
@@ -55,9 +55,10 @@ async def write_standing(
     if saved is None:
         # You removed the job while its run was going.
         return None
-    # What a private run wrote is not carried into a run that isn't, whose
-    # words a later run may send to a model elsewhere.
-    before = await readable_standing(saved.standing, run_asker(run.private), log)
+    # What a run kept on this Mac wrote is not carried into a run that isn't,
+    # whose words a later run may send to a model elsewhere.
+    reader = PastReader(run_asker(run.private))
+    before = await readable_standing(saved.standing, reader, log)
     if isinstance(before, Failure):
         return before
     return await jobs.stand(run.row.job_id, fitting_standing(_standing(run, before)))

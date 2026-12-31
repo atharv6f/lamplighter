@@ -153,7 +153,7 @@ class TelegramChannel:
     @property
     def capabilities(self) -> Capabilities:
         """Say that Telegram has buttons and edits, and leaves this Mac."""
-        return Capabilities(buttons=True, edits=True, leaves_mac=True)
+        return Capabilities(buttons=True, edits=True)
 
     async def check(self) -> BotInfo | Failure:
         """Check the token, and make sure no webhook takes the bot's messages."""

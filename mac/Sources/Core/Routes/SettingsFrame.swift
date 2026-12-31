@@ -42,7 +42,7 @@ extension SettingsPage {
         case .general, .deleted: .general
         case .models: .models
         case .permissions, .ruleTry: .permissions
-        case .usage: .usage
+        case .usage, .usageLimits: .usage
         case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
             .secretAdd:
             .privacy
@@ -58,6 +58,7 @@ extension SettingsPage {
         case .modelTest: (.developer, SettingsEntry.developer.words)
         case .ruleTry: (.permissions, SettingsEntry.permissions.words)
         case .privacyLeft, .protections, .secrets: (.privacy, SettingsEntry.privacy.words)
+        case .usageLimits: (.usage, SettingsEntry.usage.words)
         case .limits, .signedConfirmation: (.protections, "How you are protected")
         case .secretAdd: (.secrets, "Secrets")
         case .general, .models, .permissions, .usage, .privacy, .developer: nil

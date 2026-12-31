@@ -12,10 +12,10 @@ from lamplighter.core.kept_artifact import (
     NOT_THAT_TYPE,
     Kept,
     keep_from_now,
-    keep_problem,
     kept_artifact,
+    page_to_keep,
 )
-from lamplighter.ports import ScheduledJob
+from lamplighter.ports import ArtifactHead, ScheduledJob
 from tests.artifact_kit import ARTIFACT, RUN, YOU, World, done, new, open_world, text
 from tests.job_life_kit import VENUE
 from tests.page_kit import SHEET_ID, make_page, make_sheet
@@ -33,7 +33,9 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 
 def problem(world: World, artifact_id: str = ARTIFACT, private: bool = False) -> object:
-    return run(keep_problem(world.library, artifact_id, private))
+    """Say why a job can't keep the artifact, or None when it can."""
+    found = run(page_to_keep(world.library, artifact_id, private))
+    return None if isinstance(found, ArtifactHead) else found
 
 
 def test_a_page_is_kept_with_its_sheet_and_a_sheet_by_itself(world: World) -> None:

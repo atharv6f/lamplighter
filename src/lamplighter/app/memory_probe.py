@@ -212,8 +212,8 @@ async def seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | Non
     private = [item.id for item in stored.items if item.private]
     if private:
         return (
-            f"The seed item {private[0]} is private. A probe set's seed holds"
-            " no private fact, since its runs go to the model in the settings."
+            f"The seed item {private[0]} is kept on this Mac. A probe set's seed"
+            " holds no such fact, since its runs go to the model in the settings."
         )
     return None
 

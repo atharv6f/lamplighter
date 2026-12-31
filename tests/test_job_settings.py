@@ -38,7 +38,7 @@ def test_a_job_codes_only_in_a_repository_of_the_settings(
         (None, True, None),
         ("far", False, None),
         ("near", True, None),
-        ("far", True, "is not on this Mac"),
+        ("far", True, "is elsewhere"),
         ("gone", False, "is not in your settings"),
         ("no-tools", False, "cannot call tools"),
     ],

@@ -61,14 +61,6 @@ private func at(_ minute: Int) -> Json {
         ])
 }
 
-@MainActor @Test func aPrivateChatHasALock() {
-    let store = holding([
-        MadeUp.session("open", with: ["last_at": at(2)]),
-        MadeUp.session("private", with: ["last_at": at(1), "private": .bool(true)]),
-    ])
-    #expect(state(store).chats.map(\.isPrivate) == [false, true])
-}
-
 /// Two chats, one in a folder, of which the one named asks something.
 @MainActor private func asking(_ chat: String) -> Store {
     let store = holding(
@@ -156,7 +148,7 @@ private func at(_ minute: Int) -> Json {
 
 @MainActor @Test func theDevelopersPlaceIsListedOnlyWhileItsSwitchIsOn() {
     #expect(
-        state(Store()).places == [.jobs, .memory, .skills, .connections])
+        state(Store()).places == [.jobs, .artifacts, .memory, .skills, .connections])
     #expect(state(Store(), showsDeveloper: true).places.last == .developer)
 }
 
@@ -204,7 +196,7 @@ private func encoded(_ text: MarkedText) -> Json {
     let menu = state(Store(), showsDeveloper: true) { [.home, .jobs, .developer].contains($0) }
     #expect(
         menu.closed == [
-            .brand, .search, .settings, .place(.memory),
+            .brand, .search, .settings, .place(.artifacts), .place(.memory),
             .place(.skills), .place(.connections),
         ])
 }

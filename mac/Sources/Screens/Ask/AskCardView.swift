@@ -127,7 +127,7 @@ struct AskCardView: View {
             if !who.names.isEmpty { Phrase(QuestionWords.goesTo, .note) }
             ForEach(Array(who.names.enumerated()), id: \.offset) { _, name in
                 MarkedTextView(name.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
-                if name.isChannelID { Phrase(QuestionWords.onlyChannelID, .note) }
+                if let note = name.note { Phrase(note, .note) }
             }
             if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .pageTitle) }
             if who.leavesSomeOut {
@@ -144,7 +144,7 @@ struct AskCardView: View {
     /// fields the question carries follow in the first: only a question about
     /// one change has any.
     private var exactBox: some View {
-        TallBox {
+        TallBox(takesFreeRoom: card.edits.isOpen) {
             card.boxShows(to: $0, of: $1)
         } content: {
             VStack(alignment: .leading, spacing: Space.related) {
@@ -167,10 +167,18 @@ struct AskCardView: View {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
-            if let account = change.account { AskedAccountLine(head: AskedAccountHead(account)) }
+            AskedAccountChoice(card: card, change: change)
+            let fields = card.edits.isOpen ? card.fields(of: change) : []
             ForEach(card.named(in: change), id: \.index) { index, argument in
                 RecordTextView(ToolNames.argument(argument.name), role: .exactName)
-                MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
+                if let field = fields.first(where: { $0.name == argument.name }) {
+                    AskedField(field: field, step: change.step, edits: card.edits)
+                        .disabled(!takesChanges)
+                } else {
+                    MarkedTextView(
+                        card.shown(argument, in: change), role: .exact,
+                        outsideLabel: ShellWords.fromOutside)
+                }
                 if argument.value.cut {
                     FlowRow(spacing: Space.inCard) {
                         Phrase(QuestionWords.restNotShown, .note)
@@ -217,11 +225,24 @@ struct AskCardView: View {
                 {
                     Phrase(why, .note)
                 }
+                if let trouble = card.changesTrouble { Phrase(trouble, .note) }
                 // At the card's bottom right with the yes last, on every
                 // card, so the main act always stands in the same place.
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
                     later
-                    noButton(words.no, control: controls.no)
+                    if card.canChangeWords, controls.yes != .cannotReadWhole {
+                        TextLink(QuestionWords.changeFirst, icon: .edit) { card.changeWords() }
+                            .disabled(!takesChanges)
+                    }
+                    if card.edits.isOpen {
+                        // In place of the no: the question then stands as it
+                        // was asked, with its no.
+                        Button(QuestionWords.cancelChange.text) { card.cancelChanges() }
+                            .buttonStyle(.canvas(.line, height: .small))
+                            .disabled(!takesChanges)
+                    } else {
+                        noButton(words.no, control: controls.no)
+                    }
                     if card.opensOnlyToRead { readOnlyButton(control: controls.yes) }
                     if card.waitsForFinger(facts.pick) {
                         fingerYes(words.yes, control: controls.yes)
@@ -360,8 +381,11 @@ struct AskCardView: View {
 
     /// Whether no answer is on its way. The reader's card has none to send.
     private var answerIsAtAnEnd: Bool {
-        card.answer?.state.isAtAnEnd ?? true
+        !card.isChecking && card.answer?.state.isAtAnEnd ?? true
     }
+
+    /// Whether what the owner writes can still go with their answer.
+    private var takesChanges: Bool { answerIsAtAnEnd && card.answer != nil }
 }
 
 /// The answers with a button of their own, so only the pressed one shows that it
@@ -376,6 +400,101 @@ private enum PressedAnswer {
 /// or was refused as not open, and not on the reader.
 private func drawsAnswers(_ control: AnswerControl) -> Bool {
     control != .notOpen && control != .leftOut
+}
+
+/// The account a change would be made in, with the others it could be made in
+/// behind it when there are some.
+private struct AskedAccountChoice: View {
+    let card: QuestionCard
+    let change: AskedChange
+    @State private var isOpen = false
+
+    var body: some View {
+        if let asked = change.account {
+            let others = card.otherAccounts(for: change)
+            let picked = card.edits.account(of: change.step)
+            let line = AskedAccountLine(head: AskedAccountHead(picked ?? asked))
+            if others.isEmpty || !card.isOpen || card.answer == nil {
+                line
+            } else {
+                Button {
+                    isOpen.toggle()
+                } label: {
+                    HStack(spacing: Space.related) {
+                        line
+                        IconView(.down, size: .size12).foregroundStyle(Palette.ink3)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.press(.link))
+                .accessibilityHint(Text(verbatim: QuestionWords.otherAccount.text))
+                .disabled(card.isChecking || card.answer?.state.isAtAnEnd == false)
+                .menuOverPage(isOpen: isOpen) {
+                    PageMenu(close: { isOpen = false }) {
+                        entry(asked, picked: picked == nil) { card.pick(nil, for: change.step) }
+                        ForEach(others, id: \.id) { other in
+                            entry(other, picked: picked?.id == other.id) {
+                                card.pick(other, for: change.step)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func entry(
+        _ account: AskedAccount, picked: Bool, pick: @escaping () -> Void
+    ) -> some View {
+        MenuEntry(
+            label: Text(RecordTextView.drawn(AskedAccountHead(account).line)),
+            mark: picked ? .chosen : .none
+        ) {
+            isOpen = false
+            pick()
+        }
+    }
+}
+
+/// The field for the owner's own words in place of one argument's.
+private struct AskedField: View {
+    let field: EditField
+    let step: ItemId
+    let edits: QuestionEdits
+
+    var body: some View {
+        let name = Text(RecordTextView.drawn(ToolNames.argument(field.name)))
+        Group {
+            if field.form == .yesNo {
+                Toggle(isOn: isOn) { name }
+                    .toggleStyle(.canvasSwitch)
+                    .labelsHidden()
+            } else if field.isTall {
+                TextEditor(text: text).textAreaLook(lines: field.name == "body" ? 6 : 2)
+                if field.form == .lines { Phrase(QuestionWords.oneOnEachLine, .groupNote) }
+            } else {
+                TextField(text: text, prompt: Text(verbatim: "")) { name }
+                    .fieldLook()
+            }
+        }
+        .accessibilityLabel(name)
+    }
+
+    private var text: Binding<String> {
+        Binding {
+            edits.value(of: field, in: step)
+        } set: {
+            edits.write($0, in: field, of: step)
+        }
+    }
+
+    private var isOn: Binding<Bool> {
+        Binding {
+            text.wrappedValue == "true"
+        } set: {
+            text.wrappedValue = $0 ? "true" : "false"
+        }
+    }
 }
 
 /// The account a question's action would be made in, and why that one.

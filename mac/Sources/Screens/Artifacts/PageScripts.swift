@@ -23,7 +23,8 @@ struct PageScript {
     let name: String
     /// The script. It runs before the page's own, while the page has no body
     /// yet, and ends with `return {…}`, the functions the app may call. In it,
-    /// `say(text)` sends a text to the app.
+    /// `say(text)` sends a text to the app. A function called `keyboardLeft` is
+    /// called when the keyboard goes from the page to another part of the app.
     let source: String
     /// Hears what the script says. It lives as long as the page does, so it
     /// holds whoever keeps the page only weakly.
@@ -121,6 +122,17 @@ enum PageScriptError: Error {
             }
         }
         return try answer.get()
+    }
+
+    /// Tells the scripts that the keyboard went to another part of the app.
+    /// WebKit tells the page so itself, as `blur`, but now and then it never
+    /// does, and what was typed would then not be saved. So a script may hear
+    /// of it twice.
+    func keyboardLeft() {
+        view?.callAsyncJavaScript(
+            "for (const name in lamplighter) lamplighter[name]?.keyboardLeft?.()", arguments: [:],
+            in: nil, in: Self.world
+        ) { _ in }
     }
 
     /// Gives a call its first answer. A later one finds nobody waiting.

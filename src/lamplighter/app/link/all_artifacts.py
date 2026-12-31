@@ -174,7 +174,8 @@ async def _jobs(context: LinkContext) -> _Jobs | Failure:
     for job in jobs:
         if job.keeps is None:
             continue
-        kept = await kept_artifact(library, job.keeps, job.private)
+        # You may know of every artifact, whatever the job's runs may know.
+        kept = await kept_artifact(library, job.keeps, private=True)
         if isinstance(kept, Failure):
             return kept
         if isinstance(kept, Kept):

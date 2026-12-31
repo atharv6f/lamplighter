@@ -187,8 +187,7 @@ struct ShellSideMenu: View {
     private func chatItem(_ chat: SideChat, level: SideItemLevel) -> some View {
         let isHere = state.here == .chat(chat.id)
         return SideItem(
-            level: level, isHere: isHere, mark: chat.asking ? askingMark : .none,
-            privateMark: chat.isPrivate ? ShellWords.privateChat : nil
+            level: level, isHere: isHere, mark: chat.asking ? askingMark : .none
         ) {
             navigation.openTop(.chat(chat.id))
         } label: {

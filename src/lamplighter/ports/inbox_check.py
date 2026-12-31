@@ -111,6 +111,8 @@ def _kind_problem(inbound: Inbound) -> str | None:
 
 
 def _answer_problem(inbound: Inbound) -> str | None:
+    if inbound.changes and inbound.answer != "yes":
+        return "Only a yes to a question changes its calls."
     if inbound.unexpected and inbound.answer != "no":
         return "Only a no to a question says it was unexpected."
     if inbound.proof is not None and inbound.answer != "yes":

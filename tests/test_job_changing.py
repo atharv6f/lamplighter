@@ -19,7 +19,6 @@ from lamplighter.app.job_changing import (
     NOTHING_NEW,
     REST_KEPT,
     TIME_PASSED,
-    WORDS_STAY_PRIVATE,
     JobChanges,
 )
 from lamplighter.app.joined_tools import JoinedTools
@@ -170,6 +169,9 @@ def test_a_job_is_not_given_a_skill_that_is_not_in_use(tmp_path: Path) -> None:
 def test_a_job_is_given_a_page_to_keep_and_has_it_taken_away(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     tool, page = JobChanges(bench.parts()), "a-0123456789ab"
+    plan = planned(tool, "morning-mail", page=page)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["page"] == "Training log"
     changed(tool, "morning-mail", page=page)
     # A page that is gone since stands in the way of no other change.
     bench.pages = set()
@@ -326,7 +328,7 @@ def test_the_rules_of_every_job_refuse_a_change_in_their_words(tmp_path: Path) -
     assert "only one of" in str(both)
 
 
-def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
+def test_only_a_chat_kept_here_can_change_a_job_kept_here(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     ordinary = JobChanges(bench.parts())
     found = planned(ordinary, "old-letters", paused=True)
@@ -338,17 +340,46 @@ def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
     assert bench.job("old-letters").paused_at is not None
 
 
-def test_a_private_chat_s_words_never_reach_a_job_that_is_not_private(
+def test_words_from_a_chat_kept_here_go_out_with_a_job_only_by_your_yes(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
     tool = JobChanges(bench.parts("private_run"))
-    found = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
-    assert found == WORDS_STAY_PRIVATE.format(field="brief")
-    found = planned(tool, "tide-watch", name="Hers is 14", private=True)
-    assert found == WORDS_STAY_PRIVATE.format(field="name")
+    for words in ({"brief": "Hers is 14."}, {"name": "Hers is 14"}):
+        plan = planned(tool, "tide-watch", private=True, **words)
+        # The question says that they leave this Mac, and is never a mere press.
+        assert isinstance(plan, Plan) and plan.whole is not None, plan
+        assert plan.whole["sends_out"] is True and not plan.press_is_enough
+    changed(tool, "tide-watch", brief="Hers is 14.", private=True)
+    job = bench.job("tide-watch")
+    assert not job.private and job.sent_out_at == utc_text(bench.clock.now())
+
+
+def test_a_change_with_no_words_of_the_chat_asks_nothing_of_them(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts("private_run"))
     # When it runs says nothing of the chat.
+    plan = planned(tool, "tide-watch", every_minutes=60, private=True)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["sends_out"] is False
     changed(tool, "tide-watch", every_minutes=60, private=True)
+    job = bench.job("tide-watch")
+    assert not job.private and job.sent_out_at is None
+
+
+def test_a_job_that_starts_here_is_kept_with_the_words_it_is_given(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    bench.here = {None}
+    tool = JobChanges(bench.parts("private_run"))
+    plan = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["sends_out"] is False
+    changed(tool, "tide-watch", brief="Hers is 14.", private=True)
+    assert bench.job("tide-watch").private
 
 
 def test_a_brief_written_after_outside_text_marks_the_job(tmp_path: Path) -> None:
@@ -547,7 +578,7 @@ def test_a_change_refused_by_its_plan_asks_nothing(tmp_path: Path) -> None:
     assert NOTHING_NEW in str(result.payload["text"])
 
 
-def test_a_job_is_given_an_account_by_its_own_privacy_and_not_the_chat_s(
+def test_a_job_is_given_an_account_by_where_it_runs_and_not_the_chat(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
@@ -649,11 +680,16 @@ def test_senders_are_words_of_the_chat_that_gives_them(tmp_path: Path) -> None:
     jo: JsonObject = {"account": "gmail", "senders": ["jo@larkspur.example"]}
     changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone], outside=True)
     assert not bench.job("tide-watch").outside
-    refused = planned(tool, "tide-watch", on_email=[jo], private=True)
-    assert "so its senders can't be written from here" in str(refused)
+    # A chat kept here that names one asks before the job takes it elsewhere.
+    plan = planned(tool, "tide-watch", on_email=[jo], private=True)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["sends_out"] is True
     changed(tool, "tide-watch", on_email=[jo], outside=True)
     assert bench.job("tide-watch").outside
-    # Taking senders away writes none.
+    # Taking senders away writes none, so nothing goes out.
+    plan = planned(tool, "tide-watch", on_email=[anyone], private=True)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["sends_out"] is False
     changed(tool, "tide-watch", on_email=[anyone], private=True)
     assert bench.job("tide-watch").starts[1] == OnEmail("gmail")
 

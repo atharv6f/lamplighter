@@ -62,7 +62,7 @@ public enum Palette {
     /// The ground of a line a change adds, as `failBg` is of one it
     /// removes.
     public static let addedBg = rgb(0xE9F1EC)
-    /// The dark ground of a shown secret or of a private chat.
+    /// The dark ground of a shown secret or of a message that wasn't sent.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
     public static let night2 = rgb(night2Value)
@@ -94,7 +94,7 @@ public enum Palette {
 
     /// Every second row of a table in a reply.
     public static let rowTint = rgb(0xF7F5F2)
-    /// Every second row of a table in a private chat.
+    /// Every second row of a table on the dark ground.
     public static let nrowTint = rgb(0x221F1C)
 
     // The grounds and the marks of the tiles accounts are drawn in, so each
@@ -137,17 +137,17 @@ public enum Palette {
     public static let codeNumber = rgb(0x9A4A00)
     /// A line a change removes.
     public static let codeRemoved = rgb(0xAD4827)
-    /// Words the language keeps for itself, in a private chat.
+    /// Words the language keeps for itself, on the dark ground.
     public static let ncodeKeyword = rgb(0xD7A1DA)
-    /// A name where it is made, in a private chat.
+    /// A name where it is made, on the dark ground.
     public static let ncodeTitle = rgb(0x93BDEB)
-    /// A type, in a private chat.
+    /// A type, on the dark ground.
     public static let ncodeType = rgb(0xDDB868)
-    /// A string, and a line a change adds, in a private chat.
+    /// A string, and a line a change adds, on the dark ground.
     public static let ncodeString = rgb(0x9FCC92)
-    /// A number, in a private chat.
+    /// A number, on the dark ground.
     public static let ncodeNumber = rgb(0xEFA772)
-    /// A line a change removes, in a private chat.
+    /// A line a change removes, on the dark ground.
     public static let ncodeRemoved = rgb(0xF09A80)
 
     // The ground of a code block, written for a web page: the page a
@@ -155,7 +155,7 @@ public enum Palette {
 
     /// A code block's ground, the side's colour, for a web page.
     public static let pageSide = css(sideValue)
-    /// A code block's ground in a private chat, for a web page.
+    /// A code block's dark ground, for a web page.
     public static let pageNight2 = css(night2Value)
 
     private static let sideValue: UInt32 = 0xF5F4F1

@@ -169,6 +169,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
         beforeAsked: "Looked at the job", manyVerb: "Made",
         manyCalls: ("look at your jobs", "looks at your jobs"),
         atWork: "Looking at your jobs", atWorkOnAsked: "Looking at the job", kind: .read),
+    "looked_at_use": StepPhrase(
+        doneOne: "Looked at your usage", pastVerb: "Looked at", manyVerb: "Made",
+        manyCalls: ("look at your usage", "looks at your usage"),
+        atWork: "Looking at your usage", kind: .read),
     "proposed_job": StepPhrase(
         doneOne: "Set up a job", pastVerb: "Set up", manyVerb: "Set up",
         manyCalls: ("job", "jobs"), atWork: "Setting up a job", kind: .edit),
@@ -211,6 +215,10 @@ private let accountPhrases: [String: StepPhrase] = [
         doneOne: "Saved 1 draft", pastVerb: "Saved", beforeAsked: "Saved a draft:",
         manyVerb: "Saved", manyCalls: ("draft", "drafts"), atWork: "Saving a draft",
         atWorkOnAsked: "Saving a draft:", changedWord: "saved", kind: .mail),
+    "sent_email": StepPhrase(
+        doneOne: "Sent 1 email", pastVerb: "Sent", beforeAsked: "Sent an email:",
+        manyVerb: "Sent", manyCalls: ("email", "emails"), atWork: "Sending an email",
+        atWorkOnAsked: "Sending an email:", changedWord: "sent", kind: .mail),
     "starred_email": StepPhrase(
         doneOne: "Starred 1 email", pastVerb: "Starred", manyVerb: "Starred",
         manyCalls: ("email", "emails"), atWork: "Starring an email", changedWord: "starred",

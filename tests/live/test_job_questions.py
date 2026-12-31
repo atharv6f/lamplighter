@@ -67,6 +67,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 
@@ -339,6 +340,11 @@ ASKED = (
 )
 
 
+async def never_here(model: str | None) -> bool:
+    """Say that no job here starts on a model on this Mac."""
+    return False
+
+
 class JobsPlace:
     """The made-up jobs of one chat, with the runs they had."""
 
@@ -367,8 +373,10 @@ class JobsPlace:
             clock=chat.clock,
             account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
-            page_problem=any_page,
+            page_to_keep=any_page,
+            places=no_places,
             asker="run",
+            starts_here=never_here,
         )
         proposals = JobProposals(
             self.folder,
@@ -378,6 +386,7 @@ class JobsPlace:
             lambda private: self.accounts,
             skill_problem,
             any_page,
+            no_places,
             chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)

@@ -27,7 +27,7 @@ from lamplighter.adapters.sheet_form.showing import (
     tables_written,
 )
 from lamplighter.core.sheet import NUMBER, TABLE, SheetNumber, SheetTable, read_sheet
-from lamplighter.core.sheet_values import work_out
+from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.ports import (
     COLUMN,
     FIRST,
@@ -128,12 +128,11 @@ class SheetForm:
             tables = (table,)
             places = [row.part_id for row in table.rows]
             first = places.index(row_id) if row_id in places else 0
-        said: list[str] = []
-        for table in tables:
-            values = await work_out(self.calculator, table, self.today())
-            if isinstance(values, Failure):
-                return values
-            said.append(table_shown(table, values, self.today().year, first))
+        worked = await work_out_or_typed(self.calculator, tables, self.today())
+        said = [
+            table_shown(table, values, self.today().year, first)
+            for table, values in zip(tables, worked, strict=True)
+        ]
         return "\n\n".join(said) or "The sheet has no tables."
 
     async def rewrite(

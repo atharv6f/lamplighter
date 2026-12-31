@@ -63,9 +63,9 @@ READ_HOW_FIRST = (
 # Measured with a model on this Mac: given all the rules here, it went over a good
 # text again for a minute or two and made it worse.
 WRITTEN_UNTOLD = (
-    "It can stay as you wrote it. Only if you drew a chart or a picture with signs,"
-    " call make_artifact with the type alone, which says how to write a chart, and"
-    " put it right with change_artifact."
+    "It can stay as you wrote it. Only if you drew a chart with signs, call"
+    " make_artifact with the type alone, which says how to write one, and put it"
+    " right with change_artifact."
 )
 # The types whose rules come with the first reading in a run, and with one made from a
 # file. A model writes a document's text as it reads it. A sheet has a form of its own,
@@ -284,6 +284,11 @@ def faults_text(faults: Sequence[str], rounds: int) -> str:
     return "\n".join([_FAULTS, *(f"- {fault}" for fault in faults), todo])
 
 
+def names_faults(text: str) -> bool:
+    """Say whether an answer names what is wrong in what was saved."""
+    return f"{_FAULTS}\n- " in text
+
+
 def read_again_text(strange: Sequence[str]) -> str:
     """Ask for a second reading. `strange` are numbers found in nothing it was given."""
     if not strange:
@@ -348,7 +353,16 @@ def _line(head: ArtifactHead) -> str:
 def version_line(at: ArtifactAt, form: ArtifactForm, changed: Sequence[str]) -> str:
     """Give the short line that Earlier versions shows for a change of parts."""
     wanted = set(changed)
-    there = [part.part_id for part in at.parts if part.part_id in wanted]
+    there: list[str] = []
+    told: set[str] = set()
+    for part in at.parts:
+        # What stands under a part that is told, such as the texts of a new slide,
+        # is no change of its own. A part comes before those under it.
+        if part.parent in told:
+            told.add(part.part_id)
+        elif part.part_id in wanted:
+            there.append(part.part_id)
+            told.add(part.part_id)
     if not there:
         return ""
     label = " ".join(form.label(at, there[0]).split())

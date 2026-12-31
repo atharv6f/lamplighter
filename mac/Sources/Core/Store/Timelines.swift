@@ -173,6 +173,7 @@ extension Item {
         case .marker(let item): item.id.rawValue
         case .choice(let item): item.id.rawValue
         case .handed(let item): item.id.rawValue
+        case .use(let item): item.id.rawValue
         case .unknown: nil
         }
     }
@@ -190,6 +191,7 @@ extension Item {
         case .marker(let item): item.at
         case .choice(let item): item.at
         case .handed(let item): item.at
+        case .use(let item): item.at
         case .unknown: nil
         }
     }

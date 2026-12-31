@@ -7,9 +7,14 @@ writes only rows can't break what you arranged.
 from dataclasses import dataclass, replace
 
 from lamplighter.core.page_rows import may_hold_rows, sheet_named
+from lamplighter.core.session_privacy import session_is_private
 from lamplighter.ports import (
     ArtifactHead,
     ArtifactLibrary,
+    ArtifactVersion,
+    ByRun,
+    ByYou,
+    EventLog,
     Failure,
     JobPut,
     JobStore,
@@ -73,12 +78,71 @@ async def kept_artifact(
     return Kept(at.head, sheet)
 
 
-async def keep_problem(
+async def kept_for_job(
+    library: ArtifactLibrary, job: ScheduledJob, log: EventLog
+) -> Kept | str | Failure:
+    """Give what the job's own next run may keep up to date, or why it can't.
+
+    Your yes to send a job out to a model elsewhere was for what it had read and
+    written till then. What it keeps up to date is part of that, so the job goes
+    on with it, until something else that stays on this Mac is written in it.
+    """
+    if job.keeps is None:
+        raise ValueError("the job keeps nothing up to date")
+    kept = await kept_artifact(library, job.keeps, private=True)
+    if job.private or not isinstance(kept, Kept):
+        return kept
+    for head in (kept.artifact, kept.sheet):
+        if not head.private:
+            continue
+        opened = await _opened_by_your_yes(library, head, job, log)
+        if isinstance(opened, Failure):
+            return opened
+        if not opened:
+            return NO_SUCH.format(id=job.keeps)
+    return kept
+
+
+async def _opened_by_your_yes(
+    library: ArtifactLibrary,
+    head: ArtifactHead,
+    job: ScheduledJob,
+    log: EventLog,
+) -> bool | Failure:
+    if job.sent_out_at is None:
+        return False
+    versions = await library.versions(head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    for version in versions:
+        # The times are all written alike, so they compare as text.
+        if version.at <= job.sent_out_at or isinstance(version.by, ByYou):
+            continue
+        known = await _by_a_run_elsewhere(version, log)
+        if isinstance(known, Failure) or not known:
+            return known
+    return True
+
+
+async def _by_a_run_elsewhere(
+    version: ArtifactVersion, log: EventLog
+) -> bool | Failure:
+    """Say whether a run that wasn't kept on this Mac saved the version."""
+    if not isinstance(version.by, ByRun):
+        return False
+    events = await log.read(version.by.session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    # A deleted chat has no event left to say whether it was kept.
+    return bool(events) and not session_is_private(events)
+
+
+async def page_to_keep(
     library: ArtifactLibrary, artifact_id: str, private: bool
-) -> str | Failure | None:
-    """Say why a job can't keep the artifact up to date, or None when it can."""
+) -> ArtifactHead | str | Failure:
+    """Give the page or sheet that a job is to keep up to date, or why it can't."""
     found = await kept_artifact(library, artifact_id, private)
-    return None if isinstance(found, Kept) else found
+    return found.artifact if isinstance(found, Kept) else found
 
 
 async def keep_from_now(

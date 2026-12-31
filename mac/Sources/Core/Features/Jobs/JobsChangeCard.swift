@@ -50,6 +50,16 @@ func jobsChangeLines(
             "May use", from: jobsUses(before.connectorTools, among: accounts),
             to: jobsUses(after.connectorTools, among: accounts))
     }
+    if before.sends != after.sends {
+        lines += jobsChange(
+            "Sends to", from: jobsSendsTo(before.sends, among: accounts),
+            to: jobsSendsTo(after.sends, among: accounts))
+    } else {
+        // What else changes may change what those people are told.
+        lines += jobsCardSends(after.sends, among: accounts).map {
+            JobsCardLine(name: "Sends to", value: .line($0))
+        }
+    }
     if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(
             "Works in", from: [.line(jobsCardRepo(before))], to: [.line(jobsCardRepo(after))])
@@ -58,6 +68,11 @@ func jobsChangeLines(
         lines += jobsChange(
             "Check", from: [.line(JobsLine(jobsCheckBefore(draft, before: before)))],
             to: [.line(JobsLine(jobsCardCheck(draft)))])
+    }
+    if let page = draft.page {
+        lines.append(jobsCardPage(page))
+    } else if before.keeps != nil, after.keeps == nil {
+        lines.append(JobsCardLine(name: "Keeps up to date", value: .line(JobsLine("Nothing"))))
     }
     if before.enabled != after.enabled {
         lines += jobsChange("It is", from: [jobsIsOn(before)], to: [jobsIsOn(after)])
@@ -85,6 +100,12 @@ private func jobsChange(
 private func jobsUses(_ tools: [String], among accounts: [Connector]) -> [JobsCardValue] {
     let accounts = jobsCardAccounts(tools, among: accounts).map { JobsCardValue.line($0) }
     return accounts.isEmpty ? [.line(JobsLine("No account"))] : accounts
+}
+
+/// One line for each place a job sends to by itself, or that there is none.
+private func jobsSendsTo(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsCardValue] {
+    let places = jobsCardSends(sends, among: accounts).map { JobsCardValue.line($0) }
+    return places.isEmpty ? [.line(JobsLine("Nowhere without asking"))] : places
 }
 
 private func jobsIsOn(_ job: Job) -> JobsCardValue {

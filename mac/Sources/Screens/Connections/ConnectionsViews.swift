@@ -25,6 +25,13 @@ enum ConnectionsViews {
             guard case .copyChanges(let copy) = route else { return AnyView(NeedsNewerPage()) }
             return AnyView(CopyChangesScreen(copy: copy, context: context).id(copy))
         },
+        ViewLine(route: .sentAndChanged) { _, _, context in
+            AnyView(SentScreen(context: context).id(ObjectIdentifier(context.source)))
+        },
+        ViewLine(route: .sentOne) { route, _, context in
+            guard case .sentOne(let effect) = route else { return AnyView(NeedsNewerPage()) }
+            return AnyView(SentOneScreen(effect: effect, context: context).id(effect))
+        },
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []

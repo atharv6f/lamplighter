@@ -68,7 +68,9 @@ def rehearsing(
     async def caps() -> CapsReached | Failure:
         return reached
 
-    async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
+    async def local_models(
+        own_model: str | None,
+    ) -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": Health(local_up)}
 
     async def skills() -> frozenset[str] | None | Failure:

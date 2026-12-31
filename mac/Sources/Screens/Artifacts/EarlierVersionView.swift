@@ -20,6 +20,7 @@ struct EarlierVersionView: View {
         VStack(spacing: 0) {
             bar
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay { SumsBeingWorkedOut(isOn: worksOut) }
         }
         .holdingRead(Calls.artifactVersions, versions.read, in: loader)
         .holdingRead(Calls.artifactGet, earlier.open.read, in: loader)
@@ -62,15 +63,23 @@ struct EarlierVersionView: View {
                 .buttonStyle(.canvas(.line, height: .small))
             if let goingBack = earlier.goingBack {
                 ActButton(
-                    VersionWords.use, kind: .ink, height: .small,
-                    state: goingBack.state == .sending ? .sending : .ready
+                    versions.use, kind: .ink, height: .small,
+                    state: goingBack.state == .sending || versions.isComingBack ? .sending : .ready
                 ) {
                     Task { await versions.useShown() }
                 }
-                .disabled(!goingBack.state.isAtAnEnd)
+                .disabled(!goingBack.state.isAtAnEnd || versions.isComingBack)
             }
         }
         .fixedSize()
+    }
+
+    /// Whether the sums of this version, or of the one put back, are on their way.
+    private var worksOut: Bool {
+        if case .shown(let shown) = earlier.open.state, shown.artifact.type == .sheet {
+            return versions.isComingBack
+        }
+        return earlier.open.isWorkingOut
     }
 
     /// The text of the page, when the artifact is slides.
@@ -88,9 +97,6 @@ struct EarlierVersionView: View {
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
-                if let why = earlier.open.why {
-                    MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
-                }
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                     Task { await earlier.open.tryAgain() }
                 }
@@ -106,7 +112,7 @@ struct EarlierVersionView: View {
             ScriptedPageView(
                 shown: shown, onPage: SheetOnPage(shown, loader: loader, acts: nil) {})
         } else if shown.artifact.type == .whiteboard {
-            BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) {})
+            BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) { nil })
         } else if slidesText != nil {
             ScriptedPageView(
                 shown: shown, onPage: SlidesOnPage(shown, acts: nil) { nil },

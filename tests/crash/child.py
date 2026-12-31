@@ -61,7 +61,7 @@ _CHAT = DeletedThing(ThingName("chat", "crash-a"), "Paint colors", False, AT)
 OF_DELETED = {
     "delete_before_commit": ActChange(
         delete=SessionDelete(_CHAT),
-        service=sessions_deleted([SavedSession("crash-a", 3)], AT),
+        service=sessions_deleted([SavedSession("crash-a", ())], AT),
     ),
     "bring_back_before_commit": ActChange(
         restore=(_CHAT.name,), service=sessions_brought_back(["crash-a"], AT)

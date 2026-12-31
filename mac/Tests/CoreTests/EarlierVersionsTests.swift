@@ -32,19 +32,24 @@ private func version(
     private(set) var versions: EarlierVersions!
     /// How often the artifact was asked to be read again.
     private(set) var readAgain = 0
+    /// Whether it said so, while it was read.
+    private(set) var saidSo = false
 
     init(_ first: [ArtifactVersion], acts: Bool = true) async {
         farEnd = await rig.link.connect()
         versions = EarlierVersions(
             of: id, loader: rig.link.loader, acts: acts ? rig.runner : nil
-        ) { [weak self] in self?.readAgain += 1 }
+        ) { [weak self] in
+            self?.readAgain += 1
+            self?.saidSo = self?.versions.isComingBack == true
+        }
         async let read: Void = rig.link.loader.open(Calls.artifactVersions, versions.read)
         _ = await answer("artifact.versions") { resultLine($0, answered(first)) }
         await read
     }
 
     func answered(_ versions: [ArtifactVersion]) -> ArtifactVersionsReturns {
-        ArtifactVersionsReturns(versions: versions, atPos: 1)
+        ArtifactVersionsReturns(versions: versions, rowsStay: false, atPos: 1)
     }
 
     /// Answers the next call, which must be of this method, and gives its
@@ -114,6 +119,7 @@ private func version(
     await versions.came(to: .done)
     #expect(versions.shown == nil)
     #expect(listed.readAgain == 1)
+    #expect(listed.saidSo && !versions.isComingBack)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func whatChangedMeanwhileIsSeenBeforeASecondPress() async
@@ -164,13 +170,15 @@ private func version(
     await farEnd.write(refusalLine(callNumber(first), kind: "internal", reason: "made_up"))
     await read
     #expect(versions.list(now: now, in: zone) == .couldNotRead)
+    #expect(versions.use == "Use this version")
     async let again: Void = versions.tryAgain()
     let second = await sentCall(farEnd)
     await farEnd.write(
         resultLine(
             callNumber(second),
-            ArtifactVersionsReturns(versions: [version(1, .made)], atPos: 1)))
+            ArtifactVersionsReturns(versions: [version(1, .made)], rowsStay: true, atPos: 1)))
     await again
+    #expect(versions.use == "Use this layout")
     guard case .listed(let rows) = versions.list(now: now, in: zone) else {
         Issue.record("the list is not there")
         return

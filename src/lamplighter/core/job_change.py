@@ -41,11 +41,12 @@ def changed_job(
 ) -> ScheduledJob | str:
     """Give the job with what is given changed, or why it can't be so.
 
-    `given` may hold the start's fields, `name`, `skill` and
-    `page`, whose empty text takes the job's away, `paused`, and `brief`, which
-    comes in place of all the job was told. A `from_chat` and `message` beside it
-    say which message the brief came from. `connector_tools` are all the tools of
-    the accounts it may use from now on, or None to leave them as they are.
+    `given` may hold the start's fields, `name`, `skill` and `page`, whose
+    empty text takes the job's away, `paused`, and `brief`, which comes in place of all
+    the job was told. A `from_chat` and `message` beside it say which message
+    the brief came from. `connector_tools` are all the tools of the accounts
+    it may use from now on, or None to leave them as they are. `sends`, when given,
+    are all the places it may send to by itself, as they are saved.
     """
     fields = dict(job_fields(job))
     starts = _starts(job, given)
@@ -56,21 +57,47 @@ def changed_job(
         fields["name"] = given["name"]
     if "brief" in given:
         fields["told"] = [told_from(given)]
-    if "skill" in given:
-        fields.pop("skill", None)
-        if given["skill"]:
-            fields["skill"] = given["skill"]
-    if "page" in given:
-        fields.pop("keeps", None)
-        if given["page"]:
-            fields["keeps"] = given["page"]
+    for name, field in (("skill", "skill"), ("page", "keeps")):
+        if name in given:
+            fields[field] = given[name] or None
     if connector_tools is not None:
         fields["connector_tools"] = list(connector_tools)
+    tools = job.connector_tools if connector_tools is None else connector_tools
+    fields["sends"] = given.get("sends") or None
+    if "sends" not in given:
+        same = "brief" not in given and fields.get("skill") == job.skill
+        fields["sends"] = sends_that_stay(job, same, tools)
+    fields = {key: value for key, value in fields.items() if value is not None}
     changed = job_from_fields(fields)
     paused = given.get("paused")
     if isinstance(changed, str) or paused is None:
         return changed
     return paused_from(changed, now) if paused else turned_on(changed, now)
+
+
+def sends_that_stay(
+    job: ScheduledJob, same_work: bool, connector_tools: Sequence[str]
+) -> list[JsonValue] | None:
+    """Give the job's places to send to that a change leaves, None for none.
+
+    You agreed to them for the words and the skill the job has, so another of either
+    takes them away. So does taking away the account that it sends with.
+    """
+    lines = job_fields(job).get("sends")
+    if not same_work or not isinstance(lines, list):
+        return None
+    kept: list[JsonValue] = [
+        line
+        for line in lines
+        if isinstance(line, dict) and line.get("tool") in connector_tools
+    ]
+    return kept or None
+
+
+def only_sends_less(before: ScheduledJob, after: ScheduledJob) -> bool:
+    """Say whether all a change does is to take away places the job may send to."""
+    fewer = set(after.sends) < set(before.sends)
+    return fewer and after == dataclasses.replace(before, sends=after.sends)
 
 
 def told_from(given: Mapping[str, JsonValue]) -> dict[str, JsonValue]:

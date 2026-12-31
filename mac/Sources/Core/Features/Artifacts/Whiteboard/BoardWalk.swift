@@ -10,7 +10,7 @@ struct BoardWalk {
     private var isBlockedRight: [Bool]
     private var isBlockedDown: [Bool]
     /// How often a piece is used already. Arrows on one line look like one
-    /// arrow, so a used piece counts as longer.
+    /// arrow, so a used piece costs more.
     private var usedRight: [Double]
     private var usedDown: [Double]
 
@@ -18,7 +18,9 @@ struct BoardWalk {
     static let clearance = 12.0
     /// What a turn costs, as a length. Few turns read better than a short way.
     private static let turnCost = 60.0
-    private static let sharedCost = 3.0
+    /// What each arrow already on a piece adds, as a length. The last piece
+    /// before a box is short, and there two arrows are told apart least.
+    private static let sharedCost = 300.0
     private static let full = 30
 
     /// `walls` are what no arrow may cross.
@@ -97,6 +99,26 @@ struct BoardWalk {
         return nil
     }
 
+    /// Counts the pieces that an arrow drawn without this walk lies on as used,
+    /// so another one keeps off them where it can.
+    mutating func use(_ points: [BoardPoint]) {
+        for (one, other) in zip(points, points.dropFirst()) {
+            let (left, right) = (min(one.x, other.x), max(one.x, other.x))
+            let (top, bottom) = (min(one.y, other.y), max(one.y, other.y))
+            if let line = lines.firstIndex(of: one.y), one.y == other.y {
+                for column in columns.indices.dropLast()
+                where columns[column] < right && columns[column + 1] > left {
+                    usedRight[at(column, line)] += 1
+                }
+            } else if let column = columns.firstIndex(of: one.x), one.x == other.x {
+                for line in lines.indices.dropLast()
+                where lines[line] < bottom && lines[line + 1] > top {
+                    usedDown[at(column, line)] += 1
+                }
+            }
+        }
+    }
+
     private enum Step: CaseIterable { case left, right, up, down }
 
     /// The shortest that is left from a crossing to a point.
@@ -124,14 +146,14 @@ struct BoardWalk {
     private func across(_ piece: Int) -> Double? {
         if isBlockedRight[piece] { return nil }
         let column = piece % columns.count
-        return (columns[column + 1] - columns[column]) * (1 + usedRight[piece] * Self.sharedCost)
+        return columns[column + 1] - columns[column] + usedRight[piece] * Self.sharedCost
     }
 
     /// What the piece from a crossing to the one below it costs.
     private func down(_ piece: Int) -> Double? {
         if isBlockedDown[piece] { return nil }
         let line = piece / columns.count
-        return (lines[line + 1] - lines[line]) * (1 + usedDown[piece] * Self.sharedCost)
+        return lines[line + 1] - lines[line] + usedDown[piece] * Self.sharedCost
     }
 
     private func crossing(_ point: BoardPoint) -> Int? {

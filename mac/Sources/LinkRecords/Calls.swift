@@ -238,6 +238,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Give an artifact another title, as its next version. What links it, such as a page that
+    /// keeps its rows in it, goes by its id and stays linked.
+    public static let artifactRename =
+        Call<ArtifactRenameParams, ArtifactRenameReturns>(
+        row: CallRow(
+            name: "artifact.rename",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
     /// `deleted.bring_back` puts it back.
     public static let artifactDelete =
@@ -355,7 +367,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "no_key"]))
+            reasons: ["local_model_down", "cap_reached", "no_key", "goes_out"]))
 
     /// Send a message to a session. It is saved before the call returns. Sent while a run is open,
     /// it joins that run or starts the next, as today. Sent while a question is open, it sets the
@@ -368,7 +380,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "goes_out"]))
 
     /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
     /// offered again.
@@ -467,23 +479,10 @@ public enum Calls {
             capability: "reply_place",
             confirm: "press",
             safeMode: "works",
-            reasons: ["private_stays", "phone_not_paired"]))
-
-    /// Turn Private on or off for a chat, from its next message on. Once it is off, the next
-    /// message sends the whole chat to the main model, which may be a paid one, so a control that
-    /// turns it off says so first.
-    public static let sessionSetPrivate =
-        Call<SessionSetPrivateParams, SessionSetPrivateReturns>(
-        row: CallRow(
-            name: "session.set_private",
-            kind: CallKind.act,
-            capability: "chat_privacy",
-            confirm: "press",
-            safeMode: "works",
-            reasons: ["run_open", "private_stays"]))
+            reasons: ["phone_not_paired"]))
 
     /// Set the model that answers a chat, from its next message on. The backup model still takes
-    /// over when it cannot finish.
+    /// over when it cannot finish, but never from a model on this Mac to one that isn't.
     public static let sessionSetModel =
         Call<SessionSetModelParams, SessionSetModelReturns>(
         row: CallRow(
@@ -492,7 +491,7 @@ public enum Calls {
             capability: "chat_model",
             confirm: "press",
             safeMode: "works",
-            reasons: ["run_open", "no_key"]))
+            reasons: ["run_open", "no_key", "goes_out"]))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -561,7 +560,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "private_thing"]))
+            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "goes_out"]))
 
     /// Start a review of one pull request, or of a branch against a base. It needs no message.
     public static let codeReview =
@@ -583,7 +582,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["copy_held", "private_stays", "copy_problem"]))
+            reasons: ["copy_held", "goes_out", "copy_problem"]))
 
     /// The working copies, each with the session that holds it.
     public static let copyList =
@@ -669,7 +668,7 @@ public enum Calls {
             reasons: []))
 
     /// Approve a connector's tools exactly as they were shown. The connector is used from the next
-    /// run, with no restart.
+    /// run, with no restart. A chat that asked for the app carries on by itself.
     public static let connectorApprove =
         Call<ConnectorApproveParams, ConnectorApproveReturns>(
         row: CallRow(
@@ -823,8 +822,8 @@ public enum Calls {
             reasons: []))
 
     /// The exact text a model was sent at one step, built from the event log as saved, with what
-    /// trimming removed. A private chat's text is shown too: it never left this Mac, and neither
-    /// does this page.
+    /// trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves
+    /// the Mac.
     public static let recordSent =
         Call<RecordSentParams, RecordSentReturns>(
         row: CallRow(
@@ -926,7 +925,7 @@ public enum Calls {
             capability: "reruns",
             confirm: "service",
             safeMode: "refused",
-            reasons: ["confirmation_needed", "cap_reached", "local_model_down", "private_stays"]))
+            reasons: ["confirmation_needed", "cap_reached", "local_model_down", "goes_out"]))
 
     /// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
     /// refused. It never runs on the trial copy, which would move data between stores.
@@ -1297,6 +1296,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["job_running"]))
 
+    /// Give a job an account that is connected already, for an app its run asked for. The job gets
+    /// each of its tools that is not answered with never, and then runs once, now.
+    public static let jobUseAccount =
+        Call<JobUseAccountParams, JobUseAccountReturns>(
+        row: CallRow(
+            name: "job.use_account",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "strong",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Have a job go on without an app its run asked for. Its runs are told so, and it asks for
+    /// that app no more. It gives the job nothing, so it is a press.
+    public static let jobGoWithout =
+        Call<JobGoWithoutParams, JobGoWithoutReturns>(
+        row: CallRow(
+            name: "job.go_without",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Pause a job. It takes power away, so it is a press.
     public static let jobPause =
         Call<JobPauseParams, JobPauseReturns>(
@@ -1367,7 +1390,7 @@ public enum Calls {
             capability: "job_edit",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["bad_job", "private_stays", "cap_reached", "local_model_down"]))
+            reasons: ["bad_job", "goes_out", "cap_reached", "local_model_down"]))
 
     /// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
     public static let jobSave =
@@ -1629,8 +1652,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// What a session uses, and the sessions it is used in. A private session is left out of what
-    /// one that is not private is used in, and is not counted.
+    /// What a session uses, and the sessions it is used in.
     public static let linkList =
         Call<LinkListParams, LinkListReturns>(
         row: CallRow(
@@ -1642,8 +1664,9 @@ public enum Calls {
             reasons: []))
 
     /// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
-    /// what uses it. A deleted thing is left out, and so is a private one when the artifact is not
-    /// private. Neither is counted. `no_such` when no artifact has the id.
+    /// what uses it. A deleted thing is left out and not counted. A page's sheet is left out too
+    /// when it is kept on this Mac and the page is not, since the page then has no rows of it.
+    /// `no_such` when no artifact has the id.
     public static let artifactLinks =
         Call<ArtifactLinksParams, ArtifactLinksReturns>(
         row: CallRow(
@@ -1710,6 +1733,18 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Let every chat use a fact that is kept on this Mac, whatever its model. A shared fact it
+    /// corrects goes out of use in the same act.
+    public static let memoryUseInEveryChat =
+        Call<MemoryUseInEveryChatParams, MemoryUseInEveryChatReturns>(
+        row: CallRow(
+            name: "memory.use_in_every_chat",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Forget a fact, or every fact that came from one session. It is no longer used. It is kept
     /// for 30 days, and `deleted.bring_back` puts it back in use. Then its words go, and its row
     /// stays, so the record of what shaped past replies stays true.
@@ -1769,7 +1804,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Choose which model does the work that is not private. It is a change to the config in use.
+    /// Choose which model does the work. It is a change to the config in use.
     public static let modelChoose =
         Call<ModelChooseParams, ModelChooseReturns>(
         row: CallRow(
@@ -2188,7 +2223,8 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// answer means no. A yes may carry the owner's own changes, and then what runs is the call
+    /// with those in it. With `always`, the rule is in force before the answer is saved. A kill in
     /// between leaves the rule and the open question, and the same answer sent again ends it. The
     /// rule stays when the question closes another way right after, as when a message set it aside.
     /// After the question's time no rule is added.
@@ -2200,7 +2236,19 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting", "changes_do_not_fit"]))
+
+    /// Check what the owner changed in an open question, and give what a yes to their version is a
+    /// yes to. It saves nothing.
+    public static let questionWithChanges =
+        Call<QuestionWithChangesParams, QuestionWithChangesReturns>(
+        row: CallRow(
+            name: "question.with_changes",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_open", "changed_since_shown", "changes_do_not_fit"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2312,6 +2360,30 @@ public enum Calls {
         Call<RecordBlobParams, RecordBlobReturns>(
         row: CallRow(
             name: "record.blob",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What left this Mac, from every chat and job, newest first: what was made, sent or changed in
+    /// an account or on a site. A change that failed, and so changed nothing, is left out. One that
+    /// was put back stays.
+    public static let sentList =
+        Call<SentListParams, SentListReturns>(
+        row: CallRow(
+            name: "sent.list",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One change that left this Mac.
+    public static let sentGet =
+        Call<SentGetParams, SentGetReturns>(
+        row: CallRow(
+            name: "sent.get",
             kind: CallKind.read,
             capability: "run_record",
             confirm: nil,
@@ -2432,7 +2504,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: nil,
             safeMode: nil,
-            reasons: ["not_worked_out"]))
+            reasons: []))
 
     /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
     /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
@@ -2567,11 +2639,22 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_skill", "no_such"]))
 
-    /// Cost and runs by day, and the owner's limits.
-    public static let usageGet =
-        Call<UsageGetParams, UsageGetReturns>(
+    /// The owner's limits.
+    public static let usageLimits =
+        Call<UsageLimitsParams, UsageLimitsReturns>(
         row: CallRow(
-            name: "usage.get",
+            name: "usage.limits",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+    public static let usageView =
+        Call<UsageViewParams, UsageViewReturns>(
+        row: CallRow(
+            name: "usage.view",
             kind: CallKind.read,
             capability: "usage",
             confirm: nil,
@@ -2589,6 +2672,28 @@ public enum Calls {
             confirm: "none",
             safeMode: "works",
             reasons: ["bad_setting"]))
+
+    /// What a chat read from and took, all its answers together and each on its own.
+    public static let usageChat =
+        Call<UsageChatParams, UsageChatReturns>(
+        row: CallRow(
+            name: "usage.chat",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What one answer read from, what it took and where its time went.
+    public static let usageAnswer =
+        Call<UsageAnswerParams, UsageAnswerReturns>(
+        row: CallRow(
+            name: "usage.answer",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
@@ -2608,6 +2713,7 @@ public enum Calls {
         artifactList.row,
         artifactVersions.row,
         artifactGoBack.row,
+        artifactRename.row,
         artifactDelete.row,
         deliveryShown.row,
         attentionList.row,
@@ -2627,7 +2733,6 @@ public enum Calls {
         sessionTakeBack.row,
         sessionSetMode.row,
         sessionMove.row,
-        sessionSetPrivate.row,
         sessionSetModel.row,
         sessionRename.row,
         sessionFile.row,
@@ -2698,6 +2803,8 @@ public enum Calls {
         jobUse.row,
         jobRunNow.row,
         jobSkip.row,
+        jobUseAccount.row,
+        jobGoWithout.row,
         jobPause.row,
         jobEnd.row,
         jobKeepOn.row,
@@ -2733,6 +2840,7 @@ public enum Calls {
         memoryAdd.row,
         memoryDecide.row,
         memoryConfirm.row,
+        memoryUseInEveryChat.row,
         memoryForget.row,
         memoryBringBack.row,
         memoryTest.row,
@@ -2773,6 +2881,7 @@ public enum Calls {
         protectionList.row,
         protectionDrill.row,
         questionAnswer.row,
+        questionWithChanges.row,
         questionHistory.row,
         runGet.row,
         runStep.row,
@@ -2783,6 +2892,8 @@ public enum Calls {
         undoPlan.row,
         undoApply.row,
         recordBlob.row,
+        sentList.row,
+        sentGet.row,
         searchFind.row,
         settingsGet.row,
         settingsSet.row,
@@ -2804,7 +2915,10 @@ public enum Calls {
         skillLookLink.row,
         skillLookFile.row,
         skillAdd.row,
-        usageGet.row,
+        usageLimits.row,
+        usageView.row,
         usageSetLimits.row,
+        usageChat.row,
+        usageAnswer.row,
     ]
 }

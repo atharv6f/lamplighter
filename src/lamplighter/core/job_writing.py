@@ -4,7 +4,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.job_run_before import JOB_TRIGGERS
-from lamplighter.core.kept_artifact import Kept, keep_from_now, kept_artifact
+from lamplighter.core.kept_artifact import (
+    Kept,
+    keep_from_now,
+    kept_artifact,
+    kept_for_job,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -73,7 +78,7 @@ async def job_writing(
         return None
     kept = None
     if job.keeps is not None:
-        kept = await kept_artifact(artifacts.library, job.keeps, job.private)
+        kept = await kept_for_job(artifacts.library, job, deps.log)
         if isinstance(kept, Failure):
             return kept
     return JobWriting(job, None if isinstance(kept, str) else kept, jobs, deps.clock)

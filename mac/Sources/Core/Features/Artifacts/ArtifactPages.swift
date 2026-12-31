@@ -26,6 +26,13 @@ public enum ArtifactPages {
         }
     }
 
+    /// Whether a still picture shows the artifact as it is. A page that keeps
+    /// its rows in a sheet gets its numbers from its code, which doesn't run
+    /// for one, so it would show the ones the page was written with.
+    public static func looksRightStill(_ shown: ShownArtifact) -> Bool {
+        shown.rowsSheet == nil && ArtifactWords.type(shown.artifact.type) != nil
+    }
+
     /// A page is one part, whose body holds the text as it was written.
     private static func page(_ parts: [ArtifactPart]) -> String? {
         guard parts.count == 1, parts[0].kind == "page",

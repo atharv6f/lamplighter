@@ -62,7 +62,7 @@
  },
  "record": {
   "JobName": {
-   "doc": "The job a session runs. A private job's id is shown only on this Mac, which the link never leaves.",
+   "doc": "The job a session runs.",
    "fields": [
     [
      "job",
@@ -72,7 +72,7 @@
     [
      "private",
      "bool",
-     "Whether it is private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "rehearsal",
@@ -291,6 +291,31 @@
     ]
    ]
   },
+  "JobSend": {
+   "doc": "One place a job may send to by itself, as the owner agreed to.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "The full name of the tool it sends with, which holds the account."
+    ],
+    [
+     "to",
+     "string",
+     "The place, as its service names it."
+    ],
+    [
+     "name",
+     "string",
+     "What the place is called there."
+    ],
+    [
+     "most",
+     "int",
+     "How many times one run may."
+    ]
+   ]
+  },
   "JobNextStep": {
    "doc": "One thing that comes next in a job.",
    "fields": [
@@ -337,7 +362,7 @@
     [
      "private",
      "bool",
-     "Whether that run was private."
+     "Whether that run was kept on this Mac."
     ]
    ]
   },
@@ -402,12 +427,12 @@
     [
      "reply_place",
      "Place",
-     "Where its result goes. A private job may use only `mac`."
+     "Where its result goes."
     ],
     [
      "private",
      "bool",
-     "Whether it is private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "read_outside",
@@ -473,6 +498,11 @@
      "connector_tools",
      "[string]",
      "The connector tools it may use."
+    ],
+    [
+     "sends",
+     "[JobSend]?",
+     "The places it may send to with nobody looking first. Any other change asks."
     ],
     [
      "repo",
@@ -645,11 +675,6 @@
      "Where the result goes."
     ],
     [
-     "private",
-     "bool",
-     "Whether it is private."
-    ],
-    [
      "catch_up_hours",
      "int?",
      "How late an occurrence may still run."
@@ -713,6 +738,11 @@
      "draft_check",
      "bool?",
      "True drafts a check for its runs. False leaves the job with none of its own. Left out, a change that leaves the job's words alone keeps its check, and any other job has none."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the job has read and written so far to a model that isn't on this Mac. Left out, a change that needs it is refused as `goes_out`."
     ]
    ]
   },
@@ -770,6 +800,11 @@
      "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
     ],
     [
+     "page",
+     "string?",
+     "For a question of a chat, the title of the page or sheet the job would keep up to date from then on. Null when that stays as it is, and for a draft made on the form."
+    ],
+    [
      "check_text",
      "MarkedText?",
      "The drafted check, whole. Null until it is drafted, and for a change that keeps the job's check."
@@ -793,6 +828,11 @@
      "from_chat",
      "SessionId?",
      "The chat it was proposed in, when it came from one."
+    ],
+    [
+     "sends_out",
+     "bool?",
+     "True when saving it sends words that are kept on this Mac to another model."
     ],
     [
      "level",
@@ -1286,6 +1326,52 @@
     "job_running"
    ]
   },
+  "job.use_account": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Give a job an account that is connected already, for an app its run asked for. The job gets each of its tools that is not answered with never, and then runs once, now.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "server",
+     "string",
+     "The account, by its connector's name."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "refused",
+   "why": "A job runs with nobody watching, so what it may use is standing power. The challenge names the job, the account and what it may do there.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.go_without": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Have a job go on without an app its run asked for. Its runs are told so, and it asks for that app no more. It gives the job nothing, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "service",
+     "string",
+     "The app, by its name in the code."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
   "job.pause": {
    "kind": "act",
    "needs": "jobs",
@@ -1412,7 +1498,7 @@
    "safe_mode": "refused",
    "reasons": [
     "bad_job",
-    "private_stays",
+    "goes_out",
     "cap_reached",
     "local_model_down"
    ]

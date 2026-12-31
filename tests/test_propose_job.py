@@ -15,16 +15,18 @@ from lamplighter.adapters.job_proposal import (
     NO_PHONE,
     NO_SUCH_ACCOUNT,
     NO_ZONE,
-    PRIVATE_STAYS,
     PROPOSE_JOB,
     SAME_NAME,
 )
 from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.app.job_tools_parts import PageToKeep
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.core import Turned, TurnEnd, Waiting, run_turn
 from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
+    ArtifactHead,
     AtTimes,
     Event,
     Failure,
@@ -41,11 +43,12 @@ from lamplighter.ports import (
     job_from_json,
 )
 from scripts.made_up_jobs import write_jobs
-from tests.any_page import any_page
+from tests.any_page import a_page, any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
+from tests.no_places import no_places
 from tests.question_kit import DONE, asks, of_type, results
 from tests.run_history import SESSION, SPEC, inbound
 from tests.saved_jobs_kit import jobs_saved
@@ -99,8 +102,9 @@ def tool(
     phone_paired: bool = True,
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
     skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
-    pages: Callable[[str, bool], Awaitable[str | Failure | None]] = any_page,
+    pages: PageToKeep = any_page,
     saved: JobStore | None = None,
+    places: FindPlaces = no_places,
 ) -> JobProposals:
     return JobProposals(
         store,
@@ -110,6 +114,7 @@ def tool(
         lambda private: accounts,
         skills,
         pages,
+        places,
         FakeClock(),
     )
 
@@ -206,6 +211,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         lambda private: {},
         any_skill,
         any_page,
+        no_places,
         FakeClock(),
     )
     zones[0] = ZONE
@@ -350,7 +356,7 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
     for place, phone_paired, fields, channel in (
         ("paired", True, {}, "telegram"),
         ("alone", False, {}, "terminal"),
-        ("private", True, {"private": True}, "terminal"),
+        ("kept", True, {"private": True}, "telegram"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place
@@ -396,10 +402,15 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
 def test_a_job_is_saved_with_the_page_it_is_to_keep(tmp_path: Path) -> None:
     page = "a-0123456789ab"
 
-    async def pages(artifact_id: str, private: bool) -> str | None:
-        return None if (artifact_id, private) == (page, False) else "No such page."
+    async def pages(artifact_id: str, private: bool) -> ArtifactHead | str:
+        if (artifact_id, private) == (page, False):
+            return a_page(artifact_id)
+        return "No such page."
 
     made = tool(tmp_path, pages=pages)
+    plan = asyncio.run(made.plan(PROPOSE_JOB, proposed(page=page)))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["page"] == "Training log"
     assert propose(made, proposed(page=page)) == saved("evening-walk")
     other = proposed(id="walk-2", page="a-0000000000ff")
     assert refused(propose(made, other)) == "No such page."
@@ -476,14 +487,19 @@ def test_an_account_disconnected_while_the_question_was_open_is_refused(
 def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
     tmp_path: Path,
 ) -> None:
-    for phone_paired, private, said in (
-        (False, False, NO_PHONE),
-        (True, True, PRIVATE_STAYS),
-    ):
-        made = tool(tmp_path, phone_paired=phone_paired)
-        asked = proposed(channel="telegram", private=private)
-        assert refused(propose(made, asked)) == said
+    made = tool(tmp_path, phone_paired=False)
+    assert refused(propose(made, proposed(channel="telegram"))) == NO_PHONE
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_from_a_chat_kept_here_is_kept_here(tmp_path: Path) -> None:
+    for kept in (True, False):
+        made = tool(tmp_path)
+        assert not isinstance(
+            propose(made, proposed(id=f"walk-{kept}".lower(), private=kept)), Failure
+        )
+    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.private}
+    assert kept_ones == {"walk-true"}
 
 
 def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(

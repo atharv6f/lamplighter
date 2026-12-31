@@ -75,7 +75,7 @@ def test_a_copy_s_marks_and_its_newest_save_are_shown(tmp_path: Path) -> None:
     handle = bench.make(FIRST)
     saved = bench.save(handle, {"shop/tax.py": b"RATE = 2\n"})
     asyncio.run(bench.workspace.mark_tainted(FIRST))
-    asyncio.run(bench.workspace.mark_private(FIRST))
+    asyncio.run(bench.workspace.mark_private(FIRST, EARLY))
 
     [copy] = listed(bench).copies
 

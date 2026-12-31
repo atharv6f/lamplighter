@@ -53,7 +53,7 @@ from tests.sqlite.helpers import opened
 LIMIT = 200_000
 PHONE = "sess-phone"
 APP = "sess-app"
-PHONE_SAYS = Capabilities(buttons=True, edits=True, leaves_mac=True)
+PHONE_SAYS = Capabilities(buttons=True, edits=True)
 
 
 class CountingHub(SignalHub):

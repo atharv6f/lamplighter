@@ -12,11 +12,11 @@ from zoneinfo import ZoneInfo
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
-    left_out_words,
     no_such_job,
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.core import job_of
 from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY
 from lamplighter.core.job_ending import JobEnding, JobEndingKind
 from lamplighter.core.job_run_before import JOB_TRIGGERS
@@ -31,6 +31,7 @@ from lamplighter.core.link.due_times import day_span
 from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
+from lamplighter.core.sent_out_things import time_of_yes, version_of_yes
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
@@ -40,6 +41,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     JsonObject,
+    LeftOut,
     OccurrenceRow,
     Plan,
     RowsQuery,
@@ -49,6 +51,9 @@ from lamplighter.ports import (
     ToolSpec,
     awaited_account,
     from_stored,
+    job_hash,
+    job_json,
+    job_with_id,
     may_know,
     told_text,
     utc_text,
@@ -128,7 +133,12 @@ class JobLookup:
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        """Give every job in short, or one job's setup, or what its runs said."""
+        """Give every job in short, or one job's setup, or what its runs said.
+
+        Your yes to send out a job kept on this Mac opens the job as it was then:
+        its setup while that is the same, and the runs that had ended by then. A
+        job you gave a model elsewhere has your yes for its own earlier runs.
+        """
         del name, confirmed
         jobs = await set_up_jobs(self._parts.saved)
         if isinstance(jobs, Failure):
@@ -140,33 +150,30 @@ class JobLookup:
             return refused(SAY_WHICH)
         job = job_named(self._parts, jobs, job_id)
         if job is None:
+            job = _sent_out(jobs, job_id, arguments)
+        if job is None:
             return no_such_job(self._parts, jobs, job_id)
         if show == "setup":
             return self._setup(job)
-        return await self._results(job, arguments.get("day"))
+        return await self._results(job, arguments.get("day"), time_of_yes(arguments))
 
     async def _every_job(self, jobs: Sequence[ScheduledJob]) -> ToolResult | Failure:
         seen = [job for job in jobs if self._parts.may_see(job)]
-        left_out = left_out_words(self._parts, jobs)
+        left_out = self._parts.left_out(jobs)
         if not seen:
-            return _clean(f"{NO_JOBS}{left_out}")
+            return replace(_clean(NO_JOBS), left_out=left_out)
         zone = seen[0].zone
-        lines = [f"{self._now_line(zone)}{left_out}"]
+        lines = [self._now_line(zone)]
         for job in seen:
-            newest = await self._parts.ledger.page(RowsQuery(job_id=job.id, limit=1))
-            if isinstance(newest, Failure):
-                return newest
-            told = await self._in_short(job, newest, zone)
+            told = await self._in_short(job, zone)
             if isinstance(told, Failure):
                 return told
             lines.extend(told)
         # The words of a job that came from outside are left out of this list,
         # so it never makes a chat count as one that read outside text.
-        return _clean("\n".join(lines))
+        return replace(_clean("\n".join(lines)), left_out=left_out)
 
-    async def _in_short(
-        self, job: ScheduledJob, newest: Sequence[OccurrenceRow], listed_in: str
-    ) -> list[str] | Failure:
+    async def _in_short(self, job: ScheduledJob, listed_in: str) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
         connected = self._parts.account_tools(job.private)
         accounts = accounts_words(job, connected)
@@ -180,19 +187,28 @@ class JobLookup:
             lines.append(f"{_INDENT}Its words hold text from outside: see its setup.")
         else:
             lines.append(f"{_INDENT}Brief: {_cut(_on_one_line(told_text(job)))}")
-        for row in newest:
+        last = await self._last_run(job, zone)
+        return last if isinstance(last, Failure) else [*lines, *last]
+
+    async def _last_run(self, job: ScheduledJob, zone: ZoneInfo) -> list[str] | Failure:
+        # The newest run this chat may know of. One kept on this Mac is passed
+        # over, so how it went is not told either.
+        rows = await self._parts.ledger.page(RowsQuery(job_id=job.id, limit=MOST_RUNS))
+        if isinstance(rows, Failure):
+            return rows
+        for row in rows:
             events = await self._events_of(row)
             if isinstance(events, Failure):
                 return events
+            if not self._may_see_run(row, events, None):
+                continue
             outcome = outcome_words(row, _said_how(events))
-            lines.append(
-                f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
-            )
+            last = f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
             if row.state == "waiting" and awaited_account(row) is None:
-                hidden = not self._may_see_run(events)
-                asks = "" if hidden else _asked(events)
-                lines.append(f"{_INDENT}{asks}{WAITS}")
-        return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
+                return [last, f"{_INDENT}{_asked(events)}{WAITS}"]
+            return [last]
+        none = "It has no run to show." if rows else "It has not run yet."
+        return [f"{_INDENT}{none}"]
 
     def _setup(self, job: ScheduledJob) -> ToolResult:
         connected = self._parts.account_tools(job.private)
@@ -209,8 +225,6 @@ class JobLookup:
             lines.append(f"Each run works by the skill {job.skill}.")
         if job.model is not None:
             lines.append(f"It runs on the model {job.model}.")
-        if job.private:
-            lines.append("It is private: only the model on this Mac runs it.")
         if job.code is not None:
             lines.append(f"It works on code in {job.code}.")
         lines.extend(("Its brief, whole:", *_indented(told_text(job))))
@@ -218,7 +232,10 @@ class JobLookup:
             "\n".join(lines), is_error=False, effect="none", clean=not job.outside
         )
 
-    async def _results(self, job: ScheduledJob, day: object) -> ToolResult | Failure:
+    async def _results(
+        self, job: ScheduledJob, day: object, opened_at: str | None
+    ) -> ToolResult | Failure:
+        # `opened_at` is when you said to send the job to this chat's model.
         zone = ZoneInfo(job.zone)
         query = RowsQuery(job_id=job.id, limit=MOST_RUNS)
         if day is not None:
@@ -235,28 +252,45 @@ class JobLookup:
             when = "yet" if day is None else f"on {day}"
             return _clean(f"{head}\nJob {job.id} has no run {when}.")
         lines = [head, f"The runs of {job.id}, newest first:"]
-        clean = True
+        clean, left_out = True, False
         room = MOST_REPLY_CHARS
         for row in rows:
             events = await self._events_of(row)
             if isinstance(events, Failure):
                 return events
+            if not self._may_see_run(row, events, opened_at):
+                left_out = True
+                continue
             outcome = outcome_words(row, _said_how(events))
             lines.append(f"- {time_words(row.due_at, zone)}: {outcome}.")
             reply = _reply_of(events)
             if reply is None:
                 continue
-            if not self._may_see_run(events):
-                lines.append("This run was private, so what it said is left out here.")
-                continue
             clean = clean and not any(map(holds_outside_text, events))
             lines.extend(("It said:", *_indented(_cut(reply, room))))
             room = OLDER_REPLY_CHARS
-        return ToolResult("\n".join(lines), is_error=False, effect="none", clean=clean)
+        if len(lines) == 2:
+            lines[1] = f"Job {job.id} has no run to show."
+        passed_over = (LeftOut("job", job.id, job.name),) if left_out else ()
+        return ToolResult(
+            "\n".join(lines),
+            is_error=False,
+            effect="none",
+            clean=clean,
+            left_out=passed_over,
+        )
 
-    def _may_see_run(self, events: Sequence[Event]) -> bool:
-        # What was said in a private run stays private after the job no longer is.
-        return may_know(self._parts.asker, session_is_private(events))
+    def _may_see_run(
+        self, row: OccurrenceRow, events: Sequence[Event], opened_at: str | None
+    ) -> bool:
+        # What was said in a run kept on this Mac stays here after the job no
+        # longer does. Your yes opens a run that had ended when you gave it.
+        kept = job_of(row).private or session_is_private(events)
+        if may_know(self._parts.asker, kept):
+            return True
+        if opened_at is None or row.due_at > opened_at:
+            return False
+        return all(each.at <= opened_at for each in events)
 
     async def _events_of(self, row: OccurrenceRow) -> Sequence[Event] | Failure:
         # A time that was skipped has no session, so nothing was said.
@@ -298,6 +332,16 @@ class JobLookup:
         """Give None: this tool changes nothing, so no probe is its own."""
         del probe
         return None
+
+
+def _sent_out(
+    jobs: Sequence[ScheduledJob], job_id: str, arguments: JsonObject
+) -> ScheduledJob | None:
+    # The job you said to send to this chat's model, if it is still as it was.
+    job = job_with_id(jobs, job_id)
+    if job is None or job_hash(job_json(job)) != version_of_yes(arguments):
+        return None
+    return job
 
 
 _PLACES = {"telegram": "the person's phone", "terminal": "this Mac"}

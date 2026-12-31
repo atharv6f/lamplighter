@@ -2,16 +2,20 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core import job_run_spec
+from lamplighter.core.page_rows import may_hold_rows
 from lamplighter.ports import (
+    RUN_STARTED,
     ArtifactEdit,
     ByRun,
     JsonObject,
+    NewEvent,
     ShapePart,
     TakeOutPart,
     ToolCallPart,
@@ -178,7 +182,7 @@ def test_a_run_is_told_what_its_job_keeps(page: JobPage) -> None:
 def test_a_deleted_page_is_not_made_again(page: JobPage) -> None:
     deleted(page.world, ARTIFACT)
     told = page.before(page.claim())
-    assert told is not None and "was deleted" in told.said
+    assert told is not None and "can't be opened" in told.said
     page.said(make_call())
     assert page.job.keeps == ARTIFACT
 
@@ -239,3 +243,80 @@ def test_a_page_made_before_a_kill_becomes_the_jobs_after_it(tmp_path: Path) -> 
     said = killed_in(page, make_call(), lambda: None)
     assert replies.NOW_THE_JOBS in said
     assert page.job.keeps is not None
+
+
+# A job on a model on this Mac: what it writes stays here, and its page with it.
+
+
+@pytest.fixture
+def here(tmp_path: Path) -> JobPage:
+    """A job that is kept on this Mac, with a page and a sheet that aren't."""
+    return JobPage(tmp_path, private=True)
+
+
+def kept_here(page: JobPage) -> tuple[bool, bool]:
+    """Say of the page and of its sheet whether they are kept on this Mac."""
+    return page.world.now().head.private, page.world.now(SHEET_ID).head.private
+
+
+def send_out(page: JobPage) -> None:
+    """Give the job a model elsewhere, with your yes to what it holds till now."""
+    page.change(private=False, sent_out_at=page.world.now(SHEET_ID).head.changed_at)
+    page.world.clock.wall += timedelta(minutes=1)
+
+
+def test_a_page_is_kept_here_with_the_first_row_written_here(here: JobPage) -> None:
+    assert kept_here(here) == (False, False)
+    assert here.said(here.changing(here.add(squat(62)))).startswith("Saved")
+    assert kept_here(here) == (True, True)
+    assert here.world.now().version == 1, "the page itself didn't change"
+    head = here.world.now().head
+    assert may_hold_rows(head, here.world.now(SHEET_ID).head), "it stands empty"
+
+
+def test_a_job_sent_out_goes_on_with_its_page(here: JobPage) -> None:
+    here.said(here.changing(here.add(squat(62))))
+    send_out(here)
+    told = here.before(here.claim())
+    assert told is not None and f"keeps the page {ARTIFACT}" in told.said
+    for weight in (64, 66):
+        said = here.said(here.changing(here.add(squat(weight))))
+        assert said.startswith("Saved"), said
+    assert kept_here(here) == (True, True)
+
+
+def test_a_job_with_no_yes_of_yours_can_t_open_a_page_kept_here(here: JobPage) -> None:
+    here.said(here.changing(here.add(squat(62))))
+    here.change(private=False)
+    told = here.before(here.claim())
+    assert told is not None and "can't be opened" in told.said
+    assert SHEET_ID not in told.said
+    said = here.said(here.changing(here.add(squat(64))))
+    assert replies.NO_SUCH.format(id=SHEET_ID) in said
+
+
+@pytest.mark.parametrize("deleted_since", [False, True])
+def test_what_a_chat_here_wrote_after_your_yes_closes_the_page(
+    here: JobPage, deleted_since: bool
+) -> None:
+    here.said(here.changing(here.add(squat(62))))
+    send_out(here)
+    chat = "sess-kept-chat"
+    if not deleted_since:
+        started = NewEvent(
+            RUN_STARTED, 1, {"private": True}, here.now(), run_id="run-1"
+        )
+        assert run(here.loop.log.append(chat, (started,), 0)) == 1
+    made = change(change_id="kept-chat")
+    column = here.column_id("Weight")
+    cells = WriteCells(here.row_id(0), here.sheet_version(), {column: 71})
+    asked = replace(
+        made,
+        artifact_id=SHEET_ID,
+        edits=(cells,),
+        by=ByRun(chat, "run-1"),
+        asker="private_run",
+    )
+    done(run(here.world.store.save(asked)))
+    said = here.said(here.changing(here.add(squat(64))))
+    assert replies.NO_SUCH.format(id=SHEET_ID) in said

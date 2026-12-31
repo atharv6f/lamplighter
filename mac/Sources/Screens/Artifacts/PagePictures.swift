@@ -41,27 +41,28 @@ struct PictureSize: Hashable {
     /// The pictures taken last, so a card that comes back on the screen
     /// doesn't have its page drawn again.
     private let taken = NSCache<NSString, NSImage>()
-    /// The pages that ran out of time, by the hash of their text. They are
-    /// not tried again, since each try would hold up the others as long.
-    private var tooSlow: Set<Int> = []
-    private let timeLimit: Duration
+    /// How often a page ran out of time, by the hash of its text.
+    private var ranOut: [Int: Int] = [:]
+    private let timeLimits: [Duration]
     /// The turn of the card that asked last.
     private var last: Task<Void, Never>?
 
     /// A page can take for good to draw, so its picture waits no longer than
-    /// the limit.
-    init(timeLimit: Duration = .seconds(5)) {
-        self.timeLimit = timeLimit
+    /// the limit. A busy Mac can be what is slow, and not the page, so there is
+    /// a limit for each try. After the last one the page is not tried again,
+    /// since each try holds up the others as long.
+    init(timeLimits: [Duration] = [.seconds(5), .seconds(15)]) {
+        self.timeLimits = timeLimits
         taken.countLimit = 100
     }
 
     /// The start of the page as it looks once loaded, or nil when no picture
     /// could be taken. None of the page's own code runs.
     func picture(of html: String, _ size: PictureSize) async -> NSImage? {
-        await picture(of: html, size, named: name(html, size)) { limit in
+        await picture(named: name(html, size), width: size.width) { limit in
             let page = WalledPage(pageRuns: false)
             return PageShot(page) {
-                await page.open(html)
+                await page.open(PageShot.noScrollBars + html)
                 page.view?.frame = CGRect(origin: .zero, size: size.page)
                 return await page.opened(within: limit)
             }
@@ -75,11 +76,12 @@ struct PictureSize: Hashable {
         ofRunning html: String, _ shown: ShownArtifact, _ size: PictureSize, mark: String,
         loader: ReadLoader
     ) async -> NSImage? {
-        let name = name(html, size) + mark
-        return await picture(of: html, size, named: name) { limit in
+        await picture(named: name(html, size) + mark, width: size.width) { limit in
+            // At the end, since what stands before a page's first line changes
+            // how the page is laid out.
             let page = LoadedPage(
-                html, of: shown.artifact.id, version: shown.version, in: shown.rowsSheet,
-                loader: loader, acts: nil, timeLimit: .seconds(2))
+                html + PageShot.noScrollBars, of: shown.artifact.id, version: shown.version,
+                in: shown.rowsSheet, loader: loader, acts: nil, timeLimit: .seconds(2))
             return PageShot(page.walled) {
                 await page.opensOutOfSight(size: size.page, within: limit)
             }
@@ -87,9 +89,9 @@ struct PictureSize: Hashable {
     }
 
     /// Whether the page's picture is there already.
-    func has(_ html: String, _ size: PictureSize) -> Bool {
-        taken.object(forKey: name(html, size) as NSString) != nil
-    }
+    func has(_ html: String, _ size: PictureSize) -> Bool { has(name(html, size)) }
+
+    private func has(_ name: String) -> Bool { taken.object(forKey: name as NSString) != nil }
 
     private func name(_ html: String, _ size: PictureSize) -> String {
         "\(size.width) \(size.height) \(size.pageWidth) " + html
@@ -98,19 +100,26 @@ struct PictureSize: Hashable {
     /// One page is drawn at a time, and none for a card that is gone when its
     /// turn comes.
     private func picture(
-        of html: String, _ size: PictureSize, named name: String,
-        by shot: @escaping @MainActor (Duration) -> PageShot
+        named name: String, width: CGFloat, by shot: @escaping @MainActor (Duration) -> PageShot
     ) async -> NSImage? {
-        let name = name as NSString
-        if let known = taken.object(forKey: name) { return known }
+        for _ in timeLimits where !has(name) && !Task.isCancelled {
+            await takeTurn(name, width, by: shot)
+        }
+        return taken.object(forKey: name as NSString)
+    }
+
+    /// Has the picture taken after those asked for before it.
+    private func takeTurn(
+        _ name: String, _ width: CGFloat, by shot: @escaping @MainActor (Duration) -> PageShot
+    ) async {
         let before = last
         let turn = Task {
             await before?.value
-            guard !Task.isCancelled, !tooSlow.contains(html.hashValue),
-                taken.object(forKey: name) == nil
-            else { return }
-            if let picture = await take(shot(timeLimit), of: html, width: size.width) {
-                taken.setObject(picture, forKey: name)
+            let tries = ranOut[name.hashValue, default: 0]
+            guard !Task.isCancelled, tries < timeLimits.count, !has(name) else { return }
+            let limit = timeLimits[tries]
+            if let picture = await take(shot(limit), named: name, width: width, within: limit) {
+                taken.setObject(picture, forKey: name as NSString)
             }
         }
         last = turn
@@ -119,25 +128,38 @@ struct PictureSize: Hashable {
         } onCancel: {
             turn.cancel()
         }
-        return taken.object(forKey: name)
     }
 
-    private func take(_ shot: PageShot, of html: String, width: CGFloat) async -> NSImage? {
-        let limit = timeLimit
+    private func take(
+        _ shot: PageShot, named name: String, width: CGFloat, within limit: Duration
+    ) async -> NSImage? {
         let timer = Task {
             try? await Task.sleep(for: limit)
             guard !Task.isCancelled else { return }
-            tooSlow.insert(html.hashValue)
             shot.end(with: nil)
         }
         defer { timer.cancel() }
-        return await shot.take(width: width)
+        let began = ContinuousClock.now
+        let picture = await shot.take(width: width)
+        // The page's own wait can end a moment before the timer does, so the
+        // timer can't be what counts. A page that failed sooner didn't run out.
+        if picture == nil, !Task.isCancelled, began.duration(to: .now) >= limit {
+            ranOut[name.hashValue, default: 0] += 1
+        }
+        return picture
     }
 }
 
 /// One picture being taken. Its page is in no window, so it can't take the
 /// keyboard, and it is gone once the picture is there or the time is up.
 @MainActor private final class PageShot {
+    /// With a mouse, macOS shows a scroll bar all the time, also in a picture.
+    /// Older versions of WebKit know only the second rule, and newer ones leave
+    /// it out for a page that sets the width of its bars.
+    static let noScrollBars =
+        "<style>*{scrollbar-width:none!important}"
+        + "::-webkit-scrollbar{display:none!important}</style>"
+
     private var page: WalledPage?
     /// Opens the page, and says whether it did in time.
     private let opens: @MainActor () async -> Bool

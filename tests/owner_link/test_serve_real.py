@@ -61,7 +61,7 @@ async def chatted(socket: Path) -> tuple[LinkHelloReturns, list[JsonValue]]:
         assert isinstance(hello, LinkHelloReturns), hello
         started = await client.act(
             "session.start",
-            {"request_id": "made-up-request", "text": "Hello there", "private": False},
+            {"request_id": "made-up-request", "text": "Hello there"},
         )
         assert isinstance(started, dict), started
         session = started["session"]

@@ -12,6 +12,7 @@ from typing import Literal, cast
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.ports import (
+    UNDO_TOOL,
     ChangeSet,
     Effect,
     Entry,
@@ -22,9 +23,6 @@ from lamplighter.ports import (
 
 type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
 
-# The tool name of the rows an undo begins for itself. An undo is never
-# undone in turn: its effects are put back by running the command again.
-UNDO_TOOL = "undo"
 NOT_KNOWN = "its outcome is not known"
 NOT_UNSENT = "a message to someone cannot be unsent"
 NO_MAKING_UP = "its tool gives no way to make up for it"

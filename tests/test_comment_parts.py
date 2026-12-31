@@ -26,15 +26,19 @@ from lamplighter.core.user_message import (
     user_message_payload,
 )
 from lamplighter.ports import (
+    AddPart,
     ArtifactAt,
     ArtifactComment,
+    ArtifactEdit,
     ArtifactForm,
     ArtifactType,
     CommentLine,
     Failure,
     MarkedWords,
     NewPartId,
+    TakeOutPart,
     ToolResult,
+    Unreadable,
 )
 from tests.artifact_kit import RUN, YOU, World, ids, open_world, text
 from tests.comment_kit import FAULTY, UNREADABLE, PlainForm, desk
@@ -172,8 +176,31 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     assert called(at, "Rolls.") == ToolResult("Kept.", is_error=False, effect="none")
     refused = called(at, UNREADABLE)
     assert refused.is_error and refused.refused
-    assert refused.text == ("That can't be put in.\nA paragraph can't look like a tag.")
+    why = "That can't be put in.\nA paragraph can't look like a tag."
+    assert refused.text == f"{why}\n{words.HOW_IT_GOES}"
+    on_all = CommentTools(CommentChange(FORM, at, FORM.scope(at, None), None, "m"))
+    result = asyncio.run(on_all.call("change", {"text": UNREADABLE}))
+    assert isinstance(result, ToolResult)
+    assert result.text == why
     assert world.now().version == 1
+
+
+def test_a_text_that_changes_nothing_is_said_to(tmp_path: Path) -> None:
+    at = section(open_world(tmp_path))
+    said = called(at, "Bread.")
+    assert (said.text, said.is_error, said.refused) == (words.ALREADY_SO, True, True)
+    # After a change it takes that one back, and so it is kept.
+    tools = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m"))
+    for new, answer in (("Rolls.", "Kept."), ("Bread.", words.KEPT_INSTEAD)):
+        result = asyncio.run(tools.call("change", {"text": new}))
+        assert result == ToolResult(answer, is_error=False, effect="none")
+
+
+def test_a_shorter_section_of_a_document_is_kept_at_once(tmp_path: Path) -> None:
+    at = section(open_world(tmp_path))
+    whole = CommentChange(FORM, at, FORM.scope(at, ONE), ONE, "m")
+    result = asyncio.run(CommentTools(whole).call("change", {"text": "Bring food."}))
+    assert result == ToolResult("Kept.", is_error=False, effect="none")
 
 
 def test_the_tool_tells_what_a_text_makes_wrong_and_no_id(tmp_path: Path) -> None:
@@ -218,16 +245,20 @@ NO_WORDS = dataclasses.replace(GOOD, words="")
 
 
 def landed(
-    folder: Path, end: CommentEnd, attempt: int = 1, form: ArtifactForm = FORM
+    folder: Path,
+    end: CommentEnd,
+    attempt: int = 1,
+    form: ArtifactForm = FORM,
+    parts: tuple[AddPart, ...] = (text(1, "Bread."),),
 ) -> tuple[str | Failure, CommentLine]:
     """Land `end` for a comment on a paragraph; give what came of it."""
-    kit = desk(folder, (text(1, "Bread."),), {})
+    kit = desk(folder, parts, {})
 
     async def go() -> tuple[str | Failure, CommentLine]:
         on = await kit.comment(await kit.add(1, "Make it shorter", ONE))
         at = await kit.world.library.get(on.artifact_id)
         assert isinstance(at, ArtifactAt)
-        change = CommentChange(form, at, (ONE,), ONE, "m")
+        change = CommentChange(form, at, form.scope(at, ONE), ONE, "m")
         landing = Landing(on, change, end, attempt, RUN, "run")
         came = await land(landing, kit.world.store, kit.world.comments)
         # Again, as after a kill: nothing more is written.
@@ -337,6 +368,31 @@ def test_the_text_of_a_board_never_reaches_you(
     _, line = landed(tmp_path, end, form=AsBoard())
     assert (line.state, line.text) == (state, said)
     assert (line.landed_in is not None) == (state == "done" and new_text != "Bread.")
+
+
+@dataclasses.dataclass(frozen=True)
+class DropsTheNext(AsBoard):
+    """A form that reads a new text as one without the paragraph after it."""
+
+    def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
+        return super().scope(at, None)
+
+    async def rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        edits = await super().rewrite(at, scope, text, new_id)
+        assert isinstance(edits, tuple)
+        return (*edits, TakeOutPart(TWO, at.version))
+
+
+def test_a_text_written_to_you_that_leaves_other_parts_out_is_not_put_in(
+    tmp_path: Path,
+) -> None:
+    end = dataclasses.replace(GOOD, words=f"Added it.\n{BOARD}", new_text=None)
+    both = (text(1, "Bread."), text(2, "Cheese."))
+    _, line = landed(tmp_path, end, form=DropsTheNext(), parts=both)
+    assert (line.state, line.text) == ("asks", words.NOTHING_WAS_CHANGED)
+    assert line.landed_in is None
 
 
 FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
@@ -468,6 +524,30 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
         " whole new text in the call and not in your reply. If they only asked"
         " something, if you need a fact from them, or if it can't be done, change"
         " nothing."
+    )
+    assert words.ALREADY_SO == (
+        "Nothing is changed: that is how it reads already. An empty text takes the"
+        " part out."
+    )
+    assert words.HOW_IT_GOES == (
+        "Only if they asked for this part to go, send an empty text."
+    )
+    assert words.kept_with_remarks("Kept.", ["The arrow says nothing."]) == (
+        "Kept. This is open now:\nThe arrow says nothing.\nIf your own change forgot"
+        " it, call change again. If it needs something they didn't say, leave it and"
+        " tell them."
+    )
+    assert words.KEPT_INSTEAD == (
+        "Kept, in place of the text you sent before. Only this one is put in, so it"
+        " has to hold all that you change."
+    )
+    assert words.PART_OUT == "Kept. That part is taken out."
+    assert words.others_lost('- row "Alma"', 2) == (
+        "Nothing is changed yet. With your text these would be gone, or have other"
+        ' words:\n- row "Alma"\nAnd 2 more.\n'
+        "The text has to hold everything that stays, as it was, and not only what is"
+        " new. Call change again with all of it. Only if they asked for this, send"
+        " the same text again."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."

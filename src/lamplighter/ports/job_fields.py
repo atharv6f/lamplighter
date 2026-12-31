@@ -31,6 +31,7 @@ from lamplighter.ports.scheduled_job import (
     DEFAULT_CATCH_UP_HOURS,
     DEFAULT_WAIT_HOURS,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
 )
@@ -59,8 +60,14 @@ _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
 # Room for every tool of several accounts of each app.
 _MOST_CONNECTOR_TOOLS = 512
+# More than the apps there are to connect.
+_MOST_APPS = 32
 _MICRO = 1_000_000
 MOST_WAKE_URLS = 5
+MOST_SEND_LINES = 10
+# How many times one run may send to one place.
+MOST_SENDS = 10
+MOST_PLACE_CHARS = 200
 MOST_URL_CHARS = 2_000
 _WRONG_DOLLARS = f"max_dollars must be a number above 0 and at most {_MOST_DOLLARS:,}"
 # A connector tool's model name: a server's name, two underscores, and a
@@ -99,10 +106,14 @@ def job_fields(job: ScheduledJob) -> JsonObject:
     }
     if job.connector_tools:
         fields["connector_tools"] = list(job.connector_tools)
+    if job.without:
+        fields["without"] = list(job.without)
     if job.permission_mode != "auto":
         fields["permission_mode"] = job.permission_mode
     if job.telling != "always":
         fields["telling"] = job.telling
+    if job.sends:
+        fields["sends"] = [_send_fields(line) for line in job.sends]
     if job.until is not None:
         fields["until"] = _not_none(date=job.until.date, words=job.until.words)
     fields.update(
@@ -116,6 +127,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             paused_at=job.paused_at,
             paused_until=job.paused_until,
             ended_at=job.ended_at,
+            sent_out_at=job.sent_out_at,
             kept_on=job.kept_on,
         )
     )
@@ -194,6 +206,15 @@ def _told_fields(line: ToldLine) -> JsonObject:
     return _not_none(text=line.text, chat=line.chat, message=line.message)
 
 
+def _send_fields(line: SendLine) -> JsonObject:
+    return {
+        "tool": line.tool,
+        "to": line.to,
+        "name": line.name,
+        "most": line.most,
+    }
+
+
 def _not_none(**values: JsonValue) -> dict[str, JsonValue]:
     return {key: value for key, value in values.items() if value is not None}
 
@@ -263,13 +284,14 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         paused_at=values.get("paused_at"),
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
+        sent_out_at=values.get("sent_out_at"),
+        without=tuple(sorted(values.get("without", ()))),
         kept_on=values.get("kept_on"),
+        sends=tuple(SendLine(**one) for one in values.get("sends", ())),
     )
 
 
 def _between_fields(job: ScheduledJob) -> str | None:
-    if job.private and job.channel != "terminal":
-        return "a private job replies only on this Mac, so its channel is terminal"
     if job.wake_test is not None and job.wake_on_change is not None:
         return "wake_test and wake_on_change cannot both be set"
     if job.base is not None and job.code is None:
@@ -279,6 +301,8 @@ def _between_fields(job: ScheduledJob) -> str | None:
         return "a job with code may not have check"
     if job.paused_until is not None and job.paused_at is None:
         return "paused_until is only allowed with paused_at"
+    if any(line.tool not in job.connector_tools for line in job.sends):
+        return "a job sends only with a tool it may use, so sends names one of those"
     if job.ended_at is not None and job.paused_at is not None:
         return "a job that ended is not paused too"
     return _wrong_mail_starts(job)
@@ -393,6 +417,71 @@ def _is_told_line(value: object) -> bool:
         and is_id(chat)
         and type(message) is int
         and message >= 1
+    )
+
+
+def _is_sends(value: object) -> bool:
+    if not isinstance(value, list):
+        return False
+    lines = cast(list[object], value)
+    if not 1 <= len(lines) <= MOST_SEND_LINES or not all(map(_is_send_line, lines)):
+        return False
+    places = {(each["tool"], each["to"]) for each in cast(list[dict[str, str]], lines)}
+    return len(places) == len(lines)
+
+
+def _is_send_line(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    line = cast(dict[str, object], value)
+    tool, most = line.get("tool"), line.get("most")
+    return (
+        set(line) == {"tool", "to", "name", "most"}
+        and isinstance(tool, str)
+        and bool(_CONNECTOR_TOOL.fullmatch(tool))
+        and all(is_place(line[key]) for key in ("to", "name"))
+        and type(most) is int
+        and 1 <= most <= MOST_SENDS
+    )
+
+
+def send_places_schema(description: str) -> JsonObject:
+    """Give the schema by which a tool's call names the places a job may send to."""
+    text: JsonObject = {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": MOST_PLACE_CHARS,
+    }
+    return {
+        "type": "array",
+        "description": description,
+        "maxItems": MOST_SEND_LINES,
+        "items": {
+            "type": "object",
+            "properties": {
+                "account": {**text, "description": "One of the job's accounts."},
+                "to": {**text, "description": "The place's id, as looked up."},
+                "name": {**text, "description": "What the account calls that place."},
+                "most": {
+                    "type": "integer",
+                    "description": "The most messages in one run. Left out, 1.",
+                    "minimum": 1,
+                    "maximum": MOST_SENDS,
+                },
+            },
+            "required": ["account", "to", "name"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def is_place(value: object) -> bool:
+    """Say whether a text can be a place to send to, or its name: short and one line."""
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= MOST_PLACE_CHARS
+        and value == value.strip()
+        and value.isprintable()
     )
 
 
@@ -534,9 +623,25 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             f" {MOST_UNTIL_CHARS} characters on a line, or both",
         ),
     ),
+    (
+        "sends",
+        _where(
+            _is_sends,
+            f"sends must be a list of 1 to {MOST_SEND_LINES} different places, each a"
+            f" tool, the place, its name, and most from 1 to {MOST_SENDS}",
+        ),
+    ),
     ("paused_at", _where(_text(is_time_text), f"paused_at {_A_TIME}")),
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
+    ("sent_out_at", _where(_text(is_time_text), f"sent_out_at {_A_TIME}")),
+    (
+        "without",
+        _where(
+            _is_set_of(_MOST_APPS, is_job_id),
+            f"without must be a list of 0 to {_MOST_APPS} different apps",
+        ),
+    ),
     (
         "kept_on",
         _where(

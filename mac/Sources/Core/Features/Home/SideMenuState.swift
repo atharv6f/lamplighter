@@ -48,8 +48,6 @@ public struct SideChat: Sendable, Equatable {
     /// Whether it needs the owner. Only the open chat, which keeps its row
     /// here until it is left: any other is among what needs the owner.
     public let asking: Bool
-    /// Whether it is private, which a lock shows.
-    public let isPrivate: Bool
 }
 
 /// A folder of chats, with its chats listed while it is open.
@@ -222,8 +220,7 @@ private func sideChats(
 ) -> [SideChat] {
     sessions.sorted { ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue) }.map { session in
         SideChat(
-            id: session.id, name: chatName(session), asking: asking.contains(.chat(session.id)),
-            isPrivate: session.private)
+            id: session.id, name: chatName(session), asking: asking.contains(.chat(session.id)))
     }
 }
 
@@ -303,7 +300,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .artifacts, .artifactAlone: .artifacts
     case .memory, .memoryFact: .memory
     case .skills, .skill, .addSkill, .newSkill, .candidate: .skills
-    case .connections, .connector, .addAccount: .connections
+    case .connections, .connector, .addAccount, .sentAndChanged, .sentOne: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord, .improvement, .configs, .experiments:
         .developer

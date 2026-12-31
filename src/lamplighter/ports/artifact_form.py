@@ -144,10 +144,11 @@ class ArtifactForm(Protocol):
 
     def arranged(
         self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
-    ) -> tuple[ArtifactEdit, ...] | None:
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | None:
         """Give the edits for what you changed on a part by hand in the app.
 
-        None when the type has no such thing to change, or a value isn't right.
+        `Unreadable` says to you what is wrong with what you typed. None when the
+        type has no such thing to change, or a value isn't right.
         """
         ...
 

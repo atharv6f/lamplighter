@@ -17,8 +17,6 @@ enum ShellWords {
     static let noChatsYet: AppWords = "No chats yet"
     /// In place of the chats while the first of them are read.
     static let loadingChats: AppWords = "Loading chats"
-    /// What VoiceOver says for a private chat's lock.
-    static let privateChat: AppWords = "Private"
     /// What VoiceOver says for the dot of a chat asking the owner.
     static let isAsking: AppWords = "Is asking you something"
     /// The same, for the grey dot saved when the service stopped.

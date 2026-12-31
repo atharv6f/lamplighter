@@ -16,12 +16,6 @@ public enum LinksWords {
     public static let addLink: AppWords = "Chat, job, memory or artifact"
     /// The "+" with that menu.
     public static let add: AppWords = "Add"
-    /// Under a draft that links something private in an ordinary chat.
-    public static let isPrivate: AppWords = " is private"
-    /// The same in the first message of a chat, which starts private then.
-    public static let isPrivateSoIsThis: AppWords = " is private, so this chat will be too"
-    /// Beside the first: what lets the message go.
-    public static let makePrivate: AppWords = "Make this chat private"
     /// Over what the chat links, in the menu at its head.
     public static let uses: AppWords = "Uses"
     /// Over the chats that link it.
@@ -30,6 +24,8 @@ public enum LinksWords {
     static let madeIn: AppWords = "Made in"
     /// Over the sheet that a page keeps its rows in.
     static let rowsIn: AppWords = "Rows kept in"
+    /// Over the job whose runs keep a page or a sheet up to date.
+    static let keptBy: AppWords = "Kept up to date by"
     /// Starts a new chat with an artifact linked in it.
     public static let useInAChat: AppWords = "Use it in a chat"
     /// Starts a new chat that sets up a job which changes the artifact.
@@ -63,8 +59,8 @@ public enum LinksWords {
     static let thePages: AppWords = "The pages "
     /// After them.
     static let theyKeepRowsHere: AppWords = " keep their rows here and won't work without it."
-    /// In the card before Private is turned off, before the names of the
-    /// private things the chat links.
+    /// In the card before a chat on this Mac is sent to a paid model, before
+    /// the names of the kept things the chat links.
     public static let alsoSent: AppWords = "That includes what it read of "
     /// After them.
     public static let stop: AppWords = "."
@@ -103,20 +99,11 @@ public enum LinksWords {
         }
     }
 
-    /// One that is private now.
-    public static func hidden(_ kind: LinkedKind) -> AppWords {
-        switch kind {
-        case .fact: "A private memory"
-        case .artifact: "A private artifact"
-        case .job: "A private job"
-        default: "A private chat"
-        }
-    }
-
     /// Beside a name in the menu at an artifact's head: "Chat, today",
     /// "Sheet, 214 rows" or "Page".
     static func detail(of link: ArtifactLink, now: Date, in zone: DrawingZone) -> AppWords {
         switch link.artifactType {
+        case nil where link.thingKind == .job: "Job"
         case nil: "Chat, " + skillsDay(link.at.date, now: now, in: zone)
         case .document?: "Document"
         case .slides?: "Slides"

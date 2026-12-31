@@ -16,13 +16,12 @@ class RunFrom:
     """Where a run came from.
 
     `occurrence_key` is the job occurrence's key, for a job's or a shadow
-    session's run. `private` says the job is private. `first_config` is
-    the config of the session's first run, or None for that first run.
+    session's run. `first_config` is the config of the session's first
+    run, or None for that first run.
     """
 
     origin: RunOrigin
     occurrence_key: str | None
-    private: bool
     first_config: str | None
 
 
@@ -52,12 +51,7 @@ def config_for_run(state: RolloutState, run: RunFrom) -> str | None:
 def _first_job_run(state: RolloutState, run: RunFrom) -> str | None:
     rollout = state.rollout
     # A rollout has a share only at the share stage.
-    if (
-        rollout is None
-        or rollout.share_permille is None
-        or run.private
-        or run.occurrence_key is None
-    ):
+    if rollout is None or rollout.share_permille is None or run.occurrence_key is None:
         return state.active
     drawn = in_share(rollout.candidate, run.occurrence_key, rollout.share_permille)
     return rollout.candidate if drawn else state.active

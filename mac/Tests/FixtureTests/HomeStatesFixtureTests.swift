@@ -28,7 +28,7 @@ private let downSince = Time(Date(timeIntervalSince1970: 1_796_824_320))
 
 @MainActor @Test func modelDownHasTheModelsBandAndThePaidModelGoesOn() throws {
     let down = try frame("ModelDown")
-    let model = ModelDown(since: downSince, work: .privateWaits(restOn: .paid))
+    let model = ModelDown(since: downSince, work: .waitsOnThisMac)
     #expect(down.source.loader.modelDown == model)
     #expect(bands(down) == [.modelDown(model)])
     let alone = try frame("ModelDownLocal")

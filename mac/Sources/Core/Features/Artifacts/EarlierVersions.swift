@@ -36,6 +36,9 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
     public let read: ArtifactVersionsParams
     /// The earlier version on the screen. Nil while it is the newest.
     public private(set) var shown: Shown?
+    /// Whether the version put back is being read, which takes seconds for a
+    /// large sheet. The earlier one stays on the screen meanwhile.
+    public private(set) var isComingBack = false
     /// The newest version when the owner last saw what there is. Going back is
     /// asked against it, so what was changed since is not passed over unseen.
     @ObservationIgnored private var newestSeen = 0
@@ -70,6 +73,12 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
         }
         if case .failed = loader.state(Calls.artifactVersions, read) { return .couldNotRead }
         return .reading
+    }
+
+    /// What the button that puts the earlier version back says.
+    public var use: AppWords {
+        let answer = loader.newestAnswer(Calls.artifactVersions, read)
+        return answer?.rowsStay == true ? VersionWords.useLayout : VersionWords.use
     }
 
     /// The owner pressed "Try again" in the menu.
@@ -108,7 +117,9 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
         switch state {
         case .done, .ended(.forgotten):
             // Done, or the owner would rather see what was saved.
+            isComingBack = true
             await readAgain()
+            isComingBack = false
             showNewest()
         case .refused:
             // Something was changed since, and the refusal says so.
