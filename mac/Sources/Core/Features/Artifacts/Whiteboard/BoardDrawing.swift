@@ -8,7 +8,9 @@ import LinkRecords
 public struct BoardDrawing: Sendable {
     let layout: BoardLayout
     let style: BoardStyle
-    let canMove: Bool
+    /// The tools round a board that can be changed. Nil for one that is only
+    /// looked at.
+    let tools: BoardTools?
     /// Whether each piece is a part of its artifact, and says which one it is.
     /// A document's diagram is one part, with all that is in it.
     let namesParts: Bool
@@ -18,11 +20,11 @@ public struct BoardDrawing: Sendable {
     /// picture is what the app shows. A narrow place shows it smaller.
     static let width = 860.0
 
-    /// Draws the board, with boxes that can be dragged or not.
-    init(_ board: Board, style: BoardStyle, canMove: Bool = false) {
+    /// Draws the board, with the tools to change it or without.
+    init(_ board: Board, style: BoardStyle, tools: BoardTools? = nil) {
         layout = BoardLayout(board, width: Self.width, textSize: style.textSize)
         self.style = style
-        self.canMove = canMove
+        self.tools = tools
         namesParts = true
     }
 
@@ -30,7 +32,7 @@ public struct BoardDrawing: Sendable {
     init(diagram board: Board, style: BoardStyle, width: Double) {
         layout = BoardLayout(board, width: width, textSize: style.textSize)
         self.style = style
-        canMove = false
+        tools = nil
         namesParts = false
     }
 
@@ -41,20 +43,26 @@ public struct BoardDrawing: Sendable {
 
     /// Draws a board away from the screen's own work, which a very full one
     /// would hold up.
-    @concurrent static func drawn(_ board: Board, style: BoardStyle, canMove: Bool) async
+    @concurrent static func drawn(_ board: Board, style: BoardStyle, tools: BoardTools?) async
         -> BoardDrawing
     {
-        BoardDrawing(board, style: style, canMove: canMove)
+        BoardDrawing(board, style: style, tools: tools)
     }
 
     /// The whole page: the title and the drawing. Every text of the board is
-    /// escaped, so none of it can be read as code.
+    /// escaped, so none of it can be read as code. A board that can be changed
+    /// fills its window, which has its title already.
     public var page: String {
-        """
-        <title>\(Self.escaped(layout.board.title))</title>
-        <style>\(css)</style>
-        <main><h1>\(Self.escaped(layout.board.title))</h1>\(svg)</main>
-        """
+        let title = Self.escaped(layout.board.title)
+        let isEmpty = layout.boxes.isEmpty && layout.drawings.isEmpty
+        let main =
+            tools.map { "<main class=\"editor\">\(svg)\($0.html(isEmpty: isEmpty))</main>" }
+            ?? "<main><h1>\(title)</h1>\(svg)</main>"
+        return """
+            <title>\(title)</title>
+            <style>\(css)</style>
+            \(main)
+            """
     }
 
     /// The width at which the page shows the drawing in its full size.
@@ -69,17 +77,24 @@ public struct BoardDrawing: Sendable {
     var svg: String {
         let frame = layout.frame
         let seen = [frame.left, frame.top, frame.width, frame.height].map(Self.short)
+            .joined(separator: " ")
+        // The script of a board that can be changed shows what you look at.
+        let place =
+            tools == nil
+            ? " viewBox=\"\(seen)\" style=\"width:\(Self.short(frame.width))px\"" : ""
+        let picked = (tools?.picked ?? []).map { Self.escaped($0.text) }.joined(separator: " ")
+        let open =
+            tools == nil ? "" : "<g id=\"view\" data-frame=\"\(seen)\" data-picked=\"\(picked)\">"
         return """
-            <svg\(namesParts ? " id=\"board\"" : "") class="\(canMove ? "movable" : "")" \
-            viewBox="\(seen.joined(separator: " "))" \
-            style="width:\(Self.short(frame.width))px" role="group" \
+            <svg\(namesParts ? " id=\"board\"" : "")\(place) role="group" \
             aria-label="\(Self.escaped(layout.board.title))">\
             <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" \
-            markerHeight="8" orient="auto"><path d="M1 1l6 3-6 3"/></marker></defs>\
+            markerHeight="8" orient="auto"><path d="M1 1l6 3-6 3"/></marker></defs>\(open)\
             \(layout.groups.map(group).joined())\
             \(namesParts ? layout.arrows.map(near).joined() : "")\
             \(layout.arrows.map(arrow).joined())\
-            \(layout.boxes.map(box).joined())</svg>
+            \(layout.boxes.map(box).joined())\
+            \(layout.drawings.map(drawn).joined())\(tools == nil ? "" : "</g>")</svg>
             """
     }
 
@@ -92,7 +107,7 @@ public struct BoardDrawing: Sendable {
             h1 { margin: 0 0 22px; font: 400 \(Self.short(style.headingSize))px/1.3 \
             "\(style.headingFont)", \(fallback) }
             \(Self.rules(style, in: "main"))
-            .movable .box { cursor: grab }
+            \(tools == nil ? "" : BoardTools.rules(style))
             """
     }
 
@@ -100,6 +115,9 @@ public struct BoardDrawing: Sendable {
     static func rules(_ style: BoardStyle, in place: String) -> String {
         let quiet = style.quiet.css
         let small = BoardLayout.smallSize(style.textSize)
+        let colors = Board.Color.allCases.map { color in
+            "\(place) .c-\(color.rawValue) .form { fill: \(style.ground(color).css) }"
+        }
         // A note is a slip of paper: it has no line round it.
         return """
             \(place) svg { display: block; max-width: 100%; height: auto; overflow: visible; \
@@ -112,29 +130,43 @@ public struct BoardDrawing: Sendable {
             \(place) .group text { text-anchor: start }
             \(place) :is(.arrow, #tip) path { fill: none; stroke: \(quiet); stroke-width: 1.5 }
             \(place) .arrow path { marker-end: url(#tip) }
-            \(place) .near { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke }
+            \(place) .near.near { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke }
             \(place) .arrow.about path { marker-end: none; stroke-dasharray: 3 4 }
             \(place) .arrow rect { fill: \(style.page.css) }
             \(place) .arrow.inside rect { fill: \(style.panel.css) }
-            \(place) .box rect { fill: \(style.box.css); stroke: \(style.line.css); \
+            \(place) .form { fill: \(style.box.css); stroke: \(style.line.css); \
             stroke-width: 1.2 }
-            \(place) .box.question rect { fill: \(style.question.css); \
+            \(place) .question .form { fill: \(style.question.css); \
             stroke: \(style.questionLine.css) }
-            \(place) .box.note rect { fill: \(style.note.css); stroke: none }
+            \(place) .note .form { fill: \(style.note.css); stroke: none }
+            \(colors.joined(separator: "\n"))
+            \(place) .text .form { fill: transparent; stroke: none }
+            \(place) .text text { font: \(short(BoardForm(.text).textSize(style.textSize)))px \
+            "\(style.headingFont)", -apple-system, system-ui, sans-serif }
+            \(place) .drawn path { fill: none; stroke: \(style.pen.css); stroke-width: 2.4; \
+            stroke-linecap: round; stroke-linejoin: round }
             """
     }
 
     // The pieces. Each says which part it is, so it can be pressed, and has its
     // words whole, so they can be typed anew: they are drawn line by line.
 
-    private func named(_ part: String, _ words: String) -> String {
+    private func named(_ part: String, _ ref: BoardRef, _ words: String) -> String {
         guard namesParts else { return "" }
-        return " data-part=\"\(Self.escaped(part))\" data-words=\"\(Self.escaped(words))\""
+        return named(part, ref) + " data-words=\"\(Self.escaped(words))\""
+    }
+
+    /// `data-part` is for the comments, and `data-ref` for a change by hand.
+    /// What isn't saved yet is no part, and can't have a comment.
+    private func named(_ part: String, _ ref: BoardRef) -> String {
+        let saved =
+            part.hasPrefix(Board.unsaved) ? "" : " data-part=\"\(Self.escaped(part))\""
+        return saved + " data-ref=\"\(Self.escaped(ref.text))\""
     }
 
     private func group(_ placed: BoardLayout.PlacedGroup) -> String {
         """
-        <g class="group"\(named(placed.group.part, placed.group.name))>\
+        <g class="group"\(named(placed.group.part, .group(placed.group.part), placed.group.name))>\
         \(Self.rect(placed.rect, round: style.corners * 1.5))\
         <text x="\(Self.short(placed.name.left))" y="\(Self.short(placed.name.bottom - 5))">\
         \(Self.escaped(placed.group.name))</text></g>
@@ -142,11 +174,50 @@ public struct BoardDrawing: Sendable {
     }
 
     private func box(_ placed: BoardLayout.PlacedBox) -> String {
-        let round = placed.box.shape == .question ? placed.rect.height / 2 : style.corners
+        let box = placed.box
+        let color = box.color.map { " c-\($0.rawValue)" } ?? ""
+        let group = box.group.map { " data-group=\"\(Self.escaped($0))\"" } ?? ""
+        let place = [
+            placed.rect.left, placed.rect.top, placed.rect.width, placed.rect.height,
+        ].map(Self.short).joined(separator: " ")
+        // The script needs the place of a box whatever its form.
+        let forScript = tools == nil ? "" : " data-place=\"\(place)\"\(group)"
         return """
-            <g class="box \(placed.box.shape.rawValue)"\(named(placed.box.part, placed.box.text)) \
-            data-key="\(Self.escaped(placed.box.key))">\(Self.rect(placed.rect, round: round))\
-            \(lines(placed.lines, in: placed.rect, layout.text))</g>
+            <g class="box \(box.shape.rawValue)\(color)"\(named(box.part, .box(box.key), box.text))\
+            \(forScript)>\(form(of: placed))\(lines(placed.lines, in: placed.rect, placed.text))</g>
+            """
+    }
+
+    /// The outline of a box.
+    private func form(of placed: BoardLayout.PlacedBox) -> String {
+        let rect = placed.rect
+        let middle = rect.middle
+        switch placed.box.shape {
+        case .oval:
+            return """
+                <ellipse class="form" cx="\(Self.short(middle.x))" cy="\(Self.short(middle.y))" \
+                rx="\(Self.short(rect.width / 2))" ry="\(Self.short(rect.height / 2))"/>
+                """
+        case .diamond:
+            let corners = [
+                BoardPoint(x: middle.x, y: rect.top), BoardPoint(x: rect.right, y: middle.y),
+                BoardPoint(x: middle.x, y: rect.bottom), BoardPoint(x: rect.left, y: middle.y),
+            ].map { "\(Self.short($0.x)) \(Self.short($0.y))" }
+            return "<path class=\"form\" d=\"M\(corners.joined(separator: "L"))Z\"/>"
+        case .question: return Self.rect(rect, round: rect.height / 2, "form")
+        case .box, .note, .text: return Self.rect(rect, round: style.corners, "form")
+        }
+    }
+
+    private func drawn(_ drawing: Board.Drawing) -> String {
+        let shift = drawing.shift
+        let path = Self.path(drawing.points.map { $0 + shift })
+        let place = "data-shift=\"\(Self.short(shift.x)) \(Self.short(shift.y))\""
+        // As with an arrow, a wider line that nobody sees takes the presses.
+        let near = tools == nil ? "" : "<path class=\"near\" d=\"\(path)\"/>"
+        return """
+            <g class="drawn"\(named(drawing.part, .drawing(drawing.part))) \(place) role="img" \
+            aria-label="\(Self.escaped(BoardWords.drawing.text))">\(near)<path d="\(path)"/></g>
             """
     }
 
@@ -155,7 +226,7 @@ public struct BoardDrawing: Sendable {
     /// takes a press on another's words.
     private func near(_ placed: BoardLayout.PlacedArrow) -> String {
         """
-        <path class="near" data-part="\(Self.escaped(placed.arrow.part))" \
+        <path class="near"\(named(placed.arrow.part, placed.arrow.ref)) \
         aria-label="\(Self.escaped(name(of: placed)))" aria-hidden="true" d="\(Self.path(placed.points))"/>
         """
     }
@@ -178,8 +249,9 @@ public struct BoardDrawing: Sendable {
         }
         return """
             <g class="arrow\(isAbout ? " about" : "")\(isInside ? " inside" : "")"\
-            \(named(placed.arrow.part, placed.arrow.text)) data-from="\(Self.escaped(placed.arrow.from))" \
-            data-to="\(Self.escaped(placed.arrow.to))" role="img" aria-label="\(label)">\
+            \(named(placed.arrow.part, placed.arrow.ref, placed.arrow.text)) \
+            data-from="\(Self.escaped(BoardRef.box(placed.arrow.from).text))" \
+            data-to="\(Self.escaped(BoardRef.box(placed.arrow.to).text))" role="img" aria-label="\(label)">\
             <path d="\(Self.path(placed.points))"/>\(words ?? "")</g>
             """
     }
@@ -195,9 +267,9 @@ public struct BoardDrawing: Sendable {
         }.joined()
     }
 
-    private static func rect(_ rect: BoardRect, round: Double) -> String {
+    private static func rect(_ rect: BoardRect, round: Double, _ name: String = "") -> String {
         """
-        <rect x="\(short(rect.left))" y="\(short(rect.top))" width="\(short(rect.width))" \
+        <rect\(name.isEmpty ? "" : " class=\"\(name)\"") x="\(short(rect.left))" y="\(short(rect.top))" width="\(short(rect.width))" \
         height="\(short(rect.height))" rx="\(short(round))"/>
         """
     }

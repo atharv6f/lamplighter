@@ -38,6 +38,7 @@ struct ArtifactPanel: View {
     /// tell what it hears to comments that are gone.
     @State private var commentScript: PageScript
     private let chat: ChatBeside?
+    private let isBesideAChat: Bool
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
@@ -48,6 +49,7 @@ struct ArtifactPanel: View {
         chat: ChatBeside?, close: @escaping () -> Void
     ) {
         self.close = close
+        isBesideAChat = chat != nil
         // On the reader of a stopped service nothing can be said either.
         let chat = context.acts == nil ? nil : chat
         self.chat = chat
@@ -223,7 +225,15 @@ struct ArtifactPanel: View {
                 if case .shown(let shown) = open.state { buttons(for: shown) }
             }
             .fixedSize()
-            IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            HStack(spacing: Space.related) {
+                if isBesideAChat, case .shown(let shown) = open.state,
+                    shown.artifact.type == .whiteboard
+                {
+                    FullWindowButton(navigation: context.navigation)
+                }
+                IconButton(
+                    .close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            }
         }
         .padding(.vertical, Space.related)
         .frame(minHeight: 56)
@@ -333,6 +343,19 @@ struct ArtifactPanel: View {
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }
+        }
+    }
+}
+
+/// Gives a board the whole window, and brings the chat back.
+private struct FullWindowButton: View {
+    let navigation: Navigation
+
+    var body: some View {
+        if navigation.fillsWindow {
+            IconButton(.besideChat, BoardWords.showChat) { navigation.showChat() }
+        } else {
+            IconButton(.fullWindow, BoardWords.fullWindow) { navigation.fillWindow() }
         }
     }
 }

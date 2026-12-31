@@ -49,9 +49,10 @@ public enum ArtifactWords {
     static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
     /// A document's diagram isn't written so that it can be drawn.
     static let diagramCannotBeDrawn: AppWords = "This diagram can't be drawn as it's written."
-    /// A box dragged on a whiteboard couldn't be saved in its new place.
-    static func boxNotSaved(_ state: ActState) -> String {
-        let back: AppWords = "The box went back."
+    /// Something done by hand on a whiteboard couldn't be saved, so the board
+    /// is as it was before.
+    static func notDone(_ state: ActState) -> String {
+        let back: AppWords = "This wasn't saved, and the board is as it was."
         return whyNotSaved(state) + " " + back.text
     }
     /// The words of a box were all taken out while somebody else wrote others.

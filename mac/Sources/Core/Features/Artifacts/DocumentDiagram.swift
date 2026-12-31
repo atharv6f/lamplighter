@@ -222,7 +222,8 @@ private struct DrawnDiagram: Encodable {
         let boxes = layout.boxes.map { placed in
             let (fill, edge): (BoardColor, BoardColor?) =
                 switch placed.box.shape {
-                case .box: (style.box, style.line)
+                // The service lets a diagram have none of the other forms.
+                case .box, .oval, .diamond, .text: (style.box, style.line)
                 case .question: (style.question, style.questionLine)
                 case .note: (style.note, nil)
                 }

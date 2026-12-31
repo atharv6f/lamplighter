@@ -168,3 +168,15 @@ private let run = RunId(rawValue: "made-up-run")
     inside.leaveSettings()
     #expect(inside.trail == [.home])
 }
+
+@MainActor @Test func whatHasTheWholeWindowGivesItBackOnTheNextPage() {
+    let navigation = Navigation()
+    navigation.open(.chat(chat))
+    navigation.fillWindow()
+    #expect(navigation.fillsWindow)
+    navigation.showChat()
+    #expect(!navigation.fillsWindow)
+    navigation.fillWindow()
+    navigation.openTop(.jobs)
+    #expect(!navigation.fillsWindow)
+}

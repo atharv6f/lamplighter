@@ -64,6 +64,8 @@ public enum Icon: CaseIterable, Sendable {
     case model
     case other
     case sliders
+    case fullWindow
+    case besideChat
     case hand
     case bell
     case chart
@@ -133,6 +135,8 @@ extension Icon {
         case .model: "cpu"
         case .other: "puzzlepiece.extension"
         case .sliders: "slider.horizontal.3"
+        case .fullWindow: "arrow.up.left.and.arrow.down.right"
+        case .besideChat: "arrow.down.right.and.arrow.up.left"
         case .hand: "hand.raised"
         case .bell: "bell"
         case .chart: "chart.bar"

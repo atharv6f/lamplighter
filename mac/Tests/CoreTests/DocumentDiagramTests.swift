@@ -32,7 +32,7 @@ private func shown() -> ShownArtifact {
     for words in [
         #"<figure class="diagram" contenteditable="false" data-part="p-000000000001">"#,
         "<figcaption>Parcels &lt;in&gt;</figcaption>", ">Parcel &amp; letter</text>",
-        ">Hall</text>", ">then</text>", #"class="arrow about""#, ".diagram .box rect",
+        ">Hall</text>", ">then</text>", #"class="arrow about""#, ".diagram .form",
         "This diagram can't be drawn", "<code>no &lt;board&gt;</code>",
     ] { #expect(page.contains(words), "\(words)") }
     // A comment on it is on the whole diagram, since a box is no part.

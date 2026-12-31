@@ -172,6 +172,9 @@ enum CommentScript {
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
 
+        // Slides and whiteboards show their parts in a way of their own, which
+        // no scrolling reaches.
+        const moving = lamplighter.stage ?? lamplighter.whiteboard
         let followed = null, lastTop
         const tellPlace = () => {
             const [first] = placed(followed)
@@ -210,7 +213,7 @@ enum CommentScript {
             if (!isIn(looks.get(inside))) append(inside, looks.get(inside))
         }
         const mark = text => {
-            if (!marks) lamplighter.stage?.follow(() => { if (followed) tellPlace() })
+            if (!marks) moving?.follow(() => { if (followed) tellPlace() })
             marks = JSON.parse(text)
             followed = marks.follow ?? null
             lastTop = undefined
@@ -263,7 +266,7 @@ enum CommentScript {
                 tell({say: 'let_go'})
             },
             show: part => {
-                lamplighter.stage?.reveal(part)
+                moving?.reveal(part)
                 const [first] = placed(part)
                 if (first) intoView(first, {block: 'center'})
             },
