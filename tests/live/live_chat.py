@@ -24,6 +24,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    ArtifactParts,
     Deps,
     Observers,
     Route,
@@ -135,6 +136,8 @@ class LiveChat:
         self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
         # The check of a job whose spec names one of its own.
         self.check: Check | None = None
+        # What a chat makes artifacts with, for a test whose spec has their tools.
+        self.artifacts: ArtifactParts | None = None
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -220,6 +223,7 @@ class LiveChat:
             zone=lambda: UTC,
             sign_in_state=self.sign_in_state,
             check=self.check,
+            artifacts=self.artifacts,
         )
         return await run_turn(SESSION, self.spec, deps)
 
