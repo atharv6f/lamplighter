@@ -66,7 +66,9 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
     let cut = gardenDraft(check: start, cut: true)
     let whole = gardenDraft(
         check: start + " and due for water this week, by its last watered date.", cut: false)
-    let reaches = JobsLine("It'll read files on this Mac and the web, and only write to you.")
+    let reaches = JobsLine(
+        "It'll read files on this Mac and the web, and only write to you."
+            + " It can change files and run commands in the work folder without asking.")
     let view = whitePage {
         body(whole, reaches: reaches)
         body(whole, reaches: reaches, showsAll: true)

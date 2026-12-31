@@ -31,9 +31,10 @@ struct ArtifactLinksButton: View {
             if case .loaded(let links) = context.source.loader.state(Calls.artifactLinks, read) {
                 let groups = artifactLinkGroups(
                     links, beside: session, now: context.now(), in: context.zone)
-                LinksButton(
-                    count: groups.reduce(0) { $0 + $1.entries.count }, isOpen: $isOpen,
-                    opensToward: .topLeading
+                CountButton(
+                    icon: .link,
+                    words: LinksWords.count(groups.reduce(0) { $0 + $1.entries.count }),
+                    isOpen: $isOpen, opensToward: .topLeading
                 ) { menu(groups) }
             }
         }
