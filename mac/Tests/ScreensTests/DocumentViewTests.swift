@@ -54,6 +54,10 @@ private func shownDocument() throws -> ShownArtifact {
         parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)))
 }
 
+/// How long a test waits for a PDF: far longer than the app does, since
+/// the other tests hold the main thread for up to a minute.
+private let patience = Duration.seconds(90)
+
 /// Keeps all other work of the app waiting, as a busy Mac does.
 @MainActor private func holdTheMainThread(for seconds: Double) {
     Thread.sleep(forTimeInterval: seconds)
@@ -143,7 +147,7 @@ private func shownDocument() throws -> ShownArtifact {
     @Test(.timeLimit(.minutes(2))) func aLongPageIsLaidOutOnSheetsOfPaper() async throws {
         let lines = (1...90).map { "<p>Line \($0) of the trip.</p>" }.joined()
         let page = "<style>body{background:#204060;color:#fff}</style><main>\(lines)</main>"
-        let data = try #require(await PaperFile.pdf(of: page, on: "#204060"))
+        let data = try #require(await PaperFile.pdf(of: page, on: "#204060", timeLimit: patience))
         let file = try #require(PDFDocument(data: data))
         #expect(file.pageCount > 1)
         // Every line is there once, as text that can be found.
@@ -183,7 +187,8 @@ private func words(_ text: String) -> [String: Json] {
     -> [Set<Int>]
 {
     let html = DocumentPage.paper(of: parts, look: plainLook, version: 1)
-    let data = try #require(await PaperFile.pdf(of: html, on: plainLook.pageColor))
+    let data = try #require(
+        await PaperFile.pdf(of: html, on: plainLook.pageColor, timeLimit: patience))
     let file = try #require(PDFDocument(data: data))
     return words.map { word in
         let seen = file.findString(word, withOptions: []).compactMap { found in

@@ -11,8 +11,11 @@ import WebKit
     private static let margin: CGFloat = 72
 
     /// The PDF, or nil when it couldn't be made. `color` is the page's own,
-    /// which on paper goes to the edge of the sheet.
-    static func pdf(of html: String, on color: String) async -> Data? {
+    /// which on paper goes to the edge of the sheet. A page that takes longer
+    /// than `timeLimit` is given up, so that it doesn't keep the menu waiting.
+    static func pdf(
+        of html: String, on color: String, timeLimit: Duration = .seconds(30)
+    ) async -> Data? {
         guard case .ready(let settings) = await PageWalls.shared.configuration() else {
             return nil
         }
@@ -25,7 +28,8 @@ import WebKit
         info.rightMargin = margin
         info.isHorizontallyCentered = false
         info.isVerticallyCentered = false
-        guard let printed = await PrintedPage(settings, info).printed(html) else { return nil }
+        guard let printed = await PrintedPage(settings, info, timeLimit).printed(html)
+        else { return nil }
         return filled(printed, with: color)
     }
 
@@ -63,23 +67,23 @@ import WebKit
 
 /// A page nobody sees, which is printed once into a file.
 @MainActor private final class PrintedPage: NSObject, WKNavigationDelegate {
-    private static let timeLimit = Duration.seconds(30)
-
     private let view: WKWebView
     private let info: NSPrintInfo
+    private let timeLimit: Duration
     /// Printing needs a window, though it is never put on the screen.
     private let window: NSWindow
     private var firstLoadToCome = true
     private var loaded: CheckedContinuation<Bool, Never>?
     private var ended: CheckedContinuation<Bool, Never>?
 
-    init(_ configuration: WKWebViewConfiguration, _ info: NSPrintInfo) {
+    init(_ configuration: WKWebViewConfiguration, _ info: NSPrintInfo, _ timeLimit: Duration) {
         let sheet = NSRect(origin: .zero, size: info.paperSize)
         view = WKWebView(frame: sheet, configuration: configuration)
         window = NSWindow(
             contentRect: sheet, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         self.info = info
+        self.timeLimit = timeLimit
         super.init()
         window.contentView = view
         view.navigationDelegate = self
@@ -87,9 +91,8 @@ import WebKit
 
     /// Loads the page, prints it, and gives what was printed.
     func printed(_ html: String) async -> Data? {
-        // A page that never ends its load must not keep the menu waiting.
         let timer = Task {
-            try? await Task.sleep(for: Self.timeLimit)
+            try? await Task.sleep(for: timeLimit)
             if !Task.isCancelled { giveUp() }
         }
         defer { timer.cancel() }
