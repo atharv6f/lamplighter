@@ -1,12 +1,15 @@
 """The form of a whiteboard: how a model writes, reads and changes one."""
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.adapters.board_text import (
     Board,
     board_text,
+    free_key,
     quoted,
+    read_added,
     read_board,
     too_full,
 )
@@ -29,6 +32,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     JsonObject,
+    JsonValue,
     NewPartId,
     Place,
     ShapePart,
@@ -135,7 +139,10 @@ class WhiteboardForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable:
         """Give the edits that add boxes and arrows, into a group or beside all."""
         kept = kept_board(at.parts)
-        more = read_board(text, known=tuple(kept.boxes))
+        named = {part.part_id: key for key, part in kept.boxes.items()}
+        more = read_added(text, tuple(kept.boxes), named)
+        if more is None:
+            return Unreadable((_how_to_add(kept.board),))
         if isinstance(more, Unreadable):
             return more
         if not more.boxes and not more.arrows:
@@ -214,6 +221,15 @@ class WhiteboardForm:
     async def results(self, at: ArtifactAt) -> tuple[str, ...]:
         """Give nothing: a whiteboard works out nothing."""
         return ()
+
+
+def _how_to_add(board: Board) -> str:
+    """Show the text that adds a box to this very board, with ids that fit it."""
+    free = free_key([box.key for box in board.boxes])
+    new: dict[str, JsonValue] = {"boxes": [{"id": free, "text": "..."}]}
+    if board.boxes:
+        new["arrows"] = [{"from": board.boxes[-1].key, "to": free}]
+    return f"Give only what is new, as JSON such as {json.dumps(new)}."
 
 
 def _group_at(kept: KeptBoard, parent: str | None) -> str:

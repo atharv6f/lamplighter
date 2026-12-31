@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.change_meant import meant
 from lamplighter.ports import (
     COLUMN,
     FIRST,
@@ -87,18 +88,21 @@ async def edits_for(
     leave. One that can't be made refuses them all, so what is saved is all
     that was asked or nothing. `changes` have passed the tool's schema.
     """
-    at, edits = now, list[ArtifactEdit]()
+    at, edits, written = now, list[ArtifactEdit](), frozenset[str]()
     for number, change in enumerate(changes, start=1):
-        done = await _one(_Asked(form, at, apart, change, new_id))
+        asked = _Asked(form, at, apart, change, new_id, written)
+        done = await _one(asked)
         if isinstance(done, Failure):
             return done
         if isinstance(done, Refused):
             where = "" if len(changes) == 1 else f"Change {number}: "
-            alone = await _one(_Asked(form, now, apart, change, new_id))
+            alone = await _one(replace(asked, at=now, written=frozenset()))
             more = f" {_AN_EARLIER_ONE}" if isinstance(alone, tuple) else ""
             return Refused(where + done.why + more)
         if isinstance(done, Unreadable):
             return Refused("\n".join(done.problems))
+        if change.get("do") == "write":
+            written |= asked.written_by_it()
         at = with_edits(at, done)
         edits += done
     if now.parts and not at.parts:
@@ -122,13 +126,24 @@ _LEAVES_NOTHING = (
 
 @dataclass(frozen=True, slots=True)
 class _Asked:
-    """One change, and all that is needed to make it."""
+    """One change, and all that is needed to make it.
+
+    `written` are the parts that earlier writes of the call wrote anew.
+    """
 
     form: ArtifactForm
     at: ArtifactAt
     apart: Since
     change: JsonObject
     new_id: NewPartId
+    written: frozenset[str] = frozenset()
+
+    def written_by_it(self) -> frozenset[str]:
+        """Give the parts that this change writes anew, when it is a write."""
+        part = self.said("part")
+        # The type's name stands for all of it, as no part does.
+        named = None if part == self.form.type else part
+        return frozenset(self.form.scope(self.at, named))
 
     def said(self, name: str) -> str | None:
         """Give one of the change's texts, or None when it was left out."""
@@ -156,6 +171,12 @@ type _Done = tuple[ArtifactEdit, ...] | Refused | Unreadable | Failure
 
 
 async def _one(asked: _Asked) -> _Done:
+    change = meant(asked.form, asked.change)
+    if isinstance(change, str):
+        return Refused(change)
+    asked = replace(asked, change=change)
+    if _is_out_already(asked):
+        return ()
     for name in ("part", "after", "before"):
         named = asked.said(name)
         if named is not None and not _is_there(asked, name, named):
@@ -175,6 +196,20 @@ async def _one(asked: _Asked) -> _Done:
             return _move(asked)
 
 
+def _is_out_already(asked: _Asked) -> bool:
+    """Say whether a part to remove went with an earlier change of this call.
+
+    A model that takes out a heading often takes out each part under it as well.
+    """
+    part = asked.said("part")
+    return asked.said("do") == "remove" and part is not None and _went(asked, part)
+
+
+def _went(asked: _Asked, part: str) -> bool:
+    read = asked.apart
+    return _held(read.before, part) and part not in read.gone and not asked.has(part)
+
+
 def _is_there(asked: _Asked, name: str, named: str) -> bool:
     return (name == "after" and named in (FIRST, LAST)) or asked.has(named)
 
@@ -182,9 +217,14 @@ def _is_there(asked: _Asked, name: str, named: str) -> bool:
 def _not_there(asked: _Asked, named: str) -> str:
     if named in asked.apart.gone:
         return f"The part {named} was taken out since you read it. {_READ_AGAIN}"
+    if _went(asked, named):
+        return f"An earlier change of this call takes {named} out."
     if is_part_id(named):
         return f"No part has the id {named}. {_READ_AGAIN}"
-    return f'"{named}" is no part\'s id. An id is p- and 12 letters or digits.'
+    return (
+        f'"{named}" is no part\'s id. An id is p- and 12 letters or digits, and'
+        " read_artifact gives each part's."
+    )
 
 
 _READ_AGAIN = "Read the artifact again."
@@ -280,7 +320,7 @@ def _names_one_part(asked: _Asked) -> bool:
 async def _write(asked: _Asked) -> _Done:
     text, part = asked.said("text"), asked.said("part")
     if text is None:
-        return Refused("write needs text.")
+        return Refused("write needs text: all that it is to say from now on.")
     if part is not None and asked.is_row(part):
         return await _write_row(asked, part, text)
     clash = _clash(asked, part, asked.form.scope)
@@ -315,7 +355,7 @@ async def _write_row(asked: _Asked, row: str, text: str) -> _Done:
 async def _add(asked: _Asked) -> _Done:
     text = asked.said("text")
     if text is None:
-        return Refused("add needs text.")
+        return Refused("add needs text: what to put there.")
     place = _place(asked, moved=())
     if isinstance(place, Refused):
         return place
@@ -326,6 +366,12 @@ def _remove(asked: _Asked) -> _Done:
     part = asked.said("part")
     if part is None:
         return Refused("remove needs part.")
+    if part in asked.written:
+        # The new text stands, and this would take a piece of it out again.
+        return Refused(
+            f"An earlier write of this call wrote {part} anew. What its text leaves"
+            " out is gone by itself, so leave this remove out."
+        )
     clash = _clash(asked, part, asked.form.carried)
     if clash is not None:
         return clash
@@ -389,7 +435,9 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
         # A model that names only a part to add to means to put it after that.
         after = asked.said("part")
     if after is None and before is None:
-        return Refused("Give after or before with a part's id.")
+        return Refused(
+            "Give after or before with a part's id. after can also be first or last."
+        )
     if after in (FIRST, LAST):
         return Place(None, after)
     if after is not None:

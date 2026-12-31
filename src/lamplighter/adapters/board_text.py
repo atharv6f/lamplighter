@@ -9,8 +9,9 @@ anything stands: the app places it all when it draws the board.
 import json
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import count
 from typing import Literal, cast, get_args
 
 from lamplighter.ports import Unreadable
@@ -25,6 +26,7 @@ MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
+_OPENS = re.compile(r"[{\[]")
 # They count as not printable, and hold an emoji of a family or a Persian word
 # together.
 _JOINERS = "\u200c\u200d"
@@ -62,12 +64,8 @@ class Board:
     arrows: tuple[Arrow, ...]
 
 
-def read_board(text: str, known: Sequence[str] = ()) -> Board | Unreadable:
-    """Give the board a model wrote, or what is wrong with it.
-
-    `known` are the keys of boxes that are on the board already, which the
-    text may name in its arrows and may not give to a box of its own.
-    """
+def read_board(text: str) -> Board | Unreadable:
+    """Give the board a model wrote, or what is wrong with it."""
     value = _json_in(text)
     if value is None:
         return Unreadable(
@@ -86,6 +84,47 @@ def read_board(text: str, known: Sequence[str] = ()) -> Board | Unreadable:
         tuple(box for box in boxes if box is not None),
         tuple(arrow for arrow in arrows if arrow is not None),
     )
+    problems = reader.problems or _clashes(board)
+    return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
+
+
+def read_added(
+    text: str, known: Collection[str], named: Mapping[str, str]
+) -> Board | Unreadable | None:
+    """Give the boxes and arrows to add to a board, or None when it is no JSON.
+
+    A model writes them as a board of only what is new, or as the boxes and
+    arrows alone, one after another. An object with an end is an arrow, and any
+    other is a box, so neither can be taken for the other. `known` are the keys of
+    the boxes that are there, and `named` gives the key for a box's part id, since
+    a model that has read the board may write an arrow's end that way.
+    An arrow may name a known box, and a new box may not take its key.
+    """
+    pieces = _pieces_in(text)
+    if pieces is None:
+        return None
+    reader, boxes, arrows = _Reader(), list[Box | None](), list[Arrow | None]()
+    for piece in pieces:
+        if not piece.keys() - {"way"} or piece.keys() & {"boxes", "arrows"}:
+            boxes += map(reader.box, reader.listed(piece, "boxes", MOST_BOXES))
+            arrows += map(reader.arrow, reader.listed(piece, "arrows", MOST_ARROWS))
+        elif piece.keys() & {"from", "to"}:
+            arrows.append(reader.arrow(piece))
+        else:
+            boxes.append(reader.box(piece))
+    new = tuple(box for box in boxes if box is not None)
+    keys = {*known, *(box.key for box in new)}
+
+    def key_of(end: str) -> str:
+        return end if end in keys else named.get(end, end)
+
+    joined = tuple(
+        Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text)
+        for arrow in arrows
+        if arrow is not None
+    )
+    # The board's own way stays, whatever a text to add says of it.
+    board = Board("down", new, joined)
     problems = reader.problems or _clashes(board, known)
     return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
 
@@ -161,6 +200,31 @@ def _json_in(text: str) -> Mapping[str, object] | None:
     except (ValueError, RecursionError):
         return None
     return cast(Mapping[str, object], value) if isinstance(value, dict) else None
+
+
+def _pieces_in(text: str) -> list[Mapping[str, object]] | None:
+    """Give the JSON objects of a text, one after another or in a list.
+
+    None when anything but spaces and commas stands between two of them: those
+    words would be lost without a word.
+    """
+    decoder, found, at = json.JSONDecoder(), list[object](), 0
+    while (start := _next_json(text, at)) is not None:
+        if found and text[at:start].strip(" \t\r\n,"):
+            return None
+        try:
+            value, at = decoder.raw_decode(text, start)
+        except (ValueError, RecursionError):
+            return None
+        found += cast(list[object], value) if isinstance(value, list) else [value]
+    if not found or not all(isinstance(each, dict) for each in found):
+        return None
+    return cast(list[Mapping[str, object]], found)
+
+
+def _next_json(text: str, at: int) -> int | None:
+    found = _OPENS.search(text, at)
+    return None if found is None else found.start()
 
 
 class _Reader:
@@ -245,13 +309,24 @@ def plain_words(value: object) -> str | None:
     return " ".join(shown.split())
 
 
-def _clashes(board: Board, known: Sequence[str]) -> list[str]:
-    keys = Counter(box.key for box in board.boxes)
-    keys.update(known)
+def free_key(taken: Collection[str]) -> str:
+    """Give the first key such as `b6` that no box has."""
+    return next(key for n in count(1) if (key := f"b{n}") not in taken)
+
+
+def _clashes(board: Board, known: Collection[str] = ()) -> list[str]:
+    boxes = Counter(box.key for box in board.boxes)
+    keys = {*boxes, *known}
     ways = Counter((arrow.start, arrow.end) for arrow in board.arrows)
     problems = [] if keys else ["A board needs at least one box."]
     problems += [
-        f"There are two boxes with the id {k}." for k, n in keys.items() if n > 1
+        f"There are two boxes with the id {k}." for k, n in boxes.items() if n > 1
+    ]
+    problems += [
+        f"There is a box {k} already. Give a new one an id of its own, such as"
+        f" {free_key(keys)}."
+        for k in boxes
+        if k in known
     ]
     for start, end in ways:
         problems += [
