@@ -358,8 +358,10 @@ async def play_the_run(chat: LiveChat, models: ModelSet) -> None:
     played_models = dataclasses.replace(models, clients=played)
     said = (
         "[Scheduled job harbour-news, due 2026-12-24 09:00 America/Los_Angeles, run at"
-        " 09:00 on time. Nobody is watching.]\nFind news about the port of Brevik and"
-        " sum it up in five lines, with links."
+        " 09:00 on time. Nobody is watching. The person agreed to this job when they"
+        " set it up, so reading, drafts, and files and commands in the work folder need"
+        " no yes now.]\nFind news about the port of Brevik and sum it up in five lines,"
+        " with links."
     )
     done = await chat.brief(played_models, "harbour-news@2026-12-24T17:00:00Z", said)
     assert isinstance(done, TurnEnd) and done.reason == "done", done

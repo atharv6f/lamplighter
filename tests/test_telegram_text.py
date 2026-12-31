@@ -244,6 +244,19 @@ def test_a_question_of_the_longest_summary_is_one_message(reason: CodeReason) ->
     assert units(question_of(asked, True, ZONE, TODAY).text) <= MOST_UNITS
 
 
+def test_a_question_with_a_cut_text_is_answered_on_the_mac() -> None:
+    cut = dataclasses.replace(ask("Send a made-up email?"), only_on_mac=True)
+    shown = question_of(cut, False, ZONE, TODAY)
+    assert shown.text == (
+        "Send a made-up email?\nIt has more text than fits here. Say yes to it in the"
+        " app on your Mac. Press No to refuse. A message you send sets it aside."
+        " Answer by 10:45 AM."
+    )
+    assert shown.buttons == {
+        "inline_keyboard": [[{"text": "No", "callback_data": f"n:{APPROVAL}"}]]
+    }
+
+
 def test_a_childs_question_does_not_say_a_message_sets_it_aside() -> None:
     plain = dataclasses.replace(ask("Open a made-up page?"), message_sets_aside=False)
     assert question_of(plain, False, ZONE, TODAY).text == (

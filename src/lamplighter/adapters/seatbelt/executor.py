@@ -18,9 +18,11 @@ from lamplighter.adapters.seatbelt.coding_wall import (
 from lamplighter.adapters.seatbelt.locked_files import lock_files
 from lamplighter.adapters.seatbelt.profile import (
     CLOSED_TO_READS,
+    GIT_SHUT_RULE,
     PROFILES,
     closed_rules,
     coding_profile_text,
+    held_rules,
     profile_text,
     profiles_sha256,
     protected_param,
@@ -34,6 +36,7 @@ from lamplighter.ports import (
     FrozenPath,
     JsonObject,
     Profile,
+    closes_more,
     no_closed_paths,
     refused_command,
 )
@@ -103,10 +106,10 @@ class SeatbeltExecutor:
         refused = refused_command(command, Path(self._work), _SOURCE)
         if refused is not None:
             return refused
-        if command.closed and self._files is not None:
+        if closes_more(command) and self._files is not None:
             return no_closed_paths(_SOURCE)
         return await run_command(
-            [*self._prefix(command.profile, command.closed), *command.argv],
+            [*self._prefix(command.profile, self._added(command)), *command.argv],
             command.cwd,
             command.env,
             command.wall_ms,
@@ -123,10 +126,19 @@ class SeatbeltExecutor:
         """Kill every command still running, at once."""
         kill_every_command()
 
-    def _prefix(self, profile: Profile, closed: Sequence[str] = ()) -> list[str]:
+    def _added(self, command: Command) -> str:
+        # The rules for this command alone, which go last.
+        roots = (self._work, self._scratch)
+        rules = (
+            closed_rules(command.closed, roots),
+            held_rules(command.held, roots),
+            GIT_SHUT_RULE * command.git_shut,
+        )
+        return "\n".join(filter(None, rules))
+
+    def _prefix(self, profile: Profile, added: str = "") -> list[str]:
         if self._files is None:
             text = profile_text(profile, len(self._protected))
-            added = closed_rules(closed, (self._work, self._scratch))
             source = ["-p", f"{text}\n{added}" if added else text]
         else:
             source = ["-f", self._files[profile][0]]
