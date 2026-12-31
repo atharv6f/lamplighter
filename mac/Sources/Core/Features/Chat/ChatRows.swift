@@ -250,9 +250,10 @@ struct ChatRowsInput: Sendable {
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
-/// between them are one row, and what the model wrote before a step stands
-/// above it. What follows a run (the line under it, the line that says it is
-/// at work) is placed after the run's last item.
+/// between them are one row, which holds what the model wrote before each,
+/// unless those words stand in the talk above it. What follows a run (the line
+/// under it, the line that says it is at work) is placed after the run's last
+/// item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
@@ -262,6 +263,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let stepOf = stepsById(input.items)
     let endings = endingsOnSteps(input.items, steps: stepOf)
     let thought = thoughtBefore(input.items, runs: input.runs)
+    let inTheTalk = wordsInTheTalk(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
     let needed = appsNeeded(input.items)
     var rows: [ChatRow] = []
@@ -275,15 +277,18 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     /// still at them.
     func endSteps(atWork: Bool = false) {
         if let row = workRow(
-            steps, endings: endings, thought: thought, chats: input.chats, atWork: atWork)
+            steps, endings: endings, thought: thought, chats: input.chats,
+            inTheTalk: inTheTalk, atWork: atWork)
         {
             rows.append(.work(row))
         }
         steps = []
     }
-    /// Adds what the model wrote before the step, unless it stands already.
+    /// Adds what the model wrote before the step, when it stands in the talk
+    /// and is not there already.
     func say(before step: StepItem) {
-        guard let words = step.said, said.insert(step.id).inserted else { return }
+        guard let words = step.said, inTheTalk.contains(step.id), said.insert(step.id).inserted
+        else { return }
         endSteps()
         rows.append(.reply(ReplyRow(words, before: step)))
     }
@@ -332,7 +337,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
 }
 
 /// Adds a run's reply under what is drawn of the run: only what the model
-/// wrote after its steps, since the words before a step stand above it. A run
+/// wrote after its steps, since the words before a step are drawn with it. A run
 /// that wrote nothing after its steps, as one stopped while a tool ran, has
 /// its last words for its reply. The run's rows all stand from `first` on,
 /// so only those are looked through.
