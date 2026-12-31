@@ -9,6 +9,7 @@ import SwiftUI
 /// One comment that is being worked on.
 struct CommentWorking: View {
     let comment: CommentId
+    let context: ScreenContext
     @Environment(\.ground) private var ground
 
     var body: some View {

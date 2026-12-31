@@ -86,7 +86,7 @@ struct CommentRowView: View {
                     if let card = row.card, comments.canWrite { presses(card) }
                 }
             } else if row.onItsWay == nil {
-                CommentWorking(comment: row.comment)
+                CommentWorking(comment: row.comment, context: context)
             }
         }
     }

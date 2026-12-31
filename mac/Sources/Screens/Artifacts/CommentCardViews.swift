@@ -272,7 +272,7 @@ private struct CommentCardView: View {
                     Task { await comments.tryAgain(card.id) }
                 }
             }
-        case nil: CommentWorking(comment: card.id)
+        case nil: CommentWorking(comment: card.id, context: context)
         }
     }
 
