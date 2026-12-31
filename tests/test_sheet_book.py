@@ -4,13 +4,20 @@ import asyncio
 import io
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 
 import openpyxl
 import pytest
 
 from lamplighter.adapters import XlsxWorkbooks
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.core.sheet import CellForm, SheetColumn, SheetTable, day_number
+from lamplighter.core.sheet import (
+    CellForm,
+    SheetColumn,
+    SheetMark,
+    SheetTable,
+    day_number,
+)
 from lamplighter.core.sheet_book import sheet_book, table_csv
 from lamplighter.core.sheet_shown import cell_shown, number_format, shown, worked_shown
 from lamplighter.ports import CellError, CellValue, Formula, WorkedOut
@@ -183,3 +190,31 @@ def test_excels_formats_follow_the_same_rules() -> None:
     assert number_format(MONEY, False, False) == "#,##0.00"
     assert number_format(CellForm("date"), False, True) == "mmmm d, yyyy"
     assert number_format(CellForm("percent", decimals=0), True, True) == "#,##0%"
+
+
+def test_a_marked_row_has_its_color_in_the_file_and_the_file_says_what_it_means() -> (
+    None
+):
+    large = SheetMark(
+        part_id(30), "Large", "yellow", saved("=[Amount]>50", in_row=True)
+    )
+    table = replace(receipts(total="=SUM([Amount])"), marks=(large,))
+    first, *rest = table.rows
+    table = replace(table, rows=(replace(first, mark="green"), *rest))
+    sheet = openpyxl.load_workbook(io.BytesIO(file_of(table)))["Receipts"]
+
+    def fills(line: int) -> set[str | None]:
+        cells: list[Any] = [sheet.cell(line, column) for column in range(1, 5)]
+        return {c.fill.fgColor.rgb if c.fill.fill_type else None for c in cells}
+
+    assert (sheet["A3"].value, fills(3)) == ("Large", {"FFFFEE99", None})
+    assert sheet["A5"].value == "Date"
+    assert [fills(line) for line in range(6, 14)] == [
+        {"FFCDEFD7"},
+        *[{None}] * 4,
+        {"FFFFEE99"},
+        *[{None}] * 2,
+    ]
+    # The formulas and the filter still name the right rows.
+    assert sheet["D13"].value == "=SUM($D$6:$D$12)"
+    assert sheet.auto_filter.ref == "A5:D12"

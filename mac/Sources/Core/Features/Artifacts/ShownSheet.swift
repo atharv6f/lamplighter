@@ -42,16 +42,35 @@ public struct ShownTable: Decodable, Sendable, Equatable {
         public let value: Value
     }
 
+    /// What a color means, and which rows it is behind.
+    public struct Mark: Decodable, Sendable, Equatable {
+        /// Its id.
+        public let id: String
+        /// What its color means.
+        public let name: String
+        /// Its color.
+        public let color: SheetColor
+    }
+
     /// A row.
     public struct Row: Decodable, Sendable, Equatable {
         /// Its id.
         public let id: String
         /// A value for each column.
         public let cells: [Value]
+        /// The color behind it, if any.
+        public let mark: SheetColor?
+        /// Whether the row itself says its color, or that no mark may color it.
+        public let ownMark: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case id, cells, mark
+            case ownMark = "own_mark"
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, note, columns, numbers, rows
+        case id, name, note, columns, numbers, marks, rows
         case rowsLeft = "rows_left"
         case whyNot = "why_not"
     }
@@ -66,6 +85,9 @@ public struct ShownTable: Decodable, Sendable, Equatable {
     public let columns: [Column]
     /// The numbers above it.
     public let numbers: [Number]
+    /// The colors its rows can have, and what each means. A later one lies
+    /// over an earlier one.
+    public let marks: [Mark]
     /// Its first rows.
     public let rows: [Row]
     /// How many rows come after these.

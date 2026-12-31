@@ -28,6 +28,9 @@ public enum SheetPage {
         if !table.numbers.isEmpty {
             text += "<div class=\"numbers\">\(table.numbers.map(number).joined())</div>"
         }
+        if !table.marks.isEmpty {
+            text += "<div class=\"marks\">\(table.marks.map { mark($0, canWrite) }.joined())</div>"
+        }
         text += "<div class=\"wide\"><table>\(head(table, canWrite))<tbody>"
         text += table.rows.map { row($0, of: table, canWrite) }.joined()
         // A row goes to the end, which a long table doesn't show.
@@ -47,6 +50,15 @@ public enum SheetPage {
             + "\(escaped(number.value.text))</b></button>"
     }
 
+    /// What a color means. Pressed, it can be changed or taken off.
+    private static func mark(_ mark: ShownTable.Mark, _ canWrite: Bool) -> String {
+        let inside = "<i data-color=\"\(mark.color.rawValue)\"></i>\(escaped(mark.name))"
+        let color = "aria-description=\"\(escaped(SheetWords.name(of: mark.color).text))\""
+        if !canWrite { return "<span \(color)>\(inside)</span>" }
+        return "<button aria-expanded=\"false\" \(color) data-colors=\"\(escaped(mark.id))\">"
+            + "\(inside)</button>"
+    }
+
     private static func head(_ table: ShownTable, _ canWrite: Bool) -> String {
         let names = table.columns.map { column in
             let choices = column.choices.map { "<option>\(escaped($0))</option>" }.joined()
@@ -64,15 +76,22 @@ public enum SheetPage {
         let cells = zip(table.columns, row.cells).map { column, value in
             cell(value, column, part: "\(row.id).\(column.id)", canWrite)
         }
-        let delete = canWrite ? deleteCell(row.id) : ""
-        return "<tr data-part=\"\(escaped(row.id))\">\(cells.joined())\(delete)</tr>"
+        let end = canWrite ? endCell(row) : ""
+        let color = row.mark.map {
+            " data-color=\"\($0.rawValue)\" "
+                + "aria-description=\"\(escaped(SheetWords.colored($0).text))\""
+        }
+        return "<tr data-part=\"\(escaped(row.id))\"\(color ?? "")>\(cells.joined())\(end)</tr>"
     }
 
-    /// The place at a row's end with what takes the row out. An earlier
-    /// version of the sheet still has it.
-    private static func deleteCell(_ row: String) -> String {
+    /// The place at a row's end with what colors the row and what takes it
+    /// out. An earlier version of the sheet still has it.
+    private static func endCell(_ row: ShownTable.Row) -> String {
+        let color = escaped((row.mark.map(SheetWords.rowIs) ?? SheetWords.colorThisRow).text)
         let words = escaped(SheetWords.deleteThisRow.text)
-        return "<td class=\"end\"><button data-row=\"\(escaped(row))\" "
+        return "<td class=\"end\"><button class=\"dot\" aria-expanded=\"false\" "
+            + "data-colors=\"\(escaped(row.id))\" aria-label=\"\(color)\" title=\"\(color)\">"
+            + "</button><button data-row=\"\(escaped(row.id))\" "
             + "aria-label=\"\(words)\" title=\"\(words)\">×</button></td>"
     }
 
@@ -149,6 +168,16 @@ public enum SheetPage {
         return safe
     }
 
+    /// What each color looks like over the look's page, in the table, above it
+    /// and in the card one chooses from.
+    private static var colors: String {
+        SheetColor.allCases.map { color in
+            let (red, green, blue, share) = color.overPage
+            return "[data-color=\(color.rawValue)]{--color:"
+                + "color-mix(in srgb,rgb(\(red) \(green) \(blue)) \(share)%,var(--page))}"
+        }.joined()
+    }
+
     /// The look's name is free text and stays out. Its colors and fonts are
     /// checked where the look is saved.
     static func style(_ look: ArtifactLook) -> String {
@@ -199,7 +228,22 @@ public enum SheetPage {
             td[data-edit]{position:relative}
             td[data-edit]:empty::before{content:"\\00a0"}
             td[data-words]:empty::before{content:attr(data-words);color:var(--quiet)}
-            .end{width:18px;text-align:right;color:var(--quiet)}
+            \(colors)
+            [data-color]{background:var(--color);print-color-adjust:exact;\
+            -webkit-print-color-adjust:exact}
+            /* A color goes a little past the words at both ends of its row. */
+            .wide>table:has([data-color]){margin:0 -5px;min-width:calc(100% + 10px)}
+            .wide>table:has([data-color]) tr>:first-child{padding-left:5px}
+            .wide>table:has([data-color]) tr>:last-child{padding-right:5px}
+            tr[data-color] .wrong{color:inherit}
+            .marks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px;font-size:.88em}
+            .marks>*{display:inline-flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+            .marks i{flex:none;width:14px;height:14px;border-radius:4px;\
+            box-shadow:0 0 0 1px var(--line)}
+            .end{width:46px;text-align:right;color:var(--quiet);white-space:nowrap}
+            .end .dot{width:12px;height:12px;margin-right:9px;border:1.5px solid currentColor;\
+            border-radius:50%;vertical-align:-1px}
+            .end [aria-expanded=true]{opacity:1!important}
             tr:not(:hover) .end button:not(:focus-visible){opacity:0}
             .under{visibility:hidden}
             td input,td select{position:absolute;inset:2px auto 2px -5px;\
@@ -224,6 +268,13 @@ public enum SheetPage {
             .card td{padding:5px 14px 5px 0}
             .card td:last-child{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
             .card .quiet{margin-top:8px}
+            .card select{width:100%;margin:10px 0 0;font:inherit;color:inherit;\
+            background:var(--page);border:1px solid var(--line);border-radius:4px;padding:3px 4px}
+            .swatches{display:flex;gap:10px;margin-top:12px}
+            .swatches button{width:26px;height:26px;border-radius:50%;\
+            box-shadow:0 0 0 1px var(--line)}
+            .swatches [aria-pressed=true]{box-shadow:0 0 0 2px var(--page),0 0 0 4px var(--text)}
+            .card .does{display:block;margin-top:12px;color:var(--accent)}
             @media print{.card,.new,.end{display:none}}
             """
     }

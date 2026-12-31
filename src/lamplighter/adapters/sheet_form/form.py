@@ -13,12 +13,14 @@ from lamplighter.adapters.sheet_form.reading import (
     TableReader,
     Unfit,
     as_list,
+    as_marks,
     as_object,
     place_after,
     read_json,
 )
 from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
 from lamplighter.adapters.sheet_form.showing import (
+    mark_written,
     number_written,
     part_written,
     results_shown,
@@ -26,7 +28,15 @@ from lamplighter.adapters.sheet_form.showing import (
     table_shown,
     tables_written,
 )
-from lamplighter.core.sheet import NUMBER, TABLE, SheetNumber, SheetTable, read_sheet
+from lamplighter.core.sheet import (
+    MARK,
+    NUMBER,
+    TABLE,
+    SheetMark,
+    SheetNumber,
+    SheetTable,
+    read_sheet,
+)
 from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.ports import (
     COLUMN,
@@ -47,9 +57,9 @@ from lamplighter.ports import (
     Unreadable,
 )
 
-_WORDS = {TABLE: "table", COLUMN: "column", NUMBER: "number", ROW: "row"}
+_WORDS = {TABLE: "table", COLUMN: "column", NUMBER: "number", MARK: "mark", ROW: "row"}
 # The lists a text for more parts of a table may hold.
-_PIECES = ("columns", "numbers", "rows")
+_PIECES = ("columns", "numbers", "marks", "rows")
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +230,7 @@ class SheetForm:
             table.part_id: table.name,
             **table.names(),
             **{number.part_id: number.name for number in table.numbers},
+            **{mark.part_id: mark.name for mark in table.marks},
         }
         row = next((row for row in table.rows if row.part_id == row_id), None)
         if row is None:
@@ -294,7 +305,7 @@ def _tables(
 def _part_again(
     reader: TableReader, part_id: str, value: JsonValue
 ) -> tuple[SheetTable, RowRule | None]:
-    """Read one column, number or row of a table anew."""
+    """Read one part under a table anew."""
     table = reader.known
     for column in table.columns:
         if column.part_id == part_id:
@@ -313,6 +324,15 @@ def _part_again(
                 again if each.part_id == part_id else each for each in table.numbers
             )
             return replace(table, numbers=numbers), None
+    for mark in table.marks:
+        if mark.part_id == part_id:
+            kept = mark_written(mark, table.names())
+            given = {**kept, **as_object(value, "A mark")}
+            again = replace(reader.mark(table, given), part_id=part_id)
+            marks = tuple(
+                again if each.part_id == part_id else each for each in table.marks
+            )
+            return replace(table, marks=marks), None
     row = next(row for row in table.rows if row.part_id == part_id)
     return reader.with_row(row, value), None
 
@@ -333,7 +353,7 @@ def _inside(tables: Sequence[SheetTable], after: str) -> Place:
 
 
 def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
-    """Read parts to add to a table: `columns`, `numbers` and `rows`, or rows alone."""
+    """Read parts to add to a table: lists of them by name, or rows alone."""
     table = reader.known
     pieces: Mapping[str, JsonValue] = {"rows": value}
     if isinstance(value, Mapping):
@@ -349,6 +369,9 @@ def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
     if "numbers" in pieces:
         more = reader.numbers(table, as_list(pieces["numbers"], "`numbers`"))
         table = _with_numbers(table, more, after)
+    if "marks" in pieces:
+        marks = reader.marks(table, as_list(pieces["marks"], "`marks`"))
+        table = _with_marks(table, marks, after)
     if "rows" in pieces:
         rows = as_list(pieces["rows"], "`rows`")
         table = reader.with_more_rows(rows, after, table)
@@ -366,13 +389,21 @@ def _with_numbers(
     return replace(table, numbers=(*left[:here], *more, *left[here:]))
 
 
+def _with_marks(table: SheetTable, more: Sequence[SheetMark], after: str) -> SheetTable:
+    """Put marks after one of the table's own, or first, or last, over the others."""
+    again = {mark.part_id for mark in more}
+    left = [mark for mark in table.marks if mark.part_id not in again]
+    here = place_after([mark.part_id for mark in left], after)
+    return replace(table, marks=as_marks((*left[:here], *more, *left[here:])))
+
+
 def _swapped(tables: Sequence[SheetTable], table: SheetTable) -> tuple[SheetTable, ...]:
     return tuple(table if each.part_id == table.part_id else each for each in tables)
 
 
 def _piece(table: SheetTable, ids: AbstractSet[str]) -> SheetTable | None:
     """Give a table with only these of its rows, or None when none of it is meant."""
-    parts = (table, *table.columns, *table.numbers, *table.rows)
+    parts = (table, *table.columns, *table.numbers, *table.marks, *table.rows)
     if not any(part.part_id in ids for part in parts):
         return None
     return replace(table, rows=tuple(r for r in table.rows if r.part_id in ids))
@@ -381,7 +412,7 @@ def _piece(table: SheetTable, ids: AbstractSet[str]) -> SheetTable | None:
 def _table_with(tables: Sequence[SheetTable], part_id: str) -> SheetTable | None:
     """Give the table that is this part, or that this part is under."""
     for table in tables:
-        under = (*table.columns, *table.numbers, *table.rows)
+        under = (*table.columns, *table.numbers, *table.marks, *table.rows)
         if table.part_id == part_id or any(each.part_id == part_id for each in under):
             return table
     return None

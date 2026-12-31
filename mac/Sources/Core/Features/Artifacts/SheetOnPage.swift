@@ -1,6 +1,7 @@
 // A sheet while its page is open: what the owner does on the page, taken to
 // the service, and what the page is told back.
 
+import Foundation
 import LinkRecords
 import Words
 
@@ -21,14 +22,17 @@ import Words
     private let acts: ActRunner?
     /// Reads the sheet again.
     private let readAgain: @MainActor () async -> Void
+    private let now: @MainActor () -> Date
     /// The change before, which the next one waits for.
     private var saving: Task<ToldPage?, Never>?
 
     /// A sheet of a source. A source that only reads has no `acts`.
     public init(
         _ shown: ShownArtifact, loader: ReadLoader, acts: ActRunner?,
+        now: @escaping @MainActor () -> Date = { .now },
         readAgain: @escaping @MainActor () async -> Void
     ) {
+        self.now = now
         self.shown = shown
         self.loader = loader
         self.acts = acts
@@ -75,10 +79,53 @@ import Words
                 ArtifactChangeAsked(
                     kind: .add, text: SheetScript.newRowText(column: column, typed: typed),
                     after: table))
-        case .deleted(let row):
-            await write(part: row, ArtifactChangeAsked(kind: .remove, part: row))
+        case .deleted(let part):
+            await write(part: part, ArtifactChangeAsked(kind: .remove, part: part))
+        case .askedColors(let part): colors(for: part)
+        case .coloredRow(let row, let color):
+            await write(
+                part: row,
+                ArtifactChangeAsked(kind: .write, part: row, text: SheetScript.rowText(color)))
+        case .coloredMark(let mark, let color):
+            await write(
+                part: mark,
+                ArtifactChangeAsked(kind: .write, part: mark, text: SheetScript.markText(color)))
+        case .coloredAlike(let row, let column, let color):
+            await colorAlike(row, column, color)
         case nil: nil
         }
+    }
+
+    /// The card to choose a color from, for a row or a mark on the page.
+    private func colors(for part: String) -> ToldPage? {
+        if let mark = shown.tables.lazy.flatMap(\.marks).first(where: { $0.id == part }) {
+            return ToldPage(function: "colors", text: SheetScript.colorsCard(mark))
+        }
+        guard let (row, table) = found(row: part) else { return nil }
+        let alike = RowsAlike.choices(for: row, of: table, today: sheetDay(now()))
+        return ToldPage(
+            function: "colors", text: SheetScript.colorsCard(row, of: table, alike: alike))
+    }
+
+    private func colorAlike(_ row: String, _ column: String, _ color: SheetColor) async
+        -> ToldPage?
+    {
+        guard let (found, table) = found(row: row),
+            let alike = RowsAlike.choices(for: found, of: table, today: sheetDay(now()))
+                .first(where: { $0.column == column })
+        else { return nil }
+        let mark = ArtifactChangeAsked(
+            kind: .add, text: SheetScript.newMarkText(alike, color), after: table.id)
+        // The row's own color would lie over the one just chosen.
+        let bare = ArtifactChangeAsked(
+            kind: .write, part: row, text: SheetScript.rowText(.asMarks))
+        return await write(part: row, found.ownMark ? [bare, mark] : [mark])
+    }
+
+    private func found(row: String) -> (ShownTable.Row, ShownTable)? {
+        shown.tables.lazy.compactMap { table in
+            table.rows.first { $0.id == row }.map { ($0, table) }
+        }.first
     }
 
     private func columnId(_ name: String, in table: String) -> String {
@@ -94,22 +141,26 @@ import Words
 
     /// Saves a cell, or a row added or deleted, after what was typed before it.
     private func write(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
+        await write(part: part, [change])
+    }
+
+    private func write(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
         let before = saving
         let now = Task {
             _ = await before?.value
-            return await save(part: part, change)
+            return await save(part: part, changes)
         }
         saving = now
         return await now.value
     }
 
-    private func save(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
+    private func save(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
         guard let acts else { return nil }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
             ArtifactChangeParams(
                 artifact: shown.artifact.id, version: known,
-                changes: [change]))
+                changes: changes))
         guard case .done = control.state, let version = control.result?.version else {
             if control.state.screenReadsAgain { await readAgain() }
             return ToldPage(

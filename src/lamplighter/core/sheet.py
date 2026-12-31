@@ -1,7 +1,7 @@
 """What a sheet is: tables with columns, rows, and numbers worked out from them.
 
 The artifact store keeps a sheet as parts. A table is a part, and its
-columns, its rows and its numbers are the parts under it. A row's cells are
+columns, its rows, its numbers and its marks are the parts under it. A row's cells are
 kept by their columns' ids. This file turns the parts into a sheet to work
 with, and says what each part's settings are.
 """
@@ -17,6 +17,7 @@ from lamplighter.ports import ArtifactPart, JsonObject, JsonValue
 # The kinds of part only a sheet has. The store knows COLUMN and ROW.
 TABLE = "table"
 NUMBER = "number"
+MARK = "mark"
 
 type CellType = Literal["text", "number", "money", "percent", "date", "tick", "choice"]
 CELL_TYPES: tuple[str, ...] = get_args(CellType.__value__)
@@ -26,8 +27,15 @@ AMOUNTS = ("number", "money", "percent")
 type SourceKind = Literal["email", "file", "web", "event", "chat"]
 SOURCE_KINDS: tuple[str, ...] = get_args(SourceKind.__value__)
 
+type MarkColor = Literal["yellow", "orange", "red", "green", "blue"]
+MARK_COLORS: tuple[str, ...] = get_args(MarkColor.__value__)
+# What a row holds that no mark of its table may color.
+NO_MARK: Literal["none"] = "none"
+
 MOST_DECIMALS = 10
 MOST_COLUMNS = 100
+# Each has a formula in every row. More colors than this say nothing any more.
+MOST_MARKS = 20
 MOST_ROWS = 20_000
 # Up to here a number keeps every digit it was written with.
 MOST_AMOUNT = 1e15
@@ -79,6 +87,19 @@ class SheetNumber:
 
 
 @dataclass(frozen=True, slots=True)
+class SheetMark:
+    """A color for each row its formula is true in. `name` says what it means.
+
+    `formula` holds the columns' ids. Rows that come later are marked too.
+    """
+
+    part_id: str
+    name: str
+    color: MarkColor
+    formula: str
+
+
+@dataclass(frozen=True, slots=True)
 class RowSource:
     """Where a row came from, as the writer of the row said."""
 
@@ -88,11 +109,16 @@ class RowSource:
 
 @dataclass(frozen=True, slots=True)
 class SheetRow:
-    """A row. `cells` holds what was typed or written, by the columns' ids."""
+    """A row. `cells` holds what was typed or written, by the columns' ids.
+
+    `mark` is the row's own color, whatever the table's marks say of it. It is
+    NO_MARK for a row that none of them may color.
+    """
 
     part_id: str
     cells: JsonObject
     source: RowSource | None = None
+    mark: MarkColor | Literal["none"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +131,7 @@ class SheetTable:
     columns: tuple[SheetColumn, ...] = ()
     numbers: tuple[SheetNumber, ...] = ()
     rows: tuple[SheetRow, ...] = ()
+    marks: tuple[SheetMark, ...] = ()
 
     def names(self) -> dict[str, str]:
         """Give each column's name by its id."""
@@ -120,6 +147,7 @@ class _Parts:
     columns: list[SheetColumn] = field(default_factory=list[SheetColumn])
     numbers: list[SheetNumber] = field(default_factory=list[SheetNumber])
     rows: list[SheetRow] = field(default_factory=list[SheetRow])
+    marks: list[SheetMark] = field(default_factory=list[SheetMark])
 
 
 def read_sheet(parts: Iterable[ArtifactPart]) -> tuple[SheetTable, ...]:
@@ -135,10 +163,10 @@ def read_sheet(parts: Iterable[ArtifactPart]) -> tuple[SheetTable, ...]:
                 beside.columns.append(_column(part))
             case "number":
                 beside.numbers.append(_number(part))
+            case "mark":
+                beside.marks.append(_mark(part))
             case "row":
-                beside.rows.append(
-                    SheetRow(part.part_id, part.body, _source(part.settings))
-                )
+                beside.rows.append(_row(part))
             case _:
                 continue
     return tuple(
@@ -154,6 +182,7 @@ def _table(part: ArtifactPart, held: _Parts) -> SheetTable:
         tuple(held.columns),
         tuple(held.numbers),
         tuple(held.rows),
+        tuple(held.marks),
     )
 
 
@@ -171,6 +200,25 @@ def _column(part: ArtifactPart) -> SheetColumn:
 def _number(part: ArtifactPart) -> SheetNumber:
     formula = _text(part.settings, "formula")
     return SheetNumber(part.part_id, part.name, formula, _form(part.settings))
+
+
+def _mark(part: ArtifactPart) -> SheetMark:
+    color = part.settings.get("color")
+    formula = _text(part.settings, "formula")
+    return SheetMark(
+        part.part_id, part.name, color if is_color(color) else "yellow", formula
+    )
+
+
+def _row(part: ArtifactPart) -> SheetRow:
+    mark = part.settings.get("mark")
+    kept = mark if is_color(mark) else NO_MARK if mark == NO_MARK else None
+    return SheetRow(part.part_id, part.body, _source(part.settings), kept)
+
+
+def is_color(value: JsonValue) -> TypeIs[MarkColor]:
+    """Say whether a value is a color a row can be marked with."""
+    return value in MARK_COLORS
 
 
 def is_currency(text: str) -> bool:
@@ -250,11 +298,19 @@ def number_settings(number: SheetNumber) -> dict[str, JsonValue]:
     return {**form_settings(number.form), "formula": number.formula}
 
 
-def row_settings(source: RowSource | None) -> dict[str, JsonValue]:
-    """Give the settings that `read_sheet` reads a row's source from."""
-    if source is None:
-        return {}
-    return {"source": {"kind": source.kind, "title": source.title}}
+def mark_settings(mark: SheetMark) -> dict[str, JsonValue]:
+    """Give the settings that `read_sheet` reads this mark from."""
+    return {"color": mark.color, "formula": mark.formula}
+
+
+def row_settings(row: SheetRow) -> dict[str, JsonValue]:
+    """Give the settings that `read_sheet` reads a row's source and mark from."""
+    settings: dict[str, JsonValue] = {}
+    if row.source is not None:
+        settings["source"] = {"kind": row.source.kind, "title": row.source.title}
+    if row.mark is not None:
+        settings["mark"] = row.mark
+    return settings
 
 
 def day_number(day: str) -> int:

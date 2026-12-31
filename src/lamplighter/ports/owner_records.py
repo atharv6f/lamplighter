@@ -12668,14 +12668,18 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it,
-    # and `why_not`: null, or why its formulas couldn't be worked out, in words for the
-    # owner. What was typed is there then, and every other value is `wrong`. A column
-    # has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right),
-    # `worked` (whether a formula fills it) and `total` (null, or a value). A number has
-    # `id`, `name` and `value`, which is a value too. A row has `id` and `cells`, a
-    # value for each column. A value has `text`, `wrong` when its formula has no answer,
-    # and `day` when it is one, as 2026-01-31.
+    # `note`, `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many rows are not
+    # in it, and `why_not`: null, or why its formulas couldn't be worked out, in words
+    # for the owner. What was typed is there then, and every other value is `wrong`. A
+    # column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
+    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
+    # number has `id`, `name` and `value`, which is a value too. A mark colors the rows
+    # its formula is true in, and has `id`, `name`, which says what the color means, and
+    # `color`: yellow, orange, red, green or blue. A row has `id`, `cells`, a value for
+    # each column, `mark` (null, or the color the row is shown in) and `own_mark`
+    # (whether the row itself says its color, or that no mark may color it). A value has
+    # `text`, `wrong` when its formula has no answer, and `day` when it is one, as
+    # 2026-01-31.
     tables: str
 
     # Where the next piece starts. Null at the end.

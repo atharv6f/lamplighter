@@ -24,8 +24,8 @@ private let tables = #"""
     {"id":"p-00000000000b","name":"Amount","type":"money","choices":[],"right":true,"worked":false,
     "total":{"text":"$77.50"}}],
     "numbers":[{"id":"p-00000000000c","name":"Meals","value":{"text":"$46.50"}}],
-    "rows":[{"id":"p-000000000021","cells":[{"text":"Alma"},{"text":"46.50"}]},
-    {"id":"p-000000000022","cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
+    "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Alma"},{"text":"46.50"}]},
+    {"id":"p-000000000022","mark":null,"own_mark":false,"cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
     "rows_left":0}]
     """#
 
@@ -236,7 +236,9 @@ private func answers() -> [HeldAnswer] {
         #expect(heard.said.count == 1)
         let added = tables.replacingOccurrences(
             of: "}],\n\"rows_left\"",
-            with: #"},{"id":"p-000000000023","cells":[{"text":"6"},{"text":""}]}],"rows_left""#)
+            with:
+                #"},{"id":"p-000000000023","mark":null,"own_mark":false,"cells":[{"text":"6"},{"text":""}]}],"rows_left""#
+        )
         _ = try await page.call("fill", of: SheetScript.name, with: try drawn(added))
         let second = #"{"part":"p-000000000023.p-00000000000b","typed":"25"}"#
         #expect(try await comesTrue { heard.said.last == second })
@@ -407,5 +409,30 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aRowIsColoredFromTheCardAtItsEnd() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let card = "return document.querySelector('.card')?.innerText.trim() ?? 'none'"
+        try await press("button.dot", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card option:last-child')?.text")
+                    == "Every row where Where is Alma"
+            })
+        // A press on what opened it closes it.
+        try await press("button.dot", in: page)
+        #expect(try await comesTrue { await ask(page, card) == "none" })
+        try await press("button.dot", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.swatches')?.className")
+                    == "swatches"
+            })
+        // The made-up service takes no act, and the page says so under the row.
+        try await press(".swatches [data-color=yellow]", in: page)
+        #expect(try await comesTrue { await ask(page, card) == ActWords.notRunning.text })
     }
 }

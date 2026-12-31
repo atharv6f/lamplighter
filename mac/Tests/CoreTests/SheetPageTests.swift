@@ -23,7 +23,7 @@ let tripJSON = #"""
     "worked":false,"total":{"text":"$101.30"}},
     {"id":"p-00000000000f","name":"Each","type":"money","choices":[],"right":true,"worked":true}],
     "numbers":[{"id":"p-000000000010","name":"Meals","value":{"text":"$54.80"}}],
-    "rows":[{"id":"p-000000000021","cells":[{"text":"Pastries"},{"text":"Meals"},
+    "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Pastries"},{"text":"Meals"},
     {"text":"May 2, 2026","day":"2026-05-02"},{"text":"Yes"},{"text":"$54.80"},
     {"text":"Can't divide by zero","wrong":true}]}],
     "rows_left":1200}]
@@ -69,7 +69,8 @@ let sheetLook = ArtifactLook(
         worked: false, total: nil)
     let shares = ShownTable(
         id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
-        rows: [.init(id: row, cells: [])], rowsLeft: 0, whyNot: nil)
+        marks: [], rows: [.init(id: row, cells: [], mark: nil, ownMark: false)], rowsLeft: 0,
+        whyNot: nil)
     for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
         #expect(
             SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])

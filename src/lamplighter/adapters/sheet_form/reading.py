@@ -1,7 +1,7 @@
 """Reads the JSON a model wrote for a sheet into tables, with what is wrong in it.
 
-What the text names again keeps the id it has: a column or a number by its
-name, and a row by its key columns. All else gets a new id.
+What the text names again keeps the id it has: a column, a number or a mark by
+its name, and a row by its key columns. All else gets a new id.
 """
 
 import json
@@ -9,25 +9,31 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import cast
+from typing import Literal, cast
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
 from lamplighter.core.sheet import (
     AMOUNTS,
     CELL_TYPES,
+    MARK_COLORS,
     MOST_COLUMNS,
     MOST_DECIMALS,
+    MOST_MARKS,
     MOST_ROWS,
+    NO_MARK,
     SOURCE_KINDS,
     CellForm,
     CellType,
+    MarkColor,
     RowSource,
     SheetColumn,
+    SheetMark,
     SheetNumber,
     SheetRow,
     SheetTable,
     SourceKind,
     form_settings,
+    is_color,
     is_currency,
     is_decimals,
 )
@@ -42,6 +48,7 @@ from lamplighter.core.sheet_formula import (
 from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 
 SOURCE = "_from"
+MARK_OF_ROW = "_mark"
 # A row you type in the app is new, whatever its first cell says. A chat's row with a
 # key that is there means that row.
 NEW = "_new"
@@ -55,7 +62,8 @@ _COLUMN_KEYS = _FORM_KEYS | {"key", "formula", "total"}
 # What the text of a column that is there may have as well, to change its rows.
 _RULE_KEYS = frozenset({"set", "where"})
 _NUMBER_KEYS = _FORM_KEYS | {"formula"}
-_TABLE_KEYS = frozenset(["name", "note", "columns", "numbers", "rows"])
+_MARK_KEYS = frozenset(["name", "color", "formula"])
+_TABLE_KEYS = frozenset(["name", "note", "columns", "numbers", "marks", "rows"])
 
 
 class Unfit(Exception):
@@ -119,10 +127,17 @@ def as_list(value: JsonValue, what: str) -> Sequence[JsonValue]:
     return value
 
 
+def as_marks(marks: tuple[SheetMark, ...]) -> tuple[SheetMark, ...]:
+    """Give the marks of a table, or end the reading when there are too many."""
+    if len(marks) > MOST_MARKS:
+        raise Unfit(f"A table has at most {MOST_MARKS} marks.")
+    return marks
+
+
 def place_after(
     ids: Sequence[str],
     after: str,
-    ahead: Sequence[SheetColumn | SheetNumber] = (),
+    ahead: Sequence[SheetColumn | SheetNumber | SheetMark] = (),
 ) -> int:
     """Give the place in a list for what goes after one of it, or first or last.
 
@@ -140,6 +155,13 @@ def key_of(cells: JsonObject, columns: Iterable[SheetColumn]) -> tuple[str, ...]
     if all(cell is None for cell in kept):
         return ()
     return tuple("" if cell is None else plain_name(str(cell)) for cell in kept)
+
+
+@dataclass(frozen=True, slots=True)
+class SaidRow(SheetRow):
+    """A row as a text has it. `says_mark` tells a mark taken off from one unsaid."""
+
+    says_mark: bool = False
 
 
 @dataclass
@@ -172,6 +194,8 @@ class TableReader:
             numbers = as_list(given["numbers"] or [], "`numbers`")
             table = replace(table, numbers=self.numbers(table, numbers))
         table = replace(table, rows=self._refitted(table))
+        if "marks" in given:
+            table = self._with_marks(table, as_list(given["marks"] or [], "`marks`"))
         if given.get("rows") is None:
             return table
         rows = as_list(given["rows"], "`rows`")
@@ -253,6 +277,7 @@ class TableReader:
             for formula, in_row in ((each.formula, True), (each.total, False))
         ]
         formulas += [(each.name, each.formula, False) for each in table.numbers]
+        formulas += [(each.name, each.formula, True) for each in table.marks]
         for name, formula, in_row in formulas:
             tree = read_saved_formula(formula, in_row) if formula else None
             if tree is None or isinstance(tree, BadFormula):
@@ -333,6 +358,48 @@ class TableReader:
             self.problems.add(f"The number {name} needs a `formula`.")
         return SheetNumber("", name, formula or "", form)
 
+    def _with_marks(self, table: SheetTable, values: Sequence[JsonValue]) -> SheetTable:
+        """Give the table with these marks. With none, no row keeps its own either."""
+        if values:
+            return replace(table, marks=as_marks(self.marks(table, values)))
+        rows = tuple(replace(row, mark=None) for row in table.rows)
+        return replace(table, marks=(), rows=rows)
+
+    def marks(
+        self, table: SheetTable, values: Sequence[JsonValue]
+    ) -> tuple[SheetMark, ...]:
+        """Read marks for the rows of a table with these columns."""
+        there = {plain_name(each.name): each for each in self.known.marks}
+        read = [self.mark(table, value) for value in values]
+        self._no_twins([mark.name for mark in read], "marks")
+        return tuple(
+            replace(mark, part_id=old.part_id if old else self.new_id())
+            for mark in read
+            for old in (there.get(plain_name(mark.name)),)
+        )
+
+    def mark(self, table: SheetTable, value: JsonValue) -> SheetMark:
+        """Read one mark. It has no id yet."""
+        given = as_object(value, "A mark")
+        self._only(given, _MARK_KEYS, "A mark")
+        name = self._line(given.get("name"), "A mark's name")
+        color = self._color(given.get("color") or "yellow", f"The mark {name}")
+        written = given.get("formula")
+        formula = self._formula(table, written, f"of the mark {name}", True)
+        if written in (None, ""):
+            self.problems.add(
+                f'The mark {name} needs a `formula`, such as "=[Amount]>100". To mark '
+                f'one row alone, write {{"{MARK_OF_ROW}": "yellow"}} to that row.'
+            )
+        return SheetMark("", name, color or "yellow", formula or "")
+
+    def _color(self, value: JsonValue, what: str) -> MarkColor | None:
+        said = value.strip().lower() if isinstance(value, str) else value
+        if is_color(said):
+            return said
+        self.problems.add(f"{what} has no color of {', '.join(MARK_COLORS)}.")
+        return None
+
     def _all_rows(
         self, table: SheetTable, values: Sequence[JsonValue]
     ) -> tuple[SheetRow, ...]:
@@ -350,7 +417,7 @@ class TableReader:
 
     def rows(
         self, table: SheetTable, values: Sequence[JsonValue]
-    ) -> tuple[SheetRow, ...]:
+    ) -> tuple[SaidRow, ...]:
         """Read rows as the text has them, with no ids yet."""
         if len(values) > MOST_ROWS:
             raise Unfit(f"A table has at most {MOST_ROWS} rows.")
@@ -361,13 +428,15 @@ class TableReader:
         )
 
     def kind_alone(self, value: JsonObject, after: str) -> str:
-        """Say what one thing to add to the table is: a column, a number or a row.
+        """Say what one thing to add is: a column, a number, a mark or a row.
 
-        A row names the table's columns. What a formula of it reads tells a
-        column from a number: a column's reads its own row, and a number's
-        reads whole columns only.
+        Only a mark has a color. A row names the table's columns. What a formula
+        reads tells a column from a number: a column's reads its own row, and a
+        number's reads whole columns only.
         """
         names = {plain_name(column.name) for column in self.known.columns}
+        if "color" in value and value.keys() <= _MARK_KEYS and "color" not in names:
+            return "marks"
         if not value.keys() <= _COLUMN_KEYS or names & set(map(plain_name, value)):
             return "rows"
         if after in {number.part_id for number in self.known.numbers}:
@@ -426,19 +495,23 @@ class TableReader:
 
     def row(
         self, columns: Mapping[str, SheetColumn], value: JsonValue, what: str = ""
-    ) -> SheetRow:
+    ) -> SaidRow:
         """Read one row. An empty cell is None, and one not named is not there.
 
         `what` names the row among others.
         """
         where = f"{what}: " if what else ""
         cells: dict[str, JsonValue] = {}
-        source = None
+        source, mark = None, None
         if isinstance(value, list | tuple):
             value = _by_name(value, columns.values(), what or "The row")
-        for name, cell in as_object(value, "A row").items():
+        given = as_object(value, "A row")
+        for name, cell in given.items():
             if name == SOURCE:
                 source = self._source(cell, where)
+                continue
+            if name == MARK_OF_ROW:
+                mark = self._mark_of_row(cell, f"{where}`{MARK_OF_ROW}`")
                 continue
             if name == NEW:
                 continue
@@ -455,7 +528,17 @@ class TableReader:
                     cells[column.part_id] = read_cell(cell, column.form)
                 except WrongCell as wrong:
                     self.problems.add(f"{where}{str(cell)[:40]} in {name} {wrong}")
-        return SheetRow("", cells, source)
+        return SaidRow("", cells, source, mark, MARK_OF_ROW in given)
+
+    def _mark_of_row(
+        self, value: JsonValue, what: str
+    ) -> MarkColor | Literal["none"] | None:
+        """Read a row's own mark. Null takes it off, and "none" keeps all others off."""
+        if value is None or value is False:
+            return None
+        if value == NO_MARK:
+            return NO_MARK
+        return self._color("yellow" if value is True else value, what)
 
     def _source(self, value: JsonValue, where: str) -> RowSource | None:
         if value is None:
@@ -630,13 +713,18 @@ def _refit(row: SheetRow, columns: Sequence[SheetColumn]) -> SheetRow:
     return replace(row, cells=cells)
 
 
-def _joined(row: SheetRow, said: SheetRow) -> SheetRow:
-    """Give a row with what was said of it. A cell nobody spoke of stays."""
-    return SheetRow(row.part_id, {**row.cells, **said.cells}, said.source or row.source)
+def _joined(row: SheetRow, said: SaidRow) -> SheetRow:
+    """Give a row with what was said of it. What nobody spoke of stays."""
+    return SheetRow(
+        row.part_id,
+        {**row.cells, **said.cells},
+        said.source or row.source,
+        said.mark if said.says_mark else row.mark,
+    )
 
 
 def _matched(
-    table: SheetTable, said: Sequence[SheetRow], new_id: NewPartId
+    table: SheetTable, said: Sequence[SaidRow], new_id: NewPartId
 ) -> tuple[SheetRow, ...]:
     """Give the rows with ids: the row of the same key, or of the same cells.
 

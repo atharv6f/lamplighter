@@ -16,6 +16,49 @@ public enum SheetWords {
     /// On the sign at a row's end.
     static let deleteThisRow: AppWords = "Delete this row"
 
+    /// On the sign at a row's end that colors it, and on the card it opens.
+    static let colorThisRow: AppWords = "Color this row"
+    /// On that sign when the row has a color.
+    static func rowIs(_ color: SheetColor) -> AppWords {
+        "Color this row, now \(name(of: color))"
+    }
+    /// What is read out of a row with a color.
+    static func colored(_ color: SheetColor) -> AppWords { "Colored \(name(of: color))" }
+    /// A color's name.
+    static func name(of color: SheetColor) -> AppWords {
+        switch color {
+        case .yellow: "yellow"
+        case .orange: "orange"
+        case .red: "red"
+        case .green: "green"
+        case .blue: "blue"
+        }
+    }
+    /// The colors chosen are for the row alone.
+    static let onlyThisRow: AppWords = "Only this row"
+    /// They are for every row that has this in common.
+    static func everyRow(where words: String) -> String { "Every row where \(words)" }
+    /// What a day of today has in common with others.
+    static let isToday: AppWords = "is today"
+    /// What a ticked row has in common with others.
+    static let isTicked: AppWords = "is ticked"
+    /// What a row that isn't ticked has in common with others.
+    static let isNotTicked: AppWords = "isn't ticked"
+    /// What a cell has in common with those that say the same.
+    static func isSaid(_ text: String) -> String { "is \(text)" }
+    /// In the name of a mark, after its column's name.
+    static let today: AppWords = "today"
+    /// In the name of a mark, after the name of a column of ticks.
+    static let yes: AppWords = "yes"
+    /// In the name of a mark, after the name of a column of ticks.
+    static let no: AppWords = "no"
+    /// Takes a row's color away.
+    static let noColor: AppWords = "No color for this row"
+    /// Gives a row that said its own color back to the marks above the table.
+    static let asTheMarks: AppWords = "Let the colors above the table decide"
+    /// Takes a color with its meaning out of the table.
+    static let takeColorOff: AppWords = "Take this color off"
+
     /// A long sheet shows its first rows only.
     static func shownOf(rows: Int, of all: Int) -> AppWords {
         "The first \(countWords(rows)) of \(countWords(all)) rows"

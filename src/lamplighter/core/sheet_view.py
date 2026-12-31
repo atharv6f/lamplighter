@@ -1,6 +1,7 @@
 """Gives a sheet as the app shows it: every value as you read it."""
 
 from lamplighter.core.sheet import AMOUNTS, CellForm, SheetTable
+from lamplighter.core.sheet_marks import row_colors
 from lamplighter.core.sheet_shown import cell_shown, worked_shown
 from lamplighter.core.sheet_values import TableValues
 from lamplighter.ports import CellError, JsonValue, WorkedOut
@@ -52,17 +53,25 @@ def table_view(
         }
         for number in table.numbers
     ]
+    marks: list[JsonValue] = [
+        {"id": mark.part_id, "name": mark.name, "color": mark.color}
+        for mark in table.marks
+    ]
+    colors = row_colors(table, values.marks)
     rows: list[JsonValue] = [
         {
             "id": row.part_id,
+            "mark": color,
+            "own_mark": row.mark is not None,
             "cells": [
                 value(cell_shown(cell, column, this_year, False), cell, column.form)
                 for cell, column in zip(cells, table.columns, strict=True)
             ],
         }
-        for row, cells in zip(
+        for row, cells, color in zip(
             table.rows[:MOST_ROWS_IN_VIEW],
             values.rows[:MOST_ROWS_IN_VIEW],
+            colors[:MOST_ROWS_IN_VIEW],
             strict=True,
         )
     ]
@@ -72,6 +81,7 @@ def table_view(
         "note": table.note,
         "columns": columns,
         "numbers": numbers,
+        "marks": marks,
         "rows": rows,
         "rows_left": len(table.rows) - len(rows),
         "why_not": values.why_not,

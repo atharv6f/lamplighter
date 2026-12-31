@@ -2,7 +2,6 @@
 
 import json
 import re
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -14,99 +13,38 @@ from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sheet_form.how_to import HOW_TO
 from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.core.sheet import read_sheet
 from lamplighter.ports import (
     FIRST,
     LAST,
     AddPart,
     ArtifactAt,
-    ArtifactEdit,
-    ArtifactForm,
-    ArtifactHead,
     Failure,
     JsonObject,
     JsonValue,
     MovePart,
-    NewPartId,
     Place,
     ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
 )
-from tests.artifact_kit import ARTIFACT, PLAIN, open_world, part_id
+from tests.artifact_kit import open_world, part_id
 from tests.sheet_kit import TODAY
+from tests.sheet_texts import (
+    FORM,
+    RECEIPTS,
+    after,
+    ids_from,
+    inserted,
+    made,
+    problems,
+    rewritten,
+    row,
+    tables,
+    the,
+)
 from tests.sqlite.helpers import run
-
-FORM: ArtifactForm = SheetForm(IronCalcCalculator(()), lambda: TODAY)
-
-RECEIPTS = """
-{"name": "Receipts", "note": "January",
- "columns": [
-  {"name": "Date", "type": "date"},
-  {"name": "Where", "type": "text", "key": true},
-  {"name": "Amount", "type": "money", "currency": "$", "total": "=SUM([Amount])"},
-  {"name": "Share", "type": "percent", "decimals": 0,
-   "formula": "=[Amount]/SUM([Amount])"}],
- "numbers": [{"name": "Most", "type": "money", "currency": "$",
-              "formula": "=MAX([Amount])"}],
- "rows": [
-  {"Date": "2026-01-11", "Where": "Alma", "Amount": 30, "_from": {"email": "Bill"}},
-  {"Date": "2026-01-09", "Where": "City Taxi", "Amount": "$1,022.50"},
-  {"Date": "2025-12-30", "Where": "Rail", "Amount": 64}]}
-"""
-
-
-def ids_from(first: int) -> NewPartId:
-    numbers = iter(range(first, first + 10_000))
-    return lambda: part_id(next(numbers))
-
-
-def made(text: str) -> ArtifactAt:
-    """Give the sheet that a text makes, as it is once saved."""
-    parts = FORM.read(text, ids_from(1))
-    assert not isinstance(parts, Unreadable), parts
-    head = ArtifactHead(ARTIFACT, "sheet", "Receipts", False, False, 3, "", "", None)
-    return with_edits(ArtifactAt(head, 3, PLAIN, ()), parts)
-
-
-def tables(at: ArtifactAt) -> tuple[SheetTable, ...]:
-    return read_sheet(at.parts)
-
-
-def the(at: ArtifactAt, name: str) -> str:
-    """Give the id of a column, a number or a table by its name."""
-    return next(part.part_id for part in at.parts if part.name == name)
-
-
-def row(at: ArtifactAt, number: int) -> str:
-    return tables(at)[0].rows[number].part_id
-
-
-def rewritten(
-    at: ArtifactAt, part: str | None, text: object
-) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-    said = text if isinstance(text, str) else json.dumps(text)
-    return run(FORM.rewrite(at, FORM.scope(at, part), said, ids_from(500)))
-
-
-def inserted(
-    at: ArtifactAt, place: Place, text: object
-) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-    return run(FORM.insert(at, place, json.dumps(text), ids_from(500)))
-
-
-def after(
-    at: ArtifactAt, edits: Sequence[ArtifactEdit] | Unreadable | Failure
-) -> ArtifactAt:
-    """Give the sheet with edits saved, which must be edits."""
-    assert isinstance(edits, tuple), edits
-    return with_edits(at, edits)
-
-
-def problems(result: object) -> str:
-    assert isinstance(result, Unreadable), result
-    return "\n".join(result.problems)
 
 
 def cells(at: ArtifactAt) -> list[list[object]]:

@@ -40,7 +40,14 @@ are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.
 true or false.
 - A sheet has no charts. When one is asked for, keep the sheet and make a page \
 that reads it and draws the chart.
-- `key` marks the columns that tell two rows apart. A row is found again by them.
+- `key` is for the columns that tell two rows apart. A row is found again by them.
+- To color rows, give the table `marks`: [{"name": "New today", "color": "yellow", \
+"formula": "=[Added]=TODAY()"}]. Every row its formula is true in gets the color, \
+rows added later too. The name says what the color means. The colors are yellow, \
+orange, red, green and blue, and the Excel file has them too.
+- To color the new rows of a list that grows, give it a date column with the day \
+each row was added, and a mark for today. Nobody then has to take old colors off.
+- To color one row alone, write "_mark": "yellow" in that row.
 - `_from` says where a row came from: one of email, file, web, event or chat, with \
 its title. Leave it out when you don't know.
 
@@ -52,8 +59,10 @@ change only some of them add "where": "=[What for]=\\"Meals\\"".
 the same key as a row that is there changes that row.
 - A new column or number: add {"columns": [{ ... }]} or {"numbers": [{ ... }]} after \
 its table, or after the column or number it goes beside.
-- A column or number: write only what changes, such as {"name": "Cost"}. What you \
-leave out stays, and null takes a formula or total out. Every formula that uses a \
-column goes on working when it gets a new name.
+- A mark: add {"marks": [{ ... }]} after its table. "_mark": null in a row takes \
+that row's own color off, and "marks": [] in a table takes off every color it has.
+- A column, number or mark: write only what changes, such as {"name": "Cost"}. \
+What you leave out stays, and null takes a formula or total out. Every formula that \
+uses a column goes on working when it gets a new name.
 - A table: what you leave out stays, so leave out "rows" to keep the rows.
 """

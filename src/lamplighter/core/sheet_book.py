@@ -2,6 +2,8 @@
 
 The file looks as the sheet does in the app: the name, the numbers, then the
 table with its totals. Its formulas are real, and each has its value beside it.
+A marked row has its color as it was when the file was made: whoever gets the
+file tomorrow still sees which rows were new today.
 """
 
 import csv
@@ -14,6 +16,7 @@ from datetime import date
 from lamplighter.core.sheet import (
     AMOUNTS,
     CellForm,
+    MarkColor,
     SheetColumn,
     SheetNumber,
     SheetTable,
@@ -25,6 +28,7 @@ from lamplighter.core.sheet_formula import (
     read_saved_formula,
     written,
 )
+from lamplighter.core.sheet_marks import color_on_white, row_colors
 from lamplighter.core.sheet_shown import has_other_years, number_format, shown
 from lamplighter.core.sheet_values import (
     GONE,
@@ -94,7 +98,7 @@ class _TabLayout:
     def _header(self) -> int:
         """Say how many lines stand above the columns' names."""
         numbers = 3 if self.table.numbers else 0
-        return 1 + bool(self.table.note) + 1 + numbers
+        return 1 + bool(self.table.note) + len(self.table.marks) + 1 + numbers
 
     def _places(self) -> Places:
         # The rows start under the columns' names, and Excel counts from 1.
@@ -105,6 +109,10 @@ class _TabLayout:
         yield (BookCell(self.table.name, self._heading()),)
         if self.table.note:
             yield (BookCell(self.table.note, self._plain(self.look.quiet)),)
+        for mark in self.table.marks:
+            # What each color means, for whoever gets the file.
+            style = _filled(self._plain(self.look.text), mark.color)
+            yield (BookCell(mark.name, style),)
         yield ()
         if self.table.numbers:
             quiet = self._plain(self.look.quiet)
@@ -126,12 +134,13 @@ class _TabLayout:
         ]
         above = self._places().first - 1
         cells = row_cells(self.table, lambda tree, row: self._text(tree, row + above))
-        for given, answers in zip(cells, self.values.rows, strict=True):
+        colors = row_colors(self.table, self.values.marks)
+        for given, answers, color in zip(cells, self.values.rows, colors, strict=True):
             yield tuple(
                 _cell(
                     answer,
                     column.form,
-                    style,
+                    _filled(style, color),
                     cell.text if isinstance(cell, Formula) else None,
                 )
                 for column, style, cell, answer in zip(
@@ -199,6 +208,10 @@ class _TabLayout:
         plain = self._plain(color or self.look.text)
         right = form.type in AMOUNTS
         return replace(plain, number=number, right=right, line_below=_LINE)
+
+
+def _filled(style: BookStyle, color: MarkColor | None) -> BookStyle:
+    return style if color is None else replace(style, fill=color_on_white(color))
 
 
 def _cell(
