@@ -76,7 +76,7 @@ private let served = ModelOnThisMac(app: .lamplighter, name: "local")
     let listed = try #require(page([]))
     #expect(listed.onThisMac.map { $0.test?.model } == [small, nil, served])
     let ofApp = Model(
-        name: "ofApp", label: "Made-Up 4B", onThisMac: true, priced: false, up: false,
+        name: "ofApp", label: "Made-Up 4B", onThisMac: true, priced: false, up: false, thinking: [],
         app: .lmStudio)
     let closed = try #require(page([], models: ModelsMadeUp.models([ofApp], main: "ofApp")))
     #expect(closed.onThisMac.map { $0.test?.model } == [small, nil, nil])
@@ -90,7 +90,8 @@ private let served = ModelOnThisMac(app: .lamplighter, name: "local")
     let up = try #require(page([weak])?.onThisMac.last?.test)
     #expect(up.mayPress && up.note == "Made up 1 of 1 answers")
     let stopped = Model(
-        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: false)
+        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: false,
+        thinking: [])
     let down = page([weak], models: ModelsMadeUp.models([stopped], main: "local"))
     #expect(down?.onThisMac.last?.test?.mayPress == false)
     let sources = ModelsMadeUp.sources(models, apps: [], tests: [weak])

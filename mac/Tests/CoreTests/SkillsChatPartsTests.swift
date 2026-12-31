@@ -43,6 +43,33 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(skillsToPick(many, typed: "").count == 6)
 }
 
+/// A message box that a skill can be picked in, and what was picked.
+@MainActor private final class BoxForASkill: SkillPicking {
+    var draft = "/inv"
+    var pickedSkill: SkillName?
+
+    func pick(_ skill: SkillName) { pickedSkill = skill }
+}
+
+@MainActor @Test func returnPicksTheHighlightedSkillAndIsTheBoxsWhenNoneFits() throws {
+    let box = BoxForASkill()
+    let rows = skillsToPick(
+        [madeUpSkill("invoice-names"), madeUpSkill("invoice-dates")], typed: "inv")
+    let press = try #require(skillsReturn(.shown(rows), highlighted: 1, picking: box))
+    press()
+    #expect(box.pickedSkill?.rawValue == "invoice-dates")
+    #expect(skillsReturn(.shown([]), highlighted: 0, picking: box) == nil)
+    // So it does nothing once the rows got fewer under the highlight.
+    box.pickedSkill = nil
+    let late = try #require(skillsReturn(.shown(rows), highlighted: 2, picking: box))
+    late()
+    #expect(box.pickedSkill == nil)
+    // While the skills are read, Return neither sends the message nor picks.
+    let early = try #require(skillsReturn(.loading, highlighted: 0, picking: box))
+    early()
+    #expect(box.pickedSkill == nil)
+}
+
 /// An open chat on a source whose service the test plays.
 @MainActor private final class ChatRig {
     let transport = PipeTransport(listeningOn: [loaderSocket])

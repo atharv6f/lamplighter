@@ -10,6 +10,7 @@ from lamplighter.ports import (
     ErrorEvent,
     ModelEvent,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     ToolCallEvent,
@@ -31,6 +32,7 @@ from tests.responses.wire_text import (
     item_done,
     own_reasoning,
     reasoning_item,
+    summary_piece,
     text_piece,
 )
 from tests.streams import collect
@@ -244,3 +246,33 @@ def test_an_error_event_ends_the_reply(fields: dict[str, Any]) -> None:
 )
 def test_a_stream_that_is_not_as_documented_ends_with_a_failure(body: bytes) -> None:
     assert the_error(read(body)).failure.kind == "transient"
+
+
+def test_a_summary_comes_as_it_is_written_and_as_the_whole_part_has_it() -> None:
+    item = reasoning_item()
+    item["summary"] = [{"type": "summary_text", "text": t} for t in ("One.", "Two.")]
+    events = read(
+        created()
+        + summary_piece("On")
+        + summary_piece("e.")
+        + summary_piece("Two.", summary=1)
+        + item_done(0, item)
+        + text_piece("Milk.", 1)
+        + ended()
+    )
+    *pieces, whole, text, _ = events
+    assert pieces == [
+        ReasoningTextEvent(0, "On"),
+        ReasoningTextEvent(0, "e."),
+        ReasoningTextEvent(0, "\n\nTwo."),
+    ]
+    assert isinstance(whole, ReasoningEvent)
+    assert (whole.index, whole.part.text) == (0, "One.\n\nTwo.")
+    assert text == TextEvent(1, "Milk.")
+
+
+def test_thinking_told_in_full_comes_as_it_is_written_too() -> None:
+    piece = event(
+        "response.reasoning_text.delta", output_index=0, content_index=0, delta="Look."
+    )
+    assert read(created() + piece)[0] == ReasoningTextEvent(0, "Look.")

@@ -80,6 +80,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
@@ -101,7 +103,12 @@
               "on_this_mac": true,
               "priced": false,
               "up": true,
-              "weights_hash": "made-up-weights"
+              "weights_hash": "made-up-weights",
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             },
             {
               "name": "example-20b",
@@ -109,14 +116,21 @@
               "on_this_mac": true,
               "priced": false,
               "up": true,
-              "weights_hash": "made-up-weights-2"
+              "weights_hash": "made-up-weights-2",
+              "thinking": []
             },
             {
               "name": "claude",
               "label": "Claude Opus 5.5",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
             }
           ],
           "choice": "this_mac_first",
