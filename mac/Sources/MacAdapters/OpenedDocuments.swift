@@ -11,31 +11,52 @@ public struct OpenedDocuments: DocumentApps {
     private static let kept: TimeInterval = 30 * 24 * 3600
     /// The first time, macOS asks the owner, who may take a while to answer.
     private static let askSeconds = 120.0
-    private static let plain = /[A-Za-z0-9-]{1,100}/
 
     private let folder: URL
-    /// Lamplighter's small app that asks Pages, inside this one.
-    private let helper: String
-    private let commands: any CommandRunner
+    private let runHelper: RunHelper
 
-    /// Keeps the copies in this folder. `helper` is the path of the small app
-    /// that may ask Pages, which `commands` opens.
-    public init(folder: URL, helper: String, commands: any CommandRunner) {
+    /// Runs Lamplighter's small app that asks Pages, to its end. It reads the first
+    /// file, and writes its answer into the second.
+    typealias RunHelper = @Sendable (_ request: URL, _ answer: URL) async -> Void
+
+    /// Keeps the copies in this folder, and asks Pages by `runHelper`.
+    init(folder: URL, runHelper: @escaping RunHelper) {
         self.folder = folder
-        self.helper = helper
-        self.commands = commands
+        self.runHelper = runHelper
     }
 
-    /// The copies of the app that runs now.
-    public static func ofThisApp(commands: any CommandRunner) -> OpenedDocuments {
+    /// The copies of the app that runs now, with the small app inside it.
+    public static func ofThisApp() -> OpenedDocuments {
         let support = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let helper = Bundle.main.bundleURL.appending(
+            path: "Contents/Helpers/Lamplighter Pages.app", directoryHint: .isDirectory)
         return OpenedDocuments(
-            folder: support.appending(path: "Lamplighter/Opened", directoryHint: .isDirectory),
-            helper: Bundle.main.bundleURL.appending(
-                path: "Contents/Helpers/Lamplighter Pages.app"
-            ).path,
-            commands: commands)
+            folder: support.appending(path: "Lamplighter/Opened", directoryHint: .isDirectory)
+        ) { await run(helper, with: [$0.path, $1.path]) }
+    }
+
+    /// Opens the small app as macOS opens any other, so that macOS asks the owner
+    /// about that one, and waits until it has ended.
+    private static func run(_ helper: URL, with arguments: [String]) async {
+        let settings = NSWorkspace.OpenConfiguration()
+        settings.arguments = arguments
+        settings.activates = false
+        settings.addsToRecentItems = false
+        settings.createsNewApplicationInstance = true
+        guard
+            let app = try? await NSWorkspace.shared.openApplication(
+                at: helper, configuration: settings)
+        else { return }
+        let end = ContinuousClock.now + .seconds(askSeconds)
+        while !app.isTerminated {
+            guard ContinuousClock.now < end,
+                (try? await Task.sleep(for: .milliseconds(100))) != nil
+            else {
+                app.forceTerminate()
+                return
+            }
+        }
     }
 
     /// Gives the apps that macOS knows of.
@@ -91,16 +112,8 @@ public struct OpenedDocuments: DocumentApps {
                 attributes: [.posixPermissions: 0o700])
             let name = file.deletingPathExtension().lastPathComponent
             try JSONEncoder().encode(["name": name, "to": made.path]).write(to: request)
-            try Data().write(to: answer)
         } catch { return .failed }
-        _ = await commands.run(
-            Command(
-                program: "/usr/bin/open",
-                arguments: [
-                    "-W", "-n", "-g", "--stdin", request.path, "--stdout", answer.path, helper,
-                ],
-                folder: folder.path, environment: [:]),
-            input: [], timeLimit: Self.askSeconds, outputCap: 1000)
+        await runHelper(request, answer)
         return
             switch files.contents(atPath: answer.path).map({ String(decoding: $0, as: UTF8.self) })
         {
@@ -119,14 +132,9 @@ public struct OpenedDocuments: DocumentApps {
     }
 
     private func file(of copy: OpenedCopy) -> URL? {
-        guard copy.id.wholeMatch(of: Self.plain) != nil else { return nil }
-        let own = folder.appending(path: copy.id, directoryHint: .isDirectory)
-        let file = own.appending(path: copy.name, directoryHint: .notDirectory)
-        // A name with a slash or two dots would lead somewhere else.
-        guard file.deletingLastPathComponent().standardizedFileURL == own.standardizedFileURL,
-            file.standardizedFileURL.path != own.standardizedFileURL.path
-        else { return nil }
-        return file
+        guard copy.staysInItsFolder else { return nil }
+        return folder.appending(path: copy.id, directoryHint: .isDirectory)
+            .appending(path: copy.name, directoryHint: .notDirectory)
     }
 
     private static func place(of app: DocumentApp) -> URL? {

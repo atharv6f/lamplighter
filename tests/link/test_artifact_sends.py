@@ -263,6 +263,15 @@ def test_a_copy_that_is_there_says_where_and_can_be_undone(ready: Desk) -> None:
     assert sent.effect is not None
 
 
+def test_a_copy_you_took_back_says_so(ready: Desk) -> None:
+    ready.answers(ready.sent(), "yes")
+    (sent,) = ready.shown()
+    assert sent.effect is not None
+    run(ready.loop.ledger.mark_undone(sent.effect, sent.effect))
+    (back,) = ready.shown()
+    assert (back.state, back.can_undo) == ("taken_back", False)
+
+
 def test_your_no_sends_nothing_and_says_so(ready: Desk) -> None:
     ready.answers(ready.sent(), "no")
     (kept,) = ready.shown()

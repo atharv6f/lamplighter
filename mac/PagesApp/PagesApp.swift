@@ -12,12 +12,15 @@ private struct Request: Decodable {
     let to: String
 }
 
+/// It is opened with two paths: the file with the request, and the one for its answer.
 @main
 struct PagesApp {
     @MainActor static func main() {
-        let given = FileHandle.standardInput.readDataToEndOfFile()
-        guard let request = try? JSONDecoder().decode(Request.self, from: given) else { exit(1) }
-        FileHandle.standardOutput.write(Data(answer(request).utf8))
+        let paths = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
+        guard paths.count == 2, let given = try? Data(contentsOf: paths[0]),
+            let request = try? JSONDecoder().decode(Request.self, from: given)
+        else { exit(1) }
+        try? Data(answer(request).utf8).write(to: paths[1], options: .withoutOverwriting)
     }
 
     @MainActor private static func answer(_ request: Request) -> String {

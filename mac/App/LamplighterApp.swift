@@ -77,7 +77,7 @@ struct LamplighterApp: App {
             settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
             opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
             copies: DiskCopies(under: files.temporaryFolder()),
-            documents: OpenedDocuments.ofThisApp(commands: ProcessRunner()))
+            documents: OpenedDocuments.ofThisApp())
         return OwnersApp(ports: ports, built: built)
     }
 }

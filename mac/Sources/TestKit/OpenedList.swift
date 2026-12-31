@@ -28,7 +28,7 @@ public actor OpenedList: DocumentApps {
 
     /// Puts the copy on the list, once.
     public func put(_ data: Data, as copy: OpenedCopy) -> Bool {
-        guard copies[copy] == nil else { return false }
+        guard copy.staysInItsFolder, copies[copy] == nil else { return false }
         copies[copy] = data
         return true
     }

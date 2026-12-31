@@ -1,6 +1,6 @@
 // The copies that Word and Pages open against their port's checks, in a scratch
 // folder of the test's own, and how Pages is asked through the small app. A made-up
-// runner plays that app, so none is ever opened.
+// one plays that app, so none is ever opened.
 
 import Foundation
 import PortChecks
@@ -17,34 +17,23 @@ private func scratchFolder() -> URL {
 }
 
 /// Plays the small app: writes a file where it is asked to, and says this.
-private actor PlayedHelper: CommandRunner {
+private actor PlayedHelper {
     private let says: String
-    private(set) var asked: [String: String] = [:]
-    private(set) var command: Command?
+    private(set) var asked: [String: String]?
 
     init(_ says: String) { self.says = says }
 
-    func run(
-        _ command: Command, input: [UInt8], timeLimit: Double, outputCap: Int
-    ) async -> ShortRun {
-        self.command = command
-        let request = FileManager.default.contents(atPath: command.arguments[4]) ?? Data()
-        asked = (try? JSONDecoder().decode([String: String].self, from: request)) ?? [:]
-        try? Data("from Pages".utf8).write(to: URL(fileURLWithPath: asked["to"] ?? ""))
-        try? Data(says.utf8).write(to: URL(fileURLWithPath: command.arguments[6]))
-        return ShortRun(ending: .exited(0), output: [], outputCut: false, errorByteCount: 0)
+    func run(_ request: URL, _ answer: URL) {
+        let given = (try? Data(contentsOf: request)) ?? Data()
+        asked = try? JSONDecoder().decode([String: String].self, from: given)
+        try? Data("from Pages".utf8).write(to: URL(fileURLWithPath: asked?["to"] ?? ""))
+        try? Data(says.utf8).write(to: answer)
     }
-
-    func start(
-        _ command: Command, input: [UInt8], timeLimit: Double?, lineCap: Int
-    ) async -> LongRunStart { .couldNotStart }
 }
 
 private func apps(under folder: URL, _ says: String = "") -> (OpenedDocuments, PlayedHelper) {
     let helper = PlayedHelper(says)
-    return (
-        OpenedDocuments(folder: folder, helper: "/made-up/Helper.app", commands: helper), helper
-    )
+    return (OpenedDocuments(folder: folder) { await helper.run($0, $1) }, helper)
 }
 
 @Test func theMacPassesTheDocumentAppsChecks() async {
@@ -71,7 +60,7 @@ private func apps(under folder: URL, _ says: String = "") -> (OpenedDocuments, P
                 CopyBytes(
                     data: Data("made up".utf8),
                     sha256: "48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9")))
-    #expect(await helper.command == nil)
+    #expect(await helper.asked == nil)
 }
 
 @Test func pagesIsAskedThroughTheSmallApp() async throws {
@@ -84,8 +73,7 @@ private func apps(under folder: URL, _ says: String = "") -> (OpenedDocuments, P
         return
     }
     #expect(bytes.data == Data("from Pages".utf8))
-    #expect(await helper.asked["name"] == "Harvest plan")
-    #expect(await helper.command?.arguments.last == "/made-up/Helper.app")
+    #expect(await helper.asked?["name"] == "Harvest plan")
     // Nothing of the asking stays beside the copy.
     #expect(
         try FileManager.default.contentsOfDirectory(

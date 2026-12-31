@@ -24,6 +24,12 @@ public struct OpenedCopy: Sendable, Hashable {
         self.id = id
         self.name = name
     }
+
+    /// Whether the id and the name can only lead to a file in the copy's own folder.
+    public var staysInItsFolder: Bool {
+        id.wholeMatch(of: /[A-Za-z0-9-]{1,100}/) != nil
+            && !name.contains("/") && !["", ".", ".."].contains(name)
+    }
 }
 
 /// The bytes of a copy, and their SHA-256 in small hexadecimal letters.
