@@ -160,8 +160,8 @@ def make_or_change(before: Sequence[ArtifactHead]) -> str:
     return _HERE_ALREADY.format(others=_OTHERS, lines="\n".join(lines))
 
 
-def was_told_of_others(calls: Sequence[CallRecord]) -> bool:
-    """Say whether this run was already told what the chat had before it."""
+def names_others(calls: Sequence[CallRecord]) -> bool:
+    """Say whether an answer to one of the calls names what the chat had before."""
     return was_told(calls, _OTHERS)
 
 

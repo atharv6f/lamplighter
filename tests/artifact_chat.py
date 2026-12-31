@@ -105,6 +105,17 @@ class ArtifactChat:
         turned = asyncio.run(run_turn(session, self.spec, self.loop.deps))
         assert not isinstance(turned, Failure), turned
 
+    def reply_with(self, said: Sequence[ScriptedReply]) -> None:
+        """Send a message that the model answers with exactly these replies."""
+        self.messages += 1
+        sent = inbound(f"m{self.messages}", "Go on.", SESSION)
+        accepted = asyncio.run(self.loop.inbox.accept(sent))
+        assert not isinstance(accepted, Failure), accepted
+        left = iter(said)
+        self.loop.model = ModelByRequest(lambda _: next(left))
+        turned = asyncio.run(run_turn(SESSION, self.spec, self.loop.deps))
+        assert not isinstance(turned, Failure), turned
+
     def results(self, session: str = SESSION) -> list[JsonObject]:
         """Give the payload of every tool result of the session."""
         events = asyncio.run(self.loop.events(session))

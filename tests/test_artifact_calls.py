@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.adapters.scripted_model import ScriptedReply
 from lamplighter.core import ArtifactParts, artifact_replies
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
@@ -30,6 +31,7 @@ from lamplighter.ports import (
     SentLink,
     SetLook,
     SetTitle,
+    TextPart,
     WritePart,
     look_problem,
 )
@@ -395,6 +397,23 @@ def test_a_later_run_that_writes_at_once_makes_none_until_it_was_told(
     assert "artifact" not in early
     # It was told, so the one it asks for now is one that is wanted.
     assert saved(later)[0] != artifact_id
+
+
+def test_two_written_in_one_reply_are_both_stopped_until_it_was_told(
+    chat: ArtifactChat,
+) -> None:
+    made_by(chat)
+    asked = [replace(make(PLAN), id=f"two{place}") for place in (1, 2)]
+    said: list[ScriptedReply] = [
+        ScriptedReply(tuple(asked), "tool_calls"),
+        ScriptedReply((replace(asked[0], id="again"),), "tool_calls"),
+        ScriptedReply((TextPart("Done."),), "end"),
+    ]
+    chat.reply_with(said)
+    first, second, again = chat.results()[-3:]
+    assert plain_text(first).startswith("Nothing was made. Stop first.")
+    assert plain_text(second).startswith("Nothing was made. Stop first.")
+    assert plain_text(again).startswith("Saved. ")
 
 
 def test_what_this_run_made_does_not_stand_in_the_way_of_a_second_one(
