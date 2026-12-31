@@ -332,3 +332,15 @@ def test_a_failed_run_keeps_its_own_reason_and_no_guess_at_what_goes_wrong() -> 
     )
     (entry,) = run_entries((failed,), NOW)
     assert (entry.kind, entry.otherwise) == ("failed_run", None)
+
+
+def test_what_a_check_told_does_not_hide_a_run_of_yours_that_failed() -> None:
+    chat = fold("a" * 64, reason="failed")
+    told = fold("a" * 64, started_at="2026-12-20T08:00:00.000Z", must="Sign it").run
+    assert chat.run is not None and told is not None
+    told = dataclasses.replace(told, trigger="found")
+    after = dataclasses.replace(chat, run=told, own_run=chat.run, found_runs=(told,))
+    assert kinds(after) == [
+        ("failed_run", f"failed_run:{chat.run.id}"),
+        ("yours_to_do", f"yours_to_do:{told.id}"),
+    ]

@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.core.event_types import RUN_SEEN
 from lamplighter.core.link import run_entries
+from lamplighter.core.link.project_run import run_seen
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import Failure, FindingQuestion, NewEvent, Outbound
 from tests.check_chat_kit import CheckChat, run, says
@@ -91,6 +93,22 @@ def test_what_you_must_do_needs_you_until_you_write(chat: CheckChat) -> None:
 
     chat.write("I signed it.", says("Good."))
     assert run_entries((chat.folded,), now) == ()
+
+
+def test_what_you_must_do_is_done_once_you_mark_it(chat: CheckChat) -> None:
+    now = chat.clock.now()
+    chat.found(finding(**MUST))
+    chat.tick()
+    # News after it, so that it is no longer the chat's newest run.
+    chat.found(finding("two", headline="Parking is free"))
+    chat.tick()
+    before = chat.folded
+    (left,) = before.found_runs
+
+    marked = replace(chat.events[-1], type=RUN_SEEN, payload={"runs": [left.id]})
+    after = run_seen(before, marked)
+    assert after is not None
+    assert run_entries((after.fold,), now) == ()
 
 
 def test_a_question_has_ready_answers_and_your_answer_closes_it(
