@@ -50,12 +50,14 @@ def handed_reply(
 ) -> FirstReply:
     """Give the reply that makes the call, in the account it goes to.
 
+    `accounts` has the main one of each app first, and that one is used when the
+    call names none. The card names it, and you can move the call to another.
     With no account of its app the call keeps the app's own name, which no tool
     has, so it is answered as an unknown one.
     """
     of_app = [each for each in accounts if each.service == handed.service]
     named = next((each for each in of_app if each.id == handed.account), None)
-    found = named if handed.account is not None else _picked(of_app)
+    found = named if handed.account is not None else next(iter(of_app), None)
     account = handed.account or handed.service if found is None else found.id
     call = ToolCallPart(
         id=call_id, name=full_name(account, handed.tool), arguments=handed.arguments
@@ -69,13 +71,6 @@ def handed_reply(
         rule = "there"
     pick = saved_pick(call_id, found, rule, several=several, asked_as=call_id)
     return FirstReply(reply, (pick,))
-
-
-def _picked(of_app: Sequence[Account]) -> Account | None:
-    # The main one, or the first when none is, as when each is used only when you
-    # name it: the card names it, and you can move the call to another.
-    main = next((each for each in of_app if each.main), None)
-    return main or next(iter(of_app), None)
 
 
 def always_asked(decision: Decision) -> Decision:

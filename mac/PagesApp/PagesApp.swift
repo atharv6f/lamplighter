@@ -16,11 +16,12 @@ private struct Request: Decodable {
 @main
 struct PagesApp {
     @MainActor static func main() {
-        let paths = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
-        guard paths.count == 2, let given = try? Data(contentsOf: paths[0]),
+        let paths = Array(CommandLine.arguments.dropFirst())
+        guard paths.count == 2, let given = FileManager.default.contents(atPath: paths[0]),
             let request = try? JSONDecoder().decode(Request.self, from: given)
         else { exit(1) }
-        try? Data(answer(request).utf8).write(to: paths[1], options: .withoutOverwriting)
+        try? Data(answer(request).utf8).write(
+            to: URL(fileURLWithPath: paths[1]), options: .withoutOverwriting)
     }
 
     @MainActor private static func answer(_ request: Request) -> String {

@@ -40,6 +40,8 @@ private let fileWriters: Set<String> = [
     "Sources/TestKit/RecordingTransport.swift",
     // The trial app's count of presses, with --press-count.
     "TrialApp/PressCountProbe.swift",
+    // The small app for Pages writes its answer into the file it is given.
+    "PagesApp/PagesApp.swift",
 ]
 
 private let onlyIn: [Forbidden] =
@@ -123,7 +125,11 @@ private let nowhere: [Forbidden] =
 /// environment. The trial app and `TestKit`, which the owner's app never
 /// links, may.
 private let notInTheOwnersApp: [Forbidden] = [
-    Forbidden(name: "CommandLine", pattern: word("CommandLine"), allowedIn: []),
+    // The small app for Pages is told by two paths where its request and its answer
+    // are. It does one thing, which no argument can change.
+    Forbidden(
+        name: "CommandLine", pattern: word("CommandLine"),
+        allowedIn: ["PagesApp/PagesApp.swift"]),
     Forbidden(name: "getenv", pattern: word("getenv"), allowedIn: []),
     Forbidden(
         name: "ProcessInfo's environment or arguments",
