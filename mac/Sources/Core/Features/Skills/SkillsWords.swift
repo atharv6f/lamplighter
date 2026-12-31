@@ -60,8 +60,6 @@ public enum SkillsWords {
     public static let look: AppWords = "Look"
     /// The press that goes back from the version in use.
     public static let goBack: AppWords = "Go back"
-    /// The same press on the page of versions, as the canvas words it.
-    public static let goBackWithTouchID: AppWords = "Go back, with Touch ID"
     /// The press that changes a limit.
     public static let change: AppWords = "Change"
     /// The press that saves a form.
@@ -178,11 +176,11 @@ public enum SkillsWords {
     /// Starts a suggestion's trial.
     public static let tryIt: AppWords = "Try it"
     /// Puts a suggestion in use that has no trial to go through.
-    public static let putInUse: AppWords = "Put in use, with Touch ID"
-    /// Puts a suggestion in use, as the canvas words it.
-    public static let promote: AppWords = "Promote, with Touch ID"
-    /// Puts a suggestion in use before the wait does, as the canvas words it.
-    public static let promoteNow: AppWords = "Promote now, with Touch ID"
+    public static let putInUse: AppWords = "Put in use"
+    /// Puts a suggestion in use.
+    public static let promote: AppWords = "Promote"
+    /// Puts a suggestion in use before the wait does.
+    public static let promoteNow: AppWords = "Promote now"
     /// Takes a suggestion out of its trial.
     public static let withdraw: AppWords = "Withdraw"
     /// A promotion that waits for the owner, beside its dot.

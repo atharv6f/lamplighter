@@ -81,7 +81,7 @@ private struct DeletedRowView: View {
                 detail: { Phrase(row.line, .note) },
                 control: { control })
             if let act = presses.control(of: row.id) {
-                PageActAfter(control: act, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: act, pressAgain: nil)
             }
         }
     }

@@ -55,7 +55,7 @@ private struct ChatPhoneBarRow: View {
             .padding(.trailing, Space.inCard)
             .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.fill))
             if let control = move.control {
-                ChatsInOrderActAfter(control: control, zone: context.zone) {
+                ChatsInOrderActAfter(control: control) {
                     await move.carryOnHere()
                 }
             }

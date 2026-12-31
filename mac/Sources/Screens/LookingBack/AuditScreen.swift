@@ -150,7 +150,7 @@ private struct AuditRunCard: View {
             }
             if let acts = context.acts {
                 AuditLabelActs(
-                    run: facts.run, zone: context.zone, acts: acts, skip: skip, labelled: labelled)
+                    run: facts.run, acts: acts, skip: skip, labelled: labelled)
             }
         }
         .padding(Space.cards)
@@ -166,7 +166,6 @@ private struct AuditRunCard: View {
 /// buttons wait.
 private struct AuditLabelActs: View {
     let run: RunId
-    let zone: DrawingZone
     let skip: @MainActor () -> Void
     /// The label was saved.
     let labelled: @MainActor () -> Void
@@ -174,11 +173,10 @@ private struct AuditLabelActs: View {
     @State private var pressed: String?
 
     init(
-        run: RunId, zone: DrawingZone, acts: ActRunner, skip: @escaping @MainActor () -> Void,
+        run: RunId, acts: ActRunner, skip: @escaping @MainActor () -> Void,
         labelled: @escaping @MainActor () -> Void
     ) {
         self.run = run
-        self.zone = zone
         self.skip = skip
         self.labelled = labelled
         _label = State(initialValue: acts.control(for: Calls.auditLabel))
@@ -195,7 +193,7 @@ private struct AuditLabelActs: View {
             }
             .disabled(!label.state.isAtAnEnd)
             if let pressed {
-                ActLines(control: label, zone: zone) { press(pressed) }
+                ActLines(control: label) { press(pressed) }
             }
         }
         .onChange(of: label.state) { _, state in

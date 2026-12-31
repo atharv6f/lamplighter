@@ -1414,6 +1414,7 @@
     "text": "made-up text"
    }
   ],
+  "leave_out": true,
   "step": "made-up ItemId"
  },
  "Candidate": {
@@ -7860,6 +7861,7 @@
   "zone": "made-up text"
  },
  "OwnerSettings": {
+  "authentication": "never",
   "day_follows_zone": true,
   "default_answers": "explain",
   "default_mode": "auto",
@@ -8293,6 +8295,9 @@
   "accepts": [
    "code"
   ],
+  "accepts_always": [
+   "code"
+  ],
   "account": {
    "address": "made-up text",
    "app": "made-up text",
@@ -8405,6 +8410,7 @@
    }
   ],
   "code": "made-up text",
+  "deletes": true,
   "ended_at": "2026-12-09T22:15:04Z",
   "ended_on": "phone",
   "ending": "run_ended",
@@ -8796,6 +8802,7 @@
       "text": "made-up text"
      }
     ],
+    "leave_out": true,
     "step": "made-up ItemId"
    }
   ],
@@ -8811,6 +8818,9 @@
   "at_pos": 7,
   "question": {
    "accepts": [
+    "code"
+   ],
+   "accepts_always": [
     "code"
    ],
    "account": {
@@ -8899,6 +8909,7 @@
     }
    ],
    "code": "made-up text",
+   "deletes": true,
    "ended_at": "2026-12-09T22:15:04Z",
    "ended_on": "phone",
    "ending": "run_ended",
@@ -9161,6 +9172,9 @@
     "accepts": [
      "code"
     ],
+    "accepts_always": [
+     "code"
+    ],
     "account": {
      "address": "made-up text",
      "app": "made-up text",
@@ -9223,6 +9237,7 @@
      }
     ],
     "code": "made-up text",
+    "deletes": true,
     "ended_at": "2026-12-09T22:15:04Z",
     "ended_on": "phone",
     "ending": "run_ended",
@@ -9381,6 +9396,7 @@
       "text": "made-up text"
      }
     ],
+    "leave_out": true,
     "step": "made-up ItemId"
    }
   ],
@@ -13573,6 +13589,7 @@
   "at_pos": 7,
   "rev": "made-up Rev",
   "settings": {
+   "authentication": "never",
    "day_follows_zone": true,
    "default_answers": "explain",
    "default_mode": "auto",
@@ -13585,6 +13602,7 @@
   }
  },
  "SettingsSetParams": {
+  "authentication": "never",
   "day_follows_zone": true,
   "default_answers": "explain",
   "default_mode": "auto",
@@ -13598,6 +13616,7 @@
  "SettingsSetReturns": {
   "at_pos": 7,
   "settings": {
+   "authentication": "never",
    "day_follows_zone": true,
    "default_answers": "explain",
    "default_mode": "auto",
@@ -16633,6 +16652,9 @@
     "accepts": [
      "code"
     ],
+    "accepts_always": [
+     "code"
+    ],
     "account": {
      "address": "made-up text",
      "app": "made-up text",
@@ -16695,6 +16717,7 @@
      }
     ],
     "code": "made-up text",
+    "deletes": true,
     "ended_at": "2026-12-09T22:15:04Z",
     "ended_on": "phone",
     "ending": "run_ended",

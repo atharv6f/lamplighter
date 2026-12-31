@@ -1,5 +1,5 @@
-// The privacy page: the switch that keeps all work on this Mac, whether what
-// can't be undone needs a finger, and what was sent from this Mac today, by
+// The privacy page: the switch that keeps all work on this Mac, whether
+// approvals are signed with this Mac's key, and what was sent from this Mac today, by
 // where it went.
 
 import Core
@@ -37,16 +37,16 @@ struct SetPrivacyPage: View {
         PlacePage(SetPrivacyWords.title, width: .settings) {
             SettingsGroup {
                 if let offline = state.offline { offlineRow(offline) }
-                if let on = state.needsTouchID, context.opens(.settings(.signedConfirmation)) {
+                if let on = state.signs, context.opens(.settings(.signedConfirmation)) {
                     // A key takes several steps to set up and to remove, so
                     // the switch opens their page and moves once they are done.
-                    SettingsSwitchRow(name: SetPrivacyWords.touchID, isOn: on) { _ in
+                    SettingsSwitchRow(name: SetPrivacyWords.signing, isOn: on) { _ in
                         context.navigation.open(.settings(.signedConfirmation))
                     }
                 }
             }
             if let control = keepSwitch.control {
-                KeepHereAfter(keepSwitch: keepSwitch, control: control, zone: context.zone)
+                KeepHereAfter(keepSwitch: keepSwitch, control: control)
             }
             SettingsGroup(SetPrivacyWords.sentToday) {
                 switch state.today {

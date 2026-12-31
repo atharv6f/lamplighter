@@ -11,14 +11,14 @@ public enum NeedsYouWords {
     /// Shows the rows past the first five.
     public static func more(_ count: Int) -> AppWords { countWords(count) + " more" }
     /// Puts a thing off until tomorrow morning.
-    public static let later: AppWords = "Later"
+    public static let later: AppWords = "Remind me tomorrow"
     /// In place of the card of a thing put off, before the way to bring it
     /// back.
     public static func comesUpAgain(_ at: Date, now: Date, zone: DrawingZone) -> AppWords {
-        "This comes up again " + dueInSentence(at, now: now, in: zone) + ". "
+        "Reminder set for " + dueInSentence(at, now: now, in: zone)
     }
     /// Brings back now a thing that was put off.
-    public static let bringBack: AppWords = "Bring it back"
+    public static let bringBack: AppWords = "Undo"
     /// Takes a run's card away, once the owner has seen to it.
     public static let done: AppWords = "Done"
     /// Starts a chat's failed run again.

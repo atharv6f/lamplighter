@@ -96,7 +96,7 @@ struct ArtifactPanel: View {
             // left is drawn behind them.
             head.background(alignment: .leading) { edge }.zIndex(1)
             VStack(spacing: 0) {
-                ArtifactRenameLines(rename: rename, zone: context.zone)
+                ArtifactRenameLines(rename: rename)
                 if let earlier = versions.shown, !isGone {
                     // Another version is another view.
                     EarlierVersionView(versions: versions, earlier: earlier, context: context)

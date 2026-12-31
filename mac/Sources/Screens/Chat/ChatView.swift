@@ -264,7 +264,7 @@ struct ChatView: View {
             if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending, !putOff {
                 NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
                     .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
-                NeedsYouAfter(zone: context.zone)
+                NeedsYouAfter()
             } else if !state.isEarlierVersion {
                 NeedsYouHereView(place: place, context: context)
             }
@@ -513,7 +513,7 @@ private struct ChatAbove: View {
             // of the list, above the composer.
             if let card = again.card {
                 ChallengeCardView(
-                    card: card, state: again.state, zone: context.source.loader.ownerZone,
+                    card: card, state: again.state,
                     confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
             }
             if let after = actAfter(

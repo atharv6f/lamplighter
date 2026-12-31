@@ -118,7 +118,7 @@ struct SkillVersionsPage: View {
         }
         .off(goBack == nil ? ActWords.notRunning : nil)
         if let goBack {
-            PageActAfter(control: goBack, zone: context.zone, pressAgain: nil)
+            PageActAfter(control: goBack, pressAgain: nil)
         }
     }
 

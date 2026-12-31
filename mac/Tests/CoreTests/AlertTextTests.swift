@@ -114,7 +114,7 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
     #expect(
         text
             == NotificationText(
-                title: "Trip to Lisbon", body: "Save this draft? Lunch on Friday",
+                title: "Trip to Lisbon", body: "Save draft? Lunch on Friday",
                 whenHidden: "A question is waiting"))
 }
 
@@ -122,7 +122,7 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
     let told = Told()
     let text = told.ask(["label": .string("wrote_file"), "target": marked("a.txt"), "job": job])
     #expect(text?.title == "Inbox digest")
-    #expect(text?.body == "Save this file? a.txt")
+    #expect(text?.body == "Save file? a.txt")
 }
 
 @MainActor @Test func aHelpersQuestionIsToldOnceUnderTheChatItWorksFor() throws {
@@ -271,7 +271,7 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
     let told = Told()
     #expect(
         told.ask(["label": .string("ran_command"), "target": marked("login --token=made-up-1")])?
-            .body == "Run this command?")
+            .body == "Run command?")
     #expect(
         told.end(long, reply: "The password is made-up-word.")?.body == "A long answer is ready")
     told.bring(
@@ -286,10 +286,10 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
         told.ask([
             "label": .string("wrote_file"),
             "target": unseen("a\u{202E}b", at: 1, name: "RIGHT-TO-LEFT OVERRIDE"),
-        ])?.body == "Save this file? a[RIGHT-TO-LEFT OVERRIDE]b")
+        ])?.body == "Save file? a[RIGHT-TO-LEFT OVERRIDE]b")
     #expect(
         told.ask(["label": .string("wrote_file"), "target": marked("c.txt", source: "outside")])?
-            .body == "Save this file? From outside: c.txt")
+            .body == "Save file? From outside: c.txt")
 }
 
 @MainActor @Test func aKeysNotificationSaysWhichOfTheTwo() {

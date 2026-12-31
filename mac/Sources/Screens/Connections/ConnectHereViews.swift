@@ -237,9 +237,9 @@ struct JobConnectCard: View {
             // The card of the owner's yes has a "Cancel" and a button of its own.
             if !isOpen, acts.useAccount?.card == nil { presses }
             MemoryAfter(
-                control: acts.useAccount, zone: context.zone,
+                control: acts.useAccount,
                 confirm: { await acts.useAccount?.pressConfirming() })
-            MemoryAfter(control: acts.goWithout, zone: context.zone)
+            MemoryAfter(control: acts.goWithout)
         }
         .fixedSize(horizontal: false, vertical: true)
         .holdingRead(Calls.connectorList, ConnectorListParams(), in: context.source.loader)
@@ -247,8 +247,9 @@ struct JobConnectCard: View {
     }
 
     private var presses: some View {
-        FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+        ApprovalButtons {
             LaterPress(entry: entry, context: context)
+        } answers: {
             MemoryActButton(
                 ConnectHereWords.goOnWithout, height: .small,
                 maySend: context.memoryMaySend(Calls.jobGoWithout), state: acts.goWithout?.state

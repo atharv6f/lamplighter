@@ -19,11 +19,6 @@ struct LamplighterApp: App {
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
-    /// This Mac's signing keys, and the mark on a card whose touch signs with them.
-    private static let signer = EnclaveKey()
-    @MainActor private static let mark = makeMark(signer)
-    @MainActor private static let markSource = FingerMarkSource { mark.view }
-
     init() {
         putBackNoKeptWindows()
     }
@@ -34,7 +29,6 @@ struct LamplighterApp: App {
                 .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
-                .environment(\.fingerMark, Self.markSource)
         }
         .commands {
             ShellCommands(
@@ -46,13 +40,6 @@ struct LamplighterApp: App {
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)
-    }
-
-    /// Made in a function, since a start value may not use the signer, an actor.
-    @MainActor private static func makeMark(_ signer: EnclaveKey) -> FingerMark {
-        FingerMark(
-            holdsKey: { await signer.heldKeys().contains($0) },
-            sign: { await signer.sign($0, withKey: $1, confirmedIn: $2) })
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
@@ -73,7 +60,7 @@ struct LamplighterApp: App {
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
             commands: ProcessRunner(), files: files, presence: TouchPresence(),
-            signer: signer, finger: mark, events: WorkspaceEvents.fromThisMac(),
+            signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil),
             notifier: UserNotifier(whenHidden: AlertRules.whenHidden.map(\.text)),
             opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),

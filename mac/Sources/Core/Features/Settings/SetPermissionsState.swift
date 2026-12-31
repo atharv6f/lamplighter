@@ -12,6 +12,20 @@ public struct SetPermissionsState: Sendable, Equatable {
     public let rules: SetPermissionsRules
     /// The folders opened.
     public let folders: SetPermissionsFolders
+    /// Which approvals macOS asks the owner to confirm. Nil until it is read.
+    public let authentication: SetPermissionsAuthentication?
+}
+
+/// "Require authentication", as the service has it.
+public struct SetPermissionsAuthentication: Sendable, Equatable {
+    /// The choice now.
+    public let chosen: Authentication
+    /// It in words.
+    public let shown: ShownValue
+    /// Whether it may be changed now.
+    public let set: MaySend
+    /// The settings' mark, which a change passes back.
+    public let rev: Rev
 }
 
 /// The rules, as the read has them.
@@ -91,24 +105,37 @@ public struct SetPermissionsInputs: Sendable {
     public let rules: ReadState<RuleListReturns>
     /// The folders opened.
     public let folders: ReadState<DiskFolderListReturns>
+    /// The owner's settings.
+    public let settings: ReadState<SettingsGetReturns>
     /// What the last hello of the source said it offers.
     public let facts: LinkFacts?
 
     /// Gathers the inputs.
     public init(
         state: WatcherState, rules: ReadState<RuleListReturns>,
-        folders: ReadState<DiskFolderListReturns>, facts: LinkFacts?
+        folders: ReadState<DiskFolderListReturns>, settings: ReadState<SettingsGetReturns>,
+        facts: LinkFacts?
     ) {
         self.state = state
         self.rules = rules
         self.folders = folders
+        self.settings = settings
         self.facts = facts
     }
 }
 
 /// The permissions page from its inputs.
 public func setPermissionsState(_ inputs: SetPermissionsInputs) -> SetPermissionsState {
-    SetPermissionsState(rules: rules(inputs), folders: folders(inputs))
+    SetPermissionsState(
+        rules: rules(inputs), folders: folders(inputs), authentication: authentication(inputs))
+}
+
+private func authentication(_ inputs: SetPermissionsInputs) -> SetPermissionsAuthentication? {
+    guard let answer = inputs.settings.answer, let chosen = answer.settings.authentication
+    else { return nil }
+    return SetPermissionsAuthentication(
+        chosen: chosen, shown: SetPermissionsWords.authenticationChoice.shown(chosen),
+        set: inputs.state.maySend(Calls.settingsSet.row, offered: inputs.facts), rev: answer.rev)
 }
 
 private func rules(_ inputs: SetPermissionsInputs) -> SetPermissionsRules {

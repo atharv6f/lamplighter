@@ -117,8 +117,8 @@ struct HomeView: View {
                 .overlay(alignment: .topLeading) {
                     PartsHost(kind: .homeComposerList, plugged: parts, context: context)
                 }
-                ModelUseAfter(presses: answering.own.adding, zone: context.zone)
-                NewChatsAfter(presses: answering.forNewChats, zone: context.zone)
+                ModelUseAfter(presses: answering.own.adding)
+                NewChatsAfter(presses: answering.forNewChats)
             }
             .onChange(of: answering.own.adding.isGiven) { Task { await answering.own.added() } }
             .onChange(of: answering.own.adding.isGiving) { _, isGiving in
@@ -254,7 +254,7 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
     @ViewBuilder private var parts: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: context.zone,
+                card: card, state: control.state,
                 confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
         }
         if let after = startAfter(

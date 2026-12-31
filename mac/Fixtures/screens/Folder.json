@@ -369,7 +369,7 @@
           "unseen": []
         },
         "tool": "push_branch",
-        "label": "used_tool",
+        "label": "pushed_branch",
         "action_class": "irreversible",
         "arguments": [
           {

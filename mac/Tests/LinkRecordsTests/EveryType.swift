@@ -763,6 +763,7 @@ let otherTypes: [Any.Type] = [
     ReminderRepeat.self,
     FoundKind.self,
     PermissionKind.self,
+    Authentication.self,
     FailureKind.self,
     FailureEffect.self,
     Place.self,

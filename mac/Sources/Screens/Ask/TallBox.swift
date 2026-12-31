@@ -23,6 +23,8 @@ struct TallBox<Content: View>: View {
     @Environment(\.mostBoxHeight) private var most
     /// The height of what it holds, once laid out.
     @State private var whole: CGFloat = 0
+    /// Whether some of it is below what the box shows.
+    @State private var hasMoreBelow = false
     /// What else stands in the foot of the chat's page, all heights together.
     @State private var beside: CGFloat? = nil
     @Environment(\.mostChatFoot) private var mostFoot
@@ -30,6 +32,8 @@ struct TallBox<Content: View>: View {
     private let mostWithRoom: CGFloat = 360
     /// A few lines, so that what is asked can still be read and scrolled.
     private let least: CGFloat = 96
+    /// A line and a half of text.
+    private let fade: CGFloat = 28
 
     var body: some View {
         if let usual = most {
@@ -39,13 +43,26 @@ struct TallBox<Content: View>: View {
                     $0.size.height
                 } action: {
                     whole = $0
+                    hasMoreBelow = $0 > most + 1
                     shows(min($0, most), $0)
                 }
             }
             .onScrollGeometryChange(for: [Double].self) {
                 [$0.visibleRect.maxY, $0.contentSize.height]
             } action: { _, now in
+                hasMoreBelow = now[1] - now[0] > 1
                 shows(now[0], now[1])
+            }
+            // A line the box ends inside of fades out, so it reads as going on.
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(
+                        colors: [.black, .black.opacity(hasMoreBelow ? 0 : 1)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: fade)
+                }
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(whole, most))

@@ -452,7 +452,7 @@
             "cut": false
           },
           "tool": "push_branch",
-          "label": "used_tool",
+          "label": "pushed_branch",
           "action_class": "irreversible",
           "arguments": [
             {
@@ -546,7 +546,7 @@
           "cut": false
         },
         "tool": "push_branch",
-        "label": "used_tool",
+        "label": "pushed_branch",
         "action_class": "irreversible",
         "arguments": [
           {

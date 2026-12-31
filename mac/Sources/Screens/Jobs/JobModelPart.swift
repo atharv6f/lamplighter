@@ -60,7 +60,7 @@ struct JobModelRow: View {
                 }
                 if let asked = change.asked { confirm(asked) }
                 if set.state == .done { whenItHolds }
-                PageActAfter(control: set, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: set, pressAgain: nil)
             }
         }
         .holdingModels(in: context.source.loader)

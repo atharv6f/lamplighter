@@ -127,11 +127,10 @@ struct SkillPage: View {
             }
         ) {
             SkillsShown(read: state.skill, tryAgain: tryAgain) { skill in
-                if let turn { PageActAfter(control: turn, zone: context.zone, pressAgain: nil) }
+                if let turn { PageActAfter(control: turn, pressAgain: nil) }
                 if let saved = skill.saved {
                     SkillSavedNotice(
-                        words: saved, name: name, to: skill.goBackTo, goBack: goBack,
-                        zone: context.zone)
+                        words: saved, name: name, to: skill.goBackTo, goBack: goBack)
                 }
                 sheet(skill)
             }
@@ -314,7 +313,6 @@ private struct SkillSavedNotice: View {
     let name: SkillName
     let to: Rev?
     let goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -330,7 +328,7 @@ private struct SkillSavedNotice: View {
                 }
             }
             if let to, let goBack {
-                PageActAfter(control: goBack, zone: zone) { press(goBack, to: to) }
+                PageActAfter(control: goBack) { press(goBack, to: to) }
             }
         }
     }

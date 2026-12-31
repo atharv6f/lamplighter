@@ -37,13 +37,12 @@ struct ArtifactTitle: View {
 /// and why a title wasn't saved.
 struct ArtifactRenameLines: View {
     let rename: ArtifactRename
-    let zone: DrawingZone
 
     var body: some View {
         if rename.typed != nil, let act = rename.act {
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ChatsInOrderWords.namingHint, .menuHint)
-                PageActAfter(control: act, zone: zone, pressAgain: nil)
+                PageActAfter(control: act, pressAgain: nil)
                 if act.state == .ended(.notSent) {
                     Phrase(ChatsInOrderWords.nameNotSaved, .note)
                 }

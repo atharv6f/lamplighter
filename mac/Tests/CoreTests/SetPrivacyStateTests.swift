@@ -95,13 +95,13 @@ private func page(
     #expect(page(left([])).offline == nil)
 }
 
-@Test func touchIDIsOnOnceAKeyIsEnrolled() {
+@Test func approvalsAreSignedOnceAKeyIsEnrolled() {
     let key = SigningKey(
         id: "made-up-key", publicKey: "bWFkZS11cA==", algorithm: "p256_sha256",
         anchor: .adminFile, enrolledAt: at, lastUsedAt: nil, uses: 0)
-    #expect(page(left([]), keys: [key]).needsTouchID == true)
-    #expect(page(left([]), keys: []).needsTouchID == false)
-    #expect(page(left([])).needsTouchID == nil)
+    #expect(page(left([]), keys: [key]).signs == true)
+    #expect(page(left([]), keys: []).signs == false)
+    #expect(page(left([])).signs == nil)
 }
 
 @Test func thePeriodIsTheOwnersDaysToTheEndOfToday() {

@@ -98,7 +98,7 @@ private struct SentRowView: View {
                     }
                 }
             }
-            SentUndoAfter(row: row, undo: undo, zone: context.zone)
+            SentUndoAfter(row: row, undo: undo)
                 .padding(.horizontal, Space.inCard)
         }
     }
@@ -128,14 +128,13 @@ private struct SentUndoButton: View {
 private struct SentUndoAfter: View {
     let row: SentRow
     let undo: SentUndo
-    let zone: DrawingZone
 
     var body: some View {
         if undo.pressed == row.id {
             VStack(alignment: .leading, spacing: Space.related) {
                 if let apply = undo.undo?.apply {
                     PageActAfter(
-                        control: apply, zone: zone, confirm: { await undo.confirm() },
+                        control: apply, confirm: { await undo.confirm() },
                         tryAgain: { await undo.tryAgain() }, pressAgain: nil)
                 }
                 switch undo.left {
@@ -253,7 +252,7 @@ struct SentOneScreen: View {
                         Phrase(why, .note)
                     }
                 }
-                SentUndoAfter(row: state.row, undo: undo, zone: context.zone)
+                SentUndoAfter(row: state.row, undo: undo)
             }
         }
         .holdingRead(Calls.runStep, call, in: loader)

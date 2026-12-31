@@ -148,7 +148,7 @@ private struct FirstModel: View {
                 }
                 if let waiting = state.waiting { Phrase(waiting, .note) }
                 if state.isNotRead { SetUpNotRead(context: context) }
-                ModelUseAfter(presses: presses.uses, zone: context.zone)
+                ModelUseAfter(presses: presses.uses)
             }
             TextLink(state.wayOut.words) { presses.leave(state.wayOut) }
         }
@@ -192,7 +192,7 @@ private struct FirstOnThisMac: View {
                     added: { Task { await presses.fileAdded() } })
             case .found(let found, let picked): list(found, picked: picked)
             }
-            ModelUseAfter(presses: presses.uses, zone: context.zone)
+            ModelUseAfter(presses: presses.uses)
             TextLink(SetUpWords.back) { presses.leaveThisMac() }
         }
         .windowSheet(presses.isSearching ? presses.search : nil) { search in

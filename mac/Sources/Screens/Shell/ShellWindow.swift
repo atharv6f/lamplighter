@@ -48,8 +48,6 @@ public struct ShellWindow: View {
     /// row among the chats if it asks something, so the list does not jump
     /// under the owner who reads it.
     @State private var keepsItsRow: SessionId?
-    /// Whether a sheet covers the page, so no card under it waits for a finger.
-    @State private var isUnderASheet = false
 
     /// The shell, drawn from the frame. `startService` runs `service_start`
     /// from the reader's band, `backToMine` leaves the trial copy (nil where
@@ -109,11 +107,8 @@ public struct ShellWindow: View {
             if hasNoPlace { frame.navigation.closeSearch() }
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
-        .environment(\.isUnderASheet, isUnderASheet)
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
             sheet?.view
-                .onAppear { isUnderASheet = true }
-                .onDisappear { isUnderASheet = false }
         }
         .onChange(of: frame.navigation.current, initial: true) { old, new in
             guard old.session != new.session || keepsItsRow == nil else { return }

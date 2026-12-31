@@ -445,7 +445,7 @@
             "unseen": []
           },
           "tool": "propose_job",
-          "label": "used_tool",
+          "label": "proposed_job",
           "action_class": "reversible_write",
           "arguments": [
             {
@@ -629,7 +629,7 @@
               "unseen": []
             },
             "tool": "propose_job",
-            "label": "used_tool",
+            "label": "proposed_job",
             "action_class": "reversible_write",
             "arguments": [
               {
@@ -789,7 +789,7 @@
                     "unseen": []
                   },
                   "tool": "propose_job",
-                  "label": "used_tool",
+                  "label": "proposed_job",
                   "action_class": "reversible_write",
                   "arguments": [
                     {

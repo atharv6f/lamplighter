@@ -92,8 +92,8 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
     #expect(
         rows.prefix(4).map { read($0.how) } == [
             "On its own, for Job search, 9:05 AM",
-            "You said yes with Touch ID, 10:14 AM", "You asked for it, 9:00 AM",
-            "You said yes, 6:42 PM",
+            "You approved it, 10:14 AM", "You asked for it, 9:00 AM",
+            "You approved it, 6:42 PM",
         ])
     #expect(rows.map(\.canUndo) == [true, false, false, false, false])
 }
@@ -123,7 +123,7 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
     #expect(page.when == "Today at 10:14 AM")
     #expect(
         page.story.map(\.words) == [
-            "Lamplighter asked you.", "You changed it and said yes with Touch ID.", "It went out.",
+            "Lamplighter asked you.", "You edited and approved it.", "It went out.",
         ])
     #expect(page.noWayBack == "An email can't be taken back.")
     #expect(page.arguments.isEmpty && page.askedFirst.isEmpty)

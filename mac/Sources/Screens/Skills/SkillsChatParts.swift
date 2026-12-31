@@ -233,7 +233,7 @@ struct SkillsCardBodyView: View {
         if let text = skill.text {
             VStack(alignment: .leading, spacing: Space.inCard) {
                 if let usedWhen = skill.usedWhen {
-                    MarkedTextView(usedWhen, role: .exact, outsideLabel: ShellWords.fromOutside)
+                    MarkedTextView(usedWhen, role: .pairValue, outsideLabel: ShellWords.fromOutside)
                 }
                 TextLink(skill.showsText ? SkillsWords.hideItsText : SkillsWords.showItsText) {
                     skill.showsText.toggle()
