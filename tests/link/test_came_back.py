@@ -26,16 +26,21 @@ from lamplighter.app.chat import Connectors
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import came_back
 from lamplighter.app.link.artifact_change import ChangeParts
-from lamplighter.app.link.artifact_sends import SendParts, artifact_sent_file
+from lamplighter.app.link.artifact_sends import (
+    SendParts,
+    agreed_file,
+    artifact_sent_file,
+)
 from lamplighter.app.link.came_back import CameBackParts, artifact_came_back
 from lamplighter.core import artifact_parts
 from lamplighter.core.returned_changes import words_of
 from lamplighter.ports import (
     ArtifactAt,
+    ArtifactSend,
+    BlobHandle,
     Failure,
     JsonObject,
     SentDocument,
-    SettledFile,
     TakeOutPart,
     WritePart,
 )
@@ -100,9 +105,17 @@ class Trip:
 
     def file(self) -> bytes:
         """The file that you and the copy last agreed on."""
+        file = agreed_file(self.saved())
+        assert file is not None
+        data = run(self.desk.bench.blobs.get(file.file))
+        assert isinstance(data, bytes), data
+        return data
+
+    def saved(self) -> ArtifactSend:
+        """Give the copy's own row."""
         send = run(self.desk.context.own.get(SendParts).sends.get(self.copy))
-        file = send.file if send.settled is None else send.settled.file
-        return run(self.desk.bench.blobs.get(file.file))
+        assert isinstance(send, ArtifactSend), send
+        return send
 
     def comes_back(self, *changes: Callable[[Document], Any]) -> records.CameBack:
         """Give what you are shown after these changes to the copy."""
@@ -115,7 +128,9 @@ class Trip:
         if self.place == "google_drive":
             self.drive.held[("drive", "f-1")] = SentDocument(data, AT)
         else:
-            added = run(self.desk.bench.blobs.put(data, "made-up/bytes")).sha256
+            kept = run(self.desk.bench.blobs.put(data, "made-up/bytes"))
+            assert isinstance(kept, BlobHandle), kept
+            added = kept.sha256
         return self.asks(added)
 
     def asks(self, added: str | None) -> object:
@@ -367,24 +382,31 @@ def test_too_many_changes_are_not_shown(
 
 def test_of_a_long_part_you_see_the_place_that_differs(in_word: Trip) -> None:
     long = "All of this stays. " * 400
-    in_word.settles(in_word.comes_back(add(long + "Go left.")))
-    in_word.settles(in_word.comes_back(), request=None)
-    came = in_word.comes_back(add(long + "Go left."), add(long + "Go right."))
-    for each in came.changes:
-        assert each.new.cut and len(each.new.text) <= 4_000
+    first = in_word.comes_back(add(long + "Go left."))
+    (added,) = first.changes
+    assert added.new.cut and len(added.new.text) == 4_000
+    in_word.settles(first, added.id)
+    (other,) = in_word.comes_back(say(long, long + "Go right.")).changes
+    # You see a few words of what stayed, and then the place.
+    assert (other.sort, other.new.cut, len(other.new.text)) == ("changed", True, 66)
+    assert other.new.text.endswith("All of this stays. Go right.")
+    assert other.old.text.endswith("All of this stays. Go left.")
 
 
 def test_a_copy_of_a_deleted_document_is_not_read(in_word: Trip) -> None:
     params = records.ArtifactDeleteParams(artifact=ARTIFACT, request_id="req-gone")
-    asyncio.run(in_word.desk.runner.run("artifact.delete", params, CLIENT))
+    gone = asyncio.run(in_word.desk.runner.run("artifact.delete", params, CLIENT))
+    assert isinstance(gone, dict), gone
     refused(in_word.asks("ab" * 32), "no_such")
+    file = records.ArtifactSentFileParams(send=in_word.copy, offset=None)
+    refused(run(artifact_sent_file(in_word.desk.context, file)), "no_such")
 
 
 def test_what_a_copy_was_settled_with_is_kept(in_word: Trip) -> None:
     came = in_word.comes_back(add("Call Mira."))
     in_word.settles(came)
-    send = run(in_word.desk.context.own.get(SendParts).sends.get(in_word.copy))
-    assert isinstance(send.settled, SettledFile)
+    send = in_word.saved()
+    assert send.settled is not None
     assert send.settled.file.file.sha256 == came.blob.id
     assert send.settled.part_ids[-1] is None
     file = in_word.shown().file

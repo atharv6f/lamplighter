@@ -31,6 +31,8 @@ from lamplighter.ports import (
     HandedCall,
     Inbound,
     JsonObject,
+    SavedProof,
+    ToolEntry,
     utc_text,
 )
 from tests.loop_kit import Loop, in_memory
@@ -73,7 +75,12 @@ class Press:
         turned = await run_turn(SESSION, handed_spec(self.spec, ()), self.loop.deps)
         assert not isinstance(turned, Failure), turned
 
-    def answers(self, text: Literal["yes", "no"], *changes: ChangedCall) -> None:
+    def answers(
+        self,
+        text: Literal["yes", "no"],
+        *changes: ChangedCall,
+        proof: SavedProof | None = None,
+    ) -> None:
         """Press a button on the card, with what you changed in it."""
         (asked,) = self.of(APPROVAL_ASKED)
         press = replace(
@@ -83,6 +90,7 @@ class Press:
             approval_id=str(asked.payload["approval_id"]),
             answer=text,
             changes=changes,
+            proof=proof,
             sent_at=self.now(),
             received_at=self.now(),
         )
@@ -99,6 +107,15 @@ class Press:
 
     def picks(self) -> list[SavedPick]:
         return [pick_of(each) for each in self.of(ACCOUNT_PICKED)]
+
+
+class _SeenByOthers(TwoMailboxes):
+    """The same tools, each of which others see the change of."""
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        return tuple(
+            replace(each, seen_by_others=True) for each in super().list_tools()
+        )
 
 
 def handed(call: HandedCall) -> Inbound:
@@ -153,10 +170,22 @@ def test_it_asks_also_where_a_rule_lets_the_same_call_run() -> None:
     [
         (spec_of(HOME), None, "gmail", "only"),
         (BOTH, None, "gmail", "main"),
+        (
+            spec_of(replace(HOME, main=False), replace(WORK, main=True)),
+            None,
+            "gmail2",
+            "main",
+        ),
         (BOTH, "gmail2", "gmail2", "there"),
         (spec_of(replace(HOME, main=False), WORK), None, "gmail", "main"),
     ],
-    ids=["the only one", "the main one", "the one named", "no main one"],
+    ids=[
+        "the only one",
+        "the main one",
+        "the main one, not the first",
+        "the one named",
+        "no main one",
+    ],
 )
 def test_the_account_it_goes_to(
     spec: RunSpec, account: str | None, goes_to: str, rule: str
@@ -186,7 +215,8 @@ def test_it_is_no_run_of_the_day_and_no_outside_text_is_read_by_its_start() -> N
 
 
 def test_a_yes_from_yesterday_is_carried_out_and_no_model_is_told_to_look() -> None:
-    press = Press(replace(BOTH, approval_ms=3 * 86_400_000))
+    # Others see it, so a model would be told to look again before it is done.
+    press = Press(replace(BOTH, approval_ms=3 * 86_400_000), tools=_SeenByOthers())
     asyncio.run(press.loop.clock.sleep(30 * 3_600))
-    press.answers("yes")
+    press.answers("yes", proof=SavedProof(kind="presence", by="touch_id"))
     assert press.tools.done == [("gmail__draft", DRAFT)]

@@ -39,6 +39,7 @@ from lamplighter.ports import (
     DeliveryReceipt,
     Failure,
     JsonObject,
+    Outcome,
     Plan,
     ToolEntry,
     ToolResult,
@@ -75,7 +76,9 @@ class MadeUpApps:
     done: list[tuple[str, JsonObject]] = field(
         default_factory=list[tuple[str, JsonObject]]
     )
-    answer: ToolResult = ToolResult("Made.", is_error=False, effect="done", undo=UNDO)
+    answer: ToolResult | Failure = ToolResult(
+        "Made.", is_error=False, effect="done", undo=UNDO
+    )
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         anything: JsonObject = {"type": "object", "properties": {}}
@@ -270,6 +273,18 @@ def test_a_copy_you_took_back_says_so(ready: Desk) -> None:
     run(ready.loop.ledger.mark_undone(sent.effect, sent.effect))
     (back,) = ready.shown()
     assert (back.state, back.can_undo) == ("taken_back", False)
+
+
+@pytest.mark.parametrize(("happened", "state"), [(True, "sent"), (False, "not_sent")])
+def test_a_send_nobody_could_tell_of_is_as_you_said_after(
+    ready: Desk, happened: bool, state: str
+) -> None:
+    ready.apps.answer = Failure("timeout", "unknown", "No answer came.", "test")
+    ready.answers(ready.sent(), "yes")
+    (lost,) = ready.shown()
+    assert lost.state == "unknown" and lost.effect is not None
+    run(ready.loop.ledger.resolve(lost.effect, Outcome(happened, "user", {})))
+    assert ready.shown()[0].state == state
 
 
 def test_your_no_sends_nothing_and_says_so(ready: Desk) -> None:
