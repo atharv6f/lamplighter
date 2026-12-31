@@ -299,7 +299,7 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
-/// An artifact made in a chat of a folder.
+/// An artifact and the chat it was made in.
 public struct FolderArtifact: Codable, Sendable, Equatable {
     /// What it is.
     public let artifact: Artifact

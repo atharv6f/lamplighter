@@ -344,7 +344,7 @@
    ]
   },
   "FolderArtifact": {
-   "doc": "An artifact made in a chat of a folder.",
+   "doc": "An artifact and the chat it was made in.",
    "fields": [
     [
      "artifact",
@@ -770,6 +770,25 @@
      "folder",
      "FolderId",
      "Which folder."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[FolderArtifact]",
+     "The artifacts. Deleted ones are left out."
+    ]
+   ]
+  },
+  "artifact.of_chat": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The artifacts made in a chat, the newest change first. A chat that made none has an empty list, and so has one that is deleted.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which chat."
     ]
    ],
    "result": [

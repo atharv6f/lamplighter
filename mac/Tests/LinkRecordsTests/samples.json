@@ -789,6 +789,26 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactOfChatParams": {
+  "session": "made-up SessionId"
+ },
+ "ArtifactOfChatReturns": {
+  "artifacts": [
+   {
+    "artifact": {
+     "id": "made-up ArtifactId",
+     "outside": true,
+     "private": true,
+     "title": "made-up text",
+     "type": "whiteboard",
+     "version": 7
+    },
+    "changed_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   }
+  ],
+  "at_pos": 7
+ },
  "ArtifactRenameParams": {
   "artifact": "made-up ArtifactId",
   "before": "made-up text",
