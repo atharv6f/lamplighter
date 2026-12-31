@@ -43,7 +43,7 @@ public struct SideTabs<Value: Hashable>: View {
 
     /// The lists. Each takes the room its words need and a share of the rest.
     public var body: some View {
-        HStack(spacing: Space.inControl) {
+        RoomByNeed(spacing: Space.inControl) {
             ForEach(tabs, id: \.value) { tab in
                 let isShown = tab.value == shown
                 Button {
@@ -87,5 +87,42 @@ public struct SideTabs<Value: Hashable>: View {
 
     private var raised: some View {
         RoundedRectangle(cornerRadius: Radius.small).fill(Palette.sheet).dropShadow(.card)
+    }
+}
+
+/// A row whose parts each take their own width and an equal share of what is
+/// left. A stack would give each the same width, and the words of the wider
+/// one were drawn smaller than the other's. When there is too little room,
+/// each gives up the same share of its width.
+private struct RoomByNeed: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.map { $0.sizeThatFits(.unspecified) }
+        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
+        let needed = own.map(\.width).reduce(gaps, +)
+        return CGSize(
+            width: proposal.replacingUnspecifiedDimensions(by: CGSize(width: needed, height: 0))
+                .width,
+            height: own.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let own = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let needed = own.reduce(0, +)
+        guard needed > 0 else { return }
+        let room = max(0, bounds.width - spacing * CGFloat(subviews.count - 1))
+        var x = bounds.minX
+        for (part, width) in zip(subviews, own) {
+            let given =
+                room >= needed
+                ? width + (room - needed) / CGFloat(subviews.count) : width * room / needed
+            part.place(
+                at: CGPoint(x: x, y: bounds.minY),
+                proposal: ProposedViewSize(width: given, height: bounds.height))
+            x += given + spacing
+        }
     }
 }

@@ -20,9 +20,7 @@ import Words
 
 @Test @MainActor func theSideMenuWithWhatNeedsTheOwner() {
     let view = SideMenu {
-        SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
-        ) {}
+        brand(line: "Running, $0.40 today", lamp: .lamp)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
@@ -50,9 +48,7 @@ import Words
 
 @Test @MainActor func theFirstSideMenu() {
     let view = SideMenu {
-        SideBrand(
-            "Lamplighter", line: "Not set up yet", lamp: .unknown, isHere: false
-        ) {}
+        brand(line: "Not set up yet", lamp: .unknown)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: true) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
@@ -69,9 +65,7 @@ import Words
 
 @Test @MainActor func theSideMenuNamingAFolder() {
     let view = SideMenu {
-        SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
-        ) {}
+        brand(line: "Running, $0.40 today", lamp: .lamp)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
@@ -105,7 +99,7 @@ import Words
 /// The menu with a chat open inside a folder and one that asks something.
 @MainActor private func chatsMenu(line: AppWords, lamp: DotKind, live: Bool) -> some View {
     SideMenu {
-        SideBrand("Lamplighter", line: line, lamp: lamp, isHere: false) {}
+        brand(line: line, lamp: lamp)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
@@ -132,4 +126,12 @@ import Words
         tabs: [SideTab(0, "Chats"), SideTab(1, "Needs you", count: waiting, live: live)],
         shown: shown
     ) { _ in }
+}
+
+/// The app's name with the lamp, and the search beside it, as the app draws them.
+@MainActor private func brand(line: AppWords, lamp: DotKind) -> some View {
+    HStack(spacing: 0) {
+        SideBrand("Lamplighter", line: line, lamp: lamp, isHere: false) {}
+        IconButton(.search, "Search", tip: "Search ⌘K") {}
+    }
 }

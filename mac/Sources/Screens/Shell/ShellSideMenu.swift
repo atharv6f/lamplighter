@@ -91,7 +91,7 @@ struct ShellSideMenu: View {
                         live: state.live),
                 ], shown: list
             ) { context.chatsInOrder.list = $0 }
-            if listsChats, context.managesChats {
+            if listsChats, context.makesFolders || context.managesChats {
                 ChatsMenu(state: state, context: context)
             }
         }
@@ -151,7 +151,8 @@ struct ShellSideMenu: View {
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(
-                icon: .folder, level: .chat, isHere: here == .folder(folder.id)
+                icon: .folder, level: .chat, isHere: here == .folder(folder.id),
+                mark: folder.hidesAsking ? askingMark : .none
             ) {
                 navigation.openTop(.folder(folder.id))
             } label: {

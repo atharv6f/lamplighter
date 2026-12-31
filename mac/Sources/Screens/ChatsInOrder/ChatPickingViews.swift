@@ -19,16 +19,18 @@ struct ChatsMenu: View {
 
     var body: some View {
         Menu {
-            if context.source.store.facts?.offers("folders") == true {
+            if context.makesFolders {
                 Button(ChatsInOrderWords.newFolder.text) { context.chatsInOrder.nameAFolder() }
             }
-            Button(ChatsInOrderWords.selectChats.text) { context.chatsInOrder.pick() }
-                .disabled(state.everyChat.isEmpty)
-            Divider()
-            Button(ChatsInOrderWords.deleteAllChats.text, role: .destructive) {
-                context.askToDelete(chats: state.everyChat.map(\.id), .all)
+            if context.managesChats {
+                Button(ChatsInOrderWords.selectChats.text) { context.chatsInOrder.pick() }
+                    .disabled(state.everyChat.isEmpty)
+                Divider()
+                Button(ChatsInOrderWords.deleteAllChats.text, role: .destructive) {
+                    context.askToDelete(chats: state.everyChat.map(\.id), .all)
+                }
+                .disabled(state.everyChat.isEmpty || !state.hasEveryChat)
             }
-            .disabled(state.everyChat.isEmpty || !state.hasEveryChat)
         } label: {
             IconView(.more, size: .size15)
                 .foregroundStyle(Palette.ink3)
@@ -176,6 +178,14 @@ struct ChatPickActs: View {
     private func file(by move: PickedMove, in folder: FolderId?) {
         into = folder
         Task { await move.file(ticked, in: folder, picked: picking) }
+    }
+}
+
+extension ScreenContext {
+    /// Whether the owner can make a folder here. Not on the reader, which takes
+    /// no act.
+    @MainActor var makesFolders: Bool {
+        acts != nil && source.store.facts?.offers("folders") == true
     }
 }
 

@@ -84,6 +84,14 @@ private func at(_ minute: Int) -> Json {
     #expect(filed.chats.map(\.asking) == [false])
 }
 
+@MainActor @Test func aClosedFolderSaysThatAChatInItNeedsTheOwner() {
+    #expect(state(asking("filed")).folders.map(\.hidesAsking) == [true])
+    #expect(state(asking("loose")).folders.map(\.hidesAsking) == [false])
+    // Open, the chat's own dot says so.
+    let open = state(asking("filed"), route: .folder(FolderId(rawValue: "trips")))
+    #expect(open.folders.map(\.hidesAsking) == [false])
+}
+
 @MainActor @Test func aClosedFolderStillKnowsItsChats() {
     let folder = state(asking("loose")).folders.first
     #expect(folder?.chats == [])

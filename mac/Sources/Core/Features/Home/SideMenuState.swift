@@ -62,6 +62,9 @@ public struct SideFolder: Sendable, Equatable {
     public let chats: [SideChat]
     /// Every chat in it, open or not, the most recent first.
     public let everyChat: [SessionId]
+    /// Whether a chat in it that isn't listed now needs the owner, so that a
+    /// closed folder doesn't hide it.
+    public let hidesAsking: Bool
 }
 
 /// The lists that take turns under the places.
@@ -160,11 +163,13 @@ public struct SideMenuSources {
     let open = openFolder(route, sessions: sources.chats.sessions)
     let folders = foldersInOrder(sources.main).map { folder in
         let inside = every.filter { $0.folder == folder.id }
+        let listed = inside.filter { folder.id == open || staying.contains($0.id) }
+        let hidden = Set(inside.map(\.id)).subtracting(listed.map(\.id))
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
-            chats: sideChats(
-                inside.filter { folder.id == open || staying.contains($0.id) }, asking: asking),
-            everyChat: inside.map(\.id))
+            chats: sideChats(listed, asking: asking),
+            everyChat: inside.map(\.id),
+            hidesAsking: hidden.contains { asking.contains(.chat($0)) })
     }
     let filed = Set(folders.map(\.id))
     let places = SidePlace.allCases
