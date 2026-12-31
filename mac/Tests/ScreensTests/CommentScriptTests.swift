@@ -73,7 +73,8 @@ private let html = """
                 <text x="10" y="180" font-size="100" aria-label="Other words">March 2026</text></svg>`
             """, arguments: [:], contentWorld: .page)
         try await press("text", in: view)
-        let press = SaidPress(part: nil, at: "svg", label: "March 2026", words: "", before: "", after: "")
+        let press = SaidPress(
+            part: nil, at: "svg", label: "March 2026", words: "", before: "", after: "")
         #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
     }
 
@@ -104,7 +105,8 @@ private let html = """
         ).text
         _ = try await page.call("mark", of: CommentScript.name, with: marks)
         #expect(try await marked(in: view) == "comment pressed")
-        #expect(try await comesTrue { 
+        #expect(
+            try await comesTrue {
                 heard.said.contains {
                     if case .places(let now) = $0 { now["c1"]?.top == 0 } else { false }
                 }
@@ -181,11 +183,12 @@ private let html = """
                 marked: MarkedWords(before: "Rent is due. ", words: "Rent", after: " is high."))
         ])
         _ = try await page.call("mark", of: CommentScript.name, with: marks.text)
-        let found = try await view.callAsyncJavaScript(
-            """
-            const [range] = CSS.highlights.get('lamplighter-comment')
-            return range.toString() + ' in ' + range.startContainer.parentNode.localName
-            """, arguments: [:], contentWorld: .page) as? String
+        let found =
+            try await view.callAsyncJavaScript(
+                """
+                const [range] = CSS.highlights.get('lamplighter-comment')
+                return range.toString() + ' in ' + range.startContainer.parentNode.localName
+                """, arguments: [:], contentWorld: .page) as? String
         #expect(found == "Rent in b")
         // The words alone are marked, and not all of the part.
         #expect(try await marked(in: view) == "")
