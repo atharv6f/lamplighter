@@ -10,6 +10,7 @@ from dataclasses import replace
 from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.connect_app import app_ask_text, says_connected
 from lamplighter.core.job_question import question_in, question_text
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message, job_asked
@@ -27,6 +28,7 @@ from lamplighter.core.session_answering import how_of
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     COMMENT_CHANNEL,
@@ -165,7 +167,7 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         held=held,
         out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,
-        answer=_after_steps(words, fold.said) if kind == "reply" else None,
+        answer=_answer_alone(words, fold) if kind == "reply" else None,
     )
     changes: list[records.Change] = [records.ItemChange(session=session.id, item=reply)]
     if differs and run is not None:
@@ -208,6 +210,18 @@ def _above_question(words: str, choice: records.ChoiceItem) -> str:
         "you_do_it",
     )
     return words.removesuffix(asked_text(asked)).rstrip()
+
+
+def _answer_alone(words: str, fold: SessionFold) -> records.MarkedText | None:
+    said = fold.said
+    last = "" if fold.reply is None else fold.reply.last_words
+    all_of_it = "\n\n".join(text for text in (*said, last) if text)
+    of_a_job = fold.run is not None and fold.run.trigger in JOB_TRIGGERS
+    if of_a_job and not words.startswith(all_of_it):
+        # A job's reply left out what a later text of its run told again. One of a
+        # run you stopped, or that may be cut, or an older one, left nothing out.
+        said = without_what_comes_again(said, last)
+    return _after_steps(words, said)
 
 
 def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
