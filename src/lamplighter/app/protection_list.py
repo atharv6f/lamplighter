@@ -169,6 +169,13 @@ NOT_STOPPED = (
     " next use git in that folder yourself.",
     "A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or"
     " `find . -delete`. The wall holds a command in, not the rule.",
+    "What a notification says. It names the chat or the job and holds the"
+    " start of the question or the answer, and macOS keeps it in its own list"
+    " until it is answered or cleared. Anyone who sees your screen can read"
+    " it. A locked Mac hides it unless Show previews, in the Mac's"
+    " Notifications settings, is set to Always. A text shaped like a key, a"
+    " password or a card's number is left out, but a secret with no such shape"
+    " is not known for one.",
     "The key in a form the scan does not know, such as base64 wrapped into"
     " lines, or split across two events. The scan is a net. The wall is that no"
     " tool and no model sees the key.",

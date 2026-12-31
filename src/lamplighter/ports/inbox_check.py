@@ -119,6 +119,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         return "Only a yes to a question carries a proof."
     if inbound.proof is not None and (problem := proof_problem(inbound.proof)):
         return problem
+    return _message_problem(inbound)
+
+
+def _message_problem(inbound: Inbound) -> str | None:
     if inbound.skill is not None and (
         inbound.kind != "message" or not is_native_text(inbound.skill)
     ):
@@ -137,6 +141,8 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.answers)
     ):
         return "Only a message answers a choice, whose id is 1 to 256 long."
+    if inbound.how is not None and inbound.kind != "message":
+        return "Only a message says how it is answered."
     return _links_problem(inbound) or _images_problem(inbound)
 
 

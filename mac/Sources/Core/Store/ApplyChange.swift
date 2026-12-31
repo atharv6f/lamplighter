@@ -42,6 +42,9 @@ extension Store {
             if case .question(let question) = told.item {
                 applyQuestionItem(question, at: place)
             }
+            if case .reply(let reply) = told.item {
+                newestReplies[told.session] = reply
+            }
         case .notice(let told):
             return applyNotice(told.notice)
         case .sessionDeleted(let told):
@@ -98,6 +101,7 @@ extension Store {
         noteWritten(.session(id), at: place)
         runs = runs.filter { $0.value.session != id }
         dropTimeline(of: id)
+        newestReplies[id] = nil
         for question in openQuestions.values where question.session == id {
             closeQuestion(question.id, at: place)
         }

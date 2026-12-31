@@ -97,7 +97,7 @@ func afterRun(
         guard !input.waitsForModel else { return }
         let working = workingNow(
             run, session: input.session, steps: steps, replied: items.replied.contains(run.id),
-            writing: input.writing)
+            writing: input.writing, thinking: input.thinking)
         if let working { rows.append(.working(working)) }
         return
     }
