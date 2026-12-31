@@ -31,7 +31,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "ChatFailed", calls: ["run.get", "run.again", "session.set_model", "attention.put_off", "attention.bring_back", "run.mark_seen"], steps: []),
     ScreenRow(name: "ChatCap", calls: ["run.get", "run.again", "attention.put_off", "attention.bring_back", "run.mark_seen"], steps: []),
     ScreenRow(name: "ChatResumed", calls: ["session.timeline"], steps: []),
-    ScreenRow(name: "ChatAsk", calls: ["question.answer", "attention.put_off", "attention.bring_back"], steps: []),
+    ScreenRow(name: "ChatAsk", calls: ["question.answer", "connector.list", "attention.put_off", "attention.bring_back"], steps: []),
     ScreenRow(name: "ChatOutside", calls: ["session.timeline", "run.step"], steps: []),
     ScreenRow(name: "ChatReader", calls: ["question.answer", "session.get"], steps: []),
     ScreenRow(name: "ChatCode", calls: ["question.answer", "copy.changes"], steps: []),

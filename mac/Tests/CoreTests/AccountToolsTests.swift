@@ -125,6 +125,7 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     let known = AccountHead(
         madeUpConnector("gmail", name: "Made-up gmail", address: "jo@halyard.example"))
     let address = RecordText("jo@halyard.example")
+    #expect(known.appAndPerson == RecordText("Made-up gmail, jo@halyard.example"))
     #expect(known.line == address && known.short == address && known.shortPerson == nil)
     let unknown = AccountHead(madeUpConnector("gmail", name: "Made-up gmail", address: nil))
     #expect(unknown.line == nil && unknown.address == nil && unknown.short == unknown.name)
@@ -148,6 +149,35 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     #expect(asked.why == .words("You write to them from it"))
     #expect(asked.stamp == AccountStamp("Work"))
     #expect(AskedAccountHead(AskedAccount(id: "a", app: "A", name: "A")).line == RecordText("A"))
+}
+
+@Test func theMarkTheOwnerPickedIsOnEveryPageAndAskCard() {
+    let picked = madeUpConnector(
+        "gmail2", of: "gmail", name: "Work", symbol: .briefcase, colour: .teal)
+    let head = AccountHead(picked)
+    #expect(head.stamp.symbol == .briefcase && head.stamp.colour == .teal)
+    let stamps = accountStamps(
+        in: .loaded(
+            ConnectorListReturns(
+                connectors: [picked], offered: [], rev: Rev(rawValue: "c-1"), atPos: 4)))
+    // The question keeps the name it was asked with. The mark is today's.
+    let asked = AskedAccount(id: "gmail2", app: "Gmail", name: "Old name")
+    #expect(AskedAccountHead(asked, stamps: stamps).stamp == head.stamp)
+    #expect(AskedAccountHead(asked, stamps: accountStamps(in: .loading)).stamp.symbol == nil)
+}
+
+@Test func aMarkThisAppDoesNotKnowIsTheLetterInTheNamesColour() {
+    let unknown = AccountStamp(
+        "Work", symbol: AccountSymbol(rawValue: "volcano"), colour: AccountColour(rawValue: "sky"))
+    #expect(unknown == AccountStamp("Work"))
+    #expect(AccountStamp("Work", symbol: .letter).symbol == nil)
+}
+
+@Test func everyPictureAndColourAnAccountCanHaveIsOfferedWithItsName() {
+    #expect(Set(AccountStamp.symbols) == Set(AccountSymbol.known).subtracting([.letter]))
+    #expect(Set(AccountStamp.colours) == Set(AccountColour.known))
+    #expect(AccountStamp.symbols.allSatisfy { AccountWords.symbols[$0] != nil })
+    #expect(AccountStamp.colours.allSatisfy { AccountWords.colours[$0] != nil })
 }
 
 @MainActor @Test func whatIsTypedIsOneLineForEachValueWithNoSpaces() {

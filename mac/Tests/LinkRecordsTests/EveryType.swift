@@ -718,6 +718,8 @@ let otherTypes: [Any.Type] = [
     ToolChange.self,
     AccountUse.self,
     AccountAnswer.self,
+    AccountSymbol.self,
+    AccountColour.self,
     DeletedKind.self,
     FolderAccess.self,
     DocumentTypedKind.self,

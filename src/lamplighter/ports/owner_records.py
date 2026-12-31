@@ -504,6 +504,73 @@ ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
     "never",
 )
 
+# The picture in an account's round mark.
+type AccountSymbol = Literal[
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+]
+ACCOUNT_SYMBOL_VALUES: tuple[AccountSymbol, ...] = (
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+)
+
+# The colour of an account's round mark.
+type AccountColour = Literal["olive", "plum", "amber", "teal", "blue", "rust"]
+ACCOUNT_COLOUR_VALUES: tuple[AccountColour, ...] = (
+    "olive",
+    "plum",
+    "amber",
+    "teal",
+    "blue",
+    "rust",
+)
+
 # What kind of thing was deleted. It names the thing together with its id.
 type DeletedKind = Literal[
     "artifact", "chat", "comment", "fact", "folder", "job", "skill"
@@ -2301,6 +2368,12 @@ class Connector:
 
     # Whether it is the app's main account, used when nothing else decides.
     main: bool
+
+    # The picture the owner picked for it. Left out for the first letter of its name.
+    symbol: AccountSymbol | None = None
+
+    # The colour the owner picked for it. Left out for the one that goes by its name.
+    colour: AccountColour | None = None
 
     # Whether it can be used.
     state: ConnectorState
@@ -8498,9 +8571,9 @@ class ConnectorSetAnswersReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeParams:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # Which account.
     server: str
@@ -8514,6 +8587,12 @@ class ConnectorChangeParams:
     # True makes it the app's main account.
     main: bool | None = None
 
+    # The picture that marks it.
+    symbol: AccountSymbol | None = None
+
+    # The colour of its mark.
+    colour: AccountColour | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -8524,9 +8603,9 @@ class ConnectorChangeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeReturns:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.

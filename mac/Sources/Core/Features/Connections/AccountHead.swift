@@ -41,6 +41,8 @@ public struct AccountHead: Sendable, Equatable {
     /// What its page says under its name: "Gmail, jo@larkspur.example". It
     /// leaves out an app the name says already, and is nil with nothing left.
     public let line: RecordText?
+    /// Its app and whose it is, for a page that says neither elsewhere.
+    public let appAndPerson: RecordText
     /// What stands for it in a list: its name, or whose it is where its only
     /// name is its app's.
     public let short: RecordText
@@ -60,10 +62,12 @@ public struct AccountHead: Sendable, Equatable {
         let isNamed = connector.name != connector.title
         let about = [isNamed ? connector.title : nil, connector.address].compactMap { $0 }
         line = about.isEmpty ? nil : RecordText(about.joined(separator: ", "))
+        appAndPerson = RecordText(
+            [connector.title, connector.address].compactMap { $0 }.joined(separator: ", "))
         short = isNamed ? name : person
         shortPerson = isNamed ? address : nil
         whole = RecordText(accountInWhole(connector.name, of: connector.title))
-        stamp = AccountStamp(connector.name)
+        stamp = AccountStamp(connector)
     }
 }
 
@@ -79,9 +83,10 @@ public struct AskedAccountHead: Sendable, Equatable {
     /// Why it is this account, where there was one to choose.
     public let why: ShownValue?
 
-    /// The account as the question names it.
-    public init(_ asked: AskedAccount) {
-        stamp = AccountStamp(asked.name)
+    /// The account as the question names it, with its mark among those of the
+    /// accounts as they are now. One that isn't there has its letter.
+    public init(_ asked: AskedAccount, stamps: [String: AccountStamp] = [:]) {
+        stamp = stamps[asked.id] ?? AccountStamp(asked.name)
         line = RecordText(accountInWhole(asked.name, of: asked.app))
         person = asked.address.map { RecordText($0) }
         why = asked.why.map(AccountChoices.why.shown)
@@ -94,23 +99,51 @@ private func accountInWhole(_ name: String, of app: String) -> String {
     name == app ? app : "\(app): \(name)"
 }
 
-/// The round mark of an account: its name's first letter on a colour. The
-/// colour goes by the name, so "Work" looks the same in every app.
+/// The round mark of an account: the picture the owner picked, or its name's
+/// first letter, on a colour. With none picked the colour goes by the name, so
+/// "Work" looks the same in every app.
 public struct AccountStamp: Sendable, Equatable {
-    /// How many colours there are.
-    public static let colours = 6
+    /// The colours, in the order the owner picks from.
+    public static let colours: [AccountColour] = [.olive, .plum, .amber, .teal, .blue, .rust]
+    /// The pictures, in the order the owner picks from.
+    public static let symbols: [AccountSymbol] = [
+        .briefcase, .house, .buildings, .school, .person, .people,
+        .heart, .bank, .bag, .plane, .code, .flask,
+        .book, .palette, .music, .camera, .wrench, .leaf,
+        .star, .flag, .shield, .bolt, .globe, .lamp,
+    ]
 
     /// The letter.
     public let letter: RecordText
-    /// Which colour, from 0.
-    public let colour: Int
+    /// The picture in its place. Nil for the letter, and for a picture this
+    /// app doesn't know.
+    public let symbol: AccountSymbol?
+    /// Its colour.
+    public let colour: AccountColour
 
-    init(_ name: String) {
+    init(_ name: String, symbol: AccountSymbol? = nil, colour: AccountColour? = nil) {
         letter = RecordText(name.first.map { $0.uppercased() } ?? "")
-        colour = name.lowercased().unicodeScalars.reduce(0) {
-            ($0 + Int($1.value)) % Self.colours
+        self.symbol = symbol.flatMap { Self.symbols.contains($0) ? $0 : nil }
+        let byName = name.lowercased().unicodeScalars.reduce(0) {
+            ($0 + Int($1.value)) % Self.colours.count
         }
+        self.colour =
+            colour.flatMap { Self.colours.contains($0) ? $0 : nil } ?? Self.colours[byName]
     }
+
+    init(_ connector: Connector) {
+        self.init(connector.name, symbol: connector.symbol, colour: connector.colour)
+    }
+}
+
+/// The marks of the owner's accounts by their ids, once the accounts are read.
+public func accountStamps(
+    in accounts: ReadState<ConnectorListReturns>
+) -> [String: AccountStamp] {
+    guard case .loaded(let list) = accounts else { return [:] }
+    return Dictionary(
+        list.connectors.map { ($0.server, AccountStamp($0)) },
+        uniquingKeysWith: { first, _ in first })
 }
 
 /// The app an account's id is of, for a record that carries the id alone. The
