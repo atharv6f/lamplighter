@@ -80,7 +80,7 @@ public struct TourExample: Decodable, Sendable {
                 steps: nil, stepSource: .main, setUpDone: {}, setUp: nil, keepHere: nil,
                 keySetUp: nil, update: nil, seen: nil, trial: nil,
                 switches: AppSwitches(settings: UnsetSwitches()), alerting: nil, opener: nil,
-                icons: nil, copies: nil, loginItem: nil, appVersion: "example", ids: NoIds(),
-                homeFolder: nil))
+                icons: nil, copies: nil, documents: nil, loginItem: nil, appVersion: "example",
+                ids: NoIds(), homeFolder: nil))
     }
 }
