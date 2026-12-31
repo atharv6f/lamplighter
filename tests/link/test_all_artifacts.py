@@ -146,6 +146,15 @@ def test_a_search_gives_the_words_beside_what_it_found(bench: ChatBench) -> None
     assert len(listed(bench, words="  ")) == 2
 
 
+@pytest.mark.parametrize(("outside", "source"), [(True, "outside"), (False, "model")])
+def test_words_from_outside_are_marked_so(
+    bench: ChatBench, outside: bool, source: str
+) -> None:
+    make_sheet(store(bench), outside=outside)
+    (found,) = listed(bench, words="squat")
+    assert found.line is not None and found.line.source == source
+
+
 def test_a_job_that_keeps_a_page_is_named_with_the_page_and_its_sheet(
     bench: ChatBench,
 ) -> None:
