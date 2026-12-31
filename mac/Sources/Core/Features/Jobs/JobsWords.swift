@@ -46,6 +46,8 @@ public enum JobsWords {
     public static let moreAboutJob: AppWords = "More for this job"
     /// Opens what the job is told and may use, to change it.
     public static let change: AppWords = "Change"
+    /// Puts the job back as it was before its last change.
+    public static let undoTheLastChange: AppWords = "Undo the last change"
     /// Stops the job until the owner says so.
     public static let pause: AppWords = "Pause"
     /// Lets a paused job go on.
@@ -68,9 +70,9 @@ public enum JobsWords {
     public static let noRunsYet: AppWords = "No runs yet."
     /// The link that reads more of a job's runs.
     public static let earlierRuns: AppWords = "Earlier runs"
-    /// Over a drafted job's check, shown whole.
+    /// Over a job's check, shown whole.
     public static let itsCheck: AppWords = "Its check"
-    /// Over a drafted job's first-look script, shown whole.
+    /// Over a job's first-look script, shown whole.
     public static let itsFirstLook: AppWords = "What it looks at first"
     /// Sends a failed run once more.
     public static let runItAgain: AppWords = "Run it again"
@@ -79,9 +81,15 @@ public enum JobsWords {
     /// The box around that reply says whose words they are.
     public static let checkDidNotAccept: AppWords =
         "The model's words. The check did not accept them"
-    /// Under a text on a job's card whose rest could not be read.
+    /// Before the model a job runs on, on its page and on its form.
+    public static let runsOn: AppWords = "Runs on"
+    /// Under a model just picked, while a run is at work.
+    public static let fromTheNextRun: AppWords = "The run going on keeps the model it has."
+    /// Under a model just picked, before the link that runs the job once now.
+    public static let nextRunUsesIt: AppWords = "Its next run uses it."
+    /// On a job's card, a text of which could not be read to its end.
     public static let restNotRead: AppWords = "The rest could not be read."
-    /// Under a text on a job's card while its rest is read.
+    /// On a job's card while the rest of a text is read.
     public static let readingTheRest: AppWords = "Reading the rest"
     /// By a job's card: opens a new job's form filled in from the proposal.
     public static let changeTheDetails: AppWords = "Change the details first"
@@ -107,7 +115,10 @@ public enum JobsWords {
     public static let changeWaiting: AppWords = "You have a change that isn't saved."
     /// Opens that change where it can be saved.
     public static let openTheChange: AppWords = "Open"
-    /// Why a draft cannot be set up yet: part of a text is still unread.
-    public static let readItAllFirst: AppWords =
-        "Read every text of the draft to its end first. Show all of it opens the rest."
+    /// On a job's card: opens all of its words, its check and its script.
+    public static let showTheFullText: AppWords = "Show the full text"
+    /// Closes them again.
+    public static let showLess: AppWords = "Show less"
+    /// Over a job's words, under the lines of a change of them.
+    public static let whatItIsTold: AppWords = "What it's told"
 }

@@ -58,7 +58,7 @@ private let wholeCheck = MarkedText(
     await rig.arm(card)
     #expect(!body.isWhole)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .notWhole)
-    async let shown: Void = body.showWhole(.check)
+    async let shown: Void = body.readWholes()
     let read = await sentCall(farEnd)
     #expect(read["method"] == .string("record.blob"))
     #expect(body.reading == .check)
@@ -77,7 +77,7 @@ private let wholeCheck = MarkedText(
     #expect(!body.isWhole)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aJobsCutWordsAreDrawnWholeOnItsLinesOnceRead()
+@MainActor @Test(.timeLimit(.minutes(1))) func aJobsCutWordsAreDrawnWholeOnceRead()
     async
 {
     let rig = ActRig()
@@ -88,13 +88,13 @@ private let wholeCheck = MarkedText(
     #expect(!body.isWhole)
     let whole = MarkedText(
         text: "Sum up the made-up inbox every morning", source: .model, unseen: [], cut: false)
-    async let shown: Void = body.showWhole(.brief)
+    async let shown: Void = body.readWholes()
     let read = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
     await shown
     #expect(body.isWhole)
-    let does = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC")).first
-    #expect(does?.value == .marked(whole))
+    let card = body.card(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    #expect(card?.lead == whole)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aReadForAReplacedJobQuestionCountsForNothing()
@@ -105,7 +105,7 @@ private let wholeCheck = MarkedText(
     let question = proposing(["check_text": cutText("made-up check, its start")])
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
-    async let shown: Void = body.showWhole(.check)
+    async let shown: Void = body.readWholes()
     let read = await sentCall(farEnd)
     let newer = proposing(
         ["check_text": cutText("made-up other check")], shown: "made-up-new-shown")
@@ -126,7 +126,7 @@ private let wholeCheck = MarkedText(
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
     await rig.arm(card)
-    async let shown: Void = body.showWhole(.firstLook)
+    async let shown: Void = body.readWholes()
     let read = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(read), kind: "invalid_input", reason: "no_such"))
     await shown
@@ -181,14 +181,14 @@ private func text(_ words: String) -> Json {
             argument("brief", cutText("Sum up the made-up inbox")),
             argument("id", text("inbox-digest")), argument("max_dollars", text("2")),
             argument("outside", text("true")), argument("private", text("false")),
-            argument("times", text("[\"14:15\"]")),
+            argument("times", text("[\"14:15\"]")), argument("name", text("Inbox digest")),
         ])
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
     #expect(card.named(in: card.changes[0]).map(\.argument.name) == ["max_dollars"])
     // The account is not listed because the job's lines name it.
-    let lines = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
-    #expect(lines.contains { $0.name.text == "May use" })
+    let made = body.card(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    #expect(made?.lines.contains { $0.name.text == "May use" } == true)
     #expect(
         body.reaches(accounts: []).map { jobsLineText($0) }
             == "It'll read Gmail, files on this Mac and the web, and only write to you.")
@@ -203,7 +203,7 @@ private func text(_ words: String) -> Json {
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
     // With no part to draw the job, the card lists all the call gives.
     let bare = rig.card(question)
-    #expect(bare.named(in: bare.changes[0]).count == 7)
+    #expect(bare.named(in: bare.changes[0]).count == 8)
 }
 
 /// A question that changes the made-up job from what `before` gives to what
@@ -224,7 +224,8 @@ private func changing(
 /// Each line of a question's card, as its name and its words.
 @MainActor private func linesOf(_ question: Question) -> [[String]] {
     let body = JobsCardBody(question: question, client: ActRig().link.client)
-    return body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC")).map { line in
+    let card = body.card(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    return (card?.lines ?? []).map { line in
         switch line.value {
         case .line(let words): [line.name.text, plain(words)]
         case .marked(let words): [line.name.text, words.text]
@@ -306,7 +307,7 @@ private func yes(_ question: Question) -> String {
     let pauses = changing(["enabled"], from: on, to: off)
     #expect(heading(pauses) == "Pause the job inbox-digest?")
     #expect(yes(pauses) == "Pause")
-    #expect(linesOf(pauses).map(\.first) == ["Does", "When"])
+    #expect(linesOf(pauses).map(\.first) == ["When"])
     let turnsOn = changing(["enabled"], from: off, to: on)
     #expect(heading(turnsOn) == "Turn the job inbox-digest back on?")
     #expect(yes(turnsOn) == "Turn on")
@@ -316,4 +317,82 @@ private func yes(_ question: Question) -> String {
         to: ["enabled": .bool(false), "times": .array([.string("07:30")])])
     #expect(heading(both) == "Change the job inbox-digest?")
     #expect(linesOf(both).suffix(2) == [["It is", "On"], ["Becomes", "Paused"]])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChangeIsMeasuredByTheOldWordsReadToTheirEnd() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let question = changing(
+        ["brief"], from: ["brief": cutText("Sum up the inbox.")],
+        to: ["brief": text("Sum up the inbox. Leave out the news.")])
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    #expect(!body.isWhole)
+    async let read: Void = body.readWholes()
+    let call = await sentCall(farEnd)
+    let whole = MarkedText(
+        text: "Sum up the inbox. Leave out the news.", source: .model, unseen: [], cut: false)
+    await farEnd.write(resultLine(callNumber(call), RecordBlobReturns(text: whole, atPos: 1)))
+    await read
+    #expect(body.isWhole)
+    // Nothing of the words changes, though the start alone looked different.
+    let card = body.card(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    #expect(card?.lines.isEmpty == true)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func eachCutTextIsReadOneAfterTheOther() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let question = proposing([
+        "check_text": cutText("made-up check"), "first_look_script": cutText("made-up script"),
+    ])
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    async let read: Void = body.readWholes()
+    for which in [JobsCardText.check, .firstLook] {
+        let call = await sentCall(farEnd)
+        #expect(body.reading == which && !body.isWhole)
+        await farEnd.write(
+            resultLine(callNumber(call), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    }
+    await read
+    #expect(body.isWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCardThatLeftTheScreenReadsOnWhenItIsBack() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let question = proposing(["check_text": cutText("made-up check")])
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    let left = Task { await body.readWholes() }
+    _ = await sentCall(farEnd)
+    left.cancel()
+    await left.value
+    // It could be read, so the yes is only put off.
+    #expect(!body.cannotReadWhole && body.reading == nil && !body.isWhole)
+    async let read: Void = body.readWholes()
+    let again = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(again), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await read
+    #expect(body.isWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReplacedQuestionIsReadThoughTheOldReadGoesOn() async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let body = JobsCardBody(
+        question: proposing(["check_text": cutText("made-up old check")]), client: rig.link.client)
+    async let old: Void = body.readWholes()
+    let first = await sentCall(farEnd)
+    body.recordChanged(
+        to: proposing(["check_text": cutText("made-up new check")], shown: "made-up-new-shown"))
+    async let new: Void = body.readWholes()
+    let second = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(first), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await old
+    #expect(body.reading == .check && !body.isWhole)
+    await farEnd.write(
+        resultLine(callNumber(second), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await new
+    #expect(body.isWhole && body.reading == nil)
 }

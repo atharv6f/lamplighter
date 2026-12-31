@@ -9,15 +9,17 @@ from lamplighter.app.link.drafts_shown import drafts_shown, job_shown
 from lamplighter.app.link.if_resumed import if_resumed
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import saved_job
+from lamplighter.core.job_put_back import last_change, what_changed
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link import due_times, jobs_mark
-from lamplighter.ports import Failure, SavedJob
+from lamplighter.ports import ByRun, Failure, SavedJob, ThingChange, ThingName
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
     JobDraft,
     JobGetParams,
     JobGetReturns,
+    JobLastChange,
     JobListParams,
     JobListReturns,
 )
@@ -110,12 +112,24 @@ async def job_get(
         resumed = await if_resumed(context, parts, job)
         if isinstance(resumed, Failure):
             return resumed
+    changes = await parts.changes.of(ThingName("job", job.id))
+    if isinstance(changes, Failure):
+        return changes
     return JobGetReturns(
         job=job_shown(parts.folder, found, now),
         upcoming=upcoming[:_UPCOMING],
         if_resumed=resumed,
+        last_change=_last_change(changes, job.zone),
         at_pos=at_pos,
     )
+
+
+def _last_change(changes: Sequence[ThingChange], zone: str) -> JobLastChange | None:
+    last = last_change(changes, zone)
+    if last is None:
+        return None
+    run = last.by.run_id if isinstance(last.by, ByRun) else None
+    return JobLastChange(at=last.at, changed=what_changed(last, zone), run=run)
 
 
 READS: Mapping[str, ReadHandler] = {"job.list": job_list, "job.get": job_get}

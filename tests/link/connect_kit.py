@@ -9,7 +9,11 @@ from typing import Any
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.link import ACTS, Feed, JobsParts, LinkContext, OwnParts
 from lamplighter.app.link.app_asks import apps_jobs_need
@@ -239,6 +243,7 @@ def connect_bench(
                 tmp_path,
                 NO_REPOS,
                 InMemoryRolloutLedger(),
+                SqliteChangeStore(chats.connection),
             ),
             IdleFolds(),
             version_stores(tmp_path / "version"),

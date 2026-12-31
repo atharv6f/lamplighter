@@ -1330,6 +1330,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Give a job the model its runs answer with, from the next one on. A run going on keeps the
+    /// one it has.
+    public static let jobUseModel =
+        Call<JobUseModelParams, JobUseModelReturns>(
+        row: CallRow(
+            name: "job.use_model",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["no_key", "bad_job", "goes_out", "changed_since_shown"]))
+
+    /// Put a job back as it was before its last change. That is a change too, so doing it again
+    /// puts the newer setup back. Whether the job is paused or over stays as it is.
+    public static let jobPutBack =
+        Call<JobPutBackParams, JobPutBackReturns>(
+        row: CallRow(
+            name: "job.put_back",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
+
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -2770,6 +2794,8 @@ public enum Calls {
         jobPause.row,
         jobEnd.row,
         jobKeepOn.row,
+        jobUseModel.row,
+        jobPutBack.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,

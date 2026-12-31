@@ -175,3 +175,16 @@ def test_a_run_asks_first_and_a_press_is_enough_in_a_clean_chat(
 
     asyncio.run(body())
     assert rows(bench, "tide-watch") == ()
+
+
+def test_a_run_replies_on_the_mac_while_no_phone_is_paired(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    for paired, place in ((True, "telegram"), (False, "terminal")):
+        bench.phone_paired = paired
+        tool = JobStarts(bench.parts())
+        applied(tool, "tide-watch", planned(tool, "tide-watch"))
+        newest = rows(bench, "tide-watch")[0]
+        assert newest.deliver_to == place
+        # The job keeps its choice for a phone paired later.
+        assert job_of(newest).channel == "telegram"
+        bench.ended(newest, "ok")

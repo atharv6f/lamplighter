@@ -115,13 +115,14 @@ private func line(_ line: JobsLine) -> String {
     }
     let flow = JobsFormFlow(store: frame.source.store, acts: nil, navigation: frame.navigation)
     flow.reopen(draft)
-    guard case .drafted(let lines) = flow.reviewCard(zone: frame.zone) else {
+    guard case .drafted(let card) = flow.reviewCard(zone: frame.zone) else {
         Issue.record("The review draws no card")
         return
     }
-    #expect(lines.map(\.name.text) == ["Does", "When", "Replies to", "Mode", "Check"])
+    #expect(card.lead?.text.isEmpty == false && card.check != nil)
+    #expect(card.lines.map(\.name.text) == ["When", "Check"])
     #expect(
-        lines.last?.value
+        card.lines.last?.value
             == .line(
                 JobsLine(
                     "It caught 5 of 5 planted wrong answers and passed 2 of 2 right ones.")))
@@ -291,6 +292,24 @@ private func line(_ line: JobsLine) -> String {
             if case .question(let asked) = $0 { asked.ending == .yes } else { false }
         })
     #expect(list.jobs.map(\.id.rawValue) == ["evening-notes"])
+}
+
+@MainActor @Test func theChangedJobPictureOffersToUndoThatChange() throws {
+    let frame = try screenFixture("JobNew.changed").pictureFrame()
+    let loader = frame.source.loader
+    let run = RunId(rawValue: "run_made_up_6")
+    guard case .loaded(let chat) = loader.chatSoFar(SessionId(rawValue: "ses_made_up_6")),
+        case .question(let asked)? = chat.items.first(where: {
+            if case .question = $0 { true } else { false }
+        }),
+        let draft = asked.proposesJob,
+        case .loaded(let job) = loader.state(Calls.jobGet, JobGetParams(job: draft.job.id))
+    else {
+        Issue.record("The chat or the job is not read")
+        return
+    }
+    #expect(asked.ending == .yes && asked.run == run && draft.before != nil)
+    #expect(job.lastChange?.run == run && job.job == draft.job)
 }
 
 @MainActor @Test func thePausedJobPictureSaysUntilWhenAndOffersToGoOn() throws {

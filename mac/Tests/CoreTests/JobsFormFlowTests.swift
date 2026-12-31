@@ -70,11 +70,11 @@ func theReviewDrawsTheDraftBeforeThePressAndTheChallengeAfterIt() async throws {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let (flow, _) = await reviewing(rig, farEnd)
-    guard case .drafted(let lines) = flow.reviewCard(zone: london) else {
+    guard case .drafted(let card) = flow.reviewCard(zone: london) else {
         Issue.record("The card is not the draft's")
         return
     }
-    #expect(lines == jobsCardLines(drafted, zone: london))
+    #expect(card == jobsCardOf(drafted, zone: london))
     async let pressed: Void = flow.setUp()
     let save = await sentCall(farEnd)
     #expect(save["method"] == .string("job.save"))
@@ -491,13 +491,13 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
     #expect(!flow.reviewIsWhole)
-    #expect(flow.whySetUpIsOff == JobsWords.readItAllFirst)
+    #expect(flow.whySetUpIsOff == JobsWords.readingTheRest)
     // "Set up" sends nothing while the check is shown cut: the next line
     // the far end reads is the read of the check's rest.
     await flow.setUp()
     let whole = MarkedText(
         text: "made-up check, its start and its end", source: .model, unseen: [], cut: false)
-    async let shown: Void = flow.showWholeInReview(.check)
+    async let shown: Void = flow.readReviewWhole()
     let read = await sentCall(farEnd)
     #expect(read["method"] == .string("record.blob"))
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
@@ -528,11 +528,11 @@ func aCheckThatCannotBeReadKeepsSetUpOff() async throws {
     let cut = try JSONDecoder().decode(
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
-    async let shown: Void = flow.showWholeInReview(.check)
+    async let shown: Void = flow.readReviewWhole()
     let read = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(read), kind: "invalid_input", reason: "no_such"))
     await shown
     #expect(flow.reviewCannotReadWhole)
     #expect(!flow.reviewIsWhole)
-    #expect(flow.reviewReading == nil)
+    #expect(flow.whySetUpIsOff == JobsWords.restNotRead)
 }

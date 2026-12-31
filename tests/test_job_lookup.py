@@ -221,6 +221,13 @@ def test_the_setup_holds_the_whole_brief_and_the_accounts(tmp_path: Path) -> Non
     ]
 
 
+def test_the_setup_says_the_mac_for_a_phone_that_is_not_paired(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.phone_paired = False
+    found = look(JobLookup(bench.parts()), "setup", job="morning-mail")
+    assert "Its replies go to this Mac." in found.text
+
+
 def test_a_paused_job_is_told_as_paused(tmp_path: Path) -> None:
     text = JOBS.replace("every_minutes = 30", "every_minutes = 30\nenabled = false")
     found = look(JobLookup(JobsBench(tmp_path, text).parts()), "all")
