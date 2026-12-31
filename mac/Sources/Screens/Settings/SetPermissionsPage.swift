@@ -195,7 +195,7 @@ private struct SetPermissionsFolderName: View {
         FlowRow(spacing: Space.inControl) {
             Phrase(SetPermissionsWords.folder, .settingName)
             HStack(spacing: 0) {
-                RecordTextView(folder.name, role: .settingName)
+                SettingsRecord(folder.name, role: .settingName)
                 Phrase(",", .settingName)
             }
             SettingsShown(folder.access, role: .settingName)
@@ -244,7 +244,7 @@ private struct SetPermissionsRuleRow: View {
         case .command(let words):
             FlowRow(spacing: Space.inControl) {
                 Phrase(SettingsRuleWords.command, .settingName)
-                RecordTextView(words, role: .settingName)
+                SettingsRecord(words, role: .settingName)
             }
         case .tool(let name):
             FlowRow(spacing: Space.inControl) {
