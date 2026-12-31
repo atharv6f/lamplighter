@@ -53,3 +53,13 @@ def test_words_beside_each_call_lead_the_reply_in_order() -> None:
 def test_a_reply_with_no_calls_before_it_is_only_its_own_words() -> None:
     last = ScriptedReply((TextPart(text="Noted the time."),), "end", USAGE)
     assert _replied(last) == "Noted the time."
+
+
+def test_a_chats_reply_keeps_a_text_that_comes_again() -> None:
+    # In a chat you read the first as it came, and the reply must not take it back.
+    once = ScriptedReply(
+        (TextPart(text="The made-up gate is plum."), _time("t1")), "tool_calls", USAGE
+    )
+    last = ScriptedReply((TextPart(text="The made-up gate is plum."),), "end", USAGE)
+    twice = "The made-up gate is plum.\n\nThe made-up gate is plum."
+    assert _replied(once, last) == twice

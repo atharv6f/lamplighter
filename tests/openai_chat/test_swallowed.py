@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from lamplighter.adapters.openai_chat.swallowed import give_back_swallowed
+from lamplighter.adapters.openai_chat.swallowed import as_it_ended, give_back_swallowed
 from lamplighter.ports import (
     JsonObject,
     JsonValue,
@@ -60,6 +60,46 @@ def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
         "note": "",
         "old_text": "- tea",
     }
+
+
+CALL_ENDED = "</parameter>\n</function>\n</tool_call>"
+AGAIN = "<tool_call>\n<function=edit_list>\n<parameter=path>\n"
+
+
+def raw(*pairs: tuple[str, JsonValue]) -> str:
+    """Give arguments as a server's text, in which a name can come twice."""
+    return "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in pairs) + "}"
+
+
+@pytest.mark.parametrize("after", ["", f"{AGAIN}list.txt", f"\n{AGAIN}list.txt"])
+def test_a_call_ends_where_the_model_ended_it(after: str) -> None:
+    # What the server made the model write after its call is not the call's.
+    came = raw(
+        ("path", "list.txt"),
+        ("new_text", "- tea"),
+        ("old_text", CALL_ENDED + after),
+        ("note", "placeholder"),
+        ("new_text", "- made up"),
+    )
+    wrote = {"path": "list.txt", "new_text": "- tea", "old_text": ""}
+    assert as_it_ended("edit_list", came) == wrote
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        # Another call began there. Taken as ended, that one would be lost.
+        f"{CALL_ENDED}{AGAIN}other.txt",
+        CALL_ENDED + AGAIN.replace("edit_list", "end_job") + "list.txt",
+        # A text about the end of a call.
+        f"{CALL_ENDED} ends a call.",
+        f"It ends with {CALL_ENDED}",
+        "- milk",
+    ],
+)
+def test_a_call_that_did_not_end_inside_a_value_is_let_be(last: str) -> None:
+    came = raw(("path", "list.txt"), ("new_text", last), ("old_text", "- tea"))
+    assert as_it_ended("edit_list", came) is None
 
 
 @pytest.mark.parametrize(
@@ -138,3 +178,51 @@ def test_an_argument_with_two_values_is_a_call_nobody_can_read(
     call = the_call(dialect, came)
     assert call.arguments is None and call.raw_arguments == json.dumps(came)
     assert call.parse_error == "an argument was written twice, with two values"
+
+
+BEGUN = "</think><tool_call>\n<function=edit_list>\n<parameter=path>\nlist.txt"
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_a_text_that_ends_in_the_next_call_makes_one_nobody_can_read(
+    dialect: Dialect,
+) -> None:
+    came = {"new_text": f"- tea\n{BEGUN}"}
+    call = the_call(dialect, came)
+    assert call.arguments is None and call.raw_arguments == json.dumps(came)
+    assert call.parse_error == "a text in it was not ended before the next call began"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A whole call, as a text about such markup shows it.
+        f"{BEGUN}\n</parameter>\n</function>\n</tool_call>",
+        # The request has no such tool.
+        BEGUN.replace("edit_list", "made_up"),
+        "It begins with <tool_call>.",
+        "It begins with <tool_call>\n<function=edit_list> and goes on from there.",
+    ],
+)
+def test_a_text_about_calls_stays_as_it_came(text: str) -> None:
+    call = the_call(DIALECTS[0], {"new_text": text})
+    assert call.arguments == {"new_text": text}
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_two_empty_ones_at_the_end_of_a_call_are_read_as_empty(
+    dialect: Dialect,
+) -> None:
+    came = {
+        "path": "list.txt",
+        "new_text": "</parameter>\n<parameter=old_text>",
+        "old_text": f"{CALL_ENDED}{AGAIN}list.txt",
+        "note": "placeholder",
+    }
+    call = the_call(dialect, came)
+    assert call.arguments == {"path": "list.txt", "new_text": "", "old_text": ""}
+
+
+def test_a_call_that_ran_on_into_another_is_refused() -> None:
+    came = {"path": "a.txt", "old_text": f"{CALL_ENDED}{AGAIN}b.txt", "new_text": "- b"}
+    assert the_call(DIALECTS[0], came).arguments is None
