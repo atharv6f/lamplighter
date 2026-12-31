@@ -13,6 +13,7 @@ from lamplighter.app.config_record import (
     config_record,
     refused_config,
 )
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.thinking_levels import entry_levels
 from lamplighter.core import RunSpec
 from lamplighter.ports import EffortRange, config_record_id
@@ -140,3 +141,54 @@ def test_levels_that_an_entry_says_are_its_own(tmp_path: Path) -> None:
     fewer = dataclasses.replace(entry.profile, efforts=("low", "high"))
     said = dataclasses.replace(entry, profile=fewer)
     assert entry_levels(said) == EffortRange(("low", "high"))
+
+
+# What only an app on this Mac can say.
+
+EARLIER = with_here(YOURS.replace("MODEL", "made-up:31b") + OLLAMA)
+ON_OFF = EffortRange(("none", "high"), "high")
+
+
+def test_what_an_app_said_since_is_what_the_next_run_goes_by(tmp_path: Path) -> None:
+    config, spec = of_a_run(tmp_path, EARLIER)
+    said = LevelsSaid()
+    assert said.put_in(spec, config.models) == spec
+    said.hear("ollama", {"made-up:31b": ON_OFF})
+    now = said.put_in(spec, config.models)
+    (profile,) = [each.profile for each in now.models if each.name == "local"]
+    assert EffortRange(profile.efforts, profile.usual_effort) == ON_OFF
+    # Nothing else of the run moved, its config's id among them.
+    assert dataclasses.replace(now, models=spec.models) == spec
+    assert [m for m in now.models if m.name != "local"] == [
+        m for m in spec.models if m.name != "local"
+    ]
+
+
+def test_an_app_is_needed_only_until_it_answered(tmp_path: Path) -> None:
+    config, _ = of_a_run(tmp_path, EARLIER)
+    said = LevelsSaid()
+    assert said.lacks(config.models)
+    said.hear("lm_studio", {})
+    assert said.lacks(config.models)
+    # It answered, and this model is one that cannot think.
+    said.hear("ollama", {"made-up:31b": NO_CHOICE})
+    assert not said.lacks(config.models)
+
+
+def test_no_app_is_needed_for_the_rest(tmp_path: Path) -> None:
+    ours = YOURS.replace("MODEL", "a") + FILE.replace("FILE", "made-up-name")
+    known = YOURS.replace("cache_hints", 'efforts = ["low", "high"]\ncache_hints')
+    for text in (with_here(ours), with_here(known + OLLAMA), GOOD, with_here(LOCAL)):
+        config = load_config(settings_file(tmp_path, text))
+        assert not LevelsSaid().lacks(config.models)
+
+
+def test_a_busy_app_that_leaves_the_levels_out_takes_nothing_back(
+    tmp_path: Path,
+) -> None:
+    config, _ = of_a_run(tmp_path, EARLIER)
+    (entry,) = [each for each in config.models if each.name == "local"]
+    said = LevelsSaid()
+    said.hear("ollama", {"made-up:31b": ON_OFF})
+    said.hear("ollama", {"made-up:31b": NO_CHOICE})
+    assert said.levels(entry) == ON_OFF

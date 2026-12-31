@@ -7,7 +7,7 @@ import os
 import signal
 import sqlite3
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -59,6 +59,7 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -444,6 +445,8 @@ class ServiceParts:
     go nowhere, and in a service a test builds, whose link then gives no
     trace. `page_layouts` holds the pages that wait for the app to lay them
     out, or is None in a service a test builds, whose link then offers none.
+    `levels_said` holds what Ollama and LM Studio say of how hard their models
+    can be told to think, which the owner link asks them.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
     `folder_tools` builds the file tools on one folder of this Mac you
@@ -492,6 +495,7 @@ class ServiceParts:
     signing: KeySources | None = None
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
+    levels_said: LevelsSaid = field(default_factory=LevelsSaid)
     trace_viewer: Callable[[str], TraceViewer] | None = None
     reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
         _no_reminders
@@ -1909,14 +1913,17 @@ class _Service:
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
-            # The limits as you have them now, not as they were at the start.
-            return held_to(specs[private], self._run_limits.get())
+            # The limits as you have them now, not as they were at the start, and
+            # what the apps have said of their models since.
+            spec = parts.levels_said.put_in(specs[private], config.models)
+            return held_to(spec, self._run_limits.get())
 
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             yours = self._run_limits.get()
             spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
+            spec = parts.levels_said.put_in(spec, config.models)
             return self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
