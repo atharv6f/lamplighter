@@ -228,14 +228,13 @@ private struct PageColumn<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView {
+        MenuScroll {
             VStack(alignment: .leading, spacing: width.betweenParts) { content }
                 .frame(maxWidth: width.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, width.aboveTitle)
                 .padding(.horizontal, Space.parts)
                 .padding(.bottom, Space.page + Space.parts)
-                .drawsOpenMenu()
         }
     }
 }
@@ -587,14 +586,13 @@ public struct HomeCentre<Banner: View, Content: View>: View {
         VStack(spacing: 0) {
             banner
             GeometryReader { room in
-                ScrollView {
+                MenuScroll {
                     VStack(spacing: Space.parts) { content }
                         .frame(maxWidth: PageWidth.regular.rawValue)
                         .padding(.bottom, Space.page + Space.parts)
                         .padding(.vertical, Space.parts)
                         .padding(.horizontal, Space.parts)
                         .frame(maxWidth: .infinity, minHeight: room.size.height)
-                        .drawsOpenMenu()
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }

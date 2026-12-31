@@ -55,14 +55,17 @@ public func tokensWords(_ tokens: Int) -> AppWords {
     return "\(whole).\(AppWords(rest, digits: 2))M"
 }
 
-/// The size of a model's file, in whole gigabytes from one up: "20 GB". A
-/// tenth of one says nothing beside a disk's size.
+/// The size of a model's file, in whole gigabytes, or megabytes under one:
+/// "20 GB", "600 MB". A tenth of one says nothing beside a disk's size.
 public func modelSizeWords(bytes: Int) -> AppWords {
-    let gigabyte = 1_000_000_000
-    guard bytes >= gigabyte else { return sizeWords(bytes: bytes) }
+    let (megabyte, gigabyte) = (1_000_000, 1_000_000_000)
+    guard bytes >= megabyte else { return sizeWords(bytes: bytes) }
+    // What rounds to a thousand megabytes is a gigabyte.
+    let isBig = bytes >= gigabyte - megabyte / 2
+    let unit = isBig ? gigabyte : megabyte
     // The number is an app's word for its model, so no sum here may run over.
-    let whole = bytes / gigabyte + (bytes % gigabyte >= gigabyte / 2 ? 1 : 0)
-    return "\(countWords(whole)) GB"
+    let whole = bytes / unit + (bytes % unit >= unit / 2 ? 1 : 0)
+    return "\(countWords(whole)) " + (isBig ? "GB" : "MB")
 }
 
 /// How much of a model's file is here: "6 of 20 GB".

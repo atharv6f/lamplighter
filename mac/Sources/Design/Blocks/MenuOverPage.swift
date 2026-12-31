@@ -24,8 +24,9 @@ extension View {
         }
     }
 
-    /// Draws the menu that a control in this view has open.
-    func drawsOpenMenu() -> some View {
+    /// Draws the menu that a control in this view has open. `height` is how
+    /// much of the view its `MenuScroll` shows at once.
+    fileprivate func drawsOpenMenu(inSight height: CGFloat?) -> some View {
         overlayPreferenceValue(OpenMenuKey.self) { open in
             if let open {
                 GeometryReader { page in
@@ -33,7 +34,9 @@ extension View {
                     let atLeft = open.edge == .leading
                     let sides = Space.related
                     let width = page.size.width
-                    let seen = page.bounds(of: .scrollView) ?? page.frame(in: .local)
+                    let seen = CGRect(
+                        x: 0, y: -page.frame(in: .menuScroll).minY, width: width,
+                        height: height ?? page.size.height)
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu
@@ -55,6 +58,30 @@ extension View {
             }
         }
     }
+}
+
+/// The scrolling part of a page, with the menu that a control on it has open.
+/// It measures itself: asked of the system, the part in sight came out as the
+/// whole page in a picture, and a menu low on it was cut at the page's foot.
+struct MenuScroll<Content: View>: View {
+    let content: Content
+    /// How tall it is. Nil until it was drawn once.
+    @State private var height: CGFloat?
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView { content.drawsOpenMenu(inSight: height) }
+            .coordinateSpace(.menuScroll)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+    }
+}
+
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// The part of a page in sight, from its top.
+    fileprivate static var menuScroll: Self { .named("menuScroll") }
 }
 
 /// How far under its control's top a menu opens.

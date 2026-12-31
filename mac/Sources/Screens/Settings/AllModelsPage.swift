@@ -32,19 +32,17 @@ struct AllModelsPage: View {
         PlacePage(
             AllModelsWords.title, width: .wide,
             back: { SettingsBack(page: .allModels, navigation: context.navigation) },
-            action: { search }
+            action: { search },
+            lead: { Phrase(AllModelsWords.note, .note) }
         ) {
             switch allModelsState(loader: loader, typed: typed) {
             case .loading: EmptyView()
             case .couldNotRead: SettingsNotRead { readAgain() }
             case .listed(let rows):
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    if rows.isEmpty {
-                        Phrase(ModelPickWords.nothingFound, .note)
-                    } else {
-                        AllModelsTable(rows: rows)
-                    }
-                    Phrase(AllModelsWords.note, .note)
+                if rows.isEmpty {
+                    Phrase(ModelPickWords.nothingFound, .note)
+                } else {
+                    AllModelsTable(rows: rows)
                 }
             }
         }
@@ -99,7 +97,7 @@ private struct AllModelsTable: View {
         line(vertical: Space.blocks) {
             HStack(spacing: Space.related) {
                 SettingsRecord(model.name, role: .pairValue)
-                if let place = model.place { AccountTitleView(place, role: .pairName) }
+                AccountTitleView(model.place, role: .pairName)
             }
         } window: {
             if let window = model.window { Phrase(window, .pairValue) }

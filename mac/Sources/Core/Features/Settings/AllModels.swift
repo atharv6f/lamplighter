@@ -18,8 +18,8 @@ public enum AllModelsState: Sendable, Equatable {
 public struct AllModelsRow: Sendable, Hashable {
     /// Its name.
     public let name: RecordText
-    /// Where it is: on this Mac, or the account, for a name that two have.
-    public let place: AccountTitle?
+    /// Where it is: on this Mac, or the account.
+    public let place: AccountTitle
     /// How much it reads at once. Nil when its app does not say.
     public let window: AppWords?
     /// What it costs.
@@ -51,13 +51,11 @@ func allModels(_ sources: ModelSources, typed: String) -> [AllModelsRow] {
     let ofAccounts = sources.providers.flatMap { provider in
         provider.models.map { (provider: provider, model: $0) }
     }
-    let times = Dictionary(grouping: ofAccounts) { $0.model.label }.mapValues(\.count)
     let hosted = ofAccounts.filter { provider, model in
         holds(words, "\(model.label) \(provider.label)")
     }.map { provider, model in
         AllModelsRow(
-            name: RecordText(model.label),
-            place: times[model.label, default: 0] > 1 ? provider.titleInList : nil,
+            name: RecordText(model.label), place: provider.titleInList,
             window: tokensWords(model.window), cost: cost(of: model, in: provider))
     }
     let here = onThisMac(sources).filter { name, _ in
@@ -116,7 +114,7 @@ public enum AllModelsWords {
     public static let free: AppWords = "Free"
     /// In place of the prices, when the service has none.
     public static let notListed: AppWords = "Not listed"
-    /// Under the table.
+    /// Over the table, which can be long.
     public static let note: AppWords = """
         Prices are per million tokens. A token is about four letters. These are the \
         companies' own prices, and they can change.

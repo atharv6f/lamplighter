@@ -36,8 +36,7 @@ private func called(_ rows: [AllModelsRow]) -> [String] { rows.map { characters(
     #expect(all[0].cost == .prices(input: "$4.00", cached: "$0.20", output: "$20.00"))
     #expect(all[1].cost == .words("Not listed"))
     #expect(all[2].cost == .words("Free"))
-    // Nothing to tell apart, so nothing is said of whose they are.
-    #expect(all.allSatisfy { $0.place == nil })
+    #expect(all.map(\.place) == all.map { _ in key.title })
 }
 
 @Test func aModelOfThePlanHasNoPriceOfItsOwn() {

@@ -119,10 +119,12 @@ func tokensAreCountedInThousandsOrMillions(tokens: Int, words: String) {
     #expect(tokensWords(.max).text.hasSuffix("M"))
 }
 
-@Test func aModelsSizeIsInWholeGigabytes() {
+@Test func aModelsSizeIsInWholeGigabytesOrMegabytes() {
     #expect(modelSizeWords(bytes: 19_600_000_000) == "20 GB")
     #expect(modelSizeWords(bytes: 1_000_000_000) == "1 GB")
-    #expect(modelSizeWords(bytes: 640_000_000) == "640.0 MB")
+    #expect(modelSizeWords(bytes: 640_000_000) == "640 MB")
+    #expect(modelSizeWords(bytes: 999_600_000) == "1 GB")
+    #expect(modelSizeWords(bytes: 4_000) == "4.0 KB")
 }
 
 @Test func aModelsProgressIsNeverTheWholeSizeWhileSomeIsMissing() {
