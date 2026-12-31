@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.effort import Effort
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
@@ -126,10 +127,11 @@ class ModelRequest:
     long the whole call may take, with retries and waits included. `retries`
     is how many more attempts may be made after the first.
 
-    With `reasoning_allowed` False the adapter asks the server to answer
-    with no reasoning, where the server has a setting for that. Where it
-    has none, as for a model that always reasons, the request is sent as
-    it is, so a caller still leaves room for reasoning in `max_output`.
+    `effort` is how hard the model is to think: one of the profile's
+    `efforts`, or None to leave it as the model's maker set it, with nothing
+    sent. A model on this Mac also takes `none` when its profile names no
+    efforts, and one that has no such switch thinks all the same. So a caller
+    always leaves room for thinking in `max_output`.
     """
 
     system: tuple[str, ...]
@@ -139,7 +141,7 @@ class ModelRequest:
     cache_hints: tuple[CacheHint, ...]
     deadline_ms: int
     retries: int
-    reasoning_allowed: bool = True
+    effort: Effort | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,7 +245,9 @@ class ModelProfile:
     how many requests the server runs at once. `stays_on_mac` says every
     byte of a call goes only to this Mac. The settings loader works it out
     from the adapter and its address, and never reads it from a setting.
-    `images` says the model sees images.
+    `images` says the model sees images. `efforts` are how hard it can be told
+    to think, from the least, and `usual_effort` is the one of them it uses when
+    told nothing. `EffortRange` says when they are empty and None.
     """
 
     adapter: str
@@ -256,6 +260,8 @@ class ModelProfile:
     concurrent_requests: int
     stays_on_mac: bool
     images: bool = False
+    efforts: tuple[Effort, ...] = ()
+    usual_effort: Effort | None = None
 
 
 class ModelClient(Protocol):

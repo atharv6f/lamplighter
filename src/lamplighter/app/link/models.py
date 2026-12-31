@@ -57,6 +57,7 @@ from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
 from lamplighter.core.link.route_choice import route_choice
+from lamplighter.core.thinking import thinking_words
 from lamplighter.ports import (
     EventLog,
     Failure,
@@ -385,6 +386,7 @@ def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
         weights_hash=None if local is None else local.weights_sha256,
         key_set=key_set,
         images=entry.profile.images,
+        thinking=thinking_words(entry.profile),
         app=None if entry.yours is None else entry.yours.kind,
     )
 
@@ -410,6 +412,7 @@ def _live(
         weights_hash=model.weights_hash,
         key_set=model.key_set,
         images=model.images,
+        thinking=model.thinking,
         app=model.app,
     )
 

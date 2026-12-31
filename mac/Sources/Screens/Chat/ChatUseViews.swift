@@ -176,7 +176,8 @@ private struct SourceName: View {
     }
 }
 
-/// The cost, the time and the wait, then the models that worked.
+/// The cost, the time and the wait, then the models that worked, and how much
+/// they thought.
 struct ChatFiguresView: View {
     let use: ChatUse
 
@@ -192,6 +193,9 @@ struct ChatFiguresView: View {
                 RecordTextView(model.name, role: .detailCount)
             }
             .accessibilityElement(children: .combine)
+        }
+        if let thinking = use.thinking {
+            FigureLine(value: thinking) { Phrase(AnswerMenuWords.thinking, .chatDetailText) }
         }
     }
 }

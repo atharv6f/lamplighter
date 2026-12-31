@@ -219,6 +219,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -308,6 +309,7 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -882,6 +884,9 @@ __all__ = [
     "CLOSED_PATHS",
     "UNDO_TOOL",
     "left_this_mac",
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -1457,6 +1462,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1465,6 +1472,7 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
     "CameBefore",
     "FollowUp",
     "Inbound",
