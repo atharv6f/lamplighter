@@ -40,7 +40,7 @@ def test_the_set_has_its_counts_and_unique_ids(name: str) -> None:
     prompts = _set(name)
     kinds = [prompt.kind for prompt in prompts]
     assert (kinds.count("self"), kinds.count("near"), kinds.count("unrelated")) == (
-        32,
+        34,
         6,
         8,
     )
