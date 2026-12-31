@@ -1,4 +1,4 @@
-// The changes of a chat's newest run, each on a line with its own Undo, so
+// The changes of a chat's newest run, each on a card with its own Undo, so
 // what Lamplighter did by itself is put back with one press. The plan of the
 // one change is read at the press, and its hash goes with the yes as from the
 // undo's panel. Anything but a plain way back opens the panel instead, where
@@ -12,6 +12,8 @@ import Words
 public struct RunUndoLine: Sendable, Equatable, Identifiable {
     /// The action's row in the ledger.
     public let id: EffectId
+    /// The kind of work it was, for its icon.
+    public let kind: StepKind
     /// "Changed", "Ran" before a command, or "Set a reminder".
     public let did: AppWords
     /// What it touched, the command, or what a reminder says.
@@ -21,6 +23,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
 
     init(_ line: UndoLine) {
         id = line.effect
+        kind = line.command == nil ? .edit : .run
         reminder = line.reminder
         if let set = line.reminder {
             (did, target) = (ChatWords.setAReminder, set.title)
@@ -34,8 +37,8 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
 
 /// The undo of the changes of one run, one at a time.
 @MainActor @Observable public final class RunUndo {
-    /// The most changes that get a line each. A run with more has the one
-    /// Undo of its line, which opens the plan.
+    /// The most changes that get a card each. A run with more has one card,
+    /// whose Undo opens the plan.
     nonisolated static let mostLines = 3
 
     /// The plan of the whole run, which says what can be put back.

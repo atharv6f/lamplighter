@@ -25,6 +25,8 @@ private let styles: [(String, TextStyle)] = [
     ("brand", .brand),
     ("title", .title),
     ("heading", .heading),
+    ("answer", .answer),
+    ("answer semibold", .answer.semibold),
     ("reading", .reading),
     ("reading semibold", .reading.semibold),
     ("body", .body),
