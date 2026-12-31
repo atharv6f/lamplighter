@@ -190,7 +190,7 @@ private struct FixtureNotAChat: Error {}
         if case .artifact(let card) = row { card } else { nil }
     }
     #expect(cards.map(\.id.rawValue) == ["a-00000000000a", "a-00000000000a"])
-    #expect(cards.map(\.changedIn?.rawValue) == [nil, "run_made_up_2"])
+    #expect(cards.map(\.changedBy) == [nil, .run(RunId(rawValue: "run_made_up_2"))])
 }
 
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {

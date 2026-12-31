@@ -45,10 +45,10 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
             stepJSON("t3", step: 1, label: "changed_page", run: "r2", artifact: made),
         ],
         runs: [runJSON(fields: endedDone), runJSON("r2", fields: endedDone)])
-    let changedIn = shownRows(store).flatMap { row -> [String?] in
-        if case .artifact(let found) = row { [found.changedIn?.rawValue] } else { [] }
+    let changedBy = shownRows(store).flatMap { row -> [ArtifactChange?] in
+        if case .artifact(let found) = row { [found.changedBy] } else { [] }
     }
-    #expect(changedIn == [nil, "r2"])
+    #expect(changedBy == [nil, .run(RunId(rawValue: "r2"))])
 }
 
 @Test func aChangedArtifactsCardSaysWhatChanged() {
