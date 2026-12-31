@@ -1,6 +1,6 @@
-// The developer settings page as one value: the app's one switch, which
-// shows or hides Developer in the main side menu, the trace viewer with its
-// port, and the two things the page opens outside the app.
+// The developer settings page as one value: the trace viewer with its port,
+// today's newest run, which two of the tools open on, the trial copy, the
+// app's one switch, and what the page opens outside the app.
 
 import LinkRecords
 import Ports
@@ -8,25 +8,50 @@ import Words
 
 /// The developer settings page.
 public struct SetDeveloperState: Sendable, Equatable {
-    /// The app's switch "Show Developer in the side menu".
-    public let showsDeveloper: Bool
     /// The trace viewer's row.
     public let viewer: SetDeveloperViewer
+    /// The newest run of today, which "What the model was sent" and "Run
+    /// again from a step" open on, or why those rows open nothing.
+    public let newestRun: DeveloperNewestRun
+    /// The trial copy's row.
+    public let trial: DeveloperTrialRow
+    /// The app's switch "Show tokens and traces in chats".
+    public let showsInChats: Bool
     /// The port's row.
     public let port: SetDeveloperPort
     /// What came of the last press that opened something, when it did not
     /// open.
     public let notOpened: AppWords?
-    /// Whether "Open Phoenix" and "Show in Finder" are drawn: only the
-    /// owner's own app opens anything outside it.
+    /// Whether the page can open the trace viewer and the settings file: only
+    /// the owner's own app opens anything outside it.
     public let opens: Bool
-    /// Where the trial copy's row goes: the developer place, at its trial
-    /// copy's row. Nil, and no row drawn, when the developer place does not
-    /// open.
-    public let trialCopy: Route?
-    /// Where the row that measures another model goes. Nil when that page does
-    /// not open.
-    public let modelTest: Route?
+}
+
+/// Today's newest run, as the rows about one run need it.
+public enum DeveloperNewestRun: Sendable, Equatable {
+    /// Today's runs are being read: the rows wait, and say nothing false.
+    case looking
+    /// Today has no run yet.
+    case none
+    /// Today's runs could not be read.
+    case notRead
+    /// The run the rows open on.
+    case run(RunId)
+
+    /// The run, when there is one.
+    public var run: RunId? {
+        if case .run(let id) = self { return id }
+        return nil
+    }
+
+    /// Why a row about one run opens nothing, when it is known.
+    public var why: AppWords? {
+        switch self {
+        case .looking, .run: nil
+        case .none: SetDeveloperWords.noRunYet
+        case .notRead: SetDeveloperWords.runsNotRead
+        }
+    }
 }
 
 /// The trace viewer's row.
@@ -57,36 +82,61 @@ public struct SetDeveloperPort: Sendable, Equatable {
     public let act: ActState
 }
 
-/// The developer page from the main source's state, the settings as the
-/// base read holds them, the source's facts, whether the developer place
-/// and the page that measures another model open, the app's switches and the
-/// page's presses.
+/// What the developer page is built from beyond its presses.
+public struct SetDeveloperInputs: Sendable {
+    /// The main source's state.
+    public let state: WatcherState
+    /// The settings, as the base read holds them.
+    public let settings: ReadState<SettingsGetReturns>
+    /// Today's report, for its newest run.
+    public let day: ReadState<RecordDayReturns>
+    /// What the last hello of the source said it offers.
+    public let facts: LinkFacts?
+    /// The trial copy's state. Nil in a shell that cannot open one.
+    public let trial: TrialState?
+
+    /// Gathers the inputs.
+    public init(
+        state: WatcherState, settings: ReadState<SettingsGetReturns>,
+        day: ReadState<RecordDayReturns>, facts: LinkFacts?, trial: TrialState?
+    ) {
+        self.state = state
+        self.settings = settings
+        self.day = day
+        self.facts = facts
+        self.trial = trial
+    }
+}
+
+/// The developer page from its inputs, the app's switches and the page's
+/// presses.
 @MainActor public func setDeveloperState(
-    state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-    developerOpens: Bool, modelTestOpens: Bool, switches: AppSwitches, presses: SetDeveloperPresses
+    _ inputs: SetDeveloperInputs, switches: AppSwitches, presses: SetDeveloperPresses
 ) -> SetDeveloperState {
-    let saved: Int?
-    if case .loaded(let answer) = settings {
-        saved = answer.settings.tracePort
-    } else {
-        saved = nil
-    }
-    let mayType: MaySend
-    if case .loaded = settings {
-        mayType = state.maySend(Calls.settingsSet.row, offered: facts)
-    } else {
-        mayType = .leftOut
-    }
+    let read = inputs.settings.answer
     return SetDeveloperState(
-        showsDeveloper: switches.value(of: .showDeveloper),
-        viewer: viewer(settings),
+        viewer: viewer(inputs.settings),
+        newestRun: newestRun(inputs.day),
+        trial: developerTrialRow(inputs.trial),
+        showsInChats: switches.value(of: .showDeveloper),
         port: SetDeveloperPort(
-            saved: saved, field: mayType, typedProblem: SetDeveloperPort.problem(presses.typedPort),
+            saved: read?.settings.tracePort,
+            field: read == nil
+                ? .leftOut : inputs.state.maySend(Calls.settingsSet.row, offered: inputs.facts),
+            typedProblem: SetDeveloperPort.problem(presses.typedPort),
             act: presses.port?.state ?? .ready),
         notOpened: presses.lastOpening == .notOpened ? SetDeveloperWords.notOpened : nil,
-        opens: presses.canOpen,
-        trialCopy: developerOpens ? .developerTrial : nil,
-        modelTest: modelTestOpens ? .settings(.modelTest) : nil)
+        opens: presses.canOpen)
+}
+
+/// The run of the report that began last.
+private func newestRun(_ day: ReadState<RecordDayReturns>) -> DeveloperNewestRun {
+    switch day {
+    case .notAsked, .loading: .looking
+    case .failed: .notRead
+    case .loaded(let answer):
+        answer.runs.max { $0.startedAt < $1.startedAt }.map { .run($0.id) } ?? .none
+    }
 }
 
 /// The viewer's row from the settings: off with no port, and otherwise its

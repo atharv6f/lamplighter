@@ -39,7 +39,7 @@ struct SetUsagePage: View {
                 choice: choice, bars: bars.or(lastBars), list: list.or(lastList),
                 models: loader.state(Calls.modelList, ModelListParams())))
         PlacePage(
-            SetUsageWords.title,
+            SetUsageWords.title, width: .settings,
             action: {
                 if case .read(let read) = state {
                     UsagePicks(
@@ -111,10 +111,10 @@ extension TextRole {
     fileprivate static let usageBar = TextRole(.small, Palette.ink3, oneLine: true)
     /// A control over the page's list, and a column's name.
     static let usageControl = TextRole(.body, Palette.ink2, oneLine: true)
-    fileprivate static let usageColumn = TextRole(.small, Palette.ink3, oneLine: true)
-    /// What is counted, which is cut where its row ends.
-    fileprivate static let usageName = TextRole(.body, Palette.ink)
-    /// A row's numbers.
+    fileprivate static let usageColumn = TextRole(.body, Palette.ink3, oneLine: true)
+    /// What is counted, in a menu's row and in a chip.
+    static let usageName = TextRole(.body, Palette.ink)
+    /// The numbers of a menu's row and of the calendar.
     static let usageRow = TextRole(.body, Palette.ink, oneLine: true)
     static let usageAmount = TextRole(.body, Palette.ink3, oneLine: true)
 }
@@ -187,7 +187,7 @@ private struct UsageChips: View {
                 } label: {
                     HStack(spacing: Space.related) {
                         IconView(thing.icon, size: .size14).foregroundStyle(Palette.ink3)
-                        UsageName(thing.name)
+                        UsageName(thing.name, role: .usageName)
                         IconView(.close, size: .size12).foregroundStyle(Palette.ink3)
                     }
                     .padding(.horizontal, Space.blocks)
@@ -351,10 +351,10 @@ private struct UsageListView: View {
     private func line(_ row: UsageListRow, opens: Bool) -> some View {
         HStack(spacing: Space.blocks) {
             IconView(row.thing.icon, size: .size16).foregroundStyle(Palette.ink3)
-            UsageName(row.thing.name)
+            UsageName(row.thing.name, role: .settingName)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if read.showsMoney { number(row.cost, .usageRow) }
-            number(row.time, read.showsMoney ? .usageAmount : .usageRow)
+            if read.showsMoney { number(row.cost, .settingName) }
+            number(row.time, read.showsMoney ? .settingValue : .settingName)
             Chevron().opacity(opens ? 1 : 0)
         }
         .frame(minHeight: 46)
@@ -374,18 +374,20 @@ private struct UsageListView: View {
 /// the numbers after it stay under their columns.
 struct UsageName: View {
     let name: UsageThingName
+    let role: TextRole
 
-    init(_ name: UsageThingName) {
+    init(_ name: UsageThingName, role: TextRole) {
         self.name = name
+        self.role = role
     }
 
     var body: some View {
         Group {
             switch name {
-            case .words(let words): Phrase(words, .usageName)
+            case .words(let words): Phrase(words, role)
             case .text(let text):
                 MarkedTextView(
-                    inRow: text, role: .usageName, outsideLabel: ShellWords.fromOutside)
+                    inRow: text, role: role, outsideLabel: ShellWords.fromOutside)
             }
         }
         .lineLimit(1)
@@ -414,13 +416,11 @@ private struct UsageLimitsLink: View {
         let limits = usageLimitsState(
             loader.state(Calls.usageLimits, UsageLimitsParams()),
             models: loader.state(Calls.modelList, ModelListParams()), change: .yes)
+        let set: AppWords? = if case .read(let read) = limits { read.set } else { nil }
         SettingsCard {
-            SettingsLinkRow(
-                title: { Phrase(SetUsageWords.limits, .itemTitle) },
-                control: {
-                    if case .read(let read) = limits { Phrase(read.set, .said) }
-                },
-                action: { context.navigation.open(.settings(.usageLimits)) })
+            SettingsLinkRow(SetUsageWords.limits, value: set) {
+                context.navigation.open(.settings(.usageLimits))
+            }
         }
         .holdingRead(Calls.usageLimits, UsageLimitsParams(), in: loader)
     }

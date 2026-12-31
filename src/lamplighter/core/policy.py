@@ -9,7 +9,7 @@ from typing import Literal
 from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES, RESEARCH
-from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
+from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
 from lamplighter.ports.owner_records import PermissionMode
 
 type Verdict = Literal["allow", "ask", "deny"]
@@ -140,6 +140,7 @@ _WEB_READERS = (READ_PAGES, RESEARCH)
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
 _FILE_TOOLS = ("write_file", "edit_file")
+_NOT_IN_A_NAME = re.compile(r"[^\w.\-]+")
 # The words go back to the model, which may have meant no harm: a test that
 # looks wrong is worth saying so, not working around.
 _FROZEN_REASON = (
@@ -527,6 +528,8 @@ def table_decision(
     matched: list[tuple[Verdict, Rule]] = []
     for rule in rules:
         verdict = _match(rule, tool, action_class, words)
+        if verdict == "allow" and tool == "shell" and _names_git(line, words):
+            continue
         if verdict is not None:
             matched.append((verdict, rule))
     if not matched:
@@ -555,20 +558,21 @@ def _match(
     if rule.command is None:
         return rule.decision
     if words is not None:
-        if rule.decision == "allow" and tool == "shell" and _names_git(words):
-            return None
         return rule.decision if command_matches(rule.command, words) else None
     # A line that cannot be read may be the one the rule names. An allow is
     # never given on a guess, and a deny on a guess is put to you instead.
     return None if rule.decision == "allow" else "ask"
 
 
-def _names_git(words: Sequence[str]) -> bool:
+def _names_git(line: JsonValue, words: Sequence[str] | None) -> bool:
     # A hook or a setting put in git's own folder runs outside the wall, the
-    # next time you use git there yourself. So a rule for a program never
-    # lets it write there unasked. A flag can hold its path after `=`.
-    paths = (part for word in words[1:] for part in re.split("[/=:]", word))
-    return any(part.casefold() == _GIT_FOLDER for part in paths)
+    # next time you use git there yourself. So no rule lets a command write
+    # there unasked, a rule for one program or for every command. A flag can hold
+    # its path after `=`. A line that cannot be read for sure is searched as it is
+    # written, which a name put together by the shell gets past.
+    texts = words[1:] if words is not None else [line] if isinstance(line, str) else []
+    parts = (part for text in texts for part in _NOT_IN_A_NAME.split(text))
+    return any(part.casefold() == _GIT_FOLDER for part in parts)
 
 
 def _parts(path: str, work_dir: str) -> tuple[str, ...]:

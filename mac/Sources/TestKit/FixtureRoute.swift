@@ -39,7 +39,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
             fields: values.compactMapValues {
                 if case .string(let text) = $0 { text } else { nil }
             },
-            values: values, decoder: decoder)
+            decoder: decoder)
         // Every settings page is written under one name, with its page.
         if name == "settings" { return .settings(try field.settingsPage()) }
         guard let routeName = RouteName(rawValue: name) else {
@@ -105,14 +105,14 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .status: return .status
         case .notices: return .notices
         case .keepHere: return .keepHere
-        case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsModelTest,
-            .settingsPermissions,
-            .settingsRuleTry, .settingsUsage, .settingsUsageLimits, .settingsLimits,
+        case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsAllModels,
+            .settingsModelTest,
+            .settingsPermissions, .settingsShortcuts, .settingsInstructions,
+            .settingsNotifications, .settingsUsage, .settingsUsageLimits, .settingsLimits,
             .settingsPrivacy,
             .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
             .settingsSecrets, .settingsSecretAdd, .settingsDeveloper:
             throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
-        case .developer: return .developer
         case .recordSent: return .recordSent(RunId(rawValue: try field["run"]))
         case .recordCompare:
             return .recordCompare(
@@ -128,11 +128,9 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     }
 }
 
-/// What a route shows, by the names of its fields: those written as text,
-/// and every field as it was written.
+/// What a route shows, by the names of its fields. Each is written as text.
 private struct Fields {
     let fields: [String: String]
-    let values: [String: Json]
     let decoder: any Decoder
 
     subscript(name: String) -> String {
@@ -158,18 +156,8 @@ private struct Fields {
         }
         switch page {
         case .secretAdd: return .secretAdd(name: fields["name"])
-        case .ruleTry: return .ruleTry(try values["rule"].map(tried))
         default: return page
         }
-    }
-
-    /// The rule the page tries, written as the link writes a rule.
-    private func tried(_ written: Json) throws -> SettingsRuleTried {
-        let data = try JSONEncoder().encode(written)
-        guard let rule = try? JSONDecoder().decode(Rule.self, from: data),
-            let tried = SettingsRuleTried(offered: rule)
-        else { throw problem("The rule is not a rule the page can try") }
-        return tried
     }
 
     /// A step's number, from 1.
@@ -199,10 +187,13 @@ private func pageName(_ page: SettingsPage) -> String {
     switch page {
     case .general: "general"
     case .models: "models"
+    case .allModels: "allModels"
     case .deleted: "deleted"
     case .modelTest: "modelTest"
     case .permissions: "permissions"
-    case .ruleTry: "ruleTry"
+    case .shortcuts: "shortcuts"
+    case .instructions: "instructions"
+    case .notifications: "notifications"
     case .usage: "usage"
     case .usageLimits: "usageLimits"
     case .limits: "limits"

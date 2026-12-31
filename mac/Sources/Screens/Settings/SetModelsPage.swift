@@ -308,7 +308,7 @@ private struct SetModelsUsePicker: View {
     let context: ScreenContext
 
     var body: some View {
-        if let progress = held.progress { Phrase(progress, .said) }
+        if let progress = held.progress { Phrase(progress, .note) }
         if listed.choose.drawn {
             Button {
                 presses.flipList(of: use)
@@ -330,7 +330,7 @@ private struct SetModelsUsePicker: View {
 
     @ViewBuilder private var name: some View {
         if let name = held.name {
-            RecordTextView(name, role: .settingValue)
+            SettingsRecord(name, role: .settingValue)
         } else {
             Phrase(SetModelsWords.none, .settingValue)
         }
@@ -434,12 +434,12 @@ private struct SetModelsAccounts: View {
                 Phrase(account.use, .settingValue)
             } else if account.isPlan {
                 Outcome(.fail, SetModelsWords.signedOut)
-                if listed.offersPlan { TextLink(SetModelsWords.signIn, action: add) }
+                if listed.offersPlan { word(SetModelsWords.signIn, action: add) }
             } else {
                 Outcome(.fail, SetModelsWords.rejected)
             }
             if case .drawn(let stage) = account.remove {
-                TextLink(SetModelsWords.remove) { presses.askRemove(account.name) }
+                word(SetModelsWords.remove) { presses.askRemove(account.name) }
                     .disabled(stage == .asking || stage == .running)
                     .accessibilityHint(Text(AccountTitleView.drawn(account.title)))
             }
@@ -474,9 +474,9 @@ private struct SetModelsAccounts: View {
     private func question(_ newest: ModelPickRow) -> some View {
         HStack(spacing: Space.blocks) {
             HStack(spacing: Space.inControl) {
-                Phrase(SetModelsWords.useBefore, .itemTitle)
-                if let name = newest.name { RecordTextView(name, role: .itemTitle) }
-                Phrase(SetModelsWords.useAfter, .itemTitle)
+                Phrase(SetModelsWords.useBefore, .settingName)
+                if let name = newest.name { SettingsRecord(name, role: .settingName) }
+                Phrase(SetModelsWords.useAfter, .settingName)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             TextLink(SetModelsWords.notNow) { answer(nil) }
@@ -556,17 +556,17 @@ private struct SetModelsOnThisMac: View {
                 if let names = model.names, isRenaming(model) {
                     ModelNameField(rename: rename, names: names)
                 } else {
-                    RecordTextView(model.name, role: .settingName)
+                    SettingsRecord(model.name, role: .settingName)
                     if let names = model.names, names.given != nil {
-                        RecordTextView(RecordText(names.own), role: .itemDetail)
+                        SettingsRecord(RecordText(names.own), role: .note)
                     }
                 }
-                if let why = model.why ?? model.test?.note { Phrase(why, .itemDetail) }
+                if let why = model.why ?? model.test?.note { Phrase(why, .note) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let test = model.test, let progress = test.progress {
-                Phrase(progress, .said)
-                TextLink(LocalModelTestWords.stop) {
+                Phrase(progress, .settingValue)
+                word(LocalModelTestWords.stop) {
                     Task { await presses.endTest(of: test.model) }
                 }
                 .disabled(!test.mayPress)
@@ -580,12 +580,12 @@ private struct SetModelsOnThisMac: View {
     @ViewBuilder private func controls(_ model: SetModelsLocal) -> some View {
         switch model.act {
         case .cancel(let name)?:
-            TextLink(SetModelsWords.cancel) { Task { await presses.cancel(name) } }
+            word(SetModelsWords.cancel) { Task { await presses.cancel(name) } }
         case .again(let repo, let file, let name)?:
-            TextLink(SetModelsWords.tryAgain) {
+            word(SetModelsWords.tryAgain) {
                 Task { await presses.downloadAgain(repo: repo, file: file) }
             }
-            TextLink(SetModelsWords.remove) { Task { await presses.cancel(name) } }
+            word(SetModelsWords.remove) { Task { await presses.cancel(name) } }
         case .delete(let name)?: more(model, delete: name)
         case nil: more(model, delete: nil)
         }
@@ -701,6 +701,11 @@ private struct ModelNameField: View {
             Phrase(ChatsInOrderWords.namingHint, .menuHint)
         }
     }
+}
+
+/// Something to do to the row it ends.
+@MainActor private func word(_ words: AppWords, action: @escaping () -> Void) -> some View {
+    Button(words.text, action: action).buttonStyle(.settingWord)
 }
 
 /// The last row of a group, which adds one more to it.

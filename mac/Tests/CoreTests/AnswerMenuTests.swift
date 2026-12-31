@@ -92,7 +92,8 @@ private let sixteen = ModelsMadeUp.sources(
         ModelsMadeUp.provider(
             "anthropic",
             (1...8).map {
-                ProviderModel(name: "made-up-\($0)", label: "Made-Up \($0)", model: "m\($0)")
+                ProviderModel(
+                    name: "made-up-\($0)", label: "Made-Up \($0)", window: 200_000, model: "m\($0)")
             }),
         ModelsMadeUp.provider("openai", ModelsMadeUp.priced(8)),
     ])
@@ -154,7 +155,8 @@ private let sixteen = ModelsMadeUp.sources(
         ModelsMadeUp.models([paid, twin], main: "paid"),
         providers: [("openai", "paid"), ("anthropic", "twin")].map { account, name in
             ModelsMadeUp.provider(
-                account, [ProviderModel(name: name, label: "Made-Up Paid 2", window: 200_000, model: name)])
+                account,
+                [ProviderModel(name: name, label: "Made-Up Paid 2", window: 200_000, model: name)])
         })
     let rows = answerModels(chosen: "paid", mostUsed: ["paid", "twin"], sources).groups.flatMap(
         \.rows)

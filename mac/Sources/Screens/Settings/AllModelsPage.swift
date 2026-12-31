@@ -79,12 +79,12 @@ private struct AllModelsTable: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: Space.inCard, verticalSpacing: 0) {
             GridRow {
-                Phrase(AllModelsWords.model, .itemDetail)
+                Phrase(AllModelsWords.model, .note)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Phrase(AllModelsWords.window, .itemDetail)
-                Phrase(AllModelsWords.input, .itemDetail)
-                Phrase(AllModelsWords.cached, .itemDetail)
-                Phrase(AllModelsWords.output, .itemDetail)
+                Phrase(AllModelsWords.window, .note)
+                Phrase(AllModelsWords.input, .note)
+                Phrase(AllModelsWords.cached, .note)
+                Phrase(AllModelsWords.output, .note)
             }
             .padding(.vertical, Space.related)
             ForEach(rows.indices, id: \.self) { index in
@@ -98,7 +98,7 @@ private struct AllModelsTable: View {
     private func row(_ model: AllModelsRow) -> some View {
         GridRow {
             HStack(spacing: Space.related) {
-                RecordTextView(model.name, role: .pairValue)
+                SettingsRecord(model.name, role: .pairValue)
                 if let place = model.place { AccountTitleView(place, role: .pairName) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

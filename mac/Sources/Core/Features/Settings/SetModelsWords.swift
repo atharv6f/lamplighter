@@ -25,10 +25,6 @@ public enum SetModelsWords {
     public static let backupAsks: AppWords = "Lamplighter asks before using it"
     /// A use with no model.
     public static let none: AppWords = "None"
-    /// Opens the list for a use that has a model.
-    public static let change: AppWords = "Change"
-    /// Opens it for one that has none.
-    public static let choose: AppWords = "Choose"
 
     /// The second group's label.
     public static let accounts: AppWords = "Accounts"

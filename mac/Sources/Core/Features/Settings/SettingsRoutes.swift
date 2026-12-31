@@ -18,8 +18,11 @@ public enum SettingsRoutes {
 private func screens(_ page: SettingsPage) -> [String] {
     switch page {
     case .models: ["SetModels", "SetModelsLocal"]
+    case .allModels: ["SetAllModels"]
     case .modelTest: ["ModelTest"]
-    case .ruleTry: ["RuleTry"]
+    case .shortcuts: ["SetShortcuts"]
+    case .instructions: ["SetInstructions"]
+    case .notifications: ["SetNotifications"]
     case .usage: ["SetUsage", "SetUsageLocal"]
     case .usageLimits: ["SetUsageLimits"]
     case .limits: ["Limits"]
@@ -42,10 +45,12 @@ private func needs(_ page: SettingsPage) -> Set<String> {
     switch page {
     case .general, .developer, .signedConfirmation: ["settings"]
     case .deleted: ["deleted"]
-    case .models, .modelTest: ["models"]
-    case .permissions, .ruleTry: ["rules"]
+    case .models, .allModels, .modelTest: ["models"]
+    case .permissions, .instructions: ["rules"]
     case .usage, .usageLimits: ["usage"]
-    case .limits, .protections: ["protections"]
+    case .limits: ["protections"]
+    // These read nothing: their words and switches are the app's own.
+    case .shortcuts, .notifications, .protections: []
     case .privacy, .privacyLeft: ["privacy"]
     case .secrets, .secretAdd: ["secrets"]
     }

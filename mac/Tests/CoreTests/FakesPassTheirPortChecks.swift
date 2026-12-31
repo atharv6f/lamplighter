@@ -225,6 +225,24 @@ extension PipeFarEnd: FarEnd {}
     #expect(await waiting.value == .confirmedByPassword)
 }
 
+@Test func theLoginItemInMemoryIsALoginItem() async {
+    await checkLoginItem(LoginItemInMemory())
+    await checkLoginItem(LoginItemInMemory(asksInSystemSettings: true))
+    await checkLoginItem(LoginItemInMemory(.notPossible))
+}
+
+@Test func theHandPressedKeyIsPressedOnlyWhileTheAppListens() async {
+    let key = HandPressedKey()
+    await checkAnywhereKey(key)
+    await key.press()
+    await key.listen(true)
+    await key.press()
+    #expect(await key.nextPress())
+    let another = Task { await key.nextPress() }
+    another.cancel()
+    #expect(await another.value == false)
+}
+
 @Test func theKeysInMemorySignWhatTheyAreGiven() async {
     let keys = KeysInMemory()
     guard case .made(let key) = await keys.makeKey() else {
