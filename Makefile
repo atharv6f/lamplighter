@@ -54,7 +54,7 @@ mac-link-check:
 	cd mac && swift test --explicit-target-dependency-import-check error --filter TwoSidedTests
 
 # The UI test: XCTest starts the trial app on a fixture and drives it. It
-# moves the pointer and types, so the `mac-app` job runs it on GitHub and
+# moves the pointer and types, so the `mac-screens` job runs it on GitHub and
 # `make mac-check` leaves it out. SCREEN_TESTS names some of its classes, such as
 # "MemoryUITests JobsUITests", to run those alone.
 mac-ui-test: named-screen-tests-exist mac-project
