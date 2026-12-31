@@ -175,6 +175,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The artifacts made in a chat, the newest change first. A chat that made none has an empty
+    /// list, and so has one that is deleted.
+    public static let artifactOfChat =
+        Call<ArtifactOfChatParams, ArtifactOfChatReturns>(
+        row: CallRow(
+            name: "artifact.of_chat",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The versions of an artifact, the newest first. What the owner changed by hand within ten
     /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
     /// and the first version. A deleted artifact is `no_such`.
@@ -408,8 +420,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Take back a message that has not started a run yet, such as one kept in safe mode. The
-    /// session's record keeps that it was sent and taken back, and it will not run.
+    /// Take back a message that no run has read yet, such as one kept in safe mode, or one sent
+    /// while a run is open, which the run reads before its next model call. The session's record
+    /// keeps that it was sent and taken back, and it will not run.
     public static let sessionTakeBack =
         Call<SessionTakeBackParams, SessionTakeBackReturns>(
         row: CallRow(
@@ -454,6 +467,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["run_open", "no_key", "goes_out"]))
+
+    /// Set how much the model of a chat thinks, or how long its answers are, from its next message
+    /// on. It may be set while a run is open, which goes on as it began.
+    public static let sessionSetAnswering =
+        Call<SessionSetAnsweringParams, SessionSetAnsweringReturns>(
+        row: CallRow(
+            name: "session.set_answering",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -2735,6 +2760,7 @@ public enum Calls {
         artifactCommentUndo.row,
         artifactCommentDelete.row,
         artifactList.row,
+        artifactOfChat.row,
         artifactVersions.row,
         artifactGoBack.row,
         artifactRename.row,
@@ -2758,6 +2784,7 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetModel.row,
+        sessionSetAnswering.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,

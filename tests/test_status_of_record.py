@@ -23,6 +23,8 @@ from tests.test_status_text import FACTS, ZONE
 SETTINGS = records.OwnerSettings(
     zone=ZONE.key,
     default_mode="auto",
+    default_thinking="normal",
+    default_answers="normal",
     notices_to_phone=False,
     trace_viewer_up=False,
     day_follows_zone=False,

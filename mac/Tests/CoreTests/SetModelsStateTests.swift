@@ -67,7 +67,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 
 @MainActor @Test func aModelWhoseAccountHasNoKeyReadsAsNone() throws {
     let noKey = Model(
-        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: false)
+        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: false,
+        thinking: [])
     #expect(try listed(state(ModelsMadeUp.models([noKey], main: "paid"))).main.name == nil)
     #expect(
         try listed(state(ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid"))).main.name
@@ -75,7 +76,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 }
 
 @MainActor @Test func aModelThatWasNeverDownloadedIsNotOnThisMac() throws {
-    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false, thinking: [])
     let page = try listed(state(ModelsMadeUp.models([absent], main: "local")))
     #expect(page.main.name == nil)
     #expect(page.onThisMac.isEmpty)
@@ -190,7 +191,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 
 @MainActor @Test func aRenamedModelKeepsItsOwnNameToGoBackTo() throws {
     let local = Model(
-        name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true, priced: false)
+        name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true, priced: false,
+        thinking: [])
     let file = AppModel(
         name: "a", label: "Fits 7B", shownAs: "Home", model: "home", canDelete: true)
     let models = ModelsMadeUp.models([local], main: "local")
@@ -236,7 +238,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 }
 
 @MainActor @Test func aModelThatDoesNotAnswerSaysSo() throws {
-    let down = Model(name: "down", onThisMac: true, priced: false, up: false)
+    let down = Model(name: "down", onThisMac: true, priced: false, up: false, thinking: [])
     let page = try listed(state(ModelsMadeUp.models([down], main: "down")))
     #expect(
         page.onThisMac == [
@@ -252,7 +254,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 }
 
 @MainActor @Test func aModelWhoseAppIsClosedOrNoLongerHasItSaysSo() throws {
-    let kept = Model(name: "kept", onThisMac: true, priced: false, up: true, app: .llamaCpp)
+    let kept = Model(
+        name: "kept", onThisMac: true, priced: false, up: true, thinking: [], app: .llamaCpp)
     func place(_ apps: ReadState<ModelOnAppsReturns>) throws -> [String?] {
         try listed(state(ModelsMadeUp.models([kept], main: "kept"), apps: apps))
             .onThisMac.map { $0.place?.text }
@@ -282,7 +285,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
 }
 
 @MainActor @Test func aDownloadSaysHowMuchIsHereAndAFailedOneWhyAndCanStartAgain() throws {
-    let coming = Model(name: "coming", label: "Coming", onThisMac: true, priced: false)
+    let coming = Model(
+        name: "coming", label: "Coming", onThisMac: true, priced: false, thinking: [])
     func page(_ download: ModelDownload) throws -> SetModelsListed {
         try listed(
             state(ModelsMadeUp.models([coming], main: "coming"), downloads: [download]))

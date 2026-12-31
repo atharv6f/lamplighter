@@ -18,7 +18,7 @@ from lamplighter.app.connector_offers import (
 )
 from lamplighter.app.link.account_files import ServerFiles
 from lamplighter.app.link.wire_connectors import SignInFound
-from lamplighter.ports import SignedInAs, SignIn
+from lamplighter.ports import SignedInAs, SignIn, same_person
 from lamplighter.ports.owner_records import OfferedConnector
 
 
@@ -59,24 +59,25 @@ def _keys_of(
 ) -> tuple[str, ...]:
     # A key works only for the person who made it. So one of somebody who has
     # an account of this app already is of no use to a new one.
-    connected = {
-        who.key
+    known = {
+        who
         for files in servers
         if files.account.service == service
         and (who := _who(sign_ins, files.server)) is not None
     }
-    found: dict[str, str] = {}
+    found: list[str] = []
     for files in servers:
         who = _who(sign_ins, files.server)
         if (
             who is not None
-            and who.key not in connected
+            and not any(same_person(who, each) for each in known)
             and isinstance(files.mapping, MappingFile)
             and same_typed_client(sign_in, files.mapping.sign_in)
         ):
             # One key of each person is enough to choose from.
-            found.setdefault(who.key, files.server)
-    return tuple(found.values())
+            known.add(who)
+            found.append(files.server)
+    return tuple(found)
 
 
 def _who(sign_ins: Mapping[str, SignInFound], server: str) -> SignedInAs | None:

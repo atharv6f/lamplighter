@@ -20,7 +20,7 @@ from lamplighter.app.link.kept_here import Reach, reach_of_new
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.linked import GOES_OUT
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
-from lamplighter.app.link.session_start import Beside, new_session_plan
+from lamplighter.app.link.session_start import Beside, how_to_start, new_session_plan
 from lamplighter.core import NoCoding
 from lamplighter.ports import (
     MOST_TOGETHER,
@@ -106,6 +106,8 @@ async def code_start(
     row = _first_row(
         context, params.request_id, reach.kept, params.text, ask, params.skill
     )
+    how = how_to_start(context, params.thinking, params.answers)
+    row = replace(row, how=how)
     row = replace(row, images=added.images, files=added.files, links=added.links)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
@@ -195,8 +197,8 @@ def _first_row(
     # The first message of a session made from the request, as
     # `session.start`'s, with the ask for its copy.
     session_id = session_id_for(MAC_CHANNEL, request_id)
-    now = utc_text(context.clock.now())
-    row = mac_message(request_id, session_id, private, text, skill, now)
+    now, how = utc_text(context.clock.now()), how_to_start(context, None, None)
+    row = mac_message(request_id, session_id, private, text, skill, now, how)
     return replace(row, workspace=ask)
 
 

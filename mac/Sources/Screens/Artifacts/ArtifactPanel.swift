@@ -102,7 +102,8 @@ struct ArtifactPanel: View {
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
                 writes: writes))
-        _document = State(initialValue: WalledPage(scripts: [script]))
+        _document = State(
+            initialValue: WalledPage(scripts: [script, CodeCopyScript.script()]))
     }
 
     var body: some View {
@@ -161,7 +162,7 @@ struct ArtifactPanel: View {
             // What is written next is about the newest version, whose page is
             // made anew when the owner comes back to it.
             beside.comments.letGo()
-            document = WalledPage(scripts: [commentScript])
+            document = WalledPage(scripts: [commentScript, CodeCopyScript.script()])
         }
         .onChange(of: beside.comments.shown) { _, comment in
             // The owner went to a comment, which stands by the newest version.
@@ -342,7 +343,8 @@ struct ArtifactPanel: View {
                     onPage: DocumentOnPage(shown, acts: acts) { [open] in
                         await open.tryAgain()
                         return if case .shown(let now) = open.state { now } else { nil }
-                    }, beside: [commentScript], appears: { document = $0 }
+                    }, beside: [commentScript, CodeCopyScript.script()],
+                    appears: { document = $0 }
                 )
                 .overlay { CommentCardsView(beside: beside, context: context) }
             } else if slidesText != nil {

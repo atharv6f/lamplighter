@@ -35,6 +35,7 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.thinking_levels import with_levels
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     ARTIFACT_KINDS,
@@ -970,7 +971,7 @@ def run_spec(
             else config.stored_as
         ),
         code_revision=code_revision,
-        models=tuple(entry.named() for entry in config.models),
+        models=tuple(with_levels(entry).named() for entry in config.models),
         routes=config.routes,
         private=private,
         system_texts=front_texts(run.system, own.instructions, own.index()),

@@ -136,3 +136,33 @@ import Testing
     // Escape still closes the menu.
     #expect(keys.takes(MenuWatchView.escape))
 }
+
+@MainActor @Test func tabAndRightTakeTheRowOfAListOverTheMessageBox() {
+    let keys = MenuKeys()
+    var taken = 0
+    // A menu that a button opened leaves both keys alone.
+    #expect(!keys.takes(MenuWatchView.tab))
+    keys.menu.take = { taken += 1 }
+    keys.composer.string = "@din"
+    keys.composer.setSelectedRange(NSRange(location: 4, length: 0))
+    #expect(keys.takes(MenuWatchView.tab))
+    #expect(keys.takes(MenuWatchView.right))
+    #expect(taken == 2)
+    // Right goes through what is written, and Tab still takes the row.
+    keys.composer.setSelectedRange(NSRange(location: 2, length: 0))
+    #expect(!keys.takes(MenuWatchView.right))
+    #expect(keys.takes(MenuWatchView.tab))
+    #expect(taken == 3)
+}
+
+@MainActor @Test func aHeldKeyIsNotForTheList() {
+    let keys = MenuKeys()
+    var taken = 0
+    keys.menu.take = { taken += 1 }
+    let window = keys.window.windowNumber
+    #expect(!keys.menu.takes(MenuWatchView.tab, with: .shift, inWindow: window))
+    #expect(!keys.menu.takes(MenuWatchView.right, with: .command, inWindow: window))
+    // The arrow keys always carry these two.
+    #expect(keys.menu.takes(MenuWatchView.right, with: [.function, .numericPad], inWindow: window))
+    #expect(taken == 1)
+}

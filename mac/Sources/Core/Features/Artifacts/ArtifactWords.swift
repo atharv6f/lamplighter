@@ -34,6 +34,11 @@ public enum ArtifactWords {
         }
     }
 
+    /// At the head of a chat that made some: "3 artifacts".
+    public static func count(_ artifacts: Int) -> AppWords {
+        countWords(artifacts) + (artifacts == 1 ? " artifact" : " artifacts")
+    }
+
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."
