@@ -8,6 +8,7 @@ from pathlib import Path
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_tools_parts import JobToolsParts, skill_not_in_use
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
     Asker,
@@ -23,6 +24,7 @@ from scripts.made_up_jobs import jobs_in, set_jobs
 from tests.fake_clock import FakeClock
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.no_places import no_places
 from tests.saved_jobs_kit import job_saved, jobs_on
 from tests.sqlite.helpers import opened
 
@@ -63,7 +65,10 @@ class JobsBench:
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
         # Those only a private job may use.
         self.private_accounts: dict[str, tuple[str, ...]] = {}
+        # The models on this Mac, with None when your main one is.
+        self.here: set[str | None] = set()
         self.skills = {"weekly-report", "trips"}
+        self.places: FindPlaces = no_places
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
@@ -82,8 +87,14 @@ class JobsBench:
                 self.accounts | self.private_accounts if private else self.accounts
             ),
             skill_problem=self.skill_problem,
+            places=self.places,
             asker=asker,
+            starts_here=self.starts_here,
         )
+
+    async def starts_here(self, model: str | None) -> bool:
+        """Say whether a job with this model starts on this Mac: `self.here` do."""
+        return model in self.here
 
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)

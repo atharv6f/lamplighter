@@ -13,8 +13,6 @@ struct AddAccountScreen: View {
     let service: String?
     let context: ScreenContext
     @State private var acts: AddAccountActs
-    /// The way to sign in the owner picked, by its name.
-    @State private var picked: String?
 
     init(service: String?, context: ScreenContext) {
         self.service = service
@@ -60,7 +58,33 @@ struct AddAccountScreen: View {
             AccountTile(app.icon)
             RecordTextView(app.title, role: .partTitle)
         }
-        if ways.count > 1 { whose(ways) }
+        NewAccountForm(app: app, ways: ways, acts: acts, context: context)
+        NewAccountCancel(acts: acts) { context.navigation.back() }
+    }
+
+    /// Opens the account's own page in place of this one, unless the owner has
+    /// gone elsewhere meanwhile.
+    private func goOn() {
+        guard acts.signIn.wasTaken, let server = acts.server,
+            context.navigation.current == .addAccount(service: service)
+        else { return }
+        context.navigation.openInstead(.connector(server: server))
+    }
+}
+
+/// How to sign in to a new account: whose it is where there is a key already,
+/// and what to do. On the page that adds one, and in the card of what
+/// asked for the app.
+struct NewAccountForm: View {
+    let app: AppHead
+    let ways: [NewAccountWay]
+    let acts: AddAccountActs
+    let context: ScreenContext
+    /// The way to sign in the owner picked, by its name.
+    @State private var picked: String?
+
+    var body: some View {
+        if ways.count > 1 { whose }
         if let way = ways.first(where: { $0.id == picked }) ?? ways.first {
             AccountSignInForm(
                 page: way.page, signIn: acts.signIn,
@@ -72,11 +96,10 @@ struct AddAccountScreen: View {
             .id(way.id)
         }
         MemoryAfter(control: acts.add, zone: context.zone)
-        TextLink(AccountWords.cancel) { context.navigation.back() }
     }
 
     /// Whose account it is, since a key works only for the one who made it.
-    private func whose(_ ways: [NewAccountWay]) -> some View {
+    private var whose: some View {
         LabelledPart(AccountWords.whose) {
             LinedCard {
                 ForEach(ways) { way in
@@ -103,13 +126,18 @@ struct AddAccountScreen: View {
         }
         .disabled(acts.signIn.standing == .waiting)
     }
+}
 
-    /// Opens the account's own page in place of this one, unless the owner has
-    /// gone elsewhere meanwhile.
-    private func goOn() {
-        guard acts.signIn.wasTaken, let server = acts.server,
-            context.navigation.current == .addAccount(service: service)
-        else { return }
-        context.navigation.openInstead(.connector(server: server))
+/// "Cancel" under a new account's sign-in, which gives up one that waits in the
+/// browser.
+struct NewAccountCancel: View {
+    let acts: AddAccountActs
+    let cancel: () -> Void
+
+    var body: some View {
+        TextLink(AccountWords.cancel) {
+            Task { await acts.cancelled() }
+            cancel()
+        }
     }
 }

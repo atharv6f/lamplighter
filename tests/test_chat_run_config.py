@@ -201,12 +201,12 @@ def test_each_config_is_built_once_and_a_leaving_chat_ends_all_their_commands(
 ) -> None:
     noted = Noted(tmp_path, private=False)
     try:
-        assert noted.next_turn() is noted.first
+        assert noted.next_turn().deps is noted.first.deps
         variant = stored_variant(noted.config)
         promote(noted.config, variant)
         later = noted.next_turn()
         assert later.spec.portable_config_id == variant
-        assert noted.next_turn() is later
+        assert noted.next_turn().deps is later.deps
         assert len(noted.executors) == 2
         noted.configs.kill_all()
         assert all(executor.killed_all for executor in noted.executors)

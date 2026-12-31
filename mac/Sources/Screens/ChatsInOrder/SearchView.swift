@@ -39,16 +39,11 @@ struct SearchView: View {
 
     var body: some View {
         let params = searchParams(typed)
-        let answer =
-            params.map { context.source.loader.state(Calls.searchFind, $0) } ?? .notAsked
-        let state = searchState(
-            words: typed, answer: answer, store: context.source.store, now: context.now(),
-            zone: context.zone, opens: context.opens)
+        let answer = self.answer
+        let state = self.state
         SearchSheet(close: close) {
             SearchField(
-                text: $typed, close: close,
-                step: { step(by: $0, among: state.openings.count) },
-                open: { if chosen < state.openings.count { open(state.openings[chosen]) } })
+                text: $typed, close: close, step: step, open: openChosen)
             SearchRows(
                 state: state, words: searchWords(typed), chosen: chosen, open: open,
                 tryAgain: {
@@ -72,8 +67,27 @@ struct SearchView: View {
         }
     }
 
-    private func step(by rows: Int, among count: Int) {
-        chosen = max(0, min(chosen + rows, count - 1))
+    /// Where the read for the words typed stands.
+    private var answer: ReadState<SearchFindReturns> {
+        searchParams(typed).map { context.source.loader.state(Calls.searchFind, $0) } ?? .notAsked
+    }
+
+    private var state: SearchState {
+        searchState(
+            words: typed, answer: answer, store: context.source.store, now: context.now(),
+            zone: context.zone, opens: context.opens)
+    }
+
+    // The rows are worked out as a key is pressed. The field can keep what it
+    // was given as the words last changed, and the answer comes after that:
+    // Return would find no row in it.
+    private func step(by rows: Int) {
+        chosen = max(0, min(chosen + rows, state.openings.count - 1))
+    }
+
+    private func openChosen() {
+        let openings = state.openings
+        if chosen < openings.count { open(openings[chosen]) }
     }
 
     private func open(_ route: Route) { context.navigation.open(route) }

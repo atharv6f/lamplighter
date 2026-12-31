@@ -3,14 +3,7 @@
 from typing import TextIO
 
 from lamplighter.core import TraceProjector
-from lamplighter.ports import (
-    BlobStore,
-    Clock,
-    EventLog,
-    Failure,
-    TraceCursor,
-    TraceSink,
-)
+from lamplighter.ports import Clock, Failure, TraceCursor
 
 AT = "At position {pos}."
 SENT = "Sent {n} spans. The cursor is at position {pos}."
@@ -25,10 +18,7 @@ _EVERY_S = 5.0
 
 
 async def export_spans(
-    log: EventLog,
-    blobs: BlobStore,
-    sink: TraceSink,
-    cursor: TraceCursor,
+    projector: TraceProjector,
     clock: Clock,
     out: TextIO,
     errors: TextIO,
@@ -38,7 +28,6 @@ async def export_spans(
     The first failure ends the command. Nothing is lost by that: the cursor
     stays where the last stored batch left it.
     """
-    projector = TraceProjector(log, blobs, sink, cursor)
     sent = 0
     told = clock.monotonic()
     while True:

@@ -2,6 +2,7 @@
 
 import dataclasses
 
+from lamplighter.adapters.redacting.changed_calls import secret_in_changes
 from lamplighter.adapters.redacting.forms import Redaction
 from lamplighter.ports import Accepted, Failure, Inbound, Inbox, InboxEntry
 
@@ -18,6 +19,9 @@ class RedactingInbox:
 
     async def accept(self, inbound: Inbound) -> Accepted | Failure:
         """Save the message, its text and what it shows of an artifact scrubbed."""
+        held = secret_in_changes(self._redaction, _STORE, inbound)
+        if held is not None:
+            return held
         text = self._redaction.text(_STORE, inbound.text)
         if text is not inbound.text:
             inbound = dataclasses.replace(inbound, text=text)

@@ -282,7 +282,7 @@ async def _typed(link: OwnerLink, talk: Talk, line: Line, sent: list[Line]) -> b
     if not talk.taken:
         talk.session_id = session_id_for(CHANNEL, line.native_id)
         start = SessionStartParams(
-            text=line.text, private=False, mode=talk.mode, request_id=line.native_id
+            text=line.text, mode=talk.mode, request_id=line.native_id
         )
         found = await link.act("session.start", owner_wire.to_wire(start))
     else:

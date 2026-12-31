@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 from pathlib import Path
 
+import pytest
+
 from lamplighter.core import comment_texts as words
 from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
@@ -11,6 +13,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     ByRun,
     Failure,
+    Inbound,
     NewCommentLine,
     NewEvent,
     TakeOutPart,
@@ -40,6 +43,7 @@ DOES = {
     "Add jam": Does("I added jam.", longer),
     "Which bread?": Does("Any bread will do."),
     "Add the place": Does("Which place is it?"),
+    "Louder please": Does("It's louder now.", louder, "I made it louder."),
     "Split it": Does("It's two now.", lambda message: "Bring bread.\n\nAnd butter."),
     "Start over": Does("All new.", lambda message: "Bring nothing."),
 }
@@ -66,7 +70,7 @@ def test_a_change_its_answer_and_done_are_saved_together(tmp_path: Path) -> None
         assert last.by.session_id == comment_session_id(comment_id)
         versions = await kit.world.library.versions(ARTIFACT)
         assert not isinstance(versions, Failure)
-        assert {v.line for v in versions} == {"", "Changed a paragraph."}
+        assert {v.line for v in versions} == {"", "Bring bread!"}
         assert kit.changed == 1
 
     asyncio.run(scenario())
@@ -83,6 +87,46 @@ def test_a_question_gets_an_answer_and_changes_nothing(tmp_path: Path) -> None:
         assert (first.lines[-1].state, first.lines[-1].landed_in) == ("done", None)
         assert second.lines[-1].state == "asks"
         assert await kit.texts() == ["Bring bread.", "Bring cheese.", "Meet at noon."]
+
+    asyncio.run(scenario())
+
+
+def test_a_change_only_told_of_is_asked_for_once_and_then_made(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        told = await kit.add(1, "Louder please", ONE)
+        await kit.until_answered()
+        last = (await kit.comment(told)).lines[-1]
+        assert (last.text, last.landed_in) == ("It's louder now.", 2)
+        assert (await kit.texts())[0] == "Bring bread!"
+        assert len(kit.model.requests) == 3
+        assert words.NOTHING_CHANGED_YET in str(kit.model.requests[1].messages)
+
+        # An answer goes back once too, and never twice. So does a question of the
+        # helper's own, since it may follow "I made it louder."
+        kit.model.requests.clear()
+        await kit.add(2, "Which bread?", TWO)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 2
+        await kit.add(3, "Add the place", THREE)
+        await kit.until_answered()
+        assert len(kit.model.requests) == 4
+        assert (await kit.comment(f"c-{3:012x}")).lines[-1].state == "asks"
+
+    asyncio.run(scenario())
+
+
+def test_an_answer_near_a_limit_is_not_risked(tmp_path: Path) -> None:
+    # One reply takes 40,800 tokens, and making a change would take two more.
+    spec = dataclasses.replace(SPEC, max_tokens=50_000)
+    kit = desk(tmp_path, PARTS, DOES, spec=spec)
+
+    async def scenario() -> None:
+        asked = await kit.add(1, "Which bread?", ONE)
+        await kit.until_answered()
+        assert (await kit.comment(asked)).lines[-1].text == "Any bread will do."
+        assert len(kit.model.requests) == 1
 
     asyncio.run(scenario())
 
@@ -277,8 +321,9 @@ def test_one_look_asks_once_for_all_the_comments_of_a_chat(tmp_path: Path) -> No
         for number in range(1, 6):
             await kit.add(number, "Louder", ONE)
         await kit.until(asked)
-        # Once for the look, and once for the turn of the one that began.
-        assert len(kit.private_spec) == 2
+        # Once for the look. The other three are of the one that began: before
+        # its message, before its turn, and for the turn itself.
+        assert len(kit.private_spec) == 4
 
     asyncio.run(scenario())
 
@@ -303,7 +348,47 @@ def test_everything_of_a_long_document_is_not_replaced(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) -> None:
+def test_a_helper_on_a_model_here_keeps_what_it_changed_here(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, private=False)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["private"] is True
+        head = await kit.world.library.head(ARTIFACT)
+        assert head is not None and not isinstance(head, Failure)
+        assert head.private
+
+    asyncio.run(scenario())
+
+
+def test_a_helper_goes_on_here_once_you_choose_a_main_model_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, private=False)
+    accept = kit.loop.inbox.accept
+
+    async def accept_then_choose(message: Inbound) -> object:
+        accepted = await accept(message)
+        kit.spec = SPEC
+        return accepted
+
+    monkeypatch.setattr(kit.loop.inbox, "accept", accept_then_choose)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        # Its message waits for a run that is kept, and gets one.
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["private"] is True
+
+    asyncio.run(scenario())
+
+
+def test_a_chat_or_artifact_kept_here_keeps_its_helpers_here(tmp_path: Path) -> None:
     kit = made(tmp_path)
 
     async def scenario() -> None:
@@ -320,7 +405,7 @@ def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) ->
         assert head is not None and not isinstance(head, Failure)
         assert head.private
 
-        # In another chat, the artifact alone keeps its helpers private now.
+        # In another chat, the artifact alone keeps its helpers here now.
         kit.private_spec.clear()
         await kit.add(2, "Louder", TWO, chat=None)
         await kit.until_answered()

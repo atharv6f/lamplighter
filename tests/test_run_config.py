@@ -27,22 +27,16 @@ def in_share_now() -> RolloutState:
     return rollout_state(rows_in_share(SECOND, FIRST))
 
 
-def job(key: str, first: str | None = None, private: bool = False) -> RunFrom:
-    return RunFrom(
-        origin="job", occurrence_key=key, private=private, first_config=first
-    )
+def job(key: str, first: str | None = None) -> RunFrom:
+    return RunFrom(origin="job", occurrence_key=key, first_config=first)
 
 
 def chat(first: str | None = None) -> RunFrom:
-    return RunFrom(
-        origin="chat", occurrence_key=None, private=False, first_config=first
-    )
+    return RunFrom(origin="chat", occurrence_key=None, first_config=first)
 
 
 def shadow_run() -> RunFrom:
-    return RunFrom(
-        origin="shadow", occurrence_key=DRAWN_IN, private=False, first_config=None
-    )
+    return RunFrom(origin="shadow", occurrence_key=DRAWN_IN, first_config=None)
 
 
 def test_the_kit_keys_fall_on_each_side_of_the_share() -> None:
@@ -66,10 +60,6 @@ def test_a_chat_never_takes_the_candidate() -> None:
     assert config_for_run(state, chat()) == FIRST
     # A chat's later run takes the active config too, not its first run's.
     assert config_for_run(state, chat(first=SECOND)) == FIRST
-
-
-def test_a_private_job_never_takes_the_candidate() -> None:
-    assert config_for_run(in_share_now(), job(DRAWN_IN, private=True)) == FIRST
 
 
 def test_a_job_takes_no_candidate_before_share() -> None:

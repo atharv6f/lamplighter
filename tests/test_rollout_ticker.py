@@ -34,6 +34,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     SHADOW_CHANNEL,
     Approval,
+    CameBefore,
     Event,
     Failure,
     MoveRow,
@@ -341,25 +342,36 @@ def test_a_starting_run_gets_its_rehearsal_on_the_candidate() -> None:
     rollout = in_shadow()
     row = occurrence(11)
     rollout.claimed(row)
-    assert run(rollout.ticker.rehearse(row)) is None
+    before = CameBefore(told="It ran yesterday.")
+    assert run(rollout.ticker.rehearse(row, before)) is None
     pending = run(rollout.inbox.pending())
     assert not isinstance(pending, Failure)
     (entry,) = pending
-    assert entry.inbound == shadow_inbound(row, SECOND)
+    assert entry.inbound == shadow_inbound(row, SECOND, before)
+    # It is told of the job's past as the run it stands in for is.
+    assert entry.inbound.before == before
     assert entry.inbound.conversation == shadow_session_id(SECOND, row.key)
     # Asked again, as after a kill, it puts nothing new.
     assert run(rollout.ticker.rehearse(row)) is None
     assert rollout.rehearsed_keys() == [row.key]
 
 
-def test_only_a_run_due_since_the_shadow_of_a_job_not_private_is_rehearsed() -> None:
+def test_only_a_run_due_since_the_shadow_is_rehearsed() -> None:
     rollout = in_shadow()
     before = occurrence(9)
-    private = occurrence(12, "private = true", 'channel = "terminal"')
-    rollout.claimed(before, private)
+    rollout.claimed(before)
     assert run(rollout.ticker.rehearse(before)) is None
-    assert run(rollout.ticker.rehearse(private)) is None
     assert rollout.rehearsed_keys() == []
+
+
+def test_the_rehearsal_of_a_job_kept_here_is_kept_here() -> None:
+    rollout = in_shadow()
+    kept = occurrence(12, "private = true")
+    rollout.claimed(kept)
+    assert run(rollout.ticker.rehearse(kept)) is None
+    pending = run(rollout.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.private for entry in pending] == [True]
 
 
 def test_no_run_is_rehearsed_before_the_shadow_or_on_other_code() -> None:

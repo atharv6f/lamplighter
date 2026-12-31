@@ -56,6 +56,8 @@ public struct InTheStore: Sendable, Equatable {
     var entries: [ReadKey: ReadEntry] = [:]
     /// The told marks as the last arrival left them, to see which moved.
     private var marksSeen: [String: Rev] = [:]
+    /// The programs beside the service as the last look found them.
+    private var programsSeen: [Program]?
     /// Answers that stand for reads, in a picture. None in the apps.
     var heldAnswers: [HeldAnswer] = []
 
@@ -173,7 +175,10 @@ public struct InTheStore: Sendable, Equatable {
     /// whose rows are behind the mark told.
     public func arrived(_ arrivals: [ReadArrival]) async {
         let moved = movedMarks()
-        let all = moved.isEmpty ? arrivals : arrivals + [.marksMoved(moved)]
+        var all = moved.isEmpty ? arrivals : arrivals + [.marksMoved(moved)]
+        if programsChanged() {
+            all.append(.programsChanged)
+        }
         let open = entries.values.filter { $0.screens > 0 }
         let behind = open.filter { $0.markIsBehind(in: store) }
         let fed = open.filter { entry in
@@ -196,6 +201,14 @@ public struct InTheStore: Sendable, Equatable {
         let before = marksSeen
         marksSeen = told
         return Set(told.keys).union(before.keys).filter { told[$0] != before[$0] }
+    }
+
+    /// Whether a program beside the service went away or came back since the
+    /// last look. The first look has nothing to compare with.
+    private func programsChanged() -> Bool {
+        guard let told = store.status?.programs else { return false }
+        defer { programsSeen = told }
+        return programsSeen.map { $0 != told } ?? false
     }
 
     private func sendAgain(_ chosen: [ReadEntry]) async {
@@ -232,7 +245,7 @@ public struct InTheStore: Sendable, Equatable {
     private func send<Params, Returns>(
         _ call: Call<Params, Returns>, _ params: Params, _ entry: ReadEntry
     ) async {
-        let number = entry.begin(at: clock.elapsed())
+        let number = entry.begin(at: clock.elapsed(), told: entry.toldMark(in: store))
         let answer = await client.read(call, params) { [weak self, weak entry] answer in
             self?.take(answer, number, entry)
         }
@@ -280,6 +293,12 @@ public struct InTheStore: Sendable, Equatable {
             return
         }
         entry.state = .failed(.refused(error))
+        guard error.reason == "no_such" else { return }
+        // It says what is so at that mark, as an answer does. Were the mark of
+        // the last answer kept, a thing brought back could not be told from
+        // one that never went: the mark may then be what it was before.
+        entry.heldMark = entry.markWhenSent
+        followMark(of: entry)
     }
 
     /// The kinds of refusal that may pass by themselves.
@@ -337,6 +356,8 @@ struct ReadKey: Hashable {
     /// to pass.
     let collection: String?
     var heldMark: Rev?
+    /// The mark told when the read was last sent.
+    var markWhenSent: Rev?
     /// What feeds the read, when it is not a collection's own, and the
     /// params it was named with, which a row may look at.
     let feeds: ReadFeedRow?
@@ -362,10 +383,12 @@ struct ReadKey: Hashable {
         self.send = send
     }
 
-    /// Numbers a new send and shows it as loading, unless an answer is on
-    /// screen: the old answer stays until the new one comes.
-    func begin(at moment: Double) -> Int {
+    /// Numbers a new send, made at the mark told, and shows it as loading,
+    /// unless an answer is on screen: the old answer stays until the new one
+    /// comes.
+    func begin(at moment: Double, told: Rev?) -> Int {
         lastSent = moment
+        markWhenSent = told
         sent += 1
         waitsForServing = false
         if case .loaded = state {

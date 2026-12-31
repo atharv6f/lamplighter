@@ -176,7 +176,7 @@ async def _asked(
     if refused is not None:
         return refused.message
     chosen = _usable(known, failure_type, surface)[:MOST_CASES]
-    earlier = await _earlier(parts, known, failure_type)
+    earlier = await _earlier(parts, known, active.config, failure_type)
     if isinstance(earlier, Failure):
         return earlier.message
     texts = ActiveTexts(
@@ -236,7 +236,7 @@ def _usable(
 
 
 async def _earlier(
-    parts: LoopParts, known: Known, failure_type: str
+    parts: LoopParts, known: Known, config: Config, failure_type: str
 ) -> list[Earlier] | Failure:
     # A case the proposer may see now. One not among the cases at all, such
     # as one from a held-out run set, is not.
@@ -253,7 +253,7 @@ async def _earlier(
     ]
     earlier: list[Earlier] = []
     for row in made[:EARLIER_SHOWN]:
-        kept = not set(row.body.cases) <= open_cases
+        kept = not set(row.body.cases) <= open_cases or _stays_here(row.body, config)
         if isinstance(row, ProposalRefusedRow):
             earlier.append(_refused_earlier(row.body, kept))
             continue
@@ -265,6 +265,15 @@ async def _earlier(
             return one
         earlier.append(one)
     return earlier
+
+
+def _stays_here(body: CandidateBody | ProposalRefusedBody, config: Config) -> bool:
+    # What a model on this Mac proposed stays on it, once the proposer is a model
+    # elsewhere. A model the settings no longer name may have been either.
+    if body.proposer.model is None or config.default_model().profile.stays_on_mac:
+        return False
+    here = {each.name: each.profile.stays_on_mac for each in config.models}
+    return here.get(body.proposer.model, True)
 
 
 def _refused_earlier(body: ProposalRefusedBody, kept: bool) -> Earlier:

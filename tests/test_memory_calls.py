@@ -420,12 +420,50 @@ def test_recall_with_no_k_gives_five() -> None:
     assert str(only_result(events)["text"]).startswith("5 memories match")
 
 
-def test_a_session_that_is_not_private_never_recalls_a_private_item() -> None:
+def test_a_fact_kept_here_is_left_out_of_a_recall_and_only_you_are_told() -> None:
     letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
     events, _ = played(calling(recall("dentist letter")), saved=(letter,))
-    assert only_result(events)["text"] == (
-        "No memory matches. Try other words for the same thing."
+    result = only_result(events)
+    assert result["text"] == "No memory matches. Try other words for the same thing."
+    assert result["memory"] == {"item_ids": []}
+    assert result["left_out"] == [
+        {"kind": "fact", "id": letter.id, "title": letter.text}
+    ]
+
+
+def test_what_a_recall_left_out_reaches_no_model() -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+
+    async def scene() -> str:
+        loop = await loop_of((calling(recall("dentist letter")), DONE), (letter,))
+        await turn(loop)
+        model = loop.deps.models["made-up"]
+        assert isinstance(model, ModelByRequest)
+        return repr(model.requests)
+
+    asked = asyncio.run(scene())
+    assert "No memory matches" in asked
+    assert "letter came" not in asked and letter.id not in asked
+
+
+def test_a_chat_you_sent_out_recalls_and_forgets_what_it_saved_itself() -> None:
+    # Its own words hold the fact, and those went out with it.
+    own = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+    own = dataclasses.replace(own, session_id=SESSION, via="remember", reply_seq=2)
+    events, items = played(
+        calling(recall("dentist letter")), calling(forget(own.id)), saved=(own,)
     )
+    recalled, forgot = results(events)
+    assert own.text in str(recalled["text"]) and "left_out" not in recalled
+    assert forgot["is_error"] is False
+    assert items[own.id].status == "forgotten"
+
+
+def test_a_fact_kept_here_that_another_chat_saved_cannot_be_forgotten_by_id() -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+    events, items = played(calling(forget(letter.id)), saved=(letter,))
+    assert only_result(events)["text"] == f"No memory has the id {letter.id}."
+    assert items[letter.id].status == "active"
 
 
 @pytest.mark.parametrize("by_settings", [True, False])

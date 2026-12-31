@@ -173,10 +173,10 @@ private func mailJob(_ id: String) -> Job {
 @Test func theFormSendsTheSkillPickedAndAnEmptyTextForNone() throws {
     let job = JobsMadeUp.job("weekly-news", ["skill": .string("release-notes")])
     var values = try #require(JobsFormValues(job))
-    #expect(values.form(draftCheck: nil).skill == "release-notes")
+    #expect(values.form(draftCheck: nil, sendOut: false).skill == "release-notes")
     // Left out would keep the old one, so taking it away is said.
     values.skill = ""
-    #expect(values.form(draftCheck: nil).skill == "")
+    #expect(values.form(draftCheck: nil, sendOut: false).skill == "")
     let none = try #require(JobsFormValues(JobsMadeUp.job("weekly-news")))
-    #expect(none.form(draftCheck: nil).skill == "")
+    #expect(none.form(draftCheck: nil, sendOut: false).skill == "")
 }

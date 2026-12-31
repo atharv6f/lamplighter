@@ -13,14 +13,12 @@ import Words
     /// The slide that is shown. Nil until the page has drawn them.
     private(set) var turned: SlidesTurned?
 
-    @ObservationIgnored private(set) var page = WalledPage()
-    /// The slide to go back to once the page has drawn a new version.
-    @ObservationIgnored private var returnTo: Int?
+    /// The page the slides are in.
+    @ObservationIgnored var page = WalledPage()
 
-    init() {
-        page = WalledPage(scripts: [
-            SlidesScripts.charts, SlidesScripts.stage { [weak self] in self?.hear($0) },
-        ])
+    /// The scripts that draw the slides, and tell this which one is shown.
+    var scripts: [PageScript] {
+        [SlidesScripts.charts, SlidesScripts.stage { [weak self] in self?.hear($0) }]
     }
 
     /// Goes to a slide, once the page is open.
@@ -29,29 +27,9 @@ import Words
         _ = try? await page.call("show", of: "stage", with: String(slide))
     }
 
-    /// The text of the page is about to change, so the first word of the new
-    /// one is no turn of the owner's.
-    func willShowAnew() {
-        returnTo = turned?.slide ?? returnTo
-    }
-
     private func hear(_ said: String) {
         guard let turned = SlidesTurned(said) else { return }
         self.turned = turned
-        guard let back = returnTo else { return }
-        returnTo = nil
-        if back != turned.slide { Task { await show(back) } }
-    }
-}
-
-/// Slides beside their chat.
-struct SlidesView: View {
-    let html: String
-    let shown: SlidesShown
-
-    var body: some View {
-        WalledPageView(html: html, page: shown.page)
-            .onChange(of: html) { shown.willShowAnew() }
     }
 }
 
@@ -82,7 +60,11 @@ struct SlidesHead: View {
 /// Slides over the whole screen, until Escape is pressed.
 @MainActor final class Presenting {
     let window: PresentingWindow
-    let slides = SlidesShown()
+    let slides: SlidesShown = {
+        let slides = SlidesShown()
+        slides.page = WalledPage(scripts: slides.scripts)
+        return slides
+    }()
     /// Keeps the screen from going dark while someone talks.
     private let awake = ProcessInfo.processInfo.beginActivity(
         options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Presenting slides")

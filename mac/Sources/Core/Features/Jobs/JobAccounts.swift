@@ -27,13 +27,13 @@ public struct JobAccount: Sendable, Equatable, Identifiable {
 /// The accounts a job's form shows: each one that works now, then each one of
 /// the owner's that can't be used, with why, so that none goes from the form
 /// without a word. One the job names that is no longer connected comes last,
-/// to be taken off.
+/// to be taken off. `staysHere` says that a model on this Mac does the job.
 public func jobAccounts(
-    _ listed: ConnectorListReturns, chosen: [String], isPrivate: Bool, zone: DrawingZone
+    _ listed: ConnectorListReturns, chosen: [String], staysHere: Bool, zone: DrawingZone
 ) -> [JobAccount] {
     let named = Set(chosen.compactMap(serverOfTool))
-    let onlyInPrivate = Set(
-        listed.connectors.filter { $0.use == .private && !isPrivate }.map(\.server))
+    let onlyOnThisMac = Set(
+        listed.connectors.filter { $0.use == .private && !staysHere }.map(\.server))
     // One whose set-up was never finished has never worked, so it is left out.
     let shown = listedAccounts(listed, zone: zone)
         .filter { $0.wasInUse || named.contains($0.id) }
@@ -42,7 +42,7 @@ public func jobAccounts(
                 server: account.id, title: jobAccountTitle(account.head, among: listed),
                 isOn: named.contains(account.id),
                 problem: account.trouble
-                    ?? (onlyInPrivate.contains(account.id) ? JobAccountWords.onlyInPrivate : nil))
+                    ?? (onlyOnThisMac.contains(account.id) ? JobAccountWords.onlyOnThisMac : nil))
         }
     let gone = named.subtracting(shown.map(\.id)).sorted().map { server in
         JobAccount(
@@ -61,7 +61,7 @@ private func jobAccountTitle(_ head: AccountHead, among listed: ConnectorListRet
 /// The words only a job's form says of an account.
 private enum JobAccountWords {
     static let notConnected: AppWords = "Not connected"
-    static let onlyInPrivate: AppWords = "Only in private chats"
+    static let onlyOnThisMac: AppWords = "Only with a model on this Mac"
 }
 
 /// The tools a job gets with an account: each one the owner didn't
@@ -94,6 +94,24 @@ func jobsCardAccounts(_ tools: [String], among accounts: [Connector]) -> [JobsLi
     let unknown = tools.filter { tool in !known.contains { $0 == serverOfTool(tool) } }
     guard !unknown.isEmpty else { return lines }
     return lines + [jobsList(unknown.map(jobsToolName))]
+}
+
+/// Each place a job sends to by itself, a line for each. It says that the owner
+/// sees no message first, since this is what the yes to the job gives away. The
+/// place's id stands beside its name, since a name can be another's too.
+func jobsCardSends(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsLine] {
+    (sends ?? []).map { place in
+        let account = serverOfTool(place.tool) ?? place.tool
+        let most: AppWords =
+            place.most == 1
+            ? "at most 1 message each time. You won't see it first."
+            : "at most " + countWords(place.most)
+                + " messages each time. You won't see them first."
+        return JobsLine([.record(RecordText(place.name))])
+            + " (" + JobsLine([.record(RecordText(place.to, look: .mono))]) + ") in "
+            + JobsLine([.record(RecordText(jobAccountName(account, among: accounts)))])
+            + ", " + most
+    }
 }
 
 /// The account's app, and which of its accounts when it has several. One that

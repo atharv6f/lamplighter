@@ -32,6 +32,11 @@ def confirmed(item: MemoryItem, at: str) -> MemoryItem:
     return dataclasses.replace(item, confirmed_at=at)
 
 
+def for_every_chat(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a private `item` as one that any model may be told, by your yes."""
+    return dataclasses.replace(item, private=False, changed_at=at)
+
+
 def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
     """Give `item` moved to `forgotten`, with the reason given for it."""
     return dataclasses.replace(

@@ -61,14 +61,6 @@ private func at(_ minute: Int) -> Json {
         ])
 }
 
-@MainActor @Test func aPrivateChatHasALock() {
-    let store = holding([
-        MadeUp.session("open", with: ["last_at": at(2)]),
-        MadeUp.session("private", with: ["last_at": at(1), "private": .bool(true)]),
-    ])
-    #expect(state(store).chats.map(\.isPrivate) == [false, true])
-}
-
 /// Two chats, one in a folder, of which the one named asks something.
 @MainActor private func asking(_ chat: String) -> Store {
     let store = holding(

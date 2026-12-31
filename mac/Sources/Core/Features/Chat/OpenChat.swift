@@ -22,10 +22,10 @@ import Words
     /// The act of "Carry on with the model on this Mac" at the day's cap.
     /// Nil where no act can go.
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
-    /// The Private switch, and what follows a run that got no answer.
-    public let privacy: ChatPrivacy
     /// The model of this chat, when the owner sets one for it.
     public let model: ChatModel
+    /// What follows a run that got no answer.
+    public let afterNoAnswer: AfterNoAnswer
     /// The comments the owner writes on the artifacts beside it.
     public let comments: ChatComments
     /// The formatted form of each reply drawn.
@@ -65,6 +65,8 @@ import Words
     public private(set) var turnedTo: ItemId?
 
     private let unsent: ChatDraft
+    /// The start that `begin` put into the draft last.
+    @ObservationIgnored private var begun: String?
     @ObservationIgnored private let source: Source
     @ObservationIgnored private let acts: ActRunner?
 
@@ -83,11 +85,15 @@ import Words
         }
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
-        privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
-            source.privateOffer(of: session)
+        let model = ChatModel(session: session, acts: acts, loader: source.loader) { pick in
+            guard source.store.sessions[session]?.private == true,
+                let sources = source.loader.modelSources
+            else { return nil }
+            return paidModel(pick, sources)
         }
+        self.model = model
+        afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
         comments = ChatComments(session: session, acts: acts, loader: source.loader)
-        model = ChatModel(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
         comments.takeBack = { [unsent] text in
             guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
@@ -132,16 +138,21 @@ import Words
     }
 
     /// Whether the draft can go now. A file still on its way, or one that
-    /// did not come through, holds it, and so does a private thing linked in
-    /// a chat that isn't private.
+    /// did not come through, holds it.
     public var canSend: Bool {
-        hasDraft && attachments?.allReady != false && !waitsForPrivate
+        hasDraft && attachments?.allReady != false
     }
 
-    /// Whether the draft links something that only a private chat may link,
-    /// and this chat isn't private.
-    public var waitsForPrivate: Bool {
-        links.holdsPrivate && source.store.sessions[session]?.private != true
+    /// Which things kept on this Mac the draft sends to a paid model, and
+    /// whose that is. The page says so while it is written, and sending it is
+    /// the owner's yes. Nil when it sends none.
+    public var sendsOut: JobsLine? {
+        source.loader.willBeSent(links.all, to: source.paidModel(of: session))
+    }
+
+    /// The same for the message the owner is changing.
+    public var changeSendsOut: JobsLine? {
+        source.loader.willBeSent(edit?.links ?? [], to: source.paidModel(of: session))
     }
 
     private var hasWords: Bool {
@@ -159,10 +170,12 @@ import Words
         let text = draft
         let skill = pickedSkill
         let added = attachments?.take() ?? []
+        let sendOut = sendsOut != nil
         let linked = links.take()
         draft = ""
         pickedSkill = nil
-        await sends.send(text, skill: skill, attachments: added, links: linked)
+        await sends.send(
+            text, skill: skill, attachments: added, links: linked, sendOut: sendOut)
         takeBack()
     }
 
@@ -196,6 +209,29 @@ import Words
         takeBack()
     }
 
+    /// Starts the owner's next message with `start`, before what they typed
+    /// already. It goes to the chat, not to a part they had pressed.
+    public func begin(_ start: String) {
+        comments.letGo()
+        var typed = unsent.text
+        // Two starts in one message would ask for two things.
+        if let begun, typed.hasPrefix(begun) { typed.removeFirst(begun.count) }
+        begun = start
+        unsent.text = start + typed
+    }
+
+    /// The owner pressed a button of a page beside the chat. Its words go in
+    /// the message box, after what the owner wrote there, and are not sent.
+    /// They are for the chat, so they are no comment on a part of the page.
+    /// The page is linked with them. That tells the model which page it was,
+    /// and whether the words may come from outside, which the box can't.
+    public func write(_ words: String, fromAPage page: Artifact) {
+        links.add(DraftLink(page))
+        guard !links.tooMany else { return }
+        comments.letGo()
+        draft = hasWords ? draft + "\n\n" + words : words
+    }
+
     /// The owner pressed "Change" beside the line that says the mode blocked
     /// a change.
     public func askForModes() {
@@ -226,7 +262,8 @@ import Words
     public func change(_ message: ItemId) {
         guard let acts, edit?.isSending != true, let item = held(message) else { return }
         edit = MessageEdit(
-            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts))
+            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts),
+            linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
     }
 
     /// The owner pressed "Cancel" in the message's box.
@@ -242,19 +279,22 @@ import Words
     /// composer instead, after what is typed there.
     public func sendChange() async {
         guard let sends, let edit, edit.canSend else { return }
+        // Only what the box says as they press is their yes.
+        let sendOut = changeSendsOut != nil
         edit.isSent()
         if let since = edit.since, await !since.undone() {
             edit.isBack(nil)
             return
         }
         version = nil
-        guard let back = await sends.send(edit) else {
+        guard let back = await sends.send(edit, sendOut: sendOut) else {
             self.edit = nil
             return
         }
         if case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) }) {
             edit.isBack(back.refusal)
             sends.saidRefusal()
+            await source.loader.askAgain(of: edit.links)
             await edit.since?.readAgain()
             return
         }
@@ -302,7 +342,7 @@ import Words
         sends?.leave()
         stop?.leave()
         carryOnHere?.leave()
-        privacy.leave()
+        afterNoAnswer.leave()
         model.leave()
         comments.leave()
     }

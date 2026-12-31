@@ -5,20 +5,36 @@ saved, so a model never tells you of a change that isn't there.
 """
 
 from collections.abc import Collection, Sequence
+from datetime import datetime, tzinfo
 from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
+from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
     ArtifactType,
+    ArtifactVersion,
+    ByYou,
     FoundArtifact,
 )
+from lamplighter.ports.value_rules import is_one_line
 
 NOTHING_MADE = "Nothing was made."
 NOTHING_CHANGED = "Nothing was changed."
 NO_SUCH = "No artifact has the id {id}. Look for it with find_artifacts."
+# Measured with a model on this Mac: told how to write one, it made up an id and
+# changed that. Sent to look for it, it wrote into another chat's artifact.
+MADE_UP_ID = (
+    '"{id}" is no id. An artifact has one only after make_artifact saved it. To make'
+    " a new one, call make_artifact with type, title and text. Never change another"
+    " one in its place."
+)
+MAKE_IT_NOW = (
+    "Nothing is made yet, so there is no id. Now call make_artifact with type, title"
+    " and text."
+)
 DELETED = "The user deleted {id}. It can't be read or changed."
 NO_FORM = "A {type} can't be read or changed in a chat yet."
 NO_PART = "No part of {id} has the id {part}. Read it without a part."
@@ -28,14 +44,37 @@ RENAMED = (
     " the title as it is unless the user asks you again."
 )
 LOOK_CHANGED = (
-    "Somebody changed the look's {name} since version {version}. Leave it as it is,"
-    " unless the user asks you again."
+    "Somebody changed the look's {name} since version {version}. If the user asked for"
+    " this look after that, as in their newest message, read it again and give the look"
+    " then. If not, leave it as it is."
 )
+_KEEPS_LOOK = (
+    "The look stays as it was. Keep each color the user named, and choose the others"
+    " so that all can be read. If the colors they named can't be read together, tell"
+    " them which, and leave the look."
+)
+HOW = "This is for you alone. The user doesn't see it, so don't speak of it.\n\n{how}"
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
 )
+# Measured with a model on this Mac: given all the rules here, it went over a good
+# text again for a minute or two and made it worse.
+WRITTEN_UNTOLD = (
+    "It can stay as you wrote it. Only if you drew a chart with signs, call"
+    " make_artifact with the type alone, which says how to write one, and put it"
+    " right with change_artifact."
+)
+# The types whose rules come with the first reading in a run, and with one made from a
+# file. A model writes a document's text as it reads it. A sheet has a form of its own,
+# and a model that was not told it had four changes refused before one was right.
+TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
+HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
 SAYS_THAT_ALREADY = "It already says that."
+BACK_ALONE = "Give back_to alone. Make any other change after it."
+WENT_BACK = (
+    "It is version {to} again, exactly. Don't change it any further unless asked."
+)
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
 _FAULTS = "What is wrong in it:"
@@ -56,27 +95,43 @@ find the fact it rests on. It is wrong when no fact says it, when it says more o
 less than the fact, when it joins two things that no fact joins (because of, depends \
 on, so), when it gives a person a task or a role nobody gave them, and when it \
 praises. Count, add and compare again, step by step. A view the user asked for may \
-stay. Put right what is wrong with change_artifact, and take out what no fact can \
-put right. Then answer."""
+stay. So may general advice, with its numbers, such as how deep to plant a seed: it \
+needs no fact, so leave it word for word. Put right what is wrong with \
+change_artifact, and take out what no fact can put right. If nothing is wrong, \
+change nothing. Then answer. Don't say that you checked it."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
-_FROM_FILE = "Every row of {name} is in it. The file itself is as it was."
+_FROM_FILE = {
+    "sheet": "Every row of {name} is in it. The file itself is as it was.",
+    "document": "All the text of {name} is in it. The file itself is as it was.",
+}
 _ADD_THE_REST = (
     "If the user asked for more than a copy, read it and add that now with"
     " change_artifact."
 )
 _LEFT_OUT = "Tell the user what is not as in the file:"
 TEXT_OR_FILE = "Give text or file, and not both."
-ONLY_SHEETS = "Only a sheet is made from a file. Read the file, and write the text."
+NOT_FROM_FILE = (
+    "Only a sheet and a document are made from a file."
+    " Read the file, and write the text."
+)
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
+_EARLIER = "Earlier versions, for back_to in change_artifact:"
+# A longer list is in the app. Each line is read by every model that reads one.
+_MOST_EARLIER = 8
 
 
 def refused(why: str, nothing: str) -> str:
     """Say that nothing was saved, and why."""
     return f"{nothing} {why}"
+
+
+def look_refused(faults: Sequence[str]) -> str:
+    """Say why a look isn't given to an artifact, and what can be done."""
+    return "\n".join([*faults, _KEEPS_LOOK])
 
 
 def headed(at: ArtifactAt) -> str:
@@ -96,6 +151,29 @@ def saved_text(
     lines += _named(at, form, changed, "Parts written now:")
     lines += _named(at, form, theirs, "Changed by somebody else since you read it:")
     return "\n".join(lines)
+
+
+def earlier_text(before: Sequence[ArtifactVersion], zone: tzinfo) -> str:
+    """List earlier versions, newest first, with what each one did."""
+    if not before:
+        return ""
+    lines = [_earlier_line(each, zone) for each in before[:_MOST_EARLIER]]
+    if len(before) > _MOST_EARLIER:
+        # The first one is what "as it was at the start" means.
+        lines[-1] = _earlier_line(before[-1], zone)
+    return "\n".join(["", _EARLIER, *lines])
+
+
+def _earlier_line(version: ArtifactVersion, zone: tzinfo) -> str:
+    at = datetime.fromisoformat(version.at).astimezone(zone)
+    who = "the user" if isinstance(version.by, ByYou) else "you"
+    if version.version == 1:
+        did = "made it"
+    elif version.back_to is not None:
+        did = f"went back to {version.back_to}"
+    else:
+        did = f"changed {version.line or 'it'}"
+    return f"- {version.version}, {at:%Y-%m-%d %H:%M}, {who} {did}"
 
 
 def _named(
@@ -140,9 +218,9 @@ def results_text(results: Sequence[str]) -> str:
     return "\n".join([_RESULTS, *lines])
 
 
-def from_file_text(name: str, left_out: Sequence[str]) -> str:
-    """Say that the rows are the file's, and what of it did not come along."""
-    lines = [_FROM_FILE.format(name=name)]
+def from_file_text(made: str, name: str, left_out: Sequence[str]) -> str:
+    """Say that it holds what the file does, and what of it did not come along."""
+    lines = [_FROM_FILE[made].format(name=name)]
     if left_out:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
     lines.append(_ADD_THE_REST)
@@ -160,6 +238,11 @@ def faults_text(faults: Sequence[str], rounds: int) -> str:
     return "\n".join([_FAULTS, *(f"- {fault}" for fault in faults), todo])
 
 
+def names_faults(text: str) -> bool:
+    """Say whether an answer names what is wrong in what was saved."""
+    return f"{_FAULTS}\n- " in text
+
+
 def read_again_text(strange: Sequence[str]) -> str:
     """Ask for a second reading. `strange` are numbers found in nothing it was given."""
     if not strange:
@@ -168,13 +251,21 @@ def read_again_text(strange: Sequence[str]) -> str:
     return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
 
 
+def was_told(calls: Sequence[CallRecord], text: str) -> bool:
+    """Say whether a result of this run held the text."""
+    return any(text in result_text(call) for call in calls)
+
+
+def result_text(call: CallRecord) -> str:
+    """Give what the result of a call says, or nothing while it has none."""
+    return shown_words({"text": call.result})
+
+
 def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
     """Say whether this run was already asked for a second reading of the artifact."""
     return any(
-        call.result is not None
-        and _READ_AGAIN in call.result
-        and artifact_id in call.result
-        for call in calls
+        _READ_AGAIN in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 
@@ -186,10 +277,8 @@ def not_checked_text(kind: str) -> str:
 def rounds_told(calls: Sequence[CallRecord], artifact_id: str) -> int:
     """Count the saves of an artifact in this run that were told of faults."""
     return sum(
-        call.result is not None
-        and _FAULTS in call.result
-        and artifact_id in call.result
-        for call in calls
+        _FAULTS in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 
@@ -218,10 +307,22 @@ def _line(head: ArtifactHead) -> str:
 def version_line(at: ArtifactAt, form: ArtifactForm, changed: Sequence[str]) -> str:
     """Give the short line that Earlier versions shows for a change of parts."""
     wanted = set(changed)
-    there = [part.part_id for part in at.parts if part.part_id in wanted]
+    there: list[str] = []
+    told: set[str] = set()
+    for part in at.parts:
+        # What stands under a part that is told, such as the texts of a new slide,
+        # is no change of its own. A part comes before those under it.
+        if part.parent in told:
+            told.add(part.part_id)
+        elif part.part_id in wanted:
+            there.append(part.part_id)
+            told.add(part.part_id)
     if not there:
         return ""
     label = " ".join(form.label(at, there[0]).split())
+    # The store refuses a line with a character that turns text or can't be
+    # seen, and a change must not fail for one in the text it is about.
+    label = "".join(filter(is_one_line, label))
     # The store takes a line of 256, and a list shows far less of it.
     line = label if len(label) <= 80 else label[:79] + "…"
     return line if len(there) == 1 else f"{line} and {len(there) - 1} more"

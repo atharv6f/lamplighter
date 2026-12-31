@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lamplighter.adapters.seatbelt.profile import quoted
 from lamplighter.ports import FrozenPath
 
 # Characters a path may hold as they are in the name rule's pattern. Any
@@ -46,19 +47,19 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     frozen path away, and a frozen file whose folder the copy lacks cannot
     be made by moving in a folder that holds it, or a link to one.
     """
-    marker, twin = _string(wall.marker), _string(marker_twin(wall.marker))
+    marker, twin = quoted(wall.marker), quoted(marker_twin(wall.marker))
     lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
     lines.extend(_socket_rules(roots))
     lines.extend(_TERMINAL_RULES)
     # An immutable folder could not be moved aside when the copy is discarded.
-    lines.extend(f"(deny file-write-flags (literal {_string(root)}))" for root in roots)
+    lines.extend(f"(deny file-write-flags (literal {quoted(root)}))" for root in roots)
     for frozen in wall.frozen:
         rule = _frozen_rule(frozen, roots[0])
         if rule is not None:
             lines.append(rule)
     lines.extend(_flag_rules(wall.frozen))
     lines.extend(
-        f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
+        f"(deny file-write-create file-write-unlink (literal {quoted(folder)}))"
         for folder in _parents(wall.frozen, roots)
     )
     if wall.loopback is not None:
@@ -85,7 +86,7 @@ def _socket_rules(roots: Sequence[str]) -> list[str]:
     # second folder in the same rule was not opened.
     lines: list[str] = []
     for root in roots:
-        folder = _string(root)
+        folder = quoted(root)
         lines.append(f"(allow network-bind (local unix-socket (subpath {folder})))")
         lines.append(
             f"(allow network-outbound (remote unix-socket (subpath {folder})))"
@@ -110,14 +111,14 @@ _TERMINAL_RULES = (
 def _frozen_rule(rule: FrozenPath, work: str) -> str | None:
     match rule.how:
         case "file":
-            return f"(deny file-write* (literal {_string(rule.path)}))"
+            return f"(deny file-write* (literal {quoted(rule.path)}))"
         case "locked":
             # The disk keeps it: a rule per file would slow every start.
             return None
         case "folder":
-            return f"(deny file-write* (subpath {_string(rule.path)}))"
+            return f"(deny file-write* (subpath {quoted(rule.path)}))"
         case "kept":
-            return f"(deny file-write-unlink (literal {_string(rule.path)}))"
+            return f"(deny file-write-unlink (literal {quoted(rule.path)}))"
         case "name":
             pattern = f"^{_pattern(work)}(/.*)?/{_any_case(rule.path)}$"
             return f'(deny file-write* (regex #"{pattern}"))'
@@ -139,8 +140,8 @@ def _flag_rules(frozen: Sequence[FrozenPath]) -> list[str]:
         if rule.how == "locked" and not _inside(rule.path, tops)
     ]
     return [
-        *(f"(deny file-write-flags (subpath {_string(top)}))" for top in tops),
-        *(f"(deny file-write-flags (literal {_string(file)}))" for file in files),
+        *(f"(deny file-write-flags (subpath {quoted(top)}))" for top in tops),
+        *(f"(deny file-write-flags (literal {quoted(file)}))" for file in files),
     ]
 
 
@@ -182,12 +183,6 @@ def _loopback_rules(shut: Sequence[int]) -> list[str]:
 
 def _both(rule: str, side: str, address: str) -> str:
     return f'({rule} ({side} ip4 "{address}") ({side} ip6 "{address}"))'
-
-
-def _string(text: str) -> str:
-    # The profile language reads a string as Scheme does.
-    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
 
 
 def _pattern(path: str) -> str:

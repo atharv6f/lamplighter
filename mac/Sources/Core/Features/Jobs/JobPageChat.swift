@@ -39,12 +39,14 @@ public enum JobPageChatPlace: Sendable, Equatable {
             && reply?.state.isAtAnEnd == true
     }
 
-    /// Sends the draft, and opens its chat once the service saved it.
-    public func send(to place: JobPageChatPlace) async {
+    /// Sends the draft, and opens its chat once the service saved it. `sendOut`
+    /// says that the page told the owner that a new chat sends the job to a paid
+    /// model.
+    public func send(to place: JobPageChatPlace, sendOut: Bool) async {
         guard maySend else { return }
         sentTo = place
         switch place {
-        case .new: await start.send()
+        case .new: await start.send(sendOut: sendOut)
         case .result(let chat):
             await reply?.press(SessionSendParams(session: chat, text: start.draft))
             openIfSaved(chat)

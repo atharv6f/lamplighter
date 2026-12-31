@@ -16,6 +16,7 @@
     "message": "A message from the owner.",
     "job": "A job's occurrence.",
     "repair": "The service carrying on a run that a kill cut off.",
+    "follow_up": "The service asking about what a job's run put aside for the owner's yes, once its reply is out.",
     "sub_run": "A helper run started by another run.",
     "shadow": "A rehearsal beside a real job, which does nothing in the world.",
     "comment": "A comment of the owner's on an artifact."
@@ -46,6 +47,16 @@
     "out_of_credit": "The account of the model it asked has no credit left.",
     "key_refused": "The provider of the model it asked refused the key or the account.",
     "model_failed": "The model it asked failed, or could not finish the work."
+   }
+  },
+  "LeftOutKind": {
+   "doc": "What a call can pass over, since it is kept on this Mac.",
+   "values": {
+    "chat": "A chat, or the session of a job's run.",
+    "fact": "A saved fact.",
+    "job": "A job.",
+    "artifact": "An artifact, such as a document.",
+    "file": "A file in a folder, by its path, or a whole folder."
    }
   },
   "CheckOutcome": {
@@ -105,7 +116,7 @@
     "failed": "It ran and failed.",
     "unknown": "It is not known whether it ran.",
     "refused": "A rule, a mode or a no refused it. It did not run.",
-    "skipped": "It was not run. An earlier call in the same step was refused or failed, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
+    "skipped": "It was not run. An earlier call in the same step was refused or failed, or a job's run put it aside until its reply is out, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
     "undone": "It ran and was put back."
    }
   },
@@ -117,6 +128,14 @@
     "cannot_undo": "It cannot be undone. `reason` says why."
    }
   },
+  "YesGiven": {
+   "doc": "Who said yes to a change.",
+   "values": {
+    "not_asked": "Nobody was asked: the rules let it run.",
+    "press": "The owner, with a press or in words.",
+    "touch": "The owner, with their finger."
+    }
+   },
   "ReminderRepeat": {
    "doc": "How often a reminder comes again.",
    "values": {
@@ -409,7 +428,7 @@
     [
      "private",
      "bool",
-     "Whether it was private."
+     "Whether it was kept on this Mac."
     ],
     [
      "mode",
@@ -642,6 +661,11 @@
      "What the rules decided."
     ],
     [
+     "changed",
+     "bool?",
+     "Whether the owner changed the call before saying yes to it. The step then says what ran."
+    ],
+    [
      "rule",
      "string",
      "The id of the rule that decided."
@@ -675,6 +699,16 @@
      "said",
      "MarkedText?",
      "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
+    ],
+    [
+     "left_out",
+     "[LeftOutThing]?",
+     "What the call passed over. Shown to the owner alone. Null when it passed over nothing."
+     ],
+     [
+     "artifact",
+     "ArtifactId?",
+     "The artifact it made or changed. Null when it saved none."
     ]
    ]
   },
@@ -822,6 +856,121 @@
      "One line an action."
     ]
    ]
+  },
+  "LeftOutThing": {
+   "doc": "A thing a call passed over, since it is kept on this Mac and the call's result goes to another model. The model is not told.",
+   "fields": [
+    [
+     "kind",
+     "LeftOutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "title",
+     "MarkedText",
+     "The name of a chat, a job or an artifact, or a fact's words."
+    ]
+   ]
+  },
+  "SentChange": {
+   "doc": "One change that left this Mac: an email that went out, an event put in a calendar, a push. It comes from the action ledger and the saved question, and never from the model's words of what it did.",
+   "fields": [
+    [
+     "effect",
+     "EffectId",
+     "Its row. `undo.plan` takes it."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session that made it."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run that made it."
+    ],
+    [
+     "step",
+     "ItemId",
+     "The step that made it. `run.step` gives all of it, both versions when the owner changed it."
+    ],
+    [
+     "at",
+     "Time",
+     "When it ended, or began when its end is not known."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool."
+    ],
+    [
+     "label",
+     "string",
+     "A fixed name for what it did, as a step has."
+    ],
+    [
+     "account",
+     "string?",
+     "The id of the account it was made in, as `connector.list` gives it. Null when it was in none."
+    ],
+    [
+     "about",
+     "MarkedText?",
+     "What it is about: an email's subject, an event's title. Null when its call says none."
+    ],
+    [
+     "to",
+     "MarkedText?",
+     "Who it went to, as the call named them. Null when its call names nobody."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when a job's run made it."
+    ],
+    [
+     "yes",
+     "YesGiven",
+     "Who said yes to it."
+    ],
+    [
+     "asked_at",
+     "Time?",
+     "When it asked, when it did."
+    ],
+    [
+     "yes_at",
+     "Time?",
+     "When the owner said yes, when it asked."
+    ],
+    [
+     "changed",
+     "bool",
+     "Whether the owner changed it before saying yes."
+    ],
+    [
+     "state",
+     "EffectState",
+     "Where it stands. `unknown` means nobody can say whether it happened."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo can be asked for."
+    ],
+    [
+     "undone_at",
+     "Time?",
+     "When it was put back, when it was."
+    ]
+   ]
   }
  },
  "capability": {
@@ -884,6 +1033,11 @@
      "arguments",
      "[Argument]",
      "Every argument of the call, each with its marks."
+    ],
+    [
+     "asked_arguments",
+     "[Argument]?",
+     "For a call the owner changed before saying yes: what the model had asked for."
     ],
     [
      "result",
@@ -1132,6 +1286,54 @@
      "next_offset",
      "int?",
      "Where the next piece starts. Null at the end."
+    ]
+   ]
+  },
+  "sent.list": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "What left this Mac, from every chat and job, newest first: what was made, sent or changed in an account or on a site. A change that failed, and so changed nothing, is left out. One that was put back stays.",
+   "params": [
+    [
+     "cursor",
+     "Cursor?",
+     "Where to go on: the `next` of the page before."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many at most. The service gives no more than its own page."
+    ]
+   ],
+   "result": [
+    [
+     "changes",
+     "[SentChange]",
+     "Newest first."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts. Null at the end."
+    ]
+   ]
+  },
+  "sent.get": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "One change that left this Mac.",
+   "params": [
+    [
+     "effect",
+     "EffectId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "change",
+     "SentChange",
+     "The change."
     ]
    ]
   }

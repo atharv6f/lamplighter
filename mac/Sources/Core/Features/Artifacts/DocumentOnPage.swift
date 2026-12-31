@@ -46,12 +46,16 @@ import Words
     /// The page shows this version from now on.
     public func shows(_ shown: ShownArtifact) { self.shown = shown }
 
+    /// The style of its version's look.
+    public var style: String? { DocumentStyle.text(shown.look) }
+
     /// Has the page say what its version says.
     public var filled: ToldPage {
         Self.told(
             "fill",
             DocumentFill(
-                version: shown.version, text: DocumentPage.content(of: shown.parts),
+                version: shown.version,
+                text: DocumentPage.content(of: shown.parts, look: shown.look),
                 clash: ArtifactWords.bothWereKept.text))
     }
 
@@ -114,7 +118,7 @@ import Words
         if control.state.screenReadsAgain { _ = await readAgain() }
         return .refused(
             DocumentRefused(
-                text: Self.notSaved(control.state), changed: Self.isChanged(control.state)))
+                text: Self.notSaved(control.state), changed: control.state.foundItChanged))
     }
 
     private static func told(_ function: String, _ value: some Encodable) -> ToldPage {
@@ -125,17 +129,12 @@ import Words
 
     /// Why the typing isn't saved. The service's own words say what was wrong.
     private static func notSaved(_ state: ActState) -> String {
-        if isChanged(state) { return ArtifactWords.changedWhileTyping.text }
+        if state.foundItChanged { return ArtifactWords.changedWhileTyping.text }
         return switch state {
         case .refused(let refused):
             refused.refusal?.message.text ?? ActWords.didNotWork.text + "."
         case .ended(.notSent): ActWords.notRunning.text
         default: ActWords.notConfirmed.text + "."
         }
-    }
-
-    private static func isChanged(_ state: ActState) -> Bool {
-        guard case .refused(let refused) = state else { return false }
-        return refused.refusal?.reason == "changed_since_shown"
     }
 }

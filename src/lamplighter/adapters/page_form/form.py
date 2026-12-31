@@ -133,7 +133,9 @@ class PageForm:
         """Refuse it: a page has no place for a second part."""
         return Unreadable((_ONE_PART,))
 
-    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+    def arranged(
+        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+    ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 
@@ -233,9 +235,8 @@ def _html(part: ArtifactPart) -> str:
 def _draft(text: str) -> PartDraft | Unreadable:
     fenced = _FENCED.fullmatch(text)
     html = text if fenced is None else fenced[1]
-    page = read_page(html)
-    if page.elements == 0:
-        return Unreadable(("That is no HTML.", HOW_TO))
+    # Before it is looked at: a text ten times as long can take that seconds, and
+    # the service does nothing else meanwhile.
     if len(html) > MOST_PAGE_CHARS:
         return Unreadable(
             (
@@ -243,6 +244,9 @@ def _draft(text: str) -> PartDraft | Unreadable:
                 " the most. Leave records out of it: they go in a sheet.",
             )
         )
+    page = read_page(html)
+    if page.elements == 0:
+        return Unreadable(("That is no HTML.", HOW_TO))
     if len(page.named) > 1:
         return Unreadable(("A page has one tag for its rows, and names one sheet.",))
     if page.named and not is_artifact_id(page.named[0]):

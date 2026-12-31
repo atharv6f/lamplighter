@@ -5,9 +5,10 @@ import dataclasses
 
 import pytest
 
-from lamplighter.adapters import FakeCheck, HeldCheck
+from lamplighter.adapters import FakeCheck, HeldCheck, MadeUpWorld, WorldTools
 from lamplighter.core import RunSpec, TurnEnd, run_turn
-from lamplighter.core.harness_texts import FAIL_NOT_COUNTED
+from lamplighter.core.harness_texts import FAIL_BEFORE_YOUR_YES, FAIL_NOT_COUNTED
+from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_runs import JOB_SENDER
 from lamplighter.ports import (
     CLAIMS,
@@ -22,9 +23,11 @@ from lamplighter.ports import (
     Measured,
     WakeAnswer,
 )
+from tests.job_life_kit import ends
 from tests.kill_kit import Killed
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
+from tests.question_kit import ASK_PUT, asks, put, with_rules
 from tests.run_history import AT, CLAIMS_CHECK, SESSION, SPEC, inbound, stop
 from tests.test_run_rules import DONE, QUESTION
 from tests.waiting_clock import JumpingClock
@@ -209,3 +212,22 @@ def test_a_job_s_check_with_nothing_to_run_it_is_a_bug() -> None:
     loop = loop_with(job_brief())
     with pytest.raises(ValueError, match="no check runs notes-tidy"):
         turn(loop, None)
+
+
+def test_a_fail_of_a_run_that_put_a_change_aside_is_unknown_and_not_repaired() -> None:
+    clock = JumpingClock()
+    replies = in_order(asks(put("milk", "one")), ends(), DONE)
+    tools = WorldTools(MadeUpWorld(texts={}), clock)
+    loop = in_memory(ModelByRequest(replies, clock), clock, tools)
+    asyncio.run(loop.inbox.accept(job_brief()))
+    spec = dataclasses.replace(
+        job_run_spec(with_rules(ASK_PUT, spec=CHECKED)), max_repairs=1
+    )
+    turn(loop, fails_all_done(), spec)
+    (verdict,) = verdicts(loop)
+    assert verdict.payload["outcome"] == "unknown"
+    evidence = verdict.payload["evidence"]
+    assert isinstance(evidence, list) and isinstance(evidence[0], dict)
+    assert evidence[0]["text"] == FAIL_BEFORE_YOUR_YES
+    (ready,) = of_type(loop, "reply_ready")
+    assert ready.payload["repair"] is False

@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.sqlite import SqliteDeletedStore
 from lamplighter.app.link.comments import (
     CommentsLink,
@@ -17,6 +17,7 @@ from lamplighter.app.link.comments import (
 )
 from lamplighter.app.readers import ArtifactReader, CommentReader
 from lamplighter.core import ArtifactParts, Deleted, Thing
+from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
     ArtifactChange,
     ArtifactComment,
@@ -24,10 +25,13 @@ from lamplighter.ports import (
     CommentLine,
     CommentState,
     Failure,
+    GoBack,
     NewCommentLine,
+    NewEvent,
     TakeOutPart,
     ThingName,
     WritePart,
+    side_log_id,
     to_plain,
 )
 from lamplighter.ports.owner_link import FRAME_BYTES
@@ -47,6 +51,7 @@ from tests.artifact_kit import (
     YOU,
     World,
     change,
+    done,
     ids,
     new,
     open_world,
@@ -122,6 +127,14 @@ class Bench:
                 **params,
             ),
         )
+
+    def keep_the_chat_here(self) -> None:
+        """Mark the chat as one that a model on this Mac answered."""
+        payload = {"session": CHAT, "to": True, "client": "mac"}
+        at = "2026-11-26T07:35:12.345Z"
+        kept = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, at)
+        log = self.link.context.log
+        assert run(log.append(side_log_id(CHAT), (kept,), 0)) == 1
 
     def helper_changes(self, words: str, after: int = 1, part: str = TWO) -> int:
         """Land a change as a helper's run does; give its version."""
@@ -202,6 +215,7 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
         world.comments,
         {"document": PlainForm()},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library), "chat": chats})
     link = linked(
@@ -317,12 +331,12 @@ def test_a_deleted_chat_or_artifact_takes_none(bench: Bench) -> None:
         refused(found, "no_such")
 
 
-def test_a_comment_beside_a_private_chat_makes_the_artifact_private(
+def test_a_comment_beside_a_chat_kept_here_keeps_the_artifact_here(
     bench: Bench,
 ) -> None:
     bench.said()
     assert not bench.world.now().head.private
-    bench.chats.private = True
+    bench.keep_the_chat_here()
     bench.said(comment=SECOND)
     assert bench.world.now().head.private
 
@@ -369,6 +383,29 @@ def test_a_comment_names_the_parts_that_read_as_it_left_them(bench: Bench) -> No
     on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
     assert isinstance(on, ArtifactCommentsReturns)
     assert on.comments[0].parts == ()
+
+
+def test_going_back_leaves_a_comment_nothing_to_undo(bench: Bench) -> None:
+    def changed() -> bool:
+        asked = ArtifactCommentsParams(artifact=ARTIFACT)
+        on = run(artifact_comments(bench.link.context, asked))
+        assert isinstance(on, ArtifactCommentsReturns)
+        return on.comments[0].changed
+
+    def go_back(to: int) -> None:
+        at = bench.world.now().version
+        edit = GoBack(to, at)
+        done(run(bench.world.store.save(change(edit, change_id=f"back-{at}"))))
+
+    before = bench.world.now().version
+    bench.said()
+    landed = bench.helper_changes("Rolls.")
+    bench.type(THREE, "When, and where")
+    assert changed()
+    go_back(before)
+    assert not changed()
+    go_back(landed)
+    assert changed()
 
 
 def test_a_press_sent_twice_is_one_press(bench: Bench) -> None:
@@ -440,6 +477,16 @@ def test_a_part_that_is_gone_keeps_its_name(bench: Bench) -> None:
     assert on.comments[0].label == "What to bring"
 
 
+def test_a_part_keeps_the_name_it_had_when_you_wrote(bench: Bench) -> None:
+    bench.said(part=ONE)
+    bench.type(ONE, "What to pack")
+    bench.said(comment=SECOND, part=ONE)
+    context = bench.link.context
+    on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
+    assert isinstance(on, ArtifactCommentsReturns)
+    assert [each.label for each in on.comments] == ["What to bring", "What to pack"]
+
+
 def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:
     marks = [bench.link.mark("artifacts")]
     bench.type(TWO, "Rolls.")
@@ -452,8 +499,8 @@ def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:
     assert marks[3] != marks[2]
 
 
-def test_a_link_to_a_comment_reads_it_as_private_as_its_artifact(bench: Bench) -> None:
-    bench.chats.private = True
+def test_a_link_to_a_comment_is_kept_here_as_its_artifact_is(bench: Bench) -> None:
+    bench.keep_the_chat_here()
     bench.said()
     reader = CommentReader(
         bench.world.comments,

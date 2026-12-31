@@ -4,11 +4,13 @@ import hashlib
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol
 
+from lamplighter.ports.connector_server import SendRule
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
+from lamplighter.ports.use_card import UseCard
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -46,7 +48,8 @@ class ToolEntry:
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
-    never runs beside another such change.
+    never runs beside another such change. `sends` says how a job may send
+    with the tool by itself, to a place you agreed to, or is None.
     """
 
     spec: ToolSpec
@@ -61,6 +64,7 @@ class ToolEntry:
     checked_first: bool = False
     beside_others: bool = False
     in_work_folder: bool = False
+    sends: SendRule | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +120,26 @@ class TestsOnTree:
     missed_files: int
 
 
+# What the harness puts in a command's or a search's call: the files and folders
+# kept on this Mac that it may not reach, whole. No schema offers it to a model.
+CLOSED_PATHS = "closed_paths"
+
+type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
+
+
+@dataclass(frozen=True, slots=True)
+class LeftOut:
+    """A thing a call would have given, but for being kept on this Mac.
+
+    `title` is what you call it: the name of a chat, a job or an artifact, a
+    fact's words, or a file's path. A file has its whole path as its id.
+    """
+
+    kind: LeftOutKind
+    id: str
+    title: str
+
+
 @dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
@@ -130,13 +154,16 @@ class ToolResult:
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
     it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote. `refused` says of an error with
+    instructions of a skill someone else wrote. `left_out` are the things kept
+    on this Mac that the call passed over. You are shown them, and the model
+    is never told of them. `refused` says of an error with
     `effect` "none" whether the call was turned down as it was written, so
     writing it again the same way is no use. None leaves that to the kind of
     tool: a change that gave such an error was turned down, and a read was
     not, since its errors are mostly about what it looked for. A read that
     checks what it is given says True, and a change that met trouble, such
-    as a browser that stopped, says False.
+    as a browser that stopped, says False. `use` is what a count of
+    your own use found, which the app draws beside the answer.
     """
 
     text: str
@@ -147,7 +174,9 @@ class ToolResult:
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
     others_skill: bool = False
+    left_out: tuple[LeftOut, ...] = ()
     refused: bool | None = None
+    use: UseCard | None = None
 
 
 @dataclass(frozen=True, slots=True)

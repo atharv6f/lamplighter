@@ -104,7 +104,8 @@ class OccurrenceRow:
     test. A version 1 row has both None. `on_this_mac` says the run of a
     row by hand is to use only the model on this Mac; any other row, and
     a row saved before it existed, has it False. `mail` is the new email
-    that started the run, each account once, and empty for any other row.
+    that started the run, or the run a row by hand carries on, each account
+    once, and empty for any other row.
     """
 
     key: str

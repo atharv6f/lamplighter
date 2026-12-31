@@ -308,3 +308,35 @@ def test_a_store_another_program_writes_to_is_unavailable(world: World) -> None:
         assert (failure.kind, failure.effect) == ("unavailable", "none")
     other.close()
     assert all_of(world.jobs) == (SavedJob(job(), AT, None),)
+
+
+def only_job(world: World) -> ScheduledJob:
+    """Give the one job saved."""
+    (saved,) = all_of(world.jobs)
+    return saved.job
+
+
+def test_a_job_is_kept_here_by_a_run_that_started_here(world: World) -> None:
+    added(world, job())
+    assert run(world.jobs.keep_here("morning-notes", AT)) is None
+    assert only_job(world) == dataclasses.replace(job(), private=True)
+    # Again, as after a kill, it changes nothing, nor for a job not there.
+    assert run(world.jobs.keep_here("morning-notes", LATER)) is None
+    assert run(world.jobs.keep_here("gone", LATER)) is None
+    assert only_job(world) == dataclasses.replace(job(), private=True)
+
+
+def test_a_run_claimed_before_your_yes_does_not_undo_it(world: World) -> None:
+    out = dataclasses.replace(job(), sent_out_at=AT)
+    added(world, out)
+    assert run(world.jobs.keep_here("morning-notes", AT)) is None
+    assert only_job(world) == out
+    assert run(world.jobs.keep_here("morning-notes", LATER)) is None
+    assert only_job(world).private
+
+
+def test_a_time_that_is_none_keeps_nothing(world: World) -> None:
+    added(world, job())
+    found = run(world.jobs.keep_here("morning-notes", "now"))
+    assert isinstance(found, Failure) and found.kind == "invalid_input"
+    assert not only_job(world).private

@@ -13,6 +13,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_links import ChatLinkParts
+from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
@@ -67,6 +68,7 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         SessionShelf(),
         ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts, jobs),
         things,
+        own.get(VersionStores),
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
     return bench

@@ -51,6 +51,8 @@ def test_a_column_s_new_name_shows_in_its_formulas() -> None:
         ('=WEBSERVICE("http://x.example/"&[Price])', "WEBSERVICE can't be used"),
         ('=HYPERLINK("http://x.example","a")', "HYPERLINK can't be used"),
         ("=B2*C2", "B2 is no column"),
+        ("=Count*Price", "Count is a column, so write it as [Count]."),
+        ("=SUM(sales[Price])", "with the column alone in [ ], such as =SUM([Amount])"),
         ("=cmd|'/c calc'!A0", "can't be read"),
         ("=SUM([Price]*[Count])", "SUM takes a whole column there"),
         ("=SUMIF([What for],1)*", "ends too early"),
@@ -68,6 +70,36 @@ def test_a_column_s_new_name_shows_in_its_formulas() -> None:
 def test_a_formula_that_can_t_be_used_says_why(typed: str, says: str) -> None:
     found = read_formula(typed, IDS, in_row=True)
     assert isinstance(found, BadFormula) and says in found.why, found
+
+
+def test_a_long_formula_that_was_taken_is_read_again_once_saved() -> None:
+    # With ids for names it is longer than what was typed.
+    ids = {"N": "p-0123456789ab"}
+    tree = read_formula("=" + "+".join(["[N]"] * 480), ids, in_row=True)
+    assert not isinstance(tree, BadFormula), tree
+    kept = saved_formula(tree)
+    assert len(kept) > 2_000
+    assert read_saved_formula(kept, in_row=True) == tree
+
+
+def test_a_text_in_single_quotes_is_the_same_text() -> None:
+    names = {part_id: name for name, part_id in IDS.items()}
+    for typed, kept in (
+        ("=SUMIF([Price],'>='&1,[Count])", '=SUMIF([Price],">="&1,[Count])'),
+        ("='it''s \"so\"'", '="it\'s ""so"""'),
+        ('="it\'s"', '="it\'s"'),
+    ):
+        tree = read_formula(typed, IDS, in_row=True)
+        assert not isinstance(tree, BadFormula), tree
+        assert shown_formula(tree, names) == kept
+
+
+def test_a_test_inside_a_sum_is_told_how_some_rows_are_added_up() -> None:
+    for typed in ("=SUMPRODUCT(([Price]>1)*[Count])", "=SUM([Price]*2)"):
+        found = read_formula(typed, IDS, in_row=False)
+        assert isinstance(found, BadFormula) and "use SUMIFS" in found.why
+    other = read_formula("=COUNTIF([Price]*2,1)", IDS, in_row=False)
+    assert isinstance(other, BadFormula) and "SUMIFS" not in other.why
 
 
 def test_a_total_uses_columns_whole() -> None:

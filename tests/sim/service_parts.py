@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -33,6 +34,7 @@ from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -56,10 +58,12 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
@@ -76,6 +80,7 @@ from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import MadeUpToken
 from tests.hex_ids import HexIds
+from tests.link.version_kit import made_up_version
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
@@ -182,6 +187,7 @@ def service_parts(
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
+        title_of = ChatReader(told.log, told.deleted).title
         built = ServiceStores(
             told,
             conversations,
@@ -193,13 +199,16 @@ def service_parts(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            SqliteFolderStore(connection),
+            OwnUse(told.log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, NO_SECRETS),
                 NO_SHEETS,
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
         held.append(built)
@@ -242,8 +251,15 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            outside.store, saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
+            outside.store,
+            saved,
+            zone,
+            phone,
+            accounts,
+            skill,
+            places,
+            clock,
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, outside.ids, REVISION, str(outside.store)
@@ -271,12 +287,15 @@ def service_parts(
         reader=no_reader,
         # Each capability's own parts, wired as `main` wires them, since
         # your terminal calls them. No settings file is written, as with
-        # none on the Mac. The version in use is left out: your terminal
+        # none on the Mac. The version in use is a made-up one: your terminal
         # watches, which reads every page's mark, and the version's pages
         # read the config in use, whose made-up models the store refuses.
         wiring=LinkWiring(
             outside.store / "made-up-settings.toml",
-            tuple(wire for wire in WIRES if wire is not wire_version),
+            (
+                *(wire for wire in WIRES if wire is not wire_version),
+                made_up_version(outside.store / "made-up-version"),
+            ),
             no_providers(),
         ),
     )

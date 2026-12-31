@@ -60,7 +60,10 @@ class ArtifactVersion:
     """One version: who made it, when, and the line that says what it was.
 
     `layout` says that it changed the layout or the look, not only contents.
+    `parts` says that it changed, added, moved or took out a part.
     `titled` says that it gave the artifact its title or another one.
+    `back_to` is the version it put back, when it did, and `undid` says that
+    it took back what an earlier version had changed.
     """
 
     version: int
@@ -68,7 +71,10 @@ class ArtifactVersion:
     by: ChangedBy
     line: str
     layout: bool
+    parts: bool
     titled: bool
+    back_to: int | None = None
+    undid: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +82,8 @@ class FoundArtifact:
     """An artifact a search found: by its title, or by a part and its words.
 
     `line` is the text around the found words. `part_id` is None when the
-    title was found.
+    title was found. For words in different places it is the first written
+    part that holds one of them.
     """
 
     head: ArtifactHead
@@ -99,13 +106,16 @@ class ArtifactLibrary(Protocol):
     - `private` says whether the asker may know of private artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
+    - `with_setting` gives those that have a part now whose setting is that
+      text, and leaves out what `all` leaves out.
     - `deleted` gives the deleted ones, private ones too, until each is
       emptied. It is for the owner alone.
-    - `find` takes what was typed. Every word must be in the title, or in
-      one part, and the last one may be half typed. A title that holds the
+    - `find` takes what was typed. Every word must be somewhere in the
+      artifact, and the last one may be half typed. A title that holds the
       whole words comes first, then a title with the last one half typed,
-      then parts in the same two steps, and in each the newest change
-      first. An artifact is given once.
+      then one part in the same two steps, then words that stand in
+      different places, and in each the newest change first. An artifact is
+      given once.
     - A search of over 256 characters or a `limit` over 1,000 is
       `invalid_input`.
     - `find` looks only at what the artifact says now, and of a row only at
@@ -141,6 +151,12 @@ class ArtifactLibrary(Protocol):
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
+        ...
+
+    async def with_setting(
+        self, name: str, value: str, private: bool
+    ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give each with a part whose setting `name` is `value`, newest first."""
         ...
 
     async def mark(self) -> str | Failure:

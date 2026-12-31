@@ -7,7 +7,7 @@ import SwiftUI
 import Words
 
 /// The field under "Change": the fact as it should be. The new fact is
-/// about the same thing as the old one, and as private.
+/// about the same thing as the old one, and kept on this Mac if that was.
 struct MemoryCorrectionForm: View {
     let acts: MemoryFactActs
     /// What the page does once the new fact is saved.

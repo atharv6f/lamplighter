@@ -142,8 +142,9 @@ def test_what_goes_with_a_part_holds_it_or_nothing(case: FormCase) -> None:
 
 
 def test_settings_that_mean_nothing_to_a_type_are_not_taken(case: FormCase) -> None:
-    for part in made(case.form, case.text).parts:
-        assert case.form.arranged(part, {"nonsense": 1}) is None
+    at = made(case.form, case.text)
+    for part in at.parts:
+        assert case.form.arranged(at, part, {"nonsense": 1}) is None
 
 
 def test_a_whole_artifact_has_no_faults(case: FormCase) -> None:

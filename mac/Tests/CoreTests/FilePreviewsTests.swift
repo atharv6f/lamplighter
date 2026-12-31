@@ -24,6 +24,7 @@ import Testing
     // A web page opens as the text it is.
     #expect(name("lamps.html", .text) == "lamps.html.txt")
     #expect(name("Costs.XLSX", .workbook) == "Costs.XLSX")
+    #expect(name("Boat trip.docx", .word) == "Boat trip.docx")
     // One with macros is previewed as one without.
     #expect(name("costs.xlsm", .workbook) == "costs.xlsm.xlsx")
     #expect(name("../lamps.txt", .text) == "..-lamps.txt")

@@ -14,6 +14,8 @@ struct PageChatBox<After: View, Controls: View>: View {
     @Binding var draft: String
     let maySend: Bool
     let send: () -> Void
+    /// Says that the page's thing is sent to a paid model, when it is.
+    var sendsOut: AccountLine?
     @ViewBuilder let after: After
     @ViewBuilder let controls: Controls
 
@@ -22,6 +24,12 @@ struct PageChatBox<After: View, Controls: View>: View {
             after
             Composer(
                 ChatWords.message, prompt: prompt, text: $draft, onReturn: send,
+                added: { EmptyView() },
+                note: {
+                    if let sendsOut {
+                        AccountLineView(sendsOut, role: .notice).noteUnderTheDraft()
+                    }
+                },
                 controls: { controls },
                 send: {
                     SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
@@ -51,17 +59,22 @@ struct PageChatStartBox<Controls: View>: View {
     var body: some View {
         PageChatBox(
             prompt: prompt, draft: $start.draft,
-            maySend: start.hasMessage && start.control?.state.isAtAnEnd == true, send: send
+            maySend: start.hasMessage && start.control?.state.isAtAnEnd == true, send: send,
+            sendsOut: sendsOut
         ) {
             PageChatStartAfter(start: start, zone: context.zone, sendAgain: send)
         } controls: {
             controls
         }
         .off(context.acts == nil ? ActWords.notRunning : nil)
+        .holdingModels(in: context.source.loader)
     }
 
+    private var sendsOut: AccountLine? { context.source.loader.sendsOut(start.thing) }
+
     private func send() {
-        Task { await start.send() }
+        let sendOut = sendsOut != nil
+        Task { await start.send(sendOut: sendOut) }
     }
 }
 

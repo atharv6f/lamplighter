@@ -77,7 +77,7 @@ async def session_move(
             "bad_request", "A helper sends where the session that started it does."
         )
     parts = context.own.get(ReplyPlaceParts)
-    refused = _refused(session.private, params.to, parts.phone())
+    refused = _refused(params.to, parts.phone())
     if refused is not None:
         return refused
     current = await _phone_chat(parts, params)
@@ -106,13 +106,10 @@ async def session_move(
     )
 
 
-def _refused(private: bool, to: Place, phone: str | None) -> Refusal | None:
-    # The Mac takes any session. The phone takes none that is private,
-    # and none at all while no phone is paired.
+def _refused(to: Place, phone: str | None) -> Refusal | None:
+    # The Mac takes any session, and the phone none while no phone is paired.
     if to != "phone":
         return None
-    if private:
-        return refusal("private_stays", "A private session stays on this Mac.")
     if phone is None:
         return refusal("phone_not_paired", "No phone is paired.")
     return None

@@ -72,25 +72,39 @@ private struct MadeUpPage: View {
     /// of the main loop. The move was lost when the main thread was held for
     /// long in between, as another test may hold it. So the main loop turns
     /// in here, where no other test gets the main thread.
+    ///
+    /// macOS itself also loses a turn, or takes it late, when the main thread
+    /// is held, over a plain list too. So every half second what is still
+    /// missing is turned again, or turned back.
     func turnWheel(by points: Int32) throws {
-        let made = try #require(
-            CGEvent(
-                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points,
-                wheel2: 0, wheel3: 0))
         let talk = try talk()
         let before = try below()
         // The talk stops at its top and at its end, so it may move by less
         // than asked, or stand there already and not move.
         let after = min(max(before + CGFloat(points), 0), before + talk.documentVisibleRect.minY)
-        try talk.scrollWheel(with: #require(NSEvent(cgEvent: made)))
+        try talk.scrollWheel(with: aTurn(by: points))
         let latest = Date.now.addingTimeInterval(5)
+        var again = Date.now.addingTimeInterval(0.5)
         while try abs(below() - after) > 1, Date.now < latest {
+            if Date.now > again {
+                try talk.scrollWheel(with: aTurn(by: Int32((after - below()).rounded())))
+                again = Date.now.addingTimeInterval(0.5)
+            }
             RunLoop.main.run(mode: .default, before: .now.addingTimeInterval(0.01))
         }
         let now = try below()
         try #require(
             abs(now - after) <= 1,
             "5 s after the wheel turned by \(points), \(now) is below the talk, not \(after).")
+    }
+
+    /// One made-up turn of a mouse's wheel.
+    private func aTurn(by points: Int32) throws -> NSEvent {
+        let made = try #require(
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points,
+                wheel2: 0, wheel3: 0))
+        return try #require(NSEvent(cgEvent: made))
     }
 
     /// Clicks where the round arrow stands when there is one: just under the
@@ -180,6 +194,18 @@ private struct MadeUpPage: View {
     page.chat.rows += 1
     try await page.settle()
     #expect(try page.below() > before)
+}
+
+/// The page is about to go to its end for a new row when the owner turns the
+/// wheel. No task runs in between, since nothing waits.
+@MainActor @Test func aTurnOfTheWheelIsNotTakenBackByARowThatCameJustBefore() async throws {
+    let page = PageInAWindow()
+    try await page.settle()
+    page.chat.rows += 1
+    page.window.contentView?.layoutSubtreeIfNeeded()
+    try page.turnWheel(by: 500)
+    try await page.settle()
+    #expect(try page.below() > 400)
 }
 
 @MainActor @Test func theRoundArrowGoesBackToTheEndAndThePageFollowsAgain() async throws {
