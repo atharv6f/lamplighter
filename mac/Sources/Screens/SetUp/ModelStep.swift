@@ -65,7 +65,7 @@ struct ModelStep: View {
                 Task { await choice.planAdded() }
             }
         } else if choice.isSigningIn {
-            planRow
+            Phrase(choice.plan.stage.says, .spoken)
         } else if let account = choice.account {
             Phrase(SetUpWords.whoseKey, .spoken)
             AccountForm(presses: account, context: context) { name in
@@ -102,15 +102,6 @@ struct ModelStep: View {
         }
     }
 
-    private var planRow: some View {
-        PlanSignInRow(
-            presses: choice.plan, signIn: { await choice.signInToPlan() },
-            tellNow: {
-                await choice.plan.tellNow()
-                await choice.planAdded()
-            })
-    }
-
     @ViewBuilder private func buttons(_ suggestion: ModelSuggestion, _ ways: ModelWays)
         -> some View
     {
@@ -121,8 +112,7 @@ struct ModelStep: View {
             StreetPress(SetUpWords.back) { choice.closeKey() }.disabled(choice.isBusy)
         } else {
             if choice.isSigningIn {
-                // The row that waits has its own way out.
-                EmptyView()
+                signInButtons
             } else if let unused = choice.unused {
                 StreetPress(SetUpWords.tryAgain, .main) {
                     Task { await choice.accountAdded(unused) }
@@ -136,6 +126,22 @@ struct ModelStep: View {
             // Not while a press is on its way: it would move the window later.
             StreetPress(SetUpWords.skip) { context.setUpWay.skipModel() }
                 .disabled(choice.isBusy)
+        }
+    }
+
+    /// While the browser has the sign-in, or the service was not told of it.
+    @ViewBuilder private var signInButtons: some View {
+        switch choice.plan.stage {
+        case .inBrowser:
+            StreetPress(PlanWords.cancel) { Task { await choice.plan.cancel() } }
+        case .notTold:
+            StreetPress(AccountAddWords.checkNow, .main) {
+                Task {
+                    await choice.plan.tellNow()
+                    await choice.planAdded()
+                }
+            }
+        default: EmptyView()
         }
     }
 
@@ -172,6 +178,17 @@ extension FirstModelChoice {
             acts: context.acts, steps: context.steps, source: context.stepSource,
             loader: context.source.loader, switches: context.switches,
             planStage: context.planStage, goOn: goOn)
+    }
+}
+
+extension PlanSignInStage {
+    /// What the man says while a sign-in is under way.
+    fileprivate var says: AppWords {
+        switch self {
+        case .inBrowser: SetUpWords.finishSigningIn
+        case .notTold: PlanWords.notTold
+        default: AccountAddWords.checking
+        }
     }
 }
 

@@ -130,6 +130,9 @@ public enum SetUpWords {
     /// At the foot: what pressing "Continue with ChatGPT" agrees to.
     public static let planIsUsed: AppWords =
         "If you continue with ChatGPT, chats and jobs use your Plus or Pro plan."
+    /// While ChatGPT's page is open in the browser.
+    public static let finishSigningIn: AppWords =
+        "Finish signing in to ChatGPT in your browser."
     /// Opens the form that takes a key.
     public static let useAKey: AppWords = "Use an API key"
     /// Over that form.

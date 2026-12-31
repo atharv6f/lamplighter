@@ -1,6 +1,7 @@
 // The sign-in to the owner's ChatGPT plan: the row that opens the browser,
 // the box while it is open, and what is said once after the first sign-in.
-// The sheet that adds an account and the set-up both draw them.
+// The sheet that adds an account draws them all. The set-up says the waiting in
+// its own way, and draws the rest.
 
 import Core
 import Design
