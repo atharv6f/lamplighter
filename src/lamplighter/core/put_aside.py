@@ -78,9 +78,10 @@ class PutAside:
 def puts_aside(view: RunView, spec: RunSpec) -> bool:
     """Say whether a call that needs your yes is put aside, and not asked about.
 
-    That is each one of a job's own run, so that no run waits for you. No read is
-    among them, since the policy lets it run or refuses it there. A rehearsal skips
-    its changes, and a trial has code to answer.
+    That is each one of a job's own run, so that no run waits for you. A read is
+    among them only where its server asks and others see it, since the policy lets
+    any other run or refuses it. A rehearsal skips its changes, and a trial has code
+    to answer.
     """
     return spec.for_job and spec.kind == "chat" and view.trigger in JOB_TRIGGERS
 
