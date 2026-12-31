@@ -245,11 +245,11 @@ func shownSheet(version: Int) -> ShownArtifact {
 private let wholeTrip = try! JSONDecoder().decode(
     [ShownTable].self,
     from: Data(
-        tripJSON.replacingOccurrences(of: #""rows_left":1200,"rows_hidden":0"#, with: #""rows_left":0,"rows_hidden":0"#).utf8))
+        tripJSON.replacingOccurrences(of: #""rows_left":1200"#, with: #""rows_left":0"#).utf8))
 
 @Test func aTableThatCannotBeWorkedOutSaysWhyAndKeepsItsRows() throws {
     let heavy = tripJSON.replacingOccurrences(
-        of: #""rows_left":1200,"rows_hidden":0"#, with: #""rows_left":0,"rows_hidden":0,"why_not":"It takes <too> long.""#)
+        of: #""rows_left":1200"#, with: #""rows_left":0,"why_not":"It takes <too> long.""#)
     let tables = try JSONDecoder().decode([ShownTable].self, from: Data(heavy.utf8))
     let page = SheetPage.content(of: tables, canWrite: true)
     #expect(page.contains("the sums can't be shown now. It takes &lt;too&gt; long.</p>"))
