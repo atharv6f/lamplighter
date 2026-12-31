@@ -78,6 +78,14 @@ func aPageOfItsOwnOpensInTheApp(_ page: String, _ id: String?, _ opens: Route?) 
     #expect(pages.rows.count == 5 && pages.buttons.count == 3)
 }
 
+@Test func aPageThisAppHasNoneForTakesNoButtonsPlace() throws {
+    let unknown = ["a", "b", "c"].map { link($0, $0) }
+    let step = try looked("t1", [link("usage", "Usage")] + unknown)
+    let pages = ownPagesRow(run, steps: [step])
+    #expect(pages?.buttons.map(\.press) == [.open(.settings(.usageLimits))])
+    #expect(ownPagesRow(run, steps: [try looked("t2", unknown)]) == nil)
+}
+
 @Test func aLookThatDidNotHappenOpensNothing() throws {
     let step = try looked("t1", [link("usage", "Usage")], state: "failed")
     #expect(ownPagesRow(run, steps: [step]) == nil)

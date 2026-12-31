@@ -18,7 +18,8 @@
       "connectors",
       "sites",
       "coding",
-      "run_record"
+      "run_record",
+      "rules"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -441,7 +442,7 @@
               "page": "connections",
               "id": "gmail",
               "title": {
-                "text": "Personal",
+                "text": "Gmail: Personal",
                 "source": "you",
                 "unseen": [],
                 "cut": false
@@ -457,7 +458,7 @@
               "page": "connections",
               "id": "calendar",
               "title": {
-                "text": "Google Calendar",
+                "text": "Google Calendar: Personal",
                 "source": "harness",
                 "unseen": [],
                 "cut": false

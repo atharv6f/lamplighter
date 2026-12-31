@@ -21,7 +21,8 @@ struct OwnPagesView: View {
                     }
                 }
             }
-            if !pages.buttons.isEmpty {
+            // With none to show, the room for them goes too.
+            if pages.buttons.contains(where: { press($0) != nil }) {
                 FlowRow(spacing: Space.related) {
                     ForEach(Array(pages.buttons.enumerated()), id: \.offset) { _, link in
                         if let press = press(link) {

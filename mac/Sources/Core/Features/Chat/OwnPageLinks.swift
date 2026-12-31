@@ -52,7 +52,9 @@ private let mostOwnButtons = 3
 func ownPagesRow(_ run: RunId, steps: [StepItem]) -> OwnPagesRow? {
     let links = steps.filter { $0.state == .done }.flatMap(links(of:))
     let rows = links.filter { $0.note != nil }.newestOfEach().prefix(mostOwnRows)
-    let buttons = links.filter { $0.note == nil }.newestOfEach().prefix(mostOwnButtons)
+    // A button that does nothing is not drawn, so it takes no place of another.
+    let buttons = links.filter { $0.note == nil && $0.press != nil }.newestOfEach()
+        .prefix(mostOwnButtons)
     guard !rows.isEmpty || !buttons.isEmpty else { return nil }
     return OwnPagesRow(run: run, rows: Array(rows), buttons: Array(buttons))
 }
