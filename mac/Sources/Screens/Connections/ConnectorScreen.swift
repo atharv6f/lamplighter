@@ -68,6 +68,11 @@ struct ConnectorScreen: View {
             AccountChoosePage(page: page, acts: acts, context: context)
         case .connected(let page):
             AccountConnectedPage(page: page, acts: acts, context: context)
+                // The set-up goes on by itself, with the app's lamp lit.
+                .onAppear {
+                    guard context.navigation.isInSetUp else { return }
+                    context.navigation.openTop(.setUp(.connectApps))
+                }
         case .review(let page):
             AccountReviewPage(page: page, acts: acts, context: context)
         }
@@ -109,7 +114,11 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
             title
         } back: {
             // To the page it names, also when a new chat opened this one.
-            BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
+            if context.navigation.isInSetUp {
+                BackLink(SetUpWords.back) { context.navigation.openTop(.setUp(.connectApps)) }
+            } else {
+                BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
+            }
         } action: {
             action
         } content: {

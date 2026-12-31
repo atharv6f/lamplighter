@@ -1889,6 +1889,17 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "failed_try"]))
 
+    /// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+    public static let modelSuggest =
+        Call<ModelSuggestParams, ModelSuggestReturns>(
+        row: CallRow(
+            name: "model.suggest",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Look for models to download on Hugging Face. The words are sent there. Nothing is
     /// downloaded.
     public static let modelSearch =
@@ -2905,6 +2916,7 @@ public enum Calls {
         modelProviders.row,
         modelOtherProviders.row,
         modelAssignFromProvider.row,
+        modelSuggest.row,
         modelSearch.row,
         modelDownloads.row,
         modelDownload.row,

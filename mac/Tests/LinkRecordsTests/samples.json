@@ -7642,6 +7642,21 @@
  "ModelStopTestReturns": {
   "at_pos": 7
  },
+ "ModelSuggestParams": {},
+ "ModelSuggestReturns": {
+  "at_pos": 7,
+  "least_memory_bytes": 7,
+  "memory_bytes": 7,
+  "suggested": {
+   "file": "made-up text",
+   "here": true,
+   "label": "made-up text",
+   "name": "made-up text",
+   "repo": "made-up text",
+   "short": "made-up text",
+   "size_bytes": 7
+  }
+ },
  "ModelTestParams": {
   "app": "lamplighter",
   "name": "made-up text"
@@ -15371,6 +15386,15 @@
    "rule": "made-up text"
   },
   "since": "2026-12-09T22:15:04Z"
+ },
+ "SuggestedModel": {
+  "file": "made-up text",
+  "here": true,
+  "label": "made-up text",
+  "name": "made-up text",
+  "repo": "made-up text",
+  "short": "made-up text",
+  "size_bytes": 7
  },
  "TestRun": {
   "first_failure": {

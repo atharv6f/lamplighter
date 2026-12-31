@@ -5908,6 +5908,51 @@ public struct ModelOffer: Codable, Sendable, Equatable {
     }
 }
 
+/// The model to suggest for this Mac.
+public struct SuggestedModel: Codable, Sendable, Equatable {
+    /// Its name without its size, such as Qwen4.
+    public let short: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Its repository on Hugging Face, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The path its file has on this Mac once it is here.
+    public let name: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// Whether it is on this Mac already, from an earlier download.
+    public let here: Bool
+
+    /// Makes the record from its fields.
+    public init(short: String, label: String, repo: String, file: String, name: String, sizeBytes: Int, here: Bool) {
+        self.short = short
+        self.label = label
+        self.repo = repo
+        self.file = file
+        self.name = name
+        self.sizeBytes = sizeBytes
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case short
+        case label
+        case repo
+        case file
+        case name
+        case sizeBytes = "size_bytes"
+        case here
+    }
+}
+
 /// One model on its way to this Mac.
 public struct ModelDownload: Codable, Sendable, Equatable {
     /// The path its file has once it is here.

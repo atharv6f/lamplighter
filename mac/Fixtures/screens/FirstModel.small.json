@@ -1,8 +1,8 @@
 {
-  "screen": "FirstOnThisMac",
+  "screen": "FirstModel",
   "route": {
     "setUp": {
-      "page": "onThisMac"
+      "page": "chooseModel"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -69,8 +69,8 @@
     }
   },
   "app": {
-    "width": 1440,
-    "height": 900
+    "width": 1000,
+    "height": 680
   },
   "reads": [
     {
@@ -143,6 +143,13 @@
               "credit_page": "https://openrouter.ai/settings/credits",
               "key_set": false,
               "models": []
+            },
+            {
+              "name": "chatgpt",
+              "label": "ChatGPT",
+              "credit_page": "https://chatgpt.com/settings/usage",
+              "key_set": false,
+              "models": []
             }
           ],
           "rev": "made-up-models-rev",
@@ -169,6 +176,10 @@
             },
             {
               "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "chatgpt",
               "set": false
             },
             {
@@ -206,55 +217,66 @@
       }
     },
     {
-      "method": "model.search",
-      "params": {
-        "words": ""
-      },
+      "method": "model.other_providers",
       "answer": {
         "result": {
-          "offers": [
+          "providers": [
             {
-              "repo": "example/Example-30B-GGUF",
-              "file": "Example-30B-Q4_K_M.gguf",
-              "name": "example/Example-30B-GGUF/Example-30B-Q4_K_M.gguf",
-              "label": "Example 30B",
-              "size_bytes": 18700000000,
-              "here": false
+              "name": "mistral",
+              "label": "Mistral",
+              "address": "https://api.mistral.ai/v1",
+              "page": "https://docs.mistral.ai/getting-started/models/"
             },
             {
-              "repo": "example/Example-24B-GGUF",
-              "file": "Example-24B-Q4_K_M.gguf",
-              "name": "example/Example-24B-GGUF/Example-24B-Q4_K_M.gguf",
-              "label": "Example 24B",
-              "size_bytes": 14300000000,
-              "here": false
+              "name": "deepseek",
+              "label": "DeepSeek",
+              "address": "https://api.deepseek.com",
+              "page": "https://api-docs.deepseek.com/"
             },
             {
-              "repo": "unsloth/Qwen4-35B-GGUF",
-              "file": "Qwen4-35B-Q4_K_M.gguf",
-              "name": "unsloth/Qwen4-35B-GGUF/Qwen4-35B-Q4_K_M.gguf",
-              "label": "Qwen4 35B",
-              "size_bytes": 20400000000,
-              "here": false
+              "name": "groq",
+              "label": "Groq",
+              "address": "https://api.groq.com/openai/v1",
+              "page": "https://console.groq.com/docs/models"
             },
             {
-              "repo": "example/Example-12B-GGUF",
-              "file": "Example-12B-Q4_K_M.gguf",
-              "name": "example/Example-12B-GGUF/Example-12B-Q4_K_M.gguf",
-              "label": "Example 12B",
-              "size_bytes": 7600000000,
-              "here": false
+              "name": "xai",
+              "label": "xAI",
+              "address": "https://api.x.ai/v1",
+              "page": "https://docs.x.ai/docs/models"
             },
             {
-              "repo": "example/Example-235B-GGUF",
-              "file": "Example-235B-Q4_K_M.gguf",
-              "name": "example/Example-235B-GGUF/Example-235B-Q4_K_M.gguf",
-              "label": "Example 235B",
-              "size_bytes": 142000000000,
-              "here": false,
-              "unfit": "too_big"
+              "name": "zai",
+              "label": "Z.AI",
+              "address": "https://api.z.ai/api/paas/v4",
+              "page": "https://docs.z.ai/"
+            },
+            {
+              "name": "example_cloud",
+              "label": "Example Cloud",
+              "address": "https://models.example/v1",
+              "page": "https://models.example/docs"
             }
           ],
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.suggest",
+      "answer": {
+        "result": {
+          "memory_bytes": 17179869184,
+          "least_memory_bytes": 17179869184,
+          "suggested": {
+            "short": "Qwen3.5",
+            "label": "Qwen3.5 9B",
+            "repo": "example/Qwen3.5-9B-GGUF",
+            "file": "Qwen3.5-9B-Q5_K_M.gguf",
+            "name": "example/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q5_K_M.gguf",
+            "size_bytes": 6600000000,
+            "here": false
+          },
           "at_pos": 120
         }
       }

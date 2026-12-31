@@ -142,6 +142,25 @@ class ModelDownloads:
         path = self._parts.folder / repo / kept_name(file)
         return path if is_first(path) and not path.name.startswith(".") else None
 
+    def is_whole(self, path: Path) -> bool:
+        """Say whether a model is here with all its files.
+
+        The first of several files is whole hours before the last one is.
+        """
+        return path not in self._wanted and all(p.is_file() for p in parts_of(path))
+
+    def has_room_for(self, model: HubModel) -> bool:
+        """Say whether the disk has room for what is not here of a model yet.
+
+        A download looks for itself too, since the disk may fill meanwhile.
+        """
+        path = self.path_of(model.repo, model.files[0].path)
+        if path is None or self.is_whole(path):
+            return True
+        left = model.size_bytes - _here(path, _Wanted(model))
+        there = next(folder for folder in path.parents if folder.is_dir())
+        return no_space(left, self._parts.free_bytes(there)) is None
+
     def all(self) -> tuple[Download, ...]:
         """Give each download, in the order they were asked for."""
         return tuple(self._shown(path, w) for path, w in self._wanted.items())
@@ -198,7 +217,7 @@ class ModelDownloads:
         if path is None:
             return Stop("not_at_source", f"{model.repo} has no model file {file}.")
         known = self._wanted.get(path)
-        if known is None and path.is_file():
+        if known is None and self.is_whole(path):
             return None
         if known is not None and known.state != "failed":
             return None
@@ -376,7 +395,7 @@ def _here(path: Path, wanted: _Wanted) -> int:
     for file in wanted.model.wanted:
         whole = path.with_name(kept_name(file.path))
         for place in (whole, _part_of(whole)):
-            with contextlib.suppress(FileNotFoundError):
+            with contextlib.suppress(FileNotFoundError, NotADirectoryError):
                 done += place.stat().st_size
     return done
 

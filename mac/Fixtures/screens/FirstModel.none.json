@@ -1,8 +1,8 @@
 {
-  "screen": "FirstOnThisMac",
+  "screen": "FirstModel",
   "route": {
     "setUp": {
-      "page": "onThisMac"
+      "page": "chooseModel"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -69,8 +69,8 @@
     }
   },
   "app": {
-    "width": 1440,
-    "height": 900
+    "width": 1000,
+    "height": 680
   },
   "reads": [
     {
@@ -143,6 +143,13 @@
               "credit_page": "https://openrouter.ai/settings/credits",
               "key_set": false,
               "models": []
+            },
+            {
+              "name": "chatgpt",
+              "label": "ChatGPT",
+              "credit_page": "https://chatgpt.com/settings/usage",
+              "key_set": false,
+              "models": []
             }
           ],
           "rev": "made-up-models-rev",
@@ -172,6 +179,10 @@
               "set": false
             },
             {
+              "name": "chatgpt",
+              "set": false
+            },
+            {
               "name": "telegram",
               "set": false
             },
@@ -189,39 +200,7 @@
       "method": "model.on_apps",
       "answer": {
         "result": {
-          "apps": [
-            {
-              "app": "ollama",
-              "state": "ready",
-              "models": [
-                {
-                  "name": "gemma4:31b",
-                  "label": "Gemma 4 31B",
-                  "size_bytes": 19900000000,
-                  "can_delete": false
-                },
-                {
-                  "name": "embedding-example",
-                  "label": "Example Embed 1B",
-                  "size_bytes": 600000000,
-                  "unfit": "no_tools",
-                  "can_delete": false
-                }
-              ]
-            },
-            {
-              "app": "lamplighter",
-              "state": "ready",
-              "models": [
-                {
-                  "name": "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf",
-                  "label": "Example 9B",
-                  "size_bytes": 5800000000,
-                  "can_delete": true
-                }
-              ]
-            }
-          ],
+          "apps": [],
           "rev": "made-up-models-rev",
           "at_pos": 120
         }
@@ -233,6 +212,63 @@
         "result": {
           "downloads": [],
           "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.other_providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "mistral",
+              "label": "Mistral",
+              "address": "https://api.mistral.ai/v1",
+              "page": "https://docs.mistral.ai/getting-started/models/"
+            },
+            {
+              "name": "deepseek",
+              "label": "DeepSeek",
+              "address": "https://api.deepseek.com",
+              "page": "https://api-docs.deepseek.com/"
+            },
+            {
+              "name": "groq",
+              "label": "Groq",
+              "address": "https://api.groq.com/openai/v1",
+              "page": "https://console.groq.com/docs/models"
+            },
+            {
+              "name": "xai",
+              "label": "xAI",
+              "address": "https://api.x.ai/v1",
+              "page": "https://docs.x.ai/docs/models"
+            },
+            {
+              "name": "zai",
+              "label": "Z.AI",
+              "address": "https://api.z.ai/api/paas/v4",
+              "page": "https://docs.z.ai/"
+            },
+            {
+              "name": "example_cloud",
+              "label": "Example Cloud",
+              "address": "https://models.example/v1",
+              "page": "https://models.example/docs"
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.suggest",
+      "answer": {
+        "result": {
+          "memory_bytes": 8589934592,
+          "least_memory_bytes": 17179869184,
+          "suggested": null,
           "at_pos": 120
         }
       }

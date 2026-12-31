@@ -363,6 +363,46 @@
     ]
    ]
   },
+  "SuggestedModel": {
+   "doc": "The model to suggest for this Mac.",
+   "fields": [
+    [
+     "short",
+     "string",
+     "Its name without its size, such as Qwen4."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "repo",
+     "string",
+     "Its repository on Hugging Face, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "name",
+     "string",
+     "The path its file has on this Mac once it is here."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
+    ],
+    [
+     "here",
+     "bool",
+     "Whether it is on this Mac already, from an earlier download."
+    ]
+   ]
+  },
   "ModelDownload": {
    "doc": "One model on its way to this Mac.",
    "fields": [
@@ -823,6 +863,28 @@
     "changed_since_shown",
     "no_key",
     "failed_try"
+   ]
+  },
+  "model.suggest": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The model to suggest for this Mac, by its memory. Nothing leaves this Mac.",
+   "result": [
+    [
+     "memory_bytes",
+     "int",
+     "This Mac's memory."
+    ],
+    [
+     "least_memory_bytes",
+     "int",
+     "The least memory that any model to suggest runs well in."
+    ],
+    [
+     "suggested",
+     "SuggestedModel?",
+     "The model. Null when this Mac has less memory than that, and from a service that downloads no models."
+    ]
    ]
   },
   "model.search": {

@@ -44,6 +44,8 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
+    /// Whether the set-up's street is drawn as it ends, as a picture shows it.
+    let streetStandsStill: Bool
     /// Whether a sheet covers the page, so no card under it waits for a finger.
     @State private var isUnderASheet = false
 
@@ -64,6 +66,7 @@ public struct ShellWindow: View {
         views = ShellLines.views
         partViews = ShellLines.partViews
         built = Set(ShellLines.views.map(\.route))
+        streetStandsStill = false
     }
 
     /// The shell as a saved picture draws it, with the lines and views
@@ -79,6 +82,7 @@ public struct ShellWindow: View {
         self.views = views
         self.partViews = partViews
         built = Set(RouteName.allCases)
+        streetStandsStill = true
     }
 
     /// The shell as a saved picture draws it, with this build's lines.
@@ -106,6 +110,7 @@ public struct ShellWindow: View {
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
         .environment(\.isUnderASheet, isUnderASheet)
+        .environment(\.streetStandsStill, streetStandsStill)
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
             sheet?.view
                 .onAppear { isUnderASheet = true }
@@ -133,13 +138,15 @@ public struct ShellWindow: View {
     }
 
     /// Whether the page fills the window with no side menu or bands: a
-    /// set-up page, or the menu bar's panel, which has no side menu where
+    /// set-up page, a stop of the tour, or the menu bar's panel, which has no side menu where
     /// the owner sees it. A window shows the panel's route only from a
     /// fixture, for a picture or the trial copy, so it is drawn there as the
     /// panel draws it.
     private var drawsPageAlone: Bool {
         let route = frame.navigation.current
-        return route.isSetUpPage || route == .menuBar
+        return route.isSetUpPage || route.isTour || route == .menuBar
+            // An account's page, opened from the set-up to connect an app.
+            || frame.navigation.isInSetUp
     }
 
     /// A search or a list can still be read at this width. A page that needs
