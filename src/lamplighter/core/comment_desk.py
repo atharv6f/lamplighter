@@ -79,7 +79,8 @@ class CommentParts:
 
     `run_parts(events, private)` gives the spec and the parts of a chat's
     turn, which a helper's are built from. `changed` is called after an
-    answer.
+    answer. `watch(comment_id, since)` gives what watches each turn of a
+    comment's helper, and `unwatch(comment_id)` is called once none works on it.
     """
 
     deps: Deps
@@ -87,6 +88,8 @@ class CommentParts:
     artifacts: ArtifactParts
     way: RightOfWay
     changed: Callable[[], None]
+    watch: Callable[[str, str], Observers]
+    unwatch: Callable[[str], None]
 
 
 @dataclass
@@ -251,6 +254,7 @@ class CommentDesk:
             waits = step == "wait"
             return step if isinstance(step, Failure) else None
         finally:
+            self._parts.unwatch(comment_id)
             if not waits:
                 self.wake.wake()
 
@@ -421,8 +425,8 @@ class CommentDesk:
         deps = dataclasses.replace(
             turn.deps,
             tools=CommentTools(change),
-            # Nobody watches a helper write, so no line of it is shown.
-            observers=Observers(),
+            # What it writes is shown only as its answer, once that is saved.
+            observers=parts.watch(comment.comment_id, utc_text(parts.deps.clock.now())),
             way=GivesWay(parts.way),
         )
         session_id = comment_session_id(comment.comment_id)

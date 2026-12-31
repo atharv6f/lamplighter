@@ -64,7 +64,7 @@ private func sent() throws -> RecordSentReturns {
 
 @Test func theRunsTraceIsALinkOnceItsAddressPassesAndTheWhyNotOtherwise() throws {
     let settings: SettingsGetReturns = try developerRecord(
-        #"{"settings": {"day_follows_zone": true, "default_mode": "auto","#
+        #"{"settings": {"day_follows_zone": true, "default_mode": "auto", "default_thinking": "normal", "default_answers": "normal","#
             + #" "notices_to_phone": false, "trace_port": 6006, "trace_viewer_up": true},"#
             + #" "rev": "r1", "at_pos": 3}"#)
     let found = RecordTraceReturns(address: "http://127.0.0.1:6006/projects/made-up", atPos: 3)

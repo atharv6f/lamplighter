@@ -9,6 +9,7 @@ from lamplighter.ports import (
     ModelEvent,
     Part,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     TextPart,
@@ -48,6 +49,8 @@ def fold_reply(events: Iterable[ModelEvent]) -> Reply:
                 pieces.setdefault(event.index, []).append(event.text)
             case ReasoningEvent() | ToolCallEvent():
                 parts[event.index] = event.part
+            case ReasoningTextEvent():
+                pass  # The whole part comes by itself.
             case UsageEvent():
                 usage = event.usage
             case StopEvent() | ErrorEvent():

@@ -272,10 +272,11 @@ extension PipeFarEnd: FarEnd {}
 
 @Test func theNotificationListKeepsWhatIsShownAndGivesClicks() async {
     let list = NotificationList()
-    #expect(await list.show(title: "A question is waiting", token: "t1") == .notAllowed)
+    let text = NotificationText(title: "Made-up chat", body: nil, whenHidden: "Made-up kind")
+    #expect(await list.show(text, token: "t1") == .notAllowed)
     #expect(await list.askPermission() == .allowed)
-    #expect(await list.show(title: "A question is waiting", token: "t1") == .shown)
-    #expect(await list.show(title: "A job's run failed", token: "t2") == .shown)
+    #expect(await list.show(text, token: "t1") == .shown)
+    #expect(await list.show(text, token: "t2") == .shown)
     await list.takeBack(token: "t1")
     #expect(await list.shown.map(\.token) == ["t2"])
     await list.click("t2")

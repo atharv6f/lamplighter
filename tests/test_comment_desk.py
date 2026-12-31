@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,7 @@ from lamplighter.ports import (
 from tests.artifact_kit import ARTIFACT, YOU, change, ids, part_id, text
 from tests.comment_kit import CHAT, Desk, Does, desk, part_shown
 from tests.ladder_kit import on_this_mac
+from tests.model_samples import REASONING
 from tests.run_history import SPEC
 
 ONE, TWO, THREE = ids(1, 2, 3)
@@ -624,3 +626,63 @@ def test_a_comment_on_a_tab_that_is_gone_asks_no_model(tmp_path: Path) -> None:
         assert kit.model.requests == []
 
     asyncio.run(scenario())
+
+
+def test_the_work_on_a_comment_is_told_as_it_goes_and_when_it_is_over(
+    tmp_path: Path,
+) -> None:
+    thought = dataclasses.replace(REASONING, text="It has to be louder, so an !.")
+    does = {"Louder": Does("It's louder now.", louder, thinks=thought)}
+    kit = desk(tmp_path, PARTS, does, 1.0)
+
+    async def scenario() -> str:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        return comment_id
+
+    comment_id = asyncio.run(scenario())
+    *going, over = kit.told
+    assert over == {}
+    works = [each[comment_id] for each in going]
+    assert (works[0].thinking, works[0].steps) == (None, ())
+    assert {work.since for work in works} == {works[0].since}
+    first = [work.thinking for work in works if not work.steps][1:]
+    texts = [thinking.text.text for thinking in first if thinking is not None]
+    assert len(texts) == len(first) > 1
+    assert texts[-1] == thought.text
+    assert all(later.startswith(earlier) for earlier, later in pairwise(texts))
+    assert [thinking.until is None for thinking in first if thinking] == [
+        *[True] * (len(first) - 1),
+        False,
+    ]
+    assert works[-1].steps == ("wrote_change",)
+
+
+def test_a_change_that_does_not_fit_is_told_as_such(tmp_path: Path) -> None:
+    does = {"Louder": Does("It's louder now.", part_shown)}
+    kit = desk(tmp_path, PARTS, does, 1.0)
+
+    async def scenario() -> None:
+        await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+
+    asyncio.run(scenario())
+    steps = [work.steps for each in kit.told for work in each.values()]
+    # The made-up helper gives the same text back, which changes nothing.
+    assert steps[-1][0] == "change_did_not_fit"
+    assert "wrote_change" not in steps[-1]
+
+
+def test_a_comment_that_has_to_wait_is_not_told_as_worked_on(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        await kit.add(1, "Louder", ONE)
+        kit.paused = True
+        task = asyncio.ensure_future(kit.made().run())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+    assert kit.told == []
