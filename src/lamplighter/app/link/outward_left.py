@@ -100,7 +100,7 @@ def _model_call(event: Event) -> Left | None:
         return None
     # A request saved before requests were sized has no size.
     size = event.payload.get("size_bytes")
-    entry = _entry(event, "model_call", provider, None)
+    entry = _entry(event, "model_call", provider)
     sized = dataclasses.replace(entry, bytes=size if isinstance(size, int) else None)
     return Left(logged_at(event), sized)
 
@@ -116,10 +116,13 @@ def _tool_call(event: Event) -> Left | None:
     kind = _kind_of(name)
     rule = payload.get("rule_id")
     to = _where(kind, name, target if isinstance(target, str) else None)
-    return Left(
-        logged_at(event),
-        _entry(event, kind, to, rule if isinstance(rule, str) else None),
+    # An intent saved before intents held their class may have changed something.
+    entry = dataclasses.replace(
+        _entry(event, kind, to),
+        changes=payload.get("action_class") != "read",
+        rule=rule if isinstance(rule, str) else None,
     )
+    return Left(logged_at(event), entry)
 
 
 def _kind_of(name: str) -> OutwardKind:
@@ -157,14 +160,14 @@ def _host(target: str) -> str | None:
     return parts.hostname
 
 
-def _entry(event: Event, kind: OutwardKind, to: str, rule: str | None) -> OutwardEntry:
+def _entry(event: Event, kind: OutwardKind, to: str) -> OutwardEntry:
     return OutwardEntry(
         at=event.at,
         outward_kind=kind,
         to=to,
+        changes=False,
         session=event.session_id,
         run=event.run_id,
         step=event.event_id,
-        rule=rule,
         count=1,
     )

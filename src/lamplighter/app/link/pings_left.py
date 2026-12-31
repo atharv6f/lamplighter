@@ -75,6 +75,7 @@ def _counted(stretch: _Stretch, window: tuple[datetime, datetime]) -> Left | Non
         at=utc_text(first),
         outward_kind="heartbeat",
         to=str(began.payload["to"]),
+        changes=False,
         session=began.session_id,
         step=began.event_id,
         count=(last - first) // every + 1,

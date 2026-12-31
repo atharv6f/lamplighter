@@ -138,10 +138,10 @@ class LiveChat:
         self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
         # The check of a job whose spec names one of its own.
         self.check: Check | None = None
-        # The chat's id, and for the run of a saved job, that job and what it keeps
-        # up to date.
-        self.session = SESSION
+        # What a run whose spec offers artifacts makes them with.
         self.artifacts: ArtifactParts | None = None
+        # The chat's id, and for the run of a saved job, the saved jobs.
+        self.session = SESSION
         self.jobs: JobLedger | None = None
         self.saved_jobs: JobStore | None = None
 

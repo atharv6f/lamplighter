@@ -230,7 +230,7 @@ DRAFT_ROW: Mapping[str, FieldRule] = {
 # `config.use_draft` is one more: the contract makes it strong whatever
 # it holds.
 DRAFT_ACTS = (
-    "rule.put",
+    "permission.set",
     "rule.remove",
     "instructions.save",
     "skill.save",

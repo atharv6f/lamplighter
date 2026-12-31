@@ -33,6 +33,7 @@ from lamplighter.ports import (
     out_id_for,
     workspace_notice_out_id,
 )
+from lamplighter.ports.owner_records import PermissionMode
 from scripts.made_up_jobs import jobs_in
 from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
@@ -41,6 +42,12 @@ from tests.test_request_moves import closed, waiting
 ZONE = "Pacific/Chatham"
 KEY = "morning-notes@2026-11-26T07:30:00Z"
 SESSION = job_session_id(KEY)
+
+
+AGREED = (
+    " The person agreed to this job when they set it up, so reading, drafts, and files"
+    " and commands in the work folder need no yes now."
+)
 
 
 def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
@@ -80,15 +87,25 @@ def test_the_brief_is_shown_to_you_without_the_line_before_it() -> None:
     assert brief_alone("Read my notes.\nThen stop.") == "Read my notes.\nThen stop."
 
 
+@pytest.mark.parametrize("mode", ["ask", "read_only"])
+def test_a_job_whose_mode_is_tighter_is_not_told_that_it_needs_no_yes(
+    mode: PermissionMode,
+) -> None:
+    row = row_of()
+    tight = dataclasses.replace(job_of(row), permission_mode=mode)
+    text = job_inbound(dataclasses.replace(row, job_json=job_json(tight)), None).text
+    assert "need no yes" not in text and AGREED in job_inbound(row, None).text
+
+
 def test_a_job_that_is_over_when_something_holds_has_its_runs_look_for_it() -> None:
     row = row_of()
     found = dataclasses.replace(job_of(row), until=Until(None, "the parcel is here"))
     text = job_inbound(dataclasses.replace(row, job_json=job_json(found)), None).text
     assert text.splitlines() == [
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
-        " 22:50 as a catch-up. Nobody is watching. The job is over when this holds:"
-        " the parcel is here. If it holds now, set over in end_job, and the person is"
-        " asked to end it.]",
+        f" 22:50 as a catch-up. Nobody is watching.{AGREED} The job is over when this"
+        " holds: the parcel is here. If it holds now, set over in end_job, and the"
+        " person is asked to end it.]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.
@@ -108,7 +125,7 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     assert arrived.outside and not arrived.private
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
-        " 22:50 as a catch-up. Nobody is watching.]\nRead my made-up notes."
+        f" 22:50 as a catch-up. Nobody is watching.{AGREED}]\nRead my made-up notes."
     )
     on_time = job_inbound(dataclasses.replace(row, mode="on_time"), None)
     assert "run at 22:50 on time." in on_time.text
@@ -126,7 +143,7 @@ def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> Non
         " m1, m2. Read each by its id with that account's tools. New messages in"
         " gmail2, oldest first, by id: n1. Read each by its id with that account's"
         " tools. About 12 more came before these: find them with a search if the"
-        " brief is about every new one. Nobody is watching.]",
+        f" brief is about every new one. Nobody is watching.{AGREED}]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.
@@ -430,12 +447,8 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
         " 22:50 as a catch-up. Nobody is watching. Coding in shop, workspace"
-        f" {ask.workspace_id}. A question for a yes waits up to 72 hours.]\n"
-        "Read my made-up notes."
+        f" {ask.workspace_id}.{AGREED}]\nRead my made-up notes."
     )
-    one_hour = row_of(CODES, "wait_hours = 1")
-    text = job_inbound(one_hour, job_ask(job_of(one_hour), ())).text
-    assert " waits up to 1 hour.]\n" in text
 
 
 def test_each_occurrence_of_a_coding_job_asks_for_the_same_copy() -> None:

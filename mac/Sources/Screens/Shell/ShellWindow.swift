@@ -37,7 +37,6 @@ enum ShellLines {
 /// The main window's shell.
 public struct ShellWindow: View {
     let frame: ShellFrame
-    let showsDeveloper: Bool
     let actions: BandActions
     /// The lines the gate reads, and the views of routes and of parts.
     let lines: RouteLines
@@ -53,19 +52,17 @@ public struct ShellWindow: View {
     /// Whether a sheet covers the page, so no card under it waits for a finger.
     @State private var isUnderASheet = false
 
-    /// The shell, drawn from the frame. `showsDeveloper` is the app's own
-    /// switch for the developer's place. `startService` runs `service_start`
+    /// The shell, drawn from the frame. `startService` runs `service_start`
     /// from the reader's band, `backToMine` leaves the trial copy (nil where
     /// there is no shell of the owner's to go back to), and `tryAgain` tries
     /// the owner's service again at once.
     public init(
-        frame: ShellFrame, showsDeveloper: Bool,
+        frame: ShellFrame,
         startService: @escaping @MainActor () -> Void,
         backToMine: (@MainActor () -> Void)?,
         tryAgain: @escaping @MainActor () -> Void
     ) {
         self.frame = frame
-        self.showsDeveloper = showsDeveloper
         actions = BandActions(
             startService: startService, backToMine: backToMine, tryAgain: tryAgain)
         lines = ShellLines.routes
@@ -77,13 +74,11 @@ public struct ShellWindow: View {
     /// The shell as a saved picture draws it, with the lines and views
     /// given: every route counts as built, so the picture does not change
     /// on the day another area's views merge, and its controls do nothing.
-    /// The developer's place shows when the fixture's `local` says so.
     init(
         picturing frame: ShellFrame, lines: RouteLines, views: [ViewLine],
         partViews: [PartViewLine]
     ) {
         self.frame = frame
-        showsDeveloper = frame.local["shell.shows_developer"] == .bool(true)
         actions = BandActions(startService: {}, backToMine: {}, tryAgain: {})
         self.lines = lines
         self.views = views
@@ -198,8 +193,8 @@ public struct ShellWindow: View {
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
                     now: frame.now(), lamp: frame.lamp, live: frame.live,
-                    route: frame.navigation.current, showsDeveloper: showsDeveloper,
-                    staying: context.chatsKeptListed, keepsItsRow: keepsItsRow, opens: opens),
+                    route: frame.navigation.current, staying: context.chatsKeptListed,
+                    keepsItsRow: keepsItsRow, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

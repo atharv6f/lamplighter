@@ -8,6 +8,7 @@ from lamplighter.core.policy import SHADOW_RUN, Rule
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.ports import Event, ToolCallPart
+from tests.asking_tools import AskingTools
 from tests.question_kit import (
     DONE,
     Scene,
@@ -100,8 +101,7 @@ def test_a_rehearsal_lists_no_sub_run_and_starts_none() -> None:
     assert of_type(events, "tool_intent") == []
 
 
-def test_a_read_a_rule_asks_about_is_answered_no_at_once_in_a_rehearsal() -> None:
-    scene = scene_of(asks(note()))
+def test_a_read_a_rule_asks_about_runs_in_a_rehearsal_as_in_the_job() -> None:
     asking = dataclasses.replace(
         with_rules(Rule("ask_note", "ask", tool="note")), kind="shadow"
     )
@@ -109,7 +109,29 @@ def test_a_read_a_rule_asks_about_is_answered_no_at_once_in_a_rehearsal() -> Non
     async def body(scene: Scene) -> None:
         await rehearsed(scene, asking)
 
-    events = acted(scene, body)
+    events = acted(scene_of(asks(note())), body)
+    assert of_type(events, "approval_asked") == []
+    assert results(events)[-1]["is_error"] is False
+
+
+def answered_no() -> tuple[Event, ...]:
+    """The log of a rehearsal whose read its server asks about, and others see."""
+    # The model is told to call it again, and then the question is put.
+    first, again = (
+        ToolCallPart(id=call_id, name="look", arguments={"q": "made up"})
+        for call_id in ("l1", "l2")
+    )
+    scene = scene_of(asks(first), asks(again))
+    scene.loop.tools = AskingTools(others_see=True)
+
+    async def body(scene: Scene) -> None:
+        await rehearsed(scene, dataclasses.replace(SHADOW, reads_off_mac=True))
+
+    return acted(scene, body)
+
+
+def test_a_question_of_a_server_is_answered_no_at_once_in_a_rehearsal() -> None:
+    events = answered_no()
     (request,) = of_type(events, "approval_asked")
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload == {

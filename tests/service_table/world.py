@@ -283,7 +283,7 @@ from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_rerun import FROM_STEP, Rerunner, ask_again
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
-from tests.service_table.scripted_rules import RulePutter, put_rule
+from tests.service_table.scripted_rules import PermissionSetter, set_permission
 from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
 from tests.service_table.scripted_terminal import TerminalYou, undo_at_terminal
 from tests.service_table.scripted_work import (
@@ -348,9 +348,9 @@ class ServiceWorld:
     there, when the scenario has you do so, `placer` you naming your chat
     and moving it there while it asks you, `deleter` you deleting your
     chat there, `resumer` you taking a message back and leaving safe
-    mode there, `putter` you adding a rule there, and `phone` you pairing
-    a second phone there, then unpairing it, `signer` you setting up
-    your key there and saying yes with it, and `rerunner` you asking the
+    mode there, `permission_setter` you setting a permission there, and
+    `phone` you pairing a second phone there, then unpairing it, `signer` you
+    setting up your key there and saying yes with it, and `rerunner` you asking the
     model again at your chat's first step there, or running the run again
     from a step. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
@@ -396,7 +396,7 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
-    putter: RulePutter | None = None
+    permission_setter: PermissionSetter | None = None
     owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
@@ -584,7 +584,7 @@ def is_done(world: ServiceWorld) -> bool:
     play = world.scenario.in_share
     moved = play is None or rollout_done(world.store, play)
     seen_in_use = world.promoter is None or world.promoter.promoted
-    put = world.putter is None or world.putter.done
+    put = world.permission_setter is None or world.permission_setter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
     # An emptied chat goes from the trace store in a pass of its own, which a
@@ -711,7 +711,7 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
     if scenario.puts_rule:
-        world.putter = RulePutter()
+        world.permission_setter = PermissionSetter()
     if scenario.signs:
         world.signer = Signer()
     world.rerunner = _rerunner(scenario)
@@ -977,7 +977,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.asker, ("checks",)),
         (world.changer, ("modes",)),
         (world.promoter, ("improvement",)),
-        (world.putter, ("rules",)),
+        (world.permission_setter, ("rules",)),
         (world.placer, ("reply_place", "manage_sessions")),
         (world.deleter, ("manage_sessions", "deleted")),
         (world.resumer, ("safe_mode_messages",)),
@@ -1668,9 +1668,11 @@ def _users(
             ),
         )
     )
-    putter = world.putter
+    permission_setter = world.permission_setter
     putting: tuple[_Use, ...] = (
-        () if putter is None else (partial(put_rule, owner_link, putter),)
+        ()
+        if permission_setter is None
+        else (partial(set_permission, owner_link, permission_setter),)
     )
     signer = world.signer
     signing: tuple[_Use, ...] = (

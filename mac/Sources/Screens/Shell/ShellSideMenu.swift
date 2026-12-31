@@ -250,7 +250,6 @@ extension SidePlace {
         case .memory: .memory
         case .skills: .book
         case .connections: .link
-        case .developer: .code
         }
     }
 
@@ -262,7 +261,6 @@ extension SidePlace {
         case .memory: .memory
         case .skills: .skills
         case .connections: .connections
-        case .developer: .developer
         }
     }
 }

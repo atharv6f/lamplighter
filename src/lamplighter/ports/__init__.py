@@ -245,6 +245,7 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    closes_more,
     no_closed_paths,
     refused_command,
 )
@@ -741,6 +742,7 @@ from lamplighter.ports.thing_name import (
 )
 from lamplighter.ports.tool_provider import (
     CLOSED_PATHS,
+    UNDO_ONLY,
     LeftOut,
     Plan,
     ServerQuestion,
@@ -884,6 +886,7 @@ from lamplighter.ports.zones import is_zone, zone_names
 __all__ = [
     "MOST_LOOK_UPS",
     "CLOSED_PATHS",
+    "UNDO_ONLY",
     "UNDO_TOOL",
     "left_this_mac",
     "DiagramLayout",
@@ -1560,6 +1563,7 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "closes_more",
     "no_closed_paths",
     "refused_command",
     "json_in_order",

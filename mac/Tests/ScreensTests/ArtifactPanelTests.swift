@@ -185,7 +185,9 @@ private func isGreen(_ color: NSColor?) -> Bool {
     window.contentView = NSHostingView(rootView: ShellWindow.picture(of: frame))
     window.orderFrontRegardless()
     #expect(try await comesTrue(in: window) { greenPlace(in: window) != nil })
-    // The window hears of the new width a little after it is drawn.
+    // The window hears of the width it needs a little after it is drawn. On a
+    // slow Mac it has heard of none by then, which reads as 0.
+    #expect(try await comesTrue(in: window) { window.contentMinSize.width > 0 })
     for _ in 0..<20 {
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(20))

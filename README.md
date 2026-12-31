@@ -85,7 +85,7 @@ uv run lamplighter chat                    # start a new session and print its i
 uv run lamplighter chat --session SESSION  # carry on a session
 ```
 
-A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used.
+A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Work offline" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
@@ -236,11 +236,11 @@ What a job holds:
 | What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
 | Where it replies | Your phone | Your phone or this Mac |
 | Kept on this Mac | | Set by itself when a chat on a model on this Mac makes the job, or a run of it starts on one. It then runs only there until you say otherwise |
-| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (puts each change to you after its reply) or `read_only` (refuses every change) |
 | Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
 | Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
 | Catching up | 12 hours | How late a missed occurrence may still run |
-| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Waiting | 72 hours | How long a question about what the run put aside waits for your yes |
 | Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
 | Accounts | None | The connector tools its runs may call |
 | Skill | None | The one skill its runs work by |
