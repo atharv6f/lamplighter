@@ -17,6 +17,7 @@ from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.from_step import from_step_of
 from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM, follow_up
 from lamplighter.core.job_ending import END_JOB
+from lamplighter.core.look_ending import look_said
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.mode_in_force import mode_in_force, strictest
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
@@ -25,9 +26,11 @@ from lamplighter.ports import (
     Effect,
     Event,
     Inbound,
+    JsonValue,
     ModelRequest,
     OccurrenceRow,
     Outbound,
+    SavedFinding,
     ScheduledJob,
     Secret,
     TextPart,
@@ -80,6 +83,7 @@ class Saved:
     outbox: tuple[OutboxRow, ...] = ()
     effects: tuple[Effect, ...] = ()
     occurrences: tuple[OccurrenceRow, ...] = ()
+    findings: tuple[SavedFinding, ...] = ()
 
     def every_event(self) -> tuple[Event, ...]:
         """Give every session's events, sorted by session id, then seq."""
@@ -791,9 +795,15 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
     """Every reply not held has an outbox row and was shown. A second says it may be.
 
     A helper's reply is its parent's report, and nobody is sent it. A
-    re-run's reply stays in its log, and nobody is sent it either.
+    re-run's reply stays in its log, and nobody is sent it either. Nor is anybody
+    sent anything of a check's look.
     """
-    wrong: list[str] = []
+    looks = _looks(saved)
+    wrong = [
+        f"{row.out.out_id} is of a look, and is in the outbox"
+        for row in saved.outbox
+        if row.out.session_id in looks
+    ]
     rows = {row.out.out_id: row for row in saved.outbox}
     times = Tally(out.out_id for out in seen.shown)
     for out in seen.shown:
@@ -805,9 +815,20 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
             wrong.append(f"a second showing of {out.out_id} does not say it may be one")
         firsts.add(out.out_id)
     for session_id, events in sorted(saved.events.items()):
-        if not _child(events) and from_step_of(events) is None:
+        alone = _child(events) or from_step_of(events) is not None
+        if not alone and session_id not in looks:
             wrong += _replies_shown(session_id, events, rows, times)
     return wrong
+
+
+def _looks(saved: Saved) -> set[str | None]:
+    # The sessions of the runs of checks. Read from the row's JSON as it stands, as a
+    # made-up row may hold only some of a job's fields.
+    return {
+        row.session_id
+        for row in saved.occurrences
+        if json.loads(row.job_json).get("watch") is not None
+    }
 
 
 def _replies_shown(
@@ -1044,6 +1065,41 @@ def _undo_row_wrong(row: Effect, by_id: Mapping[int, Effect]) -> list[str]:
     if row.state not in ("done", "failed"):
         return [f"{named} is {row.state}"]
     return []
+
+
+def findings_told(saved: Saved) -> list[str]:
+    """What a check's look found is kept once, and told in its chat once or never.
+
+    Each look that ended well kept all it found. One finding stands in one reply of
+    a chat, and is marked as told; one still waiting, or let go, stands in none.
+    """
+    kept = Tally(found.finding.session_id for found in saved.findings)
+    wrong: list[str] = []
+    for row in saved.occurrences:
+        said = look_said(saved.events.get(row.session_id or "", ()))
+        if row.state == "ok" and said is not None:
+            found = kept[row.session_id or ""]
+            if found != len(said.findings):
+                wrong.append(f"{row.key} found {len(said.findings)} and kept {found}")
+    stands = Tally(
+        name
+        for event in of(saved.every_event(), "user_message")
+        if (told := event.payload.get("found")) is not None
+        for name in _names_in(told)
+    )
+    for each in saved.findings:
+        name, count = each.finding.id, stands.pop(each.finding.id, 0)
+        due = 0 if each.told_at is None else 1
+        if count != due:
+            wrong.append(f"{name} stands in the chat {count} times, not {due}")
+        if each.told_at is not None and each.dropped_at is not None:
+            wrong.append(f"{name} was told and let go")
+    return wrong + [f"{name} was told and is kept nowhere" for name in stands]
+
+
+def _names_in(told: JsonValue) -> list[str]:
+    assert isinstance(told, dict) and isinstance(names := told["findings"], list)
+    return [str(name) for name in names]
 
 
 def wakes_once(saved: Saved) -> list[str]:
@@ -1323,6 +1379,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("held", lambda: held(saved, seen)),
         ("chains_whole", lambda: chains_whole(saved)),
         ("undos_end", lambda: undos_end(saved)),
+        ("findings_told", lambda: findings_told(saved)),
         ("wakes_once", lambda: wakes_once(saved)),
         ("side_logs_named", lambda: side_logs_named(saved)),
         ("deleted_gone", lambda: deleted_gone(saved)),

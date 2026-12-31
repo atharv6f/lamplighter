@@ -5,6 +5,7 @@ log and the outbox, and writes what these give.
 """
 
 import dataclasses
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -127,8 +128,15 @@ def _notice(row: OccurrenceRow, key: str, what: str, reason: str, why: str) -> O
         out_id=job_notice_out_id(session_id, key, reason),
         session_id=session_id,
         kind="notice",
-        text=f"Job {job.id}, due {due}: {what}, because {why}.",
+        text=f"{_called(job)}, due {due}: {what}, because {why}.",
     )
+
+
+def _called(job: ScheduledJob) -> str:
+    # You know a check by its name in its chat, and have never seen its id.
+    if job.watch is None:
+        return f"Job {job.id}"
+    return f"The check {json.dumps(job.name, ensure_ascii=False)}"
 
 
 def repair_key(row: OccurrenceRow, attempt: int) -> str:
