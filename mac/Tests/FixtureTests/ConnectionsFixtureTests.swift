@@ -205,7 +205,7 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
         Issue.record("an account does not show the page of its state")
         return
     }
-    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .ask, .never])
+    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .ask, .ask, .never])
     #expect(gmail.renew == nil && github.renew != nil)
     #expect(github.signIn.detail == "Expires on January 31")
     #expect(slack.trouble == AccountWords.notAnswering)
