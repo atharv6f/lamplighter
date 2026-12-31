@@ -150,7 +150,7 @@ def test_a_text_that_ends_in_the_next_call_makes_one_nobody_can_read(
     came = {"new_text": f"- tea\n{BEGUN}"}
     call = the_call(dialect, came)
     assert call.arguments is None and call.raw_arguments == json.dumps(came)
-    assert call.parse_error == "a text in it ran on into the next call"
+    assert call.parse_error == "a text in it was not ended before the next call began"
 
 
 @pytest.mark.parametrize(
@@ -161,6 +161,7 @@ def test_a_text_that_ends_in_the_next_call_makes_one_nobody_can_read(
         # The request has no such tool.
         BEGUN.replace("edit_list", "made_up"),
         "It begins with <tool_call>.",
+        "It begins with <tool_call>\n<function=edit_list> and goes on from there.",
     ],
 )
 def test_a_text_about_calls_stays_as_it_came(text: str) -> None:

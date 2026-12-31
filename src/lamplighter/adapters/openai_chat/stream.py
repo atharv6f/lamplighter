@@ -60,7 +60,7 @@ _NO_INDEX = "a tool call piece had no index"
 _SPLIT_CALL = "a tool call came in pieces split by another part"
 # Why a call's arguments could not be read. The model is told so.
 _TWO_VALUES = "an argument was written twice, with two values"
-_RAN_ON = "a text in it ran on into the next call"
+_RAN_ON = "a text in it was not ended before the next call began"
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 

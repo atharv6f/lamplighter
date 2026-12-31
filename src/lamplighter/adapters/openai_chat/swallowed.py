@@ -36,17 +36,18 @@ from lamplighter.ports import JsonObject, JsonValue
 # The last argument can be empty too, and then nothing follows its name.
 _SWALLOWED = re.compile(r"</parameter>\n<parameter=([^>\n]+)>(?:\n|\Z)")
 _CALL_END = "</function>"
-_CALL_BEGIN = re.compile(r"<tool_call>\s*<function=([^>\n]+)>")
+_CALL_BEGIN = re.compile(r"<tool_call>\s*<function=([^>\n]+)>\s*(?:<parameter=|\Z)")
 
 
 def runs_into_a_call(arguments: JsonObject, tools: Collection[str]) -> bool:
     """Say whether a text ends in the beginning of a call of one of `tools`.
 
     Nobody can say where the text was to end, so the call is for the model to write
-    again. A text about such markup shows whole calls, and stays.
+    again. A text about such markup shows whole calls or talks of them, and stays.
     """
     texts = [value for value in arguments.values() if isinstance(value, str)]
-    # Only what follows the last whole call can be one that is not ended.
+    # Only what follows the last whole call can be one that is not ended, and
+    # only one with an argument after its name, or nothing, was a call and not talk.
     begun = {
         name
         for text in texts
