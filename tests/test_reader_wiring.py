@@ -5,7 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -36,6 +36,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_improvement import LoopBuilt
@@ -461,6 +462,7 @@ class _MadeUpParts:
     not_fetched: Callable[[], frozenset[str]] = frozenset
     file_sweep: FileSweep | None = None
     page_layouts: PageLayouts | None = None
+    levels_said: LevelsSaid = field(default_factory=LevelsSaid)
 
 
 @pytest.mark.parametrize(
