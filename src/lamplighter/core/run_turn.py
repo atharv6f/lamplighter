@@ -1,5 +1,6 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -766,11 +767,13 @@ async def _decided_with_what_was_said(
             or unknown_address_refusal(arguments, entry, spec, heard)
         )
 
-    def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
-        with_it = attached if call is move.call else None
-        entry = shown[call.call.name]
-        carried = carried_over(call, entry, events, view, spec, with_it)
-        return replace(sends, carried_over=carried)
+    async def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
+        told = (call, shown[call.call.name], events, view, spec)
+        if attached is None or call is not move.call:
+            return replace(sends, carried_over=carried_over(*told))
+        # A big sheet takes seconds, and the service goes on meanwhile.
+        found = await asyncio.to_thread(carried_over, *told, attached)
+        return replace(sends, carried_over=found)
 
     sends = await _by_the_jobs_lines(session_id, view, move, shown, events, deps)
     if isinstance(sends, Failure):
@@ -794,10 +797,12 @@ async def _decided_with_what_was_said(
         spec,
         deps,
         mode,
-        with_carried(call, await leaving(call, events, view, spec, deps.name_finder)),
+        await with_carried(
+            call, await leaving(call, events, view, spec, deps.name_finder)
+        ),
         wrong,
         [
-            NextCall(e, shown[e.call.name], slip(e), with_carried(e, Leaving()))
+            NextCall(e, shown[e.call.name], slip(e), await with_carried(e, Leaving()))
             for e in sends.after
         ],
         first or sends.held,

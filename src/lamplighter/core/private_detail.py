@@ -6,7 +6,7 @@ asks for those.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -100,16 +100,20 @@ class PrivateDetail:
     def is_in(self, text: str) -> bool:
         """Say whether `text` holds the detail, however it is spaced or grouped."""
         if self.kind in ("phone", "card"):
-            return _digits(self.text)[-_COMPARED_DIGITS:] in _digits(text)
+            return _compared(self.text) in _digits(text)
         if self.kind == "key":
             return self.text in text
         if self.kind == "email_name":
             return self.text.casefold() in text.casefold()
+        return f" {self.words()} " in f" {plain_words(text)} "
+
+    def words(self) -> str:
+        """Give the words that a text with the detail has in a row."""
         words = plain_words(self.text)
         if self.kind == "street" and _HOUSE.match(words):
             # The number and the name find the house, with no "Road" after them.
-            words = words.rpartition(" ")[0]
-        return f" {words} " in f" {plain_words(text)} "
+            return words.rpartition(" ")[0]
+        return words
 
 
 def details_in(text: str) -> tuple[PrivateDetail, ...]:
@@ -166,6 +170,60 @@ def unshared_details(
     return tuple(found)
 
 
+def carried_details(
+    sent: str, shared: Sequence[str], private: Sequence[str]
+) -> Iterator[PrivateDetail]:
+    """Give the details that `sent` takes from a private text, and no shared one holds.
+
+    `sent` may be a whole sheet, with thousands of details. So each text is gone
+    through once for all of them, and who needs only the first few can stop there.
+    """
+    own = [each for each in details_in(sent) if each.kind != "street"]
+    whole = [each for text in private for each in details_in(text)]
+    parts = [each for text in private for each in parts_of_details(text)]
+    wanted = tuple(dict.fromkeys((*own, *whole, *parts)))
+    from_private = set[PrivateDetail]().union(*(held_in(t, wanted) for t in private))
+    taken = from_private & held_in(sent, wanted)
+    in_sent = [each for each in wanted if each in taken]
+    in_shared = set[PrivateDetail]().union(*(held_in(t, in_sent) for t in shared))
+    given: list[PrivateDetail] = []
+    for detail in in_sent:
+        # A part of a detail that was given says nothing more.
+        again = any(
+            other.is_in(detail.text) or detail.is_in(other.text) for other in given
+        )
+        if detail not in in_shared and not again:
+            given.append(detail)
+            yield detail
+
+
+def held_in(text: str, details: Sequence[PrivateDetail]) -> set[PrivateDetail]:
+    """Give those of the details that `text` holds, as `is_in` says of each alone."""
+    by_digits: dict[str, list[PrivateDetail]] = {}
+    by_words: dict[int, dict[str, list[PrivateDetail]]] = {}
+    held: set[PrivateDetail] = set()
+    folded = text.casefold()
+    for detail in details:
+        if detail.kind in ("phone", "card"):
+            by_digits.setdefault(_compared(detail.text), []).append(detail)
+        elif detail.kind == "key":
+            held.update([detail] if detail.text in text else [])
+        elif detail.kind == "email_name":
+            held.update([detail] if detail.text.casefold() in folded else [])
+        else:
+            words = detail.words()
+            of_length = by_words.setdefault(words.count(" ") + 1, {})
+            of_length.setdefault(words, []).append(detail)
+    digits, words = _digits(text), plain_words(text).split()
+    if by_digits:
+        for at in range(len(digits) - _COMPARED_DIGITS + 1):
+            held.update(by_digits.get(digits[at : at + _COMPARED_DIGITS], ()))
+    for length, wanted in by_words.items():
+        for at in range(len(words) - length + 1):
+            held.update(wanted.get(" ".join(words[at : at + length]), ()))
+    return held
+
+
 def plain_words(text: str) -> str:
     """Give the text's words in one way of writing them, to compare two texts by."""
     # Small letters, each run of anything else made one space, and the short
@@ -190,6 +248,10 @@ def _phones(text: str) -> list[str]:
         for found in _PHONE.findall(text)
         if _FEWEST_PHONE_DIGITS <= len(_digits(found)) <= _MOST_PHONE_DIGITS
     ]
+
+
+def _compared(number: str) -> str:
+    return _digits(number)[-_COMPARED_DIGITS:]
 
 
 def _digits(text: str) -> str:

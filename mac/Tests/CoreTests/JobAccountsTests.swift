@@ -128,8 +128,13 @@ private let twoOfOneApp = [
 @Test func aCardSaysWhatEachAccountDoesOnALineOfItsOwn() {
     let said = mayUse([
         "notion__fetch", "notion__search", "gmail__create_draft", "gmail__star",
+        "gmail__draft_with_sheet",
     ])
-    #expect(said == ["Gmail: Write drafts, Star messages", "Notion: Read your pages"])
+    #expect(
+        said == [
+            "Gmail: Write drafts, Attach sheets to drafts, Star messages",
+            "Notion: Read your pages",
+        ])
 }
 
 @Test func aCardSaysWhichOfTwoAccountsTheJobMayUse() {

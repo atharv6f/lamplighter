@@ -68,7 +68,7 @@ def may_change(
     fixed = entry.standing or entry.checked_first or entry.saves_first
     if fixed or entry.action_class == "read":
         return None
-    accounts = () if pick is None else _other_accounts(pick, entry.spec.name, spec)
+    accounts = () if pick is None else _other_accounts(pick, entry, spec)
     return {"schema": takes_the_file(entry), "accounts": to_plain(accounts)}
 
 
@@ -140,16 +140,21 @@ def your_version(
 
 
 def _other_accounts(
-    pick: SavedPick, tool: str, spec: RunSpec
+    pick: SavedPick, entry: ToolEntry, spec: RunSpec
 ) -> tuple[OtherAccount, ...]:
     # What is about a thing one account holds, such as an answer to a mail,
     # makes no sense in another.
     if pick.account is None or pick.rule == "there":
         return ()
+    # Nothing on the card shows what is in an attached sheet, and it was not held
+    # against an organization's account. Asked for in the chat, it would be.
+    unread = entry.sheet_into is not None
+    tool = tool_of(entry.spec.name)
     return tuple(
         OtherAccount(each.id, each.title, each.name, each.address)
         for each in accounts_in(spec.connector_sets)
         if each.service == pick.service
         and each.id != pick.account
-        and has_tool(spec.connector_sets, each, tool_of(tool))
+        and not (unread and each.company)
+        and has_tool(spec.connector_sets, each, tool)
     )

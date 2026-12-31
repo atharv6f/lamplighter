@@ -30,6 +30,7 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolEntry,
     ToolResult,
+    effect_key,
 )
 
 # The argument that names the sheet, as a model gives it.
@@ -53,13 +54,15 @@ class AttachedSheet:
     """The file that a call attaches, what it says, and what its writers had read.
 
     `words` is all that is in the file. `written_after` are the events of the other
-    sessions that wrote in the sheet. Both are empty for a file you said yes to.
+    sessions that wrote in the sheet, and `writer_deleted` says that one of them has
+    none any more. All three are empty for a file that was decided about before.
     """
 
     into: str
     file: JsonObject
     words: str = ""
     written_after: tuple[Event, ...] = ()
+    writer_deleted: bool = False
 
     def put_in(self, call: OpenCall) -> OpenCall:
         """Give the call with the file in place of the sheet's id."""
@@ -97,11 +100,13 @@ async def attached_sheet(
 ) -> AttachedSheet | ToolResult | Failure:
     """Make the file of the sheet a call names, or say why the run can't have it.
 
-    A call you said yes to keeps the file its question was put for.
+    A call that was decided about before keeps the file it had then.
     """
-    asked = None if call.request is None else call.request.payload.get(ATTACHED)
-    if isinstance(asked, dict) and isinstance(file := asked.get(into), dict):
-        return AttachedSheet(into, file)
+    before = await _file_before(session_id, call, into, deps)
+    if isinstance(before, Failure):
+        return before
+    if before is not None:
+        return AttachedSheet(into, before)
     artifacts = deps.artifacts
     if artifacts is None or not spec.artifact_types:
         return refusal_of(_NO_SHEETS_HERE)
@@ -119,6 +124,25 @@ async def attached_sheet(
     if at is None:
         return refusal_of(NO_SUCH.format(id=sheet_id))
     return await _made(session_id, at, into, deps)
+
+
+async def _file_before(
+    session_id: str, call: OpenCall, into: str, deps: Deps
+) -> JsonObject | None | Failure:
+    # The file your yes is to, or the one the ledger has for this call. It has one
+    # when a kill came after the call was begun and before its intent was in the
+    # log. The sheet may be another by now, and a new file would be a new action.
+    asked = None if call.request is None else call.request.payload.get(ATTACHED)
+    if isinstance(asked, dict) and isinstance(file := asked.get(into), dict):
+        return file
+    effects = await deps.ledger.effects_of(session_id)
+    if isinstance(effects, Failure):
+        return effects
+    key = effect_key(session_id, call.reply_seq, call.place, 0)
+    for each in effects:
+        if each.effect_key == key and isinstance(file := each.action.args[into], dict):
+            return file
+    return None
 
 
 async def _made(
@@ -142,19 +166,22 @@ async def _made(
     read = await _events_of(sorted(writers - {session_id}), deps.log)
     if isinstance(read, Failure):
         return read
-    return AttachedSheet(into, HandedFile(made.name, kept).argument, made.words, read)
+    file = HandedFile(made.name, kept).argument
+    events = tuple(event for each in read for event in each)
+    # Deleting a chat takes its events away and leaves what it made.
+    return AttachedSheet(into, file, made.words, events, not all(read))
 
 
 async def _events_of(
     sessions: Sequence[str], log: EventLog
-) -> tuple[Event, ...] | Failure:
-    found: list[Event] = []
+) -> list[tuple[Event, ...]] | Failure:
+    found: list[tuple[Event, ...]] = []
     for session in sessions:
         events = await log.read(session, 0)
         if isinstance(events, Failure):
             return events
-        found.extend(events)
-    return tuple(found)
+        found.append(tuple(events))
+    return found
 
 
 def _with_file(call: ToolCallPart, file: JsonObject) -> ToolCallPart:

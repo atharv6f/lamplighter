@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core import ArtifactParts, artifact_run_spec, run_turn
 from lamplighter.core.attached_sheet import asks_for_a_sheet, takes_the_file
+from lamplighter.core.changed_call import read_may_change
 from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.event_types import APPROVAL_ASKED, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.job_ending import job_run_spec
@@ -36,6 +38,7 @@ from lamplighter.ports import (
     ChangedCall,
     Failure,
     JsonObject,
+    JsonValue,
     NewEvent,
     SetTitle,
     SheetCalculator,
@@ -372,6 +375,65 @@ def test_a_detail_that_another_session_put_in_the_sheet_is_named_too(
     desk.said(FOR_WORK, OPEN, with_sheet(account="Work"), spec=AT_WORK)
     (asked,) = desk.questions()
     assert asked["rule_id"] == CARRIED_OVER
+
+
+def test_a_detail_is_named_when_what_its_writer_read_is_gone(desk: Desk) -> None:
+    # A deleted chat leaves its sheets and takes with it what it had read.
+    desk.has_sheet(WITH_A_NUMBER, by=ByRun("s-deleted", "r-1"))
+    desk.said(FOR_WORK, OPEN, with_sheet(account="Work"), spec=AT_WORK)
+    (asked,) = desk.questions()
+    assert asked["rule_id"] == CARRIED_OVER
+    assert "(415) 555-0132 from a chat or job you deleted" in str(asked)
+
+
+def test_a_long_list_of_details_still_fits_the_question(desk: Desk) -> None:
+    people = [f"guest{number}@fenwick.example" for number in range(300)]
+    rows: list[JsonValue] = [{"Who": each, "Phone": ""} for each in people]
+    desk.has_sheet({**WITH_A_NUMBER, "rows": rows})
+    desk.tools.mail = {"gmail": {"from": people[0], "text": " ".join(people)}}
+    desk.said("Any news?", OPEN, asks("find", {}), spec=AT_WORK)
+    desk.said(FOR_WORK, with_sheet(account="Work"), spec=AT_WORK)
+    (asked,) = desk.questions()
+    assert str(asked["summary"]).count("from Gmail: Personal") == 5
+    assert "and more like these" in str(asked["summary"])
+
+
+@pytest.mark.parametrize(("tool", "offered"), [("draft", ["gmail2"]), (TOOL, [])])
+def test_the_card_offers_no_organization_s_account_for_a_sheet(
+    desk: Desk, tool: str, offered: list[str]
+) -> None:
+    # Its words are not on the card, and were never held against that account.
+    desk.has_sheet()
+    ask_first = spec_with(Rule("mine", "ask", tool=f"gmail__{tool}"))
+    call = with_sheet() if tool == TOOL else asks("draft", {"to": LEE})
+    desk.said(ASK, OPEN, call, spec=ask_first)
+    (asked,) = desk.questions()
+    may = read_may_change(asked["may_change"])
+    assert may is not None
+    assert [each.id for each in may.accounts] == offered
+
+
+def test_a_kill_before_the_call_is_in_the_log_keeps_the_file_it_had(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk.has_sheet()
+    loop = desk.chat.loop
+    assert loop is not None
+    append = loop.log.append
+
+    async def killed(session_id: str, events: Sequence[NewEvent], after: int) -> object:
+        if any(each.payload.get("name") == f"gmail__{TOOL}" for each in events):
+            return Failure("unavailable", "none", "Killed here.", "test")
+        return await append(session_id, events, after)
+
+    monkeypatch.setattr(loop.log, "append", killed)
+    desk.said(ASK, OPEN, with_sheet(), spec=SPEC)
+    assert desk.tools.done == []
+    monkeypatch.undo()
+    desk.renames_it("February")
+    assert asyncio.run(run_turn(SESSION, SPEC, loop.deps)) is not None
+    ((_, arguments),) = desk.tools.done
+    assert "January receipts.xlsx" in str(arguments["file"])
 
 
 def test_a_sheet_with_no_such_detail_is_asked_about_as_ever(desk: Desk) -> None:
