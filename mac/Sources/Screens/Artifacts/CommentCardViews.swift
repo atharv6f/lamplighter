@@ -30,6 +30,7 @@ struct CommentsOverPage: View {
                     .modifier(At(beside.placeToWrite, size: $size, room: roomForOpen(room.size)))
             } else if let card = beside.cards.cards.first(where: { $0.id == comments.opened }) {
                 CommentCardView(card: card, comments: comments, context: context)
+                    .id(card.id)
                     .modifier(
                         At(beside.place(of: card.id), size: $size, room: roomForOpen(room.size)))
             }
@@ -220,6 +221,7 @@ private struct CommentCardView: View {
     let card: CommentCard
     let comments: ChatComments
     let context: ScreenContext
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -232,7 +234,6 @@ private struct CommentCardView: View {
                     Task { await comments.reply(card) }
                 }
                 .disabled(isBusy)
-                .onExitCommand { comments.fold() }
             }
             if card.onItsWay == nil { foot }
             if let problem = comments.problems[card.id] {
@@ -245,6 +246,13 @@ private struct CommentCardView: View {
                 .offset(x: Space.related, y: -Space.related)
         }
         .commentCard()
+        // Escape folds it, also before anything in it has the keyboard.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .takesTheKeyboard($focused)
+        .onExitCommand { comments.fold() }
+        .takesTheKeyboardFromTheComposer()
         .accessibilityElement(children: .contain)
     }
 

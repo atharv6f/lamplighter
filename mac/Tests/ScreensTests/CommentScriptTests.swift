@@ -75,7 +75,7 @@ private let html = """
             """, arguments: [:], contentWorld: .page)
         try await press("text", in: view)
         let press = SaidPress(
-            part: nil, at: "svg", label: "March 2026", words: "", before: "", after: "")
+            part: nil, at: "body > svg", label: "March 2026", words: "", before: "", after: "")
         #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
     }
 
