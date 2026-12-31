@@ -123,6 +123,9 @@ class TestsOnTree:
 # What the harness puts in a command's or a search's call: the files and folders
 # kept on this Mac that it may not reach, whole. No schema offers it to a model.
 CLOSED_PATHS = "closed_paths"
+# What it puts in a command's call that no yes of yours is for, but the one you gave
+# the job: that it may write in no `.git`. No schema offers it either.
+GIT_SHUT = "git_shut"
 
 type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
 
@@ -153,8 +156,8 @@ class ToolResult:
     the images it found, already prepared and kept. The model reads only
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
-    it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote. `left_out` are the things kept
+    it is not marked or wrapped as such. `others_skill` names a skill someone else
+    wrote whose instructions it holds. `left_out` are the things kept
     on this Mac that the call passed over. You are shown them, and the model
     is never told of them. `refused` says of an error with
     `effect` "none" whether the call was turned down as it was written, so
@@ -173,7 +176,7 @@ class ToolResult:
     tests: TestsOnTree | None = None
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
-    others_skill: bool = False
+    others_skill: str | None = None
     left_out: tuple[LeftOut, ...] = ()
     refused: bool | None = None
     use: UseCard | None = None

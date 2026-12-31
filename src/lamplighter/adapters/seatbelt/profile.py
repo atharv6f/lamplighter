@@ -278,6 +278,12 @@ def closed_rules(closed: Sequence[str], roots: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
+# Git runs the hooks and the settings it finds in a `.git` with no wall, the next time
+# you use it there. The Mac's disk takes `.GIT` for the same name. A repository's own
+# folder may be moved: it takes its `.git` with it, and the rule still finds that.
+GIT_SHUT_RULE = '(deny file-write* file-link (regex #"/\\.[gG][iI][tT](/|$)"))'
+
+
 def _folders_above(paths: Sequence[str], roots: Sequence[str]) -> list[str]:
     found: set[str] = set()
     for path in paths:

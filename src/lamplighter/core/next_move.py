@@ -1233,7 +1233,8 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
         return UseUp(row, request.approval_id, "closed")
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
-    if inbound.answer == "yes" and request.code_reason is not None:
+    takes_more = request.code_reason is not None or request.only_on_mac
+    if inbound.answer == "yes" and takes_more:
         return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 

@@ -48,13 +48,14 @@ TAINTED_OUTWARD = Guard(
     True,
     "Once a chat has read text you did not type, anything that sends data off"
     " this Mac waits for your yes, with the whole address shown. In Auto, a"
-    " web page read does not wait.",
+    " web page read does not wait. Your yes to a job covers what it reads.",
 )
 OTHERS_SKILL = Guard(
     "others_skill",
     True,
     "Once a chat has used a skill someone else wrote, it asks you before it opens"
-    " a website or uses one of your accounts, in every mode.",
+    " a website or uses one of your accounts, in every mode. Your yes to a job"
+    " covers the skill that the job names.",
 )
 YOUR_YES = Guard(
     "your_yes",
@@ -117,6 +118,10 @@ NOT_STOPPED = (
     " have the model change a script or a build file there that you run later,"
     " outside every wall. Open a folder with code only to read, or read the"
     " changes before you run it.",
+    "A command in a job's run. Your yes at the job's set-up covers it, so outside"
+    " text the run read can have it change a file in the work folder, a script you"
+    " run later among them. It writes nowhere else, reaches no network and leaves"
+    " git's own folders alone, and an undo puts the files back.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
     "A page you open from a button. The address was yours or the web's, but a web"

@@ -14,6 +14,7 @@ from lamplighter.adapters.builtin_tools.settings import (
 )
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.ports import (
+    GIT_SHUT,
     Command,
     ExecResult,
     Executor,
@@ -169,6 +170,7 @@ def _command(
         wall_ms=seconds * 1000,
         capture_bytes=CAPTURE_BYTES,
         closed=closed_paths(arguments),
+        git_shut=arguments.get(GIT_SHUT) is True,
     )
 
 

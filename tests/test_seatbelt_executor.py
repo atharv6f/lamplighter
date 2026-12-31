@@ -15,6 +15,7 @@ import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -584,10 +585,27 @@ def test_the_paths_closed_to_one_command_are_closed_last_and_named_nowhere(
     assert wall.wall() == before
 
 
-def test_a_coding_wall_closes_no_path_to_one_command(folders: Folders) -> None:
-    closed = dataclasses.replace(
-        command(folders.work, "/usr/bin/true"), closed=(str(folders.work / "a"),)
+def test_a_command_with_git_shut_gets_that_rule_last(folders: Folders) -> None:
+    open_to_it = command(folders.work, "/usr/bin/true")
+    work = os.path.realpath(folders.work)
+    shut = dataclasses.replace(open_to_it, git_shut=True)
+    both = dataclasses.replace(shut, closed=(f"{work}/yard",))
+    wall = folders.executor()
+    for each in (open_to_it, shut, both):
+        assert not isinstance(asyncio.run(wall.run(each)), Failure)
+    plain, alone, together = (call[1] for call in folders.calls()[-3:])
+    rule = '(deny file-write* file-link (regex #"/\\.[gG][iI][tT](/|$)"))'
+    assert alone == f"{plain}\n{rule}"
+    assert together == (
+        f'{plain}\n(deny file-read* file-write*\n  (subpath "{work}/yard"))\n{rule}'
     )
+
+
+@pytest.mark.parametrize("held_to", [{"closed": ("/a",)}, {"git_shut": True}])
+def test_a_coding_wall_closes_nothing_to_one_command(
+    folders: Folders, held_to: dict[str, Any]
+) -> None:
+    closed = dataclasses.replace(command(folders.work, "/usr/bin/true"), **held_to)
     failed = asyncio.run(coding_executor(folders, ()).run(closed))
     assert isinstance(failed, Failure) and failed.kind == "invalid_input"
     assert folders.calls() == []
