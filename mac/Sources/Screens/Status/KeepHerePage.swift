@@ -1,4 +1,4 @@
-// "Keep all work on this Mac": the switch with since when, the card of the
+// "Work offline": the switch with since when, the card of the
 // service's challenge when switching off, what it holds while on, and the
 // work held now, each row opening its chat or its job. The page holds
 // `privacy.keep_here`; the switch shows the service's answer, never a guess,
@@ -35,7 +35,7 @@ struct KeepHerePage: View {
         let navigation = context.navigation
         let read = context.source.loader.state(Calls.privacyKeepHere, PrivacyKeepHereParams())
         PlacePage(
-            KeepHereWords.title,
+            KeepHereWords.title, width: .settings,
             back: {
                 // Named for the page it came from: the status page, or the
                 // settings page it was opened from, as Privacy.
@@ -87,8 +87,8 @@ private struct KeepHereContent: View {
     var body: some View {
         SettingsCard {
             SettingsRow(
-                title: { Phrase(KeepHereWords.title, .itemTitle) },
-                detail: { Phrase(state.line, .itemDetail) },
+                title: { Phrase(KeepHereWords.title, .settingName) },
+                detail: { Phrase(state.line, .note) },
                 control: {
                     Toggle(isOn: switchedTo) { Text(verbatim: KeepHereWords.title.text) }
                         .toggleStyle(.canvasSwitch)
@@ -101,8 +101,8 @@ private struct KeepHereContent: View {
         RowGroup(KeepHereWords.whileOn) {
             ForEach(KeepHereWords.holds.indices, id: \.self) { index in
                 ListRow(
-                    title: { Phrase(KeepHereWords.holds[index].title, .itemTitle) },
-                    detail: { Phrase(KeepHereWords.holds[index].detail, .itemDetail) })
+                    title: { Phrase(KeepHereWords.holds[index].title, .settingName) },
+                    detail: { Phrase(KeepHereWords.holds[index].detail, .note) })
             }
         }
         if !state.held.isEmpty {
@@ -194,19 +194,20 @@ private struct HeldWorkRow: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             switch row.name {
-            case .chat(.named(let name)): RecordTextView(name, role: .itemTitle)
+            case .chat(.named(let name)): RecordTextView(name, role: .settingName)
             case .chat(.firstWords(let words)):
-                MarkedTextView(inRow: words, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
-            case .chat(.unnamed): Phrase(ShellWords.unnamedChat, .itemTitle)
+                MarkedTextView(
+                    inRow: words, role: .settingName, outsideLabel: ShellWords.fromOutside)
+            case .chat(.unnamed): Phrase(ShellWords.unnamedChat, .settingName)
             case .job(let name, let when):
                 HStack(spacing: 0) {
-                    RecordTextView(name, role: .itemTitle)
-                    Phrase(", " + when, .itemTitle)
+                    RecordTextView(name, role: .settingName)
+                    Phrase(", " + when, .settingName)
                 }
             case nil: EmptyView()
             }
-            MarkedTextView(row.wants, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
-            if let lapses = row.lapses { Phrase(lapses, .itemDetail) }
+            MarkedTextView(row.wants, role: .note, outsideLabel: ShellWords.fromOutside)
+            if let lapses = row.lapses { Phrase(lapses, .note) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

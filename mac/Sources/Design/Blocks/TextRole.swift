@@ -56,6 +56,12 @@ public struct TextRole: Sendable {
     public static let switchLabel = TextRole(.body, Palette.ink3)
     /// A value that cannot be changed here, said quietly at the right of a row.
     public static let said = TextRole(.body, Palette.ink3, oneLine: true)
+    /// The name of a setting, at the left of its row.
+    public static let settingName = TextRole(.reading, Palette.ink)
+    /// What a setting is now, at the right of its row.
+    public static let settingValue = TextRole(.reading, Palette.ink3, oneLine: true)
+    /// The label over a group of settings.
+    public static let settingsLabel = TextRole(.body, Palette.ink3, heading: true)
     /// The title of a row in a list.
     public static let itemTitle = TextRole(.body.semibold, Palette.ink)
     /// The line under a row's title.

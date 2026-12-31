@@ -1,4 +1,4 @@
-// "How the machinery ran": for each model, its calls, the time spent waiting
+// "Speed and saved text": for each model, its calls, the time spent waiting
 // for it and its speed, the share of text a paid model read from its cache,
 // the wait for the first word of the model on this Mac, and the runs that
 // ended for repeating themselves or had older text cut.

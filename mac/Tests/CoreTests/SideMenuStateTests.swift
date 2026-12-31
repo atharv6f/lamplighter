@@ -1,6 +1,6 @@
 // The side menu's state: which chats it lists and in what order, the open
 // folder, what needs the owner in place of its row among them, the row shown,
-// the developer's place, the chats read from the reader, and how the read of
+// the places, the chats read from the reader, and how the read of
 // the chats stands.
 
 import Foundation
@@ -16,14 +16,13 @@ private let lit = Lamp(light: .lit, line: "Running")
 
 @MainActor private func state(
     _ store: Store, chats: Store? = nil, chatsRead: ReadState<PagedList<InTheStore>> = .notAsked,
-    route: Route = .home, showsDeveloper: Bool = false, staying: Set<SessionId> = [],
+    route: Route = .home, staying: Set<SessionId> = [],
     keepsItsRow: SessionId? = nil, opens: (Route) -> Bool = { _ in true }
 ) -> SideMenuState {
     sideMenuState(
         from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
         now: now, lamp: lit, live: true,
-        route: route, showsDeveloper: showsDeveloper, staying: staying,
-        keepsItsRow: keepsItsRow, opens: opens)
+        route: route, staying: staying, keepsItsRow: keepsItsRow, opens: opens)
 }
 
 @MainActor private func holding(_ sessions: [Session], folders: [Folder] = []) -> Store {
@@ -146,10 +145,8 @@ private func at(_ minute: Int) -> Json {
     #expect(state(store).chats.map(\.id.rawValue) == ["filed"])
 }
 
-@MainActor @Test func theDevelopersPlaceIsListedOnlyWhileItsSwitchIsOn() {
-    #expect(
-        state(Store()).places == [.jobs, .memory, .skills, .connections])
-    #expect(state(Store(), showsDeveloper: true).places.last == .developer)
+@MainActor @Test func thePlacesAreListedInTheirOrder() {
+    #expect(state(Store()).places == [.jobs, .memory, .skills, .connections])
 }
 
 @MainActor @Test func eachPageLightsItsRow() {
@@ -164,12 +161,12 @@ private func at(_ minute: Int) -> Json {
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
         (.audit, .settings), (.questionHistory, .settings),
         (.memoryTest, .settings),
-        (.experiments, .place(.developer)), (.improvement, .place(.developer)),
+        (.experiments, .settings), (.improvement, .settings),
         (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
         // What a chat changed opens from the chat, and is no place's page.
-        (.copyChanges(WorkspaceId(rawValue: "w1")), nil), (.machinery, .place(.developer)),
-        (.rerun(RunId(rawValue: "r1"), step: 3), .place(.developer)),
-        (.recordCompare(first: nil, second: nil), .place(.developer)), (.menuBar, nil),
+        (.copyChanges(WorkspaceId(rawValue: "w1")), nil), (.machinery, .settings),
+        (.rerun(RunId(rawValue: "r1"), step: 3), .settings),
+        (.recordCompare(first: nil, second: nil), .settings), (.menuBar, nil),
     ]
     for (route, row) in rows {
         #expect(state(Store(), route: route).here == row, "\(route)")
@@ -193,7 +190,7 @@ private func encoded(_ text: MarkedText) -> Json {
 }
 
 @MainActor @Test func aRowWhoseRouteTheGateRefusesIsClosed() {
-    let menu = state(Store(), showsDeveloper: true) { [.home, .jobs, .developer].contains($0) }
+    let menu = state(Store()) { [.home, .jobs].contains($0) }
     #expect(
         menu.closed == [
             .brand, .search, .settings, .place(.memory),

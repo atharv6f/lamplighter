@@ -66,24 +66,24 @@ import Testing
         }
         SettingsGroup("Notifications", note: "Only this Mac shows them.") {
             SettingsRow {
-                Phrase("Notify me", .itemTitle)
+                Phrase("Notify me", .settingName)
             } detail: {
-                Phrase("When a question waits or a job's run fails.", .itemDetail)
+                Phrase("When a question waits or a job's run fails.", .note)
             } control: {
                 Toggle("Notify me", isOn: .constant(true)).toggleStyle(.canvasSwitch)
             }
             SettingsLinkRow {
-                Phrase("Models", .itemTitle)
+                Phrase("Models", .settingName)
             } detail: {
-                Phrase("Which model does the work.", .itemDetail)
+                Phrase("Which model does the work.", .note)
             } action: {
             }
         }
         SettingsGroup {
             SettingsRow {
-                Phrase("Keep all work on this Mac", .itemTitle)
+                Phrase("Work offline", .settingName)
             } control: {
-                Toggle("Keep all work on this Mac", isOn: .constant(false))
+                Toggle("Work offline", isOn: .constant(false))
                     .toggleStyle(.canvasSwitch)
             }
         }
