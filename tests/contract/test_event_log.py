@@ -502,3 +502,10 @@ def test_only_a_run_s_start_names_its_session(log: EventLog) -> None:
     # in a stream the run did not start in.
     run(log.append("sess-a", [run_mark("run_end")], 0))
     assert run(log.session_of_run("run-1")) is None
+
+
+def test_a_batch_is_saved_before_any_other_work_goes_on(log: EventLog) -> None:
+    saving = log.append("s1", [note()], 0)
+    with pytest.raises(StopIteration) as answered:
+        saving.send(None)
+    assert answered.value.value == 1
