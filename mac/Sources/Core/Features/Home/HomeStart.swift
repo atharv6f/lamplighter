@@ -51,6 +51,11 @@ import Words
     /// chosen, the home page draws that area's parts in place of its own
     /// centre, and the area's own act starts the chat. Nil: a plain chat.
     public private(set) var chosen: String?
+    /// Whether the page's own composer starts the chat: a plain one, and one
+    /// that sets up a job, which differs only in what the page asks.
+    public var startsHere: Bool { chosen == nil || setsUpAJob }
+    /// Whether the chat is to set up a job.
+    public var setsUpAJob: Bool { chosen == JobsRoutes.setUpStart }
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     /// The act of a chat in the repositories picked. None on the reader.
@@ -70,8 +75,9 @@ import Words
     @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
 
     /// The composer of the source whose act runner this is, with the words
-    /// and the start of another kind the home page was opened with. Opened
-    /// with neither, it goes on with `unsent`, what the owner had written.
+    /// and the start of another kind the home page was opened with. Without
+    /// words, a chat that starts here goes on with `unsent`, what the owner had
+    /// written: a job half described is there again when they come back.
     public init(acts: ActRunner?, navigation: Navigation, unsent: NewChatDraft? = nil) {
         control = acts?.control(for: Calls.sessionStart)
         codeControl = acts?.control(for: Calls.codeStart)
@@ -82,8 +88,9 @@ import Words
         given = words
         kept = start == nil && !words.isEmpty ? unsent : nil
         let linked = navigation.takeHomeLink()
-        if let unsent, start == nil, words.isEmpty {
+        if let unsent, words.isEmpty, start == nil || start == JobsRoutes.setUpStart {
             self.unsent = unsent
+            if start != nil { unsent.repos = [] }
         } else {
             self.unsent = NewChatDraft(attachments: acts?.attachments())
             self.unsent.text = words

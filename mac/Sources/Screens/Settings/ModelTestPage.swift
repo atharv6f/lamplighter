@@ -85,7 +85,7 @@ private struct ModelTestMenu: View {
         Button {
             open.toggle()
         } label: {
-            RecordTextView(state.choices[picked].shown, role: .said)
+            RecordTextView(state.choices[picked].shown, role: .pairName).fixedSize()
         }
         .buttonStyle(.chip)
         .overlay(alignment: .topLeading) {
@@ -118,10 +118,10 @@ private struct ModelTestComparisonView: View {
         case .couldNotRead: SettingsNotRead(tryAgain: tryAgain)
         case .none: Phrase(ModelTestWords.never, .note)
         case .shown(let shown):
-            RowGroup(ModelTestWords.onYourRequests, note: shown.when) {
+            SettingsGroup(ModelTestWords.onYourRequests, note: shown.when) {
                 ForEach(shown.rows.indices, id: \.self) { index in
                     let row = shown.rows[index]
-                    ListRow(
+                    SettingsRow(
                         title: { SettingsShown(row.measure, role: .settingName) },
                         detail: {
                             HStack(spacing: Space.inControl) {
@@ -129,14 +129,14 @@ private struct ModelTestComparisonView: View {
                                 figure(row.inUse, role: .note)
                             }
                         },
-                        trailing: { figure(row.tried, role: .said) })
+                        control: { figure(row.tried, role: .settingValue) })
                 }
-                ListRow(
+                SettingsRow(
                     title: { Phrase(ModelTestWords.requirements, .settingName) },
-                    trailing: { Phrase(shown.requirements, .said) })
-                ListRow(
+                    control: { Phrase(shown.requirements, .settingValue) })
+                SettingsRow(
                     title: { Phrase(ModelTestWords.verdict, .settingName) },
-                    trailing: { SettingsShown(shown.verdict, role: .said) })
+                    control: { SettingsShown(shown.verdict, role: .settingValue) })
             }
         }
     }
@@ -146,7 +146,7 @@ private struct ModelTestComparisonView: View {
         if let number = figure.number {
             HStack(spacing: Space.inControl) {
                 Phrase(number, role)
-                RecordTextView(figure.unit, role: role)
+                SettingsRecord(figure.unit, role: role)
             }
         } else {
             Phrase(ModelTestWords.notRunYet, role)

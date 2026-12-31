@@ -41,6 +41,9 @@ public struct RunResult: Sendable, Equatable {
     public let words: AppWords
     /// Why, for a reader who wants more.
     public let reason: ResultReason?
+
+    /// Whether the run passed, so there is nothing for the owner to look at.
+    var isGood: Bool { look == .pass || look == .light }
 }
 
 /// The check every run gets when it has none of its own: it looks only at

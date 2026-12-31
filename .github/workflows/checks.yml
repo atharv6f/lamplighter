@@ -307,7 +307,7 @@ jobs:
 
   # The whole Mac app on the Xcode the owner's Mac has: the package's build
   # and tests, then both apps through the Xcode project that XcodeGen makes,
-  # the checks on the built apps, and the UI test on the trial app.
+  # and the checks on the built apps.
   # Five macOS jobs run at once for the account, shared by every pull
   # request, so `make mac-check` stops at the first error.
   mac-app:
@@ -321,6 +321,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
+
+  # The UI test on the trial app, and the gallery's pictures. A job of its own
+  # beside `mac-app`: both take a Mac over 20 minutes, and one after the other
+  # they ran out of its time.
+  mac-screens:
+    needs: changes
+    if: needs.changes.outputs.mac != 'no'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The runner's screen is small, and its Dock would sit over the
       # bottom of the trial app's window, where a click meant for the app
       # opens another one.
