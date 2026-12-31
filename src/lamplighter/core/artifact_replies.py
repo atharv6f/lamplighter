@@ -44,8 +44,9 @@ MAKE_IT_NOW = (
 )
 # Seen in a real chat: a model that took over from another was asked for a change,
 # and made a page of the whiteboard that was there.
+_OTHERS = "Stop first. This chat has these already, also if another model made them:"
 _HERE_ALREADY = """\
-Stop first. This chat has these already, also if another model made them:
+{others}
 {lines}
 Does the user want one of them other than it is, in its looks, its order or what is \
 in it? Then don't make a new one. Change that one with change_artifact, and it keeps \
@@ -155,7 +156,12 @@ def make_or_change(before: Sequence[ArtifactHead]) -> str:
     if not before:
         return MAKE_IT_NOW
     lines = [f"- {e.artifact_id}, {e.type}, version {e.version}" for e in before]
-    return _HERE_ALREADY.format(lines="\n".join(lines))
+    return _HERE_ALREADY.format(others=_OTHERS, lines="\n".join(lines))
+
+
+def was_told_of_others(calls: Sequence[CallRecord]) -> bool:
+    """Say whether this run was already told what the chat had before it."""
+    return was_told(calls, _OTHERS)
 
 
 def look_refused(faults: Sequence[str]) -> str:

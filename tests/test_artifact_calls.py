@@ -374,6 +374,28 @@ def test_a_later_run_is_told_of_what_is_there_before_it_makes_another(
     assert "secret" not in told
 
 
+@pytest.mark.parametrize("was", ["document", "sheet"])
+def test_a_later_run_that_writes_at_once_makes_none_until_it_was_told(
+    chat: ArtifactChat, was: str
+) -> None:
+    sheet = '{"name": "Costs", "columns": [{"name": "Who"}], "rows": []}'
+    old = make(PLAN)
+    if was == "sheet":
+        old = call("make_artifact", type="sheet", title="Costs", text=sheet)
+    (first,) = chat.run(old)
+    artifact_id = saved(first)[0]
+    # A call worked out at its turn, so that nothing asks how to write one before it.
+    _, early, later = chat.run(
+        call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
+    )
+    said = plain_text(early)
+    assert said.startswith("Nothing was made. Stop first.")
+    assert f"- {artifact_id}, {was}, version 1\n" in said
+    assert "artifact" not in early
+    # It was told, so the one it asks for now is one that is wanted.
+    assert saved(later)[0] != artifact_id
+
+
 def test_what_this_run_made_does_not_stand_in_the_way_of_a_second_one(
     chat: ArtifactChat,
 ) -> None:
@@ -661,6 +683,27 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     text = str(result["text"])
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
+@pytest.mark.parametrize("earlier", ["remove", "write"])
+def test_a_change_that_an_earlier_one_is_in_the_way_of_is_told_so(
+    chat: ArtifactChat, earlier: str
+) -> None:
+    artifact_id = made_by(chat)
+    food = id_of(now(chat, artifact_id), "Food")
+    first: JsonObject = (
+        {"do": "remove", "part": food}
+        if earlier == "remove"
+        else {"do": "write", "text": "# Picnic\n\nCome along."}
+    )
+    bread: JsonObject = {"do": "replace", "old": "Bread", "new": "Cake"}
+    said = chat.one(change(artifact_id, 1, first, bread))
+    assert "aren't there" in said and "It could be made alone" in said
+    never: JsonObject = {"do": "replace", "old": "supper", "new": "x"}
+    assert "made alone" not in chat.one(
+        change(artifact_id, 1, first, never), session="again"
+    )
     assert whole(now(chat, artifact_id)) == PLAN
 
 

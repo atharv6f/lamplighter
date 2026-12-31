@@ -305,13 +305,18 @@ async def _make(work: _Call) -> _Did:
     )
     if "file" in work.arguments:
         return await _make_from_file(work, form)
+    before = await _made_before(work)
+    if isinstance(before, Failure):
+        return _Did(before)
     title, text = work.said("title"), work.said("text")
     if text is None:
-        before = await _made_before(work)
-        if isinstance(before, Failure):
-            return _Did(before)
         how = replies.HOW.format(how=form.how_to)
         return _Did(_told(f"{how}\n\n{replies.make_or_change(before)}"))
+    if before and not replies.was_told_of_others(_saving(work.view)):
+        # Measured with a model on this Mac: asked to turn a board, it wrote a second
+        # one at once, so what the tool says of itself is not enough. A second one
+        # that is wanted costs one more round.
+        return _not_made(replies.make_or_change(before))
     if title is None:
         return _not_made("Give it a title.")
     did = await _make_of(work, form, title, text)
