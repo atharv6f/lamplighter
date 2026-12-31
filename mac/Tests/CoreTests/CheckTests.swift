@@ -152,8 +152,8 @@ private func said(_ row: CheckListRow) -> String { jobsLineText(row.line) }
     #expect(shown.finished.map(\.opens) == [.chat(ChecksMadeUp.chat)])
     // A link to its page from before lands on the way to that chat.
     let state = jobState(
-        job: .loaded(JobGetReturns(job: ended, upcoming: [], atPos: 1)), runs: .loading, accounts: [],
-        sessions: [:], now: now, zone: london)
+        job: .loaded(JobGetReturns(job: ended, upcoming: [], atPos: 1)), runs: .loading,
+        accounts: [], sessions: [:], now: now, zone: london)
     #expect(state == .check(RecordText("Lease"), chat: ChecksMadeUp.chat))
 }
 

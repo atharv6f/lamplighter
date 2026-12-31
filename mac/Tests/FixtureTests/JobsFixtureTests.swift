@@ -6,7 +6,7 @@ import LinkRecords
 import TestKit
 import Testing
 
-private func screenFixture(_ name: String) throws -> Fixture {
+func screenFixture(_ name: String) throws -> Fixture {
     let file = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()  // FixtureTests
         .deletingLastPathComponent()  // Tests
