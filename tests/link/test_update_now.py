@@ -344,3 +344,28 @@ def test_only_a_read_is_ever_called(arrow: Arrow) -> None:
     arrow.keep(arrow.look_up(tool=BOOK))
     assert "You turned off" in arrow.refused()
     assert arrow.gym.asked == []
+
+
+def test_what_only_models_here_may_read_stays_marked_so(arrow: Arrow) -> None:
+    made = change(change_id="run-here")
+    done(
+        run(
+            arrow.world.store.save(
+                dataclasses.replace(
+                    made,
+                    artifact_id=SHEET_ID,
+                    asker="private_run",
+                    look_ups=(arrow.look_up(),),
+                )
+            )
+        )
+    )
+    arrow.updated(SHEET_ID)
+    assert not arrow.kept()[0].only_here
+    at_home = dataclasses.replace(GYM, use="private")
+    arrow.sets = (dataclasses.replace(GYM_SET, account=at_home),)
+    arrow.updated(SHEET_ID)
+    assert arrow.kept()[0].only_here
+    arrow.sets = (GYM_SET,)
+    arrow.updated(SHEET_ID)
+    assert arrow.kept()[0].only_here, "the rows from before are still there"

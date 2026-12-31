@@ -22,7 +22,7 @@ from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import Edited, Refused, part_ids
 from lamplighter.core.artifact_edits import edited_parts
 from lamplighter.core.left_as_yours import left_as_yours
-from lamplighter.core.look_up_again import NoAnswer, ReadsInUse, look_up_again
+from lamplighter.core.look_up_again import Answered, NoAnswer, ReadsInUse, look_up_again
 from lamplighter.core.page_rows import may_hold_rows, sheet_named
 from lamplighter.core.sheet_filling import filled
 from lamplighter.ports import (
@@ -67,7 +67,7 @@ class _Found:
 
     sheet: str
     look_ups: tuple[LookUp, ...]
-    answers: tuple[str, ...]
+    answers: tuple[Answered, ...]
     at: str
 
 
@@ -139,7 +139,7 @@ async def artifact_update_now(
     if reads is None:
         return refusal("look_up_failed", _NOT_IN_USE)
     at = utc_text(context.clock.now())
-    answers: list[str] = []
+    answers: list[Answered] = []
     for each in look_ups:
         answer = await look_up_again(reads, each, private)
         if isinstance(answer, NoAnswer):
@@ -178,7 +178,15 @@ async def _written(
     edits = await _edits(context, request_id, sheet, found)
     if isinstance(edits, Refusal | Failure):
         return edits
-    looked_up = tuple(replace(each, looked_at=found.at) for each in found.look_ups)
+    looked_up = tuple(
+        replace(
+            each,
+            looked_at=found.at,
+            # Its rows stay in the sheet, also if the account is for all from now on.
+            only_here=each.only_here or answer.only_here,
+        )
+        for each, answer in zip(found.look_ups, found.answers, strict=True)
+    )
     saved = await _save(context, request_id, sheet, edits, looked_up)
     if isinstance(saved, Failure):
         if (saved.detail or {}).get("check") == "same_change":
@@ -208,7 +216,7 @@ async def _edits(
     new_id = part_ids(lambda count: artifact_part_id_for(request_id, count))
     edited = Edited(sheet, ())
     for look_up, answer in zip(found.look_ups, found.answers, strict=True):
-        done = await filled(form, edited.at, look_up, answer, zone, new_id)
+        done = await filled(form, edited.at, look_up, answer.text, zone, new_id)
         if isinstance(done, Refused):
             return refusal("look_up_failed", _NOT_AS_BEFORE)
         if isinstance(done, Failure):

@@ -13,8 +13,11 @@ from lamplighter.core.page_rows import may_hold_rows
 from lamplighter.ports import (
     RUN_STARTED,
     ArtifactEdit,
+    ByLamplighter,
     ByRun,
+    FilledColumn,
     JsonObject,
+    LookUp,
     NewEvent,
     ShapePart,
     TakeOutPart,
@@ -320,3 +323,34 @@ def test_what_a_chat_here_wrote_after_your_yes_closes_the_page(
     done(run(here.world.store.save(asked)))
     said = here.said(here.changing(here.add(squat(64))))
     assert replies.NO_SUCH.format(id=SHEET_ID) in said
+
+
+@pytest.mark.parametrize("only_here", [False, True])
+def test_a_job_sent_out_goes_on_after_update_now(
+    here: JobPage, only_here: bool
+) -> None:
+    here.said(here.changing(here.add(squat(62))))
+    send_out(here)
+    column = here.column_id("Weight")
+    looked_up = LookUp(
+        table=here.world.now(SHEET_ID).parts[0].part_id,
+        tool="gym__list_sessions",
+        arguments={},
+        rows_at="sessions",
+        columns=(FilledColumn(column, "kilos"),),
+        takes_out_rest=False,
+        session_id="s-monday",
+        looked_at=here.now(),
+        only_here=only_here,
+    )
+    pressed = replace(
+        change(change_id="press"),
+        artifact_id=SHEET_ID,
+        edits=(WriteCells(here.row_id(0), here.sheet_version(), {column: 71}),),
+        by=ByLamplighter(),
+        asker="private_run",
+        look_ups=(looked_up,),
+    )
+    done(run(here.world.store.save(pressed)))
+    said = here.said(here.changing(here.add(squat(64))))
+    assert (replies.NO_SUCH.format(id=SHEET_ID) in said) == only_here

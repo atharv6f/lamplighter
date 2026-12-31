@@ -37,9 +37,17 @@ class NoAnswer:
     why: str
 
 
+@dataclass(frozen=True, slots=True)
+class Answered:
+    """What the tool gave, and whether only models on this Mac may read its account."""
+
+    text: str
+    only_here: bool
+
+
 async def look_up_again(
     reads: ReadsInUse, look_up: LookUp, private: bool
-) -> str | NoAnswer:
+) -> Answered | NoAnswer:
     """Give what the tool answers now to the very call the run made.
 
     A tool you turned off stays off. One that asks doesn't ask: the press is
@@ -64,7 +72,7 @@ async def look_up_again(
         return NoAnswer(why.format(account=name))
     if isinstance(answer, ServerQuestion) or answer.is_error:
         return NoAnswer(SAID_NO.format(account=name))
-    return answer.text
+    return Answered(answer.text, only_here=account.use == "private")
 
 
 def _account_of(reads: ReadsInUse, tool: str, private: bool) -> Account | None:

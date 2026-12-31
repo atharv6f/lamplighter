@@ -12,6 +12,7 @@ from lamplighter.ports import (
     ArtifactHead,
     ArtifactLibrary,
     ArtifactVersion,
+    ByLamplighter,
     ByRun,
     ByYou,
     EventLog,
@@ -118,10 +119,23 @@ async def _opened_by_your_yes(
         # The times are all written alike, so they compare as text.
         if version.at <= job.sent_out_at or isinstance(version.by, ByYou):
             continue
-        known = await _by_a_run_elsewhere(version, log)
+        if isinstance(version.by, ByLamplighter):
+            known = await _looked_up_for_all(library, head.artifact_id)
+        else:
+            known = await _by_a_run_elsewhere(version, log)
         if isinstance(known, Failure) or not known:
             return known
     return True
+
+
+async def _looked_up_for_all(
+    library: ArtifactLibrary, artifact_id: str
+) -> bool | Failure:
+    """Say whether "Update now" wrote only what a run elsewhere could read itself."""
+    look_ups = await library.look_ups(artifact_id)
+    if isinstance(look_ups, Failure):
+        return look_ups
+    return not any(each.only_here for each in look_ups)
 
 
 async def _by_a_run_elsewhere(

@@ -28,7 +28,8 @@ class LookUp:
     `table` is the part's id. `rows_at` is where the list is in the answer, and
     empty when the answer is the list. `takes_out_rest` says that a row the
     answer no longer has leaves the table. `session_id` is the run that made it,
-    and `looked_at` when its tool answered last.
+    and `looked_at` when its tool answered last. `only_here` says that a press of
+    "Update now" asked an account that only models on this Mac may read.
     """
 
     table: str
@@ -39,6 +40,7 @@ class LookUp:
     takes_out_rest: bool
     session_id: str
     looked_at: str
+    only_here: bool = False
 
     def same_call(self, other: "LookUp") -> bool:
         """Say whether both look the same thing up for the same table."""
