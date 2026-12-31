@@ -101,6 +101,8 @@ private struct SkillsPickOver: View {
                     )
                     .padding(.bottom, Space.blocks)
                     .fixedSize(horizontal: false, vertical: true)
+                    // Typed anew later, the same word opens the list.
+                    .onAppear { closedAt = nil }
                 }
         }
     }

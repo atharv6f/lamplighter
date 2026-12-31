@@ -330,7 +330,7 @@ extension ChatView {
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.4 : 1)
+                .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 

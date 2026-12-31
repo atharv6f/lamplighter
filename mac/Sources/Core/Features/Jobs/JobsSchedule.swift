@@ -87,14 +87,6 @@ private func jobsHasLocalTime(_ job: Job) -> Bool {
     }
 }
 
-/// How often the job runs, without its times: "Weekdays", "Every 2 hours".
-func jobsOften(_ job: Job) -> AppWords {
-    if let starts = job.starts, starts.count > 1 { return "Several ways" }
-    if jobsStartsOnEmail(job) { return "On new email" }
-    if let minutes = job.everyMinutes { return jobsInterval(minutes) }
-    return job.once == nil ? jobsDays(job.days) : "Once"
-}
-
 /// "Every 2 hours", "Every hour", "Every 30 minutes".
 func jobsInterval(_ minutes: Int) -> AppWords {
     if minutes == 60 { return "Every hour" }

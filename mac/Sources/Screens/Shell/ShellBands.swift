@@ -33,7 +33,12 @@ struct ShellBands: View {
     /// drawn from, for "Start it again".
     let steps: StepRunner?
     let stepSource: StepSource
+    /// The acts of the source, nil on the reader, and its store, for "Leave
+    /// safe mode".
+    let acts: ActRunner?
+    let store: Store
     @State private var restart = ModelRestart()
+    @State private var leave = SafeModeLeave()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,7 +55,10 @@ struct ShellBands: View {
         case .safeMode:
             Band(.safe, band.words(in: zone)) {
                 if opens(.leaveSafeMode) {
-                    bandButton(BandWords.leaveSafeMode) { navigation.openTop(.leaveSafeMode) }
+                    bandButton(ChatsInOrderWords.leaveSafeMode) {
+                        Task { await leave.press(acts: acts, store: store, navigation: navigation) }
+                    }
+                    .disabled(leave.leaving)
                 }
                 TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
             }
@@ -105,7 +113,6 @@ struct ShellBands: View {
 /// The bands' words.
 enum BandWords {
     static let whatHappened: AppWords = "What happened"
-    static let leaveSafeMode: AppWords = "Leave safe mode"
     static let startLamplighter: AppWords = "Start Lamplighter"
     static let backToMine: AppWords = "Back to mine"
     static let startItAgain: AppWords = "Start it again"

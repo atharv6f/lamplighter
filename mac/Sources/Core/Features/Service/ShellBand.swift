@@ -153,8 +153,12 @@ extension ShellBand {
     /// What safe mode's band adds when the status says since when and how
     /// many messages it kept.
     private func keptWords(_ facts: SafeModeFacts, zone: DrawingZone) -> AppWords {
-        " Since " + clockTime(facts.since.date, in: zone) + " it has kept "
-            + (facts.keptMessages == 1
-                ? "1 message" : "\(countWords(facts.keptMessages)) messages") + "."
+        let kept: AppWords =
+            switch facts.keptMessages {
+            case 0: "no messages"
+            case 1: "1 message"
+            default: "\(countWords(facts.keptMessages)) messages"
+            }
+        return " Since " + clockTime(facts.since.date, in: zone) + " it has kept " + kept + "."
     }
 }

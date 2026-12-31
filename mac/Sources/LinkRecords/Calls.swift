@@ -1212,6 +1212,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What each job last came to: the newest of its times that is over and was not skipped, for a
+    /// page that shows every job once. A job with no such time has none here. A run the owner
+    /// marked seen says so in its `seen`.
+    public static let jobNewest =
+        Call<JobNewestParams, JobNewestReturns>(
+        row: CallRow(
+            name: "job.newest",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Occurrences from the run ledger, newest first: one row for every time a job was due, whether
     /// or not it ran.
     public static let jobRuns =
@@ -2278,10 +2291,10 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second
-    /// look. An unchecked run leaves what needs the owner and still counts as not checked
-    /// everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line.
-    /// It approves no action.
+    /// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look,
+    /// and a job's result that was opened. An unchecked run leaves what needs the owner and still
+    /// counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and
+    /// leaves the home line. It approves no action.
     public static let runMarkSeen =
         Call<RunMarkSeenParams, RunMarkSeenReturns>(
         row: CallRow(
@@ -2769,6 +2782,7 @@ public enum Calls {
         activityBoard.row,
         jobList.row,
         jobGet.row,
+        jobNewest.row,
         jobRuns.row,
         jobDay.row,
         jobUse.row,

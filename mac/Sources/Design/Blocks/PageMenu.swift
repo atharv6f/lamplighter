@@ -227,11 +227,6 @@ final class MenuWatchView: NSView {
         return key == Self.tab || cursorIsAtTheEnd(in: window)
     }
 
-    /// Whether a word is being composed: the keys pick its letters then.
-    private func isComposing(in window: NSWindow) -> Bool {
-        (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
-    }
-
     /// Whether the keyboard is in a field that lies in the menu. This view
     /// lies behind the whole card.
     private func isTypingInside(_ window: NSWindow) -> Bool {
@@ -258,6 +253,12 @@ final class MenuWatchView: NSView {
     static let enter: UInt16 = 76
 }
 
+/// Whether a word is being composed, as in Japanese: the keys pick its letters
+/// then.
+@MainActor private func isComposing(in window: NSWindow) -> Bool {
+    (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+}
+
 /// Whether the cursor of the field that has the keyboard stands after its last
 /// letter, where Right has nowhere to go.
 @MainActor func cursorIsAtTheEnd(in window: NSWindow) -> Bool {
@@ -274,18 +275,15 @@ extension View {
     public func movesThroughItsList(
         move: @escaping (Int) -> Void, pick: (() -> Void)?
     ) -> some View {
-        onKeyPress(.downArrow) {
-            move(1)
-            return .handled
-        }
-        .onKeyPress(.upArrow) {
-            move(-1)
+        onKeyPress(keys: [.downArrow, .upArrow]) { press in
+            guard let window = NSApp.keyWindow, !isComposing(in: window) else { return .ignored }
+            move(press.key == .downArrow ? 1 : -1)
             return .handled
         }
         .onKeyPress(keys: [.tab, .rightArrow], phases: .down) { press in
-            guard let pick,
+            guard let pick, let window = NSApp.keyWindow, !isComposing(in: window),
                 press.modifiers.isDisjoint(with: [.shift, .control, .option, .command]),
-                press.key == .tab || NSApp.keyWindow.map(cursorIsAtTheEnd) == true
+                press.key == .tab || cursorIsAtTheEnd(in: window)
             else { return .ignored }
             pick()
             return .handled

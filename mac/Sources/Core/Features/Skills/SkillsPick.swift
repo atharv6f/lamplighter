@@ -62,8 +62,11 @@ public func skillsToPick(_ skills: [Skill], typed: String) -> [SkillPickRow] {
     switch read {
     case .loading: {}
     case .failed: nil
+    case .shown([]): nil
     case .shown(let rows):
-        rows.indices.contains(highlighted) ? { picking.pick(rows[highlighted].name) } : nil
+        // The rows can get fewer under the highlight. The key then does
+        // nothing, rather than send the word typed.
+        { if rows.indices.contains(highlighted) { picking.pick(rows[highlighted].name) } }
     }
 }
 

@@ -63,13 +63,9 @@ struct ModelPickRows: View {
                     .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
                 }
                 .frame(height: min(rowsHeight, tallest))
-                .onAppear {
-                    // The model in use may be far down among an account's.
-                    if let chosen = rows.first(where: \.isChosen) { scroll.scrollTo(chosen.pick) }
-                }
-                .onChange(of: highlighted) { _, row in
-                    if let row { scroll.scrollTo(rows[row].pick) }
-                }
+                .onAppear { scroll.scrollTo(toBeSeen) }
+                .onChange(of: highlighted) { scroll.scrollTo(toBeSeen) }
+                .onChange(of: typed) { scroll.scrollTo(toBeSeen) }
             }
         }
     }
@@ -81,6 +77,12 @@ struct ModelPickRows: View {
     private var highlighted: Int? {
         let first = typed.contains { !$0.isWhitespace } ? 0 : nil
         return (moved ?? first).flatMap { $0 < rows.count ? $0 : nil }
+    }
+
+    /// The row to scroll to: the highlighted one, or the model in use, which may
+    /// be far down among an account's.
+    private var toBeSeen: ModelPick? {
+        highlighted.map { rows[$0].pick } ?? rows.first(where: \.isChosen)?.pick
     }
 
     @ViewBuilder private func models(of group: ModelPickGroup) -> some View {
@@ -112,7 +114,7 @@ struct ModelPickRows: View {
                 .fill(isHighlighted(model) ? Palette.fill : .clear)
         )
         .accessibilityAddTraits(model.isChosen ? .isSelected : [])
-        .id(model.pick)
+        .id(ModelPick?.some(model.pick))
     }
 
     private func isHighlighted(_ model: ModelPickRow) -> Bool {
