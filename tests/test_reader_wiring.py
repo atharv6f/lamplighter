@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import io
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -461,6 +461,7 @@ class _MadeUpParts:
     not_fetched: Callable[[], frozenset[str]] = frozenset
     file_sweep: FileSweep | None = None
     page_layouts: PageLayouts | None = None
+    name_accounts: Callable[[], Awaitable[tuple[str, ...]]] | None = None
 
 
 @pytest.mark.parametrize(

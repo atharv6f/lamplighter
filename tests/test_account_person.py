@@ -179,8 +179,10 @@ def test_each_sign_in_is_shown_only_to_the_company_that_gave_it(
     real = httpx.AsyncClient
 
     def made_up(**options: Any) -> httpx.AsyncClient:
-        assert options == {"trust_env": False}
-        return real(transport=httpx.MockTransport(service), trust_env=False)
+        assert options["trust_env"] is False
+        return real(
+            transport=httpx.MockTransport(service), headers=options.get("headers")
+        )
 
     monkeypatch.setattr(main_module.httpx, "AsyncClient", made_up)
     linked: list[str] = []
