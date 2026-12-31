@@ -164,11 +164,11 @@ private struct NewCommentField: View {
             // The page can choose other words than those the owner sees marked.
             if let words = part?.goesAlong { RecordTextView(words, role: .note).lineLimit(3) }
             FieldWithSend(
-                CommentWords.comment, prompt: CommentWords.commentPrompt, text: $comments.draft
+                CommentWords.comment, prompt: CommentWords.commentPrompt, text: $comments.draft,
+                focus: $focused
             ) {
                 Task { await comments.sendFromThere() }
             }
-            .focused($focused)
             .takesTheKeyboard($focused)
             .onExitCommand { comments.letGo() }
             if let refused = comments.refusedThere {
@@ -187,14 +187,17 @@ private struct FieldWithSend: View {
     let words: AppWords
     let prompt: AppWords
     @Binding var text: String
+    let focus: FocusState<Bool>.Binding
     let send: () -> Void
 
     init(
-        _ words: AppWords, prompt: AppWords, text: Binding<String>, send: @escaping () -> Void
+        _ words: AppWords, prompt: AppWords, text: Binding<String>,
+        focus: FocusState<Bool>.Binding, send: @escaping () -> Void
     ) {
         self.words = words
         self.prompt = prompt
         _text = text
+        self.focus = focus
         self.send = send
     }
 
@@ -207,6 +210,10 @@ private struct FieldWithSend: View {
             .lineLimit(1...8)
             .fieldLook()
             .emptyWords(prompt, isEmpty: text.isEmpty)
+            // The field alone. Asked for by field and button together, the
+            // keyboard could go to the button, and the first space typed would
+            // send what was left in the field.
+            .focused(focus)
             .onSubmit(send)
             SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
                 .disabled(!text.contains { !$0.isWhitespace })
@@ -222,6 +229,7 @@ private struct CommentCardView: View {
     let comments: ChatComments
     let context: ScreenContext
     @FocusState private var focused: Bool
+    @FocusState private var isReplying: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -230,7 +238,10 @@ private struct CommentCardView: View {
             if comments.question?.card.id == card.id {
                 LaterChangeQuestion(comments: comments).disabled(isBusy)
             } else if card.state != .working {
-                FieldWithSend(CommentWords.reply, prompt: CommentWords.reply, text: reply) {
+                FieldWithSend(
+                    CommentWords.reply, prompt: CommentWords.reply, text: reply,
+                    focus: $isReplying
+                ) {
                     Task { await comments.reply(card) }
                 }
                 .disabled(isBusy)
@@ -240,6 +251,7 @@ private struct CommentCardView: View {
                 ActAfterLines(problem, drawing: []) { _ in }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         // The cross stands over the first line, which leaves it room.
         .overlay(alignment: .topTrailing) {
             IconButton(.close, CommentWords.fold, size: .small) { comments.fold() }
