@@ -1,4 +1,4 @@
-// "What changed": the runs to pick from are the store's and today's, each
+// "Compare two runs": the runs to pick from are the store's and today's, each
 // once, newest first; the jobs come from those runs; and the difference and
 // the first failure are said in plain words around the code's ids.
 

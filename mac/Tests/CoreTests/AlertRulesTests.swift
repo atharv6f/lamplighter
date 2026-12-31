@@ -1,11 +1,12 @@
 // When the main source raises a notification, what it says, and when it is
 // taken back.
 
-import Core
 import Foundation
 import LinkRecords
 import TestKit
 import Testing
+
+@testable import Core
 
 private func event(_ pos: Pos, _ changes: Change...) -> WatchChangesParams {
     WatchChangesParams(
@@ -102,19 +103,19 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     store.applySignal(safeMode(since: "2026-12-09T22:16:00Z"))
     #expect(
         titles(rules.look(at: store, front: nil)) == [
-            "A question is waiting", "A job's run failed", "Lamplighter is in safe mode",
+            "A question is waiting", "A job can't do its work", "Lamplighter is in safe mode",
             "A confirmation key was set up or removed", "A confirmation key was set up or removed",
         ])
 }
 
-@MainActor @Test func onlyTheFourKindsRaiseOne() {
+@MainActor @Test func whatNeedsNobodyRaisesNothing() {
     let rules = AlertRules(ids: CountingIds())
     let store = caughtUpStore(rules)
     let chatRun = MadeUp.run(
         "r-chat", session: "s1", with: ["state": .string("ended"), "reason": .string("failed")])
     store.applyChanges(
         event(
-            11, .run(RunChange(run: chatRun)), jobRun("r-done", reason: "done"),
+            11, .run(RunChange(run: chatRun)), jobRun("r-stopped", reason: "stopped"),
             jobRun("r-seen", seen: true), noticeOf("n1", kind: "program_down"),
             .session(SessionChange(session: MadeUp.session("s9")))))
     store.applySignal(.status(StatusSignal(status: MadeUp.status("reading"))))
@@ -139,7 +140,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
             ]),
         ])
     store.applyChanges(event(11, .run(RunChange(run: checked))))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job's run failed"])
+    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
 }
 
 @MainActor @Test func aNotificationIsTakenBackWhenItsThingEnds() {
@@ -197,7 +198,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyCaughtUp(WatchCaughtUpParams(pos: 12))
     let steps = rules.look(at: store, front: nil)
-    #expect(steps == [.show(title: "2 things need you", token: "made-up-id-1")])
+    #expect(steps == [.show(title: "2 things to look at", token: "made-up-id-1")])
     #expect(rules.place(ofClicked: "made-up-id-1") == .home)
     // It is taken back once everything it counted has ended.
     store.applyChanges(event(13, asked("q1", in: "s1", ending: "answered")))
@@ -213,7 +214,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     _ = rules.look(at: store, front: nil)
     store.applyChanges(event(11, jobRun("r1")))
     store.applyCaughtUp(WatchCaughtUpParams(pos: 11))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job's run failed"])
+    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .job(JobId(rawValue: "made-up-job")))
 }
 
@@ -227,4 +228,114 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(rules.place(ofClicked: "made-up-id-2") == .status)
     #expect(rules.place(ofClicked: "made-up-id-3") == .status)
     #expect(rules.place(ofClicked: "a-token-of-an-earlier-run") == .home)
+}
+
+/// A run of the job or, with none, an answer in a chat, that ended well.
+private func endedWell(
+    _ id: String, job: Bool, _ fields: [String: Json] = [:]
+) -> Change {
+    let ownJob: [String: Json] = [
+        "trigger": .string("job"),
+        "job": .object([
+            "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+        ]),
+    ]
+    return .run(
+        RunChange(
+            run: MadeUp.run(
+                id, session: job ? "job-chat" : "s1",
+                with: ["state": .string("ended"), "reason": .string("done")]
+                    .merging(job ? ownJob : ["trigger": .string("message")]) { $1 }
+                    .merging(fields) { $1 })))
+}
+
+private func jobSaid(_ ending: String) -> [String: Json] {
+    [
+        "job_ending": .object([
+            "ending": .string(ending),
+            "headline": .object([
+                "text": .string("Made-up news"), "source": .string("model"),
+                "unseen": .array([]), "cut": .bool(false),
+            ]),
+        ])
+    ]
+}
+
+private func took(seconds: Int) -> [String: Json] {
+    let began = Date(timeIntervalSince1970: 1_796_854_504)
+    return [
+        "started_at": .string(Time(began).text),
+        "ended_at": .string(Time(began + TimeInterval(seconds)).text),
+    ]
+}
+
+@MainActor @Test func aJobTellsNewsUnlessItFoundNothingNew() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.applyChanges(event(11, endedWell("r1", job: true, jobSaid("nothing_new"))))
+    #expect(rules.look(at: store, front: nil).isEmpty)
+    store.applyChanges(event(12, endedWell("r2", job: true, jobSaid("done"))))
+    #expect(titles(rules.look(at: store, front: nil)) == ["A job has something to tell you"])
+    store.applyChanges(event(13, endedWell("r3", job: true, jobSaid("could_not_finish"))))
+    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+}
+
+@MainActor @Test func onlyAnAnswerThatTookAMinuteIsTold() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.applyChanges(event(11, endedWell("quick", job: false, took(seconds: 59))))
+    #expect(rules.look(at: store, front: nil).isEmpty)
+    store.applyChanges(event(12, endedWell("long", job: false, took(seconds: 60))))
+    #expect(titles(rules.look(at: store, front: nil)) == ["A long answer is ready"])
+    // Opening the chat is all it asks, so it is taken back there for good.
+    #expect(
+        rules.look(at: store, front: .chat(SessionId(rawValue: "s1")))
+            == [.takeBack(token: "made-up-id-1")])
+    #expect(rules.look(at: store, front: nil).isEmpty)
+}
+
+@MainActor @Test func aKindTurnedOffRaisesNothingEvenOnceItIsOnAgain() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.applyChanges(event(11, asked("q1", in: "s1"), jobRun("r1")))
+    #expect(
+        titles(rules.look(at: store, front: nil) { $0 != .question })
+            == ["A job can't do its work"])
+    #expect(rules.look(at: store, front: nil).isEmpty)
+}
+
+@MainActor @Test func anAccountIsToldOfOnlyWhileAJobWaitsForIt() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    let ends: [String: Json] = ["kind": .string("sign_in_ending"), "connector": .string("gmail")]
+    store.attention = [MadeUp.attention("a1", with: ends)]
+    #expect(rules.look(at: store, front: nil).isEmpty)
+    let chat: Json = .array([
+        .object([
+            "session": .string("made-up-chat"), "since": .string("2026-12-09T09:00:00Z"),
+        ])
+    ])
+    store.attention = [MadeUp.attention("a1", with: ends.merging(["holds_up": chat]) { $1 })]
+    #expect(rules.look(at: store, front: nil).isEmpty)
+    let holds: Json = .array([
+        .object([
+            "job": .object([
+                "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+            ]), "since": .string("2026-12-09T09:00:00Z"),
+        ])
+    ])
+    store.attention = [MadeUp.attention("a1", with: ends.merging(["holds_up": holds]) { $1 })]
+    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+    #expect(rules.place(ofClicked: "made-up-id-1") == .connector(server: "gmail"))
+}
+
+@MainActor @Test func whatOnlyTheOwnerKnowsIsAQuestionToo() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.attention = [
+        MadeUp.attention(
+            "a1", with: ["kind": .string("choice"), "job": .string("made-up-job")])
+    ]
+    #expect(titles(rules.look(at: store, front: nil)) == ["A question is waiting"])
+    #expect(rules.place(ofClicked: "made-up-id-1") == .job(JobId(rawValue: "made-up-job")))
 }
