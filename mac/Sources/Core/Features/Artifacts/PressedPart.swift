@@ -32,6 +32,14 @@ public struct PressedPart: Sendable, Equatable {
     /// Nil when only the part does.
     public var goesAlong: RecordText? { shownMarked ?? (marked == nil ? nil : label) }
 
+    /// What is marked in the page: the words the owner marked, or all of the
+    /// element pressed, also when what it says goes along.
+    var mark: PageMark {
+        PageMark(
+            key: PageMark.pressed, part: element,
+            marked: hasMarkedWords || marked?.at != nil ? marked : nil)
+    }
+
     /// The most characters of a name.
     static let mostInLabel = 60
     /// The most characters of the words marked.

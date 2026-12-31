@@ -89,9 +89,7 @@ import Observation
 
     /// What is marked in the page, as its script takes it.
     public var marks: String {
-        let pressed = pressed.map {
-            PageMark(key: PageMark.pressed, part: $0.element, marked: $0.marked)
-        }
+        let pressed = pressed?.mark
         guard !comments.areHidden else {
             return PageMarks(pressed: pressed, hovers: hovers).text
         }
