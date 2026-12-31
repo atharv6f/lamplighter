@@ -214,7 +214,11 @@ struct AccountConnectedPage: View {
 
     var body: some View {
         AccountFrame(context: context) {
-            AccountHeading(head: page.head)
+            AccountHeading(
+                head: page.head,
+                mark: AccountIconButton(
+                    head: page.head, acts: acts, mayChange: mayChange,
+                    isOpen: context.local["connections.marking"] == .bool(true)))
         } action: {
             titleActions
         } content: {

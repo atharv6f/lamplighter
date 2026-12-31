@@ -653,9 +653,9 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
-    /// Change what an account is called, when it is used, or make it the app's main one. The main
-    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
-    /// its place.
+    /// Change what an account is called, how it is marked, when it is used, or make it the app's
+    /// main one. The main account is one that is used when it fits: when it stops being so, the
+    /// oldest that is takes its place.
     public static let connectorChange =
         Call<ConnectorChangeParams, ConnectorChangeReturns>(
         row: CallRow(

@@ -123,17 +123,25 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
 
 /// An account as the title of its page: its stamp and name, then its app and
 /// whose it is.
-struct AccountHeading: View {
+struct AccountHeading<Mark: View>: View {
     let head: AccountHead
+    let mark: Mark
 
     var body: some View {
         HStack(spacing: Space.inCard) {
-            AccountStampView(head.stamp, size: .title)
+            mark
             VStack(alignment: .leading, spacing: Space.inControl) {
                 RecordTextView(head.name, role: .pageTitle)
                 if let line = head.line { RecordTextView(line, role: .askWhy) }
             }
         }
+    }
+}
+
+extension AccountHeading where Mark == AccountStampView {
+    /// The title of a page where the mark can't be changed.
+    init(head: AccountHead) {
+        self.init(head: head, mark: AccountStampView(head.stamp, size: .title))
     }
 }
 

@@ -773,6 +773,127 @@ public struct AccountAnswer: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AccountAnswer] = [AccountAnswer.allow, AccountAnswer.ask, AccountAnswer.never]
 }
 
+/// The picture in an account's round mark.
+public struct AccountSymbol: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The first letter of the account's name.
+    public static let letter = AccountSymbol(rawValue: "letter")
+
+    /// A briefcase.
+    public static let briefcase = AccountSymbol(rawValue: "briefcase")
+
+    /// A house.
+    public static let house = AccountSymbol(rawValue: "house")
+
+    /// Office buildings.
+    public static let buildings = AccountSymbol(rawValue: "buildings")
+
+    /// A graduation cap.
+    public static let school = AccountSymbol(rawValue: "school")
+
+    /// One person.
+    public static let person = AccountSymbol(rawValue: "person")
+
+    /// Two people.
+    public static let people = AccountSymbol(rawValue: "people")
+
+    /// A heart.
+    public static let heart = AccountSymbol(rawValue: "heart")
+
+    /// A bank.
+    public static let bank = AccountSymbol(rawValue: "bank")
+
+    /// A shopping bag.
+    public static let bag = AccountSymbol(rawValue: "bag")
+
+    /// An aeroplane.
+    public static let plane = AccountSymbol(rawValue: "plane")
+
+    /// The marks around code.
+    public static let code = AccountSymbol(rawValue: "code")
+
+    /// A flask.
+    public static let flask = AccountSymbol(rawValue: "flask")
+
+    /// A book.
+    public static let book = AccountSymbol(rawValue: "book")
+
+    /// A painter's palette.
+    public static let palette = AccountSymbol(rawValue: "palette")
+
+    /// A note of music.
+    public static let music = AccountSymbol(rawValue: "music")
+
+    /// A camera.
+    public static let camera = AccountSymbol(rawValue: "camera")
+
+    /// A wrench.
+    public static let wrench = AccountSymbol(rawValue: "wrench")
+
+    /// A leaf.
+    public static let leaf = AccountSymbol(rawValue: "leaf")
+
+    /// A star.
+    public static let star = AccountSymbol(rawValue: "star")
+
+    /// A flag.
+    public static let flag = AccountSymbol(rawValue: "flag")
+
+    /// A shield.
+    public static let shield = AccountSymbol(rawValue: "shield")
+
+    /// A bolt of lightning.
+    public static let bolt = AccountSymbol(rawValue: "bolt")
+
+    /// A globe.
+    public static let globe = AccountSymbol(rawValue: "globe")
+
+    /// A desk lamp.
+    public static let lamp = AccountSymbol(rawValue: "lamp")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountSymbol] = [AccountSymbol.letter, AccountSymbol.briefcase, AccountSymbol.house, AccountSymbol.buildings, AccountSymbol.school, AccountSymbol.person, AccountSymbol.people, AccountSymbol.heart, AccountSymbol.bank, AccountSymbol.bag, AccountSymbol.plane, AccountSymbol.code, AccountSymbol.flask, AccountSymbol.book, AccountSymbol.palette, AccountSymbol.music, AccountSymbol.camera, AccountSymbol.wrench, AccountSymbol.leaf, AccountSymbol.star, AccountSymbol.flag, AccountSymbol.shield, AccountSymbol.bolt, AccountSymbol.globe, AccountSymbol.lamp]
+}
+
+/// The colour of an account's round mark.
+public struct AccountColour: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Olive green.
+    public static let olive = AccountColour(rawValue: "olive")
+
+    /// Plum.
+    public static let plum = AccountColour(rawValue: "plum")
+
+    /// Dark amber.
+    public static let amber = AccountColour(rawValue: "amber")
+
+    /// Teal.
+    public static let teal = AccountColour(rawValue: "teal")
+
+    /// Blue.
+    public static let blue = AccountColour(rawValue: "blue")
+
+    /// Rust red.
+    public static let rust = AccountColour(rawValue: "rust")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountColour] = [AccountColour.olive, AccountColour.plum, AccountColour.amber, AccountColour.teal, AccountColour.blue, AccountColour.rust]
+}
+
 /// What kind of thing was deleted. It names the thing together with its id.
 public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
