@@ -52,6 +52,8 @@ _MOST_PROBLEMS = 12
 
 _FORM_KEYS = frozenset(["name", "type", "decimals", "currency", "choices"])
 _COLUMN_KEYS = _FORM_KEYS | {"key", "formula", "total"}
+# What the text of a column that is there may have as well, to change its rows.
+_RULE_KEYS = frozenset({"set", "where"})
 _NUMBER_KEYS = _FORM_KEYS | {"formula"}
 _TABLE_KEYS = frozenset(["name", "note", "columns", "numbers", "rows"])
 
@@ -224,7 +226,11 @@ class TableReader:
         and no type became one of texts, and every sum of it came to 0.
         """
         kept = {"name": column.name, "key": column.key, **form_settings(column.form)}
-        written, given = self._column_named({**kept, **given})
+        written, given = self._column_named(
+            {**kept, **given},
+            _COLUMN_KEYS | _RULE_KEYS,
+            " `set` takes a formula that changes every row.",
+        )
         written = replace(written, part_id=column.part_id)
         table = replace(self.known, columns=_swapped(self.known.columns, written))
         self._no_twins([each.name for each in table.columns], "columns")
@@ -258,11 +264,19 @@ class TableReader:
                 )
                 return
 
-    def _column_named(self, value: JsonValue) -> tuple[SheetColumn, JsonObject]:
-        """Read all of a column but its formulas, which may name later columns."""
+    def _column_named(
+        self,
+        value: JsonValue,
+        keys: frozenset[str] = _COLUMN_KEYS,
+        hint: str = "",
+    ) -> tuple[SheetColumn, JsonObject]:
+        """Read all of a column but its formulas, which may name later columns.
+
+        `keys` are what its text may have, and `hint` goes with a refusal of others.
+        """
         given = {"name": value} if isinstance(value, str) else value
         given = as_object(given, "A column")
-        self._only(given, _COLUMN_KEYS, "A column")
+        self._only(given, keys, "A column", hint)
         name = self._line(given.get("name"), "A column's name")
         if any(sign in name for sign in "[]") or name.startswith(("@", "_")):
             self.problems.add(
@@ -533,11 +547,13 @@ class TableReader:
             self.problems.add(f"{what} is longer than {_MOST_NAME_CHARS} characters.")
         return text
 
-    def _only(self, given: JsonObject, keys: frozenset[str], what: str) -> None:
+    def _only(
+        self, given: JsonObject, keys: frozenset[str], what: str, hint: str = ""
+    ) -> None:
         for name in given.keys() - keys:
             self.problems.add(
                 f"{what} has no `{name[:40]}`. It has {', '.join(sorted(keys))}."
-                f"{_no_chart(name)}"
+                f"{hint}{_no_chart(name)}"
             )
 
     def _no_twins(self, names: Sequence[str], what: str) -> None:
