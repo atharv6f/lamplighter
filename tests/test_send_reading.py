@@ -68,6 +68,12 @@ def test_what_code_finds_stands_when_the_reading_gives_no_answer() -> None:
     assert not held.no_answer and not held.may_be_misread
 
 
+def test_a_new_word_stands_when_the_reading_gives_no_answer() -> None:
+    held = held_for(sending("Dune, with pancakes."), "No.", first_try=True)
+    assert "pancakes" in held.reasons[0]
+    assert not held.no_answer and not held.only_new_words
+
+
 def test_words_before_the_answer_are_let_be() -> None:
     assert held_for(sending(), f"Here it is:\n{FINE}\nDone.", False) == Held()
 

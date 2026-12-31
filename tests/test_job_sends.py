@@ -235,6 +235,13 @@ def test_a_third_text_that_is_held_is_put_to_you(club: Club) -> None:
     assert len(club.cards(row)) == 1
 
 
+def test_a_second_text_is_not_held_for_another_new_word(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} With pancakes."))
+    second = asks(post(f"{TOLD} With waffles.", call_id="c8"))
+    assert isinstance(club.follow(row, FINE, second, FINE, DONE), TurnEnd)
+    assert club.posted == [(CLUB, f"{TOLD} With waffles.")]
+
+
 def test_a_new_word_beside_something_worse_uses_it_up(club: Club) -> None:
     row = club.writes(post(f"{TOLD} With pancakes, and Paul took it."))
     second = asks(post(f"{TOLD} Paul took it.", call_id="c8"))
@@ -445,6 +452,15 @@ def test_the_next_run_is_told_what_came_of_a_text_that_was_held(club: Club) -> N
 def test_the_next_run_is_told_that_a_held_text_was_left(club: Club) -> None:
     row = club.writes(post(f"{TOLD} Paul took the money."))
     club.follow(row, HELD, says("I left it."))
+    assert came(club, row) == [HELD_BACK]
+
+
+def test_the_next_run_is_told_that_a_text_was_left_after_two_were_held(
+    club: Club,
+) -> None:
+    row = club.writes(post(f"{TOLD} With pancakes."))
+    second = asks(post(f"{TOLD} Paul has it.", call_id="c9"))
+    club.follow(row, FINE, second, HELD, says("I left it."))
     assert came(club, row) == [HELD_BACK]
 
 

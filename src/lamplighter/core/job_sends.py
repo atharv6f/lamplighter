@@ -57,9 +57,9 @@ class Sending:
     """A call that one of the job's lines covers, and what is known of its text.
 
     `read` is None until the text was read. `words_looked_at` says that an earlier
-    text to this place was held in the open run, so the model has looked at its
-    words. `held_before` says that one was held for more than new words: only that
-    uses up the one time it may write the text again.
+    text to this place was held in the open run, so the model was told once of words
+    that weren't read, and is not told again. `held_before` says that one was held for
+    more than new words: only that uses up the one time it may write the text again.
     """
 
     line: SendLine
