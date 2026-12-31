@@ -1,8 +1,8 @@
 // Pictures of artifacts' pages, for their cards. A card shows a picture and
 // not the page: a list with many cards doesn't keep many web views. A page a
 // model wrote draws itself with its own code, so on the page of all artifacts
-// that code runs, out of sight and with no way to save, until the picture is
-// taken. In a chat it doesn't run at all.
+// and on a job's card that code runs, out of sight and with no way to save,
+// until the picture is taken. In a chat it doesn't run at all.
 
 import AppKit
 import Core

@@ -1,6 +1,6 @@
 // What an artifact is linked with, as the menu at its head lists it: the chat
-// it was made in, the sheet a page keeps its rows in, the job that keeps it up to date, and
-// what uses it.
+// it was made in, the sheet a page keeps its rows in, the job that keeps it up
+// to date, and what uses it.
 
 import Foundation
 import LinkRecords

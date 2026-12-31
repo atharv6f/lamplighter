@@ -40,11 +40,13 @@ struct ArtifactTile: View {
             VStack(alignment: .leading, spacing: Space.inControl) {
                 ArtifactPicture(of: row.artifact.id, height: 196, context: context)
                     .padding(.bottom, Space.related)
-                RecordTextView(RecordText(row.artifact.title), role: .tileTitle)
+                RecordTextView(RecordText(row.artifact.title), role: .tileTitle).lineLimit(1)
                 Phrase(row.from, .tileFrom)
                 if let line = row.line {
                     MarkedTextView(
-                        inRow: line, role: .tileFrom, outsideLabel: ShellWords.fromOutside)
+                        inRow: line, role: .tileFrom, outsideLabel: ShellWords.fromOutside
+                    )
+                    .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,8 +58,9 @@ struct ArtifactTile: View {
 }
 
 extension TextRole {
-    /// An artifact's title under its picture.
-    fileprivate static let tileTitle = TextRole(.title, Palette.ink, oneLine: true)
+    /// An artifact's title under its picture. It is cut at the card's width,
+    /// which a role that keeps to one line by itself would not be.
+    fileprivate static let tileTitle = TextRole(.title, Palette.ink)
     /// Where it comes from, under its title.
-    fileprivate static let tileFrom = TextRole(.body, Palette.ink3, oneLine: true)
+    fileprivate static let tileFrom = TextRole(.body, Palette.ink3)
 }
