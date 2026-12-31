@@ -1,4 +1,4 @@
-// The canvas's buttons. A button is drawn in one of five kinds, at the full
+// The canvas's buttons. A button is drawn in one of six kinds, at the full
 // height or the small one. A button that cannot be pressed is drawn in the
 // canvas's "off" look, whatever its kind, so the look and the state cannot
 // disagree. A button that can be pressed takes a shade while the pointer is
@@ -13,6 +13,9 @@ public enum ButtonKind: Sendable {
     case ink
     /// Anything else: ink words in a thin border.
     case line
+    /// The quiet way out beside another button, and an act on a card: words
+    /// alone.
+    case soft
     /// On the dark ground.
     case night
     /// The one thing to do on the dark ground.
@@ -44,9 +47,7 @@ public struct CanvasButtonStyle: ButtonStyle {
 
     /// The button's label in its kind's colours.
     public func makeBody(configuration: Configuration) -> some View {
-        let colours =
-            isEnabled
-            ? kindColours : (words: Palette.ink3, ground: Palette.fill, border: Palette.fill)
+        let colours = isEnabled ? kindColours : offColours
         return CanvasButtonFace(shade: shade, held: configuration.isPressed) {
             face(configuration, colours)
         }
@@ -71,12 +72,19 @@ public struct CanvasButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 
+    /// The "off" look. Words alone stay words alone.
+    private var offColours: (words: Color, ground: Color, border: Color) {
+        kind == .soft
+            ? (Palette.ink3, .clear, .clear) : (Palette.ink3, Palette.fill, Palette.fill)
+    }
+
     /// The words', the ground's and the border's colours of each kind. Not
     /// private, so the contrast test reads the colours the button draws.
     var kindColours: (words: Color, ground: Color, border: Color) {
         switch kind {
         case .ink: (Palette.white, Palette.teal, Palette.teal)
         case .line: (Palette.ink, Palette.sheet, Palette.line)
+        case .soft: (Palette.ink2, .clear, .clear)
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
         case .remove: (Palette.fail, Palette.sheet, Palette.failLine)
@@ -87,7 +95,7 @@ public struct CanvasButtonStyle: ButtonStyle {
     /// white over a dark one, so the shade shows on both.
     var shade: Color {
         switch kind {
-        case .line, .nightInk, .remove: Palette.ink
+        case .line, .soft, .nightInk, .remove: Palette.ink
         case .ink, .night: Palette.white
         }
     }

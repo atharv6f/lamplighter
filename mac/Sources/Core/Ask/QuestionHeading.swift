@@ -8,7 +8,7 @@
 // asked; its target would name only the page, which the box shows. A job to
 // run and a new skill are named by the argument that holds the name, since
 // their target says "job:" or "skill:" before it. A job is
-// named inside its question, "Set up the job evening-notes?" or "Change the
+// named inside its question, "Keep Evening notes going?" or "Change the
 // job evening-notes?". A label this app has no question for keeps the title
 // the harness wrote.
 
@@ -43,9 +43,8 @@ extension Question {
     private var ownHeading: QuestionHeading? {
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
-            // As the form's review asks it, since both set up a job.
-            let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
-            return .setsUp(JobsLine("Set up the job ") + name + "?")
+            let name = JobsLine([.record(jobsName(draft.job))])
+            return .setsUp(JobsLine("Keep ") + name + " going?")
         }
         return calledFor(label: label, target: target, arguments: arguments)
     }
