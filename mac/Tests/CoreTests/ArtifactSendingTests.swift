@@ -219,13 +219,13 @@ private func line(_ copy: ArtifactSend, of type: ArtifactType = .document) -> St
             == "It may not have gone out. Look in Sent in Gmail.")
 }
 
-private func opened(_ name: String, version: Int = 1) -> ArtifactSend {
+private func opened(_ name: String, version: Int = 1, settled: Bool = false) -> ArtifactSend {
     ArtifactSend(
         id: SendId(rawValue: name), version: version, place: .word, at: Time(now), state: .sent,
         canUndo: false,
         file: SentFile(
             name: "Harvest plan.docx",
-            blob: BlobRef(id: "made-up", bytes: 6)))
+            blob: BlobRef(id: "made-up", bytes: 6), settled: settled))
 }
 
 @Test func onlyTheAppsOnThisMacAreOffered() {
@@ -277,17 +277,35 @@ private func opened(_ name: String, version: Int = 1) -> ArtifactSend {
     #expect(await apps.copies.isEmpty)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anotherVersionIsAnotherCopy() async {
+// A settled copy may still hold what the owner left out of the document.
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [(2, false), (1, true)])
+func anotherVersionOrASettledCopyIsMadeAnew(version: Int, settled: Bool) async {
     let apps = OpenedList()
-    let old = opened("k-1")
+    let old = opened("k-1", settled: settled)
     _ = await apps.put(Data(), as: OpenedCopy(id: "k-1", name: "Harvest plan.docx"))
     let desk = await Desk([old], apps: apps)
-    async let pressed: Void = desk.sending.start(.word, version: 2)
-    let params = await desk.take([opened("k-2", version: 2), old])
+    async let pressed: Void = desk.sending.start(.word, version: version)
+    let params = await desk.take([opened("k-2", version: version), old])
     _ = await desk.answer("artifact.sent_file") {
         resultLine($0, ArtifactSentFileReturns(base64: "", atPos: 3))
     }
     await pressed
-    #expect(params["version"] == .int(2))
+    #expect(params["version"] == .int(version))
     #expect(await apps.opened.map(\.id) == ["k-2"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theOwnerCanGoBackToAnOlderCopy() async {
+    let older = opened("k-1"), newer = copy("k-2", link: "https://drive.google.com/open?id=f-1")
+    let desk = await Desk([newer, older])
+    #expect(desk.sending.shownCopy == newer)
+    desk.sending.close(older)
+    desk.sending.goBack(to: older)
+    #expect(desk.sending.step(asked: [:]) == .copy(older))
+}
+
+// It has no session, so no question of another one is ever taken for its own.
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyOnThisMacAsksNothing() async {
+    let desk = await Desk([opened("k-1")])
+    let question = MadeUp.question("q-1", session: itsSession.rawValue)
+    #expect(desk.sending.step(asked: [question.id: question]) == .copy(opened("k-1")))
 }

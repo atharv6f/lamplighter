@@ -20,16 +20,18 @@ private func copy(_ name: String, in place: SendPlace, state: SendState = .sent)
         id: SendId(rawValue: name), version: 1, place: place, at: Time(Date()), state: state,
         canUndo: false,
         file: SentFile(
-            name: "Harvest plan.docx", blob: BlobRef(id: "sent", bytes: 4)))
+            name: "Harvest plan.docx", blob: BlobRef(id: "sent", bytes: 4), settled: false))
 }
 
 private let inGoogle = copy("k-g", in: .googleDrive)
 private let inWord = copy("k-w", in: .word)
 private let inPages = copy("k-p", in: .pages)
 
-private func came(_ changes: [CameBackChange], shownOnly: Bool = false) -> CameBack {
+private func came(
+    _ changes: [CameBackChange], shownOnly: Bool = false, file: String = "there"
+) -> CameBack {
     CameBack(
-        blob: BlobRef(id: "there", bytes: 5), version: 2, changes: changes,
+        blob: BlobRef(id: file, bytes: 5), version: 2, changes: changes,
         shownOnly: shownOnly)
 }
 
@@ -88,8 +90,8 @@ private func file(_ text: String, _ hash: String) -> CopyAsked {
     desk.back.turn(change("a"))
     desk.back.turn(change("b"))
     #expect(desk.back.picked == ["b", "c"])
-    // The same found again leaves what the owner picked.
-    await desk.found(found)
+    // The same found again, in a file with other bytes, leaves what the owner picked.
+    await desk.found(came([change("a"), change("b", both: true), change("c")], file: "anew"))
     #expect(desk.back.picked == ["b", "c"])
     async let done = desk.back.takeIn()
     let params = await desk.take()
@@ -214,6 +216,13 @@ private func file(_ text: String, _ hash: String) -> CopyAsked {
         id: SendId(rawValue: "k-1"), version: 1, place: .notion, at: Time(Date()), state: .sent,
         canUndo: false)
     #expect(!desk.back.comesBack(noFile))
+}
+
+@MainActor @Test func theNewestCopyInEachAppCanBeLookedAt() async {
+    let desk = await Desk()
+    let older = copy("k-old", in: .word)
+    #expect(
+        desk.back.comingBack(of: [inPages, inWord, older, inGoogle]) == [inPages, inWord, inGoogle])
 }
 
 @Test func theLinesOverAListSayHowManyAndWhere() {

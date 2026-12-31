@@ -16,6 +16,9 @@ struct SendOrSaveMenu: View {
     let offers: [SendOffer]
     /// The apps on this Mac that can open it.
     let apps: [SendOffer]
+    /// The apps with a copy whose changes come back, and whose line isn't shown.
+    let lookIn: [SendOffer]
+    let look: (SendPlace) -> Void
     /// Sends a copy to one of them.
     let send: (SendPlace) -> Void
     /// Asks the chat beside it for another kind. Nil where it can't make one.
@@ -32,11 +35,14 @@ struct SendOrSaveMenu: View {
     /// `opened` is for a picture that shows the menu.
     init(
         files: [ArtifactFileKind], offers: [SendOffer], opened: Bool, apps: [SendOffer],
+        lookIn: [SendOffer], look: @escaping (SendPlace) -> Void,
         send: @escaping (SendPlace) -> Void, make: ((ArtifactType) -> Void)?
     ) {
         self.files = files
         self.offers = offers
         self.apps = apps
+        self.lookIn = lookIn
+        self.look = look
         self.send = send
         self.make = make
         _open = State(initialValue: opened)
@@ -85,6 +91,15 @@ struct SendOrSaveMenu: View {
                     MenuEntry(app.title) {
                         open = false
                         send(app.place)
+                    }
+                }
+            }
+            if !lookIn.isEmpty {
+                MenuHeading(SendOutWords.lookIn)
+                ForEach(lookIn) { app in
+                    MenuEntry(app.title) {
+                        open = false
+                        look(app.place)
                     }
                 }
             }

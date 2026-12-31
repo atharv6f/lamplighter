@@ -269,6 +269,12 @@ struct ArtifactPanel: View {
                 offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
                 opened: context.local["artifact.send_open"] == .bool(true),
                 apps: shown.artifact.type == .document ? opensIn : [],
+                lookIn: SendOffer.offers(in: elsewhere, for: shown.artifact.type),
+                look: { place in
+                    guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
+                    sending?.goBack(to: copy)
+                    Task { await back?.look(into: copy) }
+                },
                 send: { place in
                     Task { await sending?.start(place, version: shown.version) }
                 },
@@ -276,6 +282,12 @@ struct ArtifactPanel: View {
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
+    }
+
+    /// The copies whose changes come back, but for the one whose line is shown.
+    private var elsewhere: [ArtifactSend] {
+        guard let sending, let back else { return [] }
+        return back.comingBack(of: sending.copies).filter { $0.id != sending.shownCopy?.id }
     }
 
     /// Asks the chat for slides or a whiteboard, which only a document has the

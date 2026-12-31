@@ -5716,6 +5716,10 @@ class SentFile:
     # Its bytes.
     blob: BlobRef
 
+    # Whether changes made in it were settled since it went out. It may then hold some
+    # that the owner left out, so it isn't what the artifact says.
+    settled: bool
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CameBackChange:
@@ -5743,7 +5747,8 @@ class CameBackChange:
 class CameBack:
     """A copy as it is in its app now, against the artifact."""
 
-    # The file that was compared, which `artifact.settle` names.
+    # The file that was compared, which `artifact.settle` names. It is kept only when
+    # there are changes to settle.
     blob: BlobRef
 
     # The version of the artifact that it was compared with.

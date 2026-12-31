@@ -387,4 +387,24 @@ def test_what_a_copy_was_settled_with_is_kept(in_word: Trip) -> None:
     assert isinstance(send.settled, SettledFile)
     assert send.settled.file.file.sha256 == came.blob.id
     assert send.settled.part_ids[-1] is None
-    assert in_word.shown().file is not None
+    file = in_word.shown().file
+    assert file is not None and file.settled
+
+
+def test_a_copy_that_was_never_settled_says_so(in_word: Trip) -> None:
+    file = in_word.shown().file
+    assert file is not None and not file.settled
+
+
+def test_a_look_at_google_keeps_a_file_only_when_there_is_something_to_settle(
+    in_drive: Trip,
+) -> None:
+    blobs = in_drive.desk.bench.blobs
+    # Google makes the file anew each time, with other bytes that say the same.
+    same = in_drive.comes_back(
+        lambda document: setattr(document.core_properties, "author", "G")
+    )
+    assert same.changes == ()
+    assert run(blobs.held_as(same.blob.id)) is None
+    other = in_drive.comes_back(add("Call Mira."))
+    assert run(blobs.held_as(other.blob.id)) is not None

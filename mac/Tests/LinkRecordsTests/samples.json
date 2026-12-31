@@ -830,7 +830,8 @@
     "bytes": 7,
     "id": "made-up text"
    },
-   "name": "made-up text"
+   "name": "made-up text",
+   "settled": true
   },
   "id": "made-up SendId",
   "link": "made-up text",
@@ -901,7 +902,8 @@
       "bytes": 7,
       "id": "made-up text"
      },
-     "name": "made-up text"
+     "name": "made-up text",
+     "settled": true
     },
     "id": "made-up SendId",
     "link": "made-up text",
@@ -11730,7 +11732,8 @@
    "bytes": 7,
    "id": "made-up text"
   },
-  "name": "made-up text"
+  "name": "made-up text",
+  "settled": true
  },
  "SentGetParams": {
   "effect": 7

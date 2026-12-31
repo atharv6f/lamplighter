@@ -7918,15 +7918,21 @@ public struct SentFile: Codable, Sendable, Equatable {
     /// Its bytes.
     public let blob: BlobRef
 
+    /// Whether changes made in it were settled since it went out. It may then hold some that the
+    /// owner left out, so it isn't what the artifact says.
+    public let settled: Bool
+
     /// Makes the record from its fields.
-    public init(name: String, blob: BlobRef) {
+    public init(name: String, blob: BlobRef, settled: Bool) {
         self.name = name
         self.blob = blob
+        self.settled = settled
     }
 
     private enum CodingKeys: String, CodingKey {
         case name
         case blob
+        case settled
     }
 }
 
@@ -7969,7 +7975,8 @@ public struct CameBackChange: Codable, Sendable, Equatable {
 
 /// A copy as it is in its app now, against the artifact.
 public struct CameBack: Codable, Sendable, Equatable {
-    /// The file that was compared, which `artifact.settle` names.
+    /// The file that was compared, which `artifact.settle` names. It is kept only when there are
+    /// changes to settle.
     public let blob: BlobRef
 
     /// The version of the artifact that it was compared with.

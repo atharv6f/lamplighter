@@ -370,7 +370,9 @@ def _sent_file(send: ArtifactSend) -> records.SentFile | None:
     if file is None:
         return None
     blob = records.BlobRef(id=file.file.sha256, bytes=file.file.size)
-    return records.SentFile(name=file.name, blob=blob)
+    return records.SentFile(
+        name=file.name, blob=blob, settled=send.settled is not None
+    )
 
 
 async def where_sent(

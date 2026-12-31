@@ -22,17 +22,22 @@ public struct SendOffer: Sendable, Equatable, Identifiable {
 
     /// The places an artifact of this type can go, in the menu's order.
     public static func offers(for type: ArtifactType) -> [SendOffer] {
-        [SendPlace.googleDrive, .notion, .gmail].compactMap { place in
-            SendOutWords.name(of: place, for: type).map { SendOffer(place: place, title: $0) }
-        }
+        named([.googleDrive, .notion, .gmail], for: type)
     }
 
     /// The apps on this Mac that open a document.
     public static func opening(_ apps: [DocumentApp]) -> [SendOffer] {
-        apps.compactMap { app in
-            SendOutWords.name(of: app.place, for: .document).map {
-                SendOffer(place: app.place, title: $0)
-            }
+        named(apps.map(\.place), for: .document)
+    }
+
+    /// The places that these copies are in.
+    public static func offers(in copies: [ArtifactSend], for type: ArtifactType) -> [SendOffer] {
+        named(copies.map(\.place), for: type)
+    }
+
+    private static func named(_ places: [SendPlace], for type: ArtifactType) -> [SendOffer] {
+        places.compactMap { place in
+            SendOutWords.name(of: place, for: type).map { SendOffer(place: place, title: $0) }
         }
     }
 }
@@ -69,6 +74,8 @@ public enum SendStep: Sendable, Equatable {
     private var madeHere: Set<SendId> = []
     /// The copies whose line the owner closed.
     private var closed: Set<SendId> = []
+    /// An older copy that the owner went back to.
+    private var wentBackTo: SendId?
 
     /// Whether the app on this Mac did not open the copy made for it.
     public private(set) var couldNotOpen = false
@@ -96,17 +103,20 @@ public enum SendStep: Sendable, Equatable {
             return place == .gmail && people == nil ? .whoTo : .pressed
         }
         guard let copy = shownCopy else { return nil }
-        let question = asked.values.first { $0.session == copy.session }
+        // One that is only opened on this Mac has no session, and asks nothing.
+        let question = copy.session.flatMap { its in asked.values.first { $0.session == its } }
         return question.map(SendStep.asking) ?? .copy(copy)
     }
 
-    /// The newest copy, while it says something: it isn't settled, it is there to
-    /// be opened, or it was made while the artifact is open.
-    private var shownCopy: ArtifactSend? {
-        guard let newest = copies.first, !closed.contains(newest.id) else { return nil }
-        let isThere = newest.state == .sent && (newest.link != nil || newest.file != nil)
-        let isSettled = [.sent, .notSent, .takenBack].contains(newest.state)
-        return madeHere.contains(newest.id) || isThere || !isSettled ? newest : nil
+    /// The copy whose line stands over the page: the one the owner went back to, or
+    /// the newest, while it says something. It isn't settled, it is there to be
+    /// opened, or it was made while the artifact is open.
+    public var shownCopy: ArtifactSend? {
+        let older = copies.first { $0.id == wentBackTo }
+        guard let copy = older ?? copies.first, !closed.contains(copy.id) else { return nil }
+        let isThere = copy.state == .sent && (copy.link != nil || copy.file != nil)
+        let isSettled = [.sent, .notSent, .takenBack].contains(copy.state)
+        return madeHere.contains(copy.id) || isThere || !isSettled ? copy : nil
     }
 
     /// The app to connect before a copy can go to a place. Nil when an account of
@@ -203,6 +213,7 @@ public enum SendStep: Sendable, Equatable {
         }
         guard case .done = control.state, let made = control.result else { return }
         madeHere.insert(made.send)
+        wentBackTo = nil
         await readAgain()
         await open(made.send)
         guard control === press else { return }
@@ -226,12 +237,20 @@ public enum SendStep: Sendable, Equatable {
     /// beside it would leave the owner with two of the same.
     private func openedAgain(in place: SendPlace, version: Int) async -> Bool {
         guard let copy = copies.first(where: { $0.place == place }), copy.version == version,
+            // What the owner left out is still in that file.
+            copy.file?.settled == false,
             let opened = Self.opened(copy), let app = DocumentApp(place), let apps,
             await apps.open(opened, in: app) == .opened
         else { return false }
+        goBack(to: copy)
+        return true
+    }
+
+    /// The owner went back to a copy: its line stands over the page again.
+    public func goBack(to copy: ArtifactSend) {
         closed.remove(copy.id)
         madeHere.insert(copy.id)
-        return true
+        wentBackTo = copy.id
     }
 
     private static func opened(_ copy: ArtifactSend) -> OpenedCopy? {

@@ -5,6 +5,7 @@ you take in becomes a version of your own. What you let go is not shown again.
 """
 
 import asyncio
+import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
@@ -96,6 +97,11 @@ async def artifact_came_back(
         return returned
     if len(returned.changes) > MOST_CHANGES:
         return refusal("not_brought_back", _TOO_MANY)
+    if returned.changes and params.file is None:
+        # Settling names it. Kept at every look, it would pile up.
+        kept = await _parts(context).blobs.put(came.data, MEDIA_TYPES["word"])
+        if isinstance(kept, Failure):
+            return kept
     handle = came.file.file
     return records.ArtifactCameBackReturns(
         came=records.CameBack(
@@ -161,6 +167,10 @@ async def artifact_settle(
 # --- the file that came back
 
 
+def _parts(context: LinkContext) -> CameBackParts:
+    return context.own.get(CameBackParts)
+
+
 async def _file_of(
     context: LinkContext, send: ArtifactSend, added: str | None
 ) -> _File | Refusal | Failure:
@@ -177,7 +187,7 @@ async def _kept(
     context: LinkContext, name: str, sha256: str
 ) -> _File | Refusal | Failure:
     """Give the file with these bytes, kept from now on for as long as a new one."""
-    blobs = context.own.get(CameBackParts).blobs
+    blobs = _parts(context).blobs
     held = await blobs.held_as(sha256)
     if isinstance(held, Failure):
         return held
@@ -185,6 +195,8 @@ async def _kept(
         return refusal("no_such", _NOT_HERE)
     handle = BlobHandle(held.sha256, held.size, MEDIA_TYPES["word"])
     renewed = await blobs.renew(handle)
+    if renewed is False:
+        return refusal("no_such", _NOT_HERE)
     data = renewed if isinstance(renewed, Failure) else await blobs.get(handle)
     return data if isinstance(data, Failure) else _File(HandedFile(name, handle), data)
 
@@ -197,18 +209,18 @@ async def _from_drive(
         return where
     if where is None:
         return refusal("no_such", _NOT_THERE)
-    parts = context.own.get(CameBackParts)
-    now = parts.connectors()
+    now = _parts(context).connectors()
     account, document = where
     if now.sent_documents is None or account not in now.document_accounts:
         return refusal("no_account", _NO_ACCOUNT)
     found = await now.sent_documents.read(account, document)
     if isinstance(found, Failure):
         return _not_read(found)
-    kept = await parts.blobs.put(found.word_file, MEDIA_TYPES["word"])
-    if isinstance(kept, Failure):
-        return kept
-    return _File(HandedFile(name, kept), found.word_file, found.changed_at)
+    data = found.word_file
+    handle = BlobHandle(
+        hashlib.sha256(data).hexdigest(), len(data), MEDIA_TYPES["word"]
+    )
+    return _File(HandedFile(name, handle), data, found.changed_at)
 
 
 def _not_read(failure: Failure) -> Refusal:
@@ -221,7 +233,7 @@ async def _compared(
     context: LinkContext, send: ArtifactSend, data: bytes, now: ArtifactAt
 ) -> Returned | Refusal | Failure:
     """Compare a file that came back with the one that was last agreed on."""
-    parts = context.own.get(CameBackParts)
+    parts = _parts(context)
     agreed = agreed_file(send)
     assert agreed is not None, "only a copy that comes back is compared"
     version = send.version if send.settled is None else send.settled.version

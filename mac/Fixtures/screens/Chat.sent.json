@@ -1422,7 +1422,15 @@
               "link": "https://drive.google.com/open?id=made-up-1",
               "effect": 41,
               "can_undo": true,
-              "why_not": null
+              "why_not": null,
+              "file": {
+                "name": "Studio visit.docx",
+                "blob": {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "bytes": 14210
+                },
+                "settled": false
+              }
             }
           ],
           "at_pos": 120

@@ -11,6 +11,8 @@ import Words
 /// What the list of changes is worked out from.
 private struct Looked: Equatable {
     let copies: [SendId]
+    /// Another once changes were settled, when another copy may have some too.
+    let files: [SentFile?]
     let version: Int
 }
 
@@ -76,7 +78,11 @@ struct SendingStrip: View {
         }
         // Found once the copies are known, once one was sent, once the text here is
         // another, and when the owner comes back from the app they changed it in.
-        .task(id: Looked(copies: sending.copies.map(\.id), version: shown.version)) {
+        .task(
+            id: Looked(
+                copies: sending.copies.map(\.id), files: sending.copies.map(\.file),
+                version: shown.version)
+        ) {
             await back.look(at: sending.copies)
         }
         .onReceive(
@@ -125,7 +131,10 @@ struct SendingStrip: View {
     }
 
     @ViewBuilder private var pressed: some View {
-        if let press = sending.press, press.state.isAtAnEnd || press.state == .notConfirmed {
+        // One that is done still has its file to open, or its line to read.
+        if let press = sending.press, press.state != .done,
+            press.state.isAtAnEnd || press.state == .notConfirmed
+        {
             PageActAfter(
                 control: press, zone: context.zone, tryAgain: { await sending.tryAgain() },
                 pressAgain: nil)
@@ -248,10 +257,10 @@ private struct SendLine: View {
             Phrase(SendOutWords.changedSince, .note)
         }
         if back.comesBack(copy) {
-            if back.state == .quiet {
-                Phrase(SendOutWords.comeBack, .note)
-            } else {
+            if back.lookedInto == copy.id, back.state != .quiet {
                 LookSaid(back: back)
+            } else {
+                Phrase(SendOutWords.comeBack, .note)
             }
         }
         if let why = copy.whyNot {

@@ -37,6 +37,8 @@ public enum LookTrouble: Sendable, Equatable {
 
     /// What there is to show.
     public private(set) var state = State.quiet
+    /// The copy that the owner pressed to look at last.
+    public private(set) var lookedInto: SendId?
     /// The ids of the changes that are picked.
     public private(set) var picked: Set<String> = []
     /// The press that settles them. Nil before one.
@@ -92,6 +94,7 @@ public enum LookTrouble: Sendable, Equatable {
         guard state != .looking, mayLook else { return }
         let look = begin()
         defer { end(look) }
+        lookedInto = copy.id
         state = .looking
         let answer = await came(from: copy)
         // The owner may have closed the line before the answer.
@@ -125,9 +128,18 @@ public enum LookTrouble: Sendable, Equatable {
         copy.state == .sent && copy.file != nil && (copy.place == .googleDrive || apps != nil)
     }
 
+    /// The newest copy in each app whose changes come back, the newest first.
+    public func comingBack(of copies: [ArtifactSend]) -> [ArtifactSend] {
+        var places: Set<SendPlace> = []
+        return copies.filter { comesBack($0) && places.insert($0.place).inserted }
+    }
+
     private func show(_ came: CameBack, of copy: ArtifactSend) {
-        if case .changed(let shown, let before) = state, shown.id == copy.id, before == came {
-            // The same again: what the owner picked stays picked.
+        if case .changed(let shown, let before) = state, shown.id == copy.id,
+            before.version == came.version, before.changes == came.changes
+        {
+            // The same again, so what the owner picked stays picked. The file itself
+            // may have other bytes: Google makes it anew at each look.
             return
         }
         press = nil

@@ -14,6 +14,8 @@ public enum SendOutWords {
     public static let openIn: AppWords = "Open in"
     /// Looks for what was changed in a copy.
     public static let look: AppWords = "Look for changes"
+    /// Over the apps whose copies can be looked at.
+    public static let lookIn: AppWords = "Look for changes in"
     /// While it looks.
     public static let looking: AppWords = "Looking for changes…"
     /// Under a copy whose changes come back.
