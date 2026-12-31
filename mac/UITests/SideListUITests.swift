@@ -70,6 +70,14 @@ final class SideListUITests: XCTestCase {
         let fourth = button("Dinner on Friday", in: app)
         XCUIElement.perform(withKeyModifiers: .shift) { fourth.click() }
         XCTAssertTrue(app.staticTexts["4 selected"].waitForExistence(timeout: drawn))
+        // "Move" is a menu, so VoiceOver could miss it.
+        let move = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Move' OR title == 'Move'")
+        ).firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: drawn), app.debugDescription)
+        move.click()
+        XCTAssertTrue(
+            app.menuItems["Take out of folder"].firstMatch.waitForExistence(timeout: drawn))
     }
 
     @MainActor func testDeletingAllAsksWithTheNumber() {
