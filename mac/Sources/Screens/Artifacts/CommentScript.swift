@@ -44,7 +44,8 @@ enum CommentScript {
             Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set.call(node, text)
         const tell = said => say(JSON.stringify(said))
 
-        const id = /^p-[0-9a-f]{12}$/
+        // A part's id, or a cell's in a sheet: its row's and its column's.
+        const id = /^p-[0-9a-f]{12}(\.p-[0-9a-f]{12})?$/
         // Slides stand in a shadow of their own, where the document doesn't look.
         const shadows = () =>
             [...all(document, '[data-slides]')].map(shadowOf).filter(Boolean)
@@ -102,8 +103,10 @@ enum CommentScript {
             return null
         }
 
-        // A press on something of the page's own is for the page.
-        const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button]'
+        // A press on something of the page's own is for the page. A number that
+        // shows the rows behind it is one too.
+        const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button],'
+            + ' [data-behind]'
         // A drawing has each line of its words by itself, or only says what it is.
         const drawnText = node => {
             const line = closest(node, 'text')

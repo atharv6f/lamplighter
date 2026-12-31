@@ -1420,5 +1420,8 @@
         }
       }
     }
-  ]
+  ],
+  "local": {
+    "artifact.comment_open": "c-000000000001"
+  }
 }

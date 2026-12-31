@@ -316,8 +316,11 @@ struct ChatView: View {
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
         }
-        if let part = chat.comments.pressed {
-            PressedPartLine(part: part) { chat.comments.letGo() }
+        if chat.comments.takeTheNext {
+            let part = chat.comments.pressed
+            PressedPartLine(
+                label: part?.label ?? chat.comments.answering?.label, marked: part?.shownMarked
+            ) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -589,7 +592,7 @@ private struct ChatComposerView<Plugged: View>: View {
                 plugged
             },
             send: {
-                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
+                if let run = composer.stops, !chat.hasDraft, !chat.comments.takeTheNext {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
@@ -604,7 +607,7 @@ private struct ChatComposerView<Plugged: View>: View {
         .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
         // With no part pressed, Escape is for whatever else takes it.
         .onExitCommand(
-            perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }
+            perform: chat.comments.takeTheNext ? { chat.comments.letGo() } : nil
         )
         .disabled(context.acts == nil)
         .overlay { DropHere() }

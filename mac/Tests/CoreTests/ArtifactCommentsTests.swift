@@ -17,13 +17,13 @@ private func part(_ number: Int) -> PartId {
 }
 
 /// An artifact with this many parts.
-private func shown(parts: Int = 2) throws -> ShownArtifact {
+private func shown(parts: Int = 2, type: ArtifactType = .document) throws -> ShownArtifact {
     let text = (1...parts).map {
         #"{"id":"\#(part($0).rawValue)","kind":"text","name":"","settings":{},"body":{}}"#
     }
     return ShownArtifact(
         artifact: Artifact(
-            id: id, type: .document, title: "Picnic plan", private: false, outside: false,
+            id: id, type: type, title: "Picnic plan", private: false, outside: false,
             version: 7),
         version: 7,
         look: ArtifactLook(
@@ -34,10 +34,10 @@ private func shown(parts: Int = 2) throws -> ShownArtifact {
             [ArtifactPart].self, from: Data("[\(text.joined(separator: ","))]".utf8)))
 }
 
-private func press(_ part: String?, _ label: String = "What to bring", words: String = "")
-    -> SaidPress
-{
-    SaidPress(part: part, label: label, words: words, before: "a ", after: " b")
+private func press(
+    _ part: String?, _ label: String = "What to bring", words: String = "", at: String? = nil
+) -> SaidPress {
+    SaidPress(part: part, at: at, label: label, words: words, before: "a ", after: " b")
 }
 
 private func at(_ minute: Int) -> Time {
@@ -51,11 +51,12 @@ private func text(_ words: String, _ source: TextSource = .you) -> MarkedText {
 /// A comment whose lines are in these states, a minute apart.
 private func comment(
     _ name: String, _ states: CommentState..., on place: Int? = 1, from minute: Int = 0,
-    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil
+    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil, inChat: Bool = true
 ) -> LinkRecords.Comment {
     LinkRecords.Comment(
         id: CommentId(rawValue: name), artifact: id, part: place.map(part),
-        label: place == nil ? nil : "What to bring", session: chat, changed: changed,
+        label: place == nil ? nil : "What to bring", session: chat,
+        writtenInChat: inChat, changed: changed,
         parts: parts.map(part),
         lines: states.enumerated().map { place, state in
             let mine = [.waiting, .undone, .kept].contains(state)
@@ -93,15 +94,23 @@ private func comment(
     #expect(much.label == RecordText(String(repeating: "x", count: 59) + "…"))
 }
 
-@Test func onAPageOfOnePartTheThingPressedIsWhatTheCommentIsAbout() throws {
-    let pressed = try #require(PressedPart(press(nil, "Rent"), in: shown(parts: 1)))
+@Test func inAPageTheThingPressedIsWhatTheCommentIsAbout() throws {
+    let page = try shown(parts: 1, type: .page)
+    let pressed = try #require(PressedPart(press(nil, "Rent", at: "main > p"), in: page))
     #expect(pressed.part == part(1))
-    #expect(pressed.marked == MarkedWords(before: "", words: "Rent", after: ""))
+    #expect(pressed.marked == MarkedWords(before: "", words: "Rent", after: "", at: "main > p"))
     #expect(pressed.shownMarked == nil)
     // No more goes along than the label shows.
     let long = String(repeating: "x", count: 100)
-    let cut = try #require(PressedPart(press(nil, long), in: shown(parts: 1)))
+    let cut = try #require(PressedPart(press(nil, long, at: "p"), in: page))
     #expect(cut.label == RecordText((cut.marked?.words ?? "") + "…"))
+    // A drawing says nothing, and is named all the same.
+    let silent = try #require(PressedPart(press(nil, " ", at: "svg"), in: page))
+    #expect(silent.label == RecordText("Something here"))
+    #expect(silent.marked?.words == "")
+    #expect(PressedPart(press(nil, "Rent"), in: page) == nil)
+    let words = try #require(PressedPart(press(nil, "Rent", words: "Rent"), in: page))
+    #expect(words.marked == MarkedWords(before: "a ", words: "Rent", after: " b"))
 }
 
 @Test func onlyWhatTheScriptCanSayIsHeard() {
@@ -112,8 +121,14 @@ private func comment(
             == .pressed(SaidPress(part: nil, label: "a", words: "", before: "", after: "")))
     #expect(SaidByPage(#"{"say":"let_go"}"#) == .letGo)
     #expect(SaidByPage(#"{"say":"began"}"#) == .began)
-    #expect(SaidByPage(#"{"say":"place","top":-12}"#) == .place(-12))
-    #expect(SaidByPage(#"{"say":"place","top":null}"#) == .place(nil))
+    let place = PlaceInPage(left: 1, top: -2, width: 3, height: 4)
+    #expect(SaidByPage(#"{"say":"places","places":{"c1":[1,-2,3,4]}}"#) == .places(["c1": place]))
+    #expect(SaidByPage(#"{"say":"places","places":{"c1":[1,2,3]}}"#) == nil)
+    let over =
+        #"{"say":"over","press":{"part":null,"at":"p","label":"a","words":"","before":"","after":""},"box":[1,-2,3,4]}"#
+    let press = SaidPress(part: nil, at: "p", label: "a", words: "", before: "", after: "")
+    #expect(SaidByPage(over) == .over(PartUnderPointer(press, at: place)))
+    #expect(SaidByPage(#"{"say":"over"}"#) == .over(nil))
     #expect(SaidByPage(#"{"say":"scrolled","to":"x"}"#) == .scrolled("x"))
     #expect(SaidByPage(#"{"say":"pressed"}"#) == nil)
     #expect(SaidByPage(#"{"say":"send"}"#) == nil)
@@ -131,7 +146,8 @@ private func comment(
     ])
     #expect(cards.cards.map(\.id.rawValue) == ["asks", "done", "working", "again"])
     #expect(cards.done.map(\.id.rawValue) == ["done"])
-    #expect(cards.working == [part(1).rawValue])
+    // One on all of it has no place to mark.
+    #expect(cards.cards.map { $0.mark?.isWorking } == [false, false, true, nil])
     #expect(cards.changed == [part(2), part(3)].map(\.rawValue))
     // The Undo before a reply says nothing on the card, and the next press
     // still names the last line.
@@ -224,7 +240,7 @@ private func comment(
 {
     let rig = await Beside()
     rig.comments.press(press(part(2).rawValue, words: "bread"), in: try shown())
-    #expect(rig.beside.marks.contains(#""pressed":"\#(part(2).rawValue)""#))
+    #expect(rig.beside.marks.contains(#""key":"pressed","part":"\#(part(2).rawValue)""#))
     async let sent = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
     #expect(rig.comments.pressed == nil)
@@ -356,17 +372,160 @@ private func comment(
     #expect(rig.comments.problems.isEmpty)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func oneCardStandsBesideItsPartAndIsFollowed()
+@MainActor @Test(.timeLimit(.minutes(1))) func eachCommentIsMarkedAndItsPlaceIsKnown()
     async throws
 {
     let rig = await Beside()
-    await rig.holds([comment("c1", .waiting, .done, on: 2, parts: [2])])
-    #expect(rig.beside.besideItsPart?.id.rawValue == "c1")
-    #expect(rig.beside.marks.contains(#""follow":"\#(part(2).rawValue)""#))
-    rig.beside.heard(#"{"say":"place","top":140}"#)
-    #expect(rig.beside.place == 140)
-    rig.comments.show(CommentId(rawValue: "c1"), on: id)
-    #expect(rig.beside.partToShow == part(2).rawValue)
+    await rig.holds([
+        comment("c1", .waiting, .done, on: 2, parts: [2]), comment("c2", .waiting, on: 1),
+    ])
+    let c1 = CommentId(rawValue: "c1")
+    #expect(rig.beside.marks.contains(#""key":"c1","part":"\#(part(2).rawValue)""#))
+    rig.beside.heard(#"{"say":"places","places":{"c1":[0,140,10,10]}}"#)
+    #expect(rig.beside.place(of: c1)?.top == 140)
+    #expect(rig.beside.place(of: CommentId(rawValue: "c2")) == nil)
+    rig.comments.show(c1, on: id)
+    #expect(rig.beside.placeToShow?.contains(part(2).rawValue) == true)
+    #expect(rig.comments.opened == c1)
+    // Out of the way, nothing of them is marked. Going to one brings them back.
+    rig.comments.hide(true)
+    #expect(!rig.beside.marks.contains("c1"))
+    #expect(rig.comments.opened == nil)
+    rig.comments.open(c1)
+    #expect(rig.beside.marks.contains("c1"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whatIsWrittenAtThePartOpensItsCardThereAtOnce()
+    async throws
+{
+    let rig = await Beside()
+    rig.comments.press(press(part(2).rawValue), in: try shown())
+    // A press in a document may be the start of typing there.
+    #expect(!rig.comments.isWriting)
+    rig.beside.write()
+    #expect(rig.comments.isWriting)
+    rig.comments.draft = "Shorter"
+    async let sent: Void = rig.comments.sendFromThere()
+    let call = await sentCall(rig.farEnd)
+    guard case .object(let params)? = call["params"], case .string(let made)? = params["comment"]
+    else {
+        Issue.record("no comment was sent")
+        return
+    }
+    #expect(params["written_in_chat"] == .bool(false))
+    #expect(rig.comments.draft.isEmpty && !rig.comments.isWriting && rig.comments.pressed == nil)
+    #expect(rig.comments.opened?.rawValue == made)
+    #expect(try rig.card(made).onItsWay == .sending)
+    #expect(try rig.card(made).lines.map(\.text.text) == ["Shorter"])
+    let saved = comment(made, .waiting, on: 2, inChat: false)
+    await rig.farEnd.write(
+        resultLine(callNumber(call), ArtifactCommentReturns(comment: saved, atPos: 2)))
+    await sent
+    #expect(try rig.card(made).onItsWay == nil)
+    await rig.holds([comment(made, .waiting, .asks, on: 2, inChat: false)])
+    #expect(try rig.card(made).state == .asks)
+    #expect(rig.beside.cards.cards.count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whatWasNotTakenComesBackIntoTheFieldAtThePart()
+    async throws
+{
+    let rig = await Beside()
+    rig.comments.takeBack = { _ in
+        Issue.record("it went into the chat's own field")
+        return true
+    }
+    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.write()
+    rig.comments.draft = "Shorter"
+    async let sent: Void = rig.comments.sendFromThere()
+    await rig.refuse("no_such")
+    await sent
+    #expect(rig.comments.draft == "Shorter")
+    #expect(rig.comments.isWriting && rig.comments.pressed?.part == part(1))
+    #expect(rig.comments.refusedThere != nil && rig.comments.refused == nil)
+    #expect(rig.beside.cards.cards.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressInAPageOpensTheFieldUnlessWordsAreMarked()
+    async throws
+{
+    let rig = await Beside()
+    let page = try shown(parts: 1, type: .page)
+    rig.comments.press(press(nil, "Rent", at: "p"), in: page)
+    #expect(rig.comments.isWriting)
+    rig.comments.draft = "Red"
+    rig.comments.press(press(nil, "Rent", words: "Rent"), in: page)
+    #expect(!rig.comments.isWriting)
+    // What was typed is there again at the next part.
+    rig.comments.write()
+    #expect(rig.comments.draft == "Red")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReplyFromTheChatGoesUnderTheAnswerThere()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([comment("c1", .waiting, .asks)])
+    let card = try #require(rig.comments.rows.first?.card)
+    rig.comments.replies[card.id] = "Typed in the card"
+    rig.comments.answer(card)
+    #expect(rig.comments.takeTheNext)
+    async let replied = rig.comments.reply("Rye")
+    let sent = await rig.answer(
+        ArtifactCommentReplyReturns(comment: comment("c1", .waiting, .asks, .waiting), atPos: 2))
+    #expect(await replied)
+    #expect(sent["text"] == .string("Rye") && sent["after"] == .int(2))
+    #expect(!rig.comments.takeTheNext)
+    #expect(rig.comments.replies[card.id] == "Typed in the card")
+    rig.comments.answer(card)
+    async let again = rig.comments.reply("Rye")
+    await rig.refuse("changed_since_shown")
+    #expect(await again == false)
+    #expect(rig.comments.answering == card)
+}
+
+@Test func aCommentWrittenAtThePartIsOneRowThatSaysWhereItStands() {
+    let rows = commentRows(comment("c", .waiting, .asks, .waiting, .done, inChat: false))
+    #expect(rows.map(\.isWrittenInChat) == [false])
+    #expect(rows.first?.card?.state == .done)
+    let working = commentRows(comment("c", .waiting, .asks, .waiting, inChat: false))
+    #expect(working.first?.card?.state == .working && working.first?.answer == nil)
+    #expect(
+        commentRows(comment("c", .waiting, .done, .undone, inChat: false)).first?.undone == true)
+}
+
+@Test func onlyTheNewestAnswerInTheChatTakesAPress() {
+    let rows = commentRows(comment("c", .waiting, .done, .waiting, .asks))
+    #expect(rows.map { $0.card != nil } == [false, true])
+    #expect(commentRows(comment("c", .waiting, .done, .waiting)).allSatisfy { $0.card == nil })
+}
+
+@Test func aCardStandsUnderItsPlaceAndNeverPastAnEdge() {
+    func card(_ left: Double, _ top: Double) -> [Double] {
+        let at = PlaceInPage(left: left, top: top, width: 50, height: 20)
+            .card(width: 300, height: 100, in: (width: 600, height: 400))
+        return [at.left, at.top]
+    }
+    #expect(card(40, 60) == [40, 90])
+    // No room under it, so it stands over it.
+    #expect(card(500, 350) == [300, 240])
+    // Scrolled out, it stays in view.
+    #expect(card(40, -500) == [40, 0])
+    #expect(card(40, 900) == [40, 300])
+    // Something taller than the page leaves no room on either side.
+    let tall = PlaceInPage(left: 0, top: 10, width: 50, height: 900)
+        .card(width: 300, height: 100, in: (width: 600, height: 400))
+    #expect(tall.top == 300)
+}
+
+@Test func foldedCommentsStandByTheirPlacesAndNeverOnEachOther() {
+    func at(_ top: Double) -> PlaceInPage {
+        PlaceInPage(left: 0, top: top, width: 10, height: 20)
+    }
+    let tops = FoldedPlaces.tops(
+        [at(100), nil, at(90), at(-50), at(900), at(-5)], each: 34, in: 400)
+    #expect(tops == [124, 0, 90, nil, nil, 34])
 }
 
 /// Sends a comment and drops the link before its answer. The composer the
@@ -492,12 +651,12 @@ private func comment(
     rig.comments.show(name, on: id)
     // The page before it closes only now.
     rig.comments.closed(ArtifactId(rawValue: "a-00000000000b"))
-    #expect(rig.beside.partToShow == part(2).rawValue)
+    #expect(rig.beside.placeToShow != nil)
     rig.comments.cameIntoView()
-    #expect(rig.beside.partToShow == nil)
+    #expect(rig.beside.placeToShow == nil)
     #expect(rig.comments.shown?.comment == name)
     rig.comments.show(name, on: id)
-    #expect(rig.beside.partToShow == part(2).rawValue)
+    #expect(rig.beside.placeToShow != nil)
     rig.comments.closed(id)
     #expect(rig.comments.shown == nil)
 }

@@ -164,7 +164,7 @@ import Words
     /// into an empty composer.
     public func send() async {
         guard let sends, canSend else { return }
-        if comments.pressed != nil, attachments?.all.isEmpty != false {
+        if comments.takeTheNext, attachments?.all.isEmpty != false {
             return await sendComment()
         }
         let text = draft
@@ -184,7 +184,8 @@ import Words
     private func sendComment() async {
         let text = draft
         draft = ""
-        await comments.send(text)
+        guard comments.answering != nil else { return await comments.send(text) }
+        if await !comments.reply(text), draft.isEmpty { draft = text }
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and

@@ -391,7 +391,9 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
     @Test(.timeLimit(.minutes(2))) func commentsMarkAndFindThePartsOfASlide() async throws {
         let page = try await HandledPage()
         defer { page.close() }
-        let marks = PageMarks(pressed: nil, working: [list], changed: [], follow: nil).text
+        let marks = PageMarks(
+            comments: [PageMark(key: "c1", part: list, marked: nil, isWorking: true)]
+        ).text
         _ = try await page.page.call("mark", of: CommentScript.name, with: marks)
         let marked = """
             const at = deck.querySelector('[data-lamplighter]')
@@ -401,7 +403,8 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         // The marks come back in a new version.
         try await page.fill(2, "Rolls")
         #expect(try await comesTrue { try await page.ask(marked) == list + "3px" })
-        _ = try await page.page.call("show", of: CommentScript.name, with: id(11))
+        let other = PageMark(key: "c2", part: id(11), marked: nil).text
+        _ = try await page.page.call("show", of: CommentScript.name, with: other)
         let shown = "return String(deck.querySelector('\(part(id(11)))').offsetHeight > 0)"
         #expect(try await page.ask(shown) == "true")
     }

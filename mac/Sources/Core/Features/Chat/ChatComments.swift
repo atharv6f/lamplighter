@@ -1,6 +1,7 @@
 // The owner's comments on the artifacts of one chat: the part they pressed,
-// the comments on their way, and what each press on a card came to. The
-// service's record of the comments is a read the chat's page holds.
+// what they write there, the comments on their way, and what each press on a
+// card came to. The service's record of the comments is a read the chat's page
+// holds.
 
 import LinkRecords
 import Observation
@@ -9,11 +10,24 @@ import Observation
 @MainActor @Observable public final class ChatComments {
     /// The part the next message goes to. Nil while it goes to the chat.
     public private(set) var pressed: PressedPart?
+    /// Whether the field at that part is open.
+    public private(set) var isWriting = false
+    /// What the owner typed in that field and has not sent. It stays when the
+    /// field closes, and is there again at the next part.
+    public var draft = ""
+    /// The answer the next message in the chat replies to.
+    public private(set) var answering: CommentCard?
+    /// The one comment whose card is open. The others are folded.
+    public private(set) var opened: CommentId?
+    /// Whether the comments and their marks are out of the page's way.
+    public private(set) var areHidden = false
     /// The comment the owner went to from the chat.
     public private(set) var shown: ShownComment?
-    /// The refusal of the last comment sent, drawn above the composer until
-    /// the next press.
+    /// The refusal of the last comment written in the chat, drawn above the
+    /// composer until the next press.
     public private(set) var refused: ActAfter?
+    /// The refusal of the last one written at a part, drawn there.
+    public private(set) var refusedThere: ActAfter?
     /// The comments with a press on its way.
     public private(set) var busy: Set<CommentId> = []
     /// What the last press on a card came to, when it did not work.
@@ -62,28 +76,103 @@ import Observation
         let rows = saved.flatMap(commentRows).sorted {
             ($0.at?.date ?? .distantFuture) < ($1.at?.date ?? .distantFuture)
         }
+        return rows + notInTheList(held).flatMap(\.rows)
+    }
+
+    private func notInTheList(_ held: Set<CommentId>) -> [CommentSend] {
         // A list asked for after a comment was saved says itself what became
         // of it.
         let number = loader.answerNumber(Calls.sessionComments, read)
-        let notHeld = sends.filter { !held.contains($0.id) && ($0.savedBefore ?? .max) >= number }
-        return rows + notHeld.flatMap(\.rows)
+        return sends.filter { !held.contains($0.id) && ($0.savedBefore ?? .max) >= number }
+    }
+
+    /// The open comments on an artifact, from its own list, `saved`, and from
+    /// what the chat knows of already.
+    func cards(on artifact: ArtifactId, from saved: [Comment]) -> CommentCards {
+        let ofChat = loader.newestAnswer(Calls.sessionComments, read)?.comments ?? []
+        let held = Set(saved.map(\.id))
+        // One of the two lists comes first, and a card would blink between them.
+        let sooner = ofChat.filter { $0.artifact == artifact && !held.contains($0.id) }
+        let sent = notInTheList(held.union(ofChat.map(\.id)))
+            .filter { $0.params.artifact == artifact }
+        return CommentCards(saved + sooner, onTheirWay: sent.compactMap(\.card))
     }
 
     /// The owner pressed something in the page of an artifact. A press on
     /// what the artifact does not hold lets the part go.
     func press(_ said: SaidPress, in artifact: ShownArtifact) {
         guard canWrite else { return }
+        letGo()
+        opened = nil
         pressed = PressedPart(said, in: artifact)
+        // Nobody types in a page, and on slides a press on its own button says
+        // it. Elsewhere a press may be the start of typing, and words are marked
+        // to copy them too: there a button beside the part opens the field.
+        let isForAComment = [.page, .slides].contains(artifact.artifact.type) && said.words.isEmpty
+        if pressed != nil, isForAComment { write() }
+    }
+
+    /// The owner opened the field at the part pressed.
+    public func write() {
+        guard pressed != nil else { return }
+        isWriting = true
+        opened = nil
+        areHidden = false
+        refusedThere = nil
+    }
+
+    /// The owner replies in the chat to the answer there.
+    public func answer(_ card: CommentCard) {
+        guard canWrite else { return }
+        letGo()
+        answering = card
     }
 
     /// The owner lets the part go: the next message goes to the chat.
     public func letGo() {
         pressed = nil
+        isWriting = false
+        answering = nil
+    }
+
+    /// Whether the next message goes to a comment, and not to the chat.
+    public var takeTheNext: Bool { pressed != nil || answering != nil }
+
+    /// The owner pressed Escape in the page: what was opened last closes.
+    func escape() {
+        if pressed == nil { fold() }
+        letGo()
+    }
+
+    /// Opens a comment's card. It is the only one open.
+    public func open(_ comment: CommentId) {
+        letGo()
+        opened = comment
+        areHidden = false
+    }
+
+    /// Folds the open card. What was typed in it stays.
+    public func fold() {
+        opened = nil
+        question = nil
+    }
+
+    /// Takes the comments and their marks out of the page's way, or puts them
+    /// back.
+    public func hide(_ hides: Bool) {
+        areHidden = hides
+        if hides {
+            letGo()
+            fold()
+        }
     }
 
     /// The artifact's page closed, or another one took its place.
     public func closed(_ artifact: ArtifactId) {
-        if pressed?.artifact == artifact { pressed = nil }
+        if pressed?.artifact == artifact { letGo() }
+        opened = nil
+        areHidden = false
+        refusedThere = nil
         // The owner may be on the way to a comment on another one.
         if shown?.artifact == artifact { shown = nil }
         question = nil
@@ -91,6 +180,7 @@ import Observation
 
     /// The owner went to a comment from the chat.
     public func show(_ comment: CommentId, on artifact: ArtifactId) {
+        open(comment)
         shown = ShownComment(comment: comment, artifact: artifact, isInView: false)
     }
 
@@ -100,17 +190,47 @@ import Observation
         shown?.isInView = true
     }
 
-    /// Sends a comment on the part pressed. A text that saved nothing goes
-    /// back into the composer, with the part pressed again.
+    /// Sends what the owner typed at the part. Its card opens there at once, and
+    /// the answer comes in it.
+    public func sendFromThere() async {
+        guard pressed != nil, draft.contains(where: { !$0.isWhitespace }) else { return }
+        let text = draft
+        draft = ""
+        await send(text, writtenInChat: false)
+    }
+
+    /// Sends what the owner typed in the chat about the part pressed. A text
+    /// that saved nothing goes back into the composer, with the part pressed
+    /// again.
     func send(_ text: String) async {
+        await send(text, writtenInChat: true)
+    }
+
+    /// Sends what the owner typed in the chat under an answer. It gives whether
+    /// it was saved.
+    func reply(_ text: String) async -> Bool {
+        guard let card = answering else { return false }
+        answering = nil
+        let typed = replies[card.id]
+        replies[card.id] = text
+        let saved = await reply(card)
+        replies[card.id] = typed
+        if !saved, !takeTheNext { answering = card }
+        return saved
+    }
+
+    private func send(_ text: String, writtenInChat: Bool) async {
         guard let acts, let part = pressed else { return }
         let send = CommentSend(
             ArtifactCommentParams(
                 comment: acts.newComment(), artifact: part.artifact, part: part.part,
-                version: part.version, marked: part.marked, text: text, session: session),
+                version: part.version, marked: part.marked, text: text, session: session,
+                writtenInChat: writtenInChat),
             on: part, control: acts.control(for: Calls.artifactComment))
         refused = nil
-        pressed = nil
+        refusedThere = nil
+        letGo()
+        if !writtenInChat { opened = send.id }
         sends.append(send)
         await send.control.press(send.params)
         settle(send)
@@ -121,6 +241,7 @@ import Observation
     public func tryAgain(_ comment: CommentId) async {
         guard let send = sends.first(where: { $0.id == comment }) else { return }
         refused = nil
+        refusedThere = nil
         if send.control.state == .notConfirmed {
             await send.control.tryAgain()
         } else {
@@ -199,6 +320,8 @@ import Observation
             ArtifactCommentUndoParams(comment: card.id, after: card.last, upTo: upTo), on: card)
         if let later = result?.changedUpTo {
             question = LaterChange(card: card, upTo: later)
+            // The question is on its card, or in the chat under its answer.
+            if !card.isWrittenInChat || opened != nil { opened = card.id }
         }
     }
 
@@ -226,15 +349,30 @@ import Observation
         case .done:
             send.savedBefore = loader.sendNumber(Calls.sessionComments, read)
             return
-        case .refused(let refusal): refused = refusedAfter(refusal)
+        case .refused(let refusal):
+            let why = refusedAfter(refusal)
+            if send.params.writtenInChat { refused = why } else { refusedThere = why }
         case .ended(.notSent): break
         default: return settleLater(send)
         }
-        // With other words in the composer it stays a row of its own, which
-        // says that it was not saved.
-        guard takeBack(send.params.text) else { return }
+        // With other words in its place it stays by itself, and says that it
+        // was not saved.
+        guard send.params.writtenInChat ? takeBack(send.params.text) : takeBackThere(send) else {
+            return
+        }
         sends.removeAll { $0 === send }
         if pressed == nil { pressed = send.part }
+    }
+
+    /// Puts a text that saved nothing back into the field at its part, unless
+    /// the owner writes something else by now.
+    private func takeBackThere(_ send: CommentSend) -> Bool {
+        guard draft.isEmpty, !takeTheNext else { return false }
+        draft = send.params.text
+        pressed = send.part
+        isWriting = true
+        if opened == send.id { opened = nil }
+        return true
     }
 
     /// A send with no answer goes once more by itself when the link is back
@@ -290,20 +428,29 @@ public struct LaterChange: Sendable, Equatable {
     /// then.
     var savedBefore: Int?
 
+    private var way: CommentOnItsWay {
+        switch control.state {
+        case .refused, .ended(.notSent): .notSaved
+        case .notConfirmed, .ended: .notConfirmed
+        default: .sending
+        }
+    }
+
     /// Its rows until the service's list holds it: as the service gave it
     /// once it is saved, and as it was typed before that.
     var rows: [CommentRow] {
         if let saved = control.result?.comment { return commentRows(saved) }
-        let onItsWay: CommentOnItsWay =
-            switch control.state {
-            case .refused, .ended(.notSent): .notSaved
-            case .notConfirmed, .ended: .notConfirmed
-            default: .sending
-            }
         let row = CommentRow(
             comment: id, line: 1, artifact: params.artifact, label: part.label,
-            words: .typed(RecordText(params.text)), first: nil, onItsWay: onItsWay, answer: nil,
-            undone: false, at: nil)
+            isWrittenInChat: params.writtenInChat, words: .typed(RecordText(params.text)),
+            first: nil, onItsWay: way, answer: nil, undone: false, landedIn: nil, card: nil,
+            at: nil)
         return [row]
+    }
+
+    /// Its card until then. Nil once it was kept or undone meanwhile.
+    var card: CommentCard? {
+        if let saved = control.result?.comment { return CommentCard(saved) }
+        return CommentCard(params, on: part, way)
     }
 }
