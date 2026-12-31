@@ -42,6 +42,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case handedOn(Item)
     /// The offer to do the same again every week.
     case keepGoing(KeepGoingRow)
+    /// A job set up in the chat, which goes on by itself now.
+    case keptJob(KeptJobRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -60,6 +62,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let item): "use:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
+        case .keptJob(let row): "kept:" + row.id.rawValue
         }
     }
 
@@ -75,7 +78,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing: false
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob: false
         }
     }
 
@@ -265,6 +268,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let thought = thoughtBefore(input.items, runs: input.runs)
     let inTheTalk = wordsInTheTalk(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
+    let kept = keptJobs(in: input.items)
     let needed = appsNeeded(input.items)
     var rows: [ChatRow] = []
     /// Where each run's rows begin: none of them stands above its first item.
@@ -326,6 +330,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
+            if run.state == .ended { rows += kept[id] ?? [] }
         }
     }
     endSteps()

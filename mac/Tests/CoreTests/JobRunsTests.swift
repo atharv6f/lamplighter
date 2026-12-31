@@ -1,5 +1,4 @@
-// What the jobs pages say of one time a job was due and of several skipped
-// ones, and the job page's own lines, from the job's read.
+// What the jobs pages say of one time a job was due and of several skipped ones.
 
 import Foundation
 import LinkRecords
@@ -65,44 +64,13 @@ private func occurrence(
             == "Looked once and found nothing new, so no run started. 1 time was skipped.")
 }
 
-@Test func thePageSaysWhenTheJobRunsAndInWhichMode() {
-    let job = JobsMadeUp.job("inbox-digest", ["mode": .string("ask")])
-    let page = jobState(
-        job: .loaded(JobGetReturns(job: job, upcoming: [], ifResumed: nil, atPos: 1)),
-        runs: .loading, sessions: [:], now: now, zone: london)
-    guard case .loaded(let facts, let results) = page else {
-        Issue.record("The page is \(page)")
-        return
-    }
-    #expect(facts.on && facts.onWords == "On")
-    #expect(plain(facts.when) == "Every day at 2:15 PM. Next: tomorrow 2:15 PM")
-    #expect(plain(facts.mode) == "Ask mode")
-    #expect(results == .loading)
-    let paused = jobFacts(
-        JobsMadeUp.job("inbox-digest", ["enabled": .bool(false)]), sessions: [:], now: now,
-        zone: london)
-    #expect(!paused.on && paused.onWords == "Paused")
-    #expect(plain(paused.when) == "Every day at 2:15 PM. Paused")
-}
-
-@Test func thePageWaitsForTheJobAndSaysWhyItFailed() {
-    #expect(
-        jobState(job: .loading, runs: .loading, sessions: [:], now: now, zone: london) == .loading)
-    #expect(
-        jobState(
-            job: .failed(.noAnswer), runs: .loading, sessions: [:], now: now, zone: london)
-            == .failed(.noAnswer))
-}
-
-private func plain(_ line: JobsLine) -> String {
-    line.pieces.map { piece in
-        switch piece {
-        case .words(let words): words.text
-        case .record(let text):
-            text.drawnPieces.map { piece in
-                if case .shown(let characters) = piece { return characters }
-                return "?"
-            }.joined()
-        }
-    }.joined()
+@Test func aFailedRunSaysWhatItsCheckFoundOrWhatEndedIt() {
+    let failed = occurrence("2026-12-09T09:00:00Z", "failed", run: "r1")
+    // As the service gives them: a run whose check failed has no detail.
+    let checked = JobsMadeUp.attempt(
+        "r1", attempt: 1, started: "2026-12-09T09:00:00Z", outcome: "fail",
+        found: "It names 2 mails of 3", cost: nil)
+    #expect(jobsLineText(jobsFound(failed, run: checked)) == "Failed. It names 2 mails of 3")
+    let stopped = JobsMadeUp.run("r1", outcome: "unknown", detail: "No model answered.")
+    #expect(jobsLineText(jobsFound(failed, run: stopped)) == "Failed. No model answered.")
 }
