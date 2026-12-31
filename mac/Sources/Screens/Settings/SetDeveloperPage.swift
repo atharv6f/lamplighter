@@ -217,15 +217,20 @@ private struct SetDeveloperPortField: View {
     let loader: ReadLoader
 
     var body: some View {
-        TextField(port.saved.map { "\($0)" } ?? "", text: $presses.typedPort)
-            .fieldLook()
-            .frame(width: 88)
-            .accessibilityLabel(Text(verbatim: SetDeveloperWords.port.text))
-            .disabled(!port.field.sends || port.act == .sending)
-            .onSubmit {
-                guard let rev = shownRev else { return }
-                Task { await presses.sendPort(shownRev: rev) { shownRev == rev } }
-            }
+        // Written out before it is a text: put into a label, 6006 is drawn as
+        // an amount, "6,006".
+        TextField(
+            text: $presses.typedPort, prompt: Text(verbatim: port.saved.map(String.init) ?? "")
+        ) {
+            Text(verbatim: SetDeveloperWords.port.text)
+        }
+        .fieldLook()
+        .frame(width: 88)
+        .disabled(!port.field.sends || port.act == .sending)
+        .onSubmit {
+            guard let rev = shownRev else { return }
+            Task { await presses.sendPort(shownRev: rev) { shownRev == rev } }
+        }
     }
 
     private var shownRev: Rev? {

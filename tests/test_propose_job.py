@@ -20,6 +20,7 @@ from lamplighter.adapters.job_proposal import (
 )
 from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.core import Turned, TurnEnd, Waiting, run_turn
 from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
@@ -44,6 +45,7 @@ from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
+from tests.no_places import no_places
 from tests.question_kit import DONE, asks, of_type, results
 from tests.run_history import SESSION, SPEC, inbound
 from tests.saved_jobs_kit import jobs_saved
@@ -98,6 +100,7 @@ def tool(
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
     skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
     saved: JobStore | None = None,
+    places: FindPlaces = no_places,
 ) -> JobProposals:
     return JobProposals(
         store,
@@ -106,6 +109,7 @@ def tool(
         lambda: phone_paired,
         lambda private: accounts,
         skills,
+        places,
         FakeClock(),
     )
 
@@ -127,7 +131,7 @@ def ran_once(store: Path) -> None:
     assert asyncio.run(ledger.record_tick((job_row(),), {}, ())) is None
 
 
-def saved(job_id: str, where: str = "their phone") -> ToolResult:
+def saved(job_id: str, where: str = "this Mac") -> ToolResult:
     return ToolResult(SAVED.format(job_id, where), is_error=False, effect="done")
 
 
@@ -201,6 +205,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         lambda: True,
         lambda private: {},
         any_skill,
+        no_places,
         FakeClock(),
     )
     zones[0] = ZONE
@@ -338,14 +343,14 @@ def test_a_job_with_times_says_its_days_or_is_sent_back(tmp_path: Path) -> None:
     assert propose(tool(tmp_path), hourly) == saved("evening-walk")
 
 
-def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
+def test_a_job_replies_on_this_mac_unless_it_asks_for_a_phone_that_is_paired(
     tmp_path: Path,
 ) -> None:
     given: JsonObject = {"channel": "telegram"}
     for place, phone_paired, fields, channel in (
-        ("paired", True, {}, "telegram"),
+        ("paired", True, {}, "terminal"),
         ("alone", False, {}, "terminal"),
-        ("kept", True, {"private": True}, "telegram"),
+        ("kept", True, {"private": True}, "terminal"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place

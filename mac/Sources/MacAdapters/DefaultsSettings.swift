@@ -46,7 +46,6 @@ public struct DefaultsSettings: AppSettings {
         case .notifyMe: "notifyMe"
         case .showDeveloper: "showDeveloper"
         case .sawPlanWelcome: "sawPlanWelcome"
-        case .jobsAsWeek: "jobsAsWeek"
         case .memoryByDate: "memoryByDate"
         }
     }

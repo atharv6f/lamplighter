@@ -16,7 +16,7 @@ A part made by other code may not fit this. It is left out, never an error.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.adapters.whiteboards.board import Arrow, Board, Box, Way
+from lamplighter.adapters.board_text import Arrow, Board, Box, Way
 from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, PartDraft
 
 BOARD = "board"

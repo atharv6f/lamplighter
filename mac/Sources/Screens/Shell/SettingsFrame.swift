@@ -17,6 +17,7 @@ struct SettingsSideMenu: View {
             // Out of the settings, to the page they were opened over.
             SideItem(SettingsFrameWords.back, icon: .back, isHere: false) {
                 navigation.leaveSettings()
+                SettingsWindow.of(navigation).left()
             }
         } pages: {
             ForEach(state.entries, id: \.self) { entry in
@@ -34,7 +35,7 @@ extension SettingsEntry {
     fileprivate var icon: Icon {
         switch self {
         case .general: .sliders
-        case .models: .chip
+        case .models: .model
         case .permissions: .hand
         case .notifications: .bell
         case .usage: .chart

@@ -11,8 +11,8 @@ from lamplighter.core import harness_texts
 from lamplighter.ports import Failure, OwnChange, PageStep
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
-    UsageGetParams,
-    UsageGetReturns,
+    UsageLimitsParams,
+    UsageLimitsReturns,
     UsageSetLimitsParams,
 )
 
@@ -115,18 +115,20 @@ def _line(limit: _Limit, value: str) -> str:
     return limit.no_limit if value == NONE else limit.line.format(to=value)
 
 
-async def _usage(asking: Asking) -> UsageGetReturns | Refusal | Failure:
-    return await asking.acts.read("usage.get", UsageGetParams(), UsageGetReturns)
+async def _usage(asking: Asking) -> UsageLimitsReturns | Refusal | Failure:
+    return await asking.acts.read(
+        "usage.limits", UsageLimitsParams(), UsageLimitsReturns
+    )
 
 
-def _written(limit: _Limit, usage: UsageGetReturns) -> str:
+def _written(limit: _Limit, usage: UsageLimitsReturns) -> str:
     amount: int | None = getattr(usage.limits, limit.field)
     return NONE if amount is None else limit.unit.write(amount)
 
 
 async def _now(limit: _Limit, asking: Asking) -> str | Refusal | Failure:
     found = await _usage(asking)
-    return _written(limit, found) if isinstance(found, UsageGetReturns) else found
+    return _written(limit, found) if isinstance(found, UsageLimitsReturns) else found
 
 
 async def _change(
@@ -138,7 +140,7 @@ async def _change(
     if not no_limit and (amount is None or amount <= 0):
         return cant_be(name, to, limit.unit.can_be)
     found = await _usage(asking)
-    if not isinstance(found, UsageGetReturns):
+    if not isinstance(found, UsageLimitsReturns):
         return found
     now = _written(limit, found)
     made = NONE if amount is None else limit.unit.write(amount)

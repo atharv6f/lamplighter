@@ -14,7 +14,7 @@ class AnsweredCall:
     """One call with a result: its tool, what it held, and what came back.
 
     `seq` is the result's. `is_error` is True for anything but a call that
-    worked.
+    worked. `harness` is the word of an answer the harness gave itself.
     """
 
     seq: int
@@ -22,6 +22,7 @@ class AnsweredCall:
     arguments: JsonObject
     text: str
     is_error: bool
+    harness: str | None = None
 
 
 def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
@@ -47,6 +48,7 @@ def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
         elif event.type == TOOL_RESULT:
             call_id = str(event.payload.get("call_id"))
             call = _taken(waiting, call_id)
+            harness = event.payload.get("harness")
             if call is not None:
                 call = as_it_ran(call, intents.pop(call_id, {}))
                 yield AnsweredCall(
@@ -55,6 +57,7 @@ def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
                     call.arguments or {},
                     str(event.payload.get("text", "")),
                     event.payload.get("is_error") is not False,
+                    harness if isinstance(harness, str) else None,
                 )
 
 

@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
-from lamplighter.core import ArtifactParts
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.core import ArtifactParts, artifact_replies
 from lamplighter.core.arguments_check import unsupported
-from lamplighter.core.artifact_looks import PLAIN
+from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -24,12 +24,14 @@ from lamplighter.ports import (
     ByRun,
     Failure,
     JsonObject,
+    Look,
     NewArtifact,
     SavedVersion,
     SentLink,
     SetLook,
     SetTitle,
     WritePart,
+    look_problem,
 )
 from tests.artifact_chat import (
     DOCUMENTS,
@@ -112,7 +114,9 @@ def test_the_type_alone_answers_how_to_write_one_and_makes_none(
     chat: ArtifactChat,
 ) -> None:
     (result,) = chat.run(call("make_artifact", type="document"))
-    assert result["text"] == DOCUMENTS.how_to
+    how = artifact_replies.HOW.format(how=DOCUMENTS.how_to)
+    assert plain_text(result).startswith(how)
+    assert "Nothing is made yet, so there is no id." in plain_text(result)
     assert "artifact" not in result
     assert asyncio.run(chat.world.library.all(True)) == ()
 
@@ -188,6 +192,53 @@ def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     assert "The look's text color #eeeeee is hard to read" in str(result["text"])
 
 
+def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    dark = {"page": "#123524", "heading_size": 40}
+    (result,) = chat.run(change(artifact_id, 1, look=dark))
+    assert result["is_error"] is True
+    said = str(result["text"])
+    assert said.startswith("Nothing was changed. The look's text color #1e1c19 is hard")
+    assert "#123524" in said and "The look stays as it was." in said
+    assert now(chat, artifact_id).version == 1
+    light = {**dark, "text": "#f5f1e6", "quiet": "#c9d3c4", "accent": "#e7b85c"}
+    chat.run(change(artifact_id, 1, look=light))
+    assert now(chat, artifact_id).look.page == "#123524"
+
+
+def test_a_look_asked_for_after_your_own_is_read_again_and_given(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    chosen = SetLook(1, LETTER)
+    asyncio.run(
+        chat.world.store.save(
+            ArtifactChange(artifact_id, "yours", (chosen,), YOU, "you", False, "")
+        )
+    )
+    dark = {"accent": "#123524"}
+    (told,) = chat.run(change(artifact_id, 1, look=dark))
+    assert "read it again and give the look then" in str(told["text"])
+    chat.run(change(artifact_id, 2, look=dark))
+    assert now(chat, artifact_id).look == replace(LETTER, accent="#123524")
+
+
+def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
+    chat: ArtifactChat,
+) -> None:
+    pale = {"text": "#eeeeee"}
+    asked = call("make_artifact", type="document", title="Picnic", text=PLAN, look=pale)
+    artifact_id = saved(chat.run(asked)[0])[0]
+    chat.run(change(artifact_id, 1, look={"heading_size": 40}))
+    assert now(chat, artifact_id).look.heading_size == 40
+
+
+@pytest.mark.parametrize("look", [PLAIN, LETTER, REPORT])
+def test_every_look_that_is_offered_can_be_read_and_saved(look: Look) -> None:
+    assert look_faults(look) == ()
+    assert look_problem(look) is None
+
+
 # --- read and find
 
 
@@ -259,8 +310,11 @@ def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
     assert artifact_id in paid.one(call("find_artifacts", words="bread"))
     assert "None found" not in paid.one(call("find_artifacts"))
-    changed = paid.one(change(artifact_id, 1, title="Our picnic"))
+    warm: JsonObject = {"page": "#fff4e5"}
+    changed = paid.one(change(artifact_id, 1, title="Our picnic", look=warm))
     assert "version 2" in changed
+    back = call("change_artifact", id=artifact_id, version=2, back_to=1)
+    assert "version 3" in paid.one(back)
     # It stays kept from every other chat.
     assert now(paid, artifact_id).head.private
     told = paid.one(call("read_artifact", id=artifact_id), session="other")
@@ -338,21 +392,73 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     assert plain_text(first).endswith("in nothing you were given: 14, 52.")
     assert "by the lake" in plain_text(second)
     assert asked not in plain_text(second)
-    # A new run is asked again, and what a tool read is given.
-    _, third = chat.run(call(PAGE.name), make(long), session="other")
+    # A new run is asked again, and what a tool read is given. It is asked once
+    # there too, where the results stand in the wrapper for text from outside.
+    _, third, fourth = chat.run(call(PAGE.name), make(long), rewritten, session="other")
     assert plain_text(third).endswith("in nothing you were given: 52.")
+    assert asked not in plain_text(fourth)
 
 
-def test_nothing_is_made_before_the_model_was_told_how(chat: ArtifactChat) -> None:
-    _, early, now_made = chat.run(
+def test_what_can_not_stay_is_not_told_that_it_can(chat: ArtifactChat) -> None:
+    drawn = "# Parcels\n\n```\nIn --> Check --> Out\n```"
+    _, early = chat.run(call(PAGE.name), lambda _: make(drawn))
+    said = plain_text(early)
+    assert "is a drawing made of signs." in said
+    assert "It can stay as you wrote it." not in said
+
+
+def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -> None:
+    _, early, later = chat.run(
         call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
     )
+    assert early["is_error"] is False
+    assert plain_text(early).startswith("Saved. ")
+    assert "It can stay as you wrote it." in plain_text(early)
+    # All the rules at once made a model go over a good text again.
+    assert DOCUMENTS.how_to not in plain_text(early)
+    made = early["artifact"]
+    assert isinstance(made, dict)
+    assert whole(now(chat, str(made["id"]))) == PLAN
+    assert later["is_error"] is False
+
+
+def test_a_text_that_repeats_the_rules_does_not_pass_for_them(
+    chat: ArtifactChat,
+) -> None:
+    made_by(chat, f"The rules say:\n\n`````\n{DOCUMENTS.how_to}\n`````")
+    (found,) = chat.run(call("find_artifacts"), session="other")
+    named = re.search(r"a-[0-9a-f]{12}", plain_text(found))
+    assert named is not None
+    read, early = chat.run(
+        call("read_artifact", id=named[0]), lambda _: make(PLAN), session="other"
+    )
+    assert DOCUMENTS.how_to in plain_text(read)
+    assert "It can stay as you wrote it." in plain_text(early)
+
+
+def test_a_long_early_text_is_read_again_as_well(chat: ArtifactChat) -> None:
+    long = "# Picnic\n\n" + "We eat outside. " * 50 + "Bring 52 cups."
+    _, early = chat.run(call(PAGE.name), lambda _: make(long))
+    said = plain_text(early)
+    assert "Before you answer, read it once more" in said
+    assert "were given: 52." in said and "It can stay as you wrote it." in said
+
+
+def test_a_sheet_that_can_not_be_read_tells_its_rules_once(chat: ArtifactChat) -> None:
+    sheet = call("make_artifact", type="sheet", title="Costs", text="no table")
+    _, early = chat.run(call(PAGE.name), lambda _: sheet)
+    assert early["is_error"] is True
+    assert plain_text(early).count(FORMS["sheet"].how_to) == 1
+
+
+def test_a_text_that_can_not_be_read_gets_the_rules_with_what_is_wrong(
+    chat: ArtifactChat,
+) -> None:
+    _, early = chat.run(call(PAGE.name), lambda _: make(" "))
     assert early["is_error"] is True and "artifact" not in early
     assert plain_text(early).startswith("Nothing was made.")
+    assert "You were not told yet how to write one." in plain_text(early)
     assert plain_text(early).endswith(DOCUMENTS.how_to)
-    assert now_made["is_error"] is False
-    heads = asyncio.run(chat.world.library.all(True))
-    assert not isinstance(heads, Failure) and len(heads) == 1
 
 
 def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
@@ -361,6 +467,21 @@ def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
 
 
 # --- change
+
+
+@pytest.mark.parametrize("tool", ["change_artifact", "read_artifact"])
+def test_an_id_that_was_made_up_leads_to_no_other_artifact(
+    chat: ArtifactChat, tool: str
+) -> None:
+    artifact_id = made_by(chat)
+    edit: JsonObject = {"do": "add", "text": "Mine"}
+    asked = call(tool, id="pending", version=1, changes=[edit])
+    if tool == "read_artifact":
+        asked = call(tool, id="pending")
+    said = chat.one(asked)
+    assert '"pending" is no id.' in said and "call make_artifact" in said
+    assert "find_artifacts" not in said
+    assert whole(now(chat, artifact_id)) == PLAN
 
 
 def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> None:
@@ -381,6 +502,18 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     versions = asyncio.run(chat.world.library.versions(artifact_id))
     assert not isinstance(versions, Failure)
     assert versions[0].line == "We meet at one."
+
+
+def test_a_change_of_text_that_turns_the_line_round_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    number = "\u202a+1 555 0100\u202c"
+    chat.run(change(artifact_id, 1, {"do": "add", "after": "last", "text": number}))
+    versions = asyncio.run(chat.world.library.versions(artifact_id))
+    assert not isinstance(versions, Failure)
+    assert (versions[0].version, versions[0].line) == (2, "+1 555 0100")
+    assert number in whole(now(chat, artifact_id))
 
 
 def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:
@@ -439,7 +572,10 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
     [
         ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
         ({"do": "replace", "old": "e", "new": "x"}, "times"),
-        ({"do": "replace", "old": "noon"}, "needs old and new"),
+        (
+            {"do": "replace", "old": "noon"},
+            "replace needs old, the words in it now, and new",
+        ),
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
@@ -458,6 +594,26 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     text = str(result["text"])
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    chat.run(change(artifact_id, 1, {"do": "replace", "old": "noon", "text": "one"}))
+    assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "one")
+    line: JsonObject = {"do": "replace", "old": "one", "text": "We meet at two."}
+    assert "only the words in place of old" in chat.one(change(artifact_id, 2, line))
+    both: JsonObject = {"do": "replace", "old": "one", "new": "two", "text": "ten"}
+    chat.run(change(artifact_id, 2, both))
+    assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "two")
+
+
+def test_a_replace_without_the_old_words_is_told_of_write(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    part = now(chat, artifact_id).parts[-1].part_id
+    bare: JsonObject = {"do": "replace", "part": part, "text": "$750"}
+    said = chat.one(change(artifact_id, 1, bare))
+    assert "replace needs old" in said and "use write with part and text" in said
     assert whole(now(chat, artifact_id)) == PLAN
 
 
@@ -656,7 +812,12 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     world = chat.world
     store: Any = DiesOnce(world.store)
     chat.loop.artifacts = ArtifactParts(
-        store, world.library, world.comments, FORMS, FakeWorkbookReader()
+        store,
+        world.library,
+        world.comments,
+        FORMS,
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     with pytest.raises(Killed):
         chat.run(asked)

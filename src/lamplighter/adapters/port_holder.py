@@ -16,7 +16,7 @@ async def wrong_holder(
     """Give the kind and the detail of what is wrong with the port, or None."""
     held = await asyncio.to_thread(holds, port, max(seconds, 0.0))
     if held is None:
-        detail = "no program could be found listening on the port"
+        detail = "no program was found listening on the port, or not in time"
         return "unavailable", {"port_owner": detail}
     if not held:
         # A tunnel or a proxy on the port would answer as the server does.

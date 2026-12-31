@@ -1,7 +1,7 @@
-// The changes of a chat's newest run, each on a line with its own Undo, so
+// The changes of a chat's newest run, each on a card with its own Undo, so
 // what Lamplighter did by itself is put back with one press. A change to one of
 // Lamplighter's own pages is said in the service's sentence, with a press that
-// opens the page, and has a line also when only the page can change it back. The plan of the
+// opens the page, and has a card also when only the page can change it back. The plan of the
 // one change is read at the press, and its hash goes with the yes as from the
 // undo's panel. Anything but a plain way back opens the panel instead, where
 // the plan is read first.
@@ -14,6 +14,8 @@ import Words
 public struct RunUndoLine: Sendable, Equatable, Identifiable {
     /// The action's row in the ledger.
     public let id: EffectId
+    /// The kind of work it was, for its icon.
+    public let kind: StepKind
     /// "Changed", "Ran" before a command, or "Set a reminder".
     /// Nil where the service's sentence says it all.
     public let did: AppWords?
@@ -29,6 +31,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
 
     init(_ line: UndoLine) {
         id = line.effect
+        kind = line.command == nil ? .edit : .run
         reminder = line.reminder
         page = line.ownChange.flatMap { ownPageRoute($0.page, id: $0.id) }
         canUndo = isPlain(line)
@@ -46,8 +49,8 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
 
 /// The undo of the changes of one run, one at a time.
 @MainActor @Observable public final class RunUndo {
-    /// The most changes that get a line each. A run with more has the one
-    /// Undo of its line, which opens the plan.
+    /// The most changes that get a card each. A run with more has one card,
+    /// whose Undo opens the plan.
     nonisolated static let mostLines = 3
 
     /// The plan of the whole run, which says what can be put back.

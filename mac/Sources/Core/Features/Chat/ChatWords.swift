@@ -70,7 +70,7 @@ public enum ChatWords {
 
     // A message the owner changes, and its versions.
 
-    /// What VoiceOver calls the pencil under a message.
+    /// Under a message: opens it where it stands, to be changed.
     public static let change: AppWords = "Edit"
     /// What VoiceOver calls the field a message is changed in.
     public static let yourMessage: AppWords = "Your message"
@@ -86,8 +86,13 @@ public enum ChatWords {
     /// Beside that line.
     public static let backToLatest: AppWords = "Back to the latest"
 
-    /// The tick in the message's box, with what was changed beside it.
-    public static let undoChangesSince: AppWords = "Undo changes made since"
+    /// The tick in the message's box, with how many changes it undoes, or nil
+    /// while they are not known.
+    public static func undoChangesSince(_ count: Int?) -> AppWords {
+        guard let count else { return "Undo the changes made since" }
+        return "Undo the \(countWords(count)) " + (count == 1 ? "change" : "changes")
+            + " made since"
+    }
     /// What VoiceOver calls the control that lists them.
     public static let showChanges: AppWords = "Show the changes"
     /// And the control that puts the list away.
@@ -126,9 +131,9 @@ public enum ChatWords {
 
     // A run's line under its reply, and what ends a run.
 
-    /// The links on a run's line.
+    /// The press on the card of a change.
     public static let undo: AppWords = "Undo"
-    /// The link that opens the run's details.
+    /// Under an answer: opens the run's details.
     public static let details: AppWords = "Details"
     /// Before the name of the job a message is about.
     public static let aboutJob: AppWords = "About the job "
@@ -165,8 +170,7 @@ public enum ChatWords {
             : "Undid \(countWords(undone)) of \(countWords(planned)) changes"
     }
     static let undoing: AppWords = "Undoing"
-    /// On a run's line and in its details, once an undo put back some of
-    /// what it changed.
+    /// On the card of a run's changes, once an undo put back some of them.
     static func undone(_ undone: Int, of changes: Int) -> AppWords {
         undone >= changes ? "Undone" : "\(countWords(undone)) of \(countWords(changes)) undone"
     }
@@ -185,36 +189,40 @@ public enum ChatWords {
     public static let result: AppWords = "Result"
     /// The part on what the run changed.
     public static let changes: AppWords = "Changes"
+    /// The part on what it made.
+    public static let created: AppWords = "Created"
     /// The part on the files and pages it read.
     public static let sources: AppWords = "Sources"
-    /// The part on where its time went.
-    public static let timeline: AppWords = "Timeline"
-    /// The colour of the model's bars in the timeline.
-    public static let modelTime: AppWords = "Model"
-    /// The colour of the tools' bars.
-    public static let toolTime: AppWords = "Tools"
-    /// The model's stretches of the timeline.
-    static let thinking: AppWords = "Thinking"
-    static let response: AppWords = "Response"
-    /// The last stretch, when a check looked at the result.
-    static let checkedTheResult: AppWords = "Checked the result"
-    /// Beside a stretch that holds the time a question waited for its answer.
-    public static let waitedForYou: AppWords = "with your answer"
+    /// The part on what it cost and how long it took.
+    public static let usage: AppWords = "Usage"
+    /// The part on where an answer's time went.
+    public static let timeByStep: AppWords = "Time by step"
+    /// The models' own share of it.
+    static let modelsWork: AppWords = "Thinking and writing"
+    /// Opens the list of what each answer of a chat cost, or took.
+    public static let costByMessage: AppWords = "Cost by message"
+    /// The same, for a chat that cost nothing.
+    public static let timeByMessage: AppWords = "Time by message"
+    /// In that list, for an answer to no message.
+    public static let noMessage: AppWords = "No message"
+    /// Leads from one answer's details to the chat's.
+    public static let detailsOfChat: AppWords = "Details of this chat"
     /// The part on its tokens.
     public static let tokens: AppWords = "Tokens"
     /// All that was sent to the model.
     public static let tokensInput: AppWords = "Input"
     /// What of it the model read from its cache.
-    public static let tokensCached: AppWords = "Cached"
+    public static let tokensCached: AppWords = "From cache"
     /// All that the model wrote.
     public static let tokensOutput: AppWords = "Output"
     /// The part on the models the run used.
     public static let model: AppWords = "Model"
-    /// The figures at the top of the panel.
-    static let duration: AppWords = "Duration"
+    /// The lines of the part "Usage".
+    static let time: AppWords = "Time"
+    static let waiting: AppWords = "Waiting for you"
+    static let noWait: AppWords = "None"
     static let cost: AppWords = "Cost"
     static let costAtLeast: AppWords = "Cost, at least"
-    static let cacheHitRate: AppWords = "Cache hit rate"
     /// At the end of a model's row, when it runs here.
     public static let onThisMac: AppWords = "On this Mac"
     /// A length of time in the least room: "0.4 s", "39 s", "3 min 20 s",
@@ -239,13 +247,6 @@ public enum ChatWords {
     public static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
     /// The links under what changed.
     public static let beforeAndAfter: AppWords = "Before and after"
-    /// When a run's items are older than the chat has read, the panel
-    /// counts its steps instead of listing them.
-    static func stepsCounted(steps: Int, calls: Int) -> AppWords {
-        (steps == 1 ? "1 step" : "\(countWords(steps)) steps") + ", "
-            + (calls == 1 ? "1 tool call" : "\(countWords(calls)) tool calls")
-    }
-
     // One step in full.
 
     /// The step panel's title.
@@ -332,11 +333,11 @@ public enum ChatWords {
     static func undoChanges(_ count: Int) -> AppWords {
         count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
     }
-    /// Before what one change of a run touched.
+    /// Under the name of what one change of a run touched.
     static let changedOne: AppWords = "Changed"
-    /// Before a command a run ran.
+    /// Under a command a run ran.
     static let ranOne: AppWords = "Ran"
-    /// Before what a reminder says.
+    /// Under what a reminder says.
     static let setAReminder: AppWords = "Set a reminder"
     /// The no, which closes the panel.
     public static let keepEverything: AppWords = "Cancel"

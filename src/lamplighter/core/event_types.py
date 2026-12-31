@@ -50,6 +50,9 @@ SIGNED_IN_AGAIN = "signed_in_again"
 # model or you paused all work: the request is no step of the run, which
 # asks again later.
 MODEL_GAVE_WAY = "model_gave_way"
+# What a text that a job was about to send by itself was found to hold, before
+# it went out or was held.
+SEND_READ = "send_read"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -119,6 +122,7 @@ READ_VERSION = {
     SIGN_IN_AWAITED: 1,
     SIGNED_IN_AGAIN: 1,
     MODEL_GAVE_WAY: 1,
+    SEND_READ: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,
@@ -134,7 +138,7 @@ READ_VERSION = {
     REPEAT_DECLINED: 1,
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
-    SESSION_DELETED: 2,
+    SESSION_DELETED: 3,
     SESSION_BROUGHT_BACK: 1,
     SESSION_EMPTIED: 1,
     PINGS_BEGAN: 1,

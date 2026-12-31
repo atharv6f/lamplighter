@@ -42,20 +42,31 @@ _INSERT = (
 )
 
 # The last event of each session, and the last run mark of each session.
-# When a query has one MAX(), SQLite takes the other plain columns from the
-# row that holds the maximum.
 # The last of these in a session says whether it has work a kill cut off.
 _OPEN_MARKS = (RUN_STARTED, UNDO_PLANNED)
+# It goes from one session id to the next by the index, and reads each session from its
+# end back to its last mark. That is a step or two for a run that ended, the whole run
+# for one still open, and every event of a session that never has a run, such as the
+# service's own notices. Reading every event of every session, on a store of thousands,
+# took most of the time of each change the app was told of.
 _SESSIONS = """
-SELECT last.session_id, last.seq, last.at, mark.type
-  FROM (SELECT session_id, MAX(seq) AS seq, at FROM events
-         GROUP BY session_id) AS last
-  LEFT JOIN (SELECT session_id, MAX(seq) AS seq, type FROM events
-              WHERE type IN ('run_started', 'run_end', 'undo_planned',
+WITH RECURSIVE ids (id) AS (
+  SELECT MIN(session_id) FROM events
+  UNION ALL
+  SELECT (SELECT MIN(session_id) FROM events WHERE session_id > ids.id)
+    FROM ids WHERE ids.id IS NOT NULL
+)
+SELECT ids.id, last.seq, last.at,
+       (SELECT mark.type FROM events AS mark
+         WHERE mark.session_id = ids.id
+           AND mark.type IN ('run_started', 'run_end', 'undo_planned',
                              'effects_undone')
-              GROUP BY session_id) AS mark
-    ON mark.session_id = last.session_id
- ORDER BY last.session_id
+         ORDER BY mark.seq DESC LIMIT 1)
+  FROM ids
+  JOIN events AS last
+    ON last.session_id = ids.id
+   AND last.seq = (SELECT MAX(seq) FROM events WHERE session_id = ids.id)
+ ORDER BY ids.id
 """
 
 # The index `events_run` holds exactly these rows, so this reads one row.

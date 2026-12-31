@@ -125,7 +125,8 @@ private func wholePage(_ page: OwnPage) -> Route? {
     case .permissions: .settings(.permissions)
     case .privacy: .settings(.privacy)
     case .notifications: .settings(.notifications)
-    case .usage: .settings(.usage)
+    // What it can change there is the limits, which have a page of their own.
+    case .usage: .settings(.usageLimits)
     // Needs you is a group of the side menu, in view beside every page.
     default: nil
     }

@@ -4,11 +4,13 @@ import hashlib
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol
 
+from lamplighter.ports.connector_server import SendRule
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
+from lamplighter.ports.use_card import UseCard
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -49,10 +51,11 @@ class ToolEntry:
     reads, its own tool's included: each call is whole by itself, and most
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
-    never runs beside another such change. `own_pages` says it is about
-    Lamplighter's own pages, such as its settings. Such a change takes the yes
-    its page takes, which its plan gives, and only a chat with you may make it.
-    Its call carries the session's id, as `from_chat`.
+    never runs beside another such change. `sends` says how a job may send
+    with the tool by itself, to a place you agreed to, or is None. `own_pages`
+    says it is about Lamplighter's own pages, such as its settings. Such a
+    change takes the yes its page takes, which its plan gives, and only a chat
+    with you may make it. Its call carries the session's id, as `from_chat`.
     """
 
     spec: ToolSpec
@@ -67,6 +70,7 @@ class ToolEntry:
     checked_first: bool = False
     beside_others: bool = False
     in_work_folder: bool = False
+    sends: SendRule | None = None
     own_pages: bool = False
 
 
@@ -182,6 +186,14 @@ class ToolResult:
     instructions of a skill someone else wrote. `left_out` are the things kept
     on this Mac that the call passed over. You are shown them, and the model
     is never told of them. `pages` are rows and buttons you see under the step.
+    `refused` says of an error with
+    `effect` "none" whether the call was turned down as it was written, so
+    writing it again the same way is no use. None leaves that to the kind of
+    tool: a change that gave such an error was turned down, and a read was
+    not, since its errors are mostly about what it looked for. A read that
+    checks what it is given says True, and a change that met trouble, such
+    as a browser that stopped, says False. `use` is what a count of
+    your own use found, which the app draws beside the answer.
     """
 
     text: str
@@ -194,6 +206,8 @@ class ToolResult:
     others_skill: bool = False
     left_out: tuple[LeftOut, ...] = ()
     pages: tuple[PageLink, ...] = ()
+    refused: bool | None = None
+    use: UseCard | None = None
 
 
 @dataclass(frozen=True, slots=True)

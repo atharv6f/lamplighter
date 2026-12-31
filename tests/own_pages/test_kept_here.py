@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from lamplighter.app.service import ServiceStores
 from lamplighter.ports import owner_records as records
 from tests.link.test_connectors import made_bench
@@ -48,19 +50,17 @@ def test_a_deleted_chat_kept_here_is_as_one_never_there(short_tmp: Path) -> None
     play(short_tmp, script, scene, before=save_kept)
 
 
-def test_a_chat_kept_here_is_not_changed_by_a_paid_one(short_tmp: Path) -> None:
+@pytest.mark.parametrize("do", ["rename_chat", "move_chat", "delete_chat"])
+def test_a_chat_kept_here_is_not_changed_by_a_paid_one(
+    short_tmp: Path, do: str
+) -> None:
     nowhere = "sess-nowhere"
-    moves = [
-        change(do, chat, "Cake")
-        for do in ("rename_chat", "move_chat", "delete_chat")
-        for chat in (CHAT, nowhere)
-    ]
+    moves = [change(do, chat, "Cake") for chat in (CHAT, nowhere)]
 
     async def scene(you: Talk) -> None:
-        told = await you.results(await you.start("Call the other chat Cake."))
-        for kept, never in zip(told[::2], told[1::2], strict=True):
-            assert kept.replace(CHAT, nowhere) == never
-            assert SECRET not in kept
+        kept, never = await you.results(await you.start("Call the other chat Cake."))
+        assert kept.replace(CHAT, nowhere) == never
+        assert SECRET not in kept
         found = await you.read("session.get", records.SessionGetReturns, session=CHAT)
         assert found.session.name is None
 

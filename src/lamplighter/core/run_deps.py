@@ -33,6 +33,7 @@ from lamplighter.ports import (
     IdSource,
     Inbox,
     JobLedger,
+    JobStore,
     MemoryStore,
     ModelClient,
     NameFinder,
@@ -78,7 +79,9 @@ class Deps:
     that runs no coding job leaves it out. `check` runs a job's own check. A
     caller that never carries on a job's run, such as a trial, leaves it
     out. `jobs` is the job ledger, which a test of a job's pages reads its
-    last good run from. Only the service, which runs jobs, gives it.
+    last good run from, and `saved_jobs` keeps how each job is set up and
+    where it stands, which a job's run writes as it ends. Only the service,
+    which runs jobs, gives them.
     `screen` scores tainting results for text aimed at an agent. A caller
     whose settings keep the screen off leaves it out, and with the screen
     on and none given, each result is saved as not screened.
@@ -143,6 +146,7 @@ class Deps:
     changes_made: ChangesMade | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
+    saved_jobs: JobStore | None = None
     screen: Screen | None = None
     default_mode: Callable[[], PermissionMode] = auto_mode
     keep_here: Callable[[], bool] = never_kept_here

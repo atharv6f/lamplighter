@@ -329,8 +329,8 @@ refused_networks = []
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"
-# The Phoenix project the spans are filed under.
-project = "lamplighter"
+# Each folder of chats is a project in Phoenix. A name here, as in
+# project = "all-of-it", files every chat in that one project.
 
 # What the self-improving loop may use. `lamplighter loop try` reads it,
 # and it is not part of a config.

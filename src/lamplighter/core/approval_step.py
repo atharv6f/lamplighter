@@ -32,6 +32,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.goes_to import goes_to
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.job_sends import HeldBefore, Sending, line_of
 from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
@@ -47,11 +48,14 @@ from lamplighter.core.next_move import (
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     CARRIED_OVER,
+    HELD_SEND,
+    JOB_LINE,
     MODE_READ_ONLY,
     NOT_ASKED_FOR,
     OWN_PAGE,
     POLICY_ERROR,
     PRIVATE_DETAIL,
+    PUT_ASIDE,
     READ_ONLY_REASON,
     REPEATED_CHANGE,
     SECRET_DETAIL,
@@ -65,6 +69,7 @@ from lamplighter.core.policy import (
     decide,
     with_marks,
 )
+from lamplighter.core.put_aside import FOLLOW_UP, put_aside_of, puts_aside
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     child_question_text,
@@ -98,6 +103,7 @@ from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import (
     DecidedRead,
     harness_result,
+    noted_if_refused,
     run_reads,
     warned_if_repeated,
 )
@@ -124,6 +130,9 @@ _log = logging.getLogger(__name__)
 # The fields of a decision that a read run once more after a kill copies
 # from its first intent, so it is not decided a second time.
 _DECISION_FIELDS = ("decision", "rule_id", "approval_id", "approval_place")
+# How much longer the question about a call put aside may be in its follow-up,
+# which may say another reason, or which account of two it goes to.
+_MORE_IN_A_FOLLOW_UP = 300
 # The refusals after which the model may do the same thing in another way.
 _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
@@ -131,6 +140,7 @@ _REFUSED_TEXTS = {
     REPEATED_CHANGE: harness_texts.repeated_change,
     WRONG_DAY: harness_texts.wrong_day,
     UNKNOWN_ADDRESS: harness_texts.unknown_address,
+    HELD_SEND: harness_texts.held_send,
     WRONG_MOMENT: harness_texts.wrong_moment,
     NOT_ASKED_FOR: harness_texts.not_asked_for,
 }
@@ -161,6 +171,7 @@ async def decide_and_run(
     leaving: Leaving,
     slip: Decision | None = None,
     following: Sequence[NextCall] = (),
+    sending: Sending | HeldBefore | None = None,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -178,12 +189,14 @@ async def decide_and_run(
     asked you a question that no yes has answered asks, where the policy
     would run it or ask: only a refusal stands. `slip` is the refusal of
     a call that names a day that looks wrong or an address nobody gave, and
-    takes the place of a run or a question. `following` are the calls right
-    after it in the reply that may be asked about in the same question. A
-    standing call goes on with its session's marks in its arguments, which the
-    model is not asked for.
+    takes the place of a run or a question. A change of a job's own run is put
+    aside where it would ask. `following` are the calls right after it in the
+    reply that may be asked about in the same question. `sending` is how a line
+    of the job covers the call, with its text read already, or why its text was
+    held earlier. A standing call goes on with its session's marks in its
+    arguments, which the model is not asked for.
     """
-    call = move.call
+    call = as_made = move.call
     if call.intents:
         first = call.intents[0].payload
         fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
@@ -199,7 +212,7 @@ async def decide_and_run(
         ):
             return await _look_first(session_id, view, call, move.approved, deps)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
-    decision = _decided(action, entry, view, spec, mode, leaving)
+    decision = _decided(action, entry, view, spec, mode, leaving, sending)
     may_run = decision.decision in ("allow", "ask")
     if may_run and slip is not None:
         target = action.target
@@ -208,7 +221,11 @@ async def decide_and_run(
     if may_run and late is not None:
         call = replace(call, request=late)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
-    if may_run and action.action_hash in view.server_questions:
+    server_asks = may_run and action.action_hash in view.server_questions
+    if (server_asks or decision.decision == "ask") and puts_aside(view, spec, entry):
+        shown = _shown(decision, action, view)
+        return await _put_aside(session_id, view, (as_made, action), entry, shown, deps)
+    if server_asks:
         return await _asked(session_id, view, move, action, entry, decision, spec, deps)
     changes: tuple[Change, ...] = ()
     if may_share(entry, decision) and not move.messages_waiting:
@@ -221,6 +238,27 @@ async def decide_and_run(
     return await _as_decided(
         session_id, view, (move, action), entry, decision, spec, deps
     )
+
+
+def goes_by_the_line(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    sending: Sending,
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> bool:
+    """Say whether the policy lets a call go that a line of the job covers.
+
+    Asked before its text is read, so no model reads one that you will see, or
+    that a rule refuses.
+    """
+    action = _action(session_id, call, entry, spec, deps)
+    unread = replace(sending, read=None)
+    found = _decided(action, entry, view, spec, mode, Leaving(), unread)
+    return found.rule_id == HELD_SEND
 
 
 def _with_joining(
@@ -539,6 +577,58 @@ def _shown(policy: Decision, action: Action, view: RunView) -> Decision:
     return policy
 
 
+def _asked_all_the_same(view: RunView, decision: Decision) -> Decision:
+    # What the job's run was told waits for your yes, such as a change made
+    # twice, is asked about, also when no rule asks here. Before its first model
+    # request, a follow-up has only the calls that code made again.
+    put_aside = view.trigger == FOLLOW_UP and view.step == 0
+    if decision.decision != "allow" or not put_aside:
+        return decision
+    return Decision("ask", PUT_ASIDE, "it was put aside for your yes")
+
+
+async def _put_aside(
+    session_id: str,
+    view: RunView,
+    asked: tuple[OpenCall, Action],
+    entry: ToolEntry,
+    shown: Decision,
+    deps: Deps,
+) -> Failure | None:
+    # The call is as the model made it, with no marks of this run: the follow-up
+    # that makes it again puts its own. One its tool would refuse is refused
+    # now, while the model can still do something else.
+    call, action = asked
+    if entry.standing or entry.checked_first:
+        planned = await deps.tools.plan(call.call.name, action.args)
+        if not isinstance(planned, Plan):
+            return await nothing_to_change(session_id, view, call, entry, planned, deps)
+    summary = summary_of(
+        action.tool, action.action_class, action.outward, action.args, shown, call.pick
+    )
+    server_asked = view.server_questions.get(action.action_hash)
+    if server_asked is not None:
+        summary = f"{summary}\n{server_lines(server_asked.question)}"
+    if len(summary) > MOST_SUMMARY_CHARS - _MORE_IN_A_FOLLOW_UP:
+        return await _too_long(session_id, view, call, action, deps)
+    found = await line_of(session_id, call, entry, deps)
+    if isinstance(found, Failure):
+        return found
+    say = harness_texts.put_aside(call.call.name)
+    if found is not None:
+        say = harness_texts.put_aside_to_send(call.call.name, found[0].name)
+    text = warned_if_repeated(view, call, say)
+    payload = {
+        **harness_result(call, "put_aside", text),
+        "decision": "ask",
+        "rule_id": shown.rule_id,
+        "reason": shown.reason,
+        "target": action.target,
+        **put_aside_of(call, action.target),
+    }
+    return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
 async def _planned_then_asked(
     session_id: str,
     view: RunView,
@@ -624,6 +714,7 @@ def _decided(
     spec: RunSpec,
     mode: PermissionMode,
     leaving: Leaving,
+    sending: Sending | HeldBefore | None = None,
 ) -> Decision:
     if leaving.unread is not None:
         # A name may be in it, and you are told of no name here, so neither
@@ -647,9 +738,15 @@ def _decided(
         private_details=leaving.details,
         held_back=leaving.held_back,
         repeat=view.repeats.of(action.target, action.reply_seq),
+        job_line=isinstance(sending, Sending),
     )
     try:
-        decision = decide(action, context, spec.rules)
+        found = decide(action, context, spec.rules)
+        if isinstance(sending, Sending) and found.rule_id == JOB_LINE:
+            return sending.answer(found)
+        decision = _asked_all_the_same(view, found)
+        if isinstance(sending, HeldBefore):
+            return sending.answer(decision)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.
@@ -726,8 +823,11 @@ async def deny(
     call, target = refused
     say = _REFUSED_TEXTS.get(decision.rule_id, harness_texts.denied)
     text = say(call.call.name, decision.reason)
+    if decision.others_words:
+        text = f"{text}\n{harness_texts.what_a_reading_said(decision.others_words)}"
+    said = harness_result(call, "denied", warned_if_repeated(view, call, text))
     payload = {
-        **harness_result(call, "denied", warned_if_repeated(view, call, text)),
+        **noted_if_refused(view, call, said),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
@@ -735,6 +835,13 @@ async def deny(
         **_details_kept(decision),
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
+async def _too_long(
+    session_id: str, view: RunView, call: OpenCall, action: Action, deps: Deps
+) -> Failure | None:
+    decision = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
+    return await deny(session_id, view, (call, action.target), decision, deps)
 
 
 def _details_kept(decision: Decision) -> JsonObject:
@@ -901,8 +1008,7 @@ async def ask(
     if server_asked is not None:
         summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS:
-        too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
-        return await deny(session_id, view, (call, action.target), too_long, deps)
+        return await _too_long(session_id, view, call, action, deps)
     place = await goes_to(action.tool, action.args, deps)
     now = deps.clock.now()
     at = utc_text(now)

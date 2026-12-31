@@ -18,6 +18,8 @@ public enum Route: Sendable, Hashable {
     /// opens it, with the word the search found in that item, which the
     /// page marks and brings into view.
     case chatAround(SessionId, ItemId, word: String? = nil)
+    /// A whole chat's details, beside it.
+    case chatDetails(SessionId)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
@@ -94,8 +96,12 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
     case general, deleted, shortcuts, instructions, models, modelTest, permissions, notifications
-    case usage, privacy
-    case privacyLeft, protections, limits, signedConfirmation, secrets
+    /// What was used, and the limits on it.
+    case usage, usageLimits
+    case privacy, privacyLeft, protections
+    /// What the protections do not stop.
+    case limits
+    case signedConfirmation, secrets
     /// The form that saves a secret: for the one named, whose saved value it
     /// replaces, or with none picked yet.
     case secretAdd(name: String?)
@@ -104,7 +110,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
     /// Every page, the secret's form with none picked.
     public static let allCases: [SettingsPage] = [
         .general, .deleted, .shortcuts, .instructions, .models, .modelTest, .permissions,
-        .notifications, .usage, .privacy,
+        .notifications, .usage, .usageLimits, .privacy,
         .privacyLeft, .protections, .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
         .developer,
     ]
@@ -113,7 +119,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact,
+    case search, chat, chatAround, chatDetails, runStep, runChanges, runDetails, undoPlan, artifact,
         artifactAlone
     case folder, leaveSafeMode
     case questionHistory, audit
@@ -126,7 +132,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     // line, with its own needs, in the area that draws it.
     case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
     case settingsShortcuts, settingsInstructions, settingsNotifications
-    case settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
+    case settingsUsage, settingsUsageLimits, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
     case settingsDeveloper
     case recordSent, recordCompare, rerun, words, killTests, parts, machinery
@@ -147,6 +153,7 @@ extension SettingsPage {
         case .instructions: .settingsInstructions
         case .notifications: .settingsNotifications
         case .usage: .settingsUsage
+        case .usageLimits: .settingsUsageLimits
         case .limits: .settingsLimits
         case .privacy: .settingsPrivacy
         case .privacyLeft: .settingsPrivacyLeft
@@ -170,6 +177,7 @@ extension Route {
         case .search: .search
         case .chat: .chat
         case .chatAround: .chatAround
+        case .chatDetails: .chatDetails
         case .runStep: .runStep
         case .runChanges: .runChanges
         case .runDetails: .runDetails

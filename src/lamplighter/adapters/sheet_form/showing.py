@@ -17,8 +17,8 @@ from lamplighter.core.sheet_formula import (
     read_saved_formula,
     shown_formula,
 )
-from lamplighter.core.sheet_shown import shown
-from lamplighter.core.sheet_values import TableValues
+from lamplighter.core.sheet_shown import cell_shown, worked_shown
+from lamplighter.core.sheet_values import TableValues, cell_text
 from lamplighter.ports import JsonValue, WorkedOut
 
 
@@ -82,18 +82,13 @@ def row_label(table: SheetTable, row: SheetRow, this_year: int) -> str:
     """Give the few words that name a row: its key, or what it holds first."""
     named = [column for column in table.columns if column.key] or table.columns
     said = [
-        shown(cell, column.form, this_year)
+        cell_shown(cell, column, this_year)
         for column in named
         for cell in (cell_text(row.cells.get(column.part_id)),)
         if cell is not None
     ]
     keyed = any(column.key for column in table.columns)
     return ", ".join(said if keyed else said[:1])
-
-
-def cell_text(value: JsonValue) -> WorkedOut:
-    """Give a saved cell as a value to show. What is damaged is empty."""
-    return value if isinstance(value, bool | int | float | str) else None
 
 
 def table_written(table: SheetTable) -> str:
@@ -133,7 +128,13 @@ def table_shown(
     """
     names = table.names()
     note = f": {table.note}" if table.note else ""
-    lines = [f"Table {table.part_id} {table.name}{note}", "Columns:"]
+    lines = [f"Table {table.part_id} {table.name}{note}"]
+    if values.why_not is not None:
+        lines.append(
+            f"Its formulas couldn't be worked out now. {values.why_not}"
+            " What was typed is all here."
+        )
+    lines.append("Columns:")
     for column in table.columns:
         said = _json(column_written(column, names))
         total = values.totals.get(column.part_id)
@@ -156,11 +157,11 @@ def results_shown(
 ) -> Iterator[str]:
     """Give each number above the table and each total with what it comes to."""
     for number in table.numbers:
-        value = shown(values.numbers[number.part_id], number.form, this_year)
+        value = worked_shown(values.numbers[number.part_id], number.form, this_year)
         yield f"{number.name}: {value or 'nothing'}"
     for column in table.columns:
         if column.total is not None:
-            value = shown(values.totals[column.part_id], column.form, this_year)
+            value = worked_shown(values.totals[column.part_id], column.form, this_year)
             yield f"the total of {column.name}: {value or 'nothing'}"
 
 
@@ -191,11 +192,11 @@ def _cell(value: WorkedOut, column: SheetColumn, this_year: int) -> JsonValue:
     """Give a cell as it was written, or as it reads when it is worked out."""
     if column.formula is None and isinstance(value, None | bool | int | float | str):
         return value
-    return shown(value, column.form, this_year)
+    return worked_shown(value, column.form, this_year)
 
 
 def _comes_to(value: WorkedOut, form: CellForm, this_year: int) -> str:
-    return f" comes to {shown(value, form, this_year) or 'nothing'}"
+    return f" comes to {worked_shown(value, form, this_year) or 'nothing'}"
 
 
 def _listed(name: str, values: Sequence[Mapping[str, JsonValue]]) -> str:

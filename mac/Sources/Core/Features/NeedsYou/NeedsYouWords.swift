@@ -34,6 +34,8 @@ public enum NeedsYouWords {
     static let runFailed: AppWords = "A run failed"
     /// A job whose last run said it couldn't do its work.
     static let runUnfinished: AppWords = "The last run couldn't finish"
+    /// A job whose last run said that the words which end it hold.
+    static let saysItIsFinished: AppWords = "Says it's finished"
     /// An account whose tools are not used until the owner looks at them.
     static let toolsChanged: AppWords = "Look at what changed"
     /// An account whose sign-in ended.

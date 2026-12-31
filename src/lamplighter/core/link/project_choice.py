@@ -1,11 +1,12 @@
 """The fold's cases for what a run asked you, or handed you, and the apps it needs.
 
 Each is made by the result of the call that asked or handed over, beside the
-call's step. The run of a question ends with it, so what closes the question
-is your next message, a newer question, or a change to an earlier message. An
-app a chat needs is asked for the same way, and closed by the message the
-service sends once you connect it. A job's run goes on without the app, so its
-session keeps what it asked for and has no open choice.
+call's step. The question of a job's run is made by its reply instead. The run
+of a question ends with it, so what closes the question is your next message,
+a newer question, or a change to an earlier message. An app a chat needs is
+asked for the same way, and closed by the message the service sends once you
+connect it. A job's run goes on without the app, so its session keeps what it
+asked for and has no open choice for it.
 """
 
 from dataclasses import replace
@@ -15,10 +16,13 @@ from lamplighter.core.asking import (
     ASK_YOU,
     HAND_OVER,
     SKIPPED,
+    Asked,
     asked_of,
     handed_of,
 )
 from lamplighter.core.connect_app import CONNECT_APP, app_ask_of
+from lamplighter.core.job_ending import JobQuestion
+from lamplighter.core.job_question import as_asked
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import AppWanted, Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart
@@ -41,8 +45,7 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
     base = f"{fold.session_id}/{fold.reply.seq if fold.reply else 0}/{place}"
     if call.name == ASK_YOU:
         asked = asked_of(call.arguments or {})
-        answers = tuple(marked(answer, "model") for answer in asked.answers)
-        return _asked(folded, f"{base}/asked", event, (asked.question, answers, None))
+        return _asked(folded, f"{base}/asked", event, _told(asked))
     if call.name == CONNECT_APP:
         return _needs_an_app(folded, call, f"{base}/asked", event)
     handed = handed_of(call.arguments or {})
@@ -57,6 +60,13 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
     )
     change = records.ItemChange(session=fold.session_id, item=item)
     return replace(folded, changes=(*folded.changes, change))
+
+
+def job_asked(folded: Folded, question: JobQuestion, event: Event) -> Folded:
+    """Add what a job's run asks you, once its reply is saved."""
+    item_id = f"{folded.fold.session_id}/{event.seq}/asked"
+    asked = _asked(folded, item_id, event, _told(as_asked(question)))
+    return replace(asked, fold=replace(asked.fold, job_asked_at=event.at))
 
 
 def after_message(folded: Folded, event: Event) -> Folded:
@@ -104,6 +114,11 @@ def _needs_an_app(
         return _asked(folded, item_id, event, (ask.why, (), app))
     wanted = AppWanted(ask.app, marked(ask.why, "model"), run.id, event.at)
     return replace(folded, fold=replace(fold, wanted=(*fold.wanted, wanted)))
+
+
+def _told(asked: Asked) -> _Asked:
+    answers = tuple(marked(answer, "model") for answer in asked.answers)
+    return asked.question, answers, None
 
 
 def _asked(folded: Folded, item_id: str, event: Event, asked: _Asked) -> Folded:

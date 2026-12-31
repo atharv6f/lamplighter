@@ -52,6 +52,12 @@ NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
 TOO_LONG_TO_SHOW = "too_long_to_show"
+# A change that a job's run put aside for your yes, called again by its follow-up.
+PUT_ASIDE = "put_aside"
+# A send that a line of the job covers, as you agreed with one touch at set-up, and
+# one whose text was held when it was read first.
+JOB_LINE = "job_line"
+HELD_SEND = "held_send"
 # A call whose server asked you to confirm it always asks, with the
 # server's question, whatever the table says. Only a refusal stands.
 SERVER_ASKS = "server_asks"
@@ -111,6 +117,9 @@ RESERVED_IDS = (
     POLICY_ERROR,
     APPROVAL_MISMATCH,
     TOO_LONG_TO_SHOW,
+    PUT_ASIDE,
+    JOB_LINE,
+    HELD_SEND,
     SERVER_ASKS,
     MODE_READ_ONLY,
     MODE_ASK,
@@ -147,6 +156,10 @@ _FROZEN_REASON = (
     " change it. If it looks wrong, say so in your reply."
 )
 _REPEATED_REASON = "an earlier try of this job already did this"
+_LINE_REASON = "you agreed that this job may send there by itself"
+# What your touch on a job's line was about: that others see the change, and that
+# an organization may run the account. Its rules don't ask for that a second time.
+_AGREED_AT_THE_LINE = (ALWAYS_ASKS, COMPANY_ACCOUNT)
 _MARKS_REASON = "a job or a skill must carry this session's own marks"
 
 # Whether an earlier attempt of the job already changed the call's target, and if
@@ -198,8 +211,9 @@ class PolicyContext:
     session's permission mode in force. `private_details` are the details the call would
     send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for. `repeat` says whether a repair makes the
-    change a second time. `started_by_mail` says that new email started the run.
-    `own_pages` says the call is about one of Lamplighter's own pages.
+    change a second time. `job_line` says that a line of the job covers the call, so
+    you have agreed to it already. `started_by_mail` says that new email started
+    the run. `own_pages` says the call is about one of Lamplighter's own pages.
     """
 
     tainted: bool
@@ -216,6 +230,7 @@ class PolicyContext:
     held_back: tuple[str, ...] = ()
     repeat: Repeat = "no"
     others_skill: bool = False
+    job_line: bool = False
     started_by_mail: bool = False
     own_pages: bool = False
 
@@ -226,12 +241,22 @@ class Decision:
 
     `private_details` are the details a decision by `PRIVATE_DETAIL` is
     about, saved with it so a later call can be told from the first.
+    `others_words` are what a model wrote about it after it read other people's
+    words, so they reach only the run's model, and marked as such.
     """
 
     decision: DecisionValue
     rule_id: str
     reason: str
     private_details: tuple[str, ...] = ()
+    others_words: tuple[str, ...] = ()
+
+
+_OTHERS_SKILL_ASK = Decision(
+    "ask",
+    OTHERS_SKILL,
+    "this session uses a skill someone else wrote, and this call leaves this Mac",
+)
 
 
 def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Decision:
@@ -263,6 +288,10 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     as you there. Under the mode `auto`, a read of the web, one of
     `WEB_READS`, is spared `tainted_outward` too, but not in a run that new
     email started: whoever wrote to you chose that it runs, and what it reads.
+
+    A send that a line of the job covers is not asked about for what you agreed to
+    there: that others see it, that outside text was read, and that an organization
+    runs the account. Every refusal stands, and so does any other reason to ask.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -276,7 +305,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
-    held = _refused_once(action, context)
+    held = _refused_once(action, context) or _by_the_line(action, context, rules)
     if held is not None:
         return held
     reader = context.sub_run_kind == READ_PAGES
@@ -321,6 +350,24 @@ def _change_after_the_table(
     return found
 
 
+def _by_the_line(
+    action: Action, context: PolicyContext, rules: Sequence[Rule]
+) -> Decision | None:
+    if not context.job_line:
+        return None
+    # Each other reason is looked at by itself: the one that `decide` gives first
+    # for such a call, that others see it, would hide the rest.
+    others = [rule for rule in rules if rule.id not in _AGREED_AT_THE_LINE]
+    table = table_decision(action.tool, action.action_class, action.args, others)
+    if table.decision == "ask" and table.rule_id != NO_RULE:
+        return table
+    if context.mode != "auto":
+        return Decision("ask", MODE_ASK, _ASK_REASON)
+    if context.others_skill:
+        return _OTHERS_SKILL_ASK
+    return Decision("allow", JOB_LINE, _LINE_REASON)
+
+
 def _leaving_ask(
     action: Action, context: PolicyContext, spared: bool
 ) -> Decision | None:
@@ -333,12 +380,7 @@ def _leaving_ask(
             " this call sends",
         )
     if context.others_skill and action.outward:
-        return Decision(
-            "ask",
-            OTHERS_SKILL,
-            "this session uses a skill someone else wrote, and this call leaves this"
-            " Mac",
-        )
+        return _OTHERS_SKILL_ASK
     return None
 
 

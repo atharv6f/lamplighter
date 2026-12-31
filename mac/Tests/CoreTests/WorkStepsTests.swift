@@ -44,6 +44,26 @@ private func said(_ line: StepLine) -> String {
 
 private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line) } ?? [] }
 
+@Test func whatAChatDoesWithArtifactsReadsAsASentence() {
+    let work = row([
+        step("a", "asked_how_to_make", tool: "make_artifact"),
+        step("b", "made_page", tool: "make_artifact", asked: "Rent or buy"),
+        step("c", "read_artifact", tool: "read_artifact"),
+        step("d", "changed_document", tool: "change_artifact", target: "artifacts"),
+        step("e", "searched_artifacts", tool: "find_artifacts", asked: "rent"),
+        step("f", "made_sheet", tool: "make_artifact", .running, asked: "Trip"),
+    ])
+    #expect(
+        lines(work) == [
+            "Got ready to make it", "Made Rent or buy", "Read what was made earlier",
+            "Changed a document", "Looked for rent", "Making Trip",
+        ])
+    for tool in ["make_artifact", "read_artifact", "change_artifact", "find_artifacts"] {
+        #expect(ToolNames.ownWords(tool) != nil)
+    }
+    for label in artifactPhrases.keys { #expect(WorkingTheme(label: label) != nil) }
+}
+
 @Test func aStepInAnAccountNeverShowsItsToolsOwnNameOrIds() {
     let work = row([
         step(
@@ -86,7 +106,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
 @Test func aStepThatDidNotPlainlyHappenIsNeverSaidAsDone() {
     let states: [(StepState, String)] = [
         (.running, "Editing a.txt"), (.failed, "Editing a.txt (failed)"),
-        (.refused, "Editing a.txt (blocked)"), (.skipped, "Editing a.txt (didn't run)"),
+        (.refused, "Didn't edit a.txt (blocked)"), (.skipped, "Didn't edit a.txt"),
         (.unknown, "Editing a.txt (may not have happened)"),
         (StepState(rawValue: "made_up_state"), "Editing a.txt (may not have happened)"),
         (.undone, "Edited a.txt (undone)"),
@@ -98,6 +118,30 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     }
     // What it asked for follows the same words.
     #expect(lines(row([step("a", "ran_command", .failed, asked: "ls")])) == ["Ran ls (failed)"])
+}
+
+@Test func aToolWithNoWordsHereSaysHowItWentAfterItsName() {
+    for (state, line) in [
+        (StepState.refused, "Star message (blocked)"), (.skipped, "Star message (didn't run)"),
+    ] {
+        let work = row([step("a", "used_tool", tool: "mail__star_message", state)])
+        #expect(lines(work) == [line])
+    }
+}
+
+@Test func whatItAskedTheOwnerOrLeftForThemIsSaidInWords() {
+    let work = row([
+        step("a", "asked_you", tool: "ask_you", target: "you", asked: "Which Sam?"),
+        step("b", "handed_over", tool: "hand_over", target: "you", asked: "Pay for the ticket"),
+        step("c", "asked_you", tool: "ask_you", .refused, target: "you", asked: "Which day?"),
+        step("d", "asked_you", tool: "ask_you", target: "you"),
+    ])
+    #expect(
+        lines(work) == [
+            "Asked you: Which Sam?", "Left for you: Pay for the ticket",
+            "Didn't ask you: Which day? (blocked)", "Asked you",
+        ])
+    #expect(work?.groups.map(\.kind) == [.question, .question, .question, .question])
 }
 
 @Test func theRestOfALongOutputIsNotNamedByItsCode() {
@@ -112,7 +156,8 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(lines(row([step("a", "ran_tests", .failed)])) == ["Ran the tests (failed)"])
     // One that was blocked never ran.
     #expect(
-        lines(row([step("a", "ran_command", .refused, asked: "ls")])) == ["Running ls (blocked)"])
+        lines(row([step("a", "ran_command", .refused, asked: "ls")])) == ["Didn't run ls (blocked)"]
+    )
 }
 
 @Test func stepsOfOneKindInARowShareALineAndOpenToEach() {
@@ -136,14 +181,14 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
 @Test func aStepTheOwnerWasAskedAboutSaysTheAnswerOnALineOfItsOwn() {
     let endings: [(QuestionEnding, StepState, String)] = [
         (.yes, .done, "Ran ls (you allowed it)"),
-        (.no, .refused, "Running ls (you didn't allow it)"),
-        (.unexpected, .refused, "Running ls (you didn't allow it)"),
-        (.expired, .refused, "Running ls (timed out)"),
-        (.setAside, .refused, "Running ls (set aside for your message)"),
-        (.runEnded, .skipped, "Running ls (not answered)"),
+        (.no, .refused, "Didn't run ls (you didn't allow it)"),
+        (.unexpected, .refused, "Didn't run ls (you didn't allow it)"),
+        (.expired, .refused, "Didn't run ls (timed out)"),
+        (.setAside, .refused, "Didn't run ls (set aside for your message)"),
+        (.runEnded, .skipped, "Didn't run ls (not answered)"),
         // A yes does not hide that the step then failed, or that it came so
         // late that nothing ran on it.
-        (.yes, .failed, "Ran ls (failed)"), (.yes, .skipped, "Running ls (didn't run)"),
+        (.yes, .failed, "Ran ls (failed)"), (.yes, .skipped, "Didn't run ls"),
     ]
     for (ending, state, line) in endings {
         let work = row(
@@ -161,7 +206,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
             == ["Read 1 file"])
 }
 
-@Test func workThatIsOverFoldsToWhatItCameTo() {
+@Test func workThatIsOverFoldsToHowMuchWasCompleted() {
     let work = row([
         step("a", "searched_files", asked: "invoice"), step("b", "read_file"),
         step("c", "ran_command"), step("d", "read_file"), step("e", "used_tool"),
@@ -170,17 +215,9 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(work?.folded == work?.groups.count)
     #expect(work?.summary.completed == "Completed 7 of 8 steps")
     #expect(work?.summary.all == false)
-    #expect(
-        work?.summary.parts == [
-            WorkPart(mark: .did(.search), words: "Searched files"),
-            WorkPart(mark: .did(.read), words: "Read 2 files"),
-            WorkPart(mark: .did(.run), words: "Ran 1 command"),
-            WorkPart(mark: .did(.other), words: "Made 1 tool call"),
-            WorkPart(mark: .more, words: "2 more steps"),
-            WorkPart(mark: .notDone, words: "1 edit failed"),
-        ])
-    // One line is its own summary, so it is not folded.
-    #expect(row([step("a", "read_file"), step("b", "read_file")])?.folded == 0)
+    let one = row([step("a", "read_file")])
+    #expect(one?.folded == 1)
+    #expect(one?.summary.completed == "Completed 1 step")
 }
 
 @Test func aRunAtWorkKeepsItsNewestLinesInView() {
@@ -190,7 +227,6 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(work?.groups.count == 9)
     #expect(work?.folded == 3)
     #expect(work?.summary.completed == "Completed 3 steps")
-    #expect(work?.summary.parts.map(\.words) == ["Read 2 files", "Edited 1 file"])
     #expect(row(Array(steps.prefix(6)), atWork: true)?.folded == 0)
     let one = row(Array(steps.prefix(7)), atWork: true)
     #expect(one?.summary.completed == "Completed 1 step")
@@ -214,10 +250,9 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(row(steps(2, "a") + [running] + steps(8, "b"), atWork: true)?.folded == 2)
 }
 
-@Test func aStepWithNoEndIsNeitherCompletedNorNamed() {
+@Test func aStepWithNoEndIsNotCompleted() {
     let work = row([step("a", "read_file"), step("b", "ran_command", .running)])
     #expect(work?.summary.completed == "Completed 1 of 2 steps")
-    #expect(work?.summary.parts.map(\.words) == ["Read 1 file"])
 }
 
 @Test func aFlaggedTextAndReadOnlyAreSaidWithoutOpeningAnything() {

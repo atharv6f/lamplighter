@@ -75,6 +75,12 @@ private func table(_ rows: [[String]]) -> String {
         return try await asks()
     }
 
+    /// Has the page save as the app does when the keyboard goes elsewhere.
+    func savesAsTheKeyboardLeaves() async throws -> DocumentSaid {
+        _ = try await page.call("keyboardLeft", of: DocumentOnPage.scriptName)
+        return try await asks()
+    }
+
     /// What the page asks to be saved next.
     func asks() async throws -> DocumentSaid {
         let heard = heard
@@ -100,6 +106,13 @@ private func table(_ rows: [[String]]) -> String {
             "return [...document.querySelectorAll('main p, main td')].map(each => each.innerText)",
             arguments: [:], contentWorld: .page)
         return try #require(found as? [String])
+    }
+
+    /// The words of the drawing on the page.
+    func drawn() async throws -> String? {
+        try await view.callAsyncJavaScript(
+            "return document.querySelector('svg text')?.textContent", arguments: [:],
+            contentWorld: .page) as? String
     }
 
     func note() async throws -> String? {
@@ -133,6 +146,14 @@ private func table(_ rows: [[String]]) -> String {
         #expect(try await page.saves().version == 2)
     }
 
+    @Test(.timeLimit(.minutes(1))) func typingIsSavedWhenTheKeyboardLeaves() async throws {
+        let page = try await TypedPage(text("a", "Old"))
+        defer { page.close() }
+        try await page.type("er", at: "[data-part=a]")
+        let said = try await page.savesAsTheKeyboardLeaves()
+        #expect(said.version == 1 && said.typed.count == 1)
+    }
+
     @Test(.timeLimit(.minutes(1))) func bothHalvesOfASplitTextKeepWhatIsTypedInThem()
         async throws
     {
@@ -152,6 +173,16 @@ private func table(_ rows: [[String]]) -> String {
         #expect(more.version == 2)
         #expect(more.typed.map(\.part) == ["b", "a"])
         #expect(more.typed.map { $0.runs?.first?.text } == ["New one", "Older"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aDrawingThatChangedIsShownAnew() async throws {
+        let drawing = { (words: String) in
+            "<figure data-part=\"f\" contenteditable=\"false\"><svg><text>\(words)</text></svg></figure>"
+        }
+        let page = try await TypedPage(text("a", "One") + drawing("Old"))
+        defer { page.close() }
+        try await page.fill(2, text("a", "One") + drawing("New"))
+        #expect(try await page.drawn() == "New")
     }
 
     @Test(.timeLimit(.minutes(1))) func bothTextsStayWhenTwoWroteTheSameOne() async throws {

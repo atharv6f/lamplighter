@@ -25,11 +25,12 @@ struct ProtectionsPage: View {
             VStack(alignment: .leading, spacing: Space.cards) {
                 ForEach(ProtectionsWords.parts, id: \.title) { part in
                     VStack(alignment: .leading, spacing: Space.inControl) {
-                        Phrase(part.title, .itemTitle).accessibilityAddTraits(.isHeader)
+                        Phrase(part.title, .askTitle)
                         Phrase(part.text, .settingName)
                     }
                 }
             }
+            .onWhiteSheet()
             if context.opens(.settings(.limits)) {
                 TextLink(LimitsWords.title) { context.navigation.open(.settings(.limits)) }
             }

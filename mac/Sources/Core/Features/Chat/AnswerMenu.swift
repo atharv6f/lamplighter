@@ -54,6 +54,8 @@ struct AnswerMenuInputs {
     let sources: ModelSources
     /// The models as this chat uses them.
     let used: ModelSources
+    /// The model that answers in place of the main one, while that is away.
+    var standIn: Model? = nil
     /// What the chat was set to, or what the owner has just picked.
     let how: HowAnswered
     /// What new chats start with.
@@ -77,9 +79,10 @@ func answerMenu(_ inputs: AnswerMenuInputs) -> AnswerMenu? {
         inputs.typed.contains { !$0.isWhitespace }
         ? modelPickList(for: .main, from: inputs.used, typed: inputs.typed)
         : fewModels(chosen: name, recent: inputs.recent, sources)
-    let levels = model.thinking.filter { AnswerMenuWords.thinkingLevel.known($0) != nil }
+    let answering = inputs.standIn ?? model
+    let levels = answering.thinking.filter { AnswerMenuWords.thinkingLevel.known($0) != nil }
     return AnswerMenu(
-        model: modelShown(model), list: inputs.takesModel ? list : nil,
+        model: modelShown(answering), list: inputs.takesModel ? list : nil,
         canPick: inputs.canPick, standardName: sources.models.main, levels: levels,
         how: HowAnswered(
             thinking: thinkingUsed(inputs.how.thinking, by: levels), answers: inputs.how.answers),
@@ -124,9 +127,12 @@ extension Source {
         guard let sources = menuSources else { return nil }
         let defaults = loader.newChatsAnswered
         let normal = HowAnswered(thinking: .normal, answers: .normal)
+        let used = sources.used(own: own)
+        let keptHere = store.status?.keepHere == true
         return Core.answerMenu(
             AnswerMenuInputs(
-                sources: sources, used: sources.used(own: own),
+                sources: sources, used: used,
+                standIn: sources.standIn(for: used.models.main, keptHere: keptHere),
                 how: picked.over(defaults ?? normal), defaults: defaults, recent: recentModels,
                 typed: typed))
     }
@@ -141,6 +147,16 @@ extension Source {
         // Few have one, so only those are put in order.
         store.sessions.values.filter { $0.model != nil }
             .sorted { $0.lastAt > $1.lastAt }.compactMap(\.model)
+    }
+}
+
+extension ModelSources {
+    /// The model that answers a new chat while the main model, which it would
+    /// start on, is away. A chat with a model of its own waits for that one.
+    /// `keptHere` says that all work is kept on this Mac.
+    func standIn(for name: String?, keptHere: Bool) -> Model? {
+        guard name == models.main, models.listed(name)?.isAway == true else { return nil }
+        return models.listed(keptHere ? models.privateNow : models.answersNow)
     }
 }
 

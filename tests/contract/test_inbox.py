@@ -11,6 +11,7 @@ from lamplighter.adapters import NotifyingInbox
 from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.adapters.redacting import RedactingInbox, Redaction
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     MOST_MESSAGE_FILES,
     MOST_MESSAGE_IMAGES,
     MOST_MESSAGE_LINKS,
@@ -18,6 +19,7 @@ from lamplighter.ports import (
     ChangedCall,
     CommentedText,
     Failure,
+    FollowUp,
     HowToAnswer,
     Inbound,
     Inbox,
@@ -267,7 +269,24 @@ BROKEN = {
     "a command that says how it is answered": dataclasses.replace(
         inbound(), kind="command", text="", command="stop", how=HowToAnswer()
     ),
+    "a follow-up that comes from a chat": dataclasses.replace(
+        inbound(), follow_up=FollowUp((7,))
+    ),
+    "a follow-up about nothing": dataclasses.replace(
+        inbound(), channel=JOBS_CHANNEL, follow_up=FollowUp(())
+    ),
+    "a follow-up about an event with no place": dataclasses.replace(
+        inbound(), channel=JOBS_CHANNEL, follow_up=FollowUp((7, 0))
+    ),
 }  # fmt: skip
+
+
+def test_a_follow_up_of_a_job_comes_back_as_it_was_put(inbox: Inbox) -> None:
+    row = dataclasses.replace(
+        inbound(), channel=JOBS_CHANNEL, follow_up=FollowUp((7, 9))
+    )
+    accepted(run(inbox.accept(row)))
+    assert [each.inbound for each in pending(inbox)] == [row]
 
 
 @pytest.mark.parametrize("broken", BROKEN.values(), ids=BROKEN.keys())

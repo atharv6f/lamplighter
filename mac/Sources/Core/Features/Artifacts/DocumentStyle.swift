@@ -17,6 +17,12 @@ enum DocumentStyle {
         let above = Double(max(look.headingSize - look.textSize, 0))
         let second = Double(look.textSize) + above * 0.4
         let third = Double(look.textSize) + above * 0.15
+        // On paper a heading takes up a few lines more than it shows, or it could
+        // be the last thing on a sheet: WebKit doesn't know `break-after:avoid`.
+        // A picture's own block is laid out as a word is, since that is what WebKit
+        // never parts. A sheet has 9 inches: a tall diagram leaves two for one
+        // heading and three for more.
+        let more = "section>:is(h1,h2,h3,h4)+:is(h1,h2,h3,h4)"
         return """
             :root{--page:\(look.pageColor);--text:\(look.textColor);--quiet:\(look.quietColor);\
             --accent:\(look.accentColor);--corners:\(look.corners)pt;\
@@ -69,6 +75,8 @@ enum DocumentStyle {
             figure svg{display:block;width:100%;height:auto;overflow:visible}
             figure text{font-size:12px;fill:var(--quiet)}
             figure .value{fill:var(--text);font-variant-numeric:tabular-nums}
+            \(BoardDrawing.rules(BoardStyle(look), in: ".diagram"))
+            .diagram svg{margin:0 auto}
             .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88em;color:var(--quiet);\
             margin-bottom:.4em}
             .key svg{width:22px;height:10px;display:inline-block;margin-right:6px;\
@@ -83,7 +91,12 @@ enum DocumentStyle {
             .s2.line,.s3.line{stroke-dasharray:2 5}
             .dot{fill:var(--c);stroke:var(--page);stroke-width:2}
             @media print{.why{display:none}main{max-width:none;padding:0}\
-            h1,h2,h3,h4{break-after:avoid}figure,tr,.note,li{break-inside:avoid}\
+            section{display:inline-block;width:100%;vertical-align:top}\
+            figure,tr,.note,li,h1,h2,h3,h4{break-inside:avoid}\
+            section:first-child>:first-child{margin-top:0}\
+            :is(h1,h2,h3,h4)::after{content:"";display:block;height:4em;margin-bottom:-4em}\
+            .diagram svg{max-height:7in}\
+            \(more)~.diagram svg{max-height:6in}\
             thead{display:table-header-group}}
             """
     }

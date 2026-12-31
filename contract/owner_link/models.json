@@ -618,6 +618,16 @@
      "The name of the model that answers what is kept on this Mac, if any."
     ],
     [
+     "answers_now",
+     "string?",
+     "The name of the model that work starts on now: the first that can answer, in the order the runs try them. While `main` is on this Mac, only models on this Mac are tried, since what starts here never moves to a paid one by itself. Null when none can. It leaves out a chat or a job with a model of its own."
+    ],
+    [
+     "private_now",
+     "string?",
+     "The name of the model on this Mac that what is kept here starts on now, and all work while \"Keep all work on this Mac\" is on. Null when none can answer."
+    ],
+    [
      "moved_up",
      "int",
      "Runs that moved up to the paid model in the last 7 days."

@@ -21,6 +21,7 @@ import random
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -66,6 +67,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 
@@ -371,6 +373,7 @@ class JobsPlace:
             clock=chat.clock,
             account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
+            places=no_places,
             asker="run",
             starts_here=never_here,
         )
@@ -381,6 +384,7 @@ class JobsPlace:
             lambda: False,
             lambda private: self.accounts,
             skill_problem,
+            no_places,
             chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
@@ -394,7 +398,11 @@ class JobsPlace:
         )
 
     def jobs(self) -> dict[str, ScheduledJob]:
-        return {job.id: job for job in jobs_saved(self.folder)}
+        # A chat asks while its loop runs, and the reader starts a loop itself, so it
+        # reads on a thread of its own.
+        with ThreadPoolExecutor(1) as one:
+            saved = one.submit(jobs_saved, self.folder).result()
+        return {job.id: job for job in saved}
 
     async def ran(
         self, job_id: str, due: datetime, state: OccurrenceState, **more: str

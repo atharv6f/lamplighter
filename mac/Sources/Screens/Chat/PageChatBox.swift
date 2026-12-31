@@ -126,16 +126,18 @@ struct ListPageChatBox: View {
         self.prompt = prompt
         self.about = about
         self.context = context
+        // A chat begun on a folder's page is one the owner files there to go on
+        // with, so it opens.
+        let source = context.source, acts = context.acts
+        let answer: @MainActor @Sendable (SessionId) -> OpenChat = {
+            OpenChat(session: $0, source: source, acts: acts)
+        }
+        let answersHere = folder == nil ? answer : nil
         _start = State(
             initialValue: PageChatStart(
                 on: about, page: page, in: folder, beginning: beginning.text,
                 acts: context.acts, navigation: context.navigation,
-                // A chat begun on a folder's page is one the owner files there
-                // to go on with, so it opens.
-                answersHere: folder == nil
-                    ? { [source = context.source, acts = context.acts] session in
-                        OpenChat(session: session, source: source, acts: acts)
-                    } : nil))
+                answersHere: answersHere))
     }
 
     var body: some View {

@@ -10,8 +10,8 @@ import Words
 /// to fill in or to press: a form, and a page that asks for a yes.
 public func pageBoxPrompt(_ route: Route) -> AppWords? {
     switch route {
-    case .home, .chat, .chatAround, .runStep, .runChanges, .runDetails, .undoPlan, .artifact,
-        .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
+    case .home, .chat, .chatAround, .chatDetails, .runStep, .runChanges, .runDetails, .undoPlan,
+        .artifact, .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
     case .settings(.deleted): PageBoxWords.anything
     case .menuBar, .setUp, .search: nil
