@@ -122,17 +122,17 @@ def test_list_shows_the_items_in_use_in_the_index_order() -> None:
     # By type, then the newest confirmed, then the id. The held item and the
     # one it would replace are not listed as two facts in use.
     assert ran.out.splitlines() == [
-        f"{OLD.id}  active  user  not private  2026-11-28  {OLD.text}",
-        f"{letter.id}  active  user  private  2026-11-28  {letter.text}",
-        f"{FISH.id}  active  user  not private  2026-11-28  {FISH.text}",
-        f"{project.id}  active  project  not private  2026-11-28  {project.text}",
+        f"{OLD.id}  active  user  every chat  2026-11-28  {OLD.text}",
+        f"{letter.id}  active  user  this Mac only  2026-11-28  {letter.text}",
+        f"{FISH.id}  active  user  every chat  2026-11-28  {FISH.text}",
+        f"{project.id}  active  project  every chat  2026-11-28  {project.text}",
     ]
     assert ran.code == 0
 
 
-def test_list_not_private_leaves_out_each_private_item() -> None:
+def test_list_every_chat_leaves_out_each_item_kept_here() -> None:
     letter = item("m-0000000000dd", "Sam's scan moved to Monday.", private=True)
-    ran = run(["list", "--not-private"], (FISH, letter))
+    ran = run(["list", "--every-chat"], (FISH, letter))
     assert [line.split()[0] for line in ran.out.splitlines()] == [FISH.id]
 
 

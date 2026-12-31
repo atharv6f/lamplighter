@@ -63,6 +63,35 @@ private let html = """
         #expect(heard.said.first == .began)
     }
 
+    @Test(.timeLimit(.minutes(1))) func aPressOnTheWordsOfADrawingSaysThem() async throws {
+        let heard = Heard()
+        let (_, view, window) = try await opened(heard)
+        defer { window.close() }
+        _ = try await view.callAsyncJavaScript(
+            """
+            document.body.innerHTML = `<svg width="400" height="300">
+                <text x="10" y="180" font-size="100" aria-label="Other words">March 2026</text></svg>`
+            """, arguments: [:], contentWorld: .page)
+        try await press("text", in: view)
+        let press = SaidPress(part: nil, label: "March 2026", words: "", before: "", after: "")
+        #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theWordsOfADiagramStandApart() async throws {
+        let heard = Heard()
+        let (_, view, window) = try await opened(heard)
+        defer { window.close() }
+        _ = try await view.callAsyncJavaScript(
+            """
+            document.body.innerHTML = `<figure data-part="\(part)" style="margin: 0">
+                <figcaption style="font-size: 100px">Way</figcaption>
+                <svg width="400" height="100"><text>In</text><text>Out</text></svg></figure>`
+            """, arguments: [:], contentWorld: .page)
+        try await press("figcaption", in: view)
+        let press = SaidPress(part: part, label: "Way In Out", words: "", before: "", after: "")
+        #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
+    }
+
     @Test(.timeLimit(.minutes(1))) func theMarksLastWhenThePageChangesAndGoWhenTheyAreOver()
         async throws
     {

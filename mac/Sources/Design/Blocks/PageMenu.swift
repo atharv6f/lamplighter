@@ -17,6 +17,16 @@ public enum PageMenuWidth: Sendable {
     /// A menu whose entries carry a line under their words, such as the
     /// permission modes.
     case wide
+    /// As wide as what is in it, such as a calendar.
+    case fitted
+
+    fileprivate var points: CGFloat? {
+        switch self {
+        case .regular: 264
+        case .wide: 400
+        case .fitted: nil
+        }
+    }
 }
 
 /// A menu drawn in the window: its entries in a raised card.
@@ -57,7 +67,7 @@ public struct PageMenu<Entries: View>: View {
                 }
             }
             .padding(Space.related)
-            .frame(width: width == .regular ? 264 : 400, alignment: .leading)
+            .frame(width: width.points, alignment: .leading)
             .background(shape.fill(Palette.sheet).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
             .liesOverThePage()
@@ -253,6 +263,7 @@ public enum MenuEntryMark: Sendable {
 /// One entry of a menu.
 public struct MenuEntry: View {
     let label: Text
+    let detail: AppWords?
     let icon: Icon?
     let mark: MenuEntryMark
     let action: () -> Void
@@ -267,11 +278,13 @@ public struct MenuEntry: View {
     }
 
     /// The same for an entry named by a record, whose text view drew `label`.
+    /// `detail` stands under the name and says what it is.
     public init(
-        label: Text, icon: Icon? = nil, mark: MenuEntryMark = .none,
+        label: Text, detail: AppWords? = nil, icon: Icon? = nil, mark: MenuEntryMark = .none,
         action: @escaping () -> Void
     ) {
         self.label = label
+        self.detail = detail
         self.icon = icon
         self.mark = mark
         self.action = action
@@ -284,10 +297,14 @@ public struct MenuEntry: View {
                 if let icon {
                     IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
                 }
-                label
-                    .textStyle(.body)
-                    .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    label.textStyle(.body).foregroundStyle(Palette.ink)
+                    if let detail {
+                        Text(verbatim: detail.text).textStyle(.small)
+                            .foregroundStyle(Palette.ink3)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 switch mark {
                 case .none: EmptyView()
                 case .chosen: IconView(.check, size: .size14).foregroundStyle(Palette.ink)

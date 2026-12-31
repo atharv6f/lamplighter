@@ -58,8 +58,8 @@ public enum SetPermissionsWords {
     public static let pressEnough: AppWords = "When a press is enough"
     /// Under it.
     public static let pressEnoughDetail: AppWords =
-        "Taking power away: pausing or removing a job, lowering a limit, making something "
-        + "private, withdrawing a change."
+        "Taking power away: pausing or removing a job, lowering a limit, "
+        + "withdrawing a change."
     /// Under the group.
     public static let strongerNote: AppWords = "It holds in every mode."
     /// The instructions' group.

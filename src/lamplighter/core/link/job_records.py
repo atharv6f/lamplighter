@@ -22,6 +22,7 @@ from lamplighter.ports import (
     SavedFinding,
     SavedJob,
     ScheduledJob,
+    SendLine,
     Standing,
     Start,
     Watch,
@@ -94,6 +95,7 @@ def job_record(
         check=job.check if job.code is None else check_id_of_tests(job.code),
         first_look=_first_look(job, wake_script),
         connector_tools=job.connector_tools,
+        sends=tuple(map(_send, job.sends)) or None,
         repo=job.code,
         base=job.base,
         mode=job.permission_mode,
@@ -144,6 +146,10 @@ def _told(job: ScheduledJob) -> tuple[records.ToldLine, ...]:
         )
         for line in job.told
     )
+
+
+def _send(line: SendLine) -> records.JobSend:
+    return records.JobSend(tool=line.tool, to=line.to, name=line.name, most=line.most)
 
 
 def _start(start: Start) -> records.JobStart:

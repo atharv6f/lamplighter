@@ -171,6 +171,14 @@ SPACING_VALUES: tuple[Spacing, ...] = (
     "airy",
 )
 
+# A look that every artifact is offered.
+type OfferedLook = Literal["plain", "letter", "report"]
+OFFERED_LOOK_VALUES: tuple[OfferedLook, ...] = (
+    "plain",
+    "letter",
+    "report",
+)
+
 # What a change does to an artifact.
 type ArtifactChangeKind = Literal[
     "replace", "write", "add", "remove", "move", "arrange"
@@ -201,10 +209,29 @@ COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
     "lamplighter",
 )
 
+# Who made a version of an artifact.
+type VersionMaker = Literal["you", "lamplighter"]
+VERSION_MAKER_VALUES: tuple[VersionMaker, ...] = (
+    "you",
+    "lamplighter",
+)
+
+# What a version of an artifact did.
+type VersionWork = Literal["made", "changed", "look", "title", "went_back", "undid"]
+VERSION_WORK_VALUES: tuple[VersionWork, ...] = (
+    "made",
+    "changed",
+    "look",
+    "title",
+    "went_back",
+    "undid",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
     "choice",
+    "connect",
     "failed_run",
     "unfinished_run",
     "job_over",
@@ -219,6 +246,7 @@ type AttentionKind = Literal[
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
     "choice",
+    "connect",
     "failed_run",
     "unfinished_run",
     "job_over",
@@ -301,7 +329,6 @@ REPLY_KIND_VALUES: tuple[ReplyKind, ...] = (
 type MarkerKind = Literal[
     "moved",
     "mode_changed",
-    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -312,7 +339,6 @@ type MarkerKind = Literal[
 MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
     "moved",
     "mode_changed",
-    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -331,13 +357,68 @@ ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
 )
 
 # How a choice ended.
-type ChoiceEnding = Literal["answered", "skipped", "typed", "newer", "replaced"]
+type ChoiceEnding = Literal[
+    "answered", "skipped", "typed", "newer", "replaced", "connected"
+]
 CHOICE_ENDING_VALUES: tuple[ChoiceEnding, ...] = (
     "answered",
     "skipped",
     "typed",
     "newer",
     "replaced",
+    "connected",
+)
+
+# What a count of the owner's own use counts, which says what its amounts are in.
+type UseCount = Literal[
+    "money",
+    "work_time",
+    "messages",
+    "job_runs",
+    "chats",
+    "tool_calls",
+    "permission_asks",
+    "tokens",
+]
+USE_COUNT_VALUES: tuple[UseCount, ...] = (
+    "money",
+    "work_time",
+    "messages",
+    "job_runs",
+    "chats",
+    "tool_calls",
+    "permission_asks",
+    "tokens",
+)
+
+# What each row of a count of the owner's own use is of.
+type UseBy = Literal[
+    "total",
+    "tool",
+    "model",
+    "chat",
+    "folder",
+    "job",
+    "day",
+    "weekday",
+    "hour",
+    "part",
+    "run",
+    "step",
+]
+USE_BY_VALUES: tuple[UseBy, ...] = (
+    "total",
+    "tool",
+    "model",
+    "chat",
+    "folder",
+    "job",
+    "day",
+    "weekday",
+    "hour",
+    "part",
+    "run",
+    "step",
 )
 
 # Where a working copy stands.
@@ -632,11 +713,18 @@ LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
 )
 
 # Whether a linked thing can still be shown.
-type LinkedState = Literal["there", "deleted", "hidden"]
+type LinkedState = Literal["there", "deleted"]
 LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "there",
     "deleted",
-    "hidden",
+)
+
+# How an artifact is linked with another thing.
+type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
+    "made_in",
+    "rows_in",
+    "used_in",
 )
 
 # What a fact is about.
@@ -661,8 +749,7 @@ MEMORY_STATUS_VALUES: tuple[MemoryStatus, ...] = (
     "emptied",
 )
 
-# Which model does the work that is not private. Private work always uses only the model
-# on this Mac.
+# Which model does the work. Work kept on this Mac always uses only the model there.
 type RouteChoice = Literal["this_mac_only", "this_mac_first", "paid_only"]
 ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
     "this_mac_only",
@@ -671,11 +758,10 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 )
 
 # What a model is used for.
-type ModelUse = Literal["main", "backup", "private"]
+type ModelUse = Literal["main", "backup"]
 MODEL_USE_VALUES: tuple[ModelUse, ...] = (
     "main",
     "backup",
-    "private",
 )
 
 # What runs a model on this Mac. The owner starts and stops their own apps.
@@ -841,6 +927,15 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
     "main",
 )
 
+# How the owner writes a new value for an argument.
+type ArgumentForm = Literal["text", "lines", "number", "yes_no"]
+ARGUMENT_FORM_VALUES: tuple[ArgumentForm, ...] = (
+    "text",
+    "lines",
+    "number",
+    "yes_no",
+)
+
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
 type RunTrigger = Literal[
@@ -884,6 +979,16 @@ RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
     "out_of_credit",
     "key_refused",
     "model_failed",
+)
+
+# What a call can pass over, since it is kept on this Mac.
+type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
+LEFT_OUT_KIND_VALUES: tuple[LeftOutKind, ...] = (
+    "chat",
+    "fact",
+    "job",
+    "artifact",
+    "file",
 )
 
 # A check's answer.
@@ -970,6 +1075,14 @@ UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
     "will_undo",
     "changed_since",
     "cannot_undo",
+)
+
+# Who said yes to a change.
+type YesGiven = Literal["not_asked", "press", "touch"]
+YES_GIVEN_VALUES: tuple[YesGiven, ...] = (
+    "not_asked",
+    "press",
+    "touch",
 )
 
 # How often a reminder comes again.
@@ -1133,6 +1246,32 @@ UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
     "hides_text",
 )
 
+# What a row of the usage page is of.
+type UseKind = Literal[
+    "chat",
+    "job",
+    "folder",
+    "no_folder",
+    "jobs",
+    "comments",
+    "deleted_chats",
+    "deleted_jobs",
+    "model",
+    "other",
+]
+USE_KIND_VALUES: tuple[UseKind, ...] = (
+    "chat",
+    "job",
+    "folder",
+    "no_folder",
+    "jobs",
+    "comments",
+    "deleted_chats",
+    "deleted_jobs",
+    "model",
+    "other",
+)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLook:
@@ -1187,7 +1326,8 @@ class Artifact:
     # Its title.
     title: str
 
-    # Whether it was made in a private chat or job, or from something private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether some of its words came from outside this Mac.
@@ -1201,7 +1341,8 @@ class Artifact:
 class ArtifactChangeAsked:
     """One change to an artifact. A part's text is written as its type is written in
     a chat: a row of a sheet is a JSON object of its cells by their columns' names,
-    with only the cells that change."""
+    with only the cells that change. A row to add is written over the one with its
+    key, unless it has `_new`, which is true."""
 
     # What it does.
     kind: ArtifactChangeKind
@@ -1316,6 +1457,29 @@ class FolderArtifact:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersion:
+    """One version of an artifact, without its parts."""
+
+    # Its number, from 1.
+    version: int
+
+    # When it was saved.
+    at: Time
+
+    # Who made it.
+    by: VersionMaker
+
+    # What it did.
+    work: VersionWork
+
+    # A few words of what it changed, on one line. Null when there are none to give.
+    line: MarkedText | None = None
+
+    # For `went_back`: when the version it put back was saved.
+    went_back_to: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -1333,7 +1497,8 @@ class AttentionEntry:
 
     # What a run that couldn't finish said was missing, or why a run failed: the
     # harness's sentence, or else what its check found. For something the owner has to
-    # do, what it is. For a held fact, the fact.
+    # do, what it is. For a held fact, the fact. For an app a job needs, why, in the
+    # model's words.
     said: MarkedText | None = None
 
     # What goes wrong if the owner doesn't, when a job's run said so.
@@ -1375,6 +1540,9 @@ class AttentionEntry:
     # Each chat and job that waits for it and goes on by itself once the owner has done
     # it, the longest wait first. Null when nothing does.
     holds_up: tuple[HeldUp, ...] | None = None
+
+    # The app, when a chat or a job needs one.
+    app: AppNeeded | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1421,6 +1589,21 @@ class Notice:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AppNeeded:
+    """An app that a chat or a job needs and can't use yet."""
+
+    # The app, by its name in the code.
+    service: str
+
+    # What the app is called, as `Google Calendar`.
+    title: str
+
+    # For a job: the account that is connected already, by its connector's name, and
+    # that the job was not given. Null when none is.
+    server: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Session:
     """One session, as a list shows it."""
 
@@ -1443,12 +1626,14 @@ class Session:
     # Where its replies and questions are pushed now.
     reply_place: Place
 
-    # Whether it is private. A private session uses only the model on this Mac and never
-    # has the phone as its reply place.
+    # Whether it is kept on this Mac: a model on this Mac was set to answer it, and the
+    # owner hasn't sent it to another one since. Only a model on this Mac answers it
+    # then.
     private: bool
 
     # The name of the model the owner set for this chat, in place of the main one. Null
-    # when the main model answers. A private chat uses it only when it is on this Mac.
+    # when the main model answers. A session kept on this Mac uses it only when it is on
+    # this Mac.
     model: str | None = None
 
     # Whether it has read outside text. From then on every outward action asks, but for
@@ -1673,8 +1858,8 @@ class ReplyItem:
     # is `harness`. A client that draws these from the run record leaves it out.
     footer: MarkedText | None = None
 
-    # True when the reply was held back and not sent on, for example because it is
-    # private and its place leaves the Mac.
+    # True when the reply was held back and not sent on, because of a rule about its
+    # place.
     held: bool
 
     # Its outbox row, for the receipt.
@@ -1772,8 +1957,9 @@ class MarkerItem:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ChoiceItem:
-    """One thing Lamplighter asked the owner because only they know it, with ready
-    answers. Its run ended with it, and the answer starts the next."""
+    """One thing Lamplighter asked the owner because only they can answer or do it: a
+    question with ready answers, or an app to connect. Its run ended with it, and the
+    answer starts the next."""
 
     # `choice`.
     kind: Literal["choice"] = "choice"
@@ -1790,12 +1976,15 @@ class ChoiceItem:
     # When it was asked.
     at: Time
 
-    # The question, in the model's words.
+    # The question, or why it needs the app, in the model's words.
     question: MarkedText
 
     # Two or three ready answers, in the model's words. A press sends one's text as a
-    # message.
+    # message. Empty when it asks for an app.
     answers: tuple[MarkedText, ...]
+
+    # The app to connect. The work goes on by itself once it is. Null for a question.
+    app: AppNeeded | None = None
 
     # True when more than one answer may be pressed. A press then marks an answer, and
     # one message sends all that are marked.
@@ -1871,6 +2060,57 @@ class HandedItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class UseItemRow:
+    """One row of a count of the owner's own use."""
+
+    # What it is of, such as a chat's title or a tool as the code names it.
+    label: MarkedText
+
+    # How much, in what the count is in.
+    amount: int
+
+    # The link to the chat or job it is of. Null when it is of neither.
+    opens: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseItem:
+    """A count of the owner's own use that a run made for its answer, for the client
+    to draw. The numbers are the service's own, never the model's. A run has one at
+    most, its newest."""
+
+    # `use`.
+    kind: Literal["use"] = "use"
+
+    # Its id.
+    id: ItemId
+
+    # The run that asked for it.
+    run: RunId
+
+    # When it was counted.
+    at: Time
+
+    # What was counted.
+    count: UseCount
+
+    # What each row is of.
+    by: UseBy
+
+    # The first day counted. Null when every day until `last` was.
+    first: Day | None = None
+
+    # The last day counted.
+    last: Day
+
+    # The biggest first, or days in their order.
+    rows: tuple[UseItemRow, ...]
+
+    # How many rows there are beside these.
+    more: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Copy:
     """One working copy, as the list shows it. It follows the code's `WorkspaceInfo`."""
 
@@ -1898,7 +2138,8 @@ class Copy:
     # Marked for good once a session that read outside text has written in it.
     read_outside: bool
 
-    # Marked for good once a private session has written in it.
+    # Whether it is kept on this Mac: a session on a model on this Mac has written in
+    # it, and the owner hasn't sent it to another one.
     private: bool
 
     # The job it belongs to, when it is a job's.
@@ -2730,13 +2971,13 @@ class ChangedTask:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobName:
-    """The job a session runs. A private job's id is shown only on this Mac, which
-    the link never leaves."""
+    """The job a session runs."""
 
     # The job.
     job: JobId
 
-    # Whether it is private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether this is a rehearsal, which does nothing in the world.
@@ -2899,6 +3140,23 @@ class JobUntil:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobSend:
+    """One place a job may send to by itself, as the owner agreed to."""
+
+    # The full name of the tool it sends with, which holds the account.
+    tool: str
+
+    # The place, as its service names it.
+    to: str
+
+    # What the place is called there.
+    name: str
+
+    # How many times one run may.
+    most: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobNextStep:
     """One thing that comes next in a job."""
 
@@ -2928,7 +3186,7 @@ class JobStanding:
     # The session of that run.
     session: SessionId
 
-    # Whether that run was private.
+    # Whether that run was kept on this Mac.
     private: bool
 
 
@@ -3048,10 +3306,11 @@ class Job:
     # The zone its times and dates are in.
     zone: str
 
-    # Where its result goes. A private job may use only `mac`.
+    # Where its result goes.
     reply_place: Place
 
-    # Whether it is private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether each run starts as having read outside text, because the job was set up
@@ -3093,6 +3352,9 @@ class Job:
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...]
+
+    # The places it may send to with nobody looking first. Any other change asks.
+    sends: tuple[JobSend, ...] | None = None
 
     # The repository it works on, for a coding job.
     repo: str | None = None
@@ -3219,9 +3481,6 @@ class JobForm:
     # Where the result goes.
     reply_place: Place
 
-    # Whether it is private.
-    private: bool
-
     # How late an occurrence may still run.
     catch_up_hours: int | None = None
 
@@ -3265,6 +3524,10 @@ class JobForm:
     # out, a change that leaves the job's words alone keeps its check, and any other job
     # has none.
     draft_check: bool | None = None
+
+    # The owner's yes to send what the job has read and written so far to a model that
+    # isn't on this Mac. Left out, a change that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3321,6 +3584,9 @@ class JobDraft:
 
     # The chat it was proposed in, when it came from one.
     from_chat: SessionId | None = None
+
+    # True when saving it sends words that are kept on this Mac to another model.
+    sends_out: bool | None = None
 
     # What saving it will take: a press when it only takes power away, else the stronger
     # confirmation.
@@ -3947,8 +4213,8 @@ class LinkChoice:
     # When it last changed, or when a job was set up.
     at: Time
 
-    # Whether it is private, or was once: linked in a new session, it makes that
-    # private.
+    # Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac,
+    # it needs `send_out`.
     private: bool
 
 
@@ -3975,6 +4241,36 @@ class LinkInUse:
     # not been told of. 0 otherwise.
     newer_turns: int
 
+    # Whether it is kept on this Mac. Linked again in a session whose model isn't on
+    # this Mac, it needs `send_out`. False for a deleted one.
+    private: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLink:
+    """One thing an artifact is linked with, as it is now."""
+
+    # How.
+    how: ArtifactLinkKind
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Its name now.
+    title: str
+
+    # What an artifact is. Null for anything else.
+    artifact_type: ArtifactType | None = None
+
+    # How many rows a sheet has. Null for anything else.
+    rows: int | None = None
+
+    # When a chat was made or last linked it, or when an artifact last changed.
+    at: Time
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Fact:
@@ -3999,7 +4295,7 @@ class Fact:
     # never given to a chat at its start, and reading it marks that chat.
     read_outside: bool
 
-    # Whether it was made in a private chat. Only private chats see it.
+    # Whether only models on this Mac use it.
     private: bool
 
     # The chat it came from.
@@ -4607,6 +4903,10 @@ class Question:
     # them all. Null for a question about one change.
     also: tuple[AlsoAsked, ...] | None = None
 
+    # The changes the owner may write themselves before saying yes, one for each call
+    # that can be changed. Left out when none can.
+    may_change: tuple[ChangeableCall, ...] | None = None
+
     # Whether an undo would put it back.
     can_undo: bool
 
@@ -4616,6 +4916,10 @@ class Question:
     # Whether other people would see it, such as an email that is sent and not one that
     # is only drafted. Null from a service older than this field.
     seen_by_others: bool | None = None
+
+    # The channel or the person it is sent to, when the call names them only by an id.
+    # Null for any other change, and from a service older than this field.
+    goes_to: GoesTo | None = None
 
     # The id of the rule that asked.
     rule: str
@@ -4685,6 +4989,10 @@ class Question:
     # For a signed yes: the id of the key that signed.
     answered_key: str | None = None
 
+    # Whether the owner changed what it asks for before saying yes. The fields above
+    # stay as it was asked.
+    changed: bool | None = None
+
     # When it ended.
     ended_at: Time | None = None
 
@@ -4726,6 +5034,23 @@ class AlsoAsked:
     # Whether other people would see it, as in `Question`.
     seen_by_others: bool | None = None
 
+    # The channel or the person it is sent to, as in `Question`.
+    goes_to: GoesTo | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GoesTo:
+    """Where a message is sent, by an id that a person cannot read. The service asked
+    for the name as it put the question."""
+
+    # The id, as the call names it. A client shows `name` only beside this very id,
+    # since the owner may write another.
+    id: str
+
+    # What it is called now, such as `#launch`, or a person's name and handle. Its
+    # source is `outside`. Null when it could not be read.
+    name: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WaitingAnswer:
@@ -4758,6 +5083,56 @@ class AskedAccount:
 
     # Why this one. Left out when the app has no other, or the job was given it by name.
     why: AccountWhy | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeableCall:
+    """How one change of a question may be changed before the yes."""
+
+    # The step that asks for it.
+    step: ItemId
+
+    # The arguments that take a new value. The value now is the question's own.
+    arguments: tuple[ChangeableArgument, ...]
+
+    # The other accounts it could be made in.
+    accounts: tuple[AskedAccount, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeableArgument:
+    """An argument the owner may write themselves."""
+
+    # Its name.
+    name: str
+
+    # How a new value is written.
+    form: ArgumentForm
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CallChanges:
+    """What the owner changed in one change of a question."""
+
+    # The step that asks for it.
+    step: ItemId
+
+    # The arguments with a new value.
+    arguments: tuple[ChangedArgument, ...]
+
+    # The id of the account to make it in, when it is another.
+    account: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangedArgument:
+    """An argument's new value."""
+
+    # Its name.
+    name: str
+
+    # The value, written in the argument's form.
+    text: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4957,7 +5332,7 @@ class Run:
     # change. False says only that no such claim was found, not that the reply is right.
     differs: bool
 
-    # Whether it was private.
+    # Whether it was kept on this Mac.
     private: bool
 
     # The permission mode it ran under.
@@ -5115,6 +5490,10 @@ class StepItem:
     # What the rules decided.
     decision: Decision
 
+    # Whether the owner changed the call before saying yes to it. The step then says
+    # what ran.
+    changed: bool | None = None
+
     # The id of the rule that decided.
     rule: str
 
@@ -5137,6 +5516,13 @@ class StepItem:
     # those calls to become a step has it, so a client draws it once, above that step.
     # Null when the model wrote nothing.
     said: MarkedText | None = None
+
+    # What the call passed over. Shown to the owner alone. Null when it passed over
+    # nothing.
+    left_out: tuple[LeftOutThing, ...] | None = None
+
+    # The artifact it made or changed. Null when it saved none.
+    artifact: ArtifactId | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5243,6 +5629,85 @@ class UndoPlan:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LeftOutThing:
+    """A thing a call passed over, since it is kept on this Mac and the call's result
+    goes to another model. The model is not told."""
+
+    # What it is.
+    kind: LeftOutKind
+
+    # Its id.
+    id: str
+
+    # The name of a chat, a job or an artifact, or a fact's words.
+    title: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentChange:
+    """One change that left this Mac: an email that went out, an event put in a
+    calendar, a push. It comes from the action ledger and the saved question, and
+    never from the model's words of what it did."""
+
+    # Its row. `undo.plan` takes it.
+    effect: EffectId
+
+    # The session that made it.
+    session: SessionId
+
+    # The run that made it.
+    run: RunId
+
+    # The step that made it. `run.step` gives all of it, both versions when the owner
+    # changed it.
+    step: ItemId
+
+    # When it ended, or began when its end is not known.
+    at: Time
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what it did, as a step has.
+    label: str
+
+    # The id of the account it was made in, as `connector.list` gives it. Null when it
+    # was in none.
+    account: str | None = None
+
+    # What it is about: an email's subject, an event's title. Null when its call says
+    # none.
+    about: MarkedText | None = None
+
+    # Who it went to, as the call named them. Null when its call names nobody.
+    to: MarkedText | None = None
+
+    # The job, when a job's run made it.
+    job: JobName | None = None
+
+    # Who said yes to it.
+    yes: YesGiven
+
+    # When it asked, when it did.
+    asked_at: Time | None = None
+
+    # When the owner said yes, when it asked.
+    yes_at: Time | None = None
+
+    # Whether the owner changed it before saying yes.
+    changed: bool
+
+    # Where it stands. `unknown` means nobody can say whether it happened.
+    state: EffectState
+
+    # Whether an undo can be asked for.
+    can_undo: bool
+
+    # When it was put back, when it was.
+    undone_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
     """One thing the words were found in. Each thing is given once, however many
     places in it hold the words."""
@@ -5263,7 +5728,7 @@ class SearchHit:
     # When the words were saved. For a job found by its own words, when it was set up.
     at: Time
 
-    # Whether the chat, the job, the fact or the artifact is private.
+    # Whether the chat, the job, the fact or the artifact is kept on this Mac.
     private: bool
 
     # The chat an artifact was made in or a fact came from, while that chat is kept, or
@@ -5578,6 +6043,9 @@ class PartOfNumber:
     # How many rows it counts.
     count: int
 
+    # The names of the columns whose cells a row has, in their order. Empty for a cell.
+    columns: tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RowsCameFrom:
@@ -5772,26 +6240,6 @@ class DayUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DayCost:
-    """One day's cost and runs."""
-
-    # The day, as the service counts it.
-    day: Day
-
-    # The sum of the priced calls.
-    cost: Money
-
-    # Calls with no price. They are in no sum, and never counted as zero.
-    unpriced_calls: int
-
-    # Runs started.
-    runs: int
-
-    # The cost of each model's priced calls, by model name.
-    by_model: Mapping[str, Money]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class UsageLimits:
     """The limits the owner has set. One left out is no limit, which is how
     Lamplighter comes."""
@@ -5812,6 +6260,149 @@ class UsageLimits:
     run_steps: int | None = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseTotals:
+    """What a chat or one answer took. A helper's money belongs to the answer it
+    worked for."""
+
+    # The sum of the priced model calls.
+    cost: Money
+
+    # Model calls with no price. They are in no sum, and never counted as zero.
+    unpriced_calls: int
+
+    # How long the models and tools worked, in milliseconds, with what was done side by
+    # side counted once. Waiting for the owner is in none of it.
+    work_ms: int
+
+    # How long the work waited for the owner's yes, in milliseconds.
+    waited_ms: int
+
+    # The models that worked, by their names in the settings, in order of first use.
+    models: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseCreated:
+    """Something a chat or one answer made, such as a document."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # Its title now.
+    title: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseSource:
+    """Somewhere a chat or one answer read from."""
+
+    # The fixed name of what was done there, as a step's `label` is.
+    label: str
+
+    # The file's path, the site's host, or what the owner calls the account.
+    name: MarkedText
+
+    # How many were read there, such as emails or pages of a site.
+    count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseStep:
+    """What an answer spent time on, all calls of one kind together."""
+
+    # The fixed name of what the tool did, as a step's `label` is. Null for the models'
+    # own work.
+    label: str | None = None
+
+    # The tool, as the code names it. Null for the models' own work.
+    tool: str | None = None
+
+    # How many calls.
+    count: int
+
+    # How long they took, in milliseconds. The rows of an answer add up to its work
+    # time.
+    ms: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AnswerUse:
+    """What one answer in a chat cost."""
+
+    # The run that gave it.
+    run: RunId
+
+    # When it began.
+    at: Time
+
+    # The first words of the message it answers. Empty when it answers none.
+    said: MarkedText
+
+    # The sum of its priced model calls.
+    cost: Money
+
+    # Its model calls with no price.
+    unpriced_calls: int
+
+    # How long the models and tools worked, in milliseconds.
+    work_ms: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseAmount:
+    """What something took on the days counted."""
+
+    # The sum of the priced model calls.
+    cost: Money
+
+    # Calls with no price of models that aren't on this Mac. They are in no sum, and
+    # never counted as zero.
+    unpriced_calls: int
+
+    # How long the models and tools worked, in milliseconds, with what was done side by
+    # side counted once. Waiting for the owner is in none of it.
+    work_ms: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseKey:
+    """Which row of the usage page. A client keeps to it by giving it back."""
+
+    # What it is of.
+    kind: UseKind
+
+    # Which chat, job, folder or model, by its id or its name in the settings. Null for
+    # a kind that is one row.
+    id: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseRow:
+    """What one chat, job, folder or model took."""
+
+    # Which.
+    key: UseKey
+
+    # What it is called now. Null for a kind that is one row, and for a chat with no
+    # name.
+    name: MarkedText | None = None
+
+    # What it took.
+    took: UseAmount
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseDay:
+    """What one day took."""
+
+    # The day, in the zone the owner's times are shown in.
+    day: Day
+
+    # What it took.
+    took: UseAmount
+
+
 # Tagged records. A reader of results skips a case it does not know.
 
 # One thing in a session's timeline. A client that does not know a value of `kind` shows
@@ -5827,6 +6418,7 @@ type Item = (
     | MarkerItem
     | ChoiceItem
     | HandedItem
+    | UseItem
 )
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
@@ -5866,6 +6458,7 @@ UNIONS = {
             "marker": MarkerItem,
             "choice": ChoiceItem,
             "handed": HandedItem,
+            "use": UseItem,
         },
     ),
     "JobStart": Tagged(
@@ -5986,6 +6579,41 @@ class ArtifactChangeReturns:
     none. Two cells of one row can be written at once from two places."""
 
     # The version that holds the changes. The one shown, when they change nothing.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookParams:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner was shown.
+    version: int
+
+    # The look.
+    look: OfferedLook
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookReturns:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # The version that has the look. The one shown, when it had it already.
     version: int
 
     # The newest place in the event log once the act was saved. A client that has
@@ -6243,6 +6871,123 @@ class ArtifactListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsParams:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactVersionsReturns:
+    """The versions of an artifact, the newest first. What the owner changed by hand
+    within ten minutes is given once, as it was at the end. Of a very long list the
+    newest 200 are given, and the first version. A deleted artifact is `no_such`."""
+
+    # The versions. `artifact.get` gives any of them whole.
+    versions: tuple[ArtifactVersion, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackParams:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version to put back.
+    to: int
+
+    # The newest version the owner was shown. A later change that going back would lose
+    # refuses it.
+    version: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactGoBackReturns:
+    """Put an earlier version back exactly, look included, as the artifact's next
+    version. Every version in between is kept, and the title stays."""
+
+    # The version that says it again. The one before, when it said that already.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameParams:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The title the owner was shown. Another one there now refuses it.
+    before: str
+
+    # The new title.
+    title: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactRenameReturns:
+    """Give an artifact another title, as its next version. What links it, such as a
+    page that keeps its rows in it, goes by its id and stays linked."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteParams:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactDeleteReturns:
+    """Delete an artifact with every version of it and its comments. It is kept for
+    30 days, and `deleted.bring_back` puts it back."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DeliveryShownParams:
     """Say that a message to the owner has been shown on this Mac. A client sends it
     for every message it draws that carries an `out_id`. The first receipt marks the
@@ -6469,9 +7214,6 @@ class SessionStartParams:
     # The first message.
     text: str
 
-    # Whether the session is private. `session.set_private` changes it later.
-    private: bool
-
     # Its permission mode. Left out: the owner's default.
     mode: PermissionMode | None = None
 
@@ -6491,17 +7233,22 @@ class SessionStartParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one makes the chat private.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
 
-    # What was open where the owner typed the message. The model is told it, and a
-    # private job or fact makes the chat private. One that is not there any more is
-    # `no_such`, and no chat is made.
+    # What was open where the owner typed the message. The model is told it. One that is
+    # not there any more is `no_such`, and no chat is made. One that is kept on this Mac
+    # needs `send_out` when the chat's model isn't on it.
     about: OpenThing | None = None
+
+    # The owner's yes to send what the message links or is about to a model that isn't
+    # on this Mac. Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6555,15 +7302,16 @@ class SessionSendParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one in a session that is not private is
-    # `private_thing`.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The message this one is sent in place of, when the owner changed it: one that
     # started a run and is not in an earlier version. A run that is open is stopped, and
     # all from that message on becomes an earlier version. It stays about the same
     # thing. `images` and `files` may name that message's own. Refused with nothing
-    # saved at the day's limit, or when a private session's model is not answering.
+    # saved at the day's limit, or when a session kept on this Mac has no model there
+    # that answers.
     replaces: ItemId | None = None
 
     # The choice, or the offer, this message answers by a press. `text` is then one of
@@ -6571,6 +7319,10 @@ class SessionSendParams:
     # attached. Refused with nothing saved when it is closed, or when a press for it
     # already waits.
     answers: ItemId | None = None
+
+    # The owner's yes to send what the message links to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The answers marked, each word for word, for a choice that takes several. Given
     # with `answers`. `text` is then what the owner typed beside them, and may be empty.
@@ -6863,49 +7615,20 @@ class SessionMoveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SessionSetPrivateParams:
-    """Turn Private on or off for a chat, from its next message on. Once it is off,
-    the next message sends the whole chat to the main model, which may be a paid one,
-    so a control that turns it off says so first."""
-
-    # Which. Only a chat: a job and a coding session keep what they began with.
-    session: SessionId
-
-    # True to use only a model on this Mac.
-    private: bool
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SessionSetPrivateReturns:
-    """Turn Private on or off for a chat, from its next message on. Once it is off,
-    the next message sends the whole chat to the main model, which may be a paid one,
-    so a control that turns it off says so first."""
-
-    # The session as it now is.
-    session: Session
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class SessionSetModelParams:
     """Set the model that answers a chat, from its next message on. The backup model
-    still takes over when it cannot finish."""
+    still takes over when it cannot finish, but never from a model on this Mac to one
+    that isn't."""
 
     # Which. Only a chat.
     session: SessionId
 
     # The model's name in the settings. Null for the main model.
     model: str | None = None
+
+    # The owner's yes to send the whole chat to a model that isn't on this Mac. Left
+    # out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6918,7 +7641,8 @@ class SessionSetModelParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionSetModelReturns:
     """Set the model that answers a chat, from its next message on. The backup model
-    still takes over when it cannot finish."""
+    still takes over when it cannot finish, but never from a model on this Mac to one
+    that isn't."""
 
     # The session as it now is.
     session: Session
@@ -7098,10 +7822,6 @@ class CodeStartParams:
     # branch, which several always start from.
     base: str | None = None
 
-    # Whether it is private: only a model on this Mac reads it. One that is not private
-    # cannot be made private later.
-    private: bool
-
     # The first message.
     text: str
 
@@ -7121,13 +7841,17 @@ class CodeStartParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one in a session that is not private is
-    # `private_thing`.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
+
+    # The owner's yes to send what the message links to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -7195,12 +7919,12 @@ class CodeCarryOnParams:
     # The copy.
     workspace: WorkspaceId
 
-    # Whether the session is private. A private copy can be carried on only in a private
-    # session.
-    private: bool
-
     # The first message.
     text: str
+
+    # The owner's yes to send all that is in the copy to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -7434,7 +8158,8 @@ class ConnectorAddReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorApproveParams:
     """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
+    from the next run, with no restart. A chat that asked for the app carries on by
+    itself."""
 
     # Which.
     server: str
@@ -7450,6 +8175,10 @@ class ConnectorApproveParams:
     # showed.
     name: str | None = None
 
+    # The job whose ask for the app this answers. It gets each tool of the account that
+    # is not answered with never, and then runs once, now.
+    job: JobId | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -7461,7 +8190,8 @@ class ConnectorApproveParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorApproveReturns:
     """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
+    from the next run, with no restart. A chat that asked for the app carries on by
+    itself."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7806,8 +8536,8 @@ class RecordEventsReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordSentParams:
     """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
+    saved, with what trimming removed. The text of a chat kept on this Mac is shown
+    too: this page never leaves the Mac."""
 
     # The run.
     run: RunId
@@ -7819,8 +8549,8 @@ class RecordSentParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordSentReturns:
     """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
+    saved, with what trimming removed. The text of a chat kept on this Mac is shown
+    too: this page never leaves the Mac."""
 
     # The model it was sent to.
     model: str
@@ -9041,6 +9771,66 @@ class JobSkipReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseAccountParams:
+    """Give a job an account that is connected already, for an app its run asked for.
+    The job gets each of its tools that is not answered with never, and then runs
+    once, now."""
+
+    # Which.
+    job: JobId
+
+    # The account, by its connector's name.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseAccountReturns:
+    """Give a job an account that is connected already, for an app its run asked for.
+    The job gets each of its tools that is not answered with never, and then runs
+    once, now."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobGoWithoutParams:
+    """Have a job go on without an app its run asked for. Its runs are told so, and
+    it asks for that app no more. It gives the job nothing, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The app, by its name in the code.
+    service: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobGoWithoutReturns:
+    """Have a job go on without an app its run asked for. Its runs are told so, and
+    it asks for that app no more. It gives the job nothing, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobPauseParams:
     """Pause a job. It takes power away, so it is a press."""
 
@@ -9834,8 +10624,7 @@ class LinkFindParams:
     # thing it names.
     words: str
 
-    # The session the message goes to. Private things are left out when it is not
-    # private, and so is the session itself. Left out for a new one.
+    # The session the message goes to, which is left out itself. Left out for a new one.
     session: SessionId | None = None
 
     # How many. Left out: 8.
@@ -9856,8 +10645,7 @@ class LinkFindReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LinkListParams:
-    """What a session uses, and the sessions it is used in. A private session is left
-    out of what one that is not private is used in, and is not counted."""
+    """What a session uses, and the sessions it is used in."""
 
     # Which.
     session: SessionId
@@ -9865,8 +10653,7 @@ class LinkListParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LinkListReturns:
-    """What a session uses, and the sessions it is used in. A private session is left
-    out of what one that is not private is used in, and is not counted."""
+    """What a session uses, and the sessions it is used in."""
 
     # What its messages link, each thing once, the newest first. Messages of an earlier
     # version are left out.
@@ -9874,6 +10661,32 @@ class LinkListReturns:
 
     # The sessions whose messages link it, each once, the newest first.
     used_in: tuple[LinkInUse, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksParams:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out and not counted. A page's sheet is left out too when it
+    is kept on this Mac and the page is not, since the page then has no rows of it.
+    `no_such` when no artifact has the id."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksReturns:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out and not counted. A page's sheet is left out too when it
+    is kept on this Mac and the page is not, since the page then has no rows of it.
+    `no_such` when no artifact has the id."""
+
+    # Those it was made in first, then where its rows are, then what uses it, the newest
+    # first.
+    links: tuple[ArtifactLink, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -9963,9 +10776,6 @@ class MemoryAddParams:
     # What it is about.
     memory_type: MemoryType
 
-    # Whether only private chats see it.
-    private: bool
-
     # The fact these are the new words of. It goes out of use in the same act.
     replaces: MemoryId | None = None
 
@@ -10043,6 +10853,38 @@ class MemoryConfirmParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryConfirmReturns:
     """Say a fact is still true. It sets when the fact was last confirmed."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryUseInEveryChatParams:
+    """Let every chat use a fact that is kept on this Mac, whatever its model. A
+    shared fact it corrects goes out of use in the same act."""
+
+    # The fact.
+    memory: MemoryId
+
+    # The mark of the fact as shown.
+    fact_rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryUseInEveryChatReturns:
+    """Let every chat use a fact that is kept on this Mac, whatever its model. A
+    shared fact it corrects goes out of use in the same act."""
+
+    # The fact as it now is.
+    fact: Fact
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10186,8 +11028,18 @@ class ModelListReturns:
     # The name of the model that takes over when the main one cannot finish, if any.
     backup: str | None = None
 
-    # The name of the model on this Mac that answers private chats, if any.
+    # The name of the model that answers what is kept on this Mac, if any.
     private: str | None = None
+
+    # The name of the model that work starts on now: the first that can answer, in the
+    # order the runs try them. While `main` is on this Mac, only models on this Mac are
+    # tried, since what starts here never moves to a paid one by itself. Null when none
+    # can. It leaves out a chat or a job with a model of its own.
+    answers_now: str | None = None
+
+    # The name of the model on this Mac that what is kept here starts on now, and all
+    # work while "Keep all work on this Mac" is on. Null when none can answer.
+    private_now: str | None = None
 
     # Runs that moved up to the paid model in the last 7 days.
     moved_up: int
@@ -10201,8 +11053,7 @@ class ModelListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelChooseParams:
-    """Choose which model does the work that is not private. It is a change to the
-    config in use."""
+    """Choose which model does the work. It is a change to the config in use."""
 
     # The choice.
     choice: RouteChoice
@@ -10220,8 +11071,7 @@ class ModelChooseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelChooseReturns:
-    """Choose which model does the work that is not private. It is a change to the
-    config in use."""
+    """Choose which model does the work. It is a change to the config in use."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10780,6 +11630,10 @@ class PageRowsParams:
     # start.
     offset: int | None = None
 
+    # The version of the page that is shown, which may name another sheet than the
+    # newest does. Left out, the newest.
+    page_version: int | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PageRowsReturns:
@@ -10892,6 +11746,47 @@ class PageBrokeReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindParams:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The table's name.
+    table: str
+
+    # The rows' ids.
+    rows: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBehindReturns:
+    """The rows a page says a number on it is made from, as their sheet shows them
+    now. A row that isn't in the table is left out. `no_such` as for `page.rows`, and
+    when the sheet has no such table."""
+
+    # The sheet they are in.
+    sheet: ArtifactId
+
+    # The sheet's title.
+    title: str
+
+    # The names of the table's columns.
+    columns: tuple[str, ...]
+
+    # The first of them in the table's order, 50 at most, with a cell for each column.
+    rows: tuple[RowBehind, ...]
+
+    # How many of them are in the table.
+    count: int
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -11175,11 +12070,12 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no. With `always`, the rule is in force before the answer is
-    saved. A kill in between leaves the rule and the open question, and the same
-    answer sent again ends it. The rule stays when the question closes another way
-    right after, as when a message set it aside. After the question's time no rule is
-    added."""
+    and no answer means no. A yes may carry the owner's own changes, and then what
+    runs is the call with those in it. With `always`, the rule is in force before the
+    answer is saved. A kill in between leaves the rule and the open question, and the
+    same answer sent again ends it. The rule stays when the question closes another
+    way right after, as when a message set it aside. After the question's time no
+    rule is added."""
 
     # Which.
     question: QuestionId
@@ -11187,8 +12083,12 @@ class QuestionAnswerParams:
     # Yes, no, or "I did not expect this".
     answer: Answer
 
-    # The `shown` value of the question as the owner saw it.
+    # The `shown` value of the question as the owner saw it. With `changes`, the one
+    # `question.with_changes` gave for them.
     shown: Hash
+
+    # For a yes: what the owner changed first.
+    changes: tuple[CallChanges, ...] | None = None
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
@@ -11222,11 +12122,12 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no. With `always`, the rule is in force before the answer is
-    saved. A kill in between leaves the rule and the open question, and the same
-    answer sent again ends it. The rule stays when the question closes another way
-    right after, as when a message set it aside. After the question's time no rule is
-    added."""
+    and no answer means no. A yes may carry the owner's own changes, and then what
+    runs is the call with those in it. With `always`, the rule is in force before the
+    answer is saved. A kill in between leaves the rule and the open question, and the
+    same answer sent again ends it. The rule stays when the question closes another
+    way right after, as when a message set it aside. After the question's time no
+    rule is added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -11235,6 +12136,36 @@ class QuestionAnswerReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuestionWithChangesParams:
+    """Check what the owner changed in an open question, and give what a yes to their
+    version is a yes to. It saves nothing."""
+
+    # Which.
+    question: QuestionId
+
+    # The question's own `shown` value, as the owner saw it.
+    shown: Hash
+
+    # What the owner changed.
+    changes: tuple[CallChanges, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuestionWithChangesReturns:
+    """Check what the owner changed in an open question, and give what a yes to their
+    version is a yes to. It saves nothing."""
+
+    # The hash of the owner's version. `question.answer` takes it with the same changes.
+    shown: Hash
+
+    # The exact text a `signature` proof of the yes signs, when the question takes one.
+    sign: str | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -11305,6 +12236,9 @@ class RunStepReturns:
 
     # Every argument of the call, each with its marks.
     arguments: tuple[Argument, ...]
+
+    # For a call the owner changed before saying yes: what the model had asked for.
+    asked_arguments: tuple[Argument, ...] | None = None
 
     # What the tool gave back. Outside text is marked as such.
     result: MarkedText | None = None
@@ -11544,6 +12478,54 @@ class RecordBlobReturns:
 
     # Where the next piece starts. Null at the end.
     next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentListParams:
+    """What left this Mac, from every chat and job, newest first: what was made, sent
+    or changed in an account or on a site. A change that failed, and so changed
+    nothing, is left out. One that was put back stays."""
+
+    # Where to go on: the `next` of the page before.
+    cursor: Cursor | None = None
+
+    # How many at most. The service gives no more than its own page.
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentListReturns:
+    """What left this Mac, from every chat and job, newest first: what was made, sent
+    or changed in an account or on a site. A change that failed, and so changed
+    nothing, is left out. One that was put back stays."""
+
+    # Newest first.
+    changes: tuple[SentChange, ...]
+
+    # Where the next page starts. Null at the end.
+    next: Cursor | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentGetParams:
+    """One change that left this Mac."""
+
+    # Which.
+    effect: EffectId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentGetReturns:
+    """One change that left this Mac."""
+
+    # The change.
+    change: SentChange
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -11839,12 +12821,14 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it.
-    # A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
-    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
-    # number has `id`, `name` and `value`, which is a value too. A row has `id` and
-    # `cells`, a value for each column. A value has `text`, `wrong` when its formula has
-    # no answer, and `day` when it is one, as 2026-01-31.
+    # `note`, `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it,
+    # and `why_not`: null, or why its formulas couldn't be worked out, in words for the
+    # owner. What was typed is there then, and every other value is `wrong`. A column
+    # has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right),
+    # `worked` (whether a formula fills it) and `total` (null, or a value). A number has
+    # `id`, `name` and `value`, which is a value too. A row has `id` and `cells`, a
+    # value for each column. A value has `text`, `wrong` when its formula has no answer,
+    # and `day` when it is one, as 2026-01-31.
     tables: str
 
     # Where the next piece starts. Null at the end.
@@ -12219,29 +13203,67 @@ class SkillAddReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetParams:
-    """Cost and runs by day, and the owner's limits."""
+class UsageLimitsParams:
+    """The owner's limits."""
 
-    # How many days back. Left out: 7.
-    days: int | None = None
+    # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetReturns:
-    """Cost and runs by day, and the owner's limits."""
-
-    # Today against the day's limits.
-    today: DayUse
-
-    # Newest first.
-    days: tuple[DayCost, ...]
+class UsageLimitsReturns:
+    """The owner's limits."""
 
     # The limits in force now.
     limits: UsageLimits
 
-    # Runs that moved up to a paid model in the period, by the code's reason for the
-    # move.
-    move_ups: Mapping[str, int]
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageViewParams:
+    """What the days asked for took: the sum, each day, and each chat, job, folder
+    and model."""
+
+    # The first day. Left out: six days before the last.
+    first: Day | None = None
+
+    # The last day. Left out: today.
+    last: Day | None = None
+
+    # Only what these rows are of: any of the chats, jobs and folders, and any of the
+    # models. Left out: everything.
+    keep: tuple[UseKey, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageViewReturns:
+    """What the days asked for took: the sum, each day, and each chat, job, folder
+    and model."""
+
+    # The first day counted.
+    first: Day
+
+    # The last day counted.
+    last: Day
+
+    # Today.
+    today: Day
+
+    # What was kept took together.
+    total: UseAmount
+
+    # Each day that took anything, oldest first.
+    days: tuple[UseDay, ...]
+
+    # By chat and job, the one that cost most first, 500 at most.
+    things: tuple[UseRow, ...]
+
+    # By folder, likewise.
+    folders: tuple[UseRow, ...]
+
+    # By model, likewise.
+    models: tuple[UseRow, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -12270,6 +13292,68 @@ class UsageSetLimitsReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageChatParams:
+    """What a chat read from and took, all its answers together and each on its own."""
+
+    # Which.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageChatReturns:
+    """What a chat read from and took, all its answers together and each on its own."""
+
+    # What it made, in the order it did. One deleted since is left out.
+    created: tuple[UseCreated, ...]
+
+    # Where it read from, in the order it first did.
+    sources: tuple[UseSource, ...]
+
+    # What it took.
+    totals: UseTotals
+
+    # What each answer cost, newest first, 200 at most.
+    answers: tuple[AnswerUse, ...]
+
+    # How many older answers there are beside these.
+    more: int
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageAnswerParams:
+    """What one answer read from, what it took and where its time went."""
+
+    # The run that gave it.
+    run: RunId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageAnswerReturns:
+    """What one answer read from, what it took and where its time went."""
+
+    # The first words of the message it answers. Empty when it answers none.
+    said: MarkedText
+
+    # What it made, in the order it did. One deleted since is left out.
+    created: tuple[UseCreated, ...]
+
+    # Where it read from, in the order it first did.
+    sources: tuple[UseSource, ...]
+
+    # What it took.
+    totals: UseTotals
+
+    # Where its time went, the longest first.
+    steps: tuple[UseStep, ...]
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -12325,6 +13409,19 @@ CALLS = {
         capability="artifacts",
         params=ArtifactChangeParams,
         returns=ArtifactChangeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
+    "artifact.look": CallRow(
+        name="artifact.look",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactLookParams,
+        returns=ArtifactLookReturns,
         confirm="none",
         safe_mode="works",
         reasons=(
@@ -12410,6 +13507,49 @@ CALLS = {
         returns=ArtifactListReturns,
         confirm=None,
         safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.versions": CallRow(
+        name="artifact.versions",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactVersionsParams,
+        returns=ArtifactVersionsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.go_back": CallRow(
+        name="artifact.go_back",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactGoBackParams,
+        returns=ArtifactGoBackReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.rename": CallRow(
+        name="artifact.rename",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactRenameParams,
+        returns=ArtifactRenameReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
+    "artifact.delete": CallRow(
+        name="artifact.delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactDeleteParams,
+        returns=ArtifactDeleteReturns,
+        confirm="press",
+        safe_mode="works",
         reasons=(),
     ),
     "delivery.shown": CallRow(
@@ -12504,6 +13644,7 @@ CALLS = {
             "local_model_down",
             "cap_reached",
             "no_key",
+            "goes_out",
         ),
     ),
     "session.send": CallRow(
@@ -12520,7 +13661,7 @@ CALLS = {
             "changed_since_shown",
             "session_gone",
             "not_open",
-            "private_thing",
+            "goes_out",
         ),
     ),
     "session.decline_offer": CallRow(
@@ -12601,23 +13742,7 @@ CALLS = {
         returns=SessionMoveReturns,
         confirm="press",
         safe_mode="works",
-        reasons=(
-            "private_stays",
-            "phone_not_paired",
-        ),
-    ),
-    "session.set_private": CallRow(
-        name="session.set_private",
-        kind="act",
-        capability="chat_privacy",
-        params=SessionSetPrivateParams,
-        returns=SessionSetPrivateReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(
-            "run_open",
-            "private_stays",
-        ),
+        reasons=("phone_not_paired",),
     ),
     "session.set_model": CallRow(
         name="session.set_model",
@@ -12630,6 +13755,7 @@ CALLS = {
         reasons=(
             "run_open",
             "no_key",
+            "goes_out",
         ),
     ),
     "session.rename": CallRow(
@@ -12703,7 +13829,7 @@ CALLS = {
             "local_model_down",
             "copy_problem",
             "no_key",
-            "private_thing",
+            "goes_out",
         ),
     ),
     "code.review": CallRow(
@@ -12732,7 +13858,7 @@ CALLS = {
         safe_mode="refused",
         reasons=(
             "copy_held",
-            "private_stays",
+            "goes_out",
             "copy_problem",
         ),
     ),
@@ -13042,7 +14168,7 @@ CALLS = {
             "confirmation_needed",
             "cap_reached",
             "local_model_down",
-            "private_stays",
+            "goes_out",
         ),
     ),
     "rerun.from_step": CallRow(
@@ -13392,6 +14518,29 @@ CALLS = {
         safe_mode="works",
         reasons=("job_running",),
     ),
+    "job.use_account": CallRow(
+        name="job.use_account",
+        kind="act",
+        capability="connectors",
+        params=JobUseAccountParams,
+        returns=JobUseAccountReturns,
+        confirm="strong",
+        safe_mode="refused",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "job.go_without": CallRow(
+        name="job.go_without",
+        kind="act",
+        capability="jobs",
+        params=JobGoWithoutParams,
+        returns=JobGoWithoutReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "job.pause": CallRow(
         name="job.pause",
         kind="act",
@@ -13471,7 +14620,7 @@ CALLS = {
         safe_mode="refused",
         reasons=(
             "bad_job",
-            "private_stays",
+            "goes_out",
             "cap_reached",
             "local_model_down",
         ),
@@ -13717,6 +14866,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.links": CallRow(
+        name="artifact.links",
+        kind="read",
+        capability="links",
+        params=ArtifactLinksParams,
+        returns=ArtifactLinksReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "memory.list": CallRow(
         name="memory.list",
         kind="read",
@@ -13769,6 +14928,16 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=(),
+    ),
+    "memory.use_in_every_chat": CallRow(
+        name="memory.use_in_every_chat",
+        kind="act",
+        capability="memory",
+        params=MemoryUseInEveryChatParams,
+        returns=MemoryUseInEveryChatReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
     ),
     "memory.forget": CallRow(
         name="memory.forget",
@@ -14048,7 +15217,7 @@ CALLS = {
         returns=PageRowsReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "page.save": CallRow(
         name="page.save",
@@ -14072,6 +15241,16 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=(),
+    ),
+    "page.behind": CallRow(
+        name="page.behind",
+        kind="read",
+        capability="artifacts",
+        params=PageBehindParams,
+        returns=PageBehindReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("not_worked_out",),
     ),
     "work.pause": CallRow(
         name="work.pause",
@@ -14193,6 +15372,21 @@ CALLS = {
             "proof_refused",
             "changed_since_shown",
             "bad_setting",
+            "changes_do_not_fit",
+        ),
+    ),
+    "question.with_changes": CallRow(
+        name="question.with_changes",
+        kind="read",
+        capability="sessions",
+        params=QuestionWithChangesParams,
+        returns=QuestionWithChangesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(
+            "not_open",
+            "changed_since_shown",
+            "changes_do_not_fit",
         ),
     ),
     "question.history": CallRow(
@@ -14297,6 +15491,26 @@ CALLS = {
         capability="run_record",
         params=RecordBlobParams,
         returns=RecordBlobReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "sent.list": CallRow(
+        name="sent.list",
+        kind="read",
+        capability="run_record",
+        params=SentListParams,
+        returns=SentListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "sent.get": CallRow(
+        name="sent.get",
+        kind="read",
+        capability="run_record",
+        params=SentGetParams,
+        returns=SentGetReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -14424,7 +15638,7 @@ CALLS = {
         returns=SheetBehindReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "artifact.file": CallRow(
         name="artifact.file",
@@ -14434,7 +15648,7 @@ CALLS = {
         returns=ArtifactFileReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
+        reasons=("not_worked_out",),
     ),
     "skill.list": CallRow(
         name="skill.list",
@@ -14539,12 +15753,22 @@ CALLS = {
             "no_such",
         ),
     ),
-    "usage.get": CallRow(
-        name="usage.get",
+    "usage.limits": CallRow(
+        name="usage.limits",
         kind="read",
         capability="usage",
-        params=UsageGetParams,
-        returns=UsageGetReturns,
+        params=UsageLimitsParams,
+        returns=UsageLimitsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "usage.view": CallRow(
+        name="usage.view",
+        kind="read",
+        capability="usage",
+        params=UsageViewParams,
+        returns=UsageViewReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -14558,6 +15782,26 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=("bad_setting",),
+    ),
+    "usage.chat": CallRow(
+        name="usage.chat",
+        kind="read",
+        capability="usage",
+        params=UsageChatParams,
+        returns=UsageChatReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "usage.answer": CallRow(
+        name="usage.answer",
+        kind="read",
+        capability="usage",
+        params=UsageAnswerParams,
+        returns=UsageAnswerReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
     ),
 }
 
@@ -14575,6 +15819,7 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "artifact.look",
             "artifact.comments",
             "session.comments",
             "artifact.comment",
@@ -14583,10 +15828,15 @@ CAPABILITIES = {
             "artifact.comment_undo",
             "artifact.comment_delete",
             "artifact.list",
+            "artifact.versions",
+            "artifact.go_back",
+            "artifact.rename",
+            "artifact.delete",
             "document.type",
             "page.rows",
             "page.save",
             "page.broke",
+            "page.behind",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -14606,6 +15856,7 @@ CAPABILITIES = {
             "session.stop",
             "session.waiting",
             "question.answer",
+            "question.with_changes",
             "question.history",
             "run.get",
             "run.mark_seen",
@@ -14642,9 +15893,6 @@ CAPABILITIES = {
         ("sessions",),
     ),
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
-    "chat_privacy": CapabilityRow(
-        "chat_privacy", ("session.set_private",), ("sessions",)
-    ),
     "chat_model": CapabilityRow(
         "chat_model",
         ("session.set_model",),
@@ -14686,6 +15934,7 @@ CAPABILITIES = {
             "connector.check",
             "connector.sign_out",
             "connector.remove",
+            "job.use_account",
         ),
         ("sessions",),
     ),
@@ -14809,6 +16058,7 @@ CAPABILITIES = {
             "job.use",
             "job.run_now",
             "job.skip",
+            "job.go_without",
             "job.pause",
             "job.end",
             "job.keep_on",
@@ -14913,6 +16163,7 @@ CAPABILITIES = {
         (
             "link.find",
             "link.list",
+            "artifact.links",
         ),
         (
             "sessions",
@@ -14929,6 +16180,7 @@ CAPABILITIES = {
             "memory.add",
             "memory.decide",
             "memory.confirm",
+            "memory.use_in_every_chat",
             "memory.forget",
             "memory.bring_back",
         ),
@@ -15028,6 +16280,8 @@ CAPABILITIES = {
             "run.changes",
             "run.change",
             "record.blob",
+            "sent.list",
+            "sent.get",
         ),
         ("sessions",),
     ),
@@ -15083,8 +16337,11 @@ CAPABILITIES = {
     "usage": CapabilityRow(
         "usage",
         (
-            "usage.get",
+            "usage.limits",
+            "usage.view",
             "usage.set_limits",
+            "usage.chat",
+            "usage.answer",
         ),
         ("settings",),
     ),
@@ -15117,7 +16374,6 @@ REASONS = {
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "version_not_spoken": ReasonRow("version_not_spoken", "invalid_input", False),
     "already_watching": ReasonRow("already_watching", "conflict", False),
-    "private_thing": ReasonRow("private_thing", "invalid_input", False),
     "bad_fact": ReasonRow("bad_fact", "invalid_input", False),
     "no_local_model": ReasonRow("no_local_model", "invalid_input", False),
     "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
@@ -15125,6 +16381,7 @@ REASONS = {
     "no_token": ReasonRow("no_token", "invalid_input", False),
     "not_open": ReasonRow("not_open", "conflict", False),
     "proof_needed": ReasonRow("proof_needed", "needs_user", False),
+    "changes_do_not_fit": ReasonRow("changes_do_not_fit", "invalid_input", False),
     "confirmation_needed": ReasonRow("confirmation_needed", "needs_user", True),
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),
@@ -15139,7 +16396,7 @@ REASONS = {
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
-    "private_stays": ReasonRow("private_stays", "denied", False),
+    "goes_out": ReasonRow("goes_out", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),
     "local_model_down": ReasonRow("local_model_down", "unavailable", False),
@@ -15147,6 +16404,7 @@ REASONS = {
     "run_open": ReasonRow("run_open", "conflict", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
+    "not_worked_out": ReasonRow("not_worked_out", "unavailable", False),
     "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
     "no_skill_there": ReasonRow("no_skill_there", "invalid_input", False),
 }

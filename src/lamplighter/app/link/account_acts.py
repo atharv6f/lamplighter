@@ -65,7 +65,7 @@ _MOST_NAME_CHARS = 40
 _WHEN: Mapping[AccountUse, str] = {
     "fits": "when it fits what you ask for",
     "named": "only when you name it",
-    "private": "only in private chats",
+    "private": "only with a model on this Mac",
 }
 
 type Rows = tuple[AccountRow, ...]

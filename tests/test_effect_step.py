@@ -226,6 +226,7 @@ def test_a_change_refused_in_its_plan_is_an_error_with_no_row() -> None:
         "call_id": "c1",
         "text": "The text locked-a is locked.",
         "is_error": True,
+        "refused": True,
     }
     assert scene.rows == {}
 
@@ -239,7 +240,12 @@ def test_a_change_refused_in_apply_has_a_failed_row_and_the_tools_text() -> None
     scene.tools.on_apply = by_hand
     events = played(scene)
     text = "The text tea changed since the plan. Nothing was written."
-    assert result_of(events) == {"call_id": "c1", "text": text, "is_error": True}
+    assert result_of(events) == {
+        "call_id": "c1",
+        "text": text,
+        "is_error": True,
+        "refused": True,
+    }
     assert scene.row.state == "failed"
     assert scene.world.texts == {"tea": "black"}
 
@@ -453,6 +459,9 @@ class KillAfterBegin:
     async def effect(self, effect_id: int) -> Any:
         return await self.inner.effect(effect_id)
 
+    async def went_out(self, before: int | None, limit: int) -> Any:
+        return await self.inner.went_out(before, limit)
+
 
 def test_the_end_of_a_run_closes_a_row_left_open_with_the_not_run_payload() -> None:
     scene = scene_of(asks(put("tea", "mint")))
@@ -525,6 +534,9 @@ class FinishFailsOnce:
 
     async def effect(self, effect_id: int) -> Any:
         return await self.inner.effect(effect_id)
+
+    async def went_out(self, before: int | None, limit: int) -> Any:
+        return await self.inner.went_out(before, limit)
 
 
 def test_a_lost_finish_is_settled_by_the_check_on_the_next_call() -> None:

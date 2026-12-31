@@ -85,6 +85,6 @@ def test_a_key_does_not_serve_somebody_else(
     signed_in_with_the_key_of_jo(commands, SAM, monkeypatch)
     assert commands.said[-1] == (
         "That's sam@halyard.example, and the key is of jo@larkspur.example."
-        " Nothing was saved."
+        " Nothing was saved. Sign in with that one, or make a key for this one."
     )
     assert item_name("notes2") not in commands.secrets.saved

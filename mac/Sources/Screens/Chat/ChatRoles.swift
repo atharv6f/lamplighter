@@ -38,16 +38,17 @@ extension TextRole {
     static let chatRunLink = TextRole(.small, Palette.ink2, oneLine: true)
     /// The step a run is at now, in those lines; how many were completed.
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
-    /// A figure at the top of a run's details: its duration, its cost.
-    static let detailFigure = TextRole(.title, Palette.ink, oneLine: true)
     /// The press that opens the run in Phoenix.
     static let openTrace = TextRole(.body.semibold, Palette.teal, oneLine: true)
-    /// A stretch of the run in its timeline, and the time it took.
-    static let timelineName = TextRole(.body, Palette.ink)
-    static let timelineTime = TextRole(.small, Palette.ink3, oneLine: true)
-    /// A count of the run's tokens, and the two that hold the others.
+    /// The message an answer is to, over the answer's details.
+    static let detailMessage = TextRole(.body.semibold, Palette.ink)
+    /// The title of a card that counts, its dates, and a number at the end of
+    /// one of its rows.
+    static let useCardTitle = TextRole(.body.semibold, Palette.ink, oneLine: true, heading: true)
+    static let useCardDays = TextRole(.small, Palette.ink3, oneLine: true)
+    static let useCardAmount = TextRole(.body, Palette.ink, oneLine: true)
+    /// A number at the end of a line of the details.
     static let detailCount = TextRole(.body, Palette.ink, oneLine: true)
-    static let detailTotal = TextRole(.body.semibold, Palette.ink, oneLine: true)
     /// The sentence that explains a part of a chat's details.
     static let chatDetailText = TextRole(.body, Palette.ink2)
     /// What one step did, at the head of its panel.
@@ -55,6 +56,8 @@ extension TextRole {
     /// The title of an artifact, over its page beside the chat.
     static let artifactTitle = TextRole(
         .body.semibold, Palette.ink, oneLine: true, heading: true)
+    /// What an artifact is, beside its title on its card.
+    static let artifactType = TextRole(.small, Palette.ink3, oneLine: true)
     /// When a step ran, and a quiet note in its panel.
     static let chatQuiet = TextRole(.small, Palette.ink3)
     /// What a web page says, in an opened step.

@@ -3,10 +3,11 @@
 A job runs later with nobody watching, so setting one up, or changing
 what it does, when, where its result goes, what it may use or what
 judges it, adds standing power and asks for the stronger confirmation.
-A change that only takes power away is a press: a tighter mode, or telling
-you after every run. So is any change of the job's own limits, since a job
-has none unless you want one. Every field a draft can change is
-named here, so none falls to the rule for an unnamed field by accident.
+A change that only takes power away is a press: a tighter mode, telling you
+after every run, or fewer places to send to by itself. So is any change of the
+job's own limits, since a job has none unless you want one. Every field a draft
+can change is named here, so none falls to the rule for an unnamed field by
+accident.
 """
 
 from collections.abc import Mapping
@@ -26,7 +27,6 @@ STRONG_FIELDS = (
     "once",
     "zone",
     "reply_place",
-    "private",
     "read_outside",
     "catch_up_hours",
     "wait_hours",
@@ -85,6 +85,15 @@ def telling_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
     return "press" if difference.after == "always" else "strong"
 
 
+def sends_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
+    """Class a change of the places it sends to by itself: only fewer is a press."""
+    del facts
+    before, after = difference.before or [], difference.after or []
+    if not isinstance(before, list) or not isinstance(after, list):
+        return "strong"
+    return "press" if all(place in before for place in after) else "strong"
+
+
 JOB_EDIT_LEVELS: Mapping[str, LevelRow] = {
     "job.save": {
         **dict.fromkeys(STRONG_FIELDS, strong),
@@ -92,5 +101,6 @@ JOB_EDIT_LEVELS: Mapping[str, LevelRow] = {
         **dict.fromkeys(NAME_FIELDS, name_level),
         "mode": mode_level,
         "telling": telling_level,
+        "sends": sends_level,
     }
 }

@@ -9,14 +9,14 @@
     "target": "500"
    },
    {
-    "at": 6890,
+    "at": 6959,
     "kind": "kill",
     "side": "after",
     "size": 5629.787669996781,
     "target": "outbox.enqueue"
    },
    {
-    "at": 7674,
+    "at": 7697,
     "kind": "kill",
     "side": "before",
     "size": 4503.092726194628,

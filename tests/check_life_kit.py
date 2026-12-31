@@ -85,6 +85,8 @@ class CheckLife(CheckChat):
         self.skills: frozenset[str] | None = frozenset()
         self.mail: dict[MailPlace, MailLook] = {}
         self.rehearsed = 0
+        # Whether your main model is on this Mac.
+        self.here = False
         # Whether your rules ask before the account is read.
         self.reads_ask = False
         self.ledger = SqliteJobLedger(self.connection)
@@ -109,13 +111,14 @@ class CheckLife(CheckChat):
                 log=self.log,
                 clock=self.clock,
                 repos=(),
-                local_models=self._no_models,
+                local_models=self._local_models,
                 skills=self._skills,
                 profiles=self._profiles,
                 wake=lambda: None,
                 rehearse=self._rehearse,
                 connectors=lambda: self.connectors,
                 workspaces=self._copies,
+                starts_here=self._starts_here,
                 mail=self._mail,
             )
         )
@@ -133,7 +136,17 @@ class CheckLife(CheckChat):
 
         return ScriptedTools([tool(READ), tool(SEND, outward=True), tool(FETCH)])
 
-    async def _no_models(self) -> Mapping[str, HealthCheck] | None | Failure:
+    async def _starts_here(self, model: str | None) -> bool | Failure:
+        del model
+        return self.here
+
+    async def _local_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        del own_model
+        return {"local": self._up} if self.here else None
+
+    async def _up(self) -> Failure | None:
         return None
 
     async def _skills(self) -> frozenset[str] | None | Failure:

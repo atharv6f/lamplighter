@@ -58,7 +58,7 @@ MOST_PLACE_CHARS = 120
 MOST_ASIDE = 10
 # How far back they are looked for. A job that looks every few minutes has
 # hundreds of times at which it ran nothing, which the ledger leaves out, and
-# a chat that is deleted or private costs a look at its log.
+# a chat that is deleted or kept here costs a look at its log.
 _MOST_LOOKED_AT = 50
 _RAN: tuple[OccurrenceState, ...] = (
     "running",
@@ -90,24 +90,37 @@ class _PastRun:
     aside: tuple[CameOfIt, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class PastReader:
+    """Who a job's past is told to: a run that is kept on this Mac, or not.
+
+    `sent_out_at` is when you last said to send the job to a model elsewhere,
+    or None. It opens the job's own kept runs that had ended by then.
+    """
+
+    asker: Asker
+    sent_out_at: str | None = None
+
+
 async def came_before(
     row: OccurrenceRow, stores: JobStores
 ) -> CameBefore | None | Failure:
     """Give what the run of `row` is told of its job's past, or None with none.
 
-    What a private run wrote, and what you wrote in its chat, is left out for
-    a job that isn't private. So is a chat you made private since, or deleted.
+    What a run kept on this Mac wrote, and what you wrote in its chat, is left
+    out for a job that isn't kept here, unless you sent the job out after it. So
+    is a chat that was kept since, or deleted.
     Only the newest times of the job are looked at.
     """
     job = job_of(row)
-    asker = run_asker(job.private)
-    standing = await _standing(job, asker, stores)
+    reader = PastReader(run_asker(job.private), job.sent_out_at)
+    standing = await _standing(job, reader, stores)
     if isinstance(standing, Failure):
         return standing
-    runs = await _last_runs(row, asker, stores)
+    runs = await _last_runs(row, reader, stores)
     if isinstance(runs, Failure):
         return runs
-    asked = await _newest_question(runs, asker, stores.log)
+    asked = await _newest_question(runs, reader, stores.log)
     if isinstance(asked, Failure):
         return asked
     zone = ZoneInfo(job.zone)
@@ -142,12 +155,13 @@ def told_before(events: Sequence[Event]) -> CameBefore | None:
 
 
 async def readable_events(
-    session_id: str, asker: Asker, log: EventLog
+    session_id: str, reader: PastReader, log: EventLog
 ) -> Sequence[Event] | None | Failure:
-    """Give a session's events if the asker may know of it, or None.
+    """Give a session's events if the reader may know of it, or None.
 
-    What was said in a private run stays private after you turn Private off. A
-    session you deleted has no event left, so it is as if it never was. So is
+    What was said in a run kept on this Mac stays here, whatever you choose
+    for its chat later. Only your yes to send the job out opens it. A session
+    you deleted has no event left, so it is as if it never was. So is
     one whose log is damaged: an old run is no reason to start no new one.
     """
     events = await log.read(session_id, 0)
@@ -163,22 +177,28 @@ async def readable_events(
     if isinstance(private, Failure):
         return private
     once = private or session_is_private(events)
-    return events if may_know(asker, once) else None
+    if may_know(reader.asker, once):
+        return events
+    yes = reader.sent_out_at
+    opened = yes is not None and all(event.at <= yes for event in events)
+    return events if opened else None
 
 
 async def readable_standing(
-    standing: Standing | None, asker: Asker, log: EventLog
+    standing: Standing | None, reader: PastReader, log: EventLog
 ) -> Standing | None | Failure:
-    """Give where a job stands without the words the asker may not know, or None.
+    """Give where a job stands without the words the reader may not know, or None.
 
     Each part is read by the chat of the run that first wrote it, since a later
     run may have kept it.
     """
-    if standing is None or not may_know(asker, standing.private):
+    if standing is None:
+        return None
+    if not may_know(reader.asker, standing.private) and reader.sent_out_at is None:
         return None
     writers = {standing.session_id, standing.line_from, standing.next_from}
     for writer in writers - {None}:
-        events = await readable_events(str(writer), asker, log)
+        events = await readable_events(str(writer), reader, log)
         if isinstance(events, Failure):
             return events
         if events is None and standing is not None:
@@ -187,17 +207,17 @@ async def readable_standing(
 
 
 async def _standing(
-    job: ScheduledJob, asker: Asker, stores: JobStores
+    job: ScheduledJob, reader: PastReader, stores: JobStores
 ) -> Standing | None | Failure:
     every = await stores.saved.all()
     if isinstance(every, Failure):
         return every
     found = next((one.standing for one in every if one.job.id == job.id), None)
-    return await readable_standing(found, asker, stores.log)
+    return await readable_standing(found, reader, stores.log)
 
 
 async def _last_runs(
-    row: OccurrenceRow, asker: Asker, stores: JobStores
+    row: OccurrenceRow, reader: PastReader, stores: JobStores
 ) -> list[_PastRun] | Failure:
     # Newest first.
     page = await stores.ledger.page(
@@ -212,7 +232,7 @@ async def _last_runs(
         return page
     found: list[_PastRun] = []
     for older in page:
-        run = await _past_run(older, asker, stores.log)
+        run = await _past_run(older, reader, stores.log)
         if isinstance(run, Failure):
             return run
         if run is not None:
@@ -223,11 +243,11 @@ async def _last_runs(
 
 
 async def _past_run(
-    row: OccurrenceRow, asker: Asker, log: EventLog
+    row: OccurrenceRow, reader: PastReader, log: EventLog
 ) -> _PastRun | None | Failure:
     if row.session_id is None:
         return None
-    events = await readable_events(row.session_id, asker, log)
+    events = await readable_events(row.session_id, reader, log)
     if events is None or isinstance(events, Failure):
         return events
     ours = [
@@ -254,7 +274,7 @@ class _Asked:
 
 
 async def _newest_question(
-    runs: Sequence[_PastRun], asker: Asker, log: EventLog
+    runs: Sequence[_PastRun], reader: PastReader, log: EventLog
 ) -> _Asked | None | Failure:
     # The newest run asked it, or was told that an older one had. That one
     # may be further back than the runs told here, so the newest run's own
@@ -270,7 +290,7 @@ async def _newest_question(
         session_id = None if told is None else told.asks_in
         if session_id is None:
             return None
-        events = await readable_events(session_id, asker, log)
+        events = await readable_events(session_id, reader, log)
         if events is None or isinstance(events, Failure):
             return events
     found = last_question(events)
@@ -425,5 +445,5 @@ def _kept_on_lines(job: ScheduledJob) -> list[str]:
         return []
     return [
         "A run said that the job is over, and the person chose to keep it going."
-        " Go on with it, and don't say again that it is over."
+        " Go on with it. Don't say again that it is over, and don't ask them to end it."
     ]

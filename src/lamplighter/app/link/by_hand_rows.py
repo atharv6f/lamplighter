@@ -8,33 +8,58 @@ asked for in one second take two seconds and a key is written once.
 from datetime import datetime
 
 from lamplighter.app.check_hashes import check_hashes, file_bytes
+from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import by_hand_row
-from lamplighter.ports import Failure, OccurrenceRow, RowsQuery, SavedJob, utc_text
+from lamplighter.core.job_kept import row_kept_here
+from lamplighter.ports import (
+    Failure,
+    OccurrenceRow,
+    RowsQuery,
+    SavedJob,
+    ScheduledJob,
+    utc_text,
+)
 from lamplighter.ports.owner_link import PAGE, Refusal
 
 
 async def run_by_hand(
-    parts: JobsParts, job_id: str, now: datetime
+    context: LinkContext, job_id: str, now: datetime
 ) -> OccurrenceRow | Refusal | Failure:
     """Give the `running` row of a run by hand of the job, due at `now`.
 
     It is due at the second of `now`, or the next second no row by hand of
     the job has. It keeps the hash of each check and wake test file the
     job names, as a tick's claim does, so the tick starts it with every
-    check a scheduled row gets. A job that is not there is `no_such`. The
-    caller saves the row in its act's change, with any hold it needs.
+    check a scheduled row gets, and is kept on this Mac by the same rule. A
+    job that is not there is `no_such`. The caller saves the row in its act's
+    change, with any hold it needs.
     """
+    parts = context.own.get(JobsParts)
     found = await job_with_a_page(parts, job_id)
     if not isinstance(found, SavedJob):
         return found
-    job = found.job
+    return await row_by_hand(context, found.job, now)
+
+
+async def row_by_hand(
+    context: LinkContext, job: ScheduledJob, now: datetime
+) -> OccurrenceRow | Failure:
+    """Give the row of a run by hand of `job` as it is given, due at `now`.
+
+    It is `run_by_hand` for a job that the same act saves with a change.
+    """
+    parts = context.own.get(JobsParts)
     taken = await _keys_from(parts, job.id, now)
     if isinstance(taken, Failure):
         return taken
+    here = await starts_here(context, job.model)
+    if isinstance(here, Failure):
+        return here
     hashes = check_hashes(parts.folder, (job,), file_bytes)
-    return by_hand_row(job, hashes, now, taken)
+    return row_kept_here(by_hand_row(job, hashes, now, taken), here)
 
 
 async def _keys_from(

@@ -38,6 +38,8 @@ struct ChatRowView: View {
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
             RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
+        case .artifact(let artifact):
+            ArtifactCard(row: artifact, session: session, context: context)
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):
@@ -50,10 +52,14 @@ struct ChatRowView: View {
             }
         case .undone(_, let words):
             ChatDivider { Phrase(words, TextRole.chatLine.on(ground)) }
+        case .connected(_, let line):
+            ChatDivider { MemoryLineText(line, role: TextRole.chatLine.on(ground)) }
         case .asked(let asked):
             AskedRowView(asked: asked)
         case .handed(let handed):
             HandedRowView(handed: handed)
+        case .use(let item):
+            UseCardView(card: useCard(item), context: context)
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
@@ -287,8 +293,8 @@ private struct NoticeRowView: View {
     }
 
     @ViewBuilder private var changeTheLimit: some View {
-        if context.opens(.settings(.usage)) {
-            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usage)) }
+        if context.opens(.settings(.usageLimits)) {
+            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usageLimits)) }
                 .buttonStyle(.canvas(.line, height: .small))
         }
     }

@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 from lamplighter.app.local_models import (
+    kept_models,
     local_in_use,
     not_fetched,
     told_names,
@@ -32,6 +33,21 @@ def test_a_model_no_route_names_is_not_one_in_use() -> None:
     names = ("unused", "here", "backup")
     health: dict[str, HealthCheck] = {name: SteeredHealth() for name in names}
     assert list(local_in_use(ROUTES, PROFILES, health, frozenset)) == ["backup", "here"]
+
+
+def test_a_kept_run_is_no_better_off_for_another_model_that_is_up() -> None:
+    health = {"here": SteeredHealth(DOWN), "backup": SteeredHealth()}
+    # A run that isn't kept may move from the paid model to the backup.
+    routes = (ROUTES[0], Route("default", "always", ("paid", "backup")))
+    here = kept_models(routes, PROFILES, health, frozenset, None)
+    assert list(here) == ["here"]
+    assert asyncio.run(here["here"].health()) == DOWN
+
+
+def test_a_model_no_route_names_is_asked_for_the_job_that_is_set_to_it() -> None:
+    health = {name: SteeredHealth() for name in ("here", "unused")}
+    asked = kept_models(ROUTES, PROFILES, health, frozenset, "unused")
+    assert next(iter(asked)) == "unused"
 
 
 def test_a_model_on_its_way_is_not_down_and_one_that_is_gone_is() -> None:

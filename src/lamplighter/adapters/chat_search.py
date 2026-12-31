@@ -1,13 +1,15 @@
 """The `search_chats` tool: passages from your past chats that hold some words."""
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 
 from lamplighter.ports import (
     Asker,
     Failure,
     FoundText,
     JsonObject,
+    LeftOut,
     Plan,
     SessionSearch,
     ToolEntry,
@@ -25,7 +27,7 @@ MOST_PASSAGES = 8
 # One long chat about the thing would else fill the whole result.
 MOST_FROM_ONE_CHAT = 2
 # How many of the newest messages with the words are looked at. Enough that
-# leaving out private chats and full ones still fills a result.
+# leaving out chats kept on this Mac and full ones still fills a result.
 _LOOKED_AT = 60
 PASSAGE_CHARS = 1_200
 # How much of a passage comes before the word it was found by.
@@ -57,7 +59,7 @@ _SPEC = ToolSpec(
     " words most likely to stand in the text itself, such as names, not a"
     " question. It gives passages with their date and the id of their chat, newest"
     " first; read_chat reads on in one. This chat may be among"
-    " them. What was said in a private chat is found only from a private chat.",
+    " them.",
     {
         "type": "object",
         "properties": {
@@ -77,8 +79,17 @@ _SPEC = ToolSpec(
 class ChatSearch:
     """The one tool that searches past chats. Satisfies ToolProvider."""
 
-    def __init__(self, sessions: SessionSearch, asker: Asker) -> None:
-        """Search the saved sessions for the runs `asker` is, which may know so much."""
+    def __init__(
+        self,
+        sessions: SessionSearch,
+        asker: Asker,
+        title_of: Callable[[str], Awaitable[str | Failure]],
+    ) -> None:
+        """Search the saved sessions for the runs `asker` is, which may know so much.
+
+        `title_of(session)` gives what you call a session, for those left out.
+        """
+        self._title_of = title_of
         self._sessions = sessions
         self._asker: Asker = asker
 
@@ -123,10 +134,50 @@ class ChatSearch:
         words = _words_of(typed) if isinstance(typed, str) else ()
         if not 0 < len(words) <= MOST_WORDS:
             text = f"search_chats needs 1 to {MOST_WORDS} words."
-            return ToolResult(text, is_error=True, effect="none", clean=True)
+            return ToolResult(
+                text, is_error=True, effect="none", clean=True, refused=True
+            )
+        found = await self._texts(words)
+        if isinstance(found, Failure):
+            return found
+        left_out = await self._passed_over(words)
+        if isinstance(left_out, Failure):
+            return left_out
+        result = await self._of(words, found)
+        if isinstance(result, Failure):
+            return result
+        return replace(result, left_out=left_out)
+
+    async def _texts(self, words: Sequence[str]) -> Sequence[FoundText] | Failure:
+        # What is kept on this Mac takes no place among the newest ones a chat on
+        # another model gets, which would tell it that something is there.
+        if may_know(self._asker, True):
+            return await self._sessions.texts(words, _LOOKED_AT)
+        return await self._sessions.open_texts(words, _LOOKED_AT)
+
+    async def _passed_over(self, words: Sequence[str]) -> tuple[LeftOut, ...] | Failure:
+        # Each chat kept on this Mac with a text that holds every word.
+        if may_know(self._asker, True):
+            return ()
         found = await self._sessions.texts(words, _LOOKED_AT)
         if isinstance(found, Failure):
             return found
+        hidden = dict.fromkeys(
+            each.session_id
+            for each in found
+            if not each.replaced and not may_know(self._asker, each.once_private)
+        )
+        left_out: list[LeftOut] = []
+        for session_id in hidden:
+            title = await self._title_of(session_id)
+            if isinstance(title, Failure):
+                return title
+            left_out.append(LeftOut("chat", session_id, title))
+        return tuple(left_out)
+
+    async def _of(
+        self, words: Sequence[str], found: Sequence[FoundText]
+    ) -> ToolResult | Failure:
         whole = self._fitting(found)
         some: Sequence[FoundText] | Failure = ()
         if len(whole) < MOST_PASSAGES and len(words) > 1:
@@ -136,15 +187,15 @@ class ChatSearch:
         # The whole ones come first, so none of them loses its place.
         rest = [each for each in some if each not in whole]
         kept = self._fitting([*whole, *rest])
-        left_out = bool(whole) and _clean(whole) and not _clean(kept)
-        if left_out:
+        some_unsure = bool(whole) and _clean(whole) and not _clean(kept)
+        if some_unsure:
             kept = self._fitting([*whole, *(x for x in rest if _clean([x]))])
         if not kept:
             text = f"No past chat holds: {' '.join(words)}"
             return ToolResult(text, is_error=False, effect="none", clean=True)
         passages = [_passage(n, each, words) for n, each in enumerate(kept, start=1)]
         head = _head(words, len(whole), len(kept))
-        if left_out:
+        if some_unsure:
             head = f"{head} {LEFT_OUT}"
         text = "\n\n".join([head, *passages, KEPT_ALREADY])
         return ToolResult(text, is_error=False, effect="none", clean=_clean(kept))
@@ -154,7 +205,7 @@ class ChatSearch:
         by_id: dict[str, FoundText] = {}
         held: Counter[str] = Counter()
         for word in words:
-            found = await self._sessions.texts((word,), _LOOKED_AT)
+            found = await self._texts((word,))
             if isinstance(found, Failure):
                 return found
             by_id.update((each.event_id, each) for each in found)

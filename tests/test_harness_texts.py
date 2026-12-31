@@ -117,8 +117,22 @@ def test_the_repeat_warning_is_pinned_and_comes_off_again() -> None:
         "12:00\n\nNote from the harness: this call and its result are the same as"
         " the two before it. Making the same call again will end the run."
     )
-    assert texts.without_repeat_warning(warned) == "12:00"
-    assert texts.without_repeat_warning("12:00") == "12:00"
+    assert texts.without_warnings(warned) == "12:00"
+    assert texts.without_warnings("12:00") == "12:00"
+
+
+def test_the_words_about_refused_calls_are_pinned() -> None:
+    assert texts.REFUSALS_NOTE == (
+        "Note from the harness: this tool has now refused your calls four times in a"
+        " row, and none of them did anything. Stop trying: your next call of it ends"
+        " the run. If other parts of what was asked are left, do those. Then tell the"
+        " user plainly what you could not do, and that it stands as it was."
+    )
+    assert texts.calls_refused_notice("change_artifact") == (
+        "The run ended because changing the artifact was refused four times in a"
+        " row, and the model kept trying. None of those tries did anything, so what"
+        " they were for is not done. What was done before them is kept."
+    )
 
 
 def test_the_notes_to_the_model_are_pinned() -> None:
@@ -215,12 +229,10 @@ def test_the_notices_for_no_model_are_pinned() -> None:
     assert texts.no_model_notice(2) == "The models aren't answering."
     assert texts.no_model_notice(0) == "There's no model to answer."
     assert texts.private_no_model_notice(1) == (
-        "The model on this Mac isn't answering. Private is on, so no other model"
-        " was used."
+        "The model on this Mac isn't answering. No other model was asked."
     )
     assert texts.private_no_model_notice(0) == (
-        "There's no model on this Mac to answer. Private is on, so no other model"
-        " was used."
+        "There's no model on this Mac to answer. No other model was asked."
     )
     assert texts.kept_here_no_model_notice(2) == (
         "The models on this Mac aren't answering. All work is kept on this Mac, so"
@@ -247,11 +259,11 @@ def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_840
 
 
-def test_the_facts_do_not_say_that_a_private_session_sends_nothing() -> None:
-    # A search in one still leaves this Mac. Someone who asks how to keep
+def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
+    # A search by one still leaves this Mac. Someone who asks how to keep
     # everything here needs the switch that does.
     (models,) = [line for line in _part_lines() if line.startswith("- Models")]
-    assert "but still searches the web" in models
+    assert "but it may search the web" in models
     assert "`Keep all work on this Mac` in the app stops that" in models
 
 
@@ -341,3 +353,9 @@ def test_no_fixed_text_of_the_front_shouts(text: str) -> None:
     assert shouted == set()
     for word in ("must", "critical", "important"):
         assert not re.search(rf"\b{word}\b", plain, re.IGNORECASE), word
+
+
+def test_a_tool_with_no_plain_words_of_its_own_is_named_as_a_step() -> None:
+    notice = texts.calls_refused_notice("mail__send_draft")
+    begins = 'The run ended because the step "mail send draft" was refused four'
+    assert notice.startswith(begins)

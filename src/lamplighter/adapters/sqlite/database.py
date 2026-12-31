@@ -490,7 +490,25 @@ SEARCH_LAYOUT = (
     "CREATE INDEX events_privacy ON events (session_id) WHERE type = 'privacy_changed'",
 )
 
-# What layout version 19 added to version 18: what the looks of your checks found,
+# What layout version 19 added to version 18: the files a model on this Mac
+# wrote, a note of each of its commands that has not ended, and your yeses to
+# send a chat out, which a search reads as it does your turns of Private.
+FILES_KEPT_HERE_LAYOUT = (
+    """CREATE TABLE files_kept_here (
+  path    TEXT    PRIMARY KEY,
+  inode   INTEGER,
+  writer  TEXT,
+  other   INTEGER
+) STRICT""",
+    """CREATE TABLE commands_kept_here (
+  number    INTEGER PRIMARY KEY,
+  writer    TEXT    NOT NULL,
+  since_ns  INTEGER NOT NULL
+) STRICT""",
+    "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
+)
+
+# What layout version 20 added to version 19: what the looks of your checks found,
 # and how far each came on its way to you.
 FINDINGS_LAYOUT = (
     """CREATE TABLE findings (
@@ -763,6 +781,7 @@ _STEPS = (
     MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
     SEARCH_LAYOUT,
+    FILES_KEPT_HERE_LAYOUT,
     FINDINGS_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))

@@ -12,13 +12,14 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     MODEL_RESPONSE,
     TOOL_INTENT,
     TOOL_RESULT,
 )
-from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.harness_texts import without_warnings
 from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.core.link.project_message import image_records
 from lamplighter.core.reply import Reply
@@ -80,10 +81,12 @@ def step_in_full(
     call = tool_calls(reply)[place.call_index]
     result = _event_of_call(events, TOOL_RESULT, step.run, call.id)
     intent = _event_of_call(events, TOOL_INTENT, step.run, call.id)
+    ran = call if intent is None else as_it_ran(call, intent.payload)
     words, summary = _model_words(reply, summarized_by)
     return records.RunStepReturns(
         step=step,
-        arguments=_arguments(call),
+        arguments=_as_they_ran(call, ran),
+        asked_arguments=None if ran is call else _arguments(call),
         result=None if result is None else _result_text(result, step),
         result_failed=result is not None and result.payload.get("is_error") is True,
         images=None if result is None else image_records(own_images(result.payload)),
@@ -128,6 +131,17 @@ def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:
     )
 
 
+def _as_they_ran(call: ToolCallPart, ran: ToolCallPart) -> tuple[records.Argument, ...]:
+    # Those you wrote are yours, and the rest the model's.
+    before = {each.name: each.value.text for each in _arguments(call)}
+    return tuple(
+        each
+        if before.get(each.name) == each.value.text
+        else replace(each, value=replace(each.value, source="you"))
+        for each in _arguments(ran)
+    )
+
+
 def _as_text(value: JsonValue) -> str:
     # A string is shown as it is, and any other value as its JSON.
     if isinstance(value, str):
@@ -156,7 +170,7 @@ def _outside_words(saved: str) -> str:
     # they read the words alone: a line break as one, and a hidden character
     # as itself, so that it is marked, where the wrapper spells it as `\u0007`.
     try:
-        wrapper: JsonValue = json.loads(without_repeat_warning(saved))
+        wrapper: JsonValue = json.loads(without_warnings(saved))
     except ValueError:
         return saved
     words = wrapper.get("outside_text") if isinstance(wrapper, dict) else None

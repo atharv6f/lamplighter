@@ -18,7 +18,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     TOOL_RESULT,
 )
-from lamplighter.core.job_ending import END_JOB
+from lamplighter.core.job_ending import END_JOB, words_that_end
 from lamplighter.core.look_ending import END_LOOK, look_said, why_failed
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.put_aside import FOLLOW_UP
@@ -239,7 +239,7 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
     One that new email started names each new message by its id, and holds no
     word of any: a mail is text from outside, and this line is the harness's own.
     A coding job's line also names its repository and copy, from `ask`. One that
-    is over when something holds says what.
+    is over when something holds says what, until you keep it going on that.
     """
     due = _local(row.due_at, job)
     run_at = _local(row.claimed_at, job)
@@ -251,11 +251,12 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
     over = ""
-    if job.until is not None and job.until.words is not None:
+    ends_it = words_that_end(job)
+    if ends_it is not None:
         # Only the person ends the job, so its run says that it is time.
         says_it = END_JOB if job.watch is None else END_LOOK
         over = (
-            f" The job is over when this holds: {job.until.words}. If it holds now,"
+            f" The job is over when this holds: {ends_it}. If it holds now,"
             f" set over in {says_it}, and the person is asked to end it."
         )
     waits = ""

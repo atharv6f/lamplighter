@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from lamplighter.core.sheet import SheetRow, SheetTable
+from lamplighter.core.sheet_behind import MOST_ROWS_SHOWN, RowBehind
+from lamplighter.core.sheet_shown import shown
 from lamplighter.core.sheet_values import work_out
 from lamplighter.ports import (
     ArtifactHead,
@@ -41,8 +43,8 @@ def sheet_named(parts: Sequence[ArtifactPart]) -> str | None:
 def may_hold_rows(page: ArtifactHead, sheet: ArtifactHead | None) -> bool:
     """Say whether the rows of the page can be in this artifact.
 
-    A page that is not private is shown beside chats that are not, and goes to
-    the models of those, so it gets no private rows.
+    A page that is not kept on this Mac may go to a model elsewhere, so it gets
+    no rows of a sheet that is.
     """
     return (
         sheet is not None
@@ -86,6 +88,50 @@ def _row_told(
     # Last, so that no column can stand in for the row's own id.
     told[ROW_ID] = row.part_id
     return told
+
+
+@dataclass(frozen=True, slots=True)
+class RowsBehind:
+    """The rows a page says a number is made from, and how many there are."""
+
+    rows: tuple[RowBehind, ...]
+    count: int
+
+
+async def rows_behind(
+    calculator: SheetCalculator,
+    table: SheetTable,
+    named: Collection[str],
+    today: date,
+) -> RowsBehind | Failure:
+    """Give the first of the named rows, with every cell as the sheet shows it.
+
+    The page only names rows. What they say is read here, so a page that got
+    its sum wrong is found out by whoever looks.
+    """
+    values = await work_out(calculator, table, today)
+    if isinstance(values, Failure):
+        return values
+    forms = [column.form for column in table.columns]
+    wanted = set(named)
+    counted = [
+        (row.part_id, cells)
+        for row, cells in zip(table.rows, values.rows, strict=True)
+        if row.part_id in wanted
+    ]
+    return RowsBehind(
+        tuple(
+            RowBehind(
+                row,
+                tuple(
+                    shown(cell, form, today.year, sign=False)
+                    for cell, form in zip(cells, forms, strict=True)
+                ),
+            )
+            for row, cells in counted[:MOST_ROWS_SHOWN]
+        ),
+        len(counted),
+    )
 
 
 @dataclass(frozen=True, slots=True)

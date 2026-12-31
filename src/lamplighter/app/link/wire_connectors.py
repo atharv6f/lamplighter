@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
+from lamplighter.app.chat import Connectors
 from lamplighter.app.connector_changed import LiveRead, keep_changed, read_changed
 from lamplighter.app.connector_file import FileLimits, MappingFile, server_names
 from lamplighter.app.connector_review import LinkFor, NotListed
@@ -19,7 +20,7 @@ from lamplighter.app.link.connector_shown import (
 )
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.policy_settings import read_policy
-from lamplighter.core import Rule, escaped
+from lamplighter.core import GrantedSet, Rule, escaped
 from lamplighter.ports import (
     CredentialBroker,
     Failure,
@@ -133,7 +134,9 @@ class ConnectorParts:
     connectors again after an act changed one, for the runs that start
     from then on. `sign_in_seen()` has the runs that wait for a sign-in look
     for it at once. `rules()` gives your rules as the config in use has them,
-    since they and your answers together say what asks.
+    since they and your answers together say what asks. `given()` are the tools a
+    run that starts now may be given, by account, with none of an account that is
+    held back.
     """
 
     own_dir: str
@@ -146,6 +149,7 @@ class ConnectorParts:
     changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     rules: Callable[[], Awaitable[tuple[Rule, ...] | Failure]]
+    given: Callable[[], tuple[GrantedSet, ...]]
 
     def accounts(self) -> tuple[ServerFiles, ...]:
         """Read the files of each account you have."""
@@ -248,6 +252,9 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
         _nothing_built if service is None else service.connectors_changed,
         _nothing_waits if service is None else service.sign_in_seen,
         functools.partial(_rules_in_use, sources),
+        _none_given
+        if service is None
+        else functools.partial(_given_now, service.connectors),
     )
 
 
@@ -265,6 +272,17 @@ async def _rules_in_use(sources: WireSources) -> tuple[Rule, ...] | Failure:
     settings = record["settings"]
     assert isinstance(settings, dict), "a stored config was read when it was saved"
     return tuple(read_policy(settings["policy"]).rules)
+
+
+def _given_now(connectors: Callable[[], Connectors]) -> tuple[GrantedSet, ...]:
+    now = connectors()
+    held = now.held_back.servers()
+    return tuple(each for each in now.sets if each.server not in held)
+
+
+def _none_given() -> tuple[GrantedSet, ...]:
+    # The reader starts no run.
+    return ()
 
 
 def changed_before(own_dir: str, store_dir: str) -> dict[str, LiveRead]:

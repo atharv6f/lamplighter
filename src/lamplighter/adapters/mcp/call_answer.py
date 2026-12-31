@@ -81,7 +81,10 @@ def _arguments_refused(server: str, got: SessionFailure) -> ToolResult:
     # is an error result, and the server's words say what to fix.
     said = f": {got.detail}" if got.detail else "."
     return ToolResult(
-        f"{server} refused the call's arguments{said}", is_error=True, effect="none"
+        f"{server} refused the call's arguments{said}",
+        is_error=True,
+        effect="none",
+        refused=True,
     )
 
 
@@ -196,6 +199,8 @@ def _refused_before_running(server: str, got: SessionFailure) -> Failure | None:
             retry_after_ms=wait,
             detail=detail,
         )
+    if got.kind == "left_alone":
+        return _failure("conflict", "none", got.message, detail)
     if got.kind == "unreachable":
         return _failure(
             "unavailable", "none", f"{server} could not be reached.", detail

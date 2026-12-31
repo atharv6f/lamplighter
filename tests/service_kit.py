@@ -39,6 +39,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteFindingStore,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -49,6 +50,7 @@ from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.heartbeat_file import HEARTBEAT_FILE
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
@@ -63,6 +65,7 @@ from lamplighter.app.main import (
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -78,6 +81,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     Accepted,
@@ -99,6 +103,7 @@ from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
+from tests.link.version_kit import made_up_version
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
@@ -302,6 +307,7 @@ def served(
         hubs.append(signals)
         told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
+        title_of = ChatReader(stores.log, stores.deleted).title
         return ServiceStores(
             stores,
             SqliteConversations(connection),
@@ -314,8 +320,10 @@ def served(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            SqliteFolderStore(connection),
+            OwnUse(log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 NO_SHEETS,
@@ -342,8 +350,8 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            folder, saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
+            folder, saved, zone, phone, accounts, skill, places, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -380,6 +388,11 @@ async def until(check: Callable[[], bool], what: str) -> None:
         if time.monotonic() > deadline:
             raise AssertionError(f"the service did not {what}")
         await asyncio.sleep(0.002)
+
+
+async def ticking(made: Served) -> None:
+    """Wait until the ticker began its first tick, with the clock standing still."""
+    await until((made.folder / HEARTBEAT_FILE).exists, "tick")
 
 
 async def until_in_time(
@@ -436,10 +449,11 @@ def wired_to_watch(made: Served) -> Served:
     A watch reads the mark of every page, and the version's pages read the
     config in use from the store and your draft from the settings file. The
     config of a test's service runs made-up models, which neither may hold,
-    so for a client that watches, as your terminal does, those pages are
-    empty.
+    so for a client that watches, as your terminal does, those pages show
+    settings of their own.
     """
-    wires = tuple(wire for wire in WIRES if wire is not wire_version)
+    others = tuple(wire for wire in WIRES if wire is not wire_version)
+    wires = (*others, made_up_version(made.folder / "made-up-version"))
     wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)

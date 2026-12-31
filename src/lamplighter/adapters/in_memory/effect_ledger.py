@@ -17,6 +17,7 @@ from lamplighter.ports import (
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     read_saved_json,
     saved_json,
     unknown_effect,
@@ -147,6 +148,22 @@ class InMemoryEffectLedger:
     async def effect(self, effect_id: int) -> Effect | None | Failure:
         """Give the effect with this id, or None when there is none."""
         return self._by_id.get(effect_id)
+
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        """Give the newest changes that left this Mac."""
+        newest_first = sorted(self._by_id.values(), key=_id_of, reverse=True)
+        found = [
+            each
+            for each in newest_first
+            if left_this_mac(each) and (before is None or each.effect_id < before)
+        ]
+        return tuple(found[:limit])
+
+
+def _id_of(effect: Effect) -> int:
+    return effect.effect_id
 
 
 def _plain(recipe: JsonObject | None) -> JsonObject | None:

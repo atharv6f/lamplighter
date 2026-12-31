@@ -69,7 +69,7 @@ let sheetLook = ArtifactLook(
         worked: false, total: nil)
     let shares = ShownTable(
         id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
-        rows: [.init(id: row, cells: [])], rowsLeft: 0)
+        rows: [.init(id: row, cells: [])], rowsLeft: 0, whyNot: nil)
     for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
         #expect(
             SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])
@@ -90,8 +90,10 @@ let sheetLook = ArtifactLook(
     let found = SheetBehindReturns(
         name: "Meals", shown: "$54.80",
         parts: [
-            PartOfNumber(words: "Total of Amount", shown: "$54.80", rows: rows, count: 3),
-            PartOfNumber(words: "Days", shown: "4", rows: [], count: 0),
+            PartOfNumber(
+                words: "Total of Amount", shown: "$54.80", rows: rows, count: 3,
+                columns: ["What", "Amount"]),
+            PartOfNumber(words: "Days", shown: "4", rows: [], count: 0, columns: []),
         ],
         cameFrom: [
             RowsCameFrom(kind: .email, count: 3, titles: []),
@@ -107,11 +109,13 @@ let sheetLook = ArtifactLook(
                 "parts": .array([
                     .object([
                         "words": .string("Total of Amount"), "shown": .string("$54.80"),
+                        "columns": .array([.string("What"), .string("Amount")]),
                         "rows": .array([.array([.string("Pastries"), .string("$54.80")])]),
                         "more": .string("2 more rows"),
                     ]),
                     .object([
-                        "words": .string("Days"), "shown": .string("4"), "rows": .array([]),
+                        "words": .string("Days"), "shown": .string("4"), "columns": .array([]),
+                        "rows": .array([]),
                         "more": .null,
                     ]),
                 ]),
@@ -119,7 +123,7 @@ let sheetLook = ArtifactLook(
             ]))
 }
 
-private func shownSheet(version: Int) -> ShownArtifact {
+func shownSheet(version: Int) -> ShownArtifact {
     let artifact = Artifact(
         id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
         outside: false, version: version)
@@ -234,6 +238,79 @@ private func shownSheet(version: Int) -> ShownArtifact {
     #expect(
         await typing.type("5")
             == .init(function: "refused", text: SheetScript.why(spot, ActWords.notRunning.text)))
+}
+
+/// The trip with every row of it shown, so that a new one has a place.
+private let wholeTrip = try! JSONDecoder().decode(
+    [ShownTable].self,
+    from: Data(
+        tripJSON.replacingOccurrences(of: #""rows_left":1200"#, with: #""rows_left":0"#).utf8))
+
+@Test func aTableThatCannotBeWorkedOutSaysWhyAndKeepsItsRows() throws {
+    let heavy = tripJSON.replacingOccurrences(
+        of: #""rows_left":1200"#, with: #""rows_left":0,"why_not":"It takes <too> long.""#)
+    let tables = try JSONDecoder().decode([ShownTable].self, from: Data(heavy.utf8))
+    let page = SheetPage.content(of: tables, canWrite: true)
+    #expect(page.contains("the sums can't be shown now. It takes &lt;too&gt; long.</p>"))
+    #expect(page.contains(">Pastries</td>"))
+    #expect(!SheetPage.content(of: shownTrip, canWrite: true).contains("can't be shown now"))
+}
+
+@Test func aTableEndsInAnEmptyRowToTypeIn() {
+    let page = SheetPage.content(of: wholeTrip, canWrite: true)
+    #expect(
+        page.contains(
+            #"data-edit="text" data-words="Add a row" data-new="p-000000000001.p-00000000000a">"#))
+    // What is worked out has nothing to type, and a tick has nothing to press yet.
+    #expect(!page.contains(#"data-new="p-000000000001.p-00000000000f""#))
+    #expect(!page.contains(#"data-new="p-000000000001.p-00000000000d""#))
+    #expect(!SheetPage.content(of: wholeTrip, canWrite: false).contains("data-new"))
+    // It would go to the end, which isn't on the page.
+    #expect(!SheetPage.content(of: shownTrip, canWrite: true).contains("data-new"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whatIsTypedInTheEmptyRowAddsARow() async {
+    let typing = await Typing()
+    let spot = "p-000000000001.p-00000000000a"
+    async let told = typing.sheet.hear(#"{"part":"\#(spot)","typed":"Tram"}"#)
+    let sent = await typing.save(as: 7)
+    #expect(
+        sent["changes"]
+            == .array([
+                .object([
+                    "kind": .string("add"), "after": .string("p-000000000001"),
+                    "text": .string(#"{"rows":[{"What":"Tram","_new":true}]}"#),
+                ])
+            ]))
+    #expect(await told == nil)
+    #expect(typing.reads == 1)
+
+    async let refused = typing.sheet.hear(#"{"part":"\#(spot)","typed":"Bus"}"#)
+    let call = await sentCall(typing.farEnd)
+    await typing.farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("bad_change", kind: .invalidInput)))
+    #expect(
+        await refused == .init(function: "refused", text: SheetScript.why(spot, "made-up words")))
+    // A worked-out column takes nothing, in the empty row either.
+    #expect(
+        await typing.sheet.hear(#"{"part":"p-000000000001.p-00000000000f","typed":"1"}"#) == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRowIsTakenOutByTheSignAtItsEnd() async {
+    let row = "p-000000000021"
+    #expect(SheetPage.content(of: shownTrip, canWrite: true).contains(#"data-row="\#(row)""#))
+    #expect(!SheetPage.content(of: shownTrip, canWrite: false).contains("data-row"))
+    let typing = await Typing()
+    async let told = typing.sheet.hear(#"{"part":"\#(row)","deletes":true}"#)
+    let sent = await typing.save(as: 7)
+    #expect(
+        sent["changes"]
+            == .array([.object(["kind": .string("remove"), "part": .string(row)])]))
+    #expect(await told == nil)
+    #expect(typing.reads == 1)
+    // A column is no row, and the page can't take one out.
+    #expect(
+        await typing.sheet.hear(#"{"part":"p-00000000000a","deletes":true}"#) == nil)
 }
 
 @Test func aSheetThatIsOnlyReadHasNoCellToTypeIn() {

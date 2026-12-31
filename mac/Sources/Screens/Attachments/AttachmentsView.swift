@@ -28,11 +28,11 @@ struct DraftAttachments: View {
 extension ScreenContext {
     /// The line for what is beside a draft. `model` is the chat's own.
     @MainActor func attachmentsNote(
-        _ added: Attachments?, model: String?, isPrivate: Bool
+        _ added: Attachments?, model: String?, isKept: Bool
     ) -> AttachmentsNote? {
         added.flatMap {
             Core.attachmentsNote(
-                $0, answering: source.modelsAnswering(own: model, isPrivate: isPrivate))
+                $0, answering: source.modelsAnswering(own: model, isKept: isKept))
         }
     }
 

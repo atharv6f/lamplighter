@@ -19,6 +19,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.account_picks import picks_by_reply
 from lamplighter.core.cache_hints import hints_for, worth_keeping
+from lamplighter.core.changed_call import changed_note
 from lamplighter.core.connector_grant import opening_results
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
@@ -33,6 +34,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.refusal_rule import notes_hold_after
 from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -225,12 +227,13 @@ def built_under(front: Front, context: ContextSettings, limit: int) -> str:
 def shown_under(front: Front, context: ContextSettings, limit: int) -> NamedText:
     """Give the text the history is shown under, as one JSON object, named by its hash.
 
-    It holds the front, the settings and the limit, written one way only:
-    keys sorted and no spaces. Its hash is `built_under`, so a request
-    saved with that hash names the blob that holds this text.
+    It holds the front, the settings and the limit, written one way only: in
+    their order, since a tool's fields are sent in theirs, and with no
+    spaces. Its hash is `built_under`, so a request saved with that hash
+    names the blob that holds this text.
     """
     shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
-    plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    plain = json.dumps(shown, ensure_ascii=False, separators=(",", ":"))
     data = plain.encode("utf-8")
     handle = BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SHOWN_UNDER)
     return NamedText(handle, plain)
@@ -500,6 +503,7 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
+        self.notes_hold_after = notes_hold_after(whole)
         # The numbers of the first image and file of each message, by seq.
         # Counted over the whole log, so no reduction gives one a new number.
         self.numbers: Mapping[int, FirstNumbers] = {}
@@ -661,16 +665,18 @@ class _Walk:
         if trimmed and self._stubbed(event, name, part.text):
             named = self._name(part.text)
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
-            return replace(part, text=text)
+            return replace(part, text=_with_your_changes(text, event))
         tainted = event.payload.get("tainted") is True
         text = part.text
+        if event.seq < self.notes_hold_after:
+            text = harness_texts.without_refusals_note(text)
         if event.seq not in self.openings:
             text = self._within_share(text, tainted, self.result_cap)
         if event.seq in self.hits:
-            # After the wrapper, the repeat warning and any cut. A stub has
+            # After the wrapper, a warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
-        return replace(part, text=text)
+        return replace(part, text=_with_your_changes(text, event))
 
     def _images(self, event: Event, trimmed: bool) -> tuple[TextPart | ImagePart, ...]:
         # An image that is not shown keeps its label, so its number stays
@@ -751,10 +757,17 @@ class _Walk:
             self.texts.clear()
 
 
+def _with_your_changes(text: str, event: Event) -> str:
+    # Said for as long as the call is shown, a stub's too, since the call is
+    # shown as the model wrote it.
+    note = changed_note(event.payload)
+    return text if note is None else f"{text}\n\n{note}"
+
+
 def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
-    # A tainted result is one JSON object, perhaps with the repeat warning
+    # A tainted result is one JSON object, perhaps with a warning
     # after it. The text inside is cut, so the object stays whole.
-    bare = harness_texts.without_repeat_warning(text)
+    bare = harness_texts.without_warnings(text)
     try:
         loaded: object = json.loads(bare)
     except ValueError:

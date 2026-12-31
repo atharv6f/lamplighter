@@ -18,7 +18,8 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let state = memoryFactState(
         frame.source.loader.state(
             Calls.memoryGet, MemoryGetParams(memory: MemoryId(rawValue: id))),
-        sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
+        sessions: frame.source.store.sessions, hasPaidModel: true, now: frame.now(),
+        zone: frame.zone)
     guard case .fact(let page) = state else { throw NotAFact() }
     return page
 }

@@ -14,6 +14,7 @@ from lamplighter.ports import (
     JsonValue,
     Once,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
     job_from_fields,
@@ -60,6 +61,7 @@ TOOLS_RULE = (
     "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
+WITHOUT_RULE = "without must be a list of 0 to 32 different apps"
 PAGES_RULE = (
     "wake_on_change must be a list of 1 to 5 different https:// addresses of at"
     " most 2,000 characters"
@@ -69,6 +71,11 @@ WAKE_RULE = "wake_test must be a check's name by the rule of an id, not claims"
 CODE_RULE = "code must be the name of a repository in [[code.repos]]"
 BASE_RULE = "base must be a branch name git takes"
 DOLLARS_RULE = "max_dollars must be a number above 0 and at most 10,000"
+SENDS_RULE = (
+    "sends must be a list of 1 to 10 different places, each a tool, the place, its"
+    " name, and most from 1 to 10"
+)
+SEND: JsonObject = {"tool": "chat__post", "to": "C1", "name": "#shop", "most": 1}
 NOON = "2026-12-17T12:00:00.000Z"
 SURROGATE = "\ud800"
 
@@ -209,6 +216,9 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("wake_on_change", [f"https://e.com/{n}" for n in range(6)], PAGES_RULE),
         ("wake_on_change", ["https://e.com/" + "x" * 1_987], PAGES_RULE),
         ("wake_on_change", [7], PAGES_RULE),
+        ("without", "slack", WITHOUT_RULE),
+        ("without", ["slack", "slack"], WITHOUT_RULE),
+        ("without", [f"app{n}" for n in range(33)], WITHOUT_RULE),
         ("connector_tools", "x", TOOLS_RULE),
         ("connector_tools", ["notes"], TOOLS_RULE),
         ("connector_tools", ["Notes__find"], TOOLS_RULE),
@@ -253,6 +263,16 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("kept_on", "Two\nlines", KEPT_ON_RULE),
         ("kept_on", "x" * 201, KEPT_ON_RULE),
         ("ended_at", "now", "ended_at must be a time as 2026-12-17T07:30:00.000Z"),
+        ("sends", [], SENDS_RULE),
+        ("sends", [SEND] * 2, SENDS_RULE),
+        ("sends", [{**SEND, "to": f"C{n}"} for n in range(11)], SENDS_RULE),
+        ("sends", [{**SEND, "to": ""}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "#shop\n#other"}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "x" * 201}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 0}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 11}], SENDS_RULE),
+        ("sends", [{**SEND, "most": True}], SENDS_RULE),
+        ("sends", [{"to": "C1"}], SENDS_RULE),
         ("enabled", True, "enabled is not a field of a job"),
         ("brief", "x", "brief is not a field of a job"),
     ],
@@ -268,10 +288,6 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
     ("given", "rule"),
     [
         (
-            {"private": True},
-            "a private job replies only on this Mac, so its channel is terminal",
-        ),
-        (
             {"wake_test": "is-new", "wake_on_change": ["https://example.com/"]},
             "wake_test and wake_on_change cannot both be set",
         ),
@@ -284,6 +300,10 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
         (
             {"paused_at": NOON, "ended_at": NOON},
             "a job that ended is not paused too",
+        ),
+        (
+            {"sends": [SEND], "connector_tools": ["mail__find"]},
+            "a job sends only with a tool it may use, so sends names one of those",
         ),
     ],
 )
@@ -332,7 +352,9 @@ FULL = ScheduledJob(
     until=Until("2027-01-04", "The made-up shop closes."),
     paused_at=NOON,
     paused_until="2026-12-20",
+    without=("github", "slack"),
     kept_on="The made-up shop closes.",
+    sends=(SendLine("notes__find", "C1", "#shop", 2),),
 )
 
 
@@ -356,13 +378,14 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
     # A field left out of the writer would be lost at the next save.
     written = json.loads(job_json(FULL))
     unset = {field.name for field in dataclasses.fields(FULL)} - set(written)
-    # No job has both of these with the rest: a check has no skill, for one.
-    assert unset == {"ended_at", "watch"}
+    # No job has these with the rest: a check has no skill, for one.
+    assert unset == {"ended_at", "sent_out_at", "watch"}
 
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"watch", "telling", "permission_mode", "connector_tools", "kept_on"}
+    later |= {"watch", "telling", "permission_mode", "connector_tools", "without"}
+    later |= {"kept_on", "sends"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

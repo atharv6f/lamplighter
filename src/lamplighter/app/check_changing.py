@@ -205,11 +205,11 @@ class CheckChanges:
             return jobs
         chat, named = str(arguments["from_chat"]), str(arguments.get("check"))
         # What a check says it says in its own chat, so only there is it changed.
-        here = [job for job in jobs if job.watch is not None and job.from_chat == chat]
+        every = [job for job in jobs if job.watch is not None and job.from_chat == chat]
+        here = [job for job in every if self._parts.may_see(job)]
         before = job_with_id(here, named)
         if before is None:
-            ids = ", ".join(job.id for job in here) or "none"
-            return refused(NO_SUCH_CHECK.format(id=named, ids=ids))
+            return self._no_such(every, here, named)
         after = self._after(before, arguments, now)
         if isinstance(after, str):
             return refused(after)
@@ -222,6 +222,17 @@ class CheckChanges:
         if same is not None:
             return refused(HAS_ONE.format(id=same.id, words=self._said(same, now)))
         return _Change(before, after)
+
+    def _no_such(
+        self, every: list[ScheduledJob], here: list[ScheduledJob], named: str
+    ) -> ToolResult:
+        # One kept on this Mac is to the model as one that never was, and you are
+        # shown that it was left out.
+        ids = ", ".join(job.id for job in here) or "none"
+        text = NO_SUCH_CHECK.format(id=named, ids=ids)
+        hidden = job_with_id(every, named)
+        left_out = () if hidden is None else self._parts.left_out([hidden])
+        return dataclasses.replace(refused(text), left_out=left_out)
 
     def _after(
         self, before: ScheduledJob, arguments: JsonObject, now: datetime

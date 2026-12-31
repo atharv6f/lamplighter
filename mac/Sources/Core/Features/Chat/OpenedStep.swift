@@ -147,9 +147,8 @@ struct EditArguments {
         case "edited_file": EditArguments(old: "old_text", new: "new_text")
         case changedSkillLabel:
             // The service puts the last two in. The question's own line says
-            // why it asks, and a private chat has no such call.
-            EditArguments(
-                old: "old", new: "new", saidAlready: ["skill", "outside", "private"])
+            // why it asks.
+            EditArguments(old: "old", new: "new", saidAlready: ["skill", "outside", "private"])
         default: nil
         }
     }

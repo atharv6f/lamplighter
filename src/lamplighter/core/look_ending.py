@@ -245,7 +245,7 @@ def answer_look(topics: int) -> Callable[[JsonObject], ToolResult]:
         wrong = _wrong(_given(arguments), topics)
         if wrong is None:
             return ToolResult(text=NOTED, is_error=False, effect="none")
-        return ToolResult(text=wrong, is_error=True, effect="none")
+        return ToolResult(text=wrong, is_error=True, effect="none", refused=True)
 
     return answer
 

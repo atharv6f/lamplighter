@@ -332,3 +332,23 @@ def test_an_undo_leaves_a_later_change_alone(desk: CheckDesk) -> None:
     assert put_back == Compensated(False, PUT_BACK)
     again = asyncio.run(undo.compensate(row.undo))
     assert isinstance(again, Failure) and again.message == CHANGED_SINCE
+
+
+def kept_here(desk: CheckDesk) -> None:
+    (check,) = desk.checks
+    put = JobPut(
+        dataclasses.replace(check, private=True), job_hash(job_json(check)), YOU
+    )
+    assert asyncio.run(desk.bench.saved.put(put, AT)) is None
+
+
+def test_a_check_kept_on_this_mac_is_as_none_to_a_paid_run(desk: CheckDesk) -> None:
+    kept_here(desk)
+    before = desk.checks
+    desk.change(DONE, state="paused")
+    assert desk.told[-1] == NO_SUCH_CHECK.format(id="the-lease", ids="none")
+    (result,) = [
+        event for event in desk.events if event.payload.get("left_out") is not None
+    ]
+    assert "the-lease" in str(result.payload["left_out"])
+    assert desk.checks == before

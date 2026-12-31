@@ -51,6 +51,7 @@ from lamplighter.core.link.fact_record import (
     memory_mark,
 )
 from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
+from lamplighter.core.link.job_apps import job_app_entries, still_needs
 from lamplighter.core.link.job_drafts import (
     changed_names,
     job_differences,
@@ -167,6 +168,8 @@ __all__ = [
     "Outside",
     "ServiceNow",
     "SessionFold",
+    "job_app_entries",
+    "still_needs",
     "SkillUseTally",
     "SkillUses",
     "StateFacts",

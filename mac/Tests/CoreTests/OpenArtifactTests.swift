@@ -96,6 +96,17 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func anArtifactInOnePieceIsThereBeforeTheScreenIsDrawnAgain() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>Kites</p>")))
+    // What is asked of the main actor second runs once the first lets go of it.
+    let follows = Task { await opened.open.follow() }
+    let seen = Task { shownText(opened.open) }
+    #expect(await seen.value == "<p>Kites</p>")
+    await follows.value
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let opened = await Opened()
     let whole = onePage("<p>Bring a rug 🧺</p>")
@@ -126,11 +137,11 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     // The same answer comes once more, as after a reconnect. The screen has
     // to see that it came, or it would never ask for the rest.
     let before = opened.open.moment
-    await opened.readAgain { _ = await opened.answerNext(start) }
+    await opened.readAgain {
+        _ = await opened.answerNext(start)
+        _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
+    }
     #expect(opened.open.moment != before)
-    async let again: Void = opened.open.follow()
-    _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
-    await again
     #expect(shownText(opened.open) == "<p>Lunch</p>")
 }
 
@@ -199,7 +210,7 @@ func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
     await opened.readAgain {
         _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
     }
-    await opened.open.follow()
+    // It is there at once: a change saved from here is made on it next.
     #expect(shownText(opened.open) == "<p>Two</p>")
 }
 
@@ -238,6 +249,16 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
 }
 
+@Test func aPageWithRowsInASheetHasNoPicture() throws {
+    let page = onePage("<p>Miles in all: 0</p>")
+    #expect(ArtifactPages.pictured(try shown(.page, page)) == "<p>Miles in all: 0</p>")
+    let withRows = page.replacing(
+        "\"settings\":{}", with: #""settings":{"rows_in":"a-00000000000b"}"#)
+    #expect(ArtifactPages.pictured(try shown(.page, withRows)) == nil)
+    // Only its picture goes: it opens as before.
+    #expect(ArtifactPages.text(of: try shown(.page, withRows)) != nil)
+}
+
 @MainActor @Test func anArtifactOpensBesideItsChatAndClosesBackToIt() {
     let chat = SessionId(rawValue: "s1")
     let navigation = Navigation()
@@ -262,7 +283,9 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         ArtifactGetReturns(
             artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
             nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+    // The screen follows the answer, and so does a change saved from it.
     async let rest: Void = opened.open.follow()
+    async let same: Void = opened.open.follow()
     for (start, text, next) in [
         (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
     ] {
@@ -270,12 +293,14 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
         #expect(call["method"] == .string("sheet.values"))
         #expect(params(call)["version"] == .int(3))
         #expect(params(call)["offset"] == .int(start))
+        #expect(opened.open.isWorkingOut)
         await opened.farEnd.write(
             resultLine(
                 callNumber(call),
                 SheetValuesReturns(version: 3, tables: text, nextOffset: next, atPos: 1)))
     }
-    await rest
+    _ = await (rest, same)
+    #expect(!opened.open.isWorkingOut)
     guard case .shown(let shown) = opened.open.state else {
         Issue.record("The sheet is not shown.")
         return

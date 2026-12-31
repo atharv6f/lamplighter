@@ -26,12 +26,20 @@ For more tables write {"tables": [ ... ]}.
 formula: in each row (`formula`), below a column (`total`), or above the table \
 (`numbers`). A number can't use another number: write the whole formula, such as \
 =SUM([Amount])*0.2.
+- A sum for each kind, person or month goes in `numbers` of the table that has the \
+rows, one number for each, with SUMIF or SUMIFS. It then counts the rows added later \
+too. Never make a second table for such sums: a formula reaches only its own table.
+- A sum for this week, from Monday on, is \
+"=SUMIFS([Amount],[Date],\\">=\\"&TODAY()-WEEKDAY(TODAY(),3))". For this month it is \
+"=SUMIFS([Amount],[Date],\\">\\"&EOMONTH(TODAY(),-1))".
 - A formula names columns in [ ], never cells such as B2. In a row, [Amount] is \
 that row's own amount, and SUM([Amount]) adds up the whole column. The functions \
 are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.
 - Leave a column with a formula out of the rows.
 - Amounts are plain numbers, 1234.5. 15% is 0.15. A day is 2026-01-31. A tick is \
 true or false.
+- A sheet has no charts. When one is asked for, keep the sheet and make a page \
+that reads it and draws the chart.
 - `key` marks the columns that tell two rows apart. A row is found again by them.
 - `_from` says where a row came from: one of email, file, web, event or chat, with \
 its title. Leave it out when you don't know.
@@ -44,5 +52,8 @@ change only some of them add "where": "=[What for]=\\"Meals\\"".
 the same key as a row that is there changes that row.
 - A new column or number: add {"columns": [{ ... }]} or {"numbers": [{ ... }]} after \
 its table, or after the column or number it goes beside.
+- A column or number: write only what changes, such as {"name": "Cost"}. What you \
+leave out stays, and null takes a formula or total out. Every formula that uses a \
+column goes on working when it gets a new name.
 - A table: what you leave out stays, so leave out "rows" to keep the rows.
 """

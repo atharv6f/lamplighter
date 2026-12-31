@@ -69,6 +69,7 @@ from tests.service_kit import (
     sent_starting,
     served,
     stop_politely,
+    ticking,
     until,
     until_in_time,
 )
@@ -399,6 +400,7 @@ def test_ten_minutes_up_empties_the_count_of_starts(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: len(starts_in(made.folder)) == 1, "count its start")
+        await ticking(made)
         await made.clock.advance(SETTLED_S - TICK_S)
         assert len(starts_in(made.folder)) == 1
         await made.clock.advance(TICK_S)

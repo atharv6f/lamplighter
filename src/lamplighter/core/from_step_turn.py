@@ -15,7 +15,7 @@ from lamplighter.core.from_step import (
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.observers import Observers
 from lamplighter.core.routing import finish_routing, start_run
-from lamplighter.core.run_configs import TurnParts
+from lamplighter.core.run_configs import TurnParts, kept_if_it_starts_here
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import Event, Failure, OccurrenceRow, utc_text
@@ -65,7 +65,11 @@ async def from_step_parts(
     if source_id is None or before is None:
         return await _gone(own, key, deps, run_parts)
     private = stays_on_this_mac(source, start.run_id)
-    turn = await run_parts(own, None, private)
+    turn = await kept_if_it_starts_here(
+        lambda private: run_parts(own, None, private),
+        private,
+        is_open=own_start_seq(own) is not None,
+    )
     if isinstance(turn, Failure):
         return turn
     rehearsing = _rehearsing(turn, turn.deps)

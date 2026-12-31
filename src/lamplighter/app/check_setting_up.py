@@ -242,7 +242,12 @@ class CheckSetups:
         if isinstance(job, str):
             return refused(job)
         now = self._parts.clock.now()
-        others = [each for each in jobs if each.from_chat == chat]
+        # One that this chat may not know of is not told of, so there may be two.
+        others = [
+            each
+            for each in jobs
+            if each.from_chat == chat and self._parts.may_see(each)
+        ]
         same = same_source_check(job, others, now)
         if same is not None:
             return refused(

@@ -10,12 +10,17 @@ break, that one record is garbled.
 """
 
 import asyncio
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
+from lamplighter.adapters.builtin_tools.settings import (
+    ToolSettings,
+    closed_paths,
+    command_env,
+)
 from lamplighter.adapters.builtin_tools.work_paths import Refused, path_parts
 from lamplighter.ports import (
     Command,
@@ -31,6 +36,8 @@ SEARCH_SECONDS = 30
 CAPTURE_BYTES = 8_388_608
 MOST_MATCH_CHARS = 500
 MOST_AROUND = 10
+# What a message of theirs starts with.
+_SAID_BY = (b"grep: ", b"find: ")
 _NUMBERED = re.compile(rb"(\d+)([:-])")
 # What a Mac hides: every name that starts with a dot, but `.` and `..`. The slash
 # is there because grep also holds a pattern against `./a`, where a search starts.
@@ -91,6 +98,7 @@ async def search_files(
     argv = _argv(settings, arguments, left_out)
     if isinstance(argv, ToolResult):
         return argv
+    closed = closed_paths(arguments)
     skipped = await asyncio.to_thread(_skipped_here, settings, arguments)
     command = Command(
         argv=argv,
@@ -99,6 +107,7 @@ async def search_files(
         profile="read_only",
         wall_ms=SEARCH_SECONDS * 1000,
         capture_bytes=CAPTURE_BYTES,
+        closed=closed,
     )
     ran = await executor.run(command)
     if isinstance(ran, Failure):
@@ -107,7 +116,11 @@ async def search_files(
         raise asyncio.CancelledError
     if ran.timed_out:
         return ToolResult(_TIMED_OUT, True, "none")
-    if arguments.get("target", "content") == "names":
+    names = arguments.get("target", "content") == "names"
+    if closed:
+        within = [os.path.relpath(path, settings.work_dir) for path in closed]
+        ran = _without(ran, within, nothing_found=0 if names else 1)
+    if names:
         given = _names(ran)
     else:
         given = _content(ran, grouped=arguments.get("around", 0) != 0)
@@ -116,6 +129,32 @@ async def search_files(
     # Without it, "No matches" reads as "nowhere in this folder".
     line = f"[Not searched: {', '.join(skipped)}.]"
     return replace(given, text=f"{given.text}\n{line}")
+
+
+def _without(ran: ExecResult, closed: Sequence[str], nothing_found: int) -> ExecResult:
+    # The names of closed files are in their folder's list, and the search says
+    # of each that it could not read it. The model is told neither, nor that
+    # anything went wrong once nothing else did.
+    paths = {path.encode() for path in closed}
+    lines = ran.output.splitlines(keepends=True)
+    kept = [line for line in lines if not _is_about(line, paths)]
+    if len(kept) == len(lines):
+        return ran
+    output = b"".join(kept)
+    code = ran.exit_code
+    if not any(line.startswith(_SAID_BY) for line in kept):
+        code = 0 if output else nothing_found
+    return replace(ran, output=output, exit_code=code)
+
+
+def _is_about(line: bytes, paths: set[bytes]) -> bool:
+    said = next((start for start in _SAID_BY if line.startswith(start)), None)
+    if said is None:
+        path = line.rstrip(b"\n").partition(b"\0")[0]
+    else:
+        path = line.removeprefix(said).rpartition(b": ")[0]
+    parts = path.removeprefix(b"./").split(b"/")
+    return any(b"/".join(parts[:end]) in paths for end in range(1, len(parts) + 1))
 
 
 def _skipped_here(settings: ToolSettings, arguments: JsonObject) -> list[str]:

@@ -29,6 +29,8 @@ from lamplighter.ports import (
     Topic,
     Until,
     Watched,
+    job_hash,
+    job_json,
 )
 from tests.check_desk import (
     LEASE,
@@ -359,3 +361,14 @@ def test_an_id_taken_at_the_very_save_is_said_so(
 )
 def test_an_id_is_made_of_the_name(name: str, used: tuple[str, ...], made: str) -> None:
     assert new_id(name, used) == made
+
+
+def test_a_check_kept_on_this_mac_is_not_named_to_a_paid_run(desk: CheckDesk) -> None:
+    desk.set_up()
+    (check,) = desk.checks
+    kept = dataclasses.replace(check, private=True)
+    put = JobPut(kept, job_hash(job_json(check)), YOU)
+    assert asyncio.run(desk.bench.saved.put(put, AT)) is None
+    desk.set_up(name="Lease mail")
+    assert len(desk.checks) == 2
+    assert not [text for text in desk.told if "This chat has" in text]

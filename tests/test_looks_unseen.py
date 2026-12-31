@@ -12,7 +12,6 @@ from lamplighter.app.link.by_hand_rows import run_by_hand
 from lamplighter.app.link.folding import built_fold, fold_batch
 from lamplighter.app.link.job_day import activity_board, job_day
 from lamplighter.app.link.job_runs import job_runs
-from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import A_CHECK
 from lamplighter.app.link.search_kinds import Words, found_jobs
 from lamplighter.app.service_status import working_in
@@ -152,7 +151,5 @@ def test_the_list_of_runs_leaves_its_looks_out(tmp_path: Path) -> None:
 def test_no_look_is_started_by_hand(tmp_path: Path) -> None:
     made = bench(tmp_path)
     context = made.context()
-    refused = run(
-        run_by_hand(context.own.get(JobsParts), CHECK.id, context.clock.now())
-    )
+    refused = run(run_by_hand(context, CHECK.id, context.clock.now()))
     assert isinstance(refused, Refusal) and refused == refusal("no_such", A_CHECK)

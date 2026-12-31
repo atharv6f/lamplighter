@@ -102,6 +102,7 @@ from tests.service_kit import (
     sent_starting,
     served,
     stop_politely,
+    ticking,
     until,
     until_in_time,
     wired_to_watch,
@@ -533,7 +534,6 @@ def test_in_safe_mode_a_store_that_fails_under_the_link_rests_the_link_alone(
 
 _KEPT_START: JsonObject = {
     "text": "Hello.",
-    "private": False,
     "mode": None,
     "request_id": "req-kept",
 }
@@ -709,7 +709,8 @@ def test_the_status_is_gathered_again_about_once_a_minute(short_tmp: Path) -> No
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until(lambda: bool(made.signals), "open its stores")
+        # The link says all of the status is new as it starts, before this.
+        await ticking(made)
         hub = made.signals[-1]
         hub.status_changed = lambda: asked_at.append(made.clock.monotonic())
         await until_in_time(lambda: len(asked_at) >= 3, made.clock, "ask twice")

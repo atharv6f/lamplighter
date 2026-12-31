@@ -18,7 +18,13 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
-from lamplighter.core.job_change import changed_job, only_pauses, turned_on
+from lamplighter.core.job_change import (
+    changed_job,
+    only_pauses,
+    only_sends_less,
+    turned_on,
+)
+from lamplighter.core.job_kept import sends_out, sent_out
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.mail_starts import starts_by_mail
@@ -41,6 +47,8 @@ from lamplighter.ports import (
     job_with_id,
     mail_accounts_named,
     run_that_calls,
+    send_places_schema,
+    to_plain,
     told_text,
     utc_text,
 )
@@ -57,12 +65,9 @@ LAST_DAY_PASSED = (
     "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
     " person does it on the Jobs page, which says so."
 )
-WORDS_STAY_PRIVATE = (
-    "This chat is private and that job is not, so its {field} can't be written from"
-    " here: another model than this Mac's would read it."
-)
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
+_SENDS = "sends"
 # What a call may change, beside the accounts, which a job holds as tools.
 _FIELDS = (*START_FIELDS, "name", "brief", "skill", "paused")
 # Where a new brief came from, as the harness puts it in the call.
@@ -114,6 +119,11 @@ _SPEC = ToolSpec(
                 " such as gmail, or [] for none. Of two of one app, each has a name,"
                 " such as Gmail: Work.",
             },
+            _SENDS: send_places_schema(
+                "All the places it may send to by itself from now on, or [] for none."
+                " Only when the person asked for it. A new brief takes away those it"
+                " had, unless you give them again."
+            ),
             "skill": {
                 "type": "string",
                 "description": "The skill its runs work by from now on, named as in"
@@ -211,8 +221,10 @@ class JobChanges:
                 "check": None,
                 "first_look": None,
                 "replaces": before,
+                "sends_out": sends_out(change.before, change.after),
             },
-            press_is_enough=only_pauses(change.before, change.after, now),
+            press_is_enough=only_pauses(change.before, change.after, now)
+            or only_sends_less(change.before, change.after),
             said=_starts_words(change, self._parts.account_tools(change.after.private)),
         )
 
@@ -269,38 +281,53 @@ class JobChanges:
         jobs = await set_up_jobs(self._parts.saved)
         if isinstance(jobs, Failure):
             return jobs
-        before = self._named(str(arguments.get("job")), jobs)
-        if isinstance(before, ToolResult):
-            return before
+        job_id = str(arguments.get("job"))
+        before = job_named(self._parts, jobs, job_id)
+        if before is None:
+            return no_such_job(self._parts, jobs, job_id)
+        if before.watch is not None:
+            return refused(IS_A_CHECK)
+        return await self._change_of(before, arguments, now)
+
+    async def _change_of(
+        self, before: ScheduledJob, arguments: JsonObject, now: datetime
+    ) -> _Change | ToolResult | Failure:
         tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
         given = self._given_in(arguments, before)
         if isinstance(given, str):
             return refused(given)
+        sends = await self._sends_of(arguments, before, tools)
+        if isinstance(sends, str):
+            return refused(sends)
+        if isinstance(sends, Failure):
+            return sends
+        if sends is not None:
+            given[_SENDS] = sends
         came_from = {key: arguments[key] for key in _CAME_FROM if key in arguments}
         after = changed_job(before, {**given, **came_from}, tools, now)
+        if not isinstance(after, str):
+            after = _with_words(before, after, arguments)
         if isinstance(after, str):
             return refused(after)
-        after = _with_words(before, after, arguments)
-        if isinstance(after, str):
-            return refused(after)
-        if after == before:
-            return refused(NOTHING_NEW)
-        if before.until is not None and after.until != before.until:
-            # The question would show only that the job is turned on.
-            return refused(LAST_DAY_PASSED.format(day=before.until.date))
-        if any(key in given for key in START_FIELDS) and _never_runs(after, now):
-            return refused(TIME_PASSED)
-        return _Change(before, after)
+        after = await self._kept_or_sent(before, after, now)
+        if isinstance(after, Failure):
+            return after
+        problem = _why_not(before, after, given, now)
+        return _Change(before, after) if problem is None else refused(problem)
 
-    def _named(
-        self, job_id: str, jobs: Sequence[ScheduledJob]
-    ) -> ScheduledJob | ToolResult:
-        job = job_named(self._parts, jobs, job_id)
-        if job is None:
-            return no_such_job(self._parts, jobs, job_id)
-        return job if job.watch is None else refused(IS_A_CHECK)
+    async def _kept_or_sent(
+        self, before: ScheduledJob, after: ScheduledJob, now: datetime
+    ) -> ScheduledJob | Failure:
+        # What a chat kept on this Mac says stays here. When the job's runs
+        # don't, the question says so, and your yes to it sends the words out.
+        if before.private or not after.private:
+            return after
+        here = await self._parts.starts_here(after.model)
+        if here is True or isinstance(here, Failure):
+            return after if here is True else here
+        return sent_out(after, now)
 
     def _given_in(
         self, arguments: JsonObject, before: ScheduledJob
@@ -318,8 +345,8 @@ class JobChanges:
         self, arguments: JsonObject, job: ScheduledJob
     ) -> Sequence[str] | None | str:
         # The tools of every account named, None when none was given, or why
-        # an account can't be used. The job's own privacy decides, not this
-        # chat's: an account only for private chats would stop any other job.
+        # an account can't be used. What the job is decides, not what this chat
+        # is: an account only for runs on this Mac would stop any other job.
         if _ACCOUNTS not in arguments:
             return None
         connected = self._parts.account_tools(job.private)
@@ -329,6 +356,25 @@ class JobChanges:
                 others = ", ".join(sorted(connected)) or "none"
                 return NO_SUCH_ACCOUNT.format(name=name, others=others)
         return sorted({tool for name in names for tool in connected[name]})
+
+    async def _sends_of(
+        self, arguments: JsonObject, job: ScheduledJob, tools: Sequence[str] | None
+    ) -> list[JsonValue] | None | str | Failure:
+        # The places given as a job saves them, None when none were given, or why
+        # one can't be. Each is looked up with the tools the job will have.
+        if _SENDS not in arguments:
+            return None
+        usable = job.connector_tools if tools is None else tools
+        connected = self._parts.account_tools(job.private)
+        its_own = {
+            name: [tool for tool in its if tool in usable]
+            for name, its in connected.items()
+            if set(its) & set(usable)
+        }
+        lines = await self._parts.places(arguments[_SENDS], its_own)
+        if not isinstance(lines, tuple):
+            return lines
+        return [to_plain(line) for line in lines]
 
     def _runs_words(self, job: ScheduledJob) -> str:
         # Said back, so the model tells the person what was saved and not what
@@ -366,23 +412,38 @@ def _senders(job: ScheduledJob) -> set[str]:
 
 def _with_words(
     before: ScheduledJob, after: ScheduledJob, arguments: JsonObject
-) -> ScheduledJob | str:
-    # The changed job with the marks its new words give it, or why this chat
-    # may not write them. Nothing to do when none of its words are new.
+) -> ScheduledJob:
+    # The changed job with the marks its new words give it. Nothing to do when
+    # none of its words are new.
     named, told = after.name != before.name, after.told != before.told
     senders = not _senders(after) <= _senders(before)
     if not named and not told and not senders:
         return after
-    if arguments.get("private") is True and not before.private:
-        field = "brief" if told else "name" if named else "senders"
-        return WORDS_STAY_PRIVATE.format(field=field)
+    private = before.private or arguments.get("private") is True
     # Words written after the chat read outside text may hold it, so the
     # job's runs start as ones that read it too.
     outside = before.outside or arguments.get("outside") is True
     # A check judges whether a run did what the brief asks. The old
     # brief's would fail good runs of the new one, or pass bad ones.
     check = CLAIMS if told else before.check
-    return dataclasses.replace(after, outside=outside, check=check)
+    return dataclasses.replace(after, private=private, outside=outside, check=check)
+
+
+def _why_not(
+    before: ScheduledJob,
+    after: ScheduledJob,
+    given: Mapping[str, JsonValue],
+    now: datetime,
+) -> str | None:
+    # Why the change can't be asked about, or None.
+    if after == before:
+        return NOTHING_NEW
+    if before.until is not None and after.until != before.until:
+        # The question would show only that the job is turned on.
+        return LAST_DAY_PASSED.format(day=before.until.date)
+    if any(key in given for key in START_FIELDS) and _never_runs(after, now):
+        return TIME_PASSED
+    return None
 
 
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:

@@ -308,8 +308,8 @@ def test_a_reply_that_asks_for_other_calls_is_not_the_same(tmp_path: Path) -> No
 
 
 def test_a_private_run_or_keeping_work_here_asks_no_paid_model(tmp_path: Path) -> None:
-    refused(bench(tmp_path / "a", saved=private).plan(), "private_stays")
-    refused(bench(tmp_path / "b", keep_here=True).plan(), "private_stays")
+    refused(bench(tmp_path / "a", saved=private).plan(), "goes_out")
+    refused(bench(tmp_path / "b", keep_here=True).plan(), "goes_out")
     # A private run's step is asked again on this Mac.
     assert isinstance(bench(tmp_path / "c", HERE, saved=private).plan(), Plan)
 
@@ -404,7 +404,7 @@ def test_an_entry_that_now_names_another_model_is_no_such(tmp_path: Path) -> Non
 
 
 def test_a_run_asked_to_stay_on_this_mac_asks_no_paid_model(tmp_path: Path) -> None:
-    refused(bench(tmp_path, saved=only_here).plan(), "private_stays")
+    refused(bench(tmp_path, saved=only_here).plan(), "goes_out")
 
 
 def test_a_step_saved_before_requests_were_kept_whole_is_not_sent(
@@ -511,7 +511,7 @@ def test_a_step_is_private_as_its_own_run_was_whatever_runs_came_after(
     appended = asyncio.run(b.loop.log.append(SESSION, [later], len(events)))
     assert not isinstance(appended, Failure), appended
     if was_private:
-        refused(b.plan(), "private_stays")
+        refused(b.plan(), "goes_out")
     else:
         assert isinstance(b.plan(), Plan)
 

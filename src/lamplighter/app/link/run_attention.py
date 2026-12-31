@@ -29,6 +29,17 @@ class IdleFolds:
 
 async def runs_to_look_at(context: LinkContext) -> tuple[AttentionEntry, ...] | Failure:
     """Give an entry for each session's newest run that failed or was not checked."""
+    folds = await folds_now(context)
+    if isinstance(folds, Failure):
+        return folds
+    jobs = await _jobs(context)
+    if isinstance(jobs, Failure):
+        return jobs
+    return run_entries(folds, context.clock.now(), jobs)
+
+
+async def folds_now(context: LinkContext) -> tuple[SessionFold, ...] | Failure:
+    """Give every session as it is folded now, those the feed holds first."""
     infos = await context.log.sessions(None)
     if isinstance(infos, Failure):
         return infos
@@ -50,10 +61,7 @@ async def runs_to_look_at(context: LinkContext) -> tuple[AttentionEntry, ...] | 
     folds = await _shelf(context).folds(parts.log, parts.outside, idle)
     if isinstance(folds, Failure):
         return folds
-    jobs = await _jobs(context)
-    if isinstance(jobs, Failure):
-        return jobs
-    return run_entries((*held.values(), *folds), context.clock.now(), jobs)
+    return (*held.values(), *folds)
 
 
 async def _jobs(context: LinkContext) -> Sequence[ScheduledJob] | Failure:

@@ -120,7 +120,7 @@ async def going_on(
 
 def _called(fold: SessionFold) -> str:
     # A chat is called by the name you gave it, and a job's run by its job,
-    # but a private job's name is in no refusal. Never by its first words,
+    # but the name of one kept on this Mac is in no refusal. Never by its first words,
     # which may be outside text, in the harness's message, and never by its
     # id, which says nothing to you.
     session = fold.session
@@ -129,5 +129,9 @@ def _called(fold: SessionFold) -> str:
     if session.name is not None:
         return f'"{session.name}"'
     if session.job is not None:
-        return "a private job" if session.job.private else f"the job {session.job.job}"
+        return (
+            "a job kept on this Mac"
+            if session.job.private
+            else f"the job {session.job.job}"
+        )
     return NO_NAME

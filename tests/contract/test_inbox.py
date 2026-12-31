@@ -16,6 +16,7 @@ from lamplighter.ports import (
     MOST_MESSAGE_IMAGES,
     MOST_MESSAGE_LINKS,
     Accepted,
+    ChangedCall,
     CommentedText,
     Failure,
     FollowUp,
@@ -361,6 +362,19 @@ def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
     assert entry.inbound.commented is not None
     assert value not in entry.inbound.commented.shown
     assert hits == ["inbox"]
+
+
+def test_a_yes_whose_changes_hold_a_secret_is_not_saved() -> None:
+    value = "made-up-inbox-secret-2b8d60f1c7a94e35"
+    redaction = Redaction((Secret("anthropic", value),), lambda _store, _name: None)
+    scrubbing = RedactingInbox(InMemoryInbox(MAX_RECORD_BYTES), redaction)
+    yes = dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        changes=(ChangedCall(0, {"to": ["mira@example.com"], "body": value}),),
+    )  # fmt: skip
+    refused = run(scrubbing.accept(yes))
+    assert isinstance(refused, Failure) and value not in repr(refused)
+    assert pending(scrubbing) == ()
 
 
 def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:

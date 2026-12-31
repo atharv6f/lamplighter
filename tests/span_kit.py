@@ -117,7 +117,12 @@ class MadeUpRun:
         return self.log.add(self.session, self.run_id, kind, payload, step, **more)
 
     def start(
-        self, text: str = "Hello.", config_id: str | None = CONFIG, **more: Any
+        self,
+        text: str = "Hello.",
+        config_id: str | None = CONFIG,
+        job_id: str | None = None,
+        outside: bool = False,
+        **more: Any,
     ) -> Event:
         if not self.log.has(self.session):
             self.log.add(
@@ -136,7 +141,7 @@ class MadeUpRun:
         started = self.add("run_started", payload, **more)
         self.add(
             "user_message",
-            {"text": text, "outside": False},
+            {"text": text, "outside": outside, "job_id": job_id},
             event_id=inbound_event_id("terminal", f"{self.run_id}-{text}"),
         )
         return started

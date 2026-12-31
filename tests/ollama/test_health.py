@@ -11,7 +11,7 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.ollama import OllamaModel
-from lamplighter.ports import Failure, ModelProfile
+from lamplighter.ports import MODEL_HEALTH_SECONDS, Failure, ModelProfile
 from tests.anthropic.fake_server import FakeServer
 from tests.contract.model_clients import ask
 from tests.fake_clock import FakeClock
@@ -73,7 +73,7 @@ def test_another_program_on_the_port_is_fatal() -> None:
 
     def holds(port: int, seconds: float) -> bool:
         asked.append(port)
-        assert 0 < seconds <= 2.0
+        assert 0 < seconds <= MODEL_HEALTH_SECONDS
         return False
 
     server = FakeServer(listing({"name": MODEL}))
@@ -83,7 +83,20 @@ def test_another_program_on_the_port_is_fatal() -> None:
     assert asked == [PORT]
 
 
-def test_ollama_that_never_answers_is_unavailable_within_two_seconds() -> None:
+def test_ollama_whose_owner_is_found_slowly_on_a_busy_mac_is_healthy() -> None:
+    def holds(port: int, seconds: float) -> bool:
+        time.sleep(2.2)
+        return True
+
+    server = FakeServer(listing({"name": MODEL}))
+    assert health(client_for(server, holds_port=holds)) is None
+
+
+def test_ollama_that_never_answers_is_unavailable_in_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("lamplighter.adapters.ollama.client.MODEL_HEALTH_SECONDS", 0.5)
+
     async def never() -> httpx.Response:
         await asyncio.sleep(60)
         raise AssertionError
@@ -92,7 +105,7 @@ def test_ollama_that_never_answers_is_unavailable_within_two_seconds() -> None:
     answer = health(client_for(FakeServer(never)))
     assert isinstance(answer, Failure)
     assert answer.kind == "unavailable"
-    assert time.monotonic() - began < 3.0
+    assert time.monotonic() - began < 1.5
 
 
 def test_a_count_says_there_is_none_and_asks_nothing() -> None:

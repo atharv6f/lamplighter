@@ -28,6 +28,7 @@ from lamplighter.core.asking_checks import (
     why_not_handed,
 )
 from lamplighter.core.asking_tools import ASKED_NOTED, HANDED_NOTED
+from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import ASKING_RULE, after_question, superseded
 from lamplighter.ports import (
     Event,
@@ -179,6 +180,7 @@ def test_a_needless_or_wrong_question_goes_back(
     events = ran(calls(asked), says("Done."), said=said)
     (result,) = payloads(events, "tool_result")
     assert why in str(result["text"]) and result["is_error"] is True
+    assert result["refused"] is True
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 
@@ -340,9 +342,11 @@ def names_of(spec: RunSpec) -> set[str]:
 
 
 def test_only_a_run_you_talk_with_can_ask() -> None:
-    assert names_of(CHAT) - names_of(SPEC) == {ASK_YOU, HAND_OVER}
+    assert names_of(CHAT) - names_of(SPEC) == {ASK_YOU, HAND_OVER, CONNECT_APP}
     assert job_run_spec(SPEC).asks_you is False
-    assert not {ASK_YOU, HAND_OVER} & names_of(replace(CHAT, kind="shadow"))
+    assert not {ASK_YOU, HAND_OVER, CONNECT_APP} & names_of(
+        replace(CHAT, kind="shadow")
+    )
 
 
 def test_its_front_has_the_rule_before_the_last_text_and_a_config_id_of_its_own() -> (

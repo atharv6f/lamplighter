@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.chat import Connectors
+from lamplighter.core.job_runs import job_of
 from lamplighter.core.look_ending import END_LOOK, NOTED
 from lamplighter.ports import Failure, JobPut, Until, job_hash, job_json
 from tests.check_chat_kit import run, says
@@ -202,3 +203,12 @@ def test_where_it_stands_says_when_its_end_has_come(life: CheckLife) -> None:
     life.mail_came("m2")
     life.look(ends_look(over=False), DONE)
     assert over() is None
+
+
+def test_a_look_that_starts_on_this_mac_keeps_its_check_here(life: CheckLife) -> None:
+    life.here = True
+    life.mail_came("m1")
+    assert job_of(life.rows[0]).private
+    saved = run(life.jobs.all())
+    assert not isinstance(saved, Failure)
+    assert [each.job.private for each in saved] == [True]

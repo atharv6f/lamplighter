@@ -47,13 +47,19 @@ SIGNED_IN_AGAIN = "signed_in_again"
 # model or you paused all work: the request is no step of the run, which
 # asks again later.
 MODEL_GAVE_WAY = "model_gave_way"
+# What a text that a job was about to send by itself was found to hold, before
+# it went out or was held.
+SEND_READ = "send_read"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
 SESSION_MOVED = "session_moved"
 MODE_CHANGED = "mode_changed"
+# Written by the switch for private chats, which is gone. It is still read.
 PRIVACY_CHANGED = "privacy_changed"
 CHAT_MODEL_SET = "chat_model_set"
+# Your yes to send all of a chat that this Mac's model answered to another one.
+CHAT_SENT_OUT = "chat_sent_out"
 RUN_SEEN = "run_seen"
 MESSAGE_TAKEN_BACK = "message_taken_back"
 ANSWER_SAVED = "answer_saved"
@@ -111,12 +117,14 @@ READ_VERSION = {
     SIGN_IN_AWAITED: 1,
     SIGNED_IN_AGAIN: 1,
     MODEL_GAVE_WAY: 1,
+    SEND_READ: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,
     MODE_CHANGED: 1,
     PRIVACY_CHANGED: 1,
     CHAT_MODEL_SET: 1,
+    CHAT_SENT_OUT: 1,
     RUN_SEEN: 1,
     MESSAGE_TAKEN_BACK: 1,
     ANSWER_SAVED: 1,
@@ -124,7 +132,7 @@ READ_VERSION = {
     REPEAT_DECLINED: 1,
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
-    SESSION_DELETED: 2,
+    SESSION_DELETED: 3,
     SESSION_BROUGHT_BACK: 1,
     SESSION_EMPTIED: 1,
     PINGS_BEGAN: 1,

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.job_past import (
     MOST_MESSAGES,
+    PastReader,
     is_yours,
     readable_events,
     your_words,
@@ -78,8 +79,8 @@ async def _yours(job: ScheduledJob, stores: LookStores) -> list[Event] | Failure
     made_at = next((saved.made_at for saved in every if saved.job.id == job.id), None)
     if made_at is None or job.from_chat is None:
         return []
-    asker = run_asker(job.private)
-    events = await readable_events(job.from_chat, asker, stores.log)
+    reader = PastReader(run_asker(job.private))
+    events = await readable_events(job.from_chat, reader, stores.log)
     if events is None or isinstance(events, Failure):
         return [] if events is None else events
     yours = [e for e in live_path(events) if is_yours(e) and e.at > made_at]

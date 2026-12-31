@@ -19,10 +19,9 @@
       "folders",
       "jobs",
       "models",
-      "chat_privacy",
+      "chat_model",
       "reply_place",
-      "manage_sessions",
-      "chat_model"
+      "manage_sessions"
     ],
     "limits": {
       "frame_bytes": 1048576,

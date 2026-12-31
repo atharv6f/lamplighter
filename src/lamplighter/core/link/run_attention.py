@@ -10,6 +10,7 @@ from collections.abc import Sequence, Set
 from datetime import datetime, timedelta
 
 from lamplighter.core.found_run import FOUND
+from lamplighter.core.job_ending import words_that_end
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
@@ -152,9 +153,8 @@ def _over_entries(
 
 def _is_over(job: ScheduledJob, run: records.Run, now: datetime) -> bool:
     # Words you changed since say another thing than the run looked for.
-    words = None if job.until is None else job.until.words
     said = None if run.job_ending is None else run.job_ending.over
-    return said is not None and said == words != job.kept_on and _on(job, now)
+    return said is not None and said == words_that_end(job) and _on(job, now)
 
 
 def _on(job: ScheduledJob, now: datetime) -> bool:
@@ -256,15 +256,19 @@ def _over_entry(job: ScheduledJob, run: records.Run) -> records.AttentionEntry:
 def _choice_entry(
     choice: records.ChoiceItem, job: str | None
 ) -> records.AttentionEntry:
-    # The question is not said: a private chat's would reach the menu bar.
+    # The question is not said: a chat's words would reach the menu bar.
+    line = CHOICE_LINE if job is None else JOB_CHOICE_LINE
+    if choice.app is not None:
+        line = f"A chat needs {choice.app.title}."
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
-        kind="choice",
+        kind="choice" if choice.app is None else "connect",
         since=choice.at,
-        line=marked(CHOICE_LINE if job is None else JOB_CHOICE_LINE, "harness"),
+        line=marked(line, "harness"),
         session=choice.session,
         run=choice.run,
         job=job,
+        app=choice.app,
     )
 
 

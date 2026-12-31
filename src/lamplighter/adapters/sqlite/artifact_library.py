@@ -4,7 +4,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
-from lamplighter.adapters.sqlite.artifact_words import questions
+from lamplighter.adapters.sqlite.artifact_words import questions, questions_apart
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.ports import (
@@ -49,12 +49,20 @@ _LAYOUT_CHANGED = """(
     WHERE l.artifact_id = s.artifact_id AND l.since = s.version AND l.kind <> ?)
   OR EXISTS (SELECT 1 FROM artifact_layouts AS l INDEXED BY artifact_layouts_until
     WHERE l.artifact_id = s.artifact_id AND l.until = s.version AND l.kind <> ?)
-  OR EXISTS (SELECT 1 FROM artifact_looks AS k WHERE k.artifact_id = s.artifact_id
-    AND k.since = s.version)
+)"""
+_LOOK_CHANGED = """EXISTS (SELECT 1 FROM artifact_looks AS k
+    WHERE k.artifact_id = s.artifact_id AND k.since = s.version)"""
+_PARTS_CHANGED = """(
+  EXISTS (SELECT 1 FROM artifact_contents AS p INDEXED BY artifact_contents_since
+    WHERE p.artifact_id = s.artifact_id AND p.since = s.version)
+  OR EXISTS (SELECT 1 FROM artifact_layouts AS l INDEXED BY artifact_layouts_since
+    WHERE l.artifact_id = s.artifact_id AND l.since = s.version)
+  OR EXISTS (SELECT 1 FROM artifact_layouts AS l INDEXED BY artifact_layouts_until
+    WHERE l.artifact_id = s.artifact_id AND l.until = s.version)
 )"""
 _VERSIONS = f"""
-SELECT s.version, h.made_at, h.made_by, s.line, {_LAYOUT_CHANGED},
-  s.title_changed
+SELECT s.version, h.made_at, h.made_by, s.line, {_LAYOUT_CHANGED}, {_LOOK_CHANGED},
+  {_PARTS_CHANGED},  s.title_changed, h.became
 FROM artifact_saves AS s JOIN changes AS h
   ON h.kind = 'artifact' AND h.thing_id = s.artifact_id AND h.at_version = s.version
 WHERE s.artifact_id = ? AND s.made_version = 1
@@ -62,6 +70,15 @@ WHERE s.artifact_id = ? AND s.made_version = 1
     WHERE e.kind = 'artifact' AND e.thing_id = s.artifact_id
       AND e.at_version = s.version)
 ORDER BY s.version DESC
+"""
+
+# A setting's name is compared, and never put in the path of a JSON question.
+_WITH_SETTING = f"""
+SELECT {_HEAD} FROM artifacts AS a WHERE {_MAY_GIVE} AND EXISTS (
+  SELECT 1 FROM artifact_layouts AS l, json_each(l.settings) AS s
+  WHERE l.artifact_id = a.artifact_id AND l.until IS NULL
+    AND s.key = ? AND s.type = 'text' AND s.value = ?)
+ORDER BY a.changed_at DESC, a.artifact_no DESC
 """
 
 _TITLES = f"""
@@ -76,9 +93,19 @@ SELECT {_HEAD}, min(c.contents_id)
 FROM artifact_words AS f
   JOIN artifact_contents AS c ON c.contents_id = f.rowid
   JOIN artifacts AS a ON a.artifact_id = c.artifact_id
-WHERE artifact_words MATCH ? AND {_MAY_GIVE}
+WHERE artifact_words MATCH ? {{and_each}} AND {_MAY_GIVE}
 GROUP BY a.artifact_no
 ORDER BY a.changed_at DESC, a.artifact_no DESC LIMIT ?
+"""
+_IN_ONE_PART = _WORDS.format(and_each="")
+# The artifacts with a word in the title or in any part.
+_ANYWHERE = """
+SELECT artifact_no FROM (
+  SELECT rowid AS artifact_no FROM artifact_titles WHERE artifact_titles MATCH ?
+  UNION ALL SELECT held.artifact_no FROM artifact_words
+    JOIN artifact_contents AS holds ON holds.contents_id = artifact_words.rowid
+    JOIN artifacts AS held ON held.artifact_id = holds.artifact_id
+  WHERE artifact_words MATCH ?)
 """
 _LINE = """
 SELECT c.part_id, snippet(artifact_words, 0, '', '', '…', 16)
@@ -143,17 +170,8 @@ class SqliteArtifactLibrary:
         """Give every version, newest first."""
         return self._read(
             lambda c: tuple(
-                ArtifactVersion(
-                    version=version,
-                    at=at,
-                    by=by_from_json(read_saved_json(by)),
-                    line=line,
-                    layout=bool(layout),
-                    titled=bool(titled),
-                )
-                for version, at, by, line, layout, titled in c.execute(
-                    _VERSIONS, (ROW, ROW, artifact_id)
-                )
+                _version_of(row)
+                for row in c.execute(_VERSIONS, (ROW, ROW, artifact_id))
             )
         )
 
@@ -167,6 +185,17 @@ class SqliteArtifactLibrary:
                     " ORDER BY a.changed_at DESC, a.artifact_no DESC",
                     (private,),
                 )
+            )
+        )
+
+    async def with_setting(
+        self, name: str, value: str, private: bool
+    ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give each with a part whose setting `name` is `value`, newest first."""
+        return self._read(
+            lambda c: tuple(
+                _head_of(row)
+                for row in c.execute(_WITH_SETTING, (private, name, value))
             )
         )
 
@@ -219,10 +248,34 @@ def _found(
             title = _head_of(head)
             yield FoundArtifact(title, None, title.title)
     for question in asked:
-        rows = c.execute(_WORDS, (question, private, limit)).fetchall()
-        for *head, contents_id in rows:
-            part_id, line = c.execute(_LINE, (question, contents_id)).fetchone()
-            yield FoundArtifact(_head_of(head), part_id, line)
+        rows = c.execute(_IN_ONE_PART, (question, private, limit)).fetchall()
+        yield from _with_lines(c, question, rows)
+    apart = questions_apart(typed)
+    if apart:
+        yield from _found_apart(c, apart, limit, private)
+
+
+def _found_apart(
+    c: sqlite3.Connection, apart: Sequence[str], limit: int, private: bool
+) -> Iterator[FoundArtifact]:
+    # A title with every word was found before, so here a part has one at
+    # least, and that part is the one to show.
+    any_word = " OR ".join(apart)
+    every = " INTERSECT ".join([_ANYWHERE] * len(apart))
+    # The + makes SQLite work out the artifacts with every word once. By
+    # itself it goes over all the found parts again for each of them.
+    sql = _WORDS.format(and_each=f"AND +a.artifact_no IN ({every})")
+    each = [word for word in apart for _ in ("title", "parts")]
+    rows = c.execute(sql, (any_word, *each, private, limit)).fetchall()
+    yield from _with_lines(c, any_word, rows)
+
+
+def _with_lines(
+    c: sqlite3.Connection, question: str, rows: Sequence[Sequence[Any]]
+) -> Iterator[FoundArtifact]:
+    for *head, contents_id in rows:
+        part_id, line = c.execute(_LINE, (question, contents_id)).fetchone()
+        yield FoundArtifact(_head_of(head), part_id, line)
 
 
 def _head(c: sqlite3.Connection, artifact_id: str) -> ArtifactHead | None:
@@ -292,6 +345,23 @@ def _part_of(row: Sequence[Any]) -> ArtifactPart:
         body=_object(body),
         layout_since=layout_since,
         contents_since=contents_since,
+    )
+
+
+def _version_of(row: Sequence[Any]) -> ArtifactVersion:
+    version, at, by, line, layout, look, parts, titled, after = row
+    noted = _object(after or "{}")
+    back_to = noted.get("back_to")
+    return ArtifactVersion(
+        version=version,
+        at=at,
+        by=by_from_json(read_saved_json(by)),
+        line=line,
+        layout=bool(layout or look),
+        parts=bool(parts),
+        titled=bool(titled),
+        back_to=back_to if isinstance(back_to, int) else None,
+        undid=noted.get("undid") is True,
     )
 
 

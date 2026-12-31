@@ -451,3 +451,37 @@ def test_a_mark_with_an_id_never_given_out_is_refused(
         failure = failure_of(run(ledger.mark_undone(marked, by)))
         assert failure.kind == "invalid_input"
     assert row_of(ledger, effect_id).state == "done"
+
+
+def test_went_out_gives_what_left_this_mac_newest_first(ledger: EffectLedger) -> None:
+    def made(n: int, **fields: Any) -> int:
+        out = dataclasses.replace(
+            action(call_index=n), outward=True, action_class="irreversible"
+        )
+        begin = ledger.begin(dataclasses.replace(out, **fields), None, None)
+        return begun(run(begin)).effect.effect_id
+
+    sent = made(0)
+    here = made(1, outward=False)
+    read = made(2, action_class="read")
+    undo = made(3, tool="undo")
+    failed, not_known, never, back = made(4), made(5), made(6), made(7)
+    made(8)
+    for each in (sent, here, read, undo, back):
+        run(ledger.finish(each, DONE))
+    run(ledger.finish(failed, FAILED))
+    for each in (not_known, never):
+        run(ledger.finish(each, TIMED_OUT))
+    run(ledger.resolve(never, dataclasses.replace(HAPPENED, happened=False)))
+    run(ledger.mark_undone(back, undo))
+
+    def ids(before: int | None, limit: int) -> list[int]:
+        found = run(ledger.went_out(before, limit))
+        assert not isinstance(found, Failure), found
+        return [each.effect_id for each in found]
+
+    assert ids(None, 10) == [back, not_known, sent]
+    assert ids(None, 2) == [back, not_known]
+    assert ids(not_known, 10) == [sent]
+    run(ledger.resolve(not_known, HAPPENED))
+    assert ids(None, 10) == [back, not_known, sent]
