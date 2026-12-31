@@ -34,6 +34,11 @@
      "Where it went: a provider, a host, an account."
     ],
     [
+     "changes",
+     "bool",
+     "Whether it changes something where it went, as a draft or an email does. False for what only asks or reads."
+    ],
+    [
      "session",
      "SessionId?",
      "The session it belongs to."
@@ -62,6 +67,31 @@
      "bytes",
      "int?",
      "How much was sent, when the record has it."
+    ]
+   ]
+  },
+  "OutwardSum": {
+   "doc": "How many times something left this Mac in one way for one place.",
+   "fields": [
+    [
+     "outward_kind",
+     "OutwardKind",
+     "How it left."
+    ],
+    [
+     "to",
+     "string",
+     "Where it went, as an entry has it."
+    ],
+    [
+     "changes",
+     "bool",
+     "Whether they change something there."
+    ],
+    [
+     "count",
+     "int",
+     "How many."
     ]
    ]
   },
@@ -165,7 +195,7 @@
   "privacy.left": {
    "kind": "read",
    "needs": "privacy",
-   "doc": "What left this Mac in a period, one by one and summed by kind.",
+   "doc": "What left this Mac in a period, one by one and summed by where it went.",
    "params": [
     [
      "from",
@@ -201,8 +231,8 @@
     ],
     [
      "sums",
-     "{int}",
-     "How many of each kind in the whole period, by kind."
+     "[OutwardSum]",
+     "How many in the whole period, by how it left, where it went and whether it changes something there. The most first."
     ],
     [
      "next",

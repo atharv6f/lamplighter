@@ -7,11 +7,10 @@ import Words
 /// The secrets page's words.
 public enum SetSecretsWords {
     /// The page's title.
-    public static let title: AppWords = "Secrets"
+    public static let title: AppWords = "Saved keys"
     /// The line under the title.
     public static let lead: AppWords =
-        "Kept in your Mac's Keychain. A secret is typed once and never shown again, "
-        + "and no tool and no model ever sees one."
+        "They're in your Mac's Keychain. No model and no tool sees them."
     /// A row's control that asks the service to check the secret.
     public static let check: AppWords = "Check"
     /// A row's control that opens the page that adds a secret, while set.
@@ -28,37 +27,36 @@ public enum SetSecretsWords {
     /// before when.
     public static let inKeychain: AppWords = "Found in the Keychain. Checked"
     /// After a check that did not work, before when.
-    public static let doesNotWork: AppWords = "Did not work when checked"
+    public static let doesNotWork: AppWords = "Didn't work when checked"
     /// The card before a removal.
     public static let removeCard: AppWords =
-        "This takes it out of your Mac's Keychain. Lamplighter cannot use it until "
-        + "you add it again."
+        "It's taken out of your Mac's Keychain. Lamplighter can't use it until you "
+        + "add it again."
     /// While the removal runs.
     public static let removing: AppWords = "Removing"
     /// When the removal ended well.
-    public static let removed: AppWords = "Removed from the Keychain."
+    public static let removed: AppWords = "Removed from the Keychain"
     /// The control under the rows.
-    public static let addSecret: AppWords = "Add a secret"
+    public static let addSecret: AppWords = "Add a key"
     /// The scan's control.
-    public static let scan: AppWords = "Look for a secret in saved data"
+    public static let scan: AppWords = "Look for keys in saved data"
     /// While the scan runs.
     public static let scanning: AppWords = "Looking in saved data"
     /// The scan's line when it found nothing, after the places it looked in.
-    public static let noTrace: AppWords = "No trace of any secret."
+    public static let noTrace: AppWords = "No key was found."
     /// Before the places a scan looked in.
     public static let lookedIn: AppWords = "Looked in:"
     /// Before what a scan found.
-    public static let found: AppWords = "Found a form of a secret in saved data:"
+    public static let found: AppWords = "Found a form of a key in saved data:"
     /// A scan that was stopped.
-    public static let scanStopped: AppWords = "The look was stopped."
+    public static let scanStopped: AppWords = "Stopped"
     /// The row that points to Connections.
     public static let signIns: AppWords = "Sign-ins"
     /// Under it.
     public static let signInsDetail: AppWords =
-        "Your accounts' and web sites' sign-ins are kept in the Keychain too. "
-        + "You make and end them in Connections."
+        "Your accounts' sign-ins are in the Keychain too"
     /// After a step, while the service was not told.
-    public static let notTold: AppWords = "Lamplighter has not been told yet."
+    public static let notTold: AppWords = "Lamplighter hasn't been told yet"
     /// The control that tells it.
     public static let tellNow: AppWords = "Tell it now"
 }
@@ -66,19 +64,18 @@ public enum SetSecretsWords {
 /// The words of the page that adds a secret.
 public enum SecretAddWords {
     /// The page's title.
-    public static let title: AppWords = "Add a secret"
+    public static let title: AppWords = "Add a key"
     /// The line under the title.
     public static let lead: AppWords =
-        "What you type here goes straight into your Mac's Keychain. It is never shown "
-        + "again, here or anywhere, and no tool and no model ever sees it."
+        "It goes straight into your Mac's Keychain, and isn't shown again."
     /// The picker's row.
-    public static let which: AppWords = "Which secret"
+    public static let which: AppWords = "Which key"
     /// The field's row.
     public static let value: AppWords = "Its value"
     /// Under it.
-    public static let valueDetail: AppWords = "Typed once. Nothing is kept by the app."
+    public static let valueDetail: AppWords = "The app keeps no copy"
     /// The field, for a reader of the screen.
-    public static let field: AppWords = "Secret value"
+    public static let field: AppWords = "The key"
     /// The control that runs the step.
     public static let save: AppWords = "Save to the Keychain"
     /// While the step runs.
@@ -86,14 +83,14 @@ public enum SecretAddWords {
     /// The group after a save.
     public static let checkGroup: AppWords = "Check"
     /// What the service found, by case, with its mark.
-    public static let foundWorks: AppWords = "Found in the Keychain, and it works."
+    public static let foundWorks: AppWords = "It's in the Keychain, and it works"
     /// The secret is there and did not work.
     public static let foundDoesNotWork: AppWords =
-        "Found in the Keychain, and it did not work when checked."
+        "It's in the Keychain, but didn't work when checked"
     /// The secret is there and was not checked.
-    public static let foundNotChecked: AppWords = "Found in the Keychain. Not checked yet."
+    public static let foundNotChecked: AppWords = "It's in the Keychain. Not checked yet."
     /// The secret is not there.
-    public static let missing: AppWords = "Not found in the Keychain."
+    public static let missing: AppWords = "Not in the Keychain"
     /// The mark beside a secret found.
     public static let foundMark: AppWords = "Found"
     /// The mark beside a secret that is there and did not work.
@@ -104,8 +101,8 @@ public enum SecretAddWords {
     public static let savedData: AppWords = "Saved data"
     /// Under it, before a look.
     public static let savedDataDetail: AppWords =
-        "Looks for any form of a secret written into what Lamplighter saved. It can miss a "
-        + "form it does not know."
+        "Looks for any form of a key in what Lamplighter saved. It can miss a form it "
+        + "doesn't know."
     /// The scan's control before a look.
     public static let look: AppWords = "Look"
     /// The scan's control after a look.

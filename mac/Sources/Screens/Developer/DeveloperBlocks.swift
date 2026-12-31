@@ -19,7 +19,7 @@ struct DeveloperBack: View {
             if navigation.canGoBack {
                 navigation.back()
             } else {
-                navigation.openTop(.developer)
+                navigation.openTop(.settings(.developer))
             }
         }
     }

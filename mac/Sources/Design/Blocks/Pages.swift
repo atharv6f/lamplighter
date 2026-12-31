@@ -13,12 +13,21 @@ import Words
 public enum PageWidth: CGFloat, Sendable {
     /// The column of nearly every page.
     case regular = 720
+    /// The settings' column. A row's name and its control stand at the two
+    /// ends of it, and wider apart the eye loses the row.
+    case settings = 640
     /// The chat's column, for the talk and the message box under it.
     case reading = 760
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
     /// The widest column, for a board that sets its columns side by side.
     case board = 1120
+
+    /// The room between the page's parts. The settings' groups are lists with
+    /// no ground of their own, so they stand closer than other pages' parts.
+    var betweenParts: CGFloat { self == .settings ? Space.cards : Space.page }
+    /// The room above the page's title.
+    var aboveTitle: CGFloat { self == .settings ? Space.page : Space.page + Space.cards }
 }
 
 /// A page outside the chat with only its content: the frame's room and
@@ -220,10 +229,10 @@ private struct PageColumn<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.page) { content }
+            VStack(alignment: .leading, spacing: width.betweenParts) { content }
                 .frame(maxWidth: width.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.top, Space.page + Space.cards)
+                .padding(.top, width.aboveTitle)
                 .padding(.horizontal, Space.parts)
                 .padding(.bottom, Space.page + Space.parts)
                 .drawsOpenMenu()

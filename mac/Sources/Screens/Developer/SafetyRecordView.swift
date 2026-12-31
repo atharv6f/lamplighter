@@ -213,7 +213,7 @@ private struct SafetyRecordPlaceView: View {
 
 /// The safety record's words.
 private enum SafetyRecordWords {
-    static let title: AppWords = "The safety record"
+    static let title = SetDeveloperWords.safetyLog
     static let everyDecision: AppWords = "Every decision"
     static let threatModel: AppWords = "The threat model these come from"
     static let none: AppWords = "Nothing was decided in this period."

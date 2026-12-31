@@ -12,8 +12,8 @@ AT = "2026-12-18T10:00:00.000Z"
 
 
 def test_an_act_s_text_is_the_confirmation_line_then_the_challenge() -> None:
-    assert act_text("ch-1", "rule.put", "ab12", AT) == (
-        "Lamplighter confirmation\nch-1\nrule.put\nab12\n" + AT
+    assert act_text("ch-1", "rule.remove", "ab12", AT) == (
+        "Lamplighter confirmation\nch-1\nrule.remove\nab12\n" + AT
     )
 
 

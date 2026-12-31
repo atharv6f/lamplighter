@@ -100,7 +100,7 @@ struct DeveloperTestRunView: View {
 
 /// The kill tests' words.
 private enum KillTestsWords {
-    static let title: AppWords = "Kill tests"
+    static let title = SetDeveloperWords.crashTests
     static let lead: AppWords =
         "A test kills the real chat and the running service at each write they make. After every"
         + " kill the saved state must be whole, with no action done twice."

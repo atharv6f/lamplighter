@@ -1,7 +1,7 @@
 {
   "steps": [
     {"start_chat": "List three made-up names for a houseplant"},
-    {"open": "developer"},
+    {"open": {"settings": {"page": "developer"}}},
     {"open": "safetyRecord"},
     {"open": "machinery"},
     {"open": "recordCompare"},
