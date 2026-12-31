@@ -7,8 +7,8 @@ import Design
 import LinkRecords
 import SwiftUI
 
-/// The quiet line, drawn only while the model on this Mac is down and is
-/// not the only one.
+/// The quiet line, drawn only while work on this Mac waits for its model and
+/// the rest goes on.
 struct JobsWaitingForThisMac: View {
     let context: ScreenContext
 
@@ -17,7 +17,7 @@ struct JobsWaitingForThisMac: View {
     }
 
     var body: some View {
-        if let down = context.source.loader.modelDown, !down.onlyModel {
+        if let down = context.source.loader.modelDown, down.work == .waitsOnThisMac {
             JobsWaitingLine(context: context)
         }
     }

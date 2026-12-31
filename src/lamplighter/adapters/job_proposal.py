@@ -16,6 +16,10 @@ A job names the connected accounts it uses by their names, as `gmail`, or
 The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
+A job may name places it may send to without asking, such as one Slack channel.
+Each is looked up in its account before the question is put and again at your yes,
+so the name you read is the one that place has.
+
 A job may name one skill its runs work by, which must be in use when the
 question is put and still when you say yes.
 """
@@ -38,6 +42,7 @@ from lamplighter.ports import (
     OnEmail,
     Plan,
     ScheduledJob,
+    SendLine,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -50,7 +55,9 @@ from lamplighter.ports import (
     name_from_id,
     name_of_account,
     run_that_calls,
+    send_places_schema,
     starts_asked,
+    to_plain,
     utc_text,
 )
 
@@ -76,6 +83,7 @@ _CHECKS_FOLDER = "checks"
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
+_SENDS = "sends"
 _UNTIL = "until"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
@@ -172,6 +180,11 @@ _SCHEMA: JsonObject = {
             " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
             " such as Gmail: Work. A run can use no other.",
         },
+        _SENDS: send_places_schema(
+            "Places it may send to by itself, only when the person asked for that and"
+            " named the place. Look each place up first. Left out, they are asked"
+            " about each message."
+        ),
         _UNTIL: {
             "type": "string",
             "description": "What ends the job for good, when the person said so,"
@@ -185,9 +198,10 @@ _SCHEMA: JsonObject = {
         },
         "channel": {
             "type": "string",
-            "enum": ["telegram", "terminal"],
-            "description": "Where its replies go: telegram is their phone,"
-            " terminal this Mac. Left out, the phone if it can get them.",
+            "enum": ["telegram"],
+            "description": "telegram only when the person asks for its replies on"
+            " their phone. Otherwise leave it out and don't ask: they come on this"
+            " Mac.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -227,9 +241,12 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that runs on its own at the times given, or when new email"
-    " comes, with this brief."
-    " The person is asked for a yes first.",
+    "Set up a job that goes on by itself at the times given, or when new email"
+    " comes, with this brief. First do its work once in this chat, unless it was"
+    " just done here, and write what came of it, so the person sees what they would"
+    " get. Then call this in the same turn. Don't ask about details first: choose"
+    " what is likely and say what you chose. They are asked for a yes, and can"
+    " change it before.",
     _SCHEMA,
 )
 
@@ -244,6 +261,8 @@ class JobProposals:
     names of the tools of each account connected now, by what a private chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
+    `places(asked, accounts)` looks up the places a job may send to by itself, each in
+    one of those accounts, and gives a line for each or why one can't be made.
     """
 
     def __init__(
@@ -254,6 +273,10 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        places: Callable[
+            [JsonValue, Mapping[str, Sequence[str]]],
+            Awaitable[tuple[SendLine, ...] | str | Failure],
+        ],
         clock: Clock,
     ) -> None:
         """Save jobs in `saved`, and their scripts under `store`."""
@@ -264,6 +287,7 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
+        self._places = places
         self._clock = clock
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
@@ -387,7 +411,16 @@ class JobProposals:
         if unknown is not None:
             return _refused(unknown)
         fields = self._fields_of(arguments, zone)
-        job = fields if isinstance(fields, str) else job_from_fields(fields)
+        if isinstance(fields, str):
+            return _refused(fields)
+        if arguments.get(_SENDS):
+            connected = self._account_tools(arguments.get("private") is True)
+            its_own = {name: connected[name] for name in _accounts_of(arguments)}
+            lines = await self._places(arguments[_SENDS], its_own)
+            if not isinstance(lines, tuple):
+                return _refused(lines) if isinstance(lines, str) else lines
+            fields = {**fields, _SENDS: [to_plain(line) for line in lines]}
+        job = job_from_fields(fields)
         return _refused(job) if isinstance(job, str) else job
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
@@ -421,10 +454,9 @@ class JobProposals:
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
-        # A job with no channel replies on the phone, so this Mac is written
-        # down when the phone cannot get its replies.
-        if not self._phone_paired() and "channel" not in fields:
-            fields["channel"] = "terminal"
+        # A saved job with no channel replies on the phone, so this Mac is
+        # written down.
+        fields.setdefault("channel", "terminal")
         return fields
 
     async def apply(

@@ -16,9 +16,11 @@ from lamplighter.core.policy import (
     ALWAYS_ASKS,
     CARRIED_OVER,
     COMPANY_ACCOUNT,
+    HELD_SEND,
     NO_RULE,
     OTHERS_SKILL,
     PRIVATE_DETAIL,
+    PUT_ASIDE,
     READER_CHANGE,
     REPEATED_CHANGE,
     SERVER_ASKS,
@@ -61,6 +63,9 @@ _PICKED_FOR: dict[PickRule, str] = {
 }
 _OUTWARD_READ = "a read that sends something off this Mac"
 _NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+# How long the reasons of a held text may be in its question. The call was put aside
+# only if its question had this much room left.
+_MOST_WHY = 290
 # Why a rule of the policy's own asks, where the rule alone says it.
 _FIXED_WHYS = {
     TAINTED_OUTWARD: "This session has read text from outside.",
@@ -73,6 +78,7 @@ _FIXED_WHYS = {
         "A job, skill or open folder outlasts this session, so it always asks."
     ),
     READER_CHANGE: "A reader asks before each step that can act as you.",
+    PUT_ASIDE: "It needed your yes when the job's run came to it.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",
     ALWAYS_ASKS: "Others see this change, or nothing can put it back.",
@@ -221,6 +227,14 @@ def _why(decision: Decision) -> str:
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
+    if decision.rule_id == HELD_SEND:
+        # Never so long that a question which fits becomes one that doesn't.
+        said = (
+            "This job may send there by itself, but the text was held when it was"
+            f" read first: {decision.reason}."
+        )
+        shown = escaped(said)
+        return shown if len(shown) <= _MOST_WHY else f"{shown[: _MOST_WHY - 3]}..."
     if decision.reason == not_plain_reason(decision.rule_id):
         return (
             "The line cannot be read for sure, and the rule"

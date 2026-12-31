@@ -5,14 +5,23 @@ writes, so showing them asks nobody. A model that is not on it, and one of an
 account whose maker is not known here, is called as its maker set it.
 """
 
+import dataclasses
 import functools
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from importlib import resources
 from pathlib import Path
 from typing import cast
 
-from lamplighter.ports import EffortRange, FoundModel, JsonValue, ServerKind, from_plain
+from lamplighter.app.model_settings import ModelEntry
+from lamplighter.ports import (
+    EffortRange,
+    FoundModel,
+    JsonValue,
+    ModelProfile,
+    ServerKind,
+    from_plain,
+)
 
 _FILE = "thinking_levels.json"
 # Whose models each account offers, as the list writes the makers.
@@ -68,17 +77,60 @@ def levels_here(kind: ServerKind, model: FoundModel) -> EffortRange:
     said = model.thinking
     if said.usual is not None:
         return said
-    known = _open_model(model)
+    known = _open_model([model.name, model.label])
     if not said.efforts:
         return known if kind in _READS_ANY_LEVEL else EffortRange()
     usual = known.usual if known.usual in said.efforts else None
     return EffortRange(said.efforts, usual)
 
 
-def _open_model(model: FoundModel) -> EffortRange:
+def entry_levels(entry: ModelEntry) -> EffortRange:
+    """Give how hard an entry's model can be told to think.
+
+    An entry written by hand, or before models had levels, says none, and then
+    the list does. The entry stays as it was written, so its config keeps its id
+    and there is nothing for you to put in use.
+    """
+    profile = entry.profile
+    if profile.efforts:
+        return EffortRange(profile.efforts, profile.usual_effort)
+    if not profile.stays_on_mac:
+        return hosted_levels(profile.adapter, profile.model)
+    return _open_model(_called_here(entry))
+
+
+def with_levels(entry: ModelEntry) -> ModelEntry:
+    """Give the entry for a run, with the levels that `entry_levels` gives."""
+    profile = with_efforts(entry.profile, entry_levels(entry))
+    return dataclasses.replace(entry, profile=profile)
+
+
+def with_efforts(profile: ModelProfile, levels: EffortRange) -> ModelProfile:
+    """Give the model as one that can be told to think so hard."""
+    return dataclasses.replace(
+        profile, efforts=levels.efforts, usual_effort=levels.usual
+    )
+
+
+def _called_here(entry: ModelEntry) -> Sequence[str]:
+    # What may hold the name of the open model that an entry on this Mac was
+    # made from. None for an app that would have to say itself whether its
+    # model can think.
+    names = [entry.profile.model, entry.label or ""]
+    if entry.yours is not None:
+        reads_any = entry.yours.kind in _READS_ANY_LEVEL
+        return [entry.yours.file, *names] if reads_any else []
+    if entry.local is None or entry.local.kind != "llama.cpp":
+        return []
+    # Its server calls it by any name, so its weights say which it is.
+    weights = entry.local.weights
+    return names if weights is None else [weights.repo, weights.folder, *names]
+
+
+def _open_model(called: Sequence[str]) -> EffortRange:
     # A file is named after its model with more at the end, such as how small it
     # was made, so the longest id that starts one of its names is its own.
-    names = [_plain(Path(model.name).name), _plain(model.label)]
+    names = [_plain(Path(name).name) for name in called]
     ids = {_plain(name.rpartition("/")[2]): name for name in _listed()}
     fits = [i for i in ids if any(f"{name}-".startswith(f"{i}-") for name in names)]
     return _listed()[ids[max(fits, key=len)]] if fits else EffortRange()

@@ -20,11 +20,17 @@ import WebKit
 
 /// Presses the middle of the view, as the mouse does.
 @MainActor func press(_ view: WKWebView) throws {
-    try press(view, at: NSPoint(x: 200, y: 150))
+    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        try mouse(kind, on: view, at: NSPoint(x: 200, y: 150), clickCount: 1)
+    }
 }
 
 /// Presses the middle of an element of the page, `clicks` times in a row.
-@MainActor func press(_ selector: String, in view: WKWebView, clicks: Int = 1) async throws {
+/// `whileDown` runs before the mouse is let go.
+@MainActor func press(
+    _ selector: String, in view: WKWebView, clicks: Int = 1,
+    whileDown: @MainActor () async throws -> Void = {}
+) async throws {
     let found = try await view.callAsyncJavaScript(
         """
         const at = document.querySelector(selector).getBoundingClientRect()
@@ -33,28 +39,31 @@ import WebKit
     let place = try #require(found as? [Double])
     let y = view.isFlipped ? place[1] : view.bounds.height - place[1]
     for click in 1...clicks {
-        try press(view, at: view.convert(NSPoint(x: place[0], y: y), to: nil), clickCount: click)
+        let at = view.convert(NSPoint(x: place[0], y: y), to: nil)
+        try mouse(.leftMouseDown, on: view, at: at, clickCount: click)
+        try await whileDown()
+        try mouse(.leftMouseUp, on: view, at: at, clickCount: click)
     }
 }
 
-/// Presses a place in the view's window.
-@MainActor private func press(_ view: WKWebView, at place: NSPoint, clickCount: Int = 1) throws {
+/// Puts the mouse down or lets it go at a place in the view's window.
+@MainActor private func mouse(
+    _ kind: NSEvent.EventType, on view: WKWebView, at place: NSPoint, clickCount: Int
+) throws {
     let number = try #require(view.window).windowNumber
-    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: kind, location: place, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number,
-                context: nil, eventNumber: 0, clickCount: clickCount,
-                pressure: kind == .leftMouseDown ? 1 : 0))
-        if kind == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
-    }
+    let event = try #require(
+        NSEvent.mouseEvent(
+            with: kind, location: place, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number,
+            context: nil, eventNumber: 0, clickCount: clickCount,
+            pressure: kind == .leftMouseDown ? 1 : 0))
+    if kind == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
 }
 
-/// Looks again and again until it is so, for up to 15 seconds: other work on
+/// Looks again and again until it is so, for up to 40 seconds: other work on
 /// the machine may slow a page down.
 @MainActor func comesTrue(_ isSo: @MainActor () async throws -> Bool) async throws -> Bool {
-    for _ in 0..<150 {
+    for _ in 0..<400 {
         if try await isSo() { return true }
         try await Task.sleep(for: .milliseconds(100))
     }

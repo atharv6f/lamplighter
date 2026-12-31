@@ -94,7 +94,13 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.app.link.wire_deleted import kept_things
-from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.local_models import (
+    HereOrComing,
+    kept_models,
+    local_in_use,
+    told_names,
+)
+from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -126,9 +132,15 @@ from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.send_places import FindPlaces, SendPlaces
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
-from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.service_status import (
+    AskedKept,
+    StatusParts,
+    link_status,
+    status_of,
+)
 from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
@@ -209,10 +221,13 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
+from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActChange,
     ActStore,
+    Asker,
     BlobStore,
     Channel,
     Clock,
@@ -221,6 +236,7 @@ from lamplighter.ports import (
     DiskFolderStore,
     Event,
     Failure,
+    FolderStore,
     HealthCheck,
     IdSource,
     JobLedger,
@@ -300,8 +316,10 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `artifacts` is what a run makes and changes artifacts with, and
-    `artifact_stores` where they are saved, which deleting reads.
+    those too. `use` counts what every run took: it is held once, since its
+    first count reads the whole log. `artifacts` is what a run makes and
+    changes artifacts with, and `artifact_stores` where they are saved, which
+    deleting reads.
     """
 
     stores: Stores
@@ -316,6 +334,8 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
+    folders: FolderStore
+    use: OwnUse
     artifacts: ArtifactParts
 
 
@@ -341,8 +361,8 @@ async def _no_swap() -> Connectors | None:
 
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
-# whether a phone is paired, the tools of each account connected now and
-# why no job can work by a skill.
+# whether a phone is paired, the tools of each account connected now, why no
+# job can work by a skill, and the places a job may send to by itself.
 type JobTools = Callable[
     [
         JobStore,
@@ -350,6 +370,7 @@ type JobTools = Callable[
         Callable[[], bool],
         Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
+        FindPlaces,
     ],
     ToolProvider,
 ]
@@ -716,6 +737,7 @@ def store_tools(
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
     skill_changes: tuple[ToolProvider, ...],
+    told_zone: Callable[[], ZoneInfo],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
@@ -723,6 +745,8 @@ def store_tools(
     with every job in sight: a session that may use any model gets only the
     jobs that are not kept on this Mac. `skill_changes` is the tool that
     changes a skill, or nothing in a service that has no settings file.
+    `told_zone` gives the zone of the days your use is counted in, which are
+    the days the app shows.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -730,18 +754,33 @@ def store_tools(
         phone_paired,
         on_jobs.account_tools,
         on_jobs.skill_problem,
+        on_jobs.places,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    saved, folders = opened.saved_jobs, opened.folders
+
+    def use_for(asker: Asker) -> LookAtUse:
+        return LookAtUse(opened.use, saved, folders, parts.clock, told_zone, asker)
+
     reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (
+            jobs,
+            *ordinary,
+            *chats,
+            use_for("run"),
+            *reminding,
+            parts.skill_tools,
+            *skill_changes,
+        ),
         (
             jobs,
             *tools_on_jobs(on_jobs),
             *private_chats,
+            use_for("private_run"),
             *reminding,
             parts.skill_tools,
             *skill_changes,
@@ -929,6 +968,7 @@ class _Service:
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
+        self._asked = AskedKept()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
@@ -946,7 +986,7 @@ class _Service:
         # hold their copies from before this start. Never set in safe mode.
         self._open_runs_noted = False
         # Ready copies no open run held at the start, for the status, or
-        # None from when the step that counts them is begun until it ends.
+        # None from the start of the service until they are counted.
         # Safe mode begins none, and says nothing of the copies.
         self._unused_copies: int | None = 0
         self._safe = False
@@ -1063,7 +1103,7 @@ class _Service:
             log=stores.log,
             clock=self._parts.clock,
             repos=code_repos(self._config),
-            local_models=self._active_local_models,
+            local_models=self._kept_models,
             skills=lambda: self._of_active(self._skills_of),
             profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
@@ -1095,6 +1135,11 @@ class _Service:
             told = await self._start_told(off_since)
             if told is not None:
                 return _store_failed(told)
+            looked = await self._files_looked_at()
+            if looked is not None:
+                return _store_failed(looked)
+            # A client may ask before the lanes run, and the count comes with them.
+            self._unused_copies = None
         socket = self._parts.socket(self._folder, owner_link.connect)
         try:
             opened = await socket.open()
@@ -1105,6 +1150,13 @@ class _Service:
             return await self._serving(socket, owner_link)
         finally:
             await socket.close()
+
+    async def _files_looked_at(self) -> Failure | None:
+        # What a command cut off by a kill had changed is known from now on. Left
+        # for later, the files you change until then would be taken for its own.
+        files = self._opened.stores.files_here
+        looked = () if files is None else await files.at(".")
+        return looked if isinstance(looked, Failure) else None
 
     async def _keys_settled(self) -> Failure | None:
         # Taken before a client or a lane can take a yes, so the first strong
@@ -1324,10 +1376,6 @@ class _Service:
         log = log_shown(self._config.service.instance)
         return await link_status(self._status_parts(), safe, reading, keep_here, log)
 
-    def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
-        self._unused_copies = None
-        return asyncio.ensure_future(self._copies_counted(workers))
-
     async def _copies_counted(self, workers: WorkerLanes) -> None:
         # In the coding lane between its turns, as every write in a copy
         # is, so no turn works in a copy as it goes and the holders are
@@ -1519,13 +1567,7 @@ class _Service:
         marked = await built.mark_unfinished()
         if marked is None:
             self._open_runs_noted = True
-        if marked is not None:
-            return _store_failed(marked)
-        # What a command cut off by a kill had changed is known from now on. Left
-        # for later, the files you change until then would be taken for its own.
-        files = self._opened.stores.files_here
-        looked = () if files is None else await files.at(".")
-        return _store_failed(looked) if isinstance(looked, Failure) else built
+        return built if marked is None else _store_failed(marked)
 
     async def _chats_carried_on(self, context: LinkContext) -> Failure | None:
         # A kill between an approval and its save leaves a chat waiting for an app
@@ -1750,8 +1792,19 @@ class _Service:
     async def _active_local_models(
         self,
     ) -> Mapping[str, HereOrComing] | None | Failure:
-        # The ticker's watch asks of the same models as a private job's start.
+        # What the watch of the programs beside the service asks.
         return await self._of_active(self._local_of)
+
+    async def _kept_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        # For the start of a job kept on this Mac. None when no config is in use.
+        config = await self._of_active(self._config_of)
+        if config is None or isinstance(config, Failure):
+            return config
+        profiles = {entry.name: entry.profile for entry in config.models}
+        health, coming = self._models_of(config).health, self._parts.coming
+        return kept_models(config.routes, profiles, health, coming, own_model)
 
     async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
         # A job's first run takes the active config, so what that config
@@ -1909,6 +1962,7 @@ class _Service:
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
+            saved_jobs=self._opened.saved_jobs,
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
@@ -1929,14 +1983,16 @@ class _Service:
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
-        projector = TraceProjector(stores.log, stores.blobs, sink, parts.cursor)
+        projector = TraceProjector(
+            stores.log, stores.blobs, stores.folders, sink, parts.cursor
+        )
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
             # Begun before the coding lane's worker, so it takes the lane
             # first: the copies are seen to before any coding turn, as a
             # turn a kill cut off may wait long on its model.
-            "copies": self._copies_begun(workers),
+            "copies": asyncio.ensure_future(self._copies_counted(workers)),
             "coding worker": asyncio.ensure_future(_failure_of(workers.code.run)),
             "background worker": asyncio.ensure_future(
                 _failure_of(partial(workers.run_after_undos, BACKGROUND_LANE))
@@ -2184,10 +2240,14 @@ class _Service:
                     self._connectors.sets, private
                 ),
                 skill_problem=self._skill_problem,
+                places=SendPlaces(
+                    self._tools_in_use, self._rules_in_use, self._keep_here
+                ).lines,
                 asker="private_run",
                 starts_here=self._starts_here,
             ),
             self._skill_changes(),
+            self._told_zone,
         )
 
     def _skill_changes(self) -> tuple[ToolProvider, ...]:
@@ -2226,6 +2286,14 @@ class _Service:
             raise ValueError("no act may start work before the workers are made")
         found = await self._of_active(self._config_parts_of)
         return found.deps.tools if isinstance(found, ConfigRunParts) else found
+
+    async def _rules_in_use(self) -> Sequence[Rule] | Failure:
+        if self._config_parts_of is None:
+            raise ValueError("no act may start work before the workers are made")
+        found = await self._of_active(self._config_parts_of)
+        if isinstance(found, Failure):
+            return found
+        return () if found is None else found.spec(False).rules
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors
@@ -2301,6 +2369,7 @@ class _Service:
             jobs=self._opened.saved_jobs,
             unused_copies=self._unused_copies,
             paused_since=self._settings.get().paused_since,
+            asked=self._asked,
         )
 
     async def _until_stopped(

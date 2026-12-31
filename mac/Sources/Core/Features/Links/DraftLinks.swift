@@ -23,6 +23,12 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
         isKept = choice.private
     }
 
+    /// An artifact beside the chat.
+    init(_ artifact: Artifact) {
+        thing = MessageLink(thingKind: .artifact, id: artifact.id.rawValue, title: artifact.title)
+        isKept = artifact.private
+    }
+
     /// One kept on this Mac that a search left out.
     init(kept thing: MessageLink) {
         self.thing = thing

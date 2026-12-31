@@ -5,6 +5,7 @@ name, and a row by its key columns. All else gets a new id.
 """
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -26,6 +27,7 @@ from lamplighter.core.sheet import (
     SheetRow,
     SheetTable,
     SourceKind,
+    form_settings,
     is_currency,
     is_decimals,
 )
@@ -34,11 +36,15 @@ from lamplighter.core.sheet_formula import (
     columns_added_up,
     plain_name,
     read_formula,
+    read_saved_formula,
     saved_formula,
 )
 from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 
 SOURCE = "_from"
+# A row you type in the app is new, whatever its first cell says. A chat's row with a
+# key that is there means that row.
+NEW = "_new"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
 MOST_ROWS_SHOWN = 100
 _MOST_NAME_CHARS = 120
@@ -46,12 +52,23 @@ _MOST_PROBLEMS = 12
 
 _FORM_KEYS = frozenset(["name", "type", "decimals", "currency", "choices"])
 _COLUMN_KEYS = _FORM_KEYS | {"key", "formula", "total"}
+# What the text of a column that is there may have as well, to change its rows.
+_RULE_KEYS = frozenset({"set", "where"})
 _NUMBER_KEYS = _FORM_KEYS | {"formula"}
 _TABLE_KEYS = frozenset(["name", "note", "columns", "numbers", "rows"])
 
 
 class Unfit(Exception):
     """Ends the reading of a text that is no sheet. It never leaves this package."""
+
+
+# A formula whose own quotes end the JSON's text: after them something other
+# than the next field, item or end follows.
+_OPEN_FORMULA = re.compile(r'"=[^"\\\n]*"(?!\s*[,}\]])')
+_QUOTES = (
+    " A quote inside a formula ends the text there."
+    ' Write it as \\", such as "=SUMIF([Kind],\\"Meals\\",[Amount])".'
+)
 
 
 @dataclass
@@ -80,7 +97,8 @@ def read_json(text: str) -> JsonValue:
         return cast(JsonValue, json.loads(bare, parse_constant=_no_constant))
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
-        raise Unfit(f"The text is not JSON.{where}") from wrong
+        quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
+        raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
 
 
 def _no_constant(name: str) -> float:
@@ -202,20 +220,63 @@ class TableReader:
         return table
 
     def column_again(self, column: SheetColumn, given: JsonObject) -> SheetTable:
-        """Give the known table with one of its columns written anew."""
-        written, given = self._column_named(given)
+        """Give the known table with one of its columns changed.
+
+        What the text leaves out stays. A column of amounts that got a new name
+        and no type became one of texts, and every sum of it came to 0.
+        """
+        kept = {"name": column.name, "key": column.key, **form_settings(column.form)}
+        written, given = self._column_named(
+            {**kept, **given},
+            _COLUMN_KEYS | _RULE_KEYS,
+            " `set` takes a formula that changes every row.",
+        )
         written = replace(written, part_id=column.part_id)
         table = replace(self.known, columns=_swapped(self.known.columns, written))
         self._no_twins([each.name for each in table.columns], "columns")
         written = self._with_formulas(table, written, given)
+        if "formula" not in given:
+            written = replace(written, formula=column.formula)
+        if "total" not in given:
+            written = replace(written, total=column.total)
         table = replace(table, columns=_swapped(table.columns, written))
+        self._still_added_up(table, written)
         return replace(table, rows=self._refitted(table))
 
-    def _column_named(self, value: JsonValue) -> tuple[SheetColumn, JsonObject]:
-        """Read all of a column but its formulas, which may name later columns."""
+    def _still_added_up(self, table: SheetTable, column: SheetColumn) -> None:
+        """Refuse a type of texts for a column that a formula adds up."""
+        if column.form.type not in ("text", "choice"):
+            return
+        formulas = [
+            (each.name, formula, in_row)
+            for each in table.columns
+            for formula, in_row in ((each.formula, True), (each.total, False))
+        ]
+        formulas += [(each.name, each.formula, False) for each in table.numbers]
+        for name, formula, in_row in formulas:
+            tree = read_saved_formula(formula, in_row) if formula else None
+            if tree is None or isinstance(tree, BadFormula):
+                continue
+            if column.part_id in columns_added_up(tree):
+                self.problems.add(
+                    f"A formula of {name} adds up {column.name}, so its type stays "
+                    "number, money or percent. Change that formula first."
+                )
+                return
+
+    def _column_named(
+        self,
+        value: JsonValue,
+        keys: frozenset[str] = _COLUMN_KEYS,
+        hint: str = "",
+    ) -> tuple[SheetColumn, JsonObject]:
+        """Read all of a column but its formulas, which may name later columns.
+
+        `keys` are what its text may have, and `hint` goes with a refusal of others.
+        """
         given = {"name": value} if isinstance(value, str) else value
         given = as_object(given, "A column")
-        self._only(given, _COLUMN_KEYS, "A column")
+        self._only(given, keys, "A column", hint)
         name = self._line(given.get("name"), "A column's name")
         if any(sign in name for sign in "[]") or name.startswith(("@", "_")):
             self.problems.add(
@@ -335,14 +396,19 @@ class TableReader:
     ) -> SheetTable:
         """Give the table with rows added after a row, or last.
 
-        One whose key is there already is written over that row instead.
+        What is put after a column or a number has no row to follow, so it goes last:
+        a model that adds a sale to a log often names a column.
+
+        One whose key is there already is written over that row instead, unless it
+        says that it is new.
         """
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
         rows = {row.part_id: row for row in table.rows}
         more: dict[str, SheetRow] = {}
-        for said in self.rows(table, values):
+        for value, said in zip(values, self.rows(table, values), strict=True):
             key = key_of(said.cells, table.columns)
-            part_id = there.get(key) if key else None
+            is_new = isinstance(value, Mapping) and value.get(NEW) is True
+            part_id = there.get(key) if key and not is_new else None
             if part_id is None:
                 part_id = self.new_id()
                 more[part_id] = replace(said, part_id=part_id)
@@ -352,9 +418,7 @@ class TableReader:
                 holds = rows if part_id in rows else more
                 holds[part_id] = _joined(holds[part_id], said)
         ordered = list(rows.values())
-        place = place_after(
-            [row.part_id for row in ordered], after, (*table.columns, *table.numbers)
-        )
+        place = place_after([row.part_id for row in ordered], after)
         ordered[place:place] = more.values()
         if len(ordered) > MOST_ROWS:
             raise Unfit(f"A table has at most {MOST_ROWS} rows.")
@@ -376,12 +440,14 @@ class TableReader:
             if name == SOURCE:
                 source = self._source(cell, where)
                 continue
+            if name == NEW:
+                continue
             column = columns.get(plain_name(name))
             if column is None:
                 named = ", ".join(each.name for each in columns.values())
                 self.problems.add(
                     f"{what or 'The row'} has a cell {name[:40]}, and there is no "
-                    f"such column. The columns are {named}."
+                    f"such column. The columns are {named}.{_no_chart(name)}"
                 )
             elif column.formula is None:
                 # A cell that is worked out is left aside: its formula says it.
@@ -481,10 +547,13 @@ class TableReader:
             self.problems.add(f"{what} is longer than {_MOST_NAME_CHARS} characters.")
         return text
 
-    def _only(self, given: JsonObject, keys: frozenset[str], what: str) -> None:
+    def _only(
+        self, given: JsonObject, keys: frozenset[str], what: str, hint: str = ""
+    ) -> None:
         for name in given.keys() - keys:
             self.problems.add(
                 f"{what} has no `{name[:40]}`. It has {', '.join(sorted(keys))}."
+                f"{hint}{_no_chart(name)}"
             )
 
     def _no_twins(self, names: Sequence[str], what: str) -> None:
@@ -492,6 +561,13 @@ class TableReader:
         for at, name in enumerate(names):
             if plain[at] in plain[:at]:
                 self.problems.add(f"Two {what} are called {name}.")
+
+
+def _no_chart(name: str) -> str:
+    """Say where a chart goes, to a model that tries to put one in a sheet."""
+    if "chart" not in name.casefold():
+        return ""
+    return " A sheet has no charts: make a page that reads this sheet and draws it."
 
 
 def _typed(columns: Sequence[JsonValue], rows: JsonValue) -> Sequence[JsonValue]:

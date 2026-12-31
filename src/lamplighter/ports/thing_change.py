@@ -46,7 +46,9 @@ class ThingChange:
 
     `before` and `after` hold the fields that changed. `before` is None for a
     thing just made, and `after` for one that was deleted. They may hold a
-    name, and what a job was told. Both go from the list when the thing is
+    name, and what a job was told. For an artifact `after` also says when the
+    change put an earlier version back (`back_to`) or took one back (`undid`).
+    Both go from the list when the thing is
     emptied. They never hold a fact's words, since the list outlives them.
     """
 

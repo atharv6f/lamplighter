@@ -16,6 +16,9 @@ import WebKit
 @MainActor final class DiagramRenderer: NSObject, WKNavigationDelegate {
     static let shared = DiagramRenderer()
 
+    /// How long a draw may take, the first one's opening of the page included.
+    private let timeLimit: Duration
+
     /// The page, once it has opened with Mermaid in it.
     private var page: WKWebView?
     /// The page while it opens, and the wait for it to finish.
@@ -37,7 +40,11 @@ import WebKit
         let night: Bool
     }
 
-    /// The diagram of the code as a PDF, on a private chat's ground when
+    init(timeLimit: Duration = .seconds(15)) {
+        self.timeLimit = timeLimit
+    }
+
+    /// The diagram of the code as a PDF, on the dark ground when
     /// night is true, or nil when it could not be drawn.
     ///
     /// A draw no longer wanted when its turn comes, such as one for code a
@@ -140,7 +147,7 @@ import WebKit
             answer.continuation = continuation
             Task { @MainActor in answer.give(await work()) }
             Task { @MainActor in
-                try? await Task.sleep(for: Self.timeLimit)
+                try? await Task.sleep(for: timeLimit)
                 if answer.give(nil) { self.dropPage() }
             }
         }
@@ -215,8 +222,6 @@ import WebKit
 
     /// The longest code drawn: a longer diagram shows its code.
     private static let longestCode = 20_000
-    /// How long a draw may take, the first one's opening of the page included.
-    private static let timeLimit = Duration.seconds(15)
     /// The page's width and height: room for a wide diagram before Mermaid
     /// shrinks it to fit.
     private static let pageSide: CGFloat = 2000

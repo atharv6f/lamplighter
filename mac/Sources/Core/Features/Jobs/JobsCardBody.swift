@@ -62,6 +62,13 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         return jobsCardLines(draft, brief: text(.brief), accounts: accounts, zone: zone)
     }
 
+    /// What the job will read, and what it will ask before doing, in one
+    /// sentence. Nil for a change to a job, whose lines say what is different.
+    public func reaches(accounts: [Connector]) -> JobsLine? {
+        guard let draft, draft.before == nil else { return nil }
+        return jobWillReach(draft.job, accounts: accounts)
+    }
+
     /// Whether every text the card shows is on it whole.
     public var isWhole: Bool {
         JobsCardText.allCases.allSatisfy { text($0)?.cut != true }
@@ -77,8 +84,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         return [
             "id", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
             "catch_up_hours",
-            "channel", "private", "outside", "accounts", "check", "wake_test",
-            "wake_on_change",
+            "channel", "private", "outside", "accounts", "sends", "check",
+            "wake_test", "wake_on_change",
         ]
     }
 
@@ -110,7 +117,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 /// What a call to change a job gives, each said by the card's lines.
 private let jobsChangeArguments: Set<String> = [
     "job", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
-    "accounts", "paused", "private", "outside",
+    "accounts", "sends", "paused", "private", "outside",
 ]
 
 /// One of the draft's texts as it came.

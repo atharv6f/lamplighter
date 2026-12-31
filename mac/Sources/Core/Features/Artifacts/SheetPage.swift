@@ -8,7 +8,7 @@ import Words
 public enum SheetPage {
     /// The whole page.
     public static func text(of tables: [ShownTable], look: ArtifactLook, canWrite: Bool) -> String {
-        "<title></title><style>\(style(look))</style>"
+        "<title></title>" + LookScript.element(style(look))
             + "<main>\(content(of: tables, canWrite: canWrite))</main>"
     }
 
@@ -21,12 +21,18 @@ public enum SheetPage {
     private static func section(_ table: ShownTable, _ canWrite: Bool) -> String {
         var text = "<section><h1 data-part=\"\(escaped(table.id))\">\(escaped(table.name))</h1>"
         if !table.note.isEmpty { text += "<p class=\"quiet\">\(escaped(table.note))</p>" }
+        if let whyNot = table.whyNot {
+            let words = "\(SheetWords.sumsNotShown.text) \(whyNot)"
+            text += "<p class=\"quiet\" role=\"status\">\(escaped(words))</p>"
+        }
         if !table.numbers.isEmpty {
             text += "<div class=\"numbers\">\(table.numbers.map(number).joined())</div>"
         }
-        text += "<div class=\"wide\"><table>\(head(table))<tbody>"
+        text += "<div class=\"wide\"><table>\(head(table, canWrite))<tbody>"
         text += table.rows.map { row($0, of: table, canWrite) }.joined()
-        text += "</tbody>\(totals(table))</table></div>"
+        // A row goes to the end, which a long table doesn't show.
+        if canWrite, table.rowsLeft == 0 { text += emptyRow(table) }
+        text += "</tbody>\(totals(table, canWrite))</table></div>"
         if table.rowsLeft > 0 {
             let words = SheetWords.shownOf(
                 rows: table.rows.count, of: table.rows.count + table.rowsLeft)
@@ -41,7 +47,7 @@ public enum SheetPage {
             + "\(escaped(number.value.text))</b></button>"
     }
 
-    private static func head(_ table: ShownTable) -> String {
+    private static func head(_ table: ShownTable, _ canWrite: Bool) -> String {
         let names = table.columns.map { column in
             let choices = column.choices.map { "<option>\(escaped($0))</option>" }.joined()
             // The choices lie here once, for the field of any cell under it.
@@ -49,7 +55,7 @@ public enum SheetPage {
             return "<th scope=\"col\"\(column.right ? " class=\"right\"" : "") "
                 + "data-part=\"\(escaped(column.id))\">\(escaped(column.name))\(kept)</th>"
         }
-        return "<thead><tr>\(names.joined())</tr></thead>"
+        return "<thead><tr>\(names.joined())\(canWrite ? "<td></td>" : "")</tr></thead>"
     }
 
     private static func row(_ row: ShownTable.Row, of table: ShownTable, _ canWrite: Bool)
@@ -58,7 +64,16 @@ public enum SheetPage {
         let cells = zip(table.columns, row.cells).map { column, value in
             cell(value, column, part: "\(row.id).\(column.id)", canWrite)
         }
-        return "<tr data-part=\"\(escaped(row.id))\">\(cells.joined())</tr>"
+        let delete = canWrite ? deleteCell(row.id) : ""
+        return "<tr data-part=\"\(escaped(row.id))\">\(cells.joined())\(delete)</tr>"
+    }
+
+    /// The place at a row's end with what takes the row out. An earlier
+    /// version of the sheet still has it.
+    private static func deleteCell(_ row: String) -> String {
+        let words = escaped(SheetWords.deleteThisRow.text)
+        return "<td class=\"end\"><button data-row=\"\(escaped(row))\" "
+            + "aria-label=\"\(words)\" title=\"\(words)\">×</button></td>"
     }
 
     private static func cell(
@@ -81,7 +96,25 @@ public enum SheetPage {
             + "\(escaped(value.text))</td>"
     }
 
-    private static func totals(_ table: ShownTable) -> String {
+    /// The row at the end that the owner types in to add one. Its cells are
+    /// named by the table and their column, since it has no id yet.
+    private static func emptyRow(_ table: ShownTable) -> String {
+        func isTypedIn(_ column: ShownTable.Column) -> Bool {
+            !column.worked && column.type != "tick"
+        }
+        let first = table.columns.first(where: isTypedIn)?.id
+        let cells = table.columns.map { column in
+            let opening = "<td\(column.right ? " class=\"right\"" : "")"
+            guard isTypedIn(column) else { return opening + "></td>" }
+            let words =
+                column.id == first ? " data-words=\"\(escaped(SheetWords.addARow.text))\"" : ""
+            return "\(opening) tabindex=\"-1\" data-edit=\"\(escaped(column.type))\"\(words) "
+                + "data-new=\"\(escaped("\(table.id).\(column.id)"))\"></td>"
+        }
+        return "<tr class=\"new\">\(cells.joined())<td></td></tr>"
+    }
+
+    private static func totals(_ table: ShownTable, _ canWrite: Bool) -> String {
         guard table.columns.contains(where: { $0.total != nil }) else { return "" }
         let cells = table.columns.map { column in
             let total = column.total.map {
@@ -89,7 +122,7 @@ public enum SheetPage {
             }
             return "<td\(column.right ? " class=\"right\"" : "")>\(total ?? "")</td>"
         }
-        return "<tfoot><tr>\(cells.joined())</tr></tfoot>"
+        return "<tfoot><tr>\(cells.joined())\(canWrite ? "<td></td>" : "")</tr></tfoot>"
     }
 
     /// A number that says what is behind it when it is pressed.
@@ -118,7 +151,7 @@ public enum SheetPage {
 
     /// The look's name is free text and stays out. Its colors and fonts are
     /// checked where the look is saved.
-    private static func style(_ look: ArtifactLook) -> String {
+    static func style(_ look: ArtifactLook) -> String {
         let room =
             switch look.spacing {
             case .tight: 4
@@ -142,6 +175,8 @@ public enum SheetPage {
             button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;\
             text-align:inherit;cursor:pointer;border-radius:4px}
             :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            /* The script goes to a cell itself, which no browser counts as visible. */
+            td[data-edit]:focus{outline:2px solid var(--accent);outline-offset:-2px}
             .numbers{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
             .number{padding:12px 18px;min-width:132px;border-radius:var(--corners);\
             background:var(--shade)}
@@ -163,6 +198,9 @@ public enum SheetPage {
             .tick[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
             td[data-edit]{position:relative}
             td[data-edit]:empty::before{content:"\\00a0"}
+            td[data-words]:empty::before{content:attr(data-words);color:var(--quiet)}
+            .end{width:18px;text-align:right;color:var(--quiet)}
+            tr:not(:hover) .end button:not(:focus-visible){opacity:0}
             .under{visibility:hidden}
             td input,td select{position:absolute;inset:2px auto 2px -5px;\
             width:max(calc(100% + 1px),90px);font:inherit;color:inherit;background:var(--page);\
@@ -175,15 +213,18 @@ public enum SheetPage {
             overflow:auto;padding:14px 18px;background:var(--page);\
             border-radius:max(var(--corners),8px);\
             box-shadow:0 0 0 1px var(--line),0 20px 50px -14px rgb(0 0 0/.35)}
+            .card{scroll-margin:12px}
             .card p{margin:0}
             .card h2{margin:0;font-size:1em;font-weight:600}
+            .card th{padding:0 14px 0 0;border:0}
+            .card th:last-child{text-align:right;padding-right:0}
             .card h3{margin:12px 0 0;font-size:1em;font-weight:400;display:flex;gap:24px;\
             justify-content:space-between}
             .card table{margin-top:6px}
             .card td{padding:5px 14px 5px 0}
             .card td:last-child{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
             .card .quiet{margin-top:8px}
-            @media print{.card{display:none}}
+            @media print{.card,.new,.end{display:none}}
             """
     }
 }

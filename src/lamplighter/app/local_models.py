@@ -1,11 +1,12 @@
 """The models on this Mac that the runs of a config may call, and whether each can."""
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.core import Route
+from lamplighter.core.session_model import kept_ladder
 from lamplighter.ports import Failure, HealthCheck, ModelProfile
 
 type Coming = Callable[[], frozenset[str]]
@@ -44,10 +45,35 @@ def local_in_use(
     calls it, so it may be off, or deleted.
     """
     named = {name for route in routes for name in route.models}
+    return _checks_of(sorted(named), profiles, health, coming)
+
+
+def kept_models(
+    routes: Sequence[Route],
+    profiles: Mapping[str, ModelProfile],
+    health: Mapping[str, HealthCheck],
+    coming: Coming,
+    own_model: str | None,
+) -> dict[str, HereOrComing]:
+    """Give the checks of the models that a run kept on this Mac may call.
+
+    Another model of this Mac that is up is of no use to it. `own_model` is
+    the chat's or the job's own, or None for your main one.
+    """
+    names = kept_ladder(routes, profiles, own_model)
+    return _checks_of(names, profiles, health, coming)
+
+
+def _checks_of(
+    names: Iterable[str],
+    profiles: Mapping[str, ModelProfile],
+    health: Mapping[str, HealthCheck],
+    coming: Coming,
+) -> dict[str, HereOrComing]:
     return {
-        name: HereOrComing(check, profiles[name].model, coming)
-        for name, check in sorted(health.items())
-        if name in named
+        name: HereOrComing(health[name], profiles[name].model, coming)
+        for name in names
+        if name in health
     }
 
 

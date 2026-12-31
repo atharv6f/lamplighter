@@ -262,7 +262,7 @@ async def _exchange(
         asked,
         utc_text(deps.clock.now()),
         kinds.answered,
-        {**_reply_payload(reply, named.prices), **first, **extra},
+        {**reply_payload(reply, named.prices), **first, **extra},
         cause=event_id_for(session_id, request_seq),
         duration_ms=duration_ms,
     )
@@ -294,6 +294,25 @@ def _told_to_think(
     word = thinking_used(named.profile, spec.thinking)
     told: JsonObject = {} if effort is None else {"effort": effort}
     return told if word is None else {**told, "thinking": word}
+
+
+async def ask_aside(
+    session_id: str,
+    named: NamedModel,
+    request: ModelRequest,
+    spec: RunSpec,
+    deps: Deps,
+) -> Reply | Literal["gave_way"] | None:
+    """Ask a model one thing beside the run's own steps, and save nothing.
+
+    It is cut by a stop, by its deadline and by a chat that needs the model, as a
+    step's call is. None is for one that a stop cut before any text had come.
+    """
+    return await _ask(session_id, named, request, [], _told_to_nobody, spec, deps)
+
+
+def _told_to_nobody(text: str) -> None:
+    """Take the text of a call that is no reply to you."""
 
 
 async def _ask(
@@ -375,7 +394,7 @@ class _TextSoFar:
         return self._text
 
 
-def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
+def reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
     """Give the saved form of a reply, with its cost when the cost is known.
 
     A model with no prices gives a reply with no cost, never a cost of 0. A

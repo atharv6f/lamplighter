@@ -18,10 +18,11 @@ class DeletedThing:
 
     `private` is the mark it had when it was deleted. `emptied_at` is None
     while the thing can be brought back. Once it is set, nothing is left of
-    what the thing said: `title` is None and `kept` is empty.
+    what the thing said: `title` is None, and `kept` holds at most `helpers`.
 
     `kept` is what bringing it back needs that its own saved rows don't
-    hold: the chats a folder held, or a skill's files.
+    hold: the chats a folder held, or a skill's files. For a chat that went
+    with helpers, the act store puts their session ids there as `helpers`.
     """
 
     name: ThingName

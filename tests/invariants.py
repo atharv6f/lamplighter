@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.from_step import from_step_of
-from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM
+from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM, follow_up
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.mode_in_force import mode_in_force, strictest
@@ -30,6 +30,7 @@ from lamplighter.ports import (
     Outbound,
     ScheduledJob,
     Secret,
+    TextPart,
     canonical_json,
     check_id_of_tests,
     inbound_event_id,
@@ -47,6 +48,8 @@ from tests.kill_kit import calls_wrong, changes_wrong, runs_wrong
 # The last horizon a ticker saved is at most this long before the service
 # went quiet: two turns of its 15 second loop.
 LAST_TICK_SLACK = timedelta(seconds=30)
+# What starts the run that asks about what a job put aside, whatever the job.
+_PUT_TO_YOU = follow_up("").partition(": ")[2]
 
 
 @dataclass(frozen=True, slots=True)
@@ -545,17 +548,22 @@ def run_open(events: Sequence[Event]) -> bool:
     """Say whether a job's session has its run still to come, or one not ended.
 
     A repair still to come counts too: once an attempt has ended asking
-    for one, the job is still at work until the repair's run ends.
+    for one, the job is still at work until the repair's run ends. A run that
+    waits for your yes to what the job put aside does not count: the job's own
+    run has ended, and its next time does not wait for you.
     """
     if any(
         e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
         for e in events
     ):
         return False
-    kinds = [e.type for e in events if e.type in ("run_started", "run_end")]
-    if not kinds or kinds[-1] == "run_started":
+    marks = [e for e in events if e.type in ("run_started", "run_end")]
+    if not marks:
         return True
-    # The last run ended, so the last attempt has too: the service's ticker
+    last = marks[-1]
+    if last.type == "run_started" and last.payload.get("trigger") != "follow_up":
+        return True
+    # The job's last run of its own ended, so the last attempt has too: the ticker
     # counts it open while its end asked for a repair whose run has not begun.
     attempts = _attempts(events)
     return bool(attempts) and any(
@@ -597,9 +605,11 @@ def stable_prompt_front(saved: Saved, seen: Seen) -> list[str]:
     was re-run, a request listing none is held to a front of its own. A
     message of yours in a job's session starts a chat's run, which has a
     chat's tools, so there a request that can't end the job is held to one too.
+    So is the run that asks you about what the job put aside: it has the job's
+    tools, but none that ends the job.
     """
     re_run, written_in = _re_run_sessions(saved), _job_sessions_you_wrote_in(saved)
-    fronts: dict[tuple[str, bool, bool], set[str]] = {}
+    fronts: dict[tuple[str, bool, str], set[str]] = {}
     for seen_request in seen.requests:
         request = seen_request.request
         if request.system == (SUMMARIZER_SYSTEM,):
@@ -609,13 +619,29 @@ def stable_prompt_front(saved: Saved, seen: Seen) -> list[str]:
         session_id = seen_request.session_id
         rehearsed = session_id in re_run and not writes
         ends_job = any(tool.name == END_JOB for tool in request.tools)
-        typed = session_id in written_in and not ends_job
-        fronts.setdefault((session_id, rehearsed, typed), set()).add(front)
+        run = "job"
+        if not ends_job and _asks_after_a_reply(request):
+            run = "follow_up"
+        elif not ends_job and session_id in written_in:
+            run = "yours"
+        fronts.setdefault((session_id, rehearsed, run), set()).add(front)
     return [
         f"{session_id} had {len(found)} fronts"
         for (session_id, _, _), found in sorted(fronts.items())
         if len(found) > 1
     ]
+
+
+def _asks_after_a_reply(request: ModelRequest) -> bool:
+    # Whether the request is of a run that asks about what a job put aside.
+    said = [
+        part.text
+        for message in request.messages
+        if message.role == "user"
+        for part in message.parts
+        if isinstance(part, TextPart)
+    ]
+    return bool(said) and _PUT_TO_YOU in said[-1]
 
 
 def _job_sessions_you_wrote_in(saved: Saved) -> set[str]:
@@ -1133,6 +1159,8 @@ SIDE_LOG_TYPES = frozenset(
         "mode_changed",
         "privacy_changed",
         "chat_model_set",
+        "chat_answering_set",
+        "chat_sent_out",
         "run_seen",
         "message_taken_back",
         "answer_saved",

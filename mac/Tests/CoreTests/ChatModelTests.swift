@@ -1,6 +1,7 @@
 // A model of its own for one chat: what its page then says of models, and the
 // acts each press sends.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing

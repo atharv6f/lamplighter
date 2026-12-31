@@ -33,6 +33,7 @@ public enum NeedsYouText: Sendable, Equatable {
         return .words(entry.job == nil ? NeedsYouWords.answerFailed : NeedsYouWords.runFailed)
     case .unfinishedRun:
         return entry.said.map { .marked($0) } ?? .words(NeedsYouWords.runUnfinished)
+    case .jobOver: return .words(NeedsYouWords.saysItIsFinished)
     case .connectorHeldBack: return .words(NeedsYouWords.toolsChanged)
     case .signInEnding: return .words(NeedsYouWords.signInAgain)
     case .keptMessage: return .words(NeedsYouWords.messageKept)

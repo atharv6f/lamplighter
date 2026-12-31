@@ -18,12 +18,23 @@ _DEEPEST = 32
 _TOKEN = re.compile(
     r"""\s*(?:
       (?P<number>\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)
-    | (?P<text>"(?:[^"]|"")*")
+    | (?P<text>"(?:[^"]|"")*"|'(?:[^']|'')*')
     | (?P<column>\[[^\[\]]*\])
     | (?P<name>[A-Za-z_][A-Za-z0-9_.]*)
     | (?P<sign><>|<=|>=|[-+*/^&=<>%(),])
     )""",
     re.VERBOSE,
+)
+# A model that was not told this made a second table, and typed the sums in it.
+_OWN_TABLE = (
+    "A formula reaches no other table: put a sum of a table's rows in that table's own"
+    " `numbers`, with the column alone in [ ], such as =SUM([Amount])."
+)
+# A sum of some rows, by the day it is, is asked for often, and a model that
+# can't find how writes a test inside SUMPRODUCT.
+_SOME_ROWS = (
+    " To add up only some rows, use SUMIFS with each test as a text, such as"
+    ' =SUMIFS([Price],[Day],">="&TODAY()-WEEKDAY(TODAY(),3)) for this week.'
 )
 _BETWEEN = frozenset(["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="])
 
@@ -95,20 +106,27 @@ def read_formula(
     `columns` gives each column's id by its name. A name is found whatever its
     capitals.
     """
+    if len(text) > MOST_FORMULA_CHARS:
+        return BadFormula(f"A formula is at most {MOST_FORMULA_CHARS} long.")
     ids = {plain_name(name): part_id for name, part_id in columns.items()}
 
     def id_of(name: str) -> str:
         found = ids.get(plain_name(name))
         if found is None:
             there = ", ".join(f"[{each}]" for each in columns)
-            raise _Wrong(f"There is no column [{name}]. The columns are {there}.")
+            raise _Wrong(
+                f"There is no column [{name}]. The columns are {there}. {_OWN_TABLE}"
+            )
         return found
 
     return _read(text, id_of, in_row)
 
 
 def read_saved_formula(text: str, in_row: bool) -> Node | BadFormula:
-    """Read a formula as `saved_formula` wrote it, with ids for names."""
+    """Read a formula as `saved_formula` wrote it, with ids for names.
+
+    An id is longer than most names, so how long it may be was asked before.
+    """
     return _read(text, lambda part_id: part_id, in_row)
 
 
@@ -210,8 +228,6 @@ def _in_brackets(named: Named, name: str) -> str:
 
 def _read(text: str, id_of: Callable[[str], str], in_row: bool) -> Node | BadFormula:
     body = text.strip().removeprefix("=")
-    if len(body) > MOST_FORMULA_CHARS:
-        return BadFormula(f"A formula is at most {MOST_FORMULA_CHARS} long.")
     try:
         reader = _Reader(_tokens(body), id_of)
         tree = reader.thing(0)
@@ -229,10 +245,21 @@ def _tokens(body: str) -> list[str]:
         token = _TOKEN.match(body, at)
         if token is None:
             left = body[at:].strip()[:20]
-            raise _Wrong(f"{left} can't be read. A column's name goes in [ ].")
-        found.append(token[token.lastgroup or 0])
+            raise _Wrong(
+                f"{left} can't be read. A column's name goes in [ ]. {_OWN_TABLE}"
+            )
+        found.append(_in_double_quotes(token[token.lastgroup or 0]))
         at = token.end()
     return found
+
+
+def _in_double_quotes(token: str) -> str:
+    # A model takes single quotes to stay clear of the JSON's own. They mean
+    # nothing else in a formula here, so the text is plain.
+    if not token.startswith("'"):
+        return token
+    text = token[1:-1].replace("''", "'").replace('"', '""')
+    return f'"{text}"'
 
 
 class _Reader:
@@ -259,6 +286,13 @@ class _Reader:
         token = self._take()
         if token != sign:
             raise _Wrong(f"{sign} is missing before {token}.")
+
+    def _is_column(self, name: str) -> bool:
+        try:
+            self._id_of(name)
+        except _Wrong:
+            return False
+        return True
 
     def thing(self, depth: int) -> Node:
         """Read up to the end, or to a comma or bracket that isn't its own."""
@@ -293,12 +327,17 @@ class _Reader:
         if token.upper() in ("TRUE", "FALSE") and self.now() != "(":
             return Plain(token.upper())
         if token[0].isalpha() or token[0] == "_":
-            return self._call(token.upper(), depth)
+            return self._call(token, depth)
         raise _Wrong(f"{token} is not expected there.")
 
-    def _call(self, name: str, depth: int) -> Call:
+    def _call(self, token: str, depth: int) -> Call:
+        name = token.upper()
         if self.now() != "(":
-            raise _Wrong(f"{name} is no column. A column's name goes in [ ].")
+            if self._is_column(token):
+                raise _Wrong(f"{token} is a column, so write it as [{token}].")
+            raise _Wrong(
+                f"{name} is no column. A column's name goes in [ ]. {_OWN_TABLE}"
+            )
         self._take()
         inputs: list[Node] = []
         if self.now() != ")":
@@ -375,10 +414,14 @@ def _bound_over_many(node: Call, in_row: bool) -> Call:
     )
 
 
+_ADDS_UP = ("SUM", "SUMPRODUCT")
+
+
 def _whole(function: str, node: Node) -> Named:
     if isinstance(node, Named) and not node.at:
         return replace(node, whole=True)
     raise _Wrong(
         f"{function} takes a whole column there, written alone, such as [Price]."
         " Make a column for what has to be worked out in each row first."
+        f"{_SOME_ROWS if function in _ADDS_UP else ''}"
     )

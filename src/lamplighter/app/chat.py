@@ -35,6 +35,7 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.thinking_levels import with_levels
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     ARTIFACT_KINDS,
@@ -89,6 +90,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     FilesKeptHere,
+    FolderStore,
     IdSource,
     Inbox,
     JsonObject,
@@ -186,6 +188,7 @@ class Stores:
     blobs: BlobStore
     memory: MemoryStore
     deleted: DeletedStore
+    folders: FolderStore
     disk_folders: DiskFolderStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
@@ -464,7 +467,9 @@ async def _served(
         terminal.show_line,
     )
     first = runs.start_on(config, tooling)
-    projector = TraceProjector(stores.log, stores.blobs, parts.sink, parts.cursor)
+    projector = TraceProjector(
+        stores.log, stores.blobs, stores.folders, parts.sink, parts.cursor
+    )
     try:
         failed = await _talk(
             session_id, first.deps, runs, terminal, runs.kill_all, projector
@@ -957,7 +962,7 @@ def run_spec(
             else config.stored_as
         ),
         code_revision=code_revision,
-        models=tuple(entry.named() for entry in config.models),
+        models=tuple(with_levels(entry).named() for entry in config.models),
         routes=config.routes,
         private=private,
         system_texts=front_texts(run.system, own.instructions, own.index()),

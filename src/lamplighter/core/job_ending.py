@@ -15,7 +15,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, cast
 
 from lamplighter.core.connect_app import CONNECT_APP_SPEC
 from lamplighter.core.run_spec import RunSpec
@@ -23,14 +23,17 @@ from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     Failure,
     JsonObject,
+    NextStep,
     Plan,
+    ScheduledJob,
     ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
     ToolSpec,
-    from_plain,
-    saved_json,
+    from_stored,
+    json_in_order,
+    to_plain,
 )
 
 END_JOB = "end_job"
@@ -47,17 +50,22 @@ END_JOB_SPEC = ToolSpec(
         " nothing to report. It is could_not_finish when any part of it couldn't be"
         " done, such as an account, a page or a file you couldn't reach, and the"
         " headline then names what was missing."
-        " user_must and otherwise are for what only the user can do. Ask yourself:"
-        " if they never saw this, what would happen? When something would stay"
-        " stuck, be lost or go wrong for them, that only they can prevent by"
-        " answering, deciding, signing, paying, going there or signing in, say in"
-        " user_must what they have to do and in otherwise what goes wrong if they"
-        " don't. It's the same when they asked to be told once a thing is there to"
-        " take, and now it's there and won't wait. When it's already done, when you"
-        " or someone else will do it, or when it only tells them how things are,"
-        " leave both empty, however urgent it sounds. What you couldn't find or do"
-        " isn't theirs to do: the headline says it, unless you can't go on before"
-        " they sign in or decide."
+        " user_must and otherwise are for what needs the user, and most runs leave"
+        " both empty. Ask yourself: if they never saw this, what would happen? Fill"
+        " them in when something would stay stuck, be lost or go wrong for them, that"
+        " only they can prevent by answering, deciding, signing, paying, going there"
+        " or signing in: user_must says what they have to do, and otherwise what goes"
+        " wrong if they don't. It's the same when they asked to be told once a thing"
+        " is there to take, and now it's there and won't wait. Leave both empty when"
+        " it's done, when you or someone else will do it, when it only tells how"
+        " things are, however urgent it sounds, when they could do more but nothing is"
+        " lost if they don't, as with an offer or anything you'd put as \"if you"
+        ' want", and when a check would be good to make but nothing says something'
+        " is wrong. What you couldn't find or do yourself goes in the headline, and"
+        " in user_must only when you can't go on before they sign in or decide."
+        " stands, next, question and over are for a job that goes on over many"
+        " runs. Leave out each that has nothing new to say, and write each to the"
+        ' person, as "you".'
     ),
     arguments_schema={
         "type": "object",
@@ -75,6 +83,59 @@ END_JOB_SPEC = ToolSpec(
                 "type": "string",
                 "description": "What goes wrong if they don't, in a few words, or"
                 " empty.",
+            },
+            "stands": {
+                "type": "string",
+                "description": (
+                    "Where the whole job stands now, in one or two sentences: what is"
+                    " settled and what is still open. Only when that changed."
+                ),
+            },
+            "next": {
+                "type": "array",
+                "description": (
+                    "All that comes next in this job, soonest first. Only when that"
+                    " changed. An empty list says that nothing does."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "date": {
+                            "type": "string",
+                            "description": "Its day, as 2027-01-04, when it has one.",
+                        },
+                    },
+                    "required": ["text"],
+                    "additionalProperties": False,
+                },
+            },
+            "question": {
+                "type": "object",
+                "description": (
+                    "One question that only the person can answer and that the job"
+                    " can't go on without. It is shown under your reply, so don't ask"
+                    " it there too, nor name it in user_must. Never ask again what is"
+                    " still open."
+                ),
+                "properties": {
+                    "text": {"type": "string", "minLength": 1, "maxLength": 300},
+                    "answers": {
+                        "type": "array",
+                        "description": "Ready answers they can press.",
+                        "items": {"type": "string", "minLength": 1, "maxLength": 80},
+                        "minItems": 2,
+                        "maxItems": 3,
+                    },
+                },
+                "required": ["text", "answers"],
+                "additionalProperties": False,
+            },
+            "over": {
+                "type": "boolean",
+                "description": (
+                    "True only when the words that say when this job is over hold now."
+                ),
             },
         },
         "required": ["ending", "headline", "user_must", "otherwise"],
@@ -100,17 +161,45 @@ _ENTRY = ToolEntry(
 
 
 @dataclass(frozen=True, slots=True)
+class JobQuestion:
+    """What a job's run asks you and only you know, with its ready answers."""
+
+    text: str
+    answers: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class JobEnding:
     """How a job's run said it went, in the model's own words. Nothing checked it.
 
     `user_must` is what only you can do now and `otherwise` what goes wrong if
     you don't. Both are empty for news.
+    `stands` and `next` say where the whole job stands, each None when the run
+    left it as it was. `question` is what it asks you. `over` holds the words
+    that say when the job is over, when the run said that they hold now.
     """
 
     ending: JobEndingKind
     headline: str
     user_must: str = ""
     otherwise: str = ""
+    stands: str | None = None
+    next: tuple[NextStep, ...] | None = None
+    question: JobQuestion | None = None
+    over: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Given:
+    # The arguments of a call of `end_job`, which the schema has checked.
+    ending: JobEndingKind
+    headline: str
+    user_must: str = ""
+    otherwise: str = ""
+    stands: str | None = None
+    next: tuple[NextStep, ...] | None = None
+    question: JobQuestion | None = None
+    over: bool = False
 
 
 def is_yours_to_do(said: JobEnding) -> bool:
@@ -129,7 +218,7 @@ def job_run_spec(spec: RunSpec) -> RunSpec:
     worked out from `spec`'s and the tools, so a job's run found open after their
     words changed is ended, and not carried on under words it did not start with.
     """
-    hashed = saved_json(
+    hashed = json_in_order(
         {"job": spec.config_id, "tools": [END_JOB_SPEC, CONNECT_APP_SPEC]}
     )
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
@@ -149,27 +238,63 @@ def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
     return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
 
 
-def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:
+def words_that_end(job: ScheduledJob) -> str | None:
+    """Give the words that say when the job is over, or None when nothing ends it.
+
+    Words that held once, and on which you kept the job going, end it no more.
+    """
+    words = None if job.until is None else job.until.words
+    return None if words == job.kept_on else words
+
+
+def job_ending(
+    calls: Sequence[CallRecord], until: str | None = None
+) -> JobEnding | None:
     """Give what the run said last of how its job went, or None when it never did.
 
     `calls` are the run's, oldest first. A call that failed, as when its
-    arguments were wrong, said nothing.
+    arguments were wrong, said nothing. `until` are the words that say when
+    the job is over: a job with none is never said to be over.
     """
     for call in reversed(calls):
         name, _, arguments = call.key
         if name == END_JOB and call.result is not None and not call.is_error:
-            said = from_plain(JobEnding, json.loads(arguments))
-            return replace(
-                said,
-                headline=_one_line(said.headline),
-                user_must=_one_line(said.user_must),
-                otherwise=_one_line(said.otherwise),
-            )
+            return _said_in(json.loads(arguments), until)
     return None
 
 
+def saved_ending(said: JobEnding) -> JsonObject:
+    """Give what a run said as its end saves it, without what it left out."""
+    fields = cast(JsonObject, to_plain(said))
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+def _said_in(arguments: JsonObject, until: str | None) -> JobEnding:
+    # Each text becomes one line, since each is shown as one.
+    given = from_stored(_Given, arguments)
+    asked = given.question
+    if asked is not None:
+        answers = tuple(map(_one_line, asked.answers))
+        asked = JobQuestion(_one_line(asked.text), answers)
+        # The schema counts characters, so one of blanks only gets here.
+        asked = asked if all((asked.text, *answers)) else None
+    return JobEnding(
+        ending=given.ending,
+        headline=_one_line(given.headline)[:MOST_LINE_CHARS],
+        user_must=_one_line(given.user_must)[:MOST_LINE_CHARS],
+        otherwise=_one_line(given.otherwise)[:MOST_LINE_CHARS],
+        # A model that fills in every field leaves this one blank for nothing new.
+        stands=_one_line(given.stands or "") or None,
+        next=None
+        if given.next is None
+        else tuple(replace(step, text=_one_line(step.text)) for step in given.next),
+        question=asked,
+        over=until if given.over else None,
+    )
+
+
 def _one_line(text: str) -> str:
-    return " ".join(text.split())[:MOST_LINE_CHARS]
+    return " ".join(text.split())
 
 
 class WithJobEnd:

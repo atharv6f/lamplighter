@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -33,6 +34,7 @@ from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -61,6 +63,7 @@ from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
@@ -198,11 +201,14 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
             ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            SqliteFolderStore(connection),
+            OwnUse(told.log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, NO_SECRETS),
                 NO_SHEETS,
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
         held.append(built)
@@ -245,8 +251,15 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            outside.store, saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
+            outside.store,
+            saved,
+            zone,
+            phone,
+            accounts,
+            skill,
+            places,
+            clock,
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, outside.ids, REVISION, str(outside.store)

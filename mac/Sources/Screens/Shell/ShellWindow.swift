@@ -156,9 +156,13 @@ public struct ShellWindow: View {
         return route.isSetUpPage || route == .menuBar
     }
 
+    /// A search or a list can still be read at this width. A page that needs
+    /// more has more.
+    private let leastPageWidth: CGFloat = 480
+
     /// The side menu, then the bands over the routed page.
     private var shell: some View {
-        HStack(alignment: .top, spacing: 0) {
+        GivesWayRow {
             sideMenu
             VStack(spacing: 0) {
                 ShellBands(
@@ -167,12 +171,14 @@ public struct ShellWindow: View {
                         modelDown: frame.source.loader.modelDown),
                     zone: frame.zone, navigation: frame.navigation, actions: actions,
                     opens: opens, steps: frame.services.steps,
-                    stepSource: frame.services.stepSource)
+                    stepSource: frame.services.stepSource, acts: frame.acts,
+                    store: frame.source.store)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let held = frame.acts?.held {
                     HeldSendsView(held: held).id(ObjectIdentifier(held))
                 }
             }
+            .needs(width: leastPageWidth)
         }
     }
 

@@ -1,6 +1,6 @@
 """Gathers what the service's status says, from the store and from its own state."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ from lamplighter.core import (
     status_text,
     working_of,
 )
+from lamplighter.core.conversation_routing import OpenQuestion
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
     COMMENT_CHANNEL,
@@ -40,6 +41,55 @@ from lamplighter.ports.owner_records import Status
 NOT_READ = "The status could not be read: {message}"
 
 
+class AskedKept:
+    """What each open question asks, kept until its session saves something new.
+
+    Questions of a job wait for hours, dozens at once, and the status is told anew at
+    each change anywhere. So a session is read whole once, and then only looked at for
+    what came after.
+    """
+
+    __slots__ = ("_kept",)
+
+    def __init__(self) -> None:
+        """Start with nothing read."""
+        self._kept: dict[OpenQuestion, tuple[int, Asking | None]] = {}
+
+    async def now(
+        self, log: EventLog, questions: Sequence[OpenQuestion]
+    ) -> tuple[Asking, ...] | Failure:
+        """Give what each of the questions asks, but for one that is closed."""
+        kept: dict[OpenQuestion, tuple[int, Asking | None]] = {}
+        for question in questions:
+            found = await self._of(log, question)
+            if isinstance(found, Failure):
+                return found
+            kept[question] = found
+        # A question that is gone is let go with it.
+        self._kept = kept
+        return tuple(asked for _, asked in kept.values() if asked is not None)
+
+    async def _of(
+        self, log: EventLog, question: OpenQuestion
+    ) -> tuple[int, Asking | None] | Failure:
+        held = self._kept.get(question)
+        if held is not None:
+            # From the last event it had, so that a session deleted since, which
+            # gives nothing at all, isn't taken for one with nothing new.
+            tail = await log.read(question.session_id, max(held[0] - 1, 0))
+            if isinstance(tail, Failure):
+                return tail
+            if [event.seq for event in tail] == [held[0]]:
+                return held
+        events = await log.read(question.session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        # The question is read from the session that asked, and named by
+        # the session you talk to.
+        last_seq = events[-1].seq if events else 0
+        return last_seq, asking_of(question.root, events)
+
+
 @dataclass(frozen=True)
 class StatusParts:
     """What the status reads: the log, the inbox, the day's tally, the service's state.
@@ -51,7 +101,7 @@ class StatusParts:
     lanes' queues, the chat lane's first. `unused_copies` counts the ready
     copies no open run held at the start, or None until they are
     counted. `paused_since` is when you paused all work but the chats, if
-    you did.
+    you did. `asked` keeps what the open questions ask from one status to the next.
     """
 
     log: EventLog
@@ -71,6 +121,7 @@ class StatusParts:
     jobs: JobStore
     unused_copies: int | None
     paused_since: str | None
+    asked: AskedKept
 
 
 async def status_of(parts: StatusParts, safe_mode: bool) -> str:
@@ -108,7 +159,7 @@ async def facts_of(parts: StatusParts, safe_mode: bool) -> StatusFacts | Failure
     working = await _working(parts)
     if isinstance(working, Failure):
         return working
-    asking = await _asking(parts)
+    asking = await parts.asked.now(parts.log, parts.questions.for_routing())
     if isinstance(asking, Failure):
         return asking
     # Only safe mode keeps messages for later; otherwise a lane takes them.
@@ -164,17 +215,3 @@ async def _working(parts: StatusParts) -> tuple[Working, ...] | Failure:
         if found is not None:
             working.append(found)
     return tuple(working)
-
-
-async def _asking(parts: StatusParts) -> tuple[Asking, ...] | Failure:
-    asking: list[Asking] = []
-    for question in parts.questions.for_routing():
-        events = await parts.log.read(question.session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        # The question is read from the session that asked, and named by
-        # the session you talk to.
-        asked = asking_of(question.root, events)
-        if asked is not None:
-            asking.append(asked)
-    return tuple(asking)

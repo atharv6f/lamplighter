@@ -103,6 +103,11 @@
      "otherwise",
      "MarkedText?",
      "What goes wrong if they don't, in the model's words, at most 120 characters. Null when `user_must` is."
+     ],
+     [
+     "over",
+     "string?",
+     "The words that end the job, when the run said that they hold now."
     ]
    ]
   },
@@ -283,6 +288,31 @@
      "words",
      "string?",
      "Words that say when, which a run of the job reads."
+    ]
+   ]
+  },
+  "JobSend": {
+   "doc": "One place a job may send to by itself, as the owner agreed to.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "The full name of the tool it sends with, which holds the account."
+    ],
+    [
+     "to",
+     "string",
+     "The place, as its service names it."
+    ],
+    [
+     "name",
+     "string",
+     "What the place is called there."
+    ],
+    [
+     "most",
+     "int",
+     "How many times one run may."
     ]
    ]
   },
@@ -468,6 +498,11 @@
      "connector_tools",
      "[string]",
      "The connector tools it may use."
+    ],
+    [
+     "sends",
+     "[JobSend]?",
+     "The places it may send to with nobody looking first. Any other change asks."
     ],
     [
      "repo",
@@ -1101,6 +1136,23 @@
     ]
    ]
   },
+  "job.newest": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "What each job last came to: the newest of its times that is over and was not skipped, for a page that shows every job once. A job with no such time has none here. A run the owner marked seen says so in its `seen`.",
+   "result": [
+    [
+     "occurrences",
+     "[Occurrence]",
+     "At most one for each job, in the order of `job.list`."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The run of each of them that had one."
+    ]
+   ]
+  },
   "job.runs": {
    "kind": "read",
    "needs": "jobs",
@@ -1359,6 +1411,28 @@
      "job",
      "JobId",
      "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "job.keep_on": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Keep a job going after a run said that it is over. The same words are not brought up again. It gives the job no power, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "words",
+     "string",
+     "The words that end the job, as its run said that they hold. When the job ends by other words since, nothing is saved."
     ]
    ],
    "confirm": "press",

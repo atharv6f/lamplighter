@@ -1,5 +1,5 @@
-// The text of a document's page: its headings, paragraphs, lists, tables and
-// charts. Every part carries its id in `data-part`.
+// The text of a document's page: its headings, paragraphs, lists, tables,
+// charts and diagrams. Every part carries its id in `data-part`.
 
 import LinkRecords
 
@@ -7,12 +7,35 @@ import LinkRecords
 public enum DocumentPage {
     /// The whole page.
     public static func text(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
-        "<title></title><style>\(DocumentStyle.text(look))</style>"
-            + "<main data-version=\"\(version)\">\(content(of: parts))</main>"
+        page(content(of: parts, look: look), look: look, version: version)
+    }
+
+    /// The whole page as it is printed. A picture stands in one block with the
+    /// headings right above it, so that both come on the same sheet.
+    public static func paper(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
+        var text = ""
+        var plain: [ArtifactPart] = []
+        for part in parts {
+            guard ["chart", "diagram"].contains(part.kind) else {
+                plain.append(part)
+                continue
+            }
+            let headings = Array(plain.reversed().prefix { $0.kind == "heading" }.reversed())
+            text += content(of: Array(plain.dropLast(headings.count)), look: look)
+            text += "<section>\(content(of: headings + [part], look: look))</section>"
+            plain = []
+        }
+        text += content(of: plain, look: look)
+        return page(text, look: look, version: version)
+    }
+
+    private static func page(_ content: String, look: ArtifactLook, version: Int) -> String {
+        "<title></title>" + LookScript.element(DocumentStyle.text(look))
+            + "<main data-version=\"\(version)\">\(content)</main>"
     }
 
     /// What stands in the page, to put into it when the document has changed.
-    public static func content(of parts: [ArtifactPart]) -> String {
+    public static func content(of parts: [ArtifactPart], look: ArtifactLook) -> String {
         var text = ""
         var lists: [String] = []
         for (at, part) in parts.enumerated() {
@@ -21,7 +44,10 @@ public enum DocumentPage {
             let depth = isItem ? min(part.count("depth") ?? 0, lists.count) : -1
             while lists.count > depth + 1 { text += "</li></\(lists.removeLast())>" }
             guard isItem else {
-                text += block(part, isTitle: isTitle(at, of: parts))
+                text +=
+                    part.kind == "diagram"
+                    ? DocumentDiagram.text(of: part, look: look)
+                    : block(part, isTitle: isTitle(at, of: parts))
                 continue
             }
             let tag = part.word("mark") == "number" ? "ol" : "ul"

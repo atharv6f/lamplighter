@@ -101,6 +101,24 @@ func blocks(of units: [TextUnit], steps: ParserSteps) -> [TextBlock] {
     return reader.read()
 }
 
+/// Where a text that still grows can be cut: what comes after can no longer
+/// change the blocks before.
+struct SettledPart: Equatable {
+    /// How many of the lines stand before the cut.
+    let lines: Int
+    /// How many of the blocks do.
+    let blocks: Int
+}
+
+/// The blocks of a text that still grows, with the last place it can be cut.
+func growingBlocks(of units: [TextUnit], steps: ParserSteps)
+    -> (blocks: [TextBlock], settled: SettledPart)
+{
+    var reader = BlockReader(lines: lines(of: units, steps: steps), steps: steps)
+    let blocks = reader.read()
+    return (blocks, reader.settled)
+}
+
 /// The units cut at each line feed, with a carriage return before it
 /// dropped.
 private func lines(of units: [TextUnit], steps: ParserSteps) -> [ArraySlice<TextUnit>] {
@@ -125,6 +143,10 @@ private struct BlockReader {
     var result: [TextBlock] = []
     var paragraph: [InlineText] = []
     var quote: [InlineText] = []
+    /// The last place the lines read so far can be cut.
+    var settled = SettledPart(lines: 0, blocks: 0)
+    /// Whether the line read last was blank.
+    private var isUnderABlank = false
 
     init(lines: [ArraySlice<TextUnit>], steps: ParserSteps) {
         self.lines = lines
@@ -143,6 +165,7 @@ private struct BlockReader {
 
     private mutating func readLine(_ line: ArraySlice<TextUnit>) {
         let shape = LineShape(line, steps: steps)
+        noteCut(before: shape)
         if case .quoted(let rest) = shape {
             endParagraph()
             quote.append(inline(rest))
@@ -159,6 +182,22 @@ private struct BlockReader {
         case .tooDeep: paragraph.append(plainSpans(line, steps: steps))
         case .text where startsTable(line): readTable(header: line)
         case .text, .quoted: paragraph.append(inline(line))
+        }
+    }
+
+    /// Notes that the text can be cut before this line, whose shape is given:
+    /// a blank line stands above it, so every block above has ended. The last
+    /// line is never one: more of it may come, and make it another shape.
+    ///
+    /// The parts of a cut text are drawn one under another, a block's space
+    /// apart. So there is no cut where two blocks stand closer: between two
+    /// items of a list, and under a heading.
+    private mutating func noteCut(before shape: LineShape) {
+        defer { isUnderABlank = if case .blank = shape { true } else { false } }
+        guard isUnderABlank, next < lines.count else { return }
+        switch (result.last, shape) {
+        case (_, .blank), (nil, _), (.heading, _), (.listItem, .listItem): return
+        default: settled = SettledPart(lines: next - 1, blocks: result.count)
         }
     }
 

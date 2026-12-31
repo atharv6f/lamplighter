@@ -6,7 +6,7 @@ What the comment changed in the artifact stays there. Undo takes that back.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from lamplighter.core import session_brought_back, session_deleted
+from lamplighter.core import SavedSession, sessions_brought_back, sessions_deleted
 from lamplighter.core.link.project_session import FIRST_WORDS
 from lamplighter.ports import (
     ActChange,
@@ -87,7 +87,7 @@ class CommentDelete:
         )
         return ActChange(
             set_aside=(thing,),
-            service=session_deleted(session_id, len(events), at),
+            service=sessions_deleted((SavedSession(session_id, events),), at),
             changes=(_line(thing, "deleted", at, by),),
         )
 
@@ -106,7 +106,7 @@ def comment_brought_back(thing: DeletedThing, at: str, by: ChangedBy) -> ActChan
     """Give the change that puts a comment and its helper's session back."""
     return ActChange(
         restore=(thing.name,),
-        service=session_brought_back(comment_session_id(thing.name.id), at),
+        service=sessions_brought_back((comment_session_id(thing.name.id),), at),
         changes=(_line(thing, "brought_back", at, by),),
     )
 

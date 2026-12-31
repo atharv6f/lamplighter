@@ -1,7 +1,7 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.account_step import not_picked_text
@@ -11,6 +11,7 @@ from lamplighter.core.approval_step import (
     decide_and_run,
     decide_and_run_reads,
     enqueue_question,
+    goes_by_the_line,
     make_way,
     save_answer,
 )
@@ -51,6 +52,7 @@ from lamplighter.core.heard import (
 )
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
+from lamplighter.core.job_sends import HeldBefore, Sending, held_before, sending_of
 from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
@@ -114,6 +116,7 @@ from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
+from lamplighter.core.send_step import read_before_sending
 from lamplighter.core.shared_card import NextCall
 from lamplighter.core.shared_words import Leaving, leaving
 from lamplighter.core.sign_in_step import (
@@ -536,7 +539,7 @@ async def _model_move(
     match answer:
         case Failure():
             return answer
-        case Choice():
+        case Choice() | None:
             return None
         case NoModel():
             known = profiles(spec)
@@ -580,7 +583,7 @@ async def _escalate(
     answer = await route_step(session_id, view, spec, deps, move.signal)
     if isinstance(answer, Failure):
         return answer
-    if isinstance(answer, Choice):
+    if answer is None or isinstance(answer, Choice):
         return None
     return await _end_in_copy(session_id, view, move.end, spec, deps)
 
@@ -677,7 +680,7 @@ async def _tool_move(
     shown: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
-) -> Failure | None:
+) -> GaveWay | Failure | None:
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
@@ -699,24 +702,8 @@ async def _tool_move(
         return await decide_and_run_reads(
             session_id, view, move, shown, spec, deps, mode, sends
         )
-    name = move.call.call.name
-    opens = app_opened_by(name, spec.connector_sets) is not None
-    if opens or name == USE_ACCOUNT_TOOL:
-        # The core answers it, from the session's events as read this pass.
-        live = live_path(events)
-        why = not_picked_text(move.call.call, move.call.reply_seq, live, spec)
-        openings = WithOpenings(deps.tools, spec, live, listed, why)
-        deps = replace(deps, tools=openings)
-    if name == END_JOB:
-        # Listed only for a job's run, and answered by the core as well.
-        deps = replace(deps, tools=WithJobEnd(deps.tools))
-    if name == CONNECT_APP:
-        connected = {each.whose.service for each in spec.connector_sets}
-        ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
-        deps = replace(deps, tools=WithConnecting(deps.tools, ask))
-    if name in ASKING_TOOLS:
-        read = await _asking_read(view, move.call, events, spec, deps)
-        deps = replace(deps, tools=WithAsking(deps.tools, read))
+    call = move.call
+    deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
     return await _decided_with_what_was_said(
         session_id, view, move, events, shown, spec, deps, mode
     )
@@ -750,7 +737,7 @@ async def _decided_with_what_was_said(
     spec: RunSpec,
     deps: Deps,
     mode: PermissionMode,
-) -> Failure | None:
+) -> GaveWay | Failure | None:
     # Holds the call, and those after it that may be asked about with it, against
     # what you said and what the run has read, and then decides it.
     def heard() -> Heard:
@@ -768,26 +755,109 @@ async def _decided_with_what_was_said(
         carried = carried_over(call, shown[call.call.name], events, view, spec)
         return replace(sends, carried_over=carried)
 
-    following = () if move.approved is not None else calls_after(view, shown)
+    sends = await _by_the_jobs_lines(session_id, view, move, shown, events, deps)
+    if isinstance(sends, Failure):
+        return sends
+    call, wrong = move.call, slip(move.call)
+    entry, first = shown[call.call.name], sends.first
+    unread = first if first is None or first.read is None else None
+    if (
+        unread is not None
+        and wrong is None
+        and goes_by_the_line(session_id, view, call, entry, unread, spec, deps, mode)
+    ):
+        return await read_before_sending(
+            session_id, view, call, unread, events, spec, deps
+        )
     return await decide_and_run(
         session_id,
         view,
         move,
-        shown[move.call.call.name],
+        entry,
         spec,
         deps,
         mode,
-        with_carried(
-            move.call, await leaving(move.call, events, view, spec, deps.name_finder)
-        ),
-        slip(move.call),
+        with_carried(call, await leaving(call, events, view, spec, deps.name_finder)),
+        wrong,
         [
-            NextCall(
-                call, shown[call.call.name], slip(call), with_carried(call, Leaving())
-            )
-            for call in following
+            NextCall(e, shown[e.call.name], slip(e), with_carried(e, Leaving()))
+            for e in sends.after
         ],
+        first or sends.held,
     )
+
+
+async def _with_the_core_s_tools(
+    view: RunView,
+    call: OpenCall,
+    events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> Deps:
+    # The tools that the core answers itself, from the session's own events.
+    name = call.call.name
+    opens = app_opened_by(name, spec.connector_sets) is not None
+    if opens or name == USE_ACCOUNT_TOOL:
+        # The core answers it, from the session's events as read this pass.
+        live = live_path(events)
+        why = not_picked_text(call.call, call.reply_seq, live, spec)
+        openings = WithOpenings(deps.tools, spec, live, listed, why)
+        deps = replace(deps, tools=openings)
+    if name == END_JOB:
+        # Listed only for a job's run, and answered by the core as well.
+        deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == CONNECT_APP:
+        connected = {each.whose.service for each in spec.connector_sets}
+        ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
+        deps = replace(deps, tools=WithConnecting(deps.tools, ask))
+    if name in ASKING_TOOLS:
+        read = await _asking_read(view, call, events, spec, deps)
+        deps = replace(deps, tools=WithAsking(deps.tools, read))
+    return deps
+
+
+@dataclass(frozen=True, slots=True)
+class _Sends:
+    # How a line of the job covers the call at hand, or None, and the calls after
+    # it that may be asked about in the same question. `held` says why the text of
+    # one that no line covers was held earlier.
+    first: Sending | None
+    after: tuple[OpenCall, ...]
+    held: HeldBefore | None = None
+
+
+async def _by_the_jobs_lines(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    shown: Mapping[str, ToolEntry],
+    events: tuple[Event, ...],
+    deps: Deps,
+) -> _Sends | Failure:
+    # With your answer in, nothing is left for a line to say.
+    if move.approved is not None:
+        return _Sends(None, ())
+
+    async def covered(call: OpenCall) -> Sending | None | Failure:
+        waits, entry = move.messages_waiting, shown[call.call.name]
+        return await sending_of(session_id, view, call, entry, events, waits, deps)
+
+    first = await covered(move.call)
+    if isinstance(first, Failure):
+        return first
+    held = held_before(move.call, shown[move.call.call.name], events)
+    after: list[OpenCall] = []
+    for call in calls_after(view, shown):
+        found = await covered(call)
+        if isinstance(found, Failure):
+            return found
+        if found is not None or held_before(call, shown[call.call.name], events):
+            # A send that a line covers has no place in a question, and one that
+            # was held is asked about alone, with the reasons.
+            break
+        after.append(call)
+    return _Sends(first, () if held is not None else tuple(after), held)
 
 
 async def _asking_read(

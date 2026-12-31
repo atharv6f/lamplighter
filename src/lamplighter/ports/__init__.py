@@ -137,6 +137,7 @@ from lamplighter.ports.connector_server import (
     HttpServer,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     ServerTransport,
     SignedInAs,
     SignIn,
@@ -185,6 +186,13 @@ from lamplighter.ports.derived_ids import (
     trace_id_for,
     turned_away_out_id,
     workspace_notice_out_id,
+)
+from lamplighter.ports.diagram_layout import (
+    DiagramLayout,
+    DrawnArrow,
+    DrawnBox,
+    LaidOutDiagram,
+    needs_places,
 )
 from lamplighter.ports.disk_folder_store import (
     DiskFolder,
@@ -270,7 +278,7 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
-from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
@@ -297,8 +305,10 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CameBefore,
     ChangedCall,
     CommentedText,
+    FollowUp,
     HowToAnswer,
     Inbound,
     PullAsk,
@@ -324,6 +334,7 @@ from lamplighter.ports.job_fields import (
     job_json,
     micro_dollars,
     name_from_id,
+    send_places_schema,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -371,6 +382,7 @@ from lamplighter.ports.job_store import (
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
+    json_in_order,
     read_saved_json,
     saved_json,
     saved_size,
@@ -593,6 +605,7 @@ from lamplighter.ports.scheduled_job import (
     DeliverTo,
     NextStep,
     ScheduledJob,
+    SendLine,
     Standing,
     ToldLine,
     Until,
@@ -677,9 +690,11 @@ from lamplighter.ports.slides_layout import (
     TextSpot,
 )
 from lamplighter.ports.standing_fields import (
+    fitting_standing,
     standing_from_json,
     standing_json,
     standing_problem,
+    without_words_of,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -744,6 +759,7 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
+    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -769,6 +785,7 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
+from lamplighter.ports.use_card import UseBy, UseCard, UseCount, UseRow
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_artifact_id,
@@ -800,6 +817,14 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.word_reader import (
+    MOST_WORD_BYTES,
+    MOST_WORD_CHARS,
+    NOT_TEXT,
+    NotText,
+    ReadWordFile,
+    WordReader,
+)
 from lamplighter.ports.workbook_reader import (
     MOST_WORKBOOK_BYTES,
     MOST_WORKBOOK_CELLS,
@@ -862,6 +887,15 @@ __all__ = [
     "EFFORTS",
     "as_effort",
     "in_order",
+    "DiagramLayout",
+    "DrawnArrow",
+    "DrawnBox",
+    "LaidOutDiagram",
+    "needs_places",
+    "UseBy",
+    "UseCard",
+    "UseCount",
+    "UseRow",
     "page_error_name",
     "PageErrorName",
     "PageFault",
@@ -1213,12 +1247,15 @@ __all__ = [
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
+    "SendLine",
+    "SendRule",
     "Weekday",
     "job_from_json",
     "check_job_put",
     "MOST_NAME_CHARS",
     "job_fields",
     "job_from_fields",
+    "send_places_schema",
     "micro_dollars",
     "name_from_id",
     "START_FIELDS",
@@ -1248,6 +1285,8 @@ __all__ = [
     "told_text",
     "standing_from_json",
     "standing_json",
+    "fitting_standing",
+    "without_words_of",
     "standing_problem",
     "zone_names",
     "job_hash",
@@ -1346,6 +1385,7 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
+    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",
@@ -1433,6 +1473,8 @@ __all__ = [
     "AboutKind",
     "AboutThing",
     "HowToAnswer",
+    "CameBefore",
+    "FollowUp",
     "Inbound",
     "ChangedCall",
     "COMMENT_CHANNEL",
@@ -1451,6 +1493,7 @@ __all__ = [
     "ModelEvent",
     "ModelProfile",
     "HealthCheck",
+    "MODEL_HEALTH_SECONDS",
     "hidden_character",
     "ModelRequest",
     "NewEvent",
@@ -1519,6 +1562,7 @@ __all__ = [
     "read_saved_json",
     "no_closed_paths",
     "refused_command",
+    "json_in_order",
     "saved_json",
     "saved_size",
     "to_plain",
@@ -1635,4 +1679,10 @@ __all__ = [
     "ReadTab",
     "ReadWorkbook",
     "WorkbookReader",
+    "WordReader",
+    "ReadWordFile",
+    "NotText",
+    "NOT_TEXT",
+    "MOST_WORD_BYTES",
+    "MOST_WORD_CHARS",
 ]

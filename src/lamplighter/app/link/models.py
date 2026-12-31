@@ -22,7 +22,7 @@ Any other failure of a store is a fault.
 """
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import cast
@@ -33,9 +33,9 @@ from lamplighter.app.chosen_routes import (
     assigned_routes,
     chosen_ladder,
     chosen_routes,
+    kept_models_of,
     models_in_use,
     on_this_mac,
-    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, why_refused
@@ -53,7 +53,8 @@ from lamplighter.app.model_settings import (
     may_be_shown,
     read_model_behaviour,
 )
-from lamplighter.core import ask_health
+from lamplighter.app.thinking_levels import entry_levels, with_efforts
+from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
 from lamplighter.core.link.route_choice import route_choice
@@ -62,6 +63,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     JsonObject,
+    ModelProfile,
     canonical_json,
     owner_wire,
     utc_text,
@@ -107,6 +109,7 @@ async def model_list(
     entries = entries_of(now.active)
     routes = routes_of(now.active)
     in_use = models_in_use(routes)
+    kept = kept_models_of(routes, entries)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
@@ -114,13 +117,23 @@ async def model_list(
         return moved
     health = parts.health()
     watched = [entry.name for entry in entries if entry.name in health]
-    answers = await ask_health(health, watched)
+    answers = await ask_health(health, watched, QUICK_HEALTH_SECONDS)
     down = {name: utc_text(at) for name, at in parts.down().items()}
     absent = parts.not_fetched() | parts.without_file()
     models = tuple(
         _live(_model(entry, _key_set(entry, parts), now), answers, down, absent)
         for entry in entries
     )
+    # One on its way passes its check, since work may wait for it. It answers
+    # nothing yet.
+    coming = parts.coming()
+    can = frozenset(
+        entry.name
+        for entry, model in zip(entries, models, strict=True)
+        if entry.profile.model not in coming and _can_answer(model)
+    )
+    main = in_use.get("main")
+    kept_now = next((name for name in kept if name in can), None)
     return ModelListReturns(
         models=models,
         choice=_choice(entries, routes),
@@ -128,9 +141,12 @@ async def model_list(
             cast(str, route["id"]): tuple(cast(list[str], route["models"]))
             for route in routes
         },
-        main=in_use.get("main"),
+        main=main,
         backup=in_use.get("backup"),
-        private=private_model(routes, names_here(entries)),
+        private=kept[0] if kept else None,
+        # What starts on this Mac never moves to a paid model by itself.
+        answers_now=kept_now if main in kept else _first_that_can(routes, can),
+        private_now=kept_now,
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -360,6 +376,16 @@ def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
     return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
 
 
+def _profile(entry: ModelEntry, now: VersionNow) -> ModelProfile:
+    # A stored config leaves out where a model on this Mac is kept, which may
+    # be all that tells which model it is. A run has that from your settings,
+    # so what they say of its levels is what a run goes by.
+    levels = entry_levels(entry)
+    if not levels.efforts and not isinstance(now.draft, str):
+        levels = now.draft.levels.get(entry.name, levels)
+    return with_efforts(entry.profile, levels)
+
+
 def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
@@ -373,7 +399,7 @@ def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
         key_set=key_set,
         images=entry.profile.images,
         window=entry.profile.window if on_this_mac(entry) else None,
-        thinking=thinking_words(entry.profile),
+        thinking=thinking_words(_profile(entry, now)),
         app=None if entry.yours is None else entry.yours.kind,
     )
 
@@ -403,6 +429,21 @@ def _live(
         thinking=model.thinking,
         app=model.app,
     )
+
+
+def _can_answer(model: Model) -> bool:
+    if model.on_this_mac:
+        return model.up is True and model.here is True
+    return model.key_set is not False
+
+
+def _first_that_can(routes: Sequence[JsonObject], can: Collection[str]) -> str | None:
+    # As a run picks its model: the first on the ladder that is up. The
+    # route of private work has its own.
+    ladders = [
+        cast(list[str], route["models"]) for route in routes if route["when"] != PRIVATE
+    ]
+    return next((name for ladder in ladders for name in ladder if name in can), None)
 
 
 async def _moved_up(log: EventLog, since: str, paid: frozenset[str]) -> int | Failure:

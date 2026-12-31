@@ -16,7 +16,7 @@ public enum ShellBand: Sendable, Equatable {
     /// The service keeps messages and runs nothing: since when, and how
     /// many it kept, when the status says.
     case safeMode(SafeModeFacts?)
-    /// The model on this Mac does not answer.
+    /// A model on this Mac that chats or jobs would use does not answer.
     case modelDown(ModelDown)
     /// The page shows the reader's saved history. The service was last
     /// alive at this time.
@@ -46,8 +46,8 @@ public enum ShellSource: Sendable, Equatable {
 }
 
 /// The bands over a shell's page, top first, from the main source's state,
-/// the source the shell is drawn from, that source's store, and whether the
-/// model on this Mac answers.
+/// the source the shell is drawn from, that source's store, and the model
+/// that chats or jobs miss.
 @MainActor public func shellBands(
     state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil
 ) -> [ShellBand] {
@@ -94,10 +94,8 @@ extension ShellBand {
             "Safe mode. Lamplighter takes your messages but does no work."
                 + (facts.map { keptWords($0, zone: zone) } ?? "")
         case .modelDown(let down):
-            "The model on this Mac is not answering, since " + clockTime(down.since.date, in: zone)
-                + (down.onlyModel
-                    ? ". Nothing can run until it is back."
-                    : ". Chats and jobs on this Mac wait. Other work uses the paid model.")
+            awayName(down.work) + " is not answering, since "
+                + clockTime(down.since.date, in: zone) + ". " + withoutIt(down.work)
                 + (down.ownersApp.map { " " + startsAgain($0) } ?? "")
         case .reader(let lastAlive):
             "Lamplighter is not running. It was last alive at "
@@ -113,6 +111,23 @@ extension ShellBand {
         case .trial(let cap, let capRuns):
             "Trial copy. Its own data and chats" + trialLimits(cap, capRuns)
                 + ". Nothing here touches your real Lamplighter."
+        }
+    }
+
+    private func awayName(_ work: WorkWithoutIt) -> AppWords {
+        switch work {
+        case .stops, .waitsOnThisMac: "The model on this Mac"
+        case .goesToAnother: "Your main model"
+        }
+    }
+
+    private func withoutIt(_ work: WorkWithoutIt) -> AppWords {
+        switch work {
+        case .stops: "Nothing can run until it is back."
+        case .waitsOnThisMac:
+            "Chats and jobs on this Mac wait. Other work uses the paid model."
+        case .goesToAnother:
+            "Another model on this Mac does its work until it is back."
         }
     }
 
@@ -138,8 +153,12 @@ extension ShellBand {
     /// What safe mode's band adds when the status says since when and how
     /// many messages it kept.
     private func keptWords(_ facts: SafeModeFacts, zone: DrawingZone) -> AppWords {
-        " Since " + clockTime(facts.since.date, in: zone) + " it has kept "
-            + (facts.keptMessages == 1
-                ? "1 message" : "\(countWords(facts.keptMessages)) messages") + "."
+        let kept: AppWords =
+            switch facts.keptMessages {
+            case 0: "no messages"
+            case 1: "1 message"
+            default: "\(countWords(facts.keptMessages)) messages"
+            }
+        return " Since " + clockTime(facts.since.date, in: zone) + " it has kept " + kept + "."
     }
 }

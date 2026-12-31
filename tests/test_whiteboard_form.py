@@ -398,3 +398,62 @@ def test_a_change_on_one_box_may_touch_the_whole_board() -> None:
     at = board()
     assert FORM.scope(at, part(at, "b1").part_id) == FORM.scope(at, None)
     assert FORM.scope(at, part_id(999)) == ()
+
+
+def typed(at: ArtifactAt, on: str, words: object) -> ArtifactAt | str:
+    """Give the board once you typed these words on a part, or why it can't be."""
+    settings = json.dumps({"text": words})
+    return asked(at, {"do": "arrange", "part": on, "settings": settings})
+
+
+def first(at: ArtifactAt, kind: str) -> ArtifactPart:
+    """Give the first part of a kind."""
+    return next(p for p in at.parts if p.kind == kind)
+
+
+def test_words_you_type_in_a_box_change_only_those() -> None:
+    at = board()
+    box = part(at, "b3")
+    after = typed(at, box.part_id, "  Pack it\n well \x07")
+    assert isinstance(after, ArtifactAt)
+    now = part(after, "b3")
+    assert (now.body, now.settings) == ({"text": "Pack it well"}, box.settings)
+    others = [p for p in after.parts if p.part_id != box.part_id]
+    assert others == [p for p in at.parts if p.part_id != box.part_id]
+    # A model reads them too, and the same words again are no change.
+    assert "Pack it well" in FORM.written(after, ())
+    assert FORM.arranged(after, now, {"text": "Pack it well"}) == ()
+
+
+def test_words_you_type_on_an_arrow_or_a_group_are_kept() -> None:
+    at = board()
+    for words in ("then", ""):
+        after = typed(at, first(at, "arrow").part_id, words)
+        assert isinstance(after, ArtifactAt)
+        assert first(after, "arrow").body == {"text": words}
+    group = first(at, "group")
+    after = typed(at, group.part_id, "The back room")
+    assert isinstance(after, ArtifactAt)
+    boxes = json.loads(FORM.written(after, ()))["boxes"]
+    assert {b["id"] for b in boxes if b.get("group") == "The back room"} == {"b3", "b5"}
+    edits = FORM.arranged(at, group, {"text": "The back room"})
+    assert isinstance(edits, tuple)
+    # A search finds it by its new name.
+    assert [e.words for e in edits if isinstance(e, WritePart)] == ["The back room"]
+    assert FORM.arranged(at, group, {"text": "Workshop"}) == ()
+
+
+def test_words_that_cannot_stand_there_say_why() -> None:
+    at = board({**ORDER, "boxes": [{**BOXES[0], "group": "Shop"}, *BOXES[1:]]})
+    box, arrow = part(at, "b1").part_id, first(at, "arrow").part_id
+    group = next(p.part_id for p in at.parts if p.name == "Workshop")
+    assert typed(at, box, "x" * 201) == "There is room for 200 characters here."
+    assert typed(at, arrow, "x" * 61) == "There is room for 60 characters here."
+    assert typed(at, group, "x" * 61) == "There is room for 60 characters here."
+    assert typed(at, box, " \n") == typed(at, group, "") == "This can't be empty."
+    assert typed(at, group, "Shop") == "Another group is called Shop already."
+    never = "That part can't be laid out so."
+    assert typed(at, at.parts[0].part_id, "Up") == never
+    assert typed(at, box, None) == typed(at, box, 7) == never
+    both: JsonObject = {"text": "a", "at": {}}
+    assert FORM.arranged(at, part(at, "b1"), both) is None
