@@ -53,21 +53,23 @@ class MailTools(ClubTools):
         return (*found, dataclasses.replace(send, spec=spec, sends=rule))
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        shown = _as_post(arguments) if name == EMAIL else arguments
-        return super().target(SEND if name == EMAIL else name, shown)
+        return super().target(SEND if name == EMAIL else name, _shown(name, arguments))
 
     async def plan(
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
-        return await super().plan(name, _as_post(arguments))
+        return await super().plan(name, _shown(name, arguments))
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return await super().apply(name, _as_post(arguments), plan, confirmed)
+        return await super().apply(name, _shown(name, arguments), plan, confirmed)
 
 
-def _as_post(arguments: JsonObject) -> JsonObject:
+def _shown(name: str, arguments: JsonObject) -> JsonObject:
+    # An email is kept as the post it stands for. A post is one already.
+    if name != EMAIL:
+        return arguments
     people = arguments["to"]
     assert isinstance(people, list)
     text = f"{arguments['subject']}\n{arguments['body']}"

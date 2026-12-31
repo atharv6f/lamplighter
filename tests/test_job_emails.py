@@ -16,10 +16,13 @@ from lamplighter.ports import (
 from tests.job_life_kit import says
 from tests.question_kit import asks
 from tests.send_kit import (
+    CLUB,
+    CLUB_JOB,
     FINE,
     NOTES,
     TOLD,
     Club,
+    post,
 )
 from tests.send_mail_kit import EMAIL, MAIL_JOB, MIRA, WITH_MAIL, MailTools
 from tests.test_job_sends import HELD, write_first
@@ -43,6 +46,13 @@ def test_an_email_to_the_agreed_address_goes_out_and_asks_nobody(club: Club) -> 
     assert isinstance(club.follow(row, FINE, DONE), TurnEnd)
     assert club.posted == [(MIRA, f"{SUBJECT}\n{TOLD}")]
     assert club.cards(row) == []
+
+
+def test_a_post_goes_out_as_before_where_a_mail_account_is_connected() -> None:
+    club = Club(WITH_MAIL, MailTools, CLUB_JOB)
+    row = club.writes(post())
+    assert isinstance(club.follow(row, FINE, says("I told the club.")), TurnEnd)
+    assert club.posted == [(CLUB, TOLD)]
 
 
 @pytest.mark.parametrize(
