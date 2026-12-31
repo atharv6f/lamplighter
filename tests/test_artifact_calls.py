@@ -462,6 +462,9 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     replaced: JsonObject = {"do": "replace", "old": "free", "new": "hot"}
     (result,) = chat.run(change(artifact_id, 1, replaced), session="fifth")
     assert result["tainted"] is True and "Soup is hot." in plain_text(result)
+    # So may the reason for not making one.
+    (refused,) = chat.run(change(artifact_id, 2, replaced), session="sixth")
+    assert refused["outside"] is True and refused["tainted"] is True
 
 
 def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:

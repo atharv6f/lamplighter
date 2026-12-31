@@ -104,25 +104,17 @@ def read_added(
     pieces = _pieces_in(text)
     if pieces is None:
         return None
-    reader, boxes, arrows = _Reader(), list[Box | None](), list[Arrow | None]()
-    for piece in pieces:
-        if not piece.keys() - {"way"} or piece.keys() & {"boxes", "arrows"}:
-            boxes += map(reader.box, reader.listed(piece, "boxes", MOST_BOXES))
-            arrows += map(reader.arrow, reader.listed(piece, "arrows", MOST_ARROWS))
-        elif piece.keys() & {"from", "to"}:
-            arrows.append(reader.arrow(piece))
-        else:
-            boxes.append(reader.box(piece))
-    new = tuple(box for box in boxes if box is not None)
+    if len(pieces) > MOST_BOXES + MOST_ARROWS:
+        return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
+    reader = _Reader()
+    new, arrows = reader.pieces(pieces)
     keys = {*known, *(box.key for box in new)}
 
     def key_of(end: str) -> str:
         return end if end in keys else named.get(end, end)
 
     joined = tuple(
-        Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text)
-        for arrow in arrows
-        if arrow is not None
+        Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text) for arrow in arrows
     )
     # The board's own way stays, whatever a text to add says of it.
     board = Board("down", new, joined)
@@ -231,6 +223,31 @@ def _next_json(text: str, at: int) -> int | None:
 class _Reader:
     """Reads the pieces of a board and keeps what is wrong with them."""
 
+    def pieces(
+        self, pieces: Sequence[Mapping[str, object]]
+    ) -> tuple[tuple[Box, ...], tuple[Arrow, ...]]:
+        """Read boxes, arrows and boards of either, whichever each piece is."""
+        boxes, arrows = list[Box | None](), list[Arrow | None]()
+        for piece in pieces:
+            names = piece.keys()
+            lists, ends = names & {"boxes", "arrows"}, names & {"from", "to"}
+            of_a_box = names & {"shape", "group"}
+            if (lists and (ends or of_a_box or names & {"id", "text"})) or (
+                ends and of_a_box
+            ):
+                self.problems.append(_MIXED)
+            elif lists or not names - {"way"}:
+                boxes += map(self.box, self.listed(piece, "boxes", MOST_BOXES))
+                arrows += map(self.arrow, self.listed(piece, "arrows", MOST_ARROWS))
+            elif ends:
+                arrows.append(self.arrow(piece))
+            else:
+                boxes.append(self.box(piece))
+        return (
+            tuple(box for box in boxes if box is not None),
+            tuple(arrow for arrow in arrows if arrow is not None),
+        )
+
     def __init__(self) -> None:
         self.problems: list[str] = []
 
@@ -315,17 +332,23 @@ def free_key(taken: Collection[str]) -> str:
     return next(key for n in count(1) if (key := f"b{n}") not in taken)
 
 
+_MIXED = (
+    'Write each box and each arrow as an object of its own: a box with "id" and "text",'
+    ' and an arrow with "from" and "to".'
+)
+
+
 def _clashes(board: Board, known: Collection[str] = ()) -> list[str]:
     boxes = Counter(box.key for box in board.boxes)
     keys = {*boxes, *known}
     ways = Counter((arrow.start, arrow.end) for arrow in board.arrows)
+    free = free_key(keys)
     problems = [] if keys else ["A board needs at least one box."]
     problems += [
         f"There are two boxes with the id {k}." for k, n in boxes.items() if n > 1
     ]
     problems += [
-        f"There is a box {k} already. Give a new one an id of its own, such as"
-        f" {free_key(keys)}."
+        f"There is a box {k} already. Give a new one an id of its own, such as {free}."
         for k in boxes
         if k in known
     ]

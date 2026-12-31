@@ -7,6 +7,7 @@ import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import replace
+from typing import cast
 
 import pytest
 
@@ -14,6 +15,7 @@ from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import ArtifactAt, JsonObject, JsonValue, TakeOutPart
 from tests.artifact_forms import CASES, ids_from, made
+from tests.slides.kit import DECK
 
 LETTER = (
     "# Party\n\nWe start at noon.\n\n## Bring\n\n- A chair\n- Soup\n\n## Ask\n\nMarit."
@@ -98,6 +100,7 @@ def test_an_empty_new_beside_the_text_says_nothing(do: str) -> None:
         (None, "## Bring\n\n- A cup"),
         ("Bring", "Bring a chair and soup."),
         ("Bring", "## What to take"),
+        ("We start at noon.", "one"),
     ],
 )
 def test_a_few_new_words_never_take_the_rest_out(part: str | None, new: str) -> None:
@@ -112,11 +115,57 @@ def test_a_whole_text_under_new_is_read_as_the_text() -> None:
     section = "## Take\n\n- A cup"
     write: JsonObject = {"do": "write", "part": id_of(at, "Bring"), "new": section}
     assert section in after(at, write) and "Soup" not in after(at, write)
-    assert after(at, {"do": "write", "new": "# Party\n\nIt is off."}).endswith("off.")
-    board = json.dumps({"boxes": [{"id": "b1", "text": "Order"}]})
+    whole = "# Party\n\nIt is off until May. Marit will write to all of you then."
+    assert after(at, {"do": "write", "new": whole}) == whole
+    boxes = cast(list[JsonValue], STEPS["boxes"])
+    board = json.dumps({**STEPS, "boxes": [*boxes, json.loads(BACK)]})
     for text in (board, f"```json\n{board}\n```"):
         said = after(steps(), {"do": "write", "part": "whiteboard", "new": text})
-        assert len(json.loads(said)["boxes"]) == 1
+        assert len(json.loads(said)["boxes"]) == 3
+    deck = made(CASES["slides"]().form, DECK)
+    fewer = DECK.replace("On 9 of 10", "On 8 of 10")
+    assert "On 8 of 10" in after(deck, {"do": "write", "new": fewer})
+
+
+def test_only_the_new_boxes_never_take_the_others_out() -> None:
+    more = json.dumps(
+        {
+            "boxes": [
+                {"id": f"b{n}", "text": "The customer signs for it"} for n in (3, 4, 5)
+            ]
+        }
+    )
+    at = steps()
+    for part in ("whiteboard", id_of(at, "Courier brings it")):
+        said = why_not(at, {"do": "write", "part": part, "new": more})
+        assert "use add" in said
+
+
+def test_a_piece_of_a_page_is_not_taken_for_the_page() -> None:
+    case = CASES["page"]()
+    at = made(case.form, case.text)
+    piece = f"<p>{'The tip is not in it. ' * 20}</p>"
+    assert "give all of it in text" in why_not(at, {"do": "write", "new": piece})
+    whole = case.text.replace(case.old, case.new)
+    assert after(at, {"do": "write", "new": whole}) == whole
+
+
+def test_a_row_may_give_only_a_cell_as_new() -> None:
+    at = sheet("May")
+    cell = '{"Brings": "Cake"}'
+    long: JsonObject = {
+        "do": "write",
+        "part": id_of(at, "Noor"),
+        "text": json.dumps({"Brings": "Tea with milk for all of us and the children"}),
+    }
+    said = after(at, long, {"do": "write", "part": id_of(at, "Noor"), "new": cell})
+    assert "Noor" in said and "Cake" in said and "Tea" not in said
+
+
+def test_a_whole_table_may_be_given_as_new() -> None:
+    whole = {**table("May"), "note": "Spring"}
+    text = f"```json\n{json.dumps(whole)}\n```"
+    assert "Spring" in after(sheet("May"), {"do": "write", "new": text})
 
 
 @pytest.mark.parametrize("do", ["write", "add"])
@@ -193,8 +242,22 @@ def test_a_new_text_is_not_taken_out_by_a_remove_after_it() -> None:
     assert "wrote" in said and "leave this remove out" in said
     # What the new text leaves out is gone, so to take that out asks nothing more.
     assert "A chair and a cup" in after(at, write, soup)
+    whole: JsonObject = {"do": "write", "part": "document", "text": "# Party\n\nNo."}
+    assert after(at, whole, soup) == "# Party\n\nNo."
     marit: JsonObject = {"do": "remove", "part": id_of(at, "Marit.")}
     assert "Marit" not in after(at, write, marit)
+
+
+def test_a_part_run_together_with_another_is_not_taken_for_out() -> None:
+    at = letter()
+    joined: JsonObject = {
+        "do": "replace",
+        "part": id_of(at, "Bring"),
+        "old": "- A chair\n- Soup",
+        "new": "- A chair, Soup",
+    }
+    said = why_not(at, joined, {"do": "remove", "part": id_of(at, "Soup")})
+    assert "An earlier change of this call takes" in said
 
 
 def test_other_changes_of_a_part_taken_out_are_told_what_did_it() -> None:
@@ -255,7 +318,9 @@ def test_what_is_added_to_a_sheet_of_two_tables_must_name_one(named: str) -> Non
     two = sheet("May", "June")
     may = id_of(two, "May")
     said = why_not(two, add)
-    assert f"May is {may}, June is {id_of(two, 'June')}" in said
+    assert "give that table's id as part" in said
+    # A table's name can be a stranger's words, and a refusal is read as our own.
+    assert "May" not in said and "June" not in said
     tables = json.loads(after(two, {"do": "add", "part": may, "text": more}))["tables"]
     assert [len(each["rows"]) for each in tables] == [3, 2]
 
@@ -322,6 +387,9 @@ def test_what_is_no_box_and_no_arrow_is_told_how_to_add_one(text: str) -> None:
         ('{"text": "Customer sends it back"}', 'needs an "id"'),
         ('{"from": "b2", "text": "return"}', 'needs "from" and "to"'),
         (TO_BACK, "there is no box b3"),
+        (f'{{"boxes": [], "id": "b3", "text": "Back"}}{BACK}', "of its own"),
+        (f'{TO_BACK[:-1]}, "shape": "box"}}', "of its own"),
+        (BACK * 161, "at most 60 boxes"),
         ('{"id": "b2", "text": "Customer"}', "such as b3"),
         (f"{BACK}\n{BACK}", "two boxes with the id b3"),
     ],

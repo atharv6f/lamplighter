@@ -88,21 +88,20 @@ async def edits_for(
     leave. One that can't be made refuses them all, so what is saved is all
     that was asked or nothing. `changes` have passed the tool's schema.
     """
-    at, edits, written = now, list[ArtifactEdit](), frozenset[str]()
+    at, edits, settled = now, list[ArtifactEdit](), frozenset[str]()
     for number, change in enumerate(changes, start=1):
-        asked = _Asked(form, at, apart, change, new_id, written)
+        asked = _Asked(form, at, apart, change, new_id, settled)
         done = await _one(asked)
         if isinstance(done, Failure):
             return done
         if isinstance(done, Refused):
             where = "" if len(changes) == 1 else f"Change {number}: "
-            alone = await _one(replace(asked, at=now, written=frozenset()))
+            alone = await _one(replace(asked, at=now, settled=frozenset()))
             more = f" {_AN_EARLIER_ONE}" if isinstance(alone, tuple) else ""
             return Refused(where + done.why + more)
         if isinstance(done, Unreadable):
             return Refused("\n".join(done.problems))
-        if change.get("do") == "write":
-            written |= asked.written_by_it()
+        settled |= asked.settled_by_it()
         at = with_edits(at, done)
         edits += done
     if now.parts and not at.parts:
@@ -128,7 +127,7 @@ _LEAVES_NOTHING = (
 class _Asked:
     """One change, and all that is needed to make it.
 
-    `written` are the parts that earlier writes of the call wrote anew.
+    `settled` are the parts that earlier changes of the call took out or wrote anew.
     """
 
     form: ArtifactForm
@@ -136,20 +135,17 @@ class _Asked:
     apart: Since
     change: JsonObject
     new_id: NewPartId
-    written: frozenset[str] = frozenset()
+    settled: frozenset[str] = frozenset()
 
-    def written_by_it(self) -> frozenset[str]:
-        """Give the parts that this change writes anew, when it is a write.
-
-        A sheet has none: what the text of a table leaves out stays, so taking a
-        row out after it is a change of its own.
-        """
-        if self.form.type == "sheet":
-            return frozenset()
-        part = self.said("part")
-        # The type's name stands for all of it, as no part does.
-        named = None if part == self.form.type else part
-        return frozenset(self.form.scope(self.at, named))
+    def settled_by_it(self) -> frozenset[str]:
+        """Give the parts whose end this change says, when it takes out or writes."""
+        part, form = self.said("part"), self.form
+        if self.said("do") == "remove" and part is not None:
+            return frozenset(form.carried(self.at, part))
+        if self.said("do") == "write":
+            # The type's name stands for all of it, as no part does.
+            return frozenset(form.scope(self.at, None if part == form.type else part))
+        return frozenset()
 
     def said(self, name: str) -> str | None:
         """Give one of the change's texts, or None when it was left out."""
@@ -205,10 +201,16 @@ async def _one(asked: _Asked) -> _Done:
 def _is_out_already(asked: _Asked) -> bool:
     """Say whether a part to remove went with an earlier change of this call.
 
-    A model that takes out a heading often takes out each part under it as well.
+    A model that takes out a heading often takes out each part under it as well. A
+    part that a replace ran together with another is not out: its words still stand.
     """
     part = asked.said("part")
-    return asked.said("do") == "remove" and part is not None and _went(asked, part)
+    return (
+        asked.said("do") == "remove"
+        and part is not None
+        and part in asked.settled
+        and _went(asked, part)
+    )
 
 
 def _went(asked: _Asked, part: str) -> bool:
@@ -372,8 +374,9 @@ def _remove(asked: _Asked) -> _Done:
     part = asked.said("part")
     if part is None:
         return Refused("remove needs part.")
-    if part in asked.written:
-        # The new text stands, and this would take a piece of it out again.
+    if part in asked.settled and asked.form.type != "sheet":
+        # The new text stands, and this would take a piece of it out again. A sheet
+        # keeps the rows that a table's text leaves out, so there it is a new change.
         return Refused(
             f"An earlier write of this call wrote {part} anew. What its text leaves"
             " out is gone by itself, so leave this remove out."
