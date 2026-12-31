@@ -240,7 +240,7 @@ private struct SkillMenu: View {
 
     var body: some View {
         Menu {
-            Button(SkillsWords.edit.text, action: edit).disabled(whyEditIsOff != nil)
+            editEntry.disabled(whyEditIsOff != nil)
             if let delete { DeleteEntry(ask: delete) }
         } label: {
             IconView(.more, size: .size16)
@@ -253,7 +253,15 @@ private struct SkillMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(Text(verbatim: (whyEditIsOff ?? SkillsWords.more).text))
-        .accessibilityLabel(Text(verbatim: SkillsWords.more.text))
+        .menuForVoiceOver(SkillsWords.more) {
+            if whyEditIsOff == nil { editEntry }
+            if let delete { DeleteEntry(ask: delete) }
+        }
+        .accessibilityHint(Text(verbatim: whyEditIsOff?.text ?? ""))
+    }
+
+    private var editEntry: some View {
+        Button(SkillsWords.edit.text, action: edit)
     }
 }
 

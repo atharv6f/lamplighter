@@ -36,13 +36,7 @@ struct ChatsMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
-        // Without an element of its own a menu drawn as an icon isn't there
-        // at all for VoiceOver. It offers no press either, so what is in it
-        // is among the element's actions.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityActions {
+        .menuForVoiceOver(ChatsInOrderWords.moreAboutChats) {
             if context.makesFolders { newFolder }
             if context.managesChats, !state.everyChat.isEmpty { selectChats }
             if context.managesChats, canDeleteAll { deleteAll }
