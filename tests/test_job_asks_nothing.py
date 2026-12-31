@@ -9,6 +9,7 @@ import pytest
 from lamplighter.core import harness_texts, job_run_spec
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.connector_grant import GrantedSet
+from lamplighter.core.permission_kinds import with_decision
 from lamplighter.core.policy import Rule
 from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.run_spec import RunSpec
@@ -24,6 +25,7 @@ from lamplighter.ports import (
     ToolSpec,
     question_hash,
 )
+from lamplighter.ports.owner_records import PermissionKind
 from tests.asking_tools import QUESTION, AskingTools
 from tests.job_life_kit import JobLife, ends, says
 from tests.question_kit import asks
@@ -63,17 +65,18 @@ class MadeUpTools:
 
     `ran` notes each call that ran, with its arguments as the tool got them.
     `mail` is what the mailbox's one message says, and `by_others` names the skill
-    someone else wrote that `load_skill` gives.
+    someone else wrote that `load_skill` gives. The tools in `off` are not listed.
     """
 
     mail: str = "Hello from mira@example.com."
     by_others: str | None = None
+    off: frozenset[str] = frozenset()
     ran: list[tuple[str, JsonObject]] = field(
         default_factory=list[tuple[str, JsonObject]]
     )
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        return (
+        listed = (
             entry("shell", "irreversible"),
             entry("gmail__get_message", "read"),
             entry("gmail__create_draft", "compensable"),
@@ -81,6 +84,7 @@ class MadeUpTools:
             entry("web_fetch", "read", seen=True),
             entry("load_skill", "read"),
         )
+        return tuple(each for each in listed if each.spec.name not in self.off)
 
     def target(self, name: str, arguments: JsonObject) -> str:
         return name
@@ -168,6 +172,42 @@ def test_a_command_a_rule_of_yours_allows_runs_as_that_rule_lets_it() -> None:
     life.run(asks(COMMAND), ends(), says("Sorted."))
     ((_, given),) = life.tools.ran
     assert UNDO_ONLY not in given
+
+
+PAGE_READ = call("web_fetch", "c4", url=PAGE)
+NEVER: tuple[tuple[PermissionKind, ToolCallPart], ...] = (
+    ("read_websites", PAGE_READ),
+    ("save_drafts", DRAFT),
+    ("run_commands", COMMAND),
+)
+
+
+@pytest.mark.parametrize(("kind", "made"), NEVER)
+def test_never_in_the_settings_wins_over_the_yes_you_gave_earlier(
+    kind: PermissionKind, made: ToolCallPart
+) -> None:
+    life = Life()
+    life.run(asks(MAIL), asks(made), ends(), says("Done."))
+    assert life.tools.names == [MAIL.name, made.name]
+    rules = with_decision(kind, "deny", SHIPPED.rules)
+    assert rules is not None
+    life.spec = dataclasses.replace(SHIPPED, rules=rules)
+    row = life.run(asks(MAIL), asks(made), ends(), says("I left it out."))
+    # The job is as you agreed to it: only the settings changed since.
+    assert life.tools.names == [MAIL.name, made.name, MAIL.name]
+    assert life.results(row)[1]["decision"] == "deny"
+    assert life.questions(row) == 0 and life.waiting_texts(row) == []
+
+
+def test_a_tool_set_to_never_on_its_account_is_gone_from_the_job_too() -> None:
+    life = Life()
+    life.run(asks(MAIL), asks(DRAFT), ends(), says("Drafted."))
+    # The service hands a run no tool that its account's page has on Never.
+    life.tools.off = frozenset({DRAFT.name})
+    row = life.run(asks(MAIL), asks(DRAFT), ends(), says("I left it out."))
+    assert life.tools.names == [MAIL.name, DRAFT.name, MAIL.name]
+    assert life.results(row)[1]["is_error"] is True
+    assert life.questions(row) == 0 and life.waiting_texts(row) == []
 
 
 def test_a_message_of_yours_in_the_job_s_chat_asks_as_a_chat_does() -> None:
