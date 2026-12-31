@@ -13,9 +13,10 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.free_run import begins_free
 from lamplighter.core.link import money_is_used_up, no_run_may_start
-from lamplighter.ports import Failure, Inbound, Sender
+from lamplighter.ports import Failure, HowToAnswer, Inbound, Sender
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import Session
 
 # The channel of every message and press from the owner link.
 MAC_CHANNEL = "mac"
@@ -44,13 +45,14 @@ def mac_message(
     text: str,
     skill: str | None,
     now: str,
+    how: HowToAnswer,
     attached: Attached = NOTHING_ATTACHED,
 ) -> Inbound:
     """Give your message to a session as its inbox row on `mac`.
 
     Its native id is the request's, so a repeat names the same row and
     the same message item. `private` says that only a model on this Mac may read
-    it.
+    it. `how` is how it is answered.
     """
     return Inbound(
         channel=MAC_CHANNEL,
@@ -63,10 +65,16 @@ def mac_message(
         received_at=now,
         private=private,
         skill=skill,
+        how=how,
         images=attached.images,
         files=attached.files,
         links=attached.links,
     )
+
+
+def as_set(session: Session) -> HowToAnswer:
+    """Give how a message to the session is answered, as you set it for the chat."""
+    return HowToAnswer(thinking=session.thinking, answers=session.answers)
 
 
 def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:

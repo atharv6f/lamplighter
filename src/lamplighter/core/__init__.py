@@ -212,6 +212,7 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
+    ModelThinking,
     ModelWriting,
     Observers,
     ToolCallEnded,
@@ -851,6 +852,7 @@ __all__ = [
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
+    "ModelThinking",
     "ModelWriting",
     "Observers",
     "PassDone",
