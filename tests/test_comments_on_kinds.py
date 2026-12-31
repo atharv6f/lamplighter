@@ -153,7 +153,10 @@ def test_a_comment_on_a_thing_in_a_page_says_where_it_is(
     world.connection.close()
     assert told is not None
     where = "They mean one thing in it, the one at `body > button:nth-of-type(2)`."
-    assert f"{where} {says}" in told
+    all_of_it = (
+        "A change is still the whole page written anew, and not this thing alone."
+    )
+    assert f"{where} {says}\n{all_of_it}" in told
 
 
 def test_a_helper_changes_the_cells_of_its_row_alone() -> None:
