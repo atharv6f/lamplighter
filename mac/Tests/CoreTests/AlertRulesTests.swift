@@ -200,7 +200,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     store.applyChanges(event(11, asked("q1", in: "s1"), jobRun("r1")))
     #expect(rules.look(at: store, front: nil, wants: nil).isEmpty)
     #expect(
-        titles(rules.look(at: store, front: nil) { $0 != .question })
+        kinds(rules.look(at: store, front: nil) { $0 != .question })
             == ["A job can't do its work"])
 }
 
@@ -212,7 +212,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     store.applyCaughtUp(WatchCaughtUpParams(pos: 10))
     #expect(rules.look(at: store, front: nil, wants: nil).isEmpty)
     store.applyChanges(event(11, asked("q1", in: "s1")))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A question is waiting"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A question is waiting"])
 }
 
 @MainActor @Test func afterAReconnectOneNotificationCountsWhatArrived() {
