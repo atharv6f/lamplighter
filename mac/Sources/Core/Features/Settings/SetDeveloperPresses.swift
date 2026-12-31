@@ -1,5 +1,5 @@
 // What the owner presses on the developer settings page: the app's switch
-// for Developer in the side menu, a new port for the trace viewer, and the
+// for what chats show, a new port for the trace viewer, and the
 // two things the page opens outside the app.
 
 import LinkRecords
@@ -25,9 +25,9 @@ import Ports
         self.opener = opener
     }
 
-    /// The owner flipped "Show Developer in the side menu". It changes
+    /// The owner flipped "Show tokens and traces in chats". It changes
     /// nothing in the service.
-    public func showDeveloper(_ on: Bool) {
+    public func showInChats(_ on: Bool) {
         switches.set(.showDeveloper, to: on)
     }
 
@@ -46,13 +46,13 @@ import Ports
     /// Whether the page can open anything outside the app.
     public var canOpen: Bool { opener != nil }
 
-    /// The owner pressed "Open Phoenix".
+    /// The owner pressed "Traces".
     public func openViewer(_ address: TraceAddress) async {
         guard let opener else { return }
         lastOpening = await opener.open(address)
     }
 
-    /// The owner pressed "Show in Finder".
+    /// The owner pressed "Open" beside the settings file.
     public func showSettingsFile() async {
         guard let opener else { return }
         lastOpening = await opener.showSettingsFile()

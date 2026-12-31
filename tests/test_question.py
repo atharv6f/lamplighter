@@ -1,5 +1,6 @@
 """The question you see: its summary, its escapes, its limit and its notices."""
 
+import re
 from dataclasses import replace
 
 import pytest
@@ -14,6 +15,7 @@ from lamplighter.core.policy import (
     Decision,
 )
 from lamplighter.core.question import (
+    Summary,
     closed_text,
     escaped,
     minute_text,
@@ -21,7 +23,10 @@ from lamplighter.core.question import (
     set_aside_text,
     stays_open_text,
     summary_of,
+    summary_within,
 )
+from lamplighter.ports import Action, JsonObject
+from tests.test_policy import action
 
 AT = "2026-11-28T09:14:59.999Z"
 NO_RULE_ASK = Decision("ask", NO_RULE, "no rule allows it")
@@ -203,3 +208,53 @@ def test_the_summary_says_which_of_your_accounts_and_why() -> None:
     assert said(given).splitlines()[1] == "In Gmail: Work."
     # With one account of the app there is nothing to say.
     assert said(replace(PICK, several=False)).splitlines()[1:] == ["  q: tide"]
+
+
+def email(body: str, **more: str) -> Action:
+    arguments: JsonObject = {"to": "mira@example.com", "body": body, **more}
+    return action("s__send", "external_message", "s", True, arguments)
+
+
+def test_a_summary_that_fits_is_shown_whole() -> None:
+    call = email("Hello")
+    shown = summary_within(400, call, NO_RULE_ASK, None)
+    whole = summary_of(
+        call.tool, call.action_class, call.outward, call.args, NO_RULE_ASK, None
+    )
+    assert shown == Summary(whole, whole=True)
+    assert summary_within(len(whole), call, NO_RULE_ASK, None).whole
+    assert not summary_within(len(whole) - 1, email("x" * 400), NO_RULE_ASK, None).whole
+
+
+@pytest.mark.parametrize("size", [3_300, 3_400, 5_000, 60_000])
+def test_a_long_text_is_cut_and_says_how_much_is_missing(size: int) -> None:
+    shown = summary_within(3_500, email("x" * size), NO_RULE_ASK, None)
+    if shown.whole:
+        assert "more characters" not in shown.text
+        return
+    assert 3_300 < len(shown.text) <= 3_500
+    assert "  to: mira@example.com" in shown.text
+    found = re.search(
+        r"body: (x+) \[(\d+) more characters. The app on your Mac shows them\]",
+        shown.text,
+    )
+    assert found is not None
+    assert len(found[1]) + int(found[2]) == size
+
+
+def test_two_long_texts_are_both_cut_where_one_is_not_enough() -> None:
+    shown = summary_within(900, email("x" * 2_000, html="y" * 1_500), NO_RULE_ASK, None)
+    assert len(shown.text) <= 900 and shown.text.count("more characters") == 2
+
+
+def test_the_longest_text_is_cut_first_and_a_shorter_one_stays_whole() -> None:
+    subject = "s" * 600
+    call = email("x" * 5_000, a_subject=subject)
+    shown = summary_within(3_500, call, NO_RULE_ASK, None)
+    assert subject in shown.text and shown.text.count("more characters") == 1
+
+
+def test_what_is_long_for_another_reason_stays_too_long() -> None:
+    many = {f"field{n}": "x" * 40 for n in range(50)}
+    shown = summary_within(900, email("Hello", **many), NO_RULE_ASK, None)
+    assert len(shown.text) > 900

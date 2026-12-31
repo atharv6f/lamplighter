@@ -264,7 +264,7 @@ def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
     # everything here needs the switch that does.
     (models,) = [line for line in _part_lines() if line.startswith("- Models")]
     assert "but it may search the web" in models
-    assert "`Keep all work on this Mac` in the app stops that" in models
+    assert "`Work offline` in the app stops that" in models
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:

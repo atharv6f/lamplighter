@@ -76,8 +76,9 @@ def test_putting_the_draft_in_use_by_itself_is_strong_whatever_it_holds() -> Non
     assert "config.use_draft" not in LEVELS
 
 
-# rule.put: "A rule that allows adds standing power and takes the stronger
-# confirmation. A rule that asks or denies takes power away and is a press."
+# permission.set: "Letting through what asked or was refused adds standing power
+# and takes the stronger confirmation. Asking or refusing takes power away and is
+# done at once."
 
 
 def test_a_rule_that_allows_is_strong() -> None:

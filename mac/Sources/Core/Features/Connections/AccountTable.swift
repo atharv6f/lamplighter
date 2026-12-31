@@ -14,6 +14,13 @@ public enum AccountIcon: Sendable, Equatable, CaseIterable {
     case other
 }
 
+extension AccountIcon {
+    /// The icon of an account, from its id.
+    public init(ofAccount server: String) {
+        self = accountEntry(serviceOfAccount(server))?.icon ?? .other
+    }
+}
+
 /// The icon beside what a tool does.
 public enum ToolIcon: Sendable, Equatable, CaseIterable {
     case look, write, star, add, send, code
