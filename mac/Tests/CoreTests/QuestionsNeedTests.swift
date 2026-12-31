@@ -236,6 +236,8 @@ private let now = Date(timeIntervalSince1970: 1_796_825_704)
     await answer.press(1)
     await answer.press(0)
     await answer.press(0)
+    // A second press takes the mark away.
+    #expect(answer.marked == [1])
     await answer.press(0)
     #expect(answer.marked == [0, 1] && sends.sends.isEmpty)
     answer.typed = "And Friday"

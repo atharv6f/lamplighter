@@ -84,6 +84,13 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(artifact.params["artifact"] == .string(plan.rawValue))
 }
 
+@MainActor @Test func onlyAChatTakesItsChecksWithIt() throws {
+    let runner = ActRig().runner
+    let chat: Session = try chatRecord(sessionJSON())
+    #expect(ChatDelete(of: chat, in: Store(), acts: runner).chats == [chat.id])
+    #expect(deletion(ofJob: watch, acts: runner).chats.isEmpty)
+}
+
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
     let asked = deletion(ofJob: watch, acts: ActRig().runner)
     #expect(asked.thing.question == "Delete this job?")

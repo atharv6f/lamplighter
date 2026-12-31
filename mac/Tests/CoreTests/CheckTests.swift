@@ -87,6 +87,19 @@ private func word(_ part: CheckSentencePart?) -> CheckWord? {
         ])
 }
 
+@MainActor @Test func theYesToACheckWaitsForItsWholeSentence() {
+    let client = ActRig().link.client
+    let body = JobsCardBody(draft: ChecksMadeUp.draft(), client: client)
+    #expect(body.isWhole)
+    // The card says these by its sentence and its lines, so it lists them no more.
+    #expect(body.argumentsItShows.isSuperset(of: ["email", "tells", "at_night", "until"]))
+    let cut = WatchPiece(
+        text: MarkedText(text: "Reads email from ", source: .harness, unseen: [], cut: true))
+    let part = WatchWords(sentence: [cut], rows: [], lastMonth: nil)
+    let draft = JobsMadeUp.draft("d", job: "the-lease", checkDrafted: false, watch: part)
+    #expect(!JobsCardBody(draft: draft, client: client).isWhole)
+}
+
 // The list on the page of jobs.
 
 @MainActor private func page(_ jobs: [Job], store: Store = Store()) -> JobsPage? {
