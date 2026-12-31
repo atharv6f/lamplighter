@@ -8,6 +8,7 @@ from typing import Any
 
 from lamplighter.app.link import SignalHub
 from lamplighter.app.link.live_replies import LiveReply
+from lamplighter.app.link.live_thinking import LiveThought
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.core.link import marked, status_record
 from lamplighter.ports import Failure
@@ -48,6 +49,10 @@ class World:
     operations_failing: bool = False
     # What each session's model has written so far, by session.
     writing: dict[str, LiveReply] = field(default_factory=dict[str, LiveReply])
+    thinking: dict[str, LiveThought] = field(default_factory=dict[str, LiveThought])
+    comments: dict[str, records.CommentWork] = field(
+        default_factory=dict[str, records.CommentWork]
+    )
 
     def parts(self) -> SignalParts:
         return SignalParts(
@@ -60,6 +65,8 @@ class World:
             running=self._running,
             operation=self._operation,
             writing=lambda: dict(self.writing),
+            thinking=lambda: dict(self.thinking),
+            comments=lambda: dict(self.comments),
         )
 
     def set_marks(self, revs: dict[records.CollectionName, str]) -> None:
@@ -620,3 +627,62 @@ async def test_a_writing_signal_a_listener_dropped_is_given_at_the_next_gatherin
     hub.writing_changed()
     await settled()
     assert found == [writing_signal("sess-a", reply)]
+
+
+THINKING = records.ThoughtSoFar(
+    text=marked("Made up.", "model"), since="2026-12-09T22:15:04Z", until=None
+)
+
+
+@hubbed
+async def test_what_a_model_thinks_is_told_before_what_it_writes(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    world.thinking = {"sess-a": LiveThought("run-a", 1, THINKING)}
+    world.writing = {"sess-a": live("run-a", 1, "Up")}
+    for _ in range(2):
+        hub.writing_changed()
+        await settled()
+    # The same again is no change.
+    assert found == [
+        records.ThinkingSignal(
+            session="sess-a", run="run-a", step=1, thinking=THINKING
+        ),
+        writing_signal("sess-a", live("run-a", 1, "Up")),
+    ]
+
+
+@hubbed
+async def test_the_work_on_a_comment_is_told_and_so_is_its_end(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    taking = [True]
+
+    def listener(message: records.WatchSignalParams) -> bool:
+        if taking[0]:
+            found.append(message.signal)
+        return taking[0]
+
+    hub.join(listener, STATUS, (), {})
+    work = records.CommentWork(
+        since=THINKING.since, thinking=THINKING, steps=("wrote_change",)
+    )
+    world.comments = {"c-1": work}
+    hub.writing_changed()
+    await settled()
+    world.comments = {}
+    # An end that was dropped is still owed.
+    taking[0] = False
+    hub.writing_changed()
+    await settled()
+    taking[0] = True
+    for _ in range(2):
+        hub.writing_changed()
+        await settled()
+    assert found == [
+        records.CommentWorkSignal(comment="c-1", work=work),
+        records.CommentWorkSignal(comment="c-1", work=None),
+    ]

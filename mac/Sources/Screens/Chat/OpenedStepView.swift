@@ -36,8 +36,7 @@ struct OpenedThoughtView: View {
     var body: some View {
         StepRecord(step: step, place: place) { answer in
             if let words = answer.modelWords {
-                MarkedTextView(
-                    words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+                WrittenText(words, roles: .chatStepSaid, outsideLabel: ShellWords.fromOutside)
             } else {
                 Phrase(WorkWords.noThought, .chatQuiet)
             }

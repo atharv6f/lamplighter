@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from lamplighter.adapters import CountingIds
+from lamplighter.adapters import CountingIds, ScriptedReply
 from lamplighter.adapters.in_memory import (
     InMemoryLedger,
     InMemoryTraceSink,
@@ -64,7 +64,9 @@ from lamplighter.ports import (
     ActChange,
     Failure,
     HealthCheck,
+    ModelRequest,
     OperationStart,
+    TextPart,
     ThingName,
     TraceSink,
     owner_wire,
@@ -81,6 +83,7 @@ from lamplighter.ports.owner_records import (
     Signal,
     StatusGetReturns,
     StatusSignal,
+    ThinkingSignal,
     WaitingSignal,
     WatchSignalParams,
     WritingSignal,
@@ -90,6 +93,7 @@ from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
+from tests.model_samples import REASONING, USAGE
 from tests.owner_link.greeted import HELLO
 from tests.owner_link.own_parts import no_try
 from tests.rollout_kit import override
@@ -665,6 +669,35 @@ def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
             made.clock,
             "send the second answer",
         )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
+def test_what_a_model_thinks_is_signalled_to_the_link(short_tmp: Path) -> None:
+    thought = dataclasses.replace(REASONING, text="A made-up thought.")
+
+    def choose(request: ModelRequest) -> ScriptedReply:
+        del request
+        return ScriptedReply((thought, TextPart("Up.")), "end", USAGE)
+
+    made = served(short_tmp, choose, held=True)
+    heard: list[Signal] = []
+
+    def thinking() -> list[str]:
+        told = [signal for signal in heard if isinstance(signal, ThinkingSignal)]
+        return [s.thinking.text.text for s in told if s.thinking.until is not None]
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+        made.signals[-1].join(hearing(heard), status, (), {})
+        made.api.message("Hello.")
+        await until(lambda: made.model.begun == 1, "ask the model")
+        made.model.release()
+        await until(lambda: thinking() == [thought.text], "signal the thinking")
         stop_politely()
         return await ended(running)
 

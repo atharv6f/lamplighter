@@ -258,6 +258,32 @@ def test_a_chat_begins_with_the_model_set_before_its_first_event() -> None:
     assert _session(fold(begun.fold, log.model(None))).model is None
 
 
+def test_a_chat_shows_how_it_was_last_set_to_answer_also_from_before_it_began() -> None:
+    log = Log()
+    before = fold(new_fold(SESSION, Outside()), log.answering("deep", None))
+    assert before.placed and before.changes == ()
+    begun = fold(before.fold, log.started())
+    assert (_session(begun).thinking, _session(begun).answers) == ("deep", "normal")
+    later = fold(begun.fold, log.answering(None, "short"))
+    assert (_session(later).thinking, _session(later).answers) == ("deep", "short")
+    assert later.changes == (SessionChange(session=_session(later)),)
+
+
+@pytest.mark.parametrize("bad", [("made-up", None), (None, "made-up"), (1, None)])
+def test_an_answering_that_does_not_fit_is_not_placed(
+    bad: tuple[JsonValue, JsonValue],
+) -> None:
+    log = Log()
+    assert not fold(_start(log).fold, log.answering(*bad)).placed
+
+
+def test_an_answering_of_another_session_is_not_placed() -> None:
+    log = Log()
+    begun, said = _start(log).fold, log.answering("deep", None)
+    other = replace(said, payload={**said.payload, "session": "sess-other"})
+    assert not fold(begun, other).placed
+
+
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
     log = Log()
     state = _start(log, mode="ask").fold

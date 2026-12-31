@@ -33,13 +33,15 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
-    `said` is what the model wrote beside the calls, or empty. `picks` is the
-    account each call of a connected app was given, by the call's id.
+    `said` is what the model wrote beside the calls, or empty. `last_words` is what a
+    reply without calls says, or empty. `picks` is the account each call of a
+    connected app was given, by the call's id.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
     said: str
+    last_words: str = ""
     picks: Mapping[str, SavedPick] = field(default_factory=dict[str, SavedPick])
 
 
@@ -65,8 +67,9 @@ class SessionFold:
 
     The side log's newest name, folder and move are kept the same way,
     in `named`, `filed` and `moved_to`, and the model you set for the chat
-    in `chosen_model`, so a session whose first event comes after them, as
-    one filed when it was started does, begins with them.
+    in `chosen_model`, with how much it thinks and how long its answers are in
+    `chosen_thinking` and `chosen_answers`. So a session whose first event
+    comes after them, as one filed when it was started does, begins with them.
 
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
@@ -113,6 +116,8 @@ class SessionFold:
     filed: records.FolderId | None = None
     moved_to: records.Place | None = None
     chosen_model: str | None = None
+    chosen_thinking: records.Thinking = "normal"
+    chosen_answers: records.AnswerStyle = "normal"
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None

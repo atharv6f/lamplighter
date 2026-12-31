@@ -85,6 +85,13 @@
     "went_back": "Put an earlier version back.",
     "undid": "Took back what an earlier version changed."
    }
+  },
+  "CommentStep": {
+   "doc": "One thing done for a comment while it is worked on.",
+   "values": {
+    "wrote_change": "A change that fits is written. It is made together with the answer.",
+    "change_did_not_fit": "A change was written and could not be taken, so it is written again."
+   }
   }
  },
  "record": {
@@ -333,8 +340,28 @@
     ]
    ]
   },
+  "CommentWork": {
+   "doc": "What is being done for a comment now.",
+   "fields": [
+    [
+     "since",
+     "Time",
+     "When this work on it began."
+    ],
+    [
+     "thinking",
+     "ThoughtSoFar?",
+     "What the model thinks, or last thought. Null while nothing is known of it."
+    ],
+    [
+     "steps",
+     "[CommentStep]",
+     "What it did so far, oldest first."
+    ]
+   ]
+  },
   "FolderArtifact": {
-   "doc": "An artifact made in a chat of a folder.",
+   "doc": "An artifact and the chat it was made in.",
    "fields": [
     [
      "artifact",
@@ -755,6 +782,25 @@
      "folder",
      "FolderId",
      "Which folder."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[FolderArtifact]",
+     "The artifacts. Deleted ones are left out."
+    ]
+   ]
+  },
+  "artifact.of_chat": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The artifacts made in a chat, the newest change first. A chat that made none has an empty list, and so has one that is deleted.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which chat."
     ]
    ],
    "result": [
