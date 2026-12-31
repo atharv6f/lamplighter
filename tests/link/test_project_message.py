@@ -17,6 +17,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import first_words
+from lamplighter.core.link.session_fold import NewestReply
 from lamplighter.core.routing import session_started
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -450,6 +451,57 @@ def test_a_reply_says_what_the_model_wrote_after_the_words_its_steps_hold() -> N
     assert answer("Made-up answer.") is None
     assert answer(f"{on_the_way} And more.") is None
     assert answer(on_the_way, "notice") is None
+
+
+RESULT = (
+    "Three mails need you today: Priya asks about Thursday, the library wants its"
+    " atlas back, and Marcus sent the garden's budget."
+)
+
+
+@pytest.mark.parametrize(
+    ("trigger", "last", "text"),
+    [
+        # Left out as the last text tells it again.
+        ("job", RESULT, f"I look.\n\n{RESULT}"),
+        ("repair", f"{RESULT}\n\nMore.", f"I look.\n\n{RESULT}\n\nMore."),
+        ("job", "Done.", f"I look.\n\n{RESULT}\n\nDone."),
+        # A chat's reply leaves nothing out.
+        ("message", RESULT, f"I look.\n\n{RESULT}\n\n{RESULT}"),
+    ],
+)
+def test_the_answer_of_a_job_is_its_last_text_whatever_its_reply_left_out(
+    trigger: str, last: str, text: str
+) -> None:
+    log = Log()
+    state = fold(_started(log, trigger), log.run(trigger=trigger)).fold
+    newest = NewestReply(seq=9, calls=(), said="", last_words=last)
+    state = replace(state, said=("I look.", RESULT), reply=newest)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, "text": text})
+    assert _item(fold(state, event), ReplyItem).answer == marked(last, "model")
+
+
+@pytest.mark.parametrize(
+    ("last", "text", "answer"),
+    [
+        # Saved before a job's reply left anything out.
+        (RESULT, f"{RESULT}\n\n{RESULT}\n\n{RESULT}", RESULT),
+        # Stopped as it wrote the result once more, and stopped between two steps.
+        (RESULT[:60], f"{RESULT}\n\n{RESULT}\n\n{RESULT[:60]}", RESULT[:60]),
+        ("", f"{RESULT}\n\n{RESULT}", ""),
+    ],
+)
+def test_the_answer_of_a_job_whose_reply_left_nothing_out_is_its_last_text(
+    last: str, text: str, answer: str
+) -> None:
+    log = Log()
+    state = fold(_started(log, "job"), log.run(trigger="job")).fold
+    newest = NewestReply(seq=9, calls=(), said="", last_words=last)
+    state = replace(state, said=(RESULT, RESULT), reply=newest)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, "text": text})
+    assert _item(fold(state, event), ReplyItem).answer == marked(answer, "model")
 
 
 def test_a_reply_of_a_run_whose_steps_hold_no_words_is_all_answer() -> None:
