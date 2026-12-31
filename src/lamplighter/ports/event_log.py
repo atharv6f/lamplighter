@@ -119,6 +119,8 @@ class EventLog(Protocol):
       or None when no saved run has that id. A run starts in one session,
       so the answer never changes once given.
     - Every method returns a whole tuple and never a cursor that reads later.
+    - `append` never lets other work of the process go first. So what was read
+      right before it, such as whether a message was taken back, still holds.
     """
 
     async def append(
