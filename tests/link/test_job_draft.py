@@ -20,7 +20,11 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path
-from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.check_drafting import drafted_check_name
 from lamplighter.app.config import Config
 from lamplighter.app.job_drafts import (
@@ -272,6 +276,7 @@ def drafting(
         store,
         repos,
         InMemoryRolloutLedger(),
+        SqliteChangeStore(connection),
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     in_use = version_stores(tmp_path / "version", with_local())
@@ -758,9 +763,9 @@ def test_a_job_kept_here_gets_a_model_elsewhere_only_by_your_yes(
             draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-3"
         )
         first = await made.link.runner.run("job.save", params, "Made-up Mac app")
-        confirm, lines = asked(first, "strong")
+        confirm, lines = asked(first, "press")
         assert (SENDS_OUT, "harness") in lines
-        params = dataclasses.replace(params, confirm=present(confirm))
+        params = dataclasses.replace(params, confirm=confirm)
         assert isinstance(
             await made.link.runner.run("job.save", params, "Made-up Mac app"), dict
         )

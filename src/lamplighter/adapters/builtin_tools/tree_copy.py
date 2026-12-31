@@ -61,6 +61,18 @@ class _Walked:
     size: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class FolderCopy:
+    """The copy taken before a command: its manifest, and what it could not keep.
+
+    `not_kept` are the whole paths of the files and folders whose bytes are not in
+    the store, so no undo could put them back.
+    """
+
+    manifest: BlobHandle
+    not_kept: tuple[str, ...]
+
+
 class FolderCopies:
     """Keeps a copy of the work folder before a command, and its recipe after.
 
@@ -75,7 +87,7 @@ class FolderCopies:
         self._work = work
         self._blobs = blobs
 
-    async def before(self) -> BlobHandle | None | Failure:
+    async def before(self) -> FolderCopy | None | Failure:
         """Keep each file not yet in the store, and save the "before" manifest.
 
         None when the folder or its manifest is past the bounds, and the
@@ -94,11 +106,12 @@ class FolderCopies:
             entry = {**walked.entries[path], "kept": kept, "blob": blob}
             walked.entries[path] = entry
         saved = await self._save(walked.entries)
-        if isinstance(saved, Failure) and saved.kind == "too_large":
-            return None
-        return saved
+        if isinstance(saved, Failure):
+            return None if saved.kind == "too_large" else saved
+        lost = [path for path, each in walked.entries.items() if _is_lost(each)]
+        return FolderCopy(saved, tuple(f"{self._work.root}/{path}" for path in lost))
 
-    async def recipe(self, before: BlobHandle | None) -> JsonObject | None:
+    async def recipe(self, before: FolderCopy | None) -> JsonObject | None:
         """Walk the folder again, and give the undo recipe of the command that ran.
 
         It is `no_copy` when either walk was past the bounds. None when the
@@ -118,7 +131,7 @@ class FolderCopies:
             "kind": "restore_tree",
             "v": 1,
             "root": self._work.root,
-            "before": _handle_json(before),
+            "before": _handle_json(before.manifest),
             "after": _handle_json(after),
         }
 
@@ -155,6 +168,10 @@ class FolderCopies:
         # ASCII escapes, so a name that is not UTF-8 is kept exactly.
         text = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
         return await self._blobs.put(text.encode("ascii"), MANIFEST_TYPE)
+
+
+def _is_lost(entry: JsonObject) -> bool:
+    return entry["kind"] == "other" or entry.get("kept", "yes") != "yes"
 
 
 def _handle(read: _File) -> BlobHandle:

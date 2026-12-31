@@ -1,9 +1,10 @@
 // One job: where it stands as the page's title, then two columns. What it needs
 // the owner for is first, else what it last came to; beside that is what it did
 // lately, what comes next, and what it reads and asks. Every way to change it is
-// in the menu at the top: Change, Run now, Pause or Resume, and Delete. Turning
-// a job back on takes the service's stronger confirmation, whose card is drawn
-// under the head; a job that changes while that card is up takes the prompt back.
+// in the menu at the top: Change, Undo the last change, Run now, Pause or Resume,
+// and Delete. Turning a job back on takes the service's stronger confirmation, and
+// undoing its last change a yes to what comes back. The card of either is drawn
+// under the head; a job that changes while one is up takes the prompt back.
 //
 // What a job makes, such as a table it keeps, will stand where the result does.
 
@@ -20,6 +21,7 @@ struct JobScreen: View {
     /// The parts the gate let in on this page.
     let plugged: [PartLine]
     @State private var controls: JobControls
+    @State private var model: JobModelChange
     @State private var chat: JobPageChat
     @State private var needsYou: NeedsYouPresses
     /// The result picked, by its time's key, or nil for the newest.
@@ -44,6 +46,7 @@ struct JobScreen: View {
         // Made here so the first frame has its controls; SwiftUI keeps the
         // first one.
         _controls = State(initialValue: JobControls(job: job, acts: context.acts))
+        _model = State(initialValue: JobModelChange(job: job, acts: context.acts))
         _chat = State(
             initialValue: JobPageChat(
                 job: job, acts: context.acts, navigation: context.navigation))
@@ -82,6 +85,7 @@ struct JobScreen: View {
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             controls.leave()
+            model.leave()
             chat.leave()
             needsYou.leave()
         }
@@ -144,7 +148,7 @@ struct JobScreen: View {
             now
             columns(facts, results: results)
         }
-        .onChange(of: facts.jobHash) { controls.resuming?.recordChanged() }
+        .onChange(of: facts.jobHash) { controls.jobChanged() }
         .onChange(of: isAtWork) { _, atWork in
             if atWork { controls.runIsAtWork() }
         }
@@ -187,7 +191,7 @@ struct JobScreen: View {
             JobNeedsYou(job: job, plugged: plugged, context: context)
             if waitsForYou {
                 lately(results)
-                JobReachView(facts: facts, job: job, context: context)
+                reach(facts)
             } else {
                 shown(results, under: facts)
             }
@@ -198,7 +202,22 @@ struct JobScreen: View {
             } else {
                 lately(results)
                 JobComingView(coming: facts.coming)
-                JobReachView(facts: facts, job: job, context: context)
+                reach(facts)
+            }
+        }
+    }
+
+    /// What it reads and asks, and under that the model it runs on.
+    private func reach(_ facts: JobFacts) -> some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            JobReachView(facts: facts, job: job, context: context)
+            if case .loaded(let answer) = context.source.loader.state(
+                Calls.jobGet, JobGetParams(job: job))
+            {
+                JobModelRow(
+                    change: model, job: answer.job, isAtWork: isAtWork,
+                    runNow: offersRunNow ? { Task { await controls.runNow() } } : nil,
+                    context: context)
             }
         }
     }
@@ -221,6 +240,12 @@ struct JobScreen: View {
         !isAtWork && controls.isStarting(context.source.loader.list(Calls.jobRuns, runs))
     }
 
+    /// While a run works its Stop is on the page, and a second run is not
+    /// offered.
+    private var offersRunNow: Bool {
+        controls.runningNow != nil && !isAtWork && !isStarting
+    }
+
     /// The menu of what can be done with the job.
     private func menuDots(_ facts: JobFacts) -> some View {
         IconButton(.more, JobsWords.moreAboutJob) { menuOpen.toggle() }
@@ -233,9 +258,10 @@ struct JobScreen: View {
         if context.opens(.jobEdit(job)) {
             entry(JobsWords.change) { context.navigation.open(.jobEdit(job)) }
         }
-        // While a run works its Stop is on the page, and a second run is not
-        // offered.
-        if controls.runningNow != nil, !isAtWork, !isStarting {
+        if facts.canUndo, controls.puttingBack != nil {
+            entry(JobsWords.undoTheLastChange) { putBack(facts) }
+        }
+        if offersRunNow {
             entry(JobsWords.runNow) { Task { await controls.runNow() } }
         }
         if facts.going == .on, controls.pausing != nil {
@@ -261,16 +287,18 @@ struct JobScreen: View {
 
     /// Sends the act; the read that follows changes the page.
     private func turn(on: Bool, _ facts: JobFacts) {
-        Task {
-            await controls.turn(on: on, shown: facts.jobHash) { [context, job] in
-                if case .loaded(let answer) = context.source.loader.state(
-                    Calls.jobGet, JobGetParams(job: job))
-                {
-                    return answer.job.jobHash
-                }
-                return nil
-            }
-        }
+        Task { await controls.turn(on: on, shown: facts.jobHash) { shownNow } }
+    }
+
+    private func putBack(_ facts: JobFacts) {
+        Task { await controls.putBack(shown: facts.jobHash) { shownNow } }
+    }
+
+    /// The mark of the job as the page draws it by now.
+    private var shownNow: Hash? {
+        let read = context.source.loader.state(Calls.jobGet, JobGetParams(job: job))
+        guard case .loaded(let answer) = read else { return nil }
+        return answer.job.jobHash
     }
 }
 
@@ -330,44 +358,24 @@ private struct JobPageChatBox: View {
     }
 }
 
-/// Under the head: the card of the confirmation that turns the job back on,
-/// and the lines after each act with what they offer.
+/// Under the head: the card of the confirmation that turns the job back on or
+/// undoes its last change, and the lines after each act with what they offer.
 private struct JobAfterView: View {
     let controls: JobControls
     let zone: DrawingZone
 
     var body: some View {
         if let resuming = controls.resuming {
-            if let card = resuming.card {
-                ChallengeCardView(
-                    card: card, state: resuming.state, zone: zone,
-                    confirm: { Task { await resuming.pressConfirming() } },
-                    cancel: { resuming.cancel() })
-            }
-            after(resuming.state, resuming.canTryAgain, resuming.proofNotPossible) {
-                Task { await resuming.tryAgain() }
-            }
+            PageActAfter(control: resuming, zone: zone, pressAgain: nil)
+        }
+        if let puttingBack = controls.puttingBack {
+            PageActAfter(control: puttingBack, zone: zone, pressAgain: nil)
         }
         if let pausing = controls.pausing {
-            after(pausing.state, pausing.canTryAgain, pausing.proofNotPossible) {
-                Task { await pausing.tryAgain() }
-            }
+            PageActAfter(control: pausing, zone: zone, pressAgain: nil)
         }
         if let running = controls.runningNow {
-            after(running.state, running.canTryAgain, running.proofNotPossible) {
-                Task { await running.tryAgain() }
-            }
-        }
-    }
-
-    @ViewBuilder private func after(
-        _ state: ActState, _ canTryAgain: Bool, _ proofNotPossible: Bool,
-        tryAgain: @escaping @MainActor () -> Void
-    ) -> some View {
-        if let after = actAfter(
-            state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
-        {
-            ActAfterLines(after, drawing: [.tryAgain]) { _ in tryAgain() }
+            PageActAfter(control: running, zone: zone, pressAgain: nil)
         }
     }
 }

@@ -65,7 +65,7 @@ from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
-from lamplighter.core.taint import holds_others_skill, holds_outside_text
+from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
 from lamplighter.core.user_message import is_typed
@@ -430,8 +430,9 @@ class RunView:
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
-    the first such event, or None. `others_skill` says a result gave it a
-    skill someone else wrote. `workspace_marks` are the marks the
+    the first such event, or None. `others_skills` are the skills
+    someone else wrote that a result gave it, and `jobs_skills` those that its
+    job's own briefs name. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
     `your_words` are the seq and the text of each of your messages in the
@@ -513,7 +514,8 @@ class RunView:
     )
     tainted: bool = False
     tainted_from: int | None = None
-    others_skill: bool = False
+    others_skills: frozenset[str] = frozenset()
+    jobs_skills: frozenset[str] = frozenset()
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
     tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
@@ -644,7 +646,8 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
-            others_skill=any(holds_others_skill(event) for event in events),
+            others_skills=others_skills(events),
+            jobs_skills=skills_of_the_job(events),
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
             your_words=_your_words(live),
@@ -773,7 +776,8 @@ def _run_view(
         sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
-        others_skill=base.others_skill,
+        others_skills=base.others_skills,
+        jobs_skills=base.jobs_skills,
         workspace_marks=base.workspace_marks,
         tests=base.tests,
         your_words=base.your_words,

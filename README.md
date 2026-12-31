@@ -234,11 +234,11 @@ What a job holds:
 | What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
 | Where it replies | Your phone | Your phone or this Mac |
 | Kept on this Mac | | Set by itself when a chat on a model on this Mac makes the job, or a run of it starts on one. It then runs only there until you say otherwise |
-| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (puts each change to you after its reply) or `read_only` (refuses every change) |
 | Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
 | Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
 | Catching up | 12 hours | How late a missed occurrence may still run |
-| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Waiting | 72 hours | How long a question about what the run put aside waits for your yes |
 | Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
 | Accounts | None | The connector tools its runs may call |
 | Skill | None | The one skill its runs work by |

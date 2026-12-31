@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteJobLedger
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.jobs_parts import JobsParts
@@ -297,6 +297,7 @@ def _job_bench(
         tmp_path,
         NO_REPOS,
         InMemoryRolloutLedger(),
+        SqliteChangeStore(made.connection),
     )
     parts = dataclasses.replace(made.context.feed.parts, outside=outside)
     version = version_stores(tmp_path / "version", settings or GOOD)

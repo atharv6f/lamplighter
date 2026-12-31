@@ -467,12 +467,12 @@ def test_a_description_that_is_not_one_line_is_refused(
     assert refused(found) == "The description is one line, with no tab or break."
 
 
-def test_a_skill_too_long_for_its_question_is_refused_and_not_stored(
+def test_a_skill_too_long_for_its_question_is_shown_whole_in_the_app_alone(
     tmp_path: Path,
 ) -> None:
     kit = kit_of(tmp_path)
     # Within the change rules, but each break, indent and accent is shown
-    # escaped, so the question would pass its most.
+    # escaped, so the question can't hold it.
     line = (
         "  - Lis le journal inventé en entier, puis écris à son sujet, sans rien"
         " sauter.\n"
@@ -481,8 +481,8 @@ def test_a_skill_too_long_for_its_question_is_refused_and_not_stored(
     assert len(long_body) < 4_000
     assert isinstance(planned(kit, proposed(body=long_body)), Plan)
     ended, events = run_with_skill_tool(kit, SPEC, asked_for(body=long_body))
-    assert isinstance(ended, TurnEnd)
-    assert of_type(events, "approval_asked") == []
-    (found,) = results(events)
-    assert (found["harness"], found["rule_id"]) == ("denied", "too_long_to_show")
+    assert isinstance(ended, Waiting)
+    (asked,) = of_type(events, "approval_asked")
+    assert asked.payload["only_on_mac"] is True
+    assert "The app on your Mac shows them" in str(asked.payload["summary"])
     assert kit.candidates() == []
