@@ -302,7 +302,7 @@ private struct AccountUseCard: View {
     var body: some View {
         SettingsGroup {
             SettingsRow {
-                Phrase(AccountWords.usesIt, .itemTitle)
+                Phrase(AccountWords.usesIt, .settingName)
             } control: {
                 SettingsPicker(
                     shown: AccountChoices.use.shown(page.use),
@@ -321,7 +321,7 @@ private struct AccountUseCard: View {
 
     private func mainRow(_ main: MainAccount) -> some View {
         SettingsRow {
-            MemoryLineText(main.title, role: .itemTitle)
+            MemoryLineText(main.title, role: .settingName)
         } control: {
             Toggle(
                 isOn: Binding(

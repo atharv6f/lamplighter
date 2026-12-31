@@ -122,7 +122,7 @@ struct AnswerPicker: View {
             choices: line.choices.compactMap { choice in
                 AccountChoices.answer.words[choice].map { (value: choice, words: $0) }
             },
-            chosen: answer, spoken: MemoryLineText.drawn(spoken), pick: pick
+            chosen: answer, spoken: MemoryLineText.drawn(spoken), role: .said, pick: pick
         )
     }
 
