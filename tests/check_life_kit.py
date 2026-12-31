@@ -144,9 +144,10 @@ class CheckLife(CheckChat):
         self, own_model: str | None
     ) -> Mapping[str, HealthCheck] | None | Failure:
         del own_model
-        return {"local": self._up} if self.here else None
+        return {"local": self} if self.here else None
 
-    async def _up(self) -> Failure | None:
+    async def health(self) -> Failure | None:
+        """Say that the made-up model on this Mac is up."""
         return None
 
     async def _skills(self) -> frozenset[str] | None | Failure:
