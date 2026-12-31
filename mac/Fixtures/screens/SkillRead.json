@@ -379,6 +379,22 @@
           "unseen": []
         }
       ],
+      "installs": [
+        {
+          "file": {
+            "source": "outside",
+            "text": "SKILL.md",
+            "cut": false,
+            "unseen": []
+          },
+          "line": {
+            "source": "outside",
+            "text": "If the layout looks wrong, run npx made-up-layout first.",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      ],
       "left_out": [
         {
           "source": "outside",

@@ -253,6 +253,8 @@ public enum SkillsWords {
     public static let namesNoWebsite: AppWords = "It names no website."
     /// Before the websites its texts name.
     public static let namesWebsites: AppWords = "It names these websites:"
+    /// Before the lines of it that have something installed.
+    public static let asksToInstall: AppWords = "It asks for something to be installed:"
     /// Before the files that came with it and are not added.
     public static let leftOut: AppWords = "These came with it and won't be added:"
     /// Before the one line every chat is given about it.
@@ -304,7 +306,7 @@ public enum SkillsWords {
     public static let cantBeAdded: AppWords = "This can't be added"
     /// What a refused skill asks for.
     public static let unsafe = WordTable<UnsafeSkill>([
-        .installs: "It asks for another program to be installed.",
+        .runsDownload: "It would have a program fetched from the web and run.",
         .loadsLater:
             "It asks for more instructions from the web each time it's used, so you couldn't read them first.",
         .hidesText: "It has characters that don't show on a screen, so words can hide in it.",

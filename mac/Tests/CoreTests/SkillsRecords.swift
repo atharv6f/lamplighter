@@ -38,6 +38,9 @@ func madeUpFoundSkill(
         description: outsideText("How to write up a meeting."),
         cameFrom: outsideText("github.com/open-skills"), writtenBy: writtenBy.map(outsideText),
         text: outsideText(text), files: files, websites: [outsideText("example.com")],
+        installs: [
+            SkillInstall(file: outsideText("SKILL.md"), line: outsideText("Run npx tidy first."))
+        ],
         leftOut: [outsideText("tidy.py")])
 }
 

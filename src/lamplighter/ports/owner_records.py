@@ -1217,9 +1217,9 @@ SKILL_STATE_VALUES: tuple[SkillState, ...] = (
 )
 
 # Why a skill someone else wrote is refused whole.
-type UnsafeSkill = Literal["installs", "loads_later", "hides_text"]
+type UnsafeSkill = Literal["runs_download", "loads_later", "hides_text"]
 UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
-    "installs",
+    "runs_download",
     "loads_later",
     "hides_text",
 )
@@ -6067,9 +6067,24 @@ class FoundSkill:
     # The sites its texts name, by their host.
     websites: tuple[MarkedText, ...]
 
-    # The files that are not added, by name: programs, pictures and any other file that
-    # is no text.
+    # The lines that have something installed, in the order they stand. The owner
+    # decides by them.
+    installs: tuple[SkillInstall, ...]
+
+    # The files that are not added, by name: programs, pictures, and texts its
+    # instructions don't name.
     left_out: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillInstall:
+    """A line of a skill someone else wrote that has something installed."""
+
+    # The file the line stands in.
+    file: MarkedText
+
+    # The line.
+    line: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

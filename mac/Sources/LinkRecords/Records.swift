@@ -8582,12 +8582,15 @@ public struct FoundSkill: Codable, Sendable, Equatable {
     /// The sites its texts name, by their host.
     public let websites: [MarkedText]
 
-    /// The files that are not added, by name: programs, pictures and any other file that is no
-    /// text.
+    /// The lines that have something installed, in the order they stand. The owner decides by them.
+    public let installs: [SkillInstall]
+
+    /// The files that are not added, by name: programs, pictures, and texts its instructions don't
+    /// name.
     public let leftOut: [MarkedText]
 
     /// Makes the record from its fields.
-    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], leftOut: [MarkedText]) {
+    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], installs: [SkillInstall], leftOut: [MarkedText]) {
         self.found = found
         self.name = name
         self.description = description
@@ -8596,6 +8599,7 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         self.text = text
         self.files = files
         self.websites = websites
+        self.installs = installs
         self.leftOut = leftOut
     }
 
@@ -8608,7 +8612,28 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         case text
         case files
         case websites
+        case installs
         case leftOut = "left_out"
+    }
+}
+
+/// A line of a skill someone else wrote that has something installed.
+public struct SkillInstall: Codable, Sendable, Equatable {
+    /// The file the line stands in.
+    public let file: MarkedText
+
+    /// The line.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(file: MarkedText, line: MarkedText) {
+        self.file = file
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case file
+        case line
     }
 }
 

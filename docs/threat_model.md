@@ -166,8 +166,10 @@ A skill someone else wrote is added on the Skills page, and nowhere else:
 
 - It is looked at first. Nothing in it runs, and nothing is saved. The page shows what a chat that uses it can reach, before what the skill says.
 - What is added is the exact text that was shown, by its hash. A newer version at the same link is a new skill to look at.
+- The skill is its SKILL.md, the texts in its `references` folder, and each text those name. A link can lead to a whole repository, and the rest of it is left out, listed, and not judged: no chat will read it.
 - Only its texts are kept, with its name, its one line and the author it names. Its programs are left out and listed. The rest of its header, such as tools it wants allowed, is dropped.
-- It is refused whole, with the line shown, when it asks for a program to be installed, sends the agent to more instructions on the web, or holds a character nobody can see. This is a net and not a wall: it finds the usual ways of asking, in English, and another wording gets past it.
+- It is refused whole, with the line shown, when it has a program fetched from the web and run, sends the agent to more instructions on the web, or holds a character nobody can see. This is a net and not a wall: it finds the usual ways of asking, in English, and another wording gets past it.
+- A line that has a package manager install something doesn't refuse it. Each such line is shown with its file before you add the skill, and you decide. Adding it installs nothing: a command in a chat has no network.
 - The wall is what a chat can do once the skill is loaded. A call that leaves this Mac asks you each time, a read of a page or of your mail too. A helper that reads the web asks once, as it starts, and the question shows all it is told. A command still has no network. The skill can still have the agent write wrong things in the work folder, and it can put false words in a reply.
 - Its marks stand in its own file, and your edits keep them. No model may rewrite such a skill as a whole, since the new text would lose them. A new skill that a chat proposes after reading one is marked as written after outside text, but no longer as someone else's.
 
