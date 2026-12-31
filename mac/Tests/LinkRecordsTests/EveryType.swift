@@ -202,6 +202,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "Skill": { try JSONEncoder().encode(try JSONDecoder().decode(Skill.self, from: $0)) },
     "SkillUse": { try JSONEncoder().encode(try JSONDecoder().decode(SkillUse.self, from: $0)) },
     "SkillVersion": { try JSONEncoder().encode(try JSONDecoder().decode(SkillVersion.self, from: $0)) },
+    "SkillFromChat": { try JSONEncoder().encode(try JSONDecoder().decode(SkillFromChat.self, from: $0)) },
     "SkillFile": { try JSONEncoder().encode(try JSONDecoder().decode(SkillFile.self, from: $0)) },
     "FoundSkill": { try JSONEncoder().encode(try JSONDecoder().decode(FoundSkill.self, from: $0)) },
     "SkillInstall": { try JSONEncoder().encode(try JSONDecoder().decode(SkillInstall.self, from: $0)) },

@@ -13595,6 +13595,27 @@
    }
   }
  },
+ "SkillFromChat": {
+  "said": [
+   {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  ],
+  "session": "made-up SessionId"
+ },
  "SkillGetParams": {
   "name": "made-up SkillName"
  },
@@ -13615,6 +13636,21 @@
     }
    }
   ],
+  "from_chat": {
+   "said": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
+   "session": "made-up SessionId"
+  },
   "skill": {
    "asked": 7,
    "author": "someone_else",
@@ -13717,6 +13753,10 @@
   "versions": [
    {
     "author": "someone_else",
+    "from_chat": {
+     "said": [],
+     "session": "made-up SessionId"
+    },
     "saved_at": "2026-12-09T22:15:04Z",
     "skill_rev": "made-up Rev",
     "text": {
@@ -14460,6 +14500,21 @@
  },
  "SkillVersion": {
   "author": "someone_else",
+  "from_chat": {
+   "said": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
+   "session": "made-up SessionId"
+  },
   "saved_at": "2026-12-09T22:15:04Z",
   "skill_rev": "made-up Rev",
   "text": {

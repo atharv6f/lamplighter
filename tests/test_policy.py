@@ -371,6 +371,8 @@ def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
+            "from_chat": "chat-1",
+            "from_run": "run-1",
         }
 
 

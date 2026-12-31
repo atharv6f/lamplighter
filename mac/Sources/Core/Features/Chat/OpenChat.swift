@@ -180,10 +180,13 @@ import Words
     }
 
     /// What the owner typed goes to the part they pressed, and not to the
-    /// chat. A text that saved nothing comes back into an empty composer.
+    /// chat. A text that saved nothing comes back into an empty composer. A
+    /// comment takes no skill, and one left here would go with the message
+    /// after it.
     private func sendComment() async {
         let text = draft
         draft = ""
+        pickedSkill = nil
         await comments.send(text)
     }
 
@@ -336,8 +339,10 @@ import Words
         return nil
     }
 
-    /// The owner left the chat. Nothing more is sent by itself.
+    /// The owner left the chat. Nothing more is sent by itself. A skill picked
+    /// for a message they never wrote is let go, so it can't join another days later.
     public func close() {
+        if !unsent.isWritten { pickedSkill = nil }
         timeline.close()
         sends?.leave()
         stop?.leave()

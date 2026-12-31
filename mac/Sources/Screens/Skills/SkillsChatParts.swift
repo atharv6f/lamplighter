@@ -201,9 +201,9 @@ private struct SkillsPickedLine: View {
 
     var body: some View {
         if let skill = picking.pickedSkill {
-            HStack(spacing: Space.related) {
-                Phrase(SkillsWords.pickedFor, .said)
-                RecordTextView(RecordText(skill.rawValue), role: .said)
+            LinkChipFace(icon: .book) {
+                Phrase(SkillsWords.pickedFor, .linkChipDetail)
+                RecordTextView(RecordText(skill.rawValue), role: .linkChip)
                 IconButton(.close, SkillsWords.dropPick, size: .small) {
                     picking.pickedSkill = nil
                 }

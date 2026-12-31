@@ -41,7 +41,7 @@ from lamplighter.app.service import (
     session_toolings,
     store_tools,
 )
-from lamplighter.app.skill_changing import SkillChanges
+from lamplighter.app.skill_tools import SkillTools
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS, GivesWay, GoesFirst, worker
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY, SESSION_STARTED
@@ -92,6 +92,7 @@ from tests.service_kit import (
     until_in_time,
     wired_as_main,
 )
+from tests.skill_kit import Deleted
 from tests.sqlite.helpers import opened
 from tests.waiting_clock import settle
 
@@ -647,14 +648,14 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         asker="private_run",
         starts_here=never_here,
     )
-    changes = SkillChanges(version_stores(made.folder), lambda: None)
+    skills = SkillTools(version_stores(made.folder), Deleted(), lambda: None)
     on_store = store_tools(
         made.parts,
         stores,
         lambda: "UTC",
         lambda: True,
         on_jobs,
-        (changes,),
+        (skills,),
         lambda: ZoneInfo("UTC"),
     )
     blobs = stores.stores.blobs

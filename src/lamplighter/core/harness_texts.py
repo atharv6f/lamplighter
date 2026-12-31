@@ -1131,7 +1131,12 @@ LOAD_SKILL_LINE = (
 
 def picked_skill(name: str) -> str:
     """Give the line over a message for which you picked a skill by name."""
-    return f"[Use the skill {name} for this message: load it before you answer.]"
+    # The next message may be about something else, and an earlier one may have had
+    # the same skill loaded, whose text then stands in the chat still.
+    return (
+        f"[Use the skill {name} for this message only. If its instructions are not"
+        " above, load it before you answer.]"
+    )
 
 
 SUMMARY_NOTE = (

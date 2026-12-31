@@ -22,7 +22,7 @@ public enum SkillsWords {
     /// What the list says when no skill in use fits what was typed.
     public static let noSkillFits: AppWords = "No skill in use has that name."
     /// In the composer, before the skill picked for the next message.
-    public static let pickedFor: AppWords = "With the skill"
+    public static let pickedFor: AppWords = "Skill for this message:"
     /// Drops the skill picked.
     public static let dropPick: AppWords = "Don't use it"
     /// By the card of a question that saves a skill, besides "Write it

@@ -77,6 +77,8 @@ UNKNOWN_ADDRESS = "unknown_address"
 WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
+# The tools that write a skill, whose versions name the chat they were asked for in.
+_SKILL_TOOLS = frozenset({"propose_skill", "change_skill"})
 # What you said of a tool on its account's page, that a change in an account asks
 # as others see it or nothing puts it back, and that every change asks in an
 # account an organization runs.
@@ -425,13 +427,16 @@ def with_marks(
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
-    A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside. `run` is the session's id and the run's. A job
-    keeps the session, and `message`, the seq of your message the call
-    answers, so its page can show where you told it. The chat a job was set up
-    in never changes. The list of a job's changes keeps the run.
+    A skill keeps the outside mark in its own file. `run` is the session's
+    id and the run's. A job keeps the session, and `message`, the seq of your
+    message the call answers, so its page can show where you told it. The chat
+    a job was set up in never changes. The list of a job's changes keeps the run.
+    A skill's versions keep the session and the run, so all that one ask changed
+    is one version, which names its chat.
     """
     marked = {**arguments, "private": private, "outside": tainted}
+    if name in _SKILL_TOOLS:
+        marked["from_chat"], marked["from_run"] = run
     if name not in _JOB_WORDS:
         return marked
     # A number the model gave is never kept, also when there is none to put in.

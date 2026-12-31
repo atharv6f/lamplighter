@@ -249,6 +249,22 @@ private func comment(
     #expect(rig.comments.rows.map(\.words) == [.saved(text("waiting 1"))])
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aSkillPickedBesideACommentDoesNotWaitForTheNextMessage()
+    async throws
+{
+    let rig = ChatRig()
+    let farEnd = await rig.connect()
+    rig.chat.comments.press(press(part(2).rawValue, words: "bread"), in: try shown())
+    rig.chat.pick(SkillName(rawValue: "made-up-skill"))
+    rig.chat.draft = "Shorter"
+    async let sent: Void = rig.chat.send()
+    let call = await sentCall(farEnd)
+    #expect(call["method"] == .string("artifact.comment"))
+    #expect(rig.chat.pickedSkill == nil)
+    await farEnd.write(refusalLine(callNumber(call), kind: "invalid_input", reason: "no_such"))
+    await sent
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aCommentThatWasNotTakenComesBackWithItsPart()
     async throws
 {

@@ -8517,14 +8517,18 @@ public struct SkillVersion: Codable, Sendable, Equatable {
     /// Who wrote it.
     public let author: SkillAuthor
 
+    /// The ask in a chat that made it, when one did.
+    public let fromChat: SkillFromChat?
+
     /// The text.
     public let text: MarkedText
 
     /// Makes the record from its fields.
-    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, text: MarkedText) {
+    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, fromChat: SkillFromChat? = nil, text: MarkedText) {
         self.skillRev = skillRev
         self.savedAt = savedAt
         self.author = author
+        self.fromChat = fromChat
         self.text = text
     }
 
@@ -8532,7 +8536,28 @@ public struct SkillVersion: Codable, Sendable, Equatable {
         case skillRev = "skill_rev"
         case savedAt = "saved_at"
         case author
+        case fromChat = "from_chat"
         case text
+    }
+}
+
+/// What one ask in a chat did to a skill. All it changed is one version.
+public struct SkillFromChat: Codable, Sendable, Equatable {
+    /// The chat.
+    public let session: SessionId
+
+    /// What changed, in Lamplighter's words, a line for each time it saved.
+    public let said: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, said: [MarkedText]) {
+        self.session = session
+        self.said = said
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case said
     }
 }
 
