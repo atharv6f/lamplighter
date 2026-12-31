@@ -43,11 +43,12 @@ public func sizeWords(bytes: Int) -> AppWords {
 public func tokensWords(_ tokens: Int) -> AppWords {
     let isPower = tokens % 1_000 != 0 && tokens % 1_024 == 0
     let thousand = isPower ? 1_024 : 1_000
-    let thousands = (tokens + thousand / 2) / thousand
+    // The number is an app's word for its model, so no sum here may run over.
+    let thousands = tokens / thousand + (tokens % thousand >= thousand / 2 ? 1 : 0)
     guard thousands >= 1 else { return countWords(tokens) }
     guard thousands >= thousand else { return "\(countWords(thousands))K" }
-    let million = thousand * thousand
-    let hundredths = (tokens * 100 + million / 2) / million
+    let million = Double(thousand * thousand)
+    let hundredths = Int((Double(tokens) / million * 100).rounded())
     let (whole, rest) = (countWords(hundredths / 100), hundredths % 100)
     if rest == 0 { return "\(whole)M" }
     if rest % 10 == 0 { return "\(whole).\(AppWords(rest / 10))M" }
@@ -59,7 +60,9 @@ public func tokensWords(_ tokens: Int) -> AppWords {
 public func modelSizeWords(bytes: Int) -> AppWords {
     let gigabyte = 1_000_000_000
     guard bytes >= gigabyte else { return sizeWords(bytes: bytes) }
-    return "\(countWords((bytes + gigabyte / 2) / gigabyte)) GB"
+    // The number is an app's word for its model, so no sum here may run over.
+    let whole = bytes / gigabyte + (bytes % gigabyte >= gigabyte / 2 ? 1 : 0)
+    return "\(countWords(whole)) GB"
 }
 
 /// How much of a model's file is here: "6 of 20 GB".

@@ -72,47 +72,72 @@ struct AllModelsPage: View {
     }
 }
 
-/// The table. A model with no price says why across the price columns.
+/// The table. A model with no price says why across the price columns. An
+/// account can offer hundreds, so only the rows in sight are drawn, and each
+/// column has a width of its own to stay in line.
 private struct AllModelsTable: View {
     let rows: [AllModelsRow]
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: Space.inCard, verticalSpacing: 0) {
-            GridRow {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            line(vertical: Space.related) {
                 Phrase(AllModelsWords.model, .note)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            } window: {
                 Phrase(AllModelsWords.window, .note)
-                Phrase(AllModelsWords.input, .note)
-                Phrase(AllModelsWords.cached, .note)
-                Phrase(AllModelsWords.output, .note)
+            } cost: {
+                prices(
+                    AllModelsWords.input, AllModelsWords.cached, AllModelsWords.output, .note)
             }
-            .padding(.vertical, Space.related)
             ForEach(rows.indices, id: \.self) { index in
                 Rectangle().fill(Palette.line2).frame(height: 1)
-                    .gridCellUnsizedAxes(.horizontal)
                 row(rows[index])
             }
         }
     }
 
     private func row(_ model: AllModelsRow) -> some View {
-        GridRow {
+        line(vertical: Space.blocks) {
             HStack(spacing: Space.related) {
                 SettingsRecord(model.name, role: .pairValue)
                 if let place = model.place { AccountTitleView(place, role: .pairName) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // An empty cell keeps the columns after it in their places.
-            Phrase(model.window ?? "", .pairValue)
+        } window: {
+            if let window = model.window { Phrase(window, .pairValue) }
+        } cost: {
             switch model.cost {
             case .prices(let input, let cached, let output):
-                Phrase(input, .pairValue)
-                Phrase(cached, .pairValue)
-                Phrase(output, .pairValue)
+                prices(input, cached, output, .pairValue)
             case .words(let words):
-                Phrase(words, .pairValue).gridCellColumns(3)
+                Phrase(words, .pairValue)
             }
         }
-        .padding(.vertical, Space.blocks)
     }
+
+    private func line(
+        vertical: CGFloat, @ViewBuilder name: () -> some View,
+        @ViewBuilder window: () -> some View, @ViewBuilder cost: () -> some View
+    ) -> some View {
+        HStack(spacing: Space.inCard) {
+            name().frame(maxWidth: .infinity, alignment: .leading)
+            window().frame(width: Self.windowWidth, alignment: .leading)
+            cost().frame(width: Self.costWidth, alignment: .leading)
+        }
+        .padding(.vertical, vertical)
+    }
+
+    private func prices(
+        _ input: AppWords, _ cached: AppWords, _ output: AppWords, _ role: TextRole
+    ) -> some View {
+        HStack(spacing: 0) {
+            Phrase(input, role).frame(width: Self.priceWidth, alignment: .leading)
+            Phrase(cached, role).frame(width: Self.cachedWidth, alignment: .leading)
+            Phrase(output, role).frame(width: Self.priceWidth, alignment: .leading)
+        }
+    }
+
+    private static let windowWidth: CGFloat = 108
+    private static let priceWidth: CGFloat = 92
+    /// Its heading is the longest of the three.
+    private static let cachedWidth: CGFloat = 104
+    private static let costWidth = 2 * priceWidth + cachedWidth
 }

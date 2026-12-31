@@ -113,6 +113,12 @@ func tokensAreCountedInThousandsOrMillions(tokens: Int, words: String) {
     #expect(tokensWords(tokens).text == words)
 }
 
+@Test func anAbsurdSizeOfAModelIsStillANumber() {
+    // An app can claim anything of a model.
+    #expect(modelSizeWords(bytes: .max).text.hasSuffix(" GB"))
+    #expect(tokensWords(.max).text.hasSuffix("M"))
+}
+
 @Test func aModelsSizeIsInWholeGigabytes() {
     #expect(modelSizeWords(bytes: 19_600_000_000) == "20 GB")
     #expect(modelSizeWords(bytes: 1_000_000_000) == "1 GB")
