@@ -14,6 +14,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     CONTEXT_TRIMMED,
     LIMIT_HIT,
+    MODEL_REQUEST,
     ROUTE_DECIDED,
     RUN_SEEN,
     TOOL_RESULT,
@@ -93,6 +94,31 @@ def test_a_run_start_makes_the_run_and_names_it_in_the_session() -> None:
     )
     assert (run.totals, run.changes, run.can_undo, run.seen) == (None, 0, False, False)
     assert session.run == "run-1"
+
+
+def _asked(log: Log, **told: JsonValue) -> Event:
+    return log.in_run(MODEL_REQUEST, {"model": "made-up-1", **told})
+
+
+def test_a_run_says_how_much_its_model_thinks_as_its_newest_call_was_told() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run()])
+    assert _run(folded).thinking is None
+    thinks = _fold_all([_asked(log, thinking="deep", effort="high")], folded.fold)
+    assert _run(thinks).thinking == "deep"
+    assert thinks.changes == (RunChange(run=_run(thinks)),)
+    # The next call was told the same, so nobody is sent the run again.
+    same = _fold_all([_asked(log, thinking="deep", effort="high")], thinks.fold)
+    assert same.changes == ()
+    # It moved to a model with no such choice.
+    other = _fold_all([_asked(log)], same.fold)
+    assert _run(other).thinking is None
+
+
+def test_a_call_told_to_think_in_a_way_there_is_not_is_not_placed() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run()])
+    assert not fold(folded.fold, _asked(log, thinking="made up")).placed
 
 
 def test_a_run_kept_here_keeps_the_session_here_until_you_send_it_out() -> None:

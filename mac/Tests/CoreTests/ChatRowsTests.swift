@@ -73,7 +73,7 @@ func runJSON(
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "\#(trigger)", "attempt": 1,
      "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
-     "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
+     "config": "made-up-config", "answers": "normal", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
 }
@@ -90,7 +90,7 @@ func sessionJSON(
 ) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
-        {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
+        {"id": "s1", "session_kind": "chat", "began_on": "mac", "thinking": "normal", "answers": "normal", "reply_place": "mac",
          "private": \#(isPrivate), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}

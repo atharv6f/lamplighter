@@ -92,6 +92,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         differs=False,
         private=private,
         mode=session_mode(fold),
+        answers="normal",
         config=config,
         code_revision=code_revision,
         changes=0,
@@ -117,6 +118,19 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
+
+
+def model_request(fold: SessionFold, event: Event) -> Folded | None:
+    """Say how much the run's model thinks, as its newest call was told."""
+    run = _own_run(fold, event)
+    thinking = event.payload.get("thinking")
+    if run is None or (
+        thinking is not None and thinking not in records.THINKING_VALUES
+    ):
+        return None
+    if thinking == run.thinking:
+        return Folded(fold, (), True)
+    return _with_run(fold, replace(run, thinking=thinking))
 
 
 def model_response(fold: SessionFold, event: Event) -> Folded | None:

@@ -16,7 +16,7 @@ from lamplighter.app.link.by_hand_rows import row_by_hand
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.mac_rows import mac_message
+from lamplighter.app.link.mac_rows import as_set, mac_message
 from lamplighter.app.link.run_attention import folds_now
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.app.link.wire_connectors import ConnectorParts
@@ -103,7 +103,9 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
             continue
         name = "connected-" + hashlib.sha256(choice.id.encode("utf-8")).hexdigest()
         text = connected_text(choice.app.title)
-        row = mac_message(name, session.id, session.private, text, None, now)
+        row = mac_message(
+            name, session.id, session.private, text, None, now, as_set(session)
+        )
         rows.append(replace(row, answers=choice.id))
     return tuple(rows)
 

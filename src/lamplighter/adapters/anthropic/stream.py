@@ -20,6 +20,7 @@ from lamplighter.ports import (
     Failure,
     ModelEvent,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -165,7 +166,9 @@ class ReplyAssembler:
                 opened.arguments_text += text_in(delta, "partial_json")
             case "thinking_delta":
                 so_far = opened.block.get("thinking", "")
-                opened.block["thinking"] = so_far + text_in(delta, "thinking")
+                piece = text_in(delta, "thinking")
+                opened.block["thinking"] = so_far + piece
+                return self._thought(opened, piece)
             case "signature_delta":
                 so_far = opened.block.get("signature", "")
                 opened.block["signature"] = so_far + text_in(delta, "signature")
@@ -186,7 +189,7 @@ class ReplyAssembler:
             return [ToolCallEvent(index=self._next_part(), part=part)]
         if opened.kind in _REASONING_BLOCKS:
             part = reasoning_part(opened.block, self._front)
-            return [ReasoningEvent(index=self._next_part(), part=part)]
+            return [ReasoningEvent(index=self._place(opened), part=part)]
         return []
 
     def _on_message_delta(self, data: dict[str, Any]) -> list[ModelEvent]:
@@ -229,9 +232,19 @@ class ReplyAssembler:
         # empty text block when the reply is sent back.
         if text == "":
             return []
+        return [TextEvent(index=self._place(opened), text=text)]
+
+    def _thought(self, opened: _OpenBlock, text: str) -> list[ModelEvent]:
+        # A piece may be empty: the API sends one with a block it says nothing of.
+        if text == "":
+            return []
+        return [ReasoningTextEvent(index=self._place(opened), text=text)]
+
+    def _place(self, opened: _OpenBlock) -> int:
+        # Given with the first thing said of the block, so places have no gaps.
         if opened.part_index is None:
             opened.part_index = self._next_part()
-        return [TextEvent(index=opened.part_index, text=text)]
+        return opened.part_index
 
     def _next_part(self) -> int:
         self._parts += 1

@@ -367,7 +367,8 @@ final class ChatScrollUITests: XCTestCase {
             "id": run, "session": session, "trigger": "message", "attempt": 1, "state": "ended",
             "started_at": time(at), "ended_at": time(at.addingTimeInterval(20)),
             "reason": "done", "differs": false, "private": false, "mode": "auto",
-            "config": "cfg_made_up", "code_revision": "made-up-revision", "changes": 0,
+            "config": "cfg_made_up", "answers": "normal", "code_revision": "made-up-revision",
+            "changes": 0,
             "can_undo": false, "second_look": [], "seen": true,
         ]
     }
