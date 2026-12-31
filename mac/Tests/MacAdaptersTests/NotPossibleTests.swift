@@ -8,6 +8,6 @@ import Testing
 @testable import MacAdapters
 
 @Test(.timeLimit(.minutes(1))) func theUserNotifierPassesTheChecksAndCannotShow() async {
-    await checkNotifier(UserNotifier())
-    #expect(await UserNotifier().askPermission() == .notPossible)
+    await checkNotifier(UserNotifier(whenHidden: []))
+    #expect(await UserNotifier(whenHidden: []).askPermission() == .notPossible)
 }

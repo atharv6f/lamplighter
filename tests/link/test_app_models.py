@@ -15,7 +15,7 @@ from lamplighter.app.link import OwnParts, WireSources
 from lamplighter.app.link.app_models import model_on_apps
 from lamplighter.app.link.wire_app_models import wire_app_models
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.ports import FoundModel, FoundServer
+from lamplighter.ports import EffortRange, FoundModel, FoundServer
 from lamplighter.ports.owner_records import (
     AppModel,
     ModelOnAppsParams,
@@ -342,6 +342,53 @@ def test_a_draft_that_does_not_load_is_refused(tmp_path: Path) -> None:
     rev = listed(link).rev
     link.stores.settings.write_text("not toml")
     refused(assign(link, rev=rev), "changed_since_shown")
+
+
+# A model put in use before models had levels.
+
+THINKS = dataclasses.replace(GEMMA, thinking=EffortRange(("none", "high"), "high"))
+
+
+def link_with_one_added_earlier(folder: Path) -> tuple[VersionLink, FakeModelServers]:
+    """Give a service started since, which no app has told anything yet."""
+    link, apps = link_on(folder)
+    done(assign(link))
+    parts = AppModelsParts(apps, tuple, (STUDIO,), 64 * 1024**3)
+    return version_link(folder, stores=link.stores, more=[parts]), apps
+
+
+def words_of_it(link: VersionLink) -> tuple[str, ...]:
+    (words,) = [m.thinking for m in listed(link).models if m.label == GEMMA.label]
+    return words
+
+
+def test_an_app_is_asked_what_a_model_added_earlier_can_do(tmp_path: Path) -> None:
+    link, apps = link_with_one_added_earlier(tmp_path)
+    apps.there = (dataclasses.replace(OLLAMA, state="closed", models=()),)
+    before = listed(link)
+    assert words_of_it(link) == ()
+    # It is asked again once it is open, with nothing to add or put in use.
+    apps.there = (dataclasses.replace(OLLAMA, models=(THINKS,)),)
+    assert words_of_it(link) == ("quick", "normal")
+    # What it says is no choice of yours, so a page's act is not refused for it.
+    assert listed(link).rev == before.rev
+    # Having answered, it is not asked at each read.
+    apps.there = ()
+    assert words_of_it(link) == ("quick", "normal")
+
+
+def test_a_slow_app_does_not_hold_the_list_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link, apps = link_with_one_added_earlier(tmp_path)
+
+    async def never() -> tuple[FoundServer, ...]:
+        await asyncio.Event().wait()
+        return ()
+
+    monkeypatch.setattr(apps, "look", never)
+    monkeypatch.setattr("lamplighter.app.link.models._LEVELS_S", 0.01)
+    assert words_of_it(link) == ()
 
 
 # The wire.

@@ -131,7 +131,7 @@ struct AccountHeading: View {
             AccountStampView(head.stamp, size: .title)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 RecordTextView(head.name, role: .pageTitle)
-                RecordTextView(head.line, role: .askWhy)
+                if let line = head.line { RecordTextView(line, role: .askWhy) }
             }
         }
     }

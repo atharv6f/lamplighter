@@ -48,10 +48,10 @@ def render_request(
             }
             for tool in request.tools
         ]
-    if not request.reasoning_allowed:
-        # A model that cannot think takes this too. Asking one to think is
-        # refused, so a request that allows it says nothing.
-        body["think"] = False
+    if request.effort is not None:
+        # A model that cannot think takes False too. Asking one to think is
+        # refused, so a request that leaves it to the model says nothing.
+        body["think"] = False if request.effort == "none" else request.effort
     return to_bytes(body)
 
 

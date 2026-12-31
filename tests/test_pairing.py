@@ -315,6 +315,12 @@ def test_an_owner_written_is_read_back(tmp_path: Path) -> None:
     assert read_owner(tmp_path) == Owner(telegram_user_id=2**52, zone="America/Havana")
 
 
+def test_how_new_chats_answer_is_written_and_read_back(tmp_path: Path) -> None:
+    owner = Owner(default_thinking="deep", default_answers="short")
+    write_owner(tmp_path, owner)
+    assert read_owner(tmp_path) == owner
+
+
 def test_when_the_phone_was_paired_is_written_and_read_back(tmp_path: Path) -> None:
     paired = Owner(telegram_user_id=5, phone_paired_at="2026-12-17T09:30:00.000Z")
     write_owner(tmp_path, paired)
@@ -401,7 +407,9 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
     assert not isinstance(found, Failure)
     write_owner(tmp_path, found)
     assert (tmp_path / OWNER_FILE).read_text() == (
-        'v = 2\nzone = "UTC"\ndefault_mode = "auto"\nnotices_to_phone = true\n'
+        'v = 2\nzone = "UTC"\ndefault_mode = "auto"\n'
+        'default_thinking = "normal"\ndefault_answers = "normal"\n'
+        "notices_to_phone = true\n"
         "day_follows_zone = false\nstay_awake = false\n\n"
         "[phone]\ntelegram_user_id = 5\n"
     )
@@ -437,6 +445,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\nzone = 'Mars/Olympus'\n",
         "v = 2\ndefault_mode = 'everything'\n",
         "v = 2\ndefault_mode = 1\n",
+        "v = 2\ndefault_thinking = 'hard'\n",
+        "v = 2\ndefault_answers = 1\n",
         'telegram_user_id = 5\nzone = "UTC"\n',
         'v = 1\ntelegram_user_id = 0\nzone = "UTC"\n',
         f'v = 1\ntelegram_user_id = {2**52 + 1}\nzone = "UTC"\n',

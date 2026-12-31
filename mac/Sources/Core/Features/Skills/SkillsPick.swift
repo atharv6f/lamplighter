@@ -53,6 +53,23 @@ public func skillsToPick(_ skills: [Skill], typed: String) -> [SkillPickRow] {
     }
 }
 
+/// What Return does while the list is open: it picks the highlighted skill, or
+/// waits for the list while the skills are read. Nil when nothing fits: the key
+/// then does what it does in the box.
+@MainActor public func skillsReturn(
+    _ read: SkillsRead<[SkillPickRow]>, highlighted: Int, picking: any SkillPicking
+) -> (() -> Void)? {
+    switch read {
+    case .loading: {}
+    case .failed: nil
+    case .shown([]): nil
+    case .shown(let rows):
+        // The rows can get fewer under the highlight. The key then does
+        // nothing, rather than send the word typed.
+        { if rows.indices.contains(highlighted) { picking.pick(rows[highlighted].name) } }
+    }
+}
+
 /// The list's rows once the skills are read, or why they are not shown yet.
 public func skillsPickRead(_ skills: ReadState<SkillListReturns>, typed: String)
     -> SkillsRead<[SkillPickRow]>

@@ -131,10 +131,12 @@ private struct JobModelPick: View {
 /// The words of a job's model.
 @MainActor private enum JobModelWords {
     static let model: AppWords = "Model"
+    /// After the main model's name.
+    static let main: AppWords = " (main model)"
 
     /// The model's name, and that it is the main one.
     static func named(_ choice: JobModelChoice) -> AttributedString {
         let name = RecordTextView.drawn(choice.model)
-        return choice.isMain ? name + AttributedString(ChatModelWords.main.text) : name
+        return choice.isMain ? name + AttributedString(main.text) : name
     }
 }
