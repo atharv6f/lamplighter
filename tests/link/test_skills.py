@@ -19,12 +19,16 @@ from lamplighter.app.own_context import loadable
 from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.app.skill_history import skill_rev, skill_texts
-from lamplighter.core.link import SkillUses
+from lamplighter.app.skill_tools import SkillTools
+from lamplighter.core.link import SkillUses, marked
 from lamplighter.ports import (
     Failure,
     JsonObject,
+    JsonValue,
+    Plan,
     RolloutRow,
     ToolCallPart,
+    ToolResult,
     inbound_event_id,
     rollout_state,
 )
@@ -32,6 +36,7 @@ from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     DeletedListParams,
     DeletedListReturns,
+    SkillFromChat,
     SkillGetParams,
     SkillGetReturns,
     SkillListParams,
@@ -58,6 +63,7 @@ from tests.rollout_kit import (
     share,
     withdrawn,
 )
+from tests.skill_kit import Deleted
 from tests.span_kit import MadeUpLog
 
 WORDS = "Read the whole file before you change it.\n"
@@ -756,6 +762,42 @@ def test_saving_a_skill_of_lamplighters_as_it_is_keeps_who_wrote_it(
         "lamplighter",
         shown.skill.in_use_since,
     )
+
+
+def test_a_version_says_which_ask_in_a_chat_made_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    made_in_a_chat(link, "propose_skill", name="tidy", description=LINE, body=WORDS)
+    later(link)
+    changes: JsonValue = [{"old": WORDS.strip(), "new": OTHER_WORDS.strip()}]
+    said = "Read the file first"
+    made_in_a_chat(
+        link, "change_skill", skill="tidy", changes=changes, what_changed=said
+    )
+    read = got(link, "tidy")
+    assert read.from_chat == SkillFromChat(
+        session="chat-1", said=(marked(said, "model"),)
+    )
+    (first,) = read.versions
+    assert first.from_chat is not None and first.from_chat.session == "chat-1"
+    assert (read.skill.author, first.author) == ("lamplighter", "lamplighter")
+    # One you wrote on the page came from no chat.
+    assert got(link).from_chat is None and got(link).skill.author == "you"
+
+
+def made_in_a_chat(link: VersionLink, tool: str, **arguments: JsonValue) -> None:
+    """Make or change a skill as a chat's tool does once you said yes, a run a call."""
+    tools = SkillTools(link.stores, Deleted(), lambda: None)
+    marks = {"from_chat": "chat-1", "from_run": f"run-of-{tool}"}
+    call = {**arguments, **marks}
+
+    async def both() -> None:
+        plan = await tools.plan(tool, call)
+        assert isinstance(plan, Plan), plan
+        done = await tools.apply(tool, call, plan)
+        assert isinstance(done, ToolResult) and done.effect == "done", done
+
+    asyncio.run(both())
 
 
 def test_the_skills_mark_is_the_lists(tmp_path: Path) -> None:

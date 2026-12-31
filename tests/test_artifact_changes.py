@@ -79,6 +79,21 @@ def test_the_last_part_is_taken_out_only_for_another(
     assert isinstance(done, Edited if other else Refused)
 
 
+def test_for_a_change_of_yours_one_that_does_not_fit_refuses_them_all(
+    tmp_path: Path,
+) -> None:
+    world = open_world(tmp_path)
+    world.make(text(1, "One"))
+    now = world.now()
+    changes: list[JsonObject] = [
+        {"do": "add", "after": "last", "text": "Two"},
+        {"do": "replace", "part": part_id(1), "old": "Three", "new": "Four"},
+    ]
+    form = MarkdownDocuments()
+    done = asyncio.run(edits_for(form, now, since(now, now), changes, ids_from(9)))
+    assert isinstance(done, Refused) and "Three" in done.why
+
+
 def test_edits_worked_out_give_what_the_store_gives(tmp_path: Path) -> None:
     world = open_world(tmp_path)
     one, two, three = part_id(1), part_id(2), part_id(3)
