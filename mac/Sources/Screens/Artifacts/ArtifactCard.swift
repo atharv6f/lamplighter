@@ -1,5 +1,6 @@
-// The card of an artifact in a chat: a picture of it, its title and what it
-// is. A press opens it beside the chat.
+// The card of an artifact in a chat, which opens it beside the chat. Under the
+// answer that made it: a picture of it, its title and what it is. Under an
+// answer that only changed it: a low card like that of any other change.
 
 import AppKit
 import Core
@@ -25,7 +26,10 @@ struct ArtifactCard: View {
 
     var body: some View {
         content
-            .frame(maxWidth: PagePictures.size.width, alignment: .leading)
+            .frame(
+                maxWidth: row.changedIn == nil ? PagePictures.size.width : .infinity,
+                alignment: .leading
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
             .holdingRead(Calls.artifactGet, open.read, in: context.source.loader)
             .task(id: open.moment) { await open.follow() }
@@ -34,8 +38,13 @@ struct ArtifactCard: View {
     @ViewBuilder private var content: some View {
         switch open.state {
         case .reading:
-            // As high as the card's last line, so the chat moves little.
-            Color.clear.frame(height: 44)
+            // As high as the low card or the last line of the other, so the
+            // chat moves little.
+            Color.clear.frame(height: row.changedIn == nil ? 44 : 72)
+        case .gone where row.changedIn != nil:
+            // The answer that made it says so, once and by name. Nothing here
+            // names one that another chat made.
+            EmptyView()
         case .gone:
             VStack(alignment: .leading, spacing: Space.inControl) {
                 if let title = row.madeAs {
@@ -49,7 +58,25 @@ struct ArtifactCard: View {
                 Phrase(ArtifactWords.couldNotRead, .chatStepAside)
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
-        case .shown(let shown): card(shown)
+        case .shown(let shown):
+            if row.changedIn == nil { card(shown) } else { lowCard(shown.artifact) }
+        }
+    }
+
+    private func lowCard(_ artifact: Artifact) -> some View {
+        AnswerCard {
+            TileRow {
+                Tile(artifact.type == .sheet ? .table : .page, .own)
+            } title: {
+                RecordTextView(RecordText(artifact.title), role: .chatCardTitle)
+            } detail: {
+                Phrase(ArtifactWords.changed(artifact.type), .itemDetail)
+            } trailing: {
+                let route = Route.artifact(session, artifact.id)
+                Button(ArtifactWords.open.text) { context.navigation.openChatPanel(route) }
+                    .buttonStyle(.canvas(.soft))
+                    .disabled(!context.opens(route))
+            }
         }
     }
 

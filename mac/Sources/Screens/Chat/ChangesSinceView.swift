@@ -85,9 +85,17 @@ struct ChangesSinceList: View {
                 if since.waitsForTheAnswer { Phrase(ChatWords.stopToUndo, .note) }
                 if since.couldNotBeRead { Phrase(ChatWords.changesNotRead, .note) }
                 ForEach(Array(staying.prefix(Self.named).enumerated()), id: \.offset) { _, one in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
-                        Phrase(one.why, .note)
-                        ChangedThingView(thing: one.thing)
+                    // On one line where there is room, as in a message's box, and
+                    // over each other in a narrow menu.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
+                            Phrase(one.why, .note)
+                            ChangedThingView(thing: one.thing)
+                        }
+                        VStack(alignment: .leading, spacing: Space.inControl) {
+                            Phrase(one.why, .note)
+                            ChangedThingView(thing: one.thing)
+                        }
                     }
                 }
                 more(than: staying.count)
@@ -146,15 +154,20 @@ private struct ChangedThingView: View {
         case .target(let text):
             MarkedTextView(
                 inRow: text, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
-        case .act(let words, let asked):
-            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
-                Phrase(words, .chatDetailText)
-                if let asked {
-                    MarkedTextView(
-                        inRow: asked, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+        case .act(let words, let asked?):
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+                    act(words, asked)
                 }
+                VStack(alignment: .leading, spacing: Space.inControl) { act(words, asked) }
             }
+        case .act(let words, nil): Phrase(words, .chatDetailText)
         }
+    }
+
+    @ViewBuilder private func act(_ words: AppWords, _ asked: MarkedText) -> some View {
+        Phrase(words, .chatDetailText)
+        MarkedTextView(inRow: asked, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
     }
 }
 

@@ -80,10 +80,11 @@ import Observation
 
     /// The owner sent a message they changed. It returns once the send has
     /// an answer, or none, and gives the text back when nothing was saved.
-    func send(_ edit: MessageEdit, sendOut: Bool) async -> GivenBack? {
+    /// `once` has it answered in another way than the chat is set to.
+    func send(_ edit: MessageEdit, sendOut: Bool, once: AnswerOnce? = nil) async -> GivenBack? {
         let send = await press(
             edit.text, skill: edit.skill, attachments: edit.attachments, links: edit.links,
-            sendOut: sendOut, replaces: edit.message)
+            sendOut: sendOut, replaces: edit.message, once: once)
         guard let back = givenBack, back.send == send.number else { return nil }
         givenBack = nil
         return back
@@ -97,7 +98,7 @@ import Observation
 
     @discardableResult private func press(
         _ text: String, skill: SkillName?, attachments: [Attachment], links: [DraftLink],
-        sendOut: Bool, replaces: ItemId?, answers: ItemId? = nil
+        sendOut: Bool, replaces: ItemId?, once: AnswerOnce? = nil, answers: ItemId? = nil
     ) async -> ChatSend {
         pressed += 1
         let send = ChatSend(
@@ -109,7 +110,7 @@ import Observation
             SessionSendParams(
                 session: session, text: text, skill: skill, images: imageIds(of: attachments),
                 files: fileIds(of: attachments), links: linkIds(of: links), replaces: replaces,
-                answers: answers, sendOut: sendOut ? true : nil))
+                once: once, answers: answers, sendOut: sendOut ? true : nil))
         await settle(send)
         return send
     }
