@@ -1,7 +1,6 @@
-// One job's page: its name and whether it is on, what it does in the
-// owner's words, when it runs and in which mode, and its runs. Everything
-// the owner can set about it is behind Edit, so the page holds only the
-// switch and "Run now".
+// One job's page: where it stands, what it last came to, what it did lately,
+// what comes next, and in one sentence what it reads and what it asks before
+// doing. Everything the owner can set about it is behind Change.
 
 import Foundation
 import LinkRecords
@@ -19,24 +18,39 @@ public enum JobState: Sendable, Equatable {
 
 /// The job, as its page draws it.
 public struct JobFacts: Sendable, Equatable {
-    /// The job's name, in words.
+    /// The job's name.
     public let name: RecordText
-    /// Whether it runs on its schedule.
-    public let on: Bool
-    /// "On" or "Paused", beside the switch.
-    public let onWords: AppWords
-    /// What it does, in the owner's words.
-    public let brief: MarkedText
-    /// When it runs and what is next: "Every day at 2:15 PM. Next: 3:00 PM".
-    public let when: JobsLine
-    /// "Auto mode": the mode it runs in, since nobody watches it.
-    public let mode: JobsLine
-    /// The skill it works by, when it has one.
-    public let skill: JobSkill?
+    /// Where it stands, or that it is paused: the page's title. Nil while its
+    /// times are not read, or none of those read tells.
+    public let headline: JobsLine?
+    /// The line under that.
+    public let lead: JobsLine?
+    /// Whether it goes on, waits to be resumed, or is over.
+    public let going: JobGoing
+    /// What the button says that lets the job go on. Nil for one that does, and
+    /// for one with no time left, which only a change to it can start again.
+    public let goesOnBy: AppWords?
+    /// What comes next, soonest first. Nothing for a job that does not go on.
+    public let coming: [JobComing]
+    /// What it reads, and what it asks before doing.
+    public let reaches: JobsLine
     /// The chat it was set up in, when a chat did and is still there.
-    public let setUpIn: JobSetUpIn?
+    public let setUpIn: Route?
     /// The job as shown, sent with a press that turns it back on.
     public let jobHash: Hash
+}
+
+/// Whether a job goes on.
+public enum JobGoing: Sendable, Equatable {
+    case on, paused, over
+}
+
+/// One thing that comes next in a job, beside its day.
+public struct JobComing: Sendable, Equatable {
+    /// "Tomorrow", "Wednesday", or "Any time" for new email.
+    public let day: AppWords
+    /// What happens then.
+    public let line: JobsLine
 }
 
 /// A job's results, as far as they are read.
@@ -55,33 +69,108 @@ public enum JobResultsList: Sendable, Equatable {
         guard case .loaded(let results, _, _) = self else { return nil }
         return results.first { $0.key == picked } ?? results.first
     }
+
+    /// The run of the result the page shows, while the owner has not seen it and
+    /// all it asks of them is to be read. Showing it is that.
+    public func news(_ picked: OccurrenceKey?) -> RunId? { shown(picked)?.news }
 }
 
-/// The page of one job, from its read and its runs' list.
+/// The page of one job, from its read, its runs' list and the owner's accounts.
 public func jobState(
     job: ReadState<JobGetReturns>, runs: ReadState<PagedList<JobRunsReturns>>,
-    sessions: [SessionId: Session], now: Date, zone: DrawingZone
+    accounts: [Connector], sessions: [SessionId: Session], now: Date, zone: DrawingZone
 ) -> JobState {
     switch job {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
         return .loaded(
-            jobFacts(answer.job, sessions: sessions, now: now, zone: zone),
+            jobFacts(
+                answer.job, stands: jobStandsNow(answer.job, runs), accounts: accounts,
+                sessions: sessions, now: now, zone: zone),
             results: jobResultsList(runs, now: now, zone: zone))
     }
 }
 
 func jobFacts(
-    _ job: Job, sessions: [SessionId: Session], now: Date, zone: DrawingZone
+    _ job: Job, stands: JobStands?, accounts: [Connector], sessions: [SessionId: Session],
+    now: Date, zone: DrawingZone
 ) -> JobFacts {
-    JobFacts(
-        name: jobsName(job.id), on: job.enabled, onWords: job.enabled ? "On" : "Paused",
-        brief: job.brief,
-        when: jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone),
-        mode: jobsCardMode(job.mode) + " mode",
-        skill: jobSkill(job), setUpIn: jobSetUpIn(job, sessions: sessions),
-        jobHash: job.jobHash)
+    let going: JobGoing =
+        jobIsOver(job, now: now, zone: zone) ? .over : job.enabled ? .on : .paused
+    return JobFacts(
+        name: jobsName(job),
+        headline: going == .paused
+            ? JobsLine(jobPaused(job, now: now, zone: zone)) : stands?.headline,
+        lead: going == .paused ? JobsLine(jobPausedLead(job)) : stands?.line,
+        going: going, goesOnBy: jobGoesOnBy(job, going),
+        coming: going == .on ? jobComing(job, now: now, zone: zone) : [],
+        reaches: jobReaches(job, accounts: accounts),
+        setUpIn: jobSetUpIn(job, sessions: sessions), jobHash: job.jobHash)
+}
+
+private func jobGoesOnBy(_ job: Job, _ going: JobGoing) -> AppWords? {
+    switch going {
+    case .on: nil
+    case .paused: JobsWords.resume
+    case .over: jobRunsOnce(job) ? nil : JobsWords.startAgain
+    }
+}
+
+/// What a paused job waits for.
+private func jobPausedLead(_ job: Job) -> AppWords {
+    job.pausedUntil == nil
+        ? "It won't do anything until you press Resume."
+        : "It goes on by itself that day, or when you press Resume."
+}
+
+/// What the job said comes next, then its own next time. What is past is left
+/// out: the run that wrote it may be days old.
+private func jobComing(_ job: Job, now: Date, zone: DrawingZone) -> [JobComing] {
+    let today = jobsStartOfDay(now, in: zone)
+    var dated: [(day: Date, line: JobsLine)] = []
+    var undated: [JobComing] = []
+    for step in job.standing?.next ?? [] {
+        let line = JobsLine([.record(RecordText(step.text.text))])
+        guard let written = step.date else {
+            undated.append(JobComing(day: "Later", line: line))
+            continue
+        }
+        if let day = jobsDate(written, in: zone), day >= today { dated.append((day, line)) }
+    }
+    if let next = job.nextDue?.date {
+        dated.append((next, JobsLine("The next one, at " + clockTime(next, in: zone))))
+    }
+    let coming = dated.sorted { $0.day < $1.day }.map {
+        JobComing(day: jobsDay($0.day, now: now, zone: zone), line: $0.line)
+    }
+    let onEmail =
+        jobsStartsOnEmail(job)
+        ? [JobComing(day: "Any time", line: JobsLine("When new email arrives"))] : []
+    return coming + onEmail + undated
+}
+
+/// Where the job stands, or nil while that is not known. Only a list read to its
+/// end says that the job never ran.
+private func jobStandsNow(
+    _ job: Job, _ runs: ReadState<PagedList<JobRunsReturns>>
+) -> JobStands? {
+    if let stands = jobStands(job, last: jobLastResult(runs)) { return stands }
+    guard case .loaded(let list) = runs, list.more == .end else { return nil }
+    return .notRunYet
+}
+
+/// The job's newest time that is over, as the page of jobs reads it too.
+private func jobLastResult(_ runs: ReadState<PagedList<JobRunsReturns>>) -> JobLastResult? {
+    guard case .loaded(let list) = runs else { return nil }
+    let newest = list.pages.flatMap(\.occurrences).first {
+        !$0.job.rehearsal && ![.running, .waiting, .skipped].contains($0.state)
+    }
+    return newest.map { newest in
+        JobLastResult(
+            occurrence: newest,
+            run: list.pages.flatMap(\.runs).first { $0.id == newest.run })
+    }
 }
 
 private func jobResultsList(

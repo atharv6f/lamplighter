@@ -483,7 +483,45 @@
                 "https://larkspur.example.org/changelog"
               ]
             },
-            "next_due": "2026-12-09T15:00:00Z"
+            "next_due": "2026-12-09T15:00:00Z",
+            "standing": {
+              "headline": {
+                "source": "model",
+                "text": "Larkspur 4.2 is out",
+                "cut": false,
+                "unseen": []
+              },
+              "line": {
+                "source": "model",
+                "text": "It fixes the sign-in loop, and reads only the new config file.",
+                "cut": false,
+                "unseen": []
+              },
+              "next": [
+                {
+                  "text": {
+                    "source": "model",
+                    "text": "Look for the 4.2.1 fix the makers promised",
+                    "cut": false,
+                    "unseen": []
+                  },
+                  "date": "2026-12-11"
+                },
+                {
+                  "text": {
+                    "source": "model",
+                    "text": "Compare the new config file with yours",
+                    "cut": false,
+                    "unseen": []
+                  },
+                  "date": null
+                }
+              ],
+              "due_at": "2026-12-09T09:00:00Z",
+              "session": "ses_release_9",
+              "private": false
+            },
+            "from_chat": "ses_made_up_2"
           },
           "upcoming": [],
           "if_resumed": null,
