@@ -175,6 +175,13 @@ def test_what_is_carried_is_named_once_and_only_when_a_private_text_has_it() -> 
     assert [each.text for each in carried] == [EMAIL, PHONE]
 
 
+def test_a_card_and_each_kind_come_before_a_second_of_any() -> None:
+    more = "grant.hollis@example.com"
+    sent = f"{EMAIL} {more} {PHONE} {CARD}"
+    carried = carried_details(sent, [], [sent])
+    assert [each.text for each in carried] == [CARD, EMAIL, PHONE, more]
+
+
 def test_thousands_of_details_are_looked_for_in_seconds() -> None:
     people = " ".join(f"guest{number}.lee@example.com" for number in range(5_000))
     began = time.monotonic()

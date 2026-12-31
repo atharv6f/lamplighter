@@ -6,6 +6,7 @@ asks for those.
 """
 
 import re
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -176,7 +177,8 @@ def carried_details(
     """Give the details that `sent` takes from a private text, and no shared one holds.
 
     `sent` may be a whole sheet, with thousands of details. So each text is gone
-    through once for all of them, and who needs only the first few can stop there.
+    through once for all of them, and who needs only the first few can stop there:
+    a card or a key comes first, and one of each kind before a second of any.
     """
     own = [each for each in details_in(sent) if each.kind != "street"]
     whole = [each for text in private for each in details_in(text)]
@@ -187,14 +189,25 @@ def carried_details(
     in_sent = [each for each in wanted if each in taken]
     in_shared = set[PrivateDetail]().union(*(held_in(t, in_sent) for t in shared))
     given: list[PrivateDetail] = []
-    for detail in in_sent:
+    for detail in _kinds_in_turn([each for each in in_sent if each not in in_shared]):
         # A part of a detail that was given says nothing more.
         again = any(
             other.is_in(detail.text) or detail.is_in(other.text) for other in given
         )
-        if detail not in in_shared and not again:
+        if not again:
             given.append(detail)
             yield detail
+
+
+def _kinds_in_turn(details: Sequence[PrivateDetail]) -> list[PrivateDetail]:
+    seen: Counter[DetailKind] = Counter()
+    places: list[tuple[int, bool]] = []
+    for detail in details:
+        places.append((seen[detail.kind], detail.may_be_sent))
+        seen[detail.kind] += 1
+    # The sort keeps the order of those with the same place.
+    order = sorted(range(len(details)), key=places.__getitem__)
+    return [details[at] for at in order]
 
 
 def held_in(text: str, details: Sequence[PrivateDetail]) -> set[PrivateDetail]:

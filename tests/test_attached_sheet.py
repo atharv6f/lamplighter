@@ -33,6 +33,7 @@ from lamplighter.core.sheet_excel import EXCEL_MEDIA_TYPE, ExcelMaker
 from lamplighter.ports import (
     HANDED_FILE_SCHEMA,
     ArtifactChange,
+    BlobHandle,
     ByRun,
     ChangedBy,
     ChangedCall,
@@ -49,6 +50,8 @@ from lamplighter.ports import (
     Unreadable,
     event_id_for,
     handed_file,
+    output_id,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -355,14 +358,21 @@ def test_a_detail_in_the_sheet_is_named_before_work_gets_it(desk: Desk) -> None:
     assert "the phone number (415) 555-0132 from Gmail: Personal" in str(asked)
 
 
-async def _mail_read_in(desk: Desk, session: str) -> None:
-    # Another session looked in your own mailbox and was given the mail.
+MAIL_READ = ({"name": "gmail__find"}, {"text": json.dumps(MAIL)})
+
+
+async def _read_in(
+    desk: Desk, session: str, *looks: tuple[JsonObject, JsonObject]
+) -> None:
+    # Another session called these tools, each with what it gave.
     assert desk.chat.loop is not None
-    look = NewEvent(TOOL_INTENT, 1, {"name": "gmail__find"}, AT)
-    given = {"text": json.dumps(MAIL), "is_error": False}
-    cause = event_id_for(session, 1)
-    answer = NewEvent(TOOL_RESULT, 1, given, AT, cause=cause)
-    saved = await desk.chat.loop.deps.log.append(session, (look, answer), 0)
+    events: list[NewEvent] = []
+    for intent, given in looks:
+        events.append(NewEvent(TOOL_INTENT, 1, intent, AT))
+        cause = event_id_for(session, len(events))
+        result = {**given, "is_error": False}
+        events.append(NewEvent(TOOL_RESULT, 1, result, AT, cause=cause))
+    saved = await desk.chat.loop.deps.log.append(session, events, 0)
     assert not isinstance(saved, Failure), saved
 
 
@@ -371,10 +381,23 @@ def test_a_detail_that_another_session_put_in_the_sheet_is_named_too(
 ) -> None:
     # The job that filled the sheet read your own mail. This chat never did.
     desk.has_sheet(WITH_A_NUMBER, by=ByRun("s-job", "r-1"))
-    asyncio.run(_mail_read_in(desk, "s-job"))
+    asyncio.run(_read_in(desk, "s-job", MAIL_READ))
     desk.said(FOR_WORK, OPEN, with_sheet(account="Work"), spec=AT_WORK)
     (asked,) = desk.questions()
     assert asked["rule_id"] == CARRIED_OVER
+
+
+def test_the_rest_of_a_long_mail_is_the_account_s_too(desk: Desk) -> None:
+    # A long answer is cut, and a tool of the app's own gives the rest of it.
+    whole = BlobHandle("ab" * 32, 50_000, "text/plain")
+    cut: JsonObject = {"text": "Dear Jo,", "full_output": to_plain(whole)}
+    rest: JsonObject = {"name": "read_output", "target": output_id(whole)}
+    desk.has_sheet(WITH_A_NUMBER, by=ByRun("s-job", "r-1"))
+    looks = (({"name": "gmail__find"}, cut), (rest, {"text": f"I am on {PHONE}."}))
+    asyncio.run(_read_in(desk, "s-job", *looks))
+    desk.said(FOR_WORK, OPEN, with_sheet(account="Work"), spec=AT_WORK)
+    (asked,) = desk.questions()
+    assert "(415) 555-0132 from Gmail: Personal" in str(asked)
 
 
 def test_a_detail_is_named_when_what_its_writer_read_is_gone(desk: Desk) -> None:

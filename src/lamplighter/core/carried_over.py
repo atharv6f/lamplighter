@@ -4,7 +4,7 @@ An organization can read what is in its account. So a phone number that was
 read in your own mail is named to you before it goes in there.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from itertools import islice
 
 from lamplighter.core.accounts import is_connector_name, server_of
@@ -15,7 +15,7 @@ from lamplighter.core.private_detail import PrivateDetail, carried_details
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.shared_words import shown_words, words_of
-from lamplighter.ports import Event, JsonValue, ToolEntry
+from lamplighter.ports import Event, JsonObject, JsonValue, ToolEntry, read_output_id
 
 # A sheet can hold hundreds, and a question that names them all could not be read.
 _MOST_NAMED = 5
@@ -87,12 +87,28 @@ def texts_in(value: JsonValue) -> Iterator[str]:
 
 
 def _read_in_accounts(events: Sequence[Event]) -> Iterator[tuple[str, str]]:
-    # Each account's id, with a text one of its tools gave.
-    intents: dict[str | None, str] = {}
+    # Each account's id, with a text one of its tools gave. A long one is cut, and
+    # what `read_output` gives of the rest is the account's too.
+    intents: dict[str | None, JsonObject] = {}
+    cut: dict[JsonValue, str] = {}
     for event in events:
         if event.type == TOOL_INTENT:
-            intents[event.event_id] = str(event.payload.get("name"))
+            intents[event.event_id] = event.payload
         elif event.type == TOOL_RESULT:
-            name = intents.get(event.cause, "")
-            if is_connector_name(name):
-                yield server_of(name), shown_words(event.payload)
+            server = _account_read(intents.get(event.cause, {}), cut)
+            if server is None:
+                continue
+            whole = event.payload.get("full_output")
+            if isinstance(whole, dict):
+                cut[whole.get("sha256")] = server
+            yield server, shown_words(event.payload)
+
+
+def _account_read(intent: JsonObject, cut: Mapping[JsonValue, str]) -> str | None:
+    name = str(intent.get("name"))
+    if is_connector_name(name):
+        return server_of(name)
+    more_of = read_output_id(str(intent.get("target")))
+    if name != "read_output" or more_of is None:
+        return None
+    return cut.get(more_of[0])
