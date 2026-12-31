@@ -64,7 +64,9 @@ struct ModelPickRows: View {
                 }
                 .frame(height: min(rowsHeight, tallest))
                 .onAppear { scroll.scrollTo(toBeSeen) }
-                .onChange(of: highlighted) { scroll.scrollTo(toBeSeen) }
+                // The search is empty again before a model found with it is the
+                // one in use, so that change is followed too.
+                .onChange(of: toBeSeen) { scroll.scrollTo(toBeSeen) }
                 .onChange(of: typed) { scroll.scrollTo(toBeSeen) }
             }
         }
