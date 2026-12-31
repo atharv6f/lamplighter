@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -64,6 +65,15 @@ _TOO_MUCH_MARKED = "marked: at most 4000 characters."
 _NOT_TAKEN = "The comment does not fit the artifact."
 _TAKEN_ID = "comment: another comment has that id."
 
+_NO_SELECTOR = "marked.at: must be a plain selector of at most 400 characters."
+
+# The page may be one a model wrote, and this goes to a model as the app's own
+# words. So it holds names and places only, and no room for a sentence.
+_SELECTOR = re.compile(
+    r"(?=.{1,400}$)[a-z][a-z0-9-]*(#[\w-]{1,40})?(\.[\w-]{1,40})?(:nth-of-type\(\d{1,5}\))?"
+    r"( > [a-z][a-z0-9-]*(\.[\w-]{1,40})?(:nth-of-type\(\d{1,5}\))?)*",
+    re.ASCII,
+)
 # The most marked words a comment may be about, with the few beside them. A
 # comment on more is one on the whole part.
 _MOST_MARKED = 4_000
@@ -184,9 +194,10 @@ async def artifact_comment(
         marked=(
             None
             if marked is None
-            else MarkedWords(marked.before, marked.words, marked.after)
+            else MarkedWords(marked.before, marked.words, marked.after, marked.at)
         ),
         session_id=params.session,
+        written_in_chat=params.written_in_chat,
         text=params.text,
         by=ByYou(client),
         asker=asker,
@@ -211,6 +222,8 @@ def _wrong_in(params: ArtifactCommentParams) -> str | None:
     marked = params.marked
     if marked is None:
         return None
+    if marked.at is not None and not _SELECTOR.fullmatch(marked.at):
+        return _NO_SELECTOR
     size = len(marked.before) + len(marked.words) + len(marked.after)
     return _TOO_MUCH_MARKED if size > _MOST_MARKED else None
 
@@ -534,10 +547,14 @@ def _shown(
             None
             if marked is None
             else records.MarkedWords(
-                before=marked.before, words=marked.words, after=marked.after
+                before=marked.before,
+                words=marked.words,
+                after=marked.after,
+                at=marked.at,
             )
         ),
         session=comment.session_id,
+        written_in_chat=comment.written_in_chat,
         changed=bool(versions),
         parts=tuple(part.part_id for part in parts if part.contents_since in versions),
         lines=tuple(

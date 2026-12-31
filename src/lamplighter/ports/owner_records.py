@@ -1350,7 +1350,7 @@ class ArtifactChangeAsked:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MarkedWords:
     """The words of a part that a comment is about, with a few on each side to find
-    them by."""
+    them by. Or one thing in a page, and what it says."""
 
     # What stands before them.
     before: str
@@ -1360,6 +1360,10 @@ class MarkedWords:
 
     # What stands after them.
     after: str
+
+    # For one thing in a page: where it stands there, as a CSS selector of names and
+    # places only, at most 400 characters. Its `words` may then be empty.
+    at: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1408,6 +1412,10 @@ class Comment:
 
     # The chat it is shown in.
     session: SessionId | None = None
+
+    # Whether you wrote it in the chat, where its answer is read too. False for one
+    # written at the part itself.
+    written_in_chat: bool
 
     # Whether what it changed is still in the artifact, so an Undo has something to take
     # back.
@@ -6572,6 +6580,9 @@ class ArtifactCommentParams:
 
     # The chat it is shown in.
     session: SessionId | None = None
+
+    # Whether you wrote it in the chat, or at the part itself.
+    written_in_chat: bool
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.

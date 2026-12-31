@@ -229,7 +229,7 @@
    ]
   },
   "MarkedWords": {
-   "doc": "The words of a part that a comment is about, with a few on each side to find them by.",
+   "doc": "The words of a part that a comment is about, with a few on each side to find them by. Or one thing in a page, and what it says.",
    "fields": [
     [
      "before",
@@ -245,6 +245,11 @@
      "after",
      "string",
      "What stands after them."
+    ],
+    [
+     "at",
+     "string?",
+     "For one thing in a page: where it stands there, as a CSS selector of names and places only, at most 400 characters. Its `words` may then be empty."
     ]
    ]
   },
@@ -315,6 +320,11 @@
      "session",
      "SessionId?",
      "The chat it is shown in."
+    ],
+    [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, where its answer is read too. False for one written at the part itself."
     ],
     [
      "changed",
@@ -615,6 +625,11 @@
      "session",
      "SessionId?",
      "The chat it is shown in."
+    ],
+    [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, or at the part itself."
     ]
    ],
    "result": [

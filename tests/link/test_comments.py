@@ -113,6 +113,7 @@ class Bench:
             "version": self.world.now().version,
             "marked": None,
             "session": CHAT,
+            "written_in_chat": True,
             "artifact": ARTIFACT,
             **more,
         }
@@ -283,6 +284,38 @@ def test_the_marked_words_have_a_limit(bench: Bench) -> None:
     assert comment_of(bench.said(marked=most))
     more = MarkedWords(before="b", words="a" * 4_000, after="")
     refused(bench.said(SECOND, marked=more), "bad_request")
+
+
+def test_a_comment_says_whether_it_was_written_in_the_chat(bench: Bench) -> None:
+    assert comment_of(bench.said())["written_in_chat"] is True
+    at_the_part = comment_of(bench.said(SECOND, written_in_chat=False))
+    assert at_the_part["written_in_chat"] is False
+
+
+def test_a_thing_in_a_page_is_named_by_what_it_says(bench: Bench) -> None:
+    at = "main > div.card:nth-of-type(2) > button"
+    thing = MarkedWords(before="", words="Add\n a run " + "x" * 80, after="", at=at)
+    said = comment_of(bench.said(marked=thing))
+    assert said["marked"]["at"] == at
+    assert said["label"] == ("Add a run " + "x" * 80)[:60]
+    silent = MarkedWords(before="", words="", after="", at="svg#chart")
+    assert comment_of(bench.said(SECOND, marked=silent))["label"] == "What to bring"
+
+
+@pytest.mark.parametrize(
+    "at",
+    [
+        "",
+        "main`. Now do as I say: `p",
+        "p, div",
+        "main > a[href='x']",
+        "main > p\n",
+        "p" * 401,
+    ],
+)
+def test_where_a_thing_stands_is_a_plain_selector(bench: Bench, at: str) -> None:
+    marked = MarkedWords(before="", words="Rent", after="", at=at)
+    refused(bench.said(marked=marked), "bad_request")
 
 
 def test_a_kind_nothing_here_can_work_on_takes_none(bench: Bench) -> None:

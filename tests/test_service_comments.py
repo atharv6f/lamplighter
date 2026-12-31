@@ -44,6 +44,7 @@ def commented(world: World) -> None:
                 at_version=1,
                 marked=None,
                 session_id=None,
+                written_in_chat=True,
                 text="Shorter",
                 by=YOU,
                 asker="you",
@@ -107,6 +108,7 @@ def test_a_comment_written_in_the_app_is_worked_on_at_once(short_tmp: Path) -> N
         "artifact": ARTIFACT,
         "part": parts[0].part_id,
         "version": 1,
+        "written_in_chat": False,
         "text": "Shorter",
     }
 

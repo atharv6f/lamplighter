@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 19
+LAYOUT_VERSION = 20
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -508,6 +508,13 @@ FILES_KEPT_HERE_LAYOUT = (
     "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
 )
 
+# What layout version 20 added to version 19: whether you wrote a comment in the
+# chat or at the part itself. Its answer is read in the same place.
+COMMENT_PLACE_LAYOUT = (
+    """ALTER TABLE artifact_comments ADD COLUMN
+  written_in_chat INTEGER NOT NULL DEFAULT 1 CHECK (written_in_chat IN (0, 1))""",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -763,6 +770,7 @@ _STEPS = (
     DISK_FOLDERS_LAYOUT,
     SEARCH_LAYOUT,
     FILES_KEPT_HERE_LAYOUT,
+    COMMENT_PLACE_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

@@ -84,6 +84,7 @@ def message(
         at_version=1,
         marked=None if marked is None else MarkedWords("", marked, ""),
         session_id=None,
+        written_in_chat=True,
         lines=(CommentLine(1, "at", YOU, "waiting", "Is this right?", None),),
     )
     found = comment_message(
