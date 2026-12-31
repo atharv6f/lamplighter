@@ -59,9 +59,8 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     /// In the menu bar's panel: the ask field and the working list, the
     /// switch that keeps all work on this Mac, and what is next.
     case panelAsk, panelKeepHere, panelNext
-    /// In the side menu: the chats and the folders, and a small control at
-    /// the right of the chats' heading, such as the new folder's.
-    case sideChats, sideFolders, sideChatsHeading
+    /// In the side menu: the chats and the folders.
+    case sideChats, sideFolders
     /// The body of an ask card for a field a question carries. It is
     /// plugged in on every page, whatever route its line names.
     case cardBody
@@ -79,7 +78,7 @@ extension PartKind {
     /// Whether parts of the kind go in the side menu, which is on every
     /// page, so they are plugged in whatever route their line names.
     public var isInTheSideMenu: Bool {
-        [.sideChats, .sideFolders, .sideChatsHeading].contains(self)
+        [.sideChats, .sideFolders].contains(self)
     }
 }
 

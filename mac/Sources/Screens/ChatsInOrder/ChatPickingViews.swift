@@ -1,30 +1,70 @@
-// Picking several chats in the side menu: "Pick" beside the "Chats" heading,
-// a row with a tick box for every chat, and "Move", "Delete" and "Cancel" at the
-// menu's foot, where they stay in view however long the list is.
+// Picking several chats in the side menu: the menu it starts from, how many
+// are ticked with "Select all" beside it, a row with a tick box for every chat,
+// and "Move", "Delete" and "Cancel" at the menu's foot, where they stay in view
+// however long the list is.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
 import SwiftUI
 import Words
 
-/// "Pick", which starts picking, or stops it.
-struct ChatPickMark: View {
-    let picking: ChatPicking
+/// The menu beside the side menu's lists: a new folder, picking several
+/// chats, and deleting them all. It is the Mac's own menu: the side menu is
+/// narrower than the app's, and would cut it off.
+struct ChatsMenu: View {
+    let state: SideMenuState
+    let context: ScreenContext
 
     var body: some View {
-        Button {
-            picking.pressPick()
+        Menu {
+            if context.source.store.facts?.offers("folders") == true {
+                Button(ChatsInOrderWords.newFolder.text) { context.chatsInOrder.nameAFolder() }
+            }
+            Button(ChatsInOrderWords.selectChats.text) { context.chatsInOrder.pick() }
+                .disabled(state.everyChat.isEmpty)
+            Divider()
+            Button(ChatsInOrderWords.deleteAllChats.text, role: .destructive) {
+                context.askToDelete(chats: state.everyChat.map(\.id), .all)
+            }
+            .disabled(state.everyChat.isEmpty || !state.hasEveryChat)
         } label: {
-            Phrase(ChatsInOrderWords.pick, picking.isOn ? .picking : .pickWord).padding(
-                .horizontal, Space.inControl)
+            IconView(.more, size: .size15)
+                .foregroundStyle(Palette.ink3)
+                .frame(width: 26, height: 26)
+                .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
+        .menuStyle(.button)
         .buttonStyle(.press(.mark(radius: Radius.small)))
-        .accessibilityAddTraits(picking.isOn ? .isSelected : [])
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
+        .accessibilityLabel(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
     }
 }
 
-/// Every chat with its tick box.
+/// How many chats are ticked, in place of the switch between the lists, and
+/// "Select all".
+struct ChatPickHeading: View {
+    let chats: [SideChat]
+    let picking: ChatPicking
+
+    var body: some View {
+        let ticked = picking.ticked(among: chats).count
+        SideHeading(ChatsInOrderWords.selected(ticked)) {
+            Button {
+                picking.tickAll(chats)
+            } label: {
+                Phrase(ChatsInOrderWords.selectAll, .pickAll)
+            }
+            .buttonStyle(.press(.link))
+            .disabled(ticked == chats.count)
+        }
+    }
+}
+
+/// Every chat with its tick box. A Shift-click ticks all from the last one.
 struct ChatPickRows: View {
     let chats: [SideChat]
     let picking: ChatPicking
@@ -38,7 +78,11 @@ struct ChatPickRows: View {
         return SideItem(
             level: .chat, isHere: false
         ) {
-            picking.toggle(chat.id)
+            if NSEvent.modifierFlags.contains(.shift) {
+                picking.tick(through: chat.id, in: chats)
+            } else {
+                picking.toggle(chat.id)
+            }
         } label: {
             HStack(spacing: Space.blocks) {
                 TickBox(isTicked: isTicked)
@@ -83,28 +127,26 @@ struct ChatPickActs: View {
     private var ticked: [SessionId] { picking.ticked(among: chats) }
 
     private func acts(_ move: PickedMove) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Space.related) {
             if context.source.store.facts?.offers("folders") == true {
                 moveMenu(move).disabled(ticked.isEmpty)
-                Spacer(minLength: Space.inControl)
             }
-            Button {
+            ActButton(
+                ChatsInOrderWords.deletePicked, kind: .line, height: .small, state: .ready
+            ) {
                 context.askToDelete(chats: ticked)
-            } label: {
-                Phrase(ChatsInOrderWords.deletePicked, .pickAct)
             }
             .disabled(ticked.isEmpty)
-            Spacer(minLength: Space.inControl)
+            Spacer(minLength: 0)
             Button {
                 picking.end()
             } label: {
                 Phrase(ChatsInOrderWords.stopPicking, .pickAct)
             }
+            .buttonStyle(.press(.link))
         }
-        .buttonStyle(.press(.link))
         .disabled(move.isGoing)
-        .padding(.horizontal, Space.blocks)
-        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.related)
     }
 
     /// "Move", as the Mac's own menu: the side menu is narrower than the
@@ -121,9 +163,10 @@ struct ChatPickActs: View {
             if !folders.isEmpty { Divider() }
             Button(ChatsInOrderWords.takeOutOfFolder.text) { file(by: move, in: nil) }
         } label: {
-            Phrase(ChatsInOrderWords.movePicked, .pickAct)
+            Text(verbatim: ChatsInOrderWords.movePicked.text)
         }
         .menuStyle(.button)
+        .buttonStyle(.canvas(.line, height: .small))
         .menuIndicator(.hidden)
         .fixedSize()
     }
@@ -137,10 +180,8 @@ struct ChatPickActs: View {
 }
 
 extension TextRole {
-    /// "Pick" beside the side menu's "Chats".
-    fileprivate static let pickWord = TextRole(.small, Palette.ink3)
-    /// The same while chats are being picked.
-    fileprivate static let picking = TextRole(.small.semibold, Palette.ink)
-    /// What can be done with the chats picked.
+    /// "Select all", beside how many are ticked.
+    fileprivate static let pickAll = TextRole(.small.semibold, Palette.teal, oneLine: true)
+    /// The way out of picking.
     fileprivate static let pickAct = TextRole(.body, Palette.ink2)
 }

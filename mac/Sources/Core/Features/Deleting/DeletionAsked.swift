@@ -67,9 +67,11 @@ import Observation
         case .chat(let chat):
             guard let shown = store.sessions[chat] else { return }
             ask(ChatDelete(of: shown, in: store, acts: acts), acts: acts)
-        case .chats(let chats):
+        case .chats(let chats, let group):
             let shown = chats.compactMap { store.sessions[$0] }
-            guard let picked = PickedDelete(of: shown, in: store, acts: acts) else { return }
+            guard let picked = PickedDelete(of: shown, group, in: store, acts: acts) else {
+                return
+            }
             ask(picked, acts: acts)
         case .job(let job):
             ask(deletion(ofJob: job, acts: acts), acts: acts)
@@ -86,7 +88,9 @@ import Observation
             if case .string(let chat) = local["deleting.chat"] {
                 window.seeded = .chat(SessionId(rawValue: chat))
             } else if let chats = seededSessions(local["deleting.chats"]) {
-                window.seeded = .chats(chats)
+                window.seeded = .chats(chats, .picked)
+            } else if let chats = seededSessions(local["deleting.every_chat"]) {
+                window.seeded = .chats(chats, .all)
             } else if case .string(let job) = local["deleting.job"] {
                 window.seeded = .job(JobId(rawValue: job))
             } else if case .string(let skill) = local["deleting.skill"] {
@@ -103,7 +107,7 @@ import Observation
 
     private enum Seeded {
         case chat(SessionId)
-        case chats([SessionId])
+        case chats([SessionId], ChatGroup)
         case job(JobId)
         case skill(SkillName)
     }

@@ -1,5 +1,5 @@
 // The side menu's state: which chats it lists and in what order, the open
-// folder, what needs the owner in place of its row among them, the row shown,
+// folder, what needs the owner, the row shown in either list,
 // the places, the chats read from the reader, and how the read of
 // the chats stands.
 
@@ -17,12 +17,12 @@ private let lit = Lamp(light: .lit, line: "Running")
 @MainActor private func state(
     _ store: Store, chats: Store? = nil, chatsRead: ReadState<PagedList<InTheStore>> = .notAsked,
     route: Route = .home, staying: Set<SessionId> = [],
-    keepsItsRow: SessionId? = nil, opens: (Route) -> Bool = { _ in true }
+    opens: (Route) -> Bool = { _ in true }
 ) -> SideMenuState {
     sideMenuState(
         from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
         now: now, lamp: lit, live: true,
-        route: route, staying: staying, keepsItsRow: keepsItsRow, opens: opens)
+        route: route, staying: staying, opens: opens)
 }
 
 @MainActor private func holding(_ sessions: [Session], folders: [Folder] = []) -> Store {
@@ -72,48 +72,60 @@ private func at(_ minute: Int) -> Json {
     return store
 }
 
-@MainActor @Test func aChatThatWaitsMovesUpAndIsNotAmongTheChatsAsWell() {
+@MainActor @Test func aChatThatWaitsKeepsItsPlaceAmongTheChatsWithADot() {
     let loose = state(asking("loose"))
     #expect(loose.needsYou.map(\.place) == [.chat(SessionId(rawValue: "loose"))])
-    #expect(loose.chats.isEmpty)
-    // Both can be picked, though one moved up and the folder of the other is
-    // closed.
+    #expect(loose.chats.map(\.asking) == [true])
     #expect(loose.everyChat.map(\.id.rawValue) == ["filed", "loose"])
-    // Nor in its folder, also while that is open.
-    let trips = Route.folder(FolderId(rawValue: "trips"))
-    let filed = state(asking("filed"), route: trips)
+    // In its folder too, while that is open.
+    let filed = state(asking("filed"), route: .folder(FolderId(rawValue: "trips")))
     #expect(filed.needsYou.map(\.place) == [.chat(SessionId(rawValue: "filed"))])
-    #expect(filed.folders.first?.isOpen == true)
-    #expect(filed.folders.first?.chats == [])
+    #expect(filed.folders.first?.chats.map(\.asking) == [true])
+    #expect(filed.chats.map(\.asking) == [false])
 }
 
-@MainActor @Test func theOpenPageIsMarkedWhereItStands() {
+@MainActor @Test func aClosedFolderStillKnowsItsChats() {
+    let folder = state(asking("loose")).folders.first
+    #expect(folder?.chats == [])
+    #expect(folder?.everyChat.map(\.rawValue) == ["filed"])
+}
+
+@MainActor @Test func theOpenPageIsMarkedInTheListThatIsShown() {
     let chat = SessionId(rawValue: "loose")
     let store = asking("loose")
-    #expect(state(store, route: .chat(chat)).here == .needsYou(.chat(chat)))
+    let open = state(store, route: .chat(chat))
+    #expect(open.here(in: .chats) == .chat(chat))
+    #expect(open.here(in: .needsYou) == .needsYou(.chat(chat)))
     store.attention = [
         MadeUp.attention("a", with: ["job": .string("morning-notes")]),
         MadeUp.attention(
             "b", with: ["kind": .string("connector_held_back"), "connector": .string("gmail")]),
     ]
     let job = JobId(rawValue: "morning-notes")
-    #expect(state(store, route: .job(job)).here == .needsYou(.job(job)))
-    #expect(state(store, route: .connector(server: "gmail")).here == .needsYou(.account("gmail")))
-    #expect(state(store, route: .job(JobId(rawValue: "another"))).here == .place(.jobs))
+    let ofJob = state(store, route: .job(job))
+    #expect(ofJob.here(in: .needsYou) == .needsYou(.job(job)))
+    #expect(ofJob.here(in: .chats) == .place(.jobs))
+    #expect(
+        state(store, route: .connector(server: "gmail")).here(in: .needsYou)
+            == .needsYou(.account("gmail")))
+    // A page of nothing that waits is marked in its own place.
+    #expect(
+        state(store, route: .job(JobId(rawValue: "another"))).here(in: .needsYou) == .place(.jobs))
 }
 
-@MainActor @Test func aChatOpenBeforeItAskedKeepsItsRowUntilItIsLeft() {
-    let chat = SessionId(rawValue: "loose")
-    let store = asking("loose")
-    let open = state(store, route: .chat(chat), keepsItsRow: chat)
-    #expect(open.needsYou.isEmpty)
-    #expect(open.here == .chat(chat))
-    #expect(open.chats.map(\.asking) == [true])
-    // Which chat that is, is settled as it opens.
-    #expect(chatThatKeepsItsRow(.chat(chat), store: store, now: now) == nil)
-    store.attention = []
-    #expect(chatThatKeepsItsRow(.chat(chat), store: store, now: now) == chat)
-    #expect(chatThatKeepsItsRow(.home, store: store, now: now) == nil)
+@MainActor @Test func allTheChatsAreHeldOnlyOnceTheLastPageIsRead() {
+    let failure = ReadFailure.refused(madeUpRefusal("not_ready", kind: .unavailable))
+    func read(_ more: MorePages) -> ReadState<PagedList<InTheStore>> {
+        .loaded(PagedList(pages: [InTheStore()], more: more))
+    }
+    let store = holding([])
+    #expect(state(store, chatsRead: read(.end)).hasEveryChat)
+    #expect(state(store).hasEveryChat)
+    for partly in [
+        read(.ready), read(.loading), read(.failed(failure)), .loading, .failed(failure),
+    ] {
+        #expect(!state(store, chatsRead: partly).hasEveryChat, "\(partly)")
+    }
 }
 
 @MainActor @Test func theFolderOfTheChatShownIsOpenWithItsChats() {

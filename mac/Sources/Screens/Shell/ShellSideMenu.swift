@@ -1,12 +1,13 @@
-// The window's side menu, drawn from its state: the app's name with the lamp,
-// a new chat and search, what needs the owner, the places, the chats in their
-// folders, and the settings. Under "Chats" it says when there are none, that
-// they could not be read, or that they are loading while none is in yet. While
-// several are being picked, every chat has a tick box there. A row picks a top
-// route; a row whose route the gate refuses is drawn disabled. While the
-// service is not up, what needs the owner is what was saved when it stopped,
-// its dots in grey.
+// The window's side menu, drawn from its state: the app's name with the lamp
+// and the search beside it, a new chat and the places, then one of two lists,
+// the chats in their folders or what needs the owner, and the settings. Among
+// the chats it says when there are none, that they could not be read, or that
+// they are loading while none is in yet. While several are being picked, every
+// chat has a tick box there. A row picks a top route; a row whose route the
+// gate refuses is drawn disabled. While the service is not up, what needs the
+// owner is what was saved when it stopped, its number and dots in grey.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -23,90 +24,111 @@ struct ShellSideMenu: View {
     let parts: [PartLine]
     let context: ScreenContext
     let readChatsAgain: @MainActor () -> Void
-    /// Whether the rows past the first few of what needs the owner are shown.
-    @State private var showsEveryNeed = false
 
     var body: some View {
-        SideMenu(shown: state.here) {
-            SideBrand(
-                ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
-                isHere: state.here == .brand
-            ) { navigation.openTop(.status) }
-            .disabled(state.closed.contains(.brand))
-        } top: {
-            fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
-            fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
-        } needs: {
-            // While chats are picked they are all in one list below, which has
-            // the room.
-            if !state.needsYou.isEmpty, !isPicking { needs }
+        SideMenu(shown: here) {
+            brand
         } places: {
+            fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             ForEach(state.places, id: \.self) { place in
                 fixedRow(
                     ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route)
             }
-        } chats: {
-            if state.showsChats || state.showsFolders {
-                SideHeading(ShellWords.chats) {
-                    PartsHost(kind: .sideChatsHeading, plugged: parts, context: context)
-                    if context.managesChats, !state.everyChat.isEmpty {
-                        ChatPickMark(picking: picking)
-                    }
-                }
+        } tabs: {
+            if isPicking {
+                ChatPickHeading(chats: state.everyChat, picking: picking)
+            } else if listsAnything {
+                lists
+            }
+        } list: {
+            if isPicking {
+                ChatPickRows(chats: state.everyChat, picking: picking)
+            } else if list == .needsYou {
+                needs
+            } else if listsChats {
                 // Rows another area plugs in above the chats, such as the
                 // naming field of a new folder.
                 PartsHost(kind: .sideFolders, plugged: parts, context: context)
-                if isPicking {
-                    ChatPickRows(chats: state.everyChat, picking: picking)
-                } else {
-                    chatRows
-                }
+                chatRows
                 PartsHost(kind: .sideChats, plugged: parts, context: context)
             }
         } foot: {
             if isPicking {
                 ChatPickActs(chats: state.everyChat, picking: picking, context: context)
                     .id(ObjectIdentifier(context.source))
+            } else {
+                fixedRow(
+                    ShellWords.settings, icon: .settings, row: .settings, to: .settings(.general))
             }
-            fixedRow(ShellWords.settings, icon: .settings, row: .settings, to: .settings(.general))
         }
     }
+
+    /// The name with the lamp, and the search.
+    private var brand: some View {
+        HStack(spacing: 0) {
+            SideBrand(
+                ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
+                isHere: here == .brand
+            ) { navigation.openTop(.status) }
+            .disabled(state.closed.contains(.brand))
+            IconButton(.search, ShellWords.search, tip: ShellWords.searchTip) {
+                navigation.openTop(.search)
+            }
+            .disabled(state.closed.contains(.search))
+        }
+    }
+
+    /// The switch between the lists, and the menu of what can be done with
+    /// the chats.
+    private var lists: some View {
+        HStack(spacing: Space.inControl) {
+            SideTabs(
+                ChatsInOrderWords.lists,
+                tabs: [
+                    SideTab(SideList.chats, ShellWords.chats),
+                    SideTab(
+                        .needsYou, NeedsYouWords.needsYou, count: state.needsYou.count,
+                        live: state.live),
+                ], shown: list
+            ) { context.chatsInOrder.list = $0 }
+            if listsChats, context.managesChats {
+                ChatsMenu(state: state, context: context)
+            }
+        }
+    }
+
+    private var list: SideList { context.chatsInOrder.list }
+
+    /// The row whose page is open, in the list shown.
+    private var here: SideRow? { state.here(in: list) }
+
+    private var listsChats: Bool { state.showsChats || state.showsFolders }
+
+    private var listsAnything: Bool { listsChats || !state.needsYou.isEmpty }
 
     private var picking: ChatPicking { context.chatsInOrder.picking }
 
     private var isPicking: Bool { context.managesChats && picking.isOn && state.showsChats }
 
-    /// What needs the owner: the first few rows, and the rest once asked for.
-    /// The row of the open page is always among those shown.
-    private var needs: some View {
-        let first = state.needsYou.prefix(needsShownAtFirst)
-        let opened = state.needsYou.dropFirst(needsShownAtFirst).contains {
-            state.here == .needsYou($0.place)
-        }
-        let shown = showsEveryNeed || opened ? state.needsYou[...] : first
-        return SideNeeds(NeedsYouWords.needsYou) {
-            ForEach(shown, id: \.place) { row in
-                needRow(row).sideMenuRow(SideRow.needsYou(row.place))
-            }
-            if shown.count < state.needsYou.count {
-                TextLink(NeedsYouWords.more(state.needsYou.count - shown.count)) {
-                    showsEveryNeed = true
-                }
-                .padding(.leading, sideNeedWordsInset)
-            }
+    /// What needs the owner.
+    @ViewBuilder private var needs: some View {
+        if state.needsYou.isEmpty { SideNote(NeedsYouWords.nothing) }
+        ForEach(state.needsYou, id: \.place) { row in
+            needRow(row).sideMenuRow(SideRow.needsYou(row.place))
         }
     }
 
     /// One row of what needs the owner. A chat keeps its menu here, so it can
     /// be renamed or deleted wherever the side menu lists it.
     @ViewBuilder private func needRow(_ row: NeedsYouRow) -> some View {
-        let isHere = state.here == .needsYou(row.place)
-        let item = SideNeedItem(isHere: isHere, live: state.live) {
+        let isHere = here == .needsYou(row.place)
+        let item = SideNeedItem(icon: row.place.icon, isHere: isHere) {
             navigation.openTop(row.place.page)
         } name: {
             ChatName(name: row.name, role: .sideNeedName)
         } need: {
-            NeedsYouTextView(text: row.need, role: .sideNeed, inRow: true)
+            NeedsYouTextView(
+                text: row.need, role: state.live ? .sideNeed : .sideNeedSaved, inRow: true)
         }
         if case .chat(let chat) = row.place {
             managed(chat, level: .chat, isHere: isHere) { item }
@@ -129,17 +151,15 @@ struct ShellSideMenu: View {
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(
-                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id)
+                icon: .folder, level: .chat, isHere: here == .folder(folder.id)
             ) {
                 navigation.openTop(.folder(folder.id))
             } label: {
                 RecordTextView(
                     folder.name,
-                    role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
+                    role: .sideItem(level: .chat, isHere: here == .folder(folder.id)))
             }
-            .deletable(context.canDelete(by: Calls.folderRemove), inset: Space.related) {
-                context.askToDelete(folder: folder.id)
-            }
+            .folderMenu(folder, state: state, context: context)
             .sideMenuRow(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
@@ -158,13 +178,13 @@ struct ShellSideMenu: View {
     }
 
     private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
-        managed(chat.id, level: level, isHere: state.here == .chat(chat.id)) {
+        managed(chat.id, level: level, isHere: here == .chat(chat.id)) {
             chatItem(chat, level: level)
         }
         .sideMenuRow(SideRow.chat(chat.id))
     }
 
-    /// A chat's row, with "Rename" and "Delete" in its menu, or the field the
+    /// A chat's row, with "Rename", "Select" and "Delete" in its menu, or the field the
     /// chat is renamed in.
     @ViewBuilder private func managed(
         _ chat: SessionId, level: SideItemLevel, isHere: Bool, @ViewBuilder row: () -> some View
@@ -179,17 +199,24 @@ struct ShellSideMenu: View {
         } else {
             row().rowMenu(ChatWords.more, inset: Space.related) {
                 Button(ChatsInOrderWords.rename.text) { context.beginRenaming(chat, in: .row) }
+                Button(ChatsInOrderWords.select.text) { context.chatsInOrder.pick([chat]) }
                 DeleteEntry { context.askToDelete(chat: chat) }
             }
         }
     }
 
     private func chatItem(_ chat: SideChat, level: SideItemLevel) -> some View {
-        let isHere = state.here == .chat(chat.id)
+        let isHere = here == .chat(chat.id)
         return SideItem(
             level: level, isHere: isHere, mark: chat.asking ? askingMark : .none
         ) {
-            navigation.openTop(.chat(chat.id))
+            // A Command-click starts picking with this chat, as it selects one
+            // more in the Finder.
+            if context.managesChats, NSEvent.modifierFlags.contains(.command) {
+                context.chatsInOrder.pick([chat.id])
+            } else {
+                navigation.openTop(.chat(chat.id))
+            }
         } label: {
             ChatName(name: chat.name, role: .sideItem(level: level, isHere: isHere))
         }
@@ -198,7 +225,7 @@ struct ShellSideMenu: View {
     private func fixedRow(
         _ words: AppWords, icon: Icon, row: SideRow, to route: Route
     ) -> some View {
-        SideItem(words, icon: icon, isHere: state.here == row) {
+        SideItem(words, icon: icon, isHere: here == row) {
             navigation.openTop(route)
         }
         .disabled(state.closed.contains(row))
@@ -210,8 +237,52 @@ struct ShellSideMenu: View {
     }
 }
 
-/// How many rows of what needs the owner show before the rest are asked for.
-private let needsShownAtFirst = 5
+extension View {
+    /// Gives a folder's row its menu: its name, its chats together, and the
+    /// folder itself. None where the owner can't change a folder.
+    @ViewBuilder fileprivate func folderMenu(
+        _ folder: SideFolder, state: SideMenuState, context: ScreenContext
+    ) -> some View {
+        if context.canDelete(by: Calls.folderRemove) {
+            rowMenu(DeletingWords.more, inset: Space.related) {
+                Button(ChatsInOrderWords.rename.text) {
+                    context.chatsInOrder.folderToRename = folder.id
+                    context.navigation.openTop(.folder(folder.id))
+                }
+                if context.managesChats, !folder.everyChat.isEmpty {
+                    Button(ChatsInOrderWords.selectItsChats.text) {
+                        context.chatsInOrder.pick(folder.everyChat)
+                    }
+                    Divider()
+                    Button(
+                        ChatsInOrderWords.deleteItsChats(folder.everyChat.count).text,
+                        role: .destructive
+                    ) {
+                        context.askToDelete(chats: folder.everyChat, .inFolder, folder: folder.id)
+                    }
+                    .disabled(!state.hasEveryChat)
+                }
+                Button(ChatsInOrderWords.deleteFolder.text, role: .destructive) {
+                    context.askToDelete(folder: folder.id)
+                }
+            }
+        } else {
+            self
+        }
+    }
+}
+
+extension NeedsYouPlace {
+    /// The icon of what waits.
+    fileprivate var icon: Icon {
+        switch self {
+        case .chat: .talk
+        case .job: .clock
+        case .account: .link
+        case .status: .bell
+        }
+    }
+}
 
 /// A chat's name, a job's or an account's in its row: the name the owner gave
 /// it, its first words, or the app's own words when it has neither.

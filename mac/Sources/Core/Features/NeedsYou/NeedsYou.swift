@@ -1,4 +1,4 @@
-// What needs the owner now, as the group at the top of the side menu lists
+// What needs the owner now, as the list of its own in the side menu shows
 // it: one line for each chat, job or account that waits, under its own name,
 // however many things it asks. The menu bar counts these lines too, so every
 // place that says something waits says the same.
@@ -27,7 +27,7 @@ public enum NeedsYouPlace: Sendable, Hashable {
     }
 }
 
-/// One line of the group.
+/// One line of that list.
 public struct NeedsYouRow: Sendable, Equatable {
     /// What waits.
     public let place: NeedsYouPlace

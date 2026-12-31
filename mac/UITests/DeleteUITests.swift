@@ -82,7 +82,7 @@ final class DeleteUITests: XCTestCase {
         let stopped = app.buttons.matching(NSPredicate(format: "label == 'Evening notes'"))
         app.buttons["Delete"].firstMatch.click()
         XCTAssertTrue(app.staticTexts["Delete 3 chats?"].waitForExistence(timeout: drawn))
-        pressDeleteInTheQuestion(app)
+        app.buttons["Delete 3 chats"].firstMatch.click()
         // The first went. The second is at work, and the question stays for it.
         XCTAssertTrue(
             app.showing("Work is going on in this chat.").waitForExistence(timeout: drawn))
@@ -92,17 +92,10 @@ final class DeleteUITests: XCTestCase {
         XCTAssertFalse(picked.firstMatch.exists)
         app.buttons["Delete"].firstMatch.click()
         XCTAssertTrue(app.staticTexts["Delete 2 chats?"].waitForExistence(timeout: drawn))
-        pressDeleteInTheQuestion(app)
+        app.buttons["Delete 2 chats"].firstMatch.click()
         XCTAssertTrue(stopped.firstMatch.waitForNonExistence(timeout: drawn))
         // All went, so nothing is being picked any more.
         XCTAssertTrue(app.buttons["Move"].firstMatch.waitForNonExistence(timeout: drawn))
-    }
-
-    /// The question's own "Delete", which stands to the right of the one under
-    /// the chats picked.
-    @MainActor private func pressDeleteInTheQuestion(_ app: XCUIApplication) {
-        let deletes = app.buttons.matching(NSPredicate(format: "label == 'Delete'"))
-        deletes.allElementsBoundByIndex.max { $0.frame.minX < $1.frame.minX }?.click()
     }
 
     @MainActor func testAJobsPageAsksBeforeTheJobGoes() {

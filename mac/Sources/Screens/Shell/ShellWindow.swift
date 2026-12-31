@@ -44,10 +44,6 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
-    /// The open chat, when it needed nothing as it was opened. It keeps its
-    /// row among the chats if it asks something, so the list does not jump
-    /// under the owner who reads it.
-    @State private var keepsItsRow: SessionId?
     /// Whether a sheet covers the page, so no card under it waits for a finger.
     @State private var isUnderASheet = false
 
@@ -114,11 +110,6 @@ public struct ShellWindow: View {
             sheet?.view
                 .onAppear { isUnderASheet = true }
                 .onDisappear { isUnderASheet = false }
-        }
-        .onChange(of: frame.navigation.current, initial: true) { old, new in
-            guard old.session != new.session || keepsItsRow == nil else { return }
-            keepsItsRow = chatThatKeepsItsRow(
-                new, store: frame.main.store, now: frame.now())
         }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
@@ -193,7 +184,7 @@ public struct ShellWindow: View {
                             Calls.sessionList, SessionListParams())),
                     now: frame.now(), lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, staying: context.chatsKeptListed,
-                    keepsItsRow: keepsItsRow, opens: opens),
+                    opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in
