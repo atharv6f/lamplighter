@@ -1,5 +1,5 @@
 // The main source's notifications, raised through the Mac's notifier while the
-// owner has them on. The switch on the general settings page calls `turnOn`
+// owner has them on. The switch on the settings page for them calls `turnOn`
 // and `turnOff`; the rules of when are in `AlertRules`.
 
 import LinkRecords
@@ -99,7 +99,10 @@ import Ports
                 rules.look(
                     at: loader.store,
                     jobs: loader.newestAnswer(Calls.jobList, JobListParams())?.jobs,
-                    front: front)
+                    front: front
+                ) { kind in
+                    kind.setting.map(switches.value(of:)) ?? true
+                }
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }

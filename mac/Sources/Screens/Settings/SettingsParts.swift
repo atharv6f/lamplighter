@@ -61,7 +61,26 @@ extension SettingsActAfter {
     }
 }
 
-/// A value of a list: the app's words for it, or its own text in mono.
+/// A record's text in a settings row, in the typeface of the words beside it.
+/// Elsewhere a command, a host or an id is set in mono. A settings page is one
+/// column of short rows, where a second typeface reads as a mistake.
+struct SettingsRecord: View {
+    let text: RecordText
+    let role: TextRole
+
+    init(_ text: RecordText, role: TextRole) {
+        self.text = text
+        self.role = role
+    }
+
+    var body: some View {
+        // Drawn as everywhere, so an unseen character or a letter that only
+        // looks like another still shows its mark.
+        Text(RecordTextView.drawn(text)).role(role)
+    }
+}
+
+/// A value of a list: the app's words for it, or its own text.
 struct SettingsShown: View {
     let value: ShownValue
     let role: TextRole
@@ -74,7 +93,7 @@ struct SettingsShown: View {
     var body: some View {
         switch value {
         case .words(let words): Phrase(words, role)
-        case .notKnown(let text): RecordTextView(text, role: role)
+        case .notKnown(let text): SettingsRecord(text, role: role)
         }
     }
 }
@@ -89,18 +108,35 @@ extension ActState {
     var button: ActButtonState { self == .sending ? .sending : .ready }
 }
 
-/// A choice drawn as the canvas's chip with a chevron, which opens the
-/// choices in a menu under it: the decision of a rule, the mode a new chat
-/// starts in, what does the work.
+/// A row with a switch at its right.
+struct SettingsSwitchRow: View {
+    let name: AppWords
+    var detail: AppWords?
+    let isOn: Bool
+    /// What flipping it does. The switch moves once `isOn` does.
+    let flip: @MainActor (Bool) -> Void
+
+    var body: some View {
+        SettingsRow(name, detail: detail) {
+            Toggle(isOn: Binding(get: { isOn }, set: { flip($0) })) {
+                Text(verbatim: name.text)
+            }
+            .toggleStyle(.canvasSwitch)
+            .labelsHidden()
+        }
+    }
+}
+
+/// A choice at the right of its row: what is chosen, with a mark that opens
+/// the choices in a menu under it.
 struct SettingsPicker<Value: Hashable>: View {
-    /// The words on the chip: the choice as it stands.
+    /// The words at the right: the choice as it stands.
     let shown: ShownValue
     /// The choices, in the menu's order, with their words.
     let choices: [(value: Value, words: AppWords)]
     /// The one chosen now, ticked in the menu.
     let chosen: Value?
-    /// What VoiceOver calls the chip, where the page has many alike. Else it
-    /// reads the words on it.
+    /// What VoiceOver calls the choice. Else it reads the words of it.
     var spoken: AttributedString?
     /// What picking one does.
     let pick: (Value) -> Void
@@ -110,9 +146,9 @@ struct SettingsPicker<Value: Hashable>: View {
         Button {
             open.toggle()
         } label: {
-            SettingsShown(shown, role: .said)
+            SettingsShown(shown, role: .settingValue)
         }
-        .buttonStyle(.chip)
+        .buttonStyle(.settingChoice)
         .accessibilityLabel(Text(spoken ?? AttributedString()), isEnabled: spoken != nil)
         .menuOverPage(isOpen: open) {
             PageMenu(close: { open = false }) {
@@ -242,7 +278,7 @@ struct SettingsStepAfter: View {
             case .message(let message)?:
                 HStack(spacing: Space.related) {
                     Dot(.fail, size: .size8)
-                    RecordTextView(message, role: .note)
+                    SettingsRecord(message, role: .note)
                 }
             }
         }

@@ -12,6 +12,7 @@ from lamplighter.core import (
     is_connector_name,
 )
 from lamplighter.core.shell_words import RESERVED_WORDS
+from lamplighter.core.sub_run_kinds import KINDS
 from lamplighter.ports import ActionClass, ToolEntry
 
 _SECTION_KEYS = frozenset({"approval_minutes", "rules"})
@@ -59,6 +60,7 @@ _CLASSES: tuple[ActionClass, ...] = (
     "irreversible",
     "external_message",
 )
+_HELPER_TOOLS = frozenset(kind.tool for kind in KINDS.values())
 _VERDICTS: tuple[Verdict, ...] = ("allow", "ask", "deny")
 
 
@@ -98,14 +100,18 @@ def check_rules(rules: Sequence[Rule], entries: Mapping[str, ToolEntry]) -> None
     otherwise refuse nothing. A connector tool that is not listed passes:
     its server's rows come and go with each review, and a private chat
     lists none, so the same settings must start every chat. Its class is
-    checked whenever it is listed.
+    checked whenever it is listed. A helper's tool passes too: whether it is
+    listed follows the settings of the browser and the helpers, and a rule that
+    refuses websites must still stand when one is switched on.
     """
     for place, rule in enumerate(rules, start=1):
         if rule.tool is None:
             continue
         where = f"policy.rules[{place}] ({rule.id})"
         entry = entries.get(rule.tool)
-        if entry is None and is_connector_name(rule.tool):
+        if entry is None and (
+            is_connector_name(rule.tool) or rule.tool in _HELPER_TOOLS
+        ):
             continue
         if entry is None:
             raise ValueError(f"{where}: {rule.tool} is not a listed tool")

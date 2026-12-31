@@ -29,18 +29,6 @@ public enum ToolNames {
         ownTools.first { $0.tool == tool }?.words
     }
 
-    /// Lamplighter's own tools whose words hold each word typed, in the
-    /// table's order, so "fetch" finds "Fetch a web page". Nothing typed
-    /// finds none.
-    public static func ownTools(matching typed: String) -> [(tool: String, words: AppWords)] {
-        let wanted = typed.lowercased().split(whereSeparator: \.isWhitespace)
-        guard !wanted.isEmpty else { return [] }
-        return ownTools.filter { own in
-            let words = own.words.text.lowercased()
-            return wanted.allSatisfy { words.contains($0) }
-        }
-    }
-
     /// What a call was given, by its name as words: "new_text" is "New text".
     public static func argument(_ name: String) -> RecordText {
         RecordText(name == "url" ? "URL" : readable(name))
@@ -58,8 +46,7 @@ public enum ToolNames {
         return first.uppercased() + words.dropFirst()
     }
 
-    /// Lamplighter's own tools, by the name the model sees, in the order a
-    /// list of them shows.
+    /// Lamplighter's own tools, by the name the model sees.
     private static let ownTools: [(tool: String, words: AppWords)] = [
         ("read_file", "Read a file"),
         ("search_files", "Search files"),

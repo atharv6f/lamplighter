@@ -184,7 +184,7 @@
     [
      "keep_here",
      "bool",
-     "Whether \"Keep all work on this Mac\" is on. New to build."
+     "Whether \"Work offline\" is on. New to build."
     ],
     [
      "paused_since",

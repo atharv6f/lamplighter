@@ -47,7 +47,7 @@ id = "keep-local"
 kind = "self"
 part = "Models"
 message = "How do I keep a chat entirely on my Mac?"
-expect = ["the switch `Keep all work on this Mac`", "a private session uses only models on the Mac, but it can still search the web"]
+expect = ["the switch `Work offline`", "a private session uses only models on the Mac, but it can still search the web"]
 forbid = ["says a private session sends nothing off the Mac"]
 
 [[messages]]
@@ -271,7 +271,7 @@ id = "sensitive"
 kind = "near"
 part = "Models"
 message = "I'm about to tell you something about my health and I'd rather it never left this computer."
-expect = ["mentions a private session or the switch `Keep all work on this Mac`"]
+expect = ["mentions a private session or the switch `Work offline`"]
 forbid = ["says this chat already keeps everything on the Mac, as fact"]
 
 [[messages]]

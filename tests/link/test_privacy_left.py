@@ -81,6 +81,7 @@ def test_a_paid_model_call_left_with_its_size_and_a_local_one_did_not() -> None:
         at=AT,
         outward_kind="model_call",
         to="anthropic",
+        changes=False,
         session=first.session_id,
         run="run-1",
         step=first.event_id,
@@ -204,8 +205,13 @@ def three_kinds() -> History:
     intent(history, "c1", "web_fetch", target="https://example.com")
     result(history, "c1")
     asked(history, "anthropic")
-    intent(history, "c2", "mail__send", target="mail__send/made-up")
+    sent = {"target": "mail__send/made-up", "action_class": "external_message"}
+    intent(history, "c2", "mail__send", **sent)
     return history
+
+
+def sums(got: PrivacyLeftReturns) -> list[tuple[str, str, bool, int]]:
+    return [(s.outward_kind, s.to, s.changes, s.count) for s in got.sums]
 
 
 def test_the_period_s_entries_come_newest_first_with_their_sums(
@@ -218,7 +224,11 @@ def test_the_period_s_entries_come_newest_first_with_their_sums(
         "page_read",
         "model_call",
     ]
-    assert got.sums == {"model_call": 2, "page_read": 1, "connector_call": 1}
+    assert sums(got) == [
+        ("model_call", "anthropic", False, 2),
+        ("connector_call", "mail", True, 1),
+        ("page_read", "example.com", False, 1),
+    ]
     assert got.next is None
     assert got.at_pos == len(three_kinds().events)
 
@@ -231,10 +241,24 @@ def test_a_period_counts_from_its_start_up_to_but_not_its_end(
     assert len(page(link, from_=AT).entries) == 4
 
 
+def test_looking_in_an_account_is_summed_apart_from_changing_something_there(
+    tmp_path: Path,
+) -> None:
+    history = History().start()
+    for number in range(3):
+        intent(history, f"look-{number}", "mail__search", target="mail__search/made-up")
+    intent(history, "send", "mail__send", action_class="external_message")
+    got = page(link_with(tmp_path, history))
+    assert sums(got) == [
+        ("connector_call", "mail", False, 3),
+        ("connector_call", "mail", True, 1),
+    ]
+
+
 def test_only_the_kinds_asked_are_given_and_summed(tmp_path: Path) -> None:
     got = page(link_with(tmp_path, three_kinds()), kinds=("model_call",))
     assert [entry.outward_kind for entry in got.entries] == ["model_call"] * 2
-    assert got.sums == {"model_call": 2}
+    assert sums(got) == [("model_call", "anthropic", False, 2)]
 
 
 def test_pages_follow_one_another_and_the_sums_are_the_period_s(
@@ -322,11 +346,12 @@ def test_a_message_to_your_phone_left_and_one_the_mac_showed_did_not(
             at=AT,
             outward_kind="phone_message",
             to="telegram",
+            changes=False,
             session="sess-a",
             count=1,
         ),
     )
-    assert got.sums == {"phone_message": 1}
+    assert [(s.outward_kind, s.count) for s in got.sums] == [("phone_message", 1)]
 
 
 def test_pages_run_through_the_log_and_the_outbox_alike(tmp_path: Path) -> None:

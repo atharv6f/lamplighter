@@ -1,4 +1,4 @@
-// The step a run waits at while "Keep all work on this Mac" is on, in the
+// The step a run waits at while "Work offline" is on, in the
 // app's own words for the tool, so the chat says why it stands still.
 
 import LinkRecords

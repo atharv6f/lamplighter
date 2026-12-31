@@ -13,7 +13,7 @@ email starts, a check whose look finds something in new email, a private job
 refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
-in safe mode, a rule put from the app, and a key set up in the app that
+in safe mode, a permission set from the app, and a key set up in the app that
 then says yes to a strong question. In the app, a job is paused and
 resumed, a job's time is skipped and a run by hand sent twice, and a
 job is saved from its draft.
@@ -924,8 +924,8 @@ PROMOTED_IN_THE_APP = ServiceScenario(
 # You add a rule from the app, which puts your whole draft in use at once.
 # Before the first start, a promotion was put in use and killed before it
 # wrote its skill into your folder.
-RULE_PUT = ServiceScenario(
-    name="a rule put from the app, with a skill still owed to your folder",
+PERMISSION_SET = ServiceScenario(
+    name="a permission set from the app, with a skill still owed to your folder",
     action_class=None,
     said=(),
     choose=answers({}),
@@ -1086,7 +1086,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     SET_UP_IN_A_CHAT,
     WAIT_SEEN,
     PROMOTED_IN_THE_APP,
-    RULE_PUT,
+    PERMISSION_SET,
     MOVED,
     DELETED,
     EMPTIED,
