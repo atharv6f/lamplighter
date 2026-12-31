@@ -10,22 +10,27 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.owner import told_zone
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_behind import Behind, behind
-from lamplighter.core.sheet_values import work_out_or_typed
+from lamplighter.core.sheet_filter import choices_of, only_these, rows_showing, showing
+from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.core.sheet_view import table_view
 from lamplighter.ports import ArtifactAt, Failure, JsonValue, SheetCalculator
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    ColumnChoice,
     PartOfNumber,
     RowBehind,
     RowsCameFrom,
     SheetBehindParams,
     SheetBehindReturns,
+    SheetChoicesParams,
+    SheetChoicesReturns,
     SheetValuesParams,
     SheetValuesReturns,
 )
 
 _NO_SHEET = "That artifact is no sheet."
 _NO_NUMBER = "The sheet has no such number."
+_NO_COLUMN = "The sheet has no such column."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the tables."
 
 
@@ -122,7 +127,9 @@ async def _tables_text(
 ) -> str:
     worked = await work_out_or_typed(calculator, tables, today)
     views: list[JsonValue] = [
-        table_view(table, values, today.year)
+        table_view(
+            table, values, await showing(calculator, table, values, today), today.year
+        )
         for table, values in zip(tables, worked, strict=True)
     ]
     return json.dumps(views, ensure_ascii=False, separators=(",", ":"))
@@ -138,14 +145,61 @@ async def sheet_behind(
     found = await _sheet_at(context, params.artifact, params.version)
     if isinstance(found, Refusal | Failure):
         return found
-    calculator = context.own.get(SheetParts).calculator
+    calculator, today = context.own.get(SheetParts).calculator, owner_day(context)
     for table in found[1]:
-        answer = await behind(calculator, table, params.part, owner_day(context))
+        asked = await _as_seen(calculator, table, params.part, today)
+        if isinstance(asked, Failure):
+            return not_worked_out(asked)
+        answer = await behind(calculator, asked, params.part, today)
         if isinstance(answer, Failure):
             return not_worked_out(answer)
         if answer is not None:
             return _record(answer, at_pos)
     return refusal("no_such", _NO_NUMBER)
+
+
+async def _as_seen(
+    calculator: SheetCalculator, table: SheetTable, part: str, today: date
+) -> SheetTable | Failure:
+    """Give the table that a number is about.
+
+    A column's total stands under the rows that show, so it is about those.
+    """
+    if not table.filters or part not in table.names():
+        return table
+    values = await work_out(calculator, table, today)
+    if isinstance(values, Failure):
+        return values
+    return only_these(table, values, rows_showing(table, values, today))
+
+
+async def sheet_choices(
+    context: LinkContext, params: SheetChoicesParams
+) -> SheetChoicesReturns | Refusal | Failure:
+    """Give what the cells of a column say, to choose from in its filter."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    found = await _sheet_at(context, params.artifact, params.version)
+    if isinstance(found, Refusal | Failure):
+        return found
+    today = owner_day(context)
+    for table in found[1]:
+        if params.column not in table.names():
+            continue
+        calculator = context.own.get(SheetParts).calculator
+        values = await work_out(calculator, table, today)
+        if isinstance(values, Failure):
+            return not_worked_out(values)
+        choices, more = choices_of(table, values, params.column, today)
+        return SheetChoicesReturns(
+            choices=tuple(
+                ColumnChoice(words=each.words, count=each.count) for each in choices
+            ),
+            more=more,
+            at_pos=at_pos,
+        )
+    return refusal("no_such", _NO_COLUMN)
 
 
 async def _sheet_at(
@@ -186,4 +240,5 @@ def _record(found: Behind, at_pos: int) -> SheetBehindReturns:
 READS: Mapping[str, ReadHandler] = {
     "sheet.values": sheet_values,
     "sheet.behind": sheet_behind,
+    "sheet.choices": sheet_choices,
 }

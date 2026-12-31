@@ -31,6 +31,7 @@ from lamplighter.app.link.sheets import (
     SheetParts,
     owner_day,
     sheet_behind,
+    sheet_choices,
     sheet_values,
 )
 from lamplighter.app.link.wire_artifact_files import wire_artifact_files
@@ -53,6 +54,8 @@ from lamplighter.ports.owner_records import (
     ArtifactFileReturns,
     SheetBehindParams,
     SheetBehindReturns,
+    SheetChoicesParams,
+    SheetChoicesReturns,
     SheetValuesParams,
     SheetValuesReturns,
 )
@@ -177,6 +180,7 @@ def test_a_sheet_comes_with_every_value_as_it_is_read(world: World) -> None:
         "right": True,
         "worked": False,
         "total": {"text": "$1,077.70"},
+        "filter": None,
     }
     assert table["numbers"] == [
         {"id": the(world, "Large"), "name": "Large", "value": {"text": "$1,068.50"}}
@@ -244,6 +248,53 @@ def test_a_number_says_which_rows_it_counts_and_where_they_came_from(
     total = behind(world, the(world, "Amount"))
     assert isinstance(total, SheetBehindReturns) and total.parts[0].count == 3
     assert refused(behind(world, "p-ffffffffffff")) == "no_such"
+
+
+def test_a_filtered_sheet_has_the_rows_that_show_and_the_total_of_both(
+    world: World,
+) -> None:
+    make(
+        world,
+        {
+            **RECEIPTS,
+            "filter": [{"column": "Amount", "from": 20}],
+            "sort": {"column": "Where", "down": True},
+        },
+    )
+    (table,) = values(world)
+    assert [row["cells"][0]["text"] for row in table["rows"]] == ["Taxi", "Alma"]
+    assert (table["rows_left"], table["rows_hidden"]) == (0, 1)
+    amount = table["columns"][2]
+    assert amount["total"] == {"text": "$1,068.50", "of": "$1,077.70"}
+    assert amount["filter"] == {
+        "is": None,
+        "from": {"value": 20.0, "text": "$20.00"},
+        "to": None,
+        "during": None,
+    }
+    assert table["sort"] == {"column": the(world, "Where"), "down": True}
+    # The total stands under the rows that show, and is about those alone.
+    about = behind(world, the(world, "Amount"))
+    assert isinstance(about, SheetBehindReturns)
+    assert (about.shown, about.parts[0].count) == ("$1,068.50", 2)
+
+
+def test_a_column_says_what_its_cells_say_to_choose_from(world: World) -> None:
+    make(world, {**RECEIPTS, "filter": [{"column": "Amount", "from": 20}]})
+
+    def choices(name: str) -> object:
+        params = SheetChoicesParams(artifact=ARTIFACT, column=the(world, name))
+        return run(sheet_choices(context(world), params))
+
+    found = choices("Where")
+    assert isinstance(found, SheetChoicesReturns)
+    said = [(each.words, each.count) for each in found.choices]
+    assert said == [("Alma", 1), ("Post", 0), ("Taxi", 1)]
+    # Amounts are chosen by from and to.
+    amounts = choices("Amount")
+    assert isinstance(amounts, SheetChoicesReturns)
+    assert amounts.choices == ()
+    assert refused(choices("Large")) == "no_such"
 
 
 def test_an_earlier_version_is_shown_as_it_was(world: World) -> None:

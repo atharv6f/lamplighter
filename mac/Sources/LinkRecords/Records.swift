@@ -8373,6 +8373,26 @@ public struct RowsCameFrom: Codable, Sendable, Equatable {
     }
 }
 
+/// Something that cells of a column say, to choose rows by.
+public struct ColumnChoice: Codable, Sendable, Equatable {
+    /// What they say. Empty for the empty ones.
+    public let words: String
+
+    /// How many rows say it, of those the other columns' filters show.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(words: String, count: Int) {
+        self.words = words
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case count
+    }
+}
+
 /// One skill.
 public struct Skill: Codable, Sendable, Equatable {
     /// Its name: 1 to 64 small letters, digits and hyphens.

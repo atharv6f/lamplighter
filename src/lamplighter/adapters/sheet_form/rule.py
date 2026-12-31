@@ -6,7 +6,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
-from lamplighter.adapters.sheet_form.reading import Problems
+from lamplighter.adapters.sheet_form.problems import Problems
 from lamplighter.core.sheet import (
     MOST_AMOUNT,
     CellForm,

@@ -8,10 +8,17 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
+from lamplighter.adapters.sheet_form.problems import (
+    Problems,
+    Unfit,
+    as_list,
+    as_object,
+)
+from lamplighter.adapters.sheet_form.view import with_view
 from lamplighter.core.sheet import (
     AMOUNTS,
     CELL_TYPES,
@@ -55,7 +62,6 @@ NEW = "_new"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
 MOST_ROWS_SHOWN = 100
 _MOST_NAME_CHARS = 120
-_MOST_PROBLEMS = 12
 
 _FORM_KEYS = frozenset(["name", "type", "decimals", "currency", "choices"])
 _COLUMN_KEYS = _FORM_KEYS | {"key", "formula", "total"}
@@ -63,11 +69,9 @@ _COLUMN_KEYS = _FORM_KEYS | {"key", "formula", "total"}
 _RULE_KEYS = frozenset({"set", "where"})
 _NUMBER_KEYS = _FORM_KEYS | {"formula"}
 _MARK_KEYS = frozenset(["name", "color", "formula"])
-_TABLE_KEYS = frozenset(["name", "note", "columns", "numbers", "marks", "rows"])
-
-
-class Unfit(Exception):
-    """Ends the reading of a text that is no sheet. It never leaves this package."""
+_TABLE_KEYS = frozenset(
+    ["name", "note", "columns", "numbers", "marks", "rows", "filter", "sort"]
+)
 
 
 # A formula whose own quotes end the JSON's text: after them something other
@@ -77,23 +81,6 @@ _QUOTES = (
     " A quote inside a formula ends the text there."
     ' Write it as \\", such as "=SUMIF([Kind],\\"Meals\\",[Amount])".'
 )
-
-
-@dataclass
-class Problems:
-    """What is wrong in a text, in sentences for the model that wrote it."""
-
-    found: list[str] = field(default_factory=list[str])
-
-    def add(self, problem: str) -> None:
-        """Note one problem."""
-        self.found.append(problem)
-
-    def told(self) -> tuple[str, ...]:
-        """Give the first ones, and how many are left out."""
-        left = len(self.found) - _MOST_PROBLEMS
-        more = (f"{left} more problems of this kind.",) if left > 0 else ()
-        return (*self.found[:_MOST_PROBLEMS], *more)
 
 
 def read_json(text: str) -> JsonValue:
@@ -111,20 +98,6 @@ def read_json(text: str) -> JsonValue:
 
 def _no_constant(name: str) -> float:
     raise ValueError(f"{name} is no JSON")
-
-
-def as_object(value: JsonValue, what: str) -> JsonObject:
-    """Give the value as an object, or end the reading."""
-    if not isinstance(value, Mapping):
-        raise Unfit(f"{what} is written as an object, in {{ }}.")
-    return value
-
-
-def as_list(value: JsonValue, what: str) -> Sequence[JsonValue]:
-    """Give the value as a list, or end the reading."""
-    if not isinstance(value, list | tuple):
-        raise Unfit(f"{what} is written as a list, in [ ].")
-    return value
 
 
 def as_marks(marks: tuple[SheetMark, ...]) -> tuple[SheetMark, ...]:
@@ -196,10 +169,10 @@ class TableReader:
         table = replace(table, rows=self._refitted(table))
         if "marks" in given:
             table = self._with_marks(table, as_list(given["marks"] or [], "`marks`"))
-        if given.get("rows") is None:
-            return table
-        rows = as_list(given["rows"], "`rows`")
-        return replace(table, rows=self._all_rows(table, rows))
+        if given.get("rows") is not None:
+            rows = as_list(given["rows"], "`rows`")
+            table = replace(table, rows=self._all_rows(table, rows))
+        return with_view(table, given, self.problems)
 
     def with_columns(
         self, table: SheetTable, values: Sequence[JsonValue]

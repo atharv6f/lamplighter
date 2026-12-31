@@ -2,6 +2,7 @@
 
 The file looks as the sheet does in the app: the name, the numbers, then the
 table with its totals. Its formulas are real, and each has its value beside it.
+Every row is in it, in the order you see them, with your filters on.
 A marked row has its color as it was when the file was made: whoever gets the
 file tomorrow still sees which rows were new today.
 """
@@ -18,9 +19,15 @@ from lamplighter.core.sheet import (
     CellForm,
     MarkColor,
     SheetColumn,
+    SheetFilter,
     SheetNumber,
     SheetTable,
     day_number,
+)
+from lamplighter.core.sheet_filter import (
+    ends_of,
+    rows_in_order,
+    rows_showing,
 )
 from lamplighter.core.sheet_formula import (
     BadFormula,
@@ -40,6 +47,7 @@ from lamplighter.core.sheet_values import (
 from lamplighter.ports import (
     BookCell,
     BookColumn,
+    BookFilter,
     BookStyle,
     BookTab,
     CellError,
@@ -70,9 +78,26 @@ def sheet_book(
 ) -> Workbook:
     """Lay out the whole sheet, one tab for each table."""
     tabs = tuple(
-        _TabLayout(table, values, look, today.year).tab() for table, values in tables
+        _TabLayout(*_as_ordered(table, values), look, today).tab()
+        for table, values in tables
     )
     return Workbook(title, tabs, made_at)
+
+
+def _as_ordered(
+    table: SheetTable, values: TableValues
+) -> tuple[SheetTable, TableValues]:
+    """Put the rows in the order of the table's sort, as Excel itself would."""
+    places = rows_in_order(table, values)
+    marks = {
+        part_id: tuple(answers[at] for at in places)
+        for part_id, answers in values.marks.items()
+    }
+    rows = tuple(values.rows[at] for at in places)
+    return (
+        replace(table, rows=tuple(table.rows[at] for at in places)),
+        replace(values, rows=rows, marks=marks),
+    )
 
 
 @dataclass(frozen=True)
@@ -82,7 +107,12 @@ class _TabLayout:
     table: SheetTable
     values: TableValues
     look: Look
-    this_year: int
+    today: date
+
+    @property
+    def this_year(self) -> int:
+        """The year whose days are written without it."""
+        return self.today.year
 
     def tab(self) -> BookTab:
         """Give the whole tab."""
@@ -93,7 +123,27 @@ class _TabLayout:
         )
         lines = (*self._top(), names, *self._rows(), *self._totals())
         listed = len(self.table.rows)
-        return BookTab(self.table.name, self._columns(), lines, header, listed)
+        shown = rows_showing(self.table, self.values, self.today)
+        hidden = frozenset(header + 1 + at for at in {*range(listed)} - {*shown})
+        filters = tuple(map(self._filter, self.table.filters))
+        return BookTab(
+            self.table.name, self._columns(), lines, header, listed, filters, hidden
+        )
+
+    def _filter(self, kept: SheetFilter) -> BookFilter:
+        ids = [column.part_id for column in self.table.columns]
+        at = ids.index(kept.column)
+        if kept.one_of is None:
+            low, high = ends_of(kept, self.today)
+            return BookFilter(at, None, _number_of(low), _number_of(high))
+        if self.table.columns[at].form.type != "tick":
+            return BookFilter(at, kept.one_of)
+        ticks: dict[str, tuple[bool | None, ...]] = {
+            "yes": (True,),
+            "no": (False, None),
+        }
+        said = (ticks.get(words.casefold(), ()) for words in kept.one_of)
+        return BookFilter(at, tuple(tick for each in said for tick in each))
 
     def _header(self) -> int:
         """Say how many lines stand above the columns' names."""
@@ -208,6 +258,10 @@ class _TabLayout:
         plain = self._plain(color or self.look.text)
         right = form.type in AMOUNTS
         return replace(plain, number=number, right=right, line_below=_LINE)
+
+
+def _number_of(end: float | str | None) -> float | None:
+    return float(day_number(end)) if isinstance(end, str) else end
 
 
 def _filled(style: BookStyle, color: MarkColor | None) -> BookStyle:

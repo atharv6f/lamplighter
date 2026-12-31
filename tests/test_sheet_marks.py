@@ -7,6 +7,7 @@ from typing import get_args
 import pytest
 
 from lamplighter.core.sheet import NO_MARK, MarkColor, SheetMark
+from lamplighter.core.sheet_filter import Showing
 from lamplighter.core.sheet_marks import color_on_white, row_colors
 from lamplighter.core.sheet_values import work_out_or_typed
 from lamplighter.core.sheet_view import table_view
@@ -62,7 +63,9 @@ def faults_of(at: ArtifactAt) -> str:
 def colors(at: ArtifactAt) -> list[object]:
     """Give the color of each row of the first table, as the app is given it."""
     table = tables(at)[0]
-    rows = table_view(table, worked_out(table), TODAY.year)["rows"]
+    worked = worked_out(table)
+    rows_seen = Showing(tuple(range(len(table.rows))))
+    rows = table_view(table, worked, rows_seen, TODAY.year)["rows"]
     assert isinstance(rows, list)
     return [each["mark"] for each in rows if isinstance(each, dict)]
 

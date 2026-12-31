@@ -8998,16 +8998,21 @@ public struct SheetValuesReturns: Codable, Sendable, Equatable {
     public let version: Int
 
     /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
-    /// `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many rows are not in it, and
+    /// `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many of the rows that show are not
+    /// in it, `rows_hidden`, how many its filters hide, `sort` (null, or `column` and `down`) and
     /// `why_not`: null, or why its formulas couldn't be worked out, in words for the owner. What
     /// was typed is there then, and every other value is `wrong`. A column has `id`, `name`,
     /// `type`, `choices`, `right` (whether it stands on the right), `worked` (whether a formula
-    /// fills it) and `total` (null, or a value). A number has `id`, `name` and `value`, which is a
-    /// value too. A mark colors the rows its formula is true in, and has `id`, `name`, which says
-    /// what the color means, and `color`: yellow, orange, red, green or blue. A row has `id`,
-    /// `cells`, a value for each column, `mark` (null, or the color the row is shown in) and
-    /// `own_mark` (whether the row itself says its color, or that no mark may color it). A value
-    /// has `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31.
+    /// fills it), `filter` and `total` (null, or a value, with `of`, what all rows come to, when
+    /// some are hidden). A filter is null, or has one of `is` (the words a cell may say), `during`
+    /// (today, this week, before this week, this month or this year) and `from` and `to`, each null
+    /// or a `value` and its `text`. The rows are those that show, in the order of `sort`. A number
+    /// has `id`, `name` and `value`, which is a value too. A mark colors the rows its formula is
+    /// true in, and has `id`, `name`, which says what the color means, and `color`: yellow, orange,
+    /// red, green or blue. A row has `id`, `cells`, a value for each column, `mark` (null, or the
+    /// color the row is shown in) and `own_mark` (whether the row itself says its color, or that no
+    /// mark may color it). A value has `text`, `wrong` when its formula has no answer, and `day`
+    /// when it is one, as 2026-01-31.
     public let tables: String
 
     /// Where the next piece starts. Null at the end.
@@ -9091,6 +9096,60 @@ public struct SheetBehindReturns: Codable, Sendable, Equatable {
         case shown
         case parts
         case cameFrom = "came_from"
+        case atPos = "at_pos"
+    }
+}
+
+/// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+/// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet, or
+/// has no such column.
+public struct SheetChoicesParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version that is shown. Left out, the newest.
+    public let version: Int?
+
+    /// The column's id.
+    public let column: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, column: String) {
+        self.artifact = artifact
+        self.version = version
+        self.column = column
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case column
+    }
+}
+
+/// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+/// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet, or
+/// has no such column.
+public struct SheetChoicesReturns: Codable, Sendable, Equatable {
+    /// In the order of the alphabet, 1,000 at most.
+    public let choices: [ColumnChoice]
+
+    /// How many are left out.
+    public let more: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(choices: [ColumnChoice], more: Int, atPos: Pos) {
+        self.choices = choices
+        self.more = more
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case choices
+        case more
         case atPos = "at_pos"
     }
 }

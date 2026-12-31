@@ -837,6 +837,7 @@ from lamplighter.ports.workbook_reader import (
 from lamplighter.ports.workbook_writer import (
     BookCell,
     BookColumn,
+    BookFilter,
     BookStyle,
     BookTab,
     Workbook,
@@ -1657,6 +1658,7 @@ __all__ = [
     "WorkedOut",
     "BookCell",
     "BookColumn",
+    "BookFilter",
     "BookStyle",
     "BookTab",
     "Workbook",

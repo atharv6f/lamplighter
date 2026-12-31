@@ -2348,6 +2348,10 @@
   "name": "deleted",
   "rev": "made-up Rev"
  },
+ "ColumnChoice": {
+  "count": 7,
+  "words": "made-up text"
+ },
  "Comment": {
   "artifact": "made-up ArtifactId",
   "changed": true,
@@ -13351,6 +13355,21 @@
    }
   ],
   "shown": "made-up text"
+ },
+ "SheetChoicesParams": {
+  "artifact": "made-up ArtifactId",
+  "column": "made-up text",
+  "version": 7
+ },
+ "SheetChoicesReturns": {
+  "at_pos": 7,
+  "choices": [
+   {
+    "count": 7,
+    "words": "made-up text"
+   }
+  ],
+  "more": 7
  },
  "SheetValuesParams": {
   "artifact": "made-up ArtifactId",

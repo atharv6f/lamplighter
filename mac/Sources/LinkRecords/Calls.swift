@@ -2482,6 +2482,19 @@ public enum Calls {
             safeMode: nil,
             reasons: ["not_worked_out"]))
 
+    /// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+    /// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet,
+    /// or has no such column.
+    public static let sheetChoices =
+        Call<SheetChoicesParams, SheetChoicesReturns>(
+        row: CallRow(
+            name: "sheet.choices",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_worked_out"]))
+
     /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
     /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
     /// bytes. `no_such` when an artifact of its type can't be made into such a file.
@@ -2866,6 +2879,7 @@ public enum Calls {
         instructionsSave.row,
         sheetValues.row,
         sheetBehind.row,
+        sheetChoices.row,
         artifactFile.row,
         skillList.row,
         skillGet.row,

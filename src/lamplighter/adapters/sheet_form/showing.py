@@ -4,6 +4,7 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 
 from lamplighter.adapters.sheet_form.reading import MARK_OF_ROW, MOST_ROWS_SHOWN, SOURCE
+from lamplighter.adapters.sheet_form.view import view_written
 from lamplighter.core.sheet import (
     NO_MARK,
     CellForm,
@@ -14,6 +15,7 @@ from lamplighter.core.sheet import (
     SheetTable,
     form_settings,
 )
+from lamplighter.core.sheet_filter import Showing
 from lamplighter.core.sheet_formula import (
     BadFormula,
     read_saved_formula,
@@ -124,6 +126,7 @@ def table_written(table: SheetTable) -> str:
             if table.marks
             else []
         ),
+        *(f"{_json(key)}: {_json(said)}" for key, said in view_written(table).items()),
         _listed("rows", [row_written(each, table.columns) for each in table.rows]),
     ]
     return "{" + ",\n".join(pieces) + "}"
@@ -137,7 +140,11 @@ def tables_written(tables: Sequence[SheetTable]) -> str:
 
 
 def table_shown(
-    table: SheetTable, values: TableValues, this_year: int, first: int = 0
+    table: SheetTable,
+    values: TableValues,
+    seen: Showing,
+    this_year: int,
+    first: int = 0,
 ) -> str:
     """Give a table with its ids and what its formulas come to.
 
@@ -170,12 +177,27 @@ def table_shown(
     for mark in table.marks:
         said = _json(mark_written(mark, names))
         lines.append(f"{mark.part_id} {said}{_true_in(values, mark)}")
+    if table.filters or table.sort is not None:
+        lines.append(f"How its rows are looked at: {_json(view_written(table))}")
+    lines += _hidden_told(table, seen, this_year)
     lines += _rows_shown(table, values, this_year, first)
     return "\n".join(lines)
 
 
+def _hidden_told(table: SheetTable, seen: Showing, this_year: int) -> Iterator[str]:
+    """Say how many rows the filters hide, and what the others come to."""
+    if not table.filters:
+        return
+    count = rows_counted(len(table.rows))
+    yield f"the filter shows {len(seen.rows)} of {count}, and none is taken out"
+    for column in table.columns:
+        if column.part_id in seen.totals:
+            value = worked_shown(seen.totals[column.part_id], column.form, this_year)
+            yield f"the total of {column.name} in those: {value or 'nothing'}"
+
+
 def results_shown(
-    table: SheetTable, values: TableValues, this_year: int
+    table: SheetTable, values: TableValues, seen: Showing, this_year: int
 ) -> Iterator[str]:
     """Give each number, each total and each mark with what it comes to."""
     for number in table.numbers:
@@ -187,6 +209,7 @@ def results_shown(
             yield f"the total of {column.name}: {value or 'nothing'}"
     for mark in table.marks:
         yield f"the mark {mark.name}:{_true_in(values, mark)}"
+    yield from _hidden_told(table, seen, this_year)
 
 
 def _rows_shown(

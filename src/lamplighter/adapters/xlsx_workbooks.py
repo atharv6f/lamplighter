@@ -18,6 +18,7 @@ from lamplighter.ports import (
     MOST_GRID_COLUMNS,
     MOST_GRID_ROWS,
     BookCell,
+    BookFilter,
     BookStyle,
     BookTab,
     CellError,
@@ -110,12 +111,38 @@ def _write_tab(sheet: Worksheet, tab: BookTab, styles: _Styles) -> None:
         return
     first, last = tab.header + 1, tab.header + tab.listed
     sheet.autofilter(tab.header, 0, last, len(tab.columns) - 1)
+    for kept in tab.filters:
+        _write_filter(sheet, kept)
+    for row in tab.hidden:
+        # Excel hides rows by a filter only when it is pressed, not on opening.
+        sheet.set_row(row, None, None, {"hidden": True})
     for place, column in enumerate(tab.columns):
         if _can_offer(column.choices):
             rule = {"validate": "list", "source": list(map(_plain, column.choices))}
             # Another answer is allowed: a list in the file is a help, not a rule.
             rule |= {"show_error": False}
             sheet.data_validation(first, place, last, place, rule)
+
+
+def _write_filter(sheet: Worksheet, kept: BookFilter) -> None:
+    if kept.one_of is not None:
+        words = [
+            "Blanks"
+            if value in (None, "")
+            else str(value).upper()
+            if isinstance(value, bool)
+            else _plain(value)
+            for value in kept.one_of
+        ]
+        sheet.filter_column_list(kept.column, words)
+        return
+    ends = [
+        f"x {sign} {end:.15g}"
+        for sign, end in ((">=", kept.low), ("<=", kept.high))
+        if end is not None
+    ]
+    if ends:
+        sheet.filter_column(kept.column, " and ".join(ends))
 
 
 def _can_offer(choices: tuple[str, ...]) -> bool:

@@ -8,13 +8,15 @@ from datetime import date
 from lamplighter.adapters.sheet_form.edits import table_edits
 from lamplighter.adapters.sheet_form.faults import table_faults
 from lamplighter.adapters.sheet_form.how_to import HOW_TO
-from lamplighter.adapters.sheet_form.reading import (
+from lamplighter.adapters.sheet_form.problems import (
     Problems,
-    TableReader,
     Unfit,
     as_list,
-    as_marks,
     as_object,
+)
+from lamplighter.adapters.sheet_form.reading import (
+    TableReader,
+    as_marks,
     place_after,
     read_json,
 )
@@ -37,6 +39,7 @@ from lamplighter.core.sheet import (
     SheetTable,
     read_sheet,
 )
+from lamplighter.core.sheet_filter import showing
 from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.ports import (
     COLUMN,
@@ -140,7 +143,13 @@ class SheetForm:
             first = places.index(row_id) if row_id in places else 0
         worked = await work_out_or_typed(self.calculator, tables, self.today())
         said = [
-            table_shown(table, values, self.today().year, first)
+            table_shown(
+                table,
+                values,
+                await showing(self.calculator, table, values, self.today()),
+                self.today().year,
+                first,
+            )
             for table, values in zip(tables, worked, strict=True)
         ]
         return "\n\n".join(said) or "The sheet has no tables."
@@ -257,7 +266,8 @@ class SheetForm:
             if isinstance(values, Failure):
                 return values
             of = f"{table.name}, " if len(tables) > 1 else ""
-            lines = results_shown(table, values, self.today().year)
+            seen = await showing(self.calculator, table, values, self.today())
+            lines = results_shown(table, values, seen, self.today().year)
             found += [f"{of}{line}" for line in lines]
         return tuple(found)
 

@@ -5941,6 +5941,17 @@ class RowsCameFrom:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ColumnChoice:
+    """Something that cells of a column say, to choose rows by."""
+
+    # What they say. Empty for the empty ones.
+    words: str
+
+    # How many rows say it, of those the other columns' filters show.
+    count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Skill:
     """One skill."""
 
@@ -12668,18 +12679,23 @@ class SheetValuesReturns:
     version: int
 
     # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
-    # `note`, `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many rows are not
-    # in it, and `why_not`: null, or why its formulas couldn't be worked out, in words
-    # for the owner. What was typed is there then, and every other value is `wrong`. A
-    # column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
-    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
-    # number has `id`, `name` and `value`, which is a value too. A mark colors the rows
-    # its formula is true in, and has `id`, `name`, which says what the color means, and
-    # `color`: yellow, orange, red, green or blue. A row has `id`, `cells`, a value for
-    # each column, `mark` (null, or the color the row is shown in) and `own_mark`
-    # (whether the row itself says its color, or that no mark may color it). A value has
-    # `text`, `wrong` when its formula has no answer, and `day` when it is one, as
-    # 2026-01-31.
+    # `note`, `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many of the rows
+    # that show are not in it, `rows_hidden`, how many its filters hide, `sort` (null,
+    # or `column` and `down`) and `why_not`: null, or why its formulas couldn't be
+    # worked out, in words for the owner. What was typed is there then, and every other
+    # value is `wrong`. A column has `id`, `name`, `type`, `choices`, `right` (whether
+    # it stands on the right), `worked` (whether a formula fills it), `filter` and
+    # `total` (null, or a value, with `of`, what all rows come to, when some are
+    # hidden). A filter is null, or has one of `is` (the words a cell may say), `during`
+    # (today, this week, before this week, this month or this year) and `from` and `to`,
+    # each null or a `value` and its `text`. The rows are those that show, in the order
+    # of `sort`. A number has `id`, `name` and `value`, which is a value too. A mark
+    # colors the rows its formula is true in, and has `id`, `name`, which says what the
+    # color means, and `color`: yellow, orange, red, green or blue. A row has `id`,
+    # `cells`, a value for each column, `mark` (null, or the color the row is shown in)
+    # and `own_mark` (whether the row itself says its color, or that no mark may color
+    # it). A value has `text`, `wrong` when its formula has no answer, and `day` when it
+    # is one, as 2026-01-31.
     tables: str
 
     # Where the next piece starts. Null at the end.
@@ -12723,6 +12739,38 @@ class SheetBehindReturns:
 
     # Where its rows came from. Empty when nothing says so.
     came_from: tuple[RowsCameFrom, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SheetChoicesParams:
+    """What the cells of a column of a sheet say, each once, to choose which rows
+    show. Empty for amounts and days, which are chosen by from and to. `no_such` when
+    the artifact is no sheet, or has no such column."""
+
+    # Which sheet.
+    artifact: ArtifactId
+
+    # The version that is shown. Left out, the newest.
+    version: int | None = None
+
+    # The column's id.
+    column: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SheetChoicesReturns:
+    """What the cells of a column of a sheet say, each once, to choose which rows
+    show. Empty for amounts and days, which are chosen by from and to. `no_such` when
+    the artifact is no sheet, or has no such column."""
+
+    # In the order of the alphabet, 1,000 at most.
+    choices: tuple[ColumnChoice, ...]
+
+    # How many are left out.
+    more: int
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -15478,6 +15526,16 @@ CALLS = {
         safe_mode=None,
         reasons=("not_worked_out",),
     ),
+    "sheet.choices": CallRow(
+        name="sheet.choices",
+        kind="read",
+        capability="artifacts",
+        params=SheetChoicesParams,
+        returns=SheetChoicesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("not_worked_out",),
+    ),
     "artifact.file": CallRow(
         name="artifact.file",
         kind="read",
@@ -15677,6 +15735,7 @@ CAPABILITIES = {
             "page.behind",
             "sheet.values",
             "sheet.behind",
+            "sheet.choices",
             "artifact.file",
         ),
         ("sessions",),

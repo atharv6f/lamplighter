@@ -48,6 +48,13 @@ orange, red, green and blue, and the Excel file has them too.
 - To color the new rows of a list that grows, give it a date column with the day \
 each row was added, and a mark for today. Nobody then has to take old colors off.
 - To color one row alone, write "_mark": "yellow" in that row.
+- To show only some rows, give the table a `filter`: [{"column": "What for", \
+"is": ["Meals"]}, {"column": "Amount", "from": 30}]. It hides the others and takes \
+nothing out, and formulas go on counting every row. Amounts and days have `from`, `to` \
+or both, and a day can have "during": "this week" (or today, before this week, this \
+month, this year) instead.
+- To put the rows in an order, give the table a `sort`: {"column": "Amount", \
+"down": true}.
 - `_from` says where a row came from: one of email, file, web, event or chat, with \
 its title. Leave it out when you don't know.
 
@@ -65,4 +72,7 @@ that row's own color off, and "marks": [] in a table takes off every color it ha
 What you leave out stays, and null takes a formula or total out. Every formula that \
 uses a column goes on working when it gets a new name.
 - A table: what you leave out stays, so leave out "rows" to keep the rows.
+- When someone asks to see only some rows, write only {"filter": [{ ... }]} to the \
+table, and never take rows out for it. "filter": [] shows all rows again. For another \
+order write only {"sort": { ... }}, and "sort": null puts it back.
 """

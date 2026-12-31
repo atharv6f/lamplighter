@@ -32,6 +32,13 @@ MARK_COLORS: tuple[str, ...] = get_args(MarkColor.__value__)
 # What a row holds that no mark of its table may color.
 NO_MARK: Literal["none"] = "none"
 
+type Period = Literal[
+    "today", "this week", "before this week", "this month", "this year"
+]
+PERIODS: tuple[str, ...] = get_args(Period.__value__)
+# The types whose cells are filtered by what they say. All others are by from and to.
+IN_WORDS = ("text", "choice", "tick")
+
 MOST_DECIMALS = 10
 MOST_COLUMNS = 100
 # Each has a formula in every row. More colors than this say nothing any more.
@@ -100,6 +107,30 @@ class SheetMark:
 
 
 @dataclass(frozen=True, slots=True)
+class SheetFilter:
+    """Which rows show, by one column. It hides the others and changes nothing.
+
+    `one_of` are the words a cell may say, `""` for an empty one. `low` and
+    `high` are amounts, or days as `2026-01-31`, and both ends are in. `during`
+    is for days, and moves on as time does. Only one of the three ways is used.
+    """
+
+    column: str
+    one_of: tuple[str, ...] | None = None
+    low: float | str | None = None
+    high: float | str | None = None
+    during: Period | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SheetSort:
+    """The column the rows are shown in the order of. They stay where they are."""
+
+    column: str
+    down: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class RowSource:
     """Where a row came from, as the writer of the row said."""
 
@@ -132,6 +163,8 @@ class SheetTable:
     numbers: tuple[SheetNumber, ...] = ()
     rows: tuple[SheetRow, ...] = ()
     marks: tuple[SheetMark, ...] = ()
+    filters: tuple[SheetFilter, ...] = ()
+    sort: SheetSort | None = None
 
     def names(self) -> dict[str, str]:
         """Give each column's name by its id."""
@@ -183,7 +216,61 @@ def _table(part: ArtifactPart, held: _Parts) -> SheetTable:
         tuple(held.numbers),
         tuple(held.rows),
         tuple(held.marks),
+        _filters(part.settings, held.columns),
+        _sort(part.settings, held.columns),
     )
+
+
+def _filters(
+    settings: JsonObject, columns: Iterable[SheetColumn]
+) -> tuple[SheetFilter, ...]:
+    """Give the saved filters. One whose column is gone, or of another type, isn't."""
+    listed = settings.get("filter")
+    types: dict[str, CellType] = {c.part_id: c.form.type for c in columns}
+    found = map(_filter, listed) if isinstance(listed, list | tuple) else ()
+    return tuple(
+        each
+        for each in found
+        if each is not None and fits(each, types.get(each.column))
+    )
+
+
+def fits(kept: SheetFilter, of: CellType | None) -> bool:
+    """Say whether a filter can be used on a column of this type."""
+    if kept.one_of is not None:
+        return of in IN_WORDS
+    if of == "date":
+        return not isinstance(kept.low, float) and not isinstance(kept.high, float)
+    ends_are_days = isinstance(kept.low, str) or isinstance(kept.high, str)
+    return of in AMOUNTS and kept.during is None and not ends_are_days
+
+
+def _filter(saved: JsonValue) -> SheetFilter | None:
+    if not isinstance(saved, Mapping):
+        return None
+    words, during = saved.get("is"), saved.get("during")
+    return SheetFilter(
+        _text(saved, "column"),
+        tuple(map(str, words)) if isinstance(words, list | tuple) else None,
+        _end(saved.get("from")),
+        _end(saved.get("to")),
+        cast(Period, during) if during in PERIODS else None,
+    )
+
+
+def _end(saved: JsonValue) -> float | str | None:
+    if isinstance(saved, int | float) and not isinstance(saved, bool):
+        return float(saved)
+    return saved if isinstance(saved, str) else None
+
+
+def _sort(settings: JsonObject, columns: Iterable[SheetColumn]) -> SheetSort | None:
+    saved = settings.get("sort")
+    if not isinstance(saved, Mapping):
+        return None
+    column = _text(saved, "column")
+    there = any(each.part_id == column for each in columns)
+    return SheetSort(column, saved.get("down") is True) if there else None
 
 
 def _column(part: ArtifactPart) -> SheetColumn:
@@ -266,7 +353,31 @@ def _text(settings: JsonObject, name: str) -> str:
 
 def table_settings(table: SheetTable) -> dict[str, JsonValue]:
     """Give the settings that `read_sheet` reads this table from."""
-    return {"note": table.note} if table.note else {}
+    settings: dict[str, JsonValue] = {"note": table.note} if table.note else {}
+    if table.filters:
+        settings["filter"] = [filter_said(each, each.column) for each in table.filters]
+    if table.sort is not None:
+        settings["sort"] = sort_said(table.sort, table.sort.column)
+    return settings
+
+
+def filter_said(kept: SheetFilter, column: str) -> dict[str, JsonValue]:
+    """Give a filter as it is saved, with this for its column: an id, or a name."""
+    said: dict[str, JsonValue] = {"column": column}
+    if kept.one_of is not None:
+        said["is"] = list(kept.one_of)
+    if kept.low is not None:
+        said["from"] = kept.low
+    if kept.high is not None:
+        said["to"] = kept.high
+    if kept.during is not None:
+        said["during"] = kept.during
+    return said
+
+
+def sort_said(sort: SheetSort, column: str) -> dict[str, JsonValue]:
+    """Give the order of the rows as it is saved, with this for its column."""
+    return {"column": column, "down": sort.down}
 
 
 def form_settings(form: CellForm) -> dict[str, JsonValue]:
