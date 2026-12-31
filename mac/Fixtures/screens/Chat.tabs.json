@@ -1327,6 +1327,7 @@
     {
       "method": "artifact.get",
       "params": {
+        "artifact": "a-00000000000a",
         "tab": "p-0000000000a2"
       },
       "answer": {

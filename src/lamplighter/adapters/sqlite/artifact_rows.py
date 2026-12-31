@@ -186,13 +186,28 @@ class PartRows:
 
     def in_no_tab(self) -> tuple[str, ...]:
         """Give the parts at the top beside a tab that are none themselves."""
+        if not self._holds_two_kinds_at_the_top():
+            return ()
         return self._ids(
-            "SELECT part_id FROM artifact_layouts WHERE artifact_id = ?1"
-            " AND parent IS NULL AND until IS NULL AND kind != ?2"
-            " AND EXISTS (SELECT 1 FROM artifact_layouts WHERE artifact_id = ?1"
-            " AND parent IS NULL AND until IS NULL AND kind = ?2)",
+            "SELECT part_id FROM artifact_layouts WHERE artifact_id = ?"
+            " AND parent IS NULL AND until IS NULL AND kind != ?",
             (self.artifact_id, TAB),
         )
+
+    def _holds_two_kinds_at_the_top(self) -> bool:
+        """Say whether tabs and other parts are both at the top now."""
+        # Before this save all at the top were tabs or none was. So one of those it
+        # left alone speaks for the rest, and a long artifact isn't gone through.
+        found = self.connection.execute(
+            "SELECT kind = ?1 FROM artifact_layouts INDEXED BY artifact_layouts_since"
+            " WHERE artifact_id = ?2 AND since = ?3 AND until IS NULL"
+            " AND parent IS NULL UNION SELECT * FROM (SELECT kind = ?1"
+            " FROM artifact_layouts INDEXED BY artifact_layouts_order"
+            " WHERE artifact_id = ?2 AND parent IS NULL AND until IS NULL"
+            " AND since < ?3 ORDER BY place LIMIT 1)",
+            (TAB, self.artifact_id, self.version),
+        ).fetchall()
+        return len(found) > 1
 
     def under(self, part_id: str) -> tuple[str, ...]:
         """Give the part and all that is under it now."""
