@@ -71,5 +71,9 @@ final class SettingsUITests: XCTestCase {
         // The menu is gone and the row says what was picked.
         XCTAssertTrue(app.buttons["Light"].waitForNonExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Dark"].firstMatch.exists)
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "settings_dark"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 }

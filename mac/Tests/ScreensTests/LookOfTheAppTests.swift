@@ -8,17 +8,9 @@ import Testing
 @testable import Design
 @testable import Screens
 
-/// Runs the body, then puts back the look the application had.
-@MainActor private func keepingTheLook(_ body: () -> Void) {
-    let app = NSApplication.shared
-    let before = app.appearance
-    defer { app.appearance = before }
-    body()
-}
-
 @MainActor private func newWindow() -> NSWindow {
     NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        contentRect: NSRect(x: -9000, y: -9000, width: 400, height: 300), styleMask: [.titled],
         backing: .buffered, defer: true)
 }
 
@@ -26,19 +18,23 @@ import Testing
     window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
 }
 
-@MainActor @Test func aWindowTakesTheLookPicked() {
-    keepingTheLook {
-        let app = NSApplication.shared
-        let window = newWindow()
-        app.draw(dark: true)
-        #expect(drawnLook(of: window) == .darkAqua)
-        #expect(drawnLook(of: newWindow()) == .darkAqua)
-        app.draw(dark: false)
-        #expect(drawnLook(of: window) == .aqua)
-        // The Mac's own look, whichever it has while this runs.
-        app.draw(dark: nil)
-        #expect(app.appearance == nil)
-    }
+@MainActor @Test func aWindowTakesTheLookPicked() async throws {
+    let app = NSApplication.shared
+    let before = app.appearance
+    defer { app.appearance = before }
+    let window = newWindow()
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    // AppKit tells the windows that are open of a new look, a little after.
+    window.orderFrontRegardless()
+    app.draw(dark: true)
+    #expect(try await comesTrue { drawnLook(of: window) == .darkAqua })
+    #expect(drawnLook(of: newWindow()) == .darkAqua)
+    app.draw(dark: false)
+    #expect(try await comesTrue { drawnLook(of: window) == .aqua })
+    // The Mac's own look, whichever it has while this runs.
+    app.draw(dark: nil)
+    #expect(app.appearance == nil)
 }
 
 @MainActor @Test func aDiagramsPageTakesTheGroundOfItsBlock() {

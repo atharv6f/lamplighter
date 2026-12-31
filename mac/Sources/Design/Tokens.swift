@@ -114,7 +114,7 @@ public enum Palette {
 
     /// The tile of something Lamplighter made or changed, whose mark is in the
     /// app's own colour.
-    public static let ownTile = rgb(0xE8EFF0)
+    public static let ownTile = rgb(0xE8EFF0, dark: 0x20343A)
     /// A mail account's tile, and the mark on it.
     public static let mailTile = rgb(0xFBEAE4, dark: 0x3B241D)
     /// The mark on that tile.
