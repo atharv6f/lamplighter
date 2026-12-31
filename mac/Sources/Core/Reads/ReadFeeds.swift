@@ -65,6 +65,7 @@ public struct ReadFeedRow: Sendable {
 public let readFeedRows: [ReadFeedRow] = [
     // A chat filed elsewhere or deleted, and a run that may have made one.
     .marks("artifact.list", ["sessions", "folders"], anyRun: true),
+    .marks("artifact.of_chat", ["artifacts", "sessions"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     .marks("job.get", ["jobs", "job_runs"]),
     ReadFeedRow(read: "job.newest") { arrival, _, _ in

@@ -1338,7 +1338,7 @@
   "session.take_back": {
    "kind": "act",
    "needs": "safe_mode_messages",
-   "doc": "Take back a message that has not started a run yet, such as one kept in safe mode. The session's record keeps that it was sent and taken back, and it will not run.",
+   "doc": "Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a run is open, which the run reads before its next model call. The session's record keeps that it was sent and taken back, and it will not run.",
    "params": [
     [
      "session",
