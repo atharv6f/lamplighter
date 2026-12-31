@@ -12,7 +12,7 @@ import pytest
 
 from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.ports import ArtifactAt, JsonObject, TakeOutPart
+from lamplighter.ports import ArtifactAt, JsonObject, JsonValue, TakeOutPart
 from tests.artifact_forms import CASES, ids_from, made
 
 LETTER = (
@@ -79,6 +79,44 @@ def test_a_write_and_an_add_may_give_their_words_as_new(texts: tuple[str, ...]) 
         "Marit.", "Ask Ivo."
     )
     assert after(at, {"do": "add", "after": marit, **words}) == f"{LETTER}\n\nAsk Ivo."
+
+
+@pytest.mark.parametrize("do", ["write", "add"])
+def test_an_empty_new_beside_the_text_says_nothing(do: str) -> None:
+    at = letter()
+    place = "part" if do == "write" else "after"
+    marit = id_of(at, "Marit.")
+    assert "Ask Ivo." in after(
+        at, {"do": do, place: marit, "text": "Ask Ivo.", "new": ""}
+    )
+
+
+@pytest.mark.parametrize(
+    ("part", "new"),
+    [
+        (None, "We start at one."),
+        (None, "## Bring\n\n- A cup"),
+        ("Bring", "Bring a chair and soup."),
+        ("Bring", "## What to take"),
+    ],
+)
+def test_a_few_new_words_never_take_the_rest_out(part: str | None, new: str) -> None:
+    at = letter()
+    where: JsonObject = {} if part is None else {"part": id_of(at, part)}
+    said = why_not(at, {"do": "write", **where, "new": new})
+    assert "give all of it in text" in said and "replace with old and new" in said
+
+
+def test_a_whole_text_under_new_is_read_as_the_text() -> None:
+    at = letter()
+    section = "## Take\n\n- A cup"
+    write: JsonObject = {"do": "write", "part": id_of(at, "Bring"), "new": section}
+    assert section in after(at, write) and "Soup" not in after(at, write)
+    assert after(at, {"do": "write", "new": "# Party\n\nIt is off."}).endswith("off.")
+    board = json.dumps({"boxes": [{"id": "b1", "text": "Order"}]})
+    for text in (board, f"```json\n{board}\n```"):
+        said = after(steps(), {"do": "write", "part": "whiteboard", "new": text})
+        assert len(json.loads(said)["boxes"]) == 1
 
 
 @pytest.mark.parametrize("do", ["write", "add"])
@@ -181,6 +219,47 @@ def test_a_part_somebody_else_took_out_is_never_passed_over() -> None:
     assert isinstance(done, Refused) and "taken out since you read it" in done.why
 
 
+# --- a sheet, where what a text leaves out stays
+
+
+def table(name: str) -> JsonObject:
+    """Give a made-up table of two rows."""
+    columns: list[JsonValue] = [{"name": "Who", "key": True}, {"name": "Brings"}]
+    rows: list[JsonValue] = [["Noor", "Tea"], ["Ivo", "Bread"]]
+    return {"name": name, "columns": columns, "rows": rows}
+
+
+def sheet(*names: str) -> ArtifactAt:
+    """Give a sheet with these tables."""
+    return made(
+        CASES["sheet"]().form, json.dumps({"tables": [table(name) for name in names]})
+    )
+
+
+def test_a_table_can_be_written_and_one_of_its_rows_taken_out() -> None:
+    at = sheet("May")
+    note: JsonObject = {
+        "do": "write",
+        "part": id_of(at, "May"),
+        "text": '{"note": "Spring"}',
+    }
+    said = after(at, note, {"do": "remove", "part": id_of(at, "Noor")})
+    assert "Spring" in said and "Ivo" in said and "Noor" not in said
+
+
+@pytest.mark.parametrize("named", ["part", "after"])
+def test_what_is_added_to_a_sheet_of_two_tables_must_name_one(named: str) -> None:
+    more = '{"rows": [["Marit", "Soup"]]}'
+    add: JsonObject = {"do": "add", named: "sheet", "text": more}
+    assert "Marit" in after(sheet("May"), add)
+    two = sheet("May", "June")
+    may = id_of(two, "May")
+    said = why_not(two, add)
+    assert f"May is {may}, June is {id_of(two, 'June')}" in said
+    tables = json.loads(after(two, {"do": "add", "part": may, "text": more}))["tables"]
+    assert [len(each["rows"]) for each in tables] == [3, 2]
+
+
 # --- one box or one arrow for a whiteboard
 
 
@@ -205,6 +284,7 @@ def test_a_box_and_its_arrow_are_added_each_alone(place: JsonObject) -> None:
         f"[{BACK}, {TO_BACK}]",
         f"```json\n{BACK},\n{TO_BACK}\n```",
         f'{{"boxes": [{BACK}]}}\n{{"arrows": [{TO_BACK}]}}',
+        f"A new step [return]: {BACK}, {TO_BACK} for [b2].",
     ],
 )
 def test_boxes_and_arrows_may_stand_one_after_another(text: str) -> None:

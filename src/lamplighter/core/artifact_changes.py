@@ -139,7 +139,13 @@ class _Asked:
     written: frozenset[str] = frozenset()
 
     def written_by_it(self) -> frozenset[str]:
-        """Give the parts that this change writes anew, when it is a write."""
+        """Give the parts that this change writes anew, when it is a write.
+
+        A sheet has none: what the text of a table leaves out stays, so taking a
+        row out after it is a change of its own.
+        """
+        if self.form.type == "sheet":
+            return frozenset()
         part = self.said("part")
         # The type's name stands for all of it, as no part does.
         named = None if part == self.form.type else part
@@ -171,7 +177,7 @@ type _Done = tuple[ArtifactEdit, ...] | Refused | Unreadable | Failure
 
 
 async def _one(asked: _Asked) -> _Done:
-    change = meant(asked.form, asked.change)
+    change = meant(asked.form, asked.at, asked.change)
     if isinstance(change, str):
         return Refused(change)
     asked = replace(asked, change=change)

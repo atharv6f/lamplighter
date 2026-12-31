@@ -26,7 +26,8 @@ MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
-_OPENS = re.compile(r"[{\[]")
+# A bracket in the words around the JSON, such as [new], opens none.
+_OPENS = re.compile(r"\{|\[(?=\s*\{)")
 # They count as not printable, and hold an emoji of a family or a Persian word
 # together.
 _JOINERS = "\u200c\u200d"
