@@ -158,7 +158,8 @@ private struct AccountChip: View {
         }
         .buttonStyle(.fixedChip)
         .accessibilityLabel(Text(MemoryLineText.drawn([.record(account.head.whole)])))
-        .accessibilityValue(Text(MemoryLineText.drawn([.record(account.head.person)])))
+        // Nothing where nobody is known: its name would be said twice.
+        .accessibilityValue(Text(account.head.address.map { RecordTextView.drawn($0) } ?? ""))
     }
 }
 

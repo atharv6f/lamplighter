@@ -127,7 +127,7 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     let address = RecordText("jo@halyard.example")
     #expect(known.line == address && known.short == address && known.shortPerson == nil)
     let unknown = AccountHead(madeUpConnector("gmail", name: "Made-up gmail", address: nil))
-    #expect(unknown.line == nil && unknown.short == unknown.name)
+    #expect(unknown.line == nil && unknown.address == nil && unknown.short == unknown.name)
     // One with a name of its own says its app, also with nobody known for it.
     let named = AccountHead(madeUpConnector("gmail2", of: "gmail", name: "Work", address: nil))
     #expect(named.line == RecordText("Made-up gmail") && named.shortPerson == nil)
