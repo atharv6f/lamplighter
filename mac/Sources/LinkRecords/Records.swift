@@ -8381,15 +8381,20 @@ public struct ColumnChoice: Codable, Sendable, Equatable {
     /// How many rows say it, of those the other columns' filters show.
     public let count: Int
 
+    /// Whether the column's filter shows the rows that say it. All are on without one.
+    public let on: Bool
+
     /// Makes the record from its fields.
-    public init(words: String, count: Int) {
+    public init(words: String, count: Int, on: Bool) {
         self.words = words
         self.count = count
+        self.on = on
     }
 
     private enum CodingKeys: String, CodingKey {
         case words
         case count
+        case on
     }
 }
 

@@ -288,8 +288,8 @@ def test_a_column_says_what_its_cells_say_to_choose_from(world: World) -> None:
 
     found = choices("Where")
     assert isinstance(found, SheetChoicesReturns)
-    said = [(each.words, each.count) for each in found.choices]
-    assert said == [("Alma", 1), ("Post", 0), ("Taxi", 1)]
+    said = [(each.words, each.count, each.on) for each in found.choices]
+    assert said == [("Alma", 1, True), ("Post", 0, True), ("Taxi", 1, True)]
     # Amounts are chosen by from and to.
     amounts = choices("Amount")
     assert isinstance(amounts, SheetChoicesReturns)

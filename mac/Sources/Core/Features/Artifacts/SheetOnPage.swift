@@ -92,8 +92,65 @@ import Words
                 ArtifactChangeAsked(kind: .write, part: mark, text: SheetScript.markText(color)))
         case .coloredAlike(let row, let column, let color):
             await colorAlike(row, column, color)
+        case .askedView(let column): await view(of: column)
+        case .sorted(let column, let down):
+            await see(column) { $0.sorted(by: $1, down: down) }
+        case .filtered(let part, let chosen):
+            if let table = shown.tables.first(where: { $0.id == part }) {
+                await see(table, part) { $0.filtered(by: nil, chosen) }
+            } else {
+                await see(part) { $0.filtered(by: $1, chosen) }
+            }
         case nil: nil
         }
+    }
+
+    /// The card under a column's name, with what its cells say to choose from.
+    private func view(of part: String) async -> ToldPage? {
+        // What was just chosen is in the card.
+        _ = await saving?.value
+        guard let (column, table) = found(column: part) else { return nil }
+        var choices: SheetChoicesReturns?
+        if column.isInWords {
+            let params = SheetChoicesParams(
+                artifact: shown.artifact.id, version: shown.version, column: part)
+            guard case .answered(let found) = await loader.readOnce(Calls.sheetChoices, params)
+            else {
+                return ToldPage(
+                    function: "refused",
+                    text: SheetScript.why(part, SheetWords.couldNotWorkOut.text, underName: true))
+            }
+            choices = found
+        }
+        return ToldPage(
+            function: "view", text: SheetRowsShown(table: table).card(column, choices))
+    }
+
+    /// Saves which rows show, or their order, as `text` writes it for the table.
+    private func see(
+        _ part: String, _ text: @escaping @MainActor (SheetRowsShown, ShownTable.Column) -> String?
+    ) async -> ToldPage? {
+        guard let (column, table) = found(column: part) else { return nil }
+        return await see(table, part) { text($0, column) }
+    }
+
+    private func see(
+        _ table: ShownTable, _ part: String,
+        _ text: @escaping @MainActor (SheetRowsShown) -> String?
+    ) async -> ToldPage? {
+        await write(part: part, underName: true) { [self] in
+            // The change before may have set another filter, which has to stay.
+            let now = shown.tables.first { $0.id == table.id } ?? table
+            return text(SheetRowsShown(table: now)).map {
+                [ArtifactChangeAsked(kind: .write, part: table.id, text: $0)]
+            }
+        }
+    }
+
+    private func found(column: String) -> (ShownTable.Column, ShownTable)? {
+        shown.tables.lazy.compactMap { table in
+            table.columns.first { $0.id == column }.map { ($0, table) }
+        }.first
     }
 
     /// The card to choose a color from, for a row or a mark on the page.
@@ -145,16 +202,26 @@ import Words
     }
 
     private func write(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
+        await write(part: part, underName: false) { changes }
+    }
+
+    /// Saves what `changes` gives once the change before is saved. Nil saves nothing.
+    private func write(
+        part: String, underName: Bool, _ changes: @escaping @MainActor () -> [ArtifactChangeAsked]?
+    ) async -> ToldPage? {
         let before = saving
-        let now = Task {
+        let now = Task { () -> ToldPage? in
             _ = await before?.value
-            return await save(part: part, changes)
+            guard let changes = changes() else { return nil }
+            return await save(part: part, underName: underName, changes)
         }
         saving = now
         return await now.value
     }
 
-    private func save(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
+    private func save(part: String, underName: Bool, _ changes: [ArtifactChangeAsked]) async
+        -> ToldPage?
+    {
         guard let acts else { return nil }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
@@ -164,8 +231,9 @@ import Words
         guard case .done = control.state, let version = control.result?.version else {
             if control.state.screenReadsAgain { await readAgain() }
             return ToldPage(
-                function: "refused", text: SheetScript.why(part, SheetWords.notSaved(control.state))
-            )
+                function: "refused",
+                text: SheetScript.why(
+                    part, SheetWords.notSaved(control.state), underName: underName))
         }
         // The cell said that already, written in another way.
         if version <= shown.version { return filled }

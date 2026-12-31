@@ -43,10 +43,14 @@ class Showing:
 
 @dataclass(frozen=True, slots=True)
 class Choice:
-    """Something the cells of a column say, and how many of its rows say it."""
+    """Something the cells of a column say, and how many of its rows say it.
+
+    `on` is whether the column's filter shows such rows. Without a filter all are.
+    """
 
     words: str
     count: int
+    on: bool
 
 
 async def showing(
@@ -248,6 +252,7 @@ def choices_of(
     if column.form.type not in IN_WORDS:
         return (), 0
     others = [each for each in table.filters if each.column != column_id]
+    asked = [w for f in table.filters if f.column == column_id for w in f.one_of or ()]
     kept = _rows_kept(table, values, others, today)
     names: dict[str, str] = {}
     counts: Counter[str] = Counter()
@@ -256,6 +261,10 @@ def choices_of(
         plain = plain_name(words)
         names.setdefault(plain, words)
         counts[plain] += at in kept
+    # What is asked for stays in the list, also when no row says it any more.
+    for words in asked:
+        names.setdefault(plain_name(words), words)
+    on = frozenset(map(plain_name, asked)) if asked else frozenset(names)
     # The empty one comes last.
     ordered = sorted(names, key=lambda plain: (not plain, plain))
     chars, found = 0, list[Choice]()
@@ -263,5 +272,5 @@ def choices_of(
         chars += len(plain)
         if chars > _MOST_CHOICE_CHARS:
             break
-        found.append(Choice(names[plain], counts[plain]))
+        found.append(Choice(names[plain], counts[plain], plain in on))
     return tuple(found), len(ordered) - len(found)

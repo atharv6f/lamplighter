@@ -158,8 +158,9 @@ private struct Card: Decodable {
     #expect(!text.contains(back))
 }
 
-/// A sheet with colors, with a service the test plays, on May 2, 2026.
-@MainActor private final class Choosing {
+/// A sheet to choose colors or rows in, with a service the test plays, on
+/// May 2, 2026.
+@MainActor final class Choosing {
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd: PipeFarEnd
     private let tables: [ShownTable]
@@ -174,7 +175,7 @@ private struct Card: Decodable {
         },
         readAgain: {})
 
-    init(_ tables: [ShownTable] = trip()) async {
+    init(_ tables: [ShownTable]) async {
         self.tables = tables
         farEnd = await rig.link.connect()
     }
@@ -207,14 +208,14 @@ private struct Card: Decodable {
         (#"{"part":"\#(mark)","color":"blue"}"#, mark, #"{"color":"blue"}"#),
     ]) func aChosenColorIsWrittenToTheRowOrTheMark(said: String, part: String, text: String) async
 {
-    let choosing = await Choosing()
+    let choosing = await Choosing(trip())
     #expect(
         await choosing.change(said)
             == .object(["kind": .string("write"), "part": .string(part), "text": .string(text)]))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aColorForRowsAlikeAddsAMarkToTheTable() async {
-    let choosing = await Choosing()
+    let choosing = await Choosing(trip())
     let text = #"{"marks":[{"color":"green","formula":"=[Day]=TODAY()","name":"Day: today"}]}"#
     #expect(
         await choosing.change(#"{"part":"\#(row)","color":"green","alike":"p-00000000000c"}"#)
@@ -230,7 +231,7 @@ private struct Card: Decodable {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theCardWithTheColorsComesFromTheApp() async {
-    let choosing = await Choosing()
+    let choosing = await Choosing(trip())
     let row = await choosing.sheet.hear(#"{"part":"\#(row)","colors":true}"#)
     #expect(row?.function == "colors")
     #expect(row?.text.contains("Every row where Day is today") == true)

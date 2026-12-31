@@ -26,7 +26,7 @@ let tripJSON = #"""
     "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Pastries"},{"text":"Meals"},
     {"text":"May 2, 2026","day":"2026-05-02"},{"text":"Yes"},{"text":"$54.80"},
     {"text":"Can't divide by zero","wrong":true}]}],
-    "rows_left":1200}]
+    "rows_left":1200,"rows_hidden":0}]
     """#
 
 let sheetLook = ArtifactLook(
@@ -66,11 +66,11 @@ let sheetLook = ArtifactLook(
             == .wrote(row: row, column: "Amount", text: "$60"))
     let share = ShownTable.Column(
         id: "p-0000000000aa", name: "Share", type: "percent", choices: [], right: true,
-        worked: false, total: nil)
+        worked: false, total: nil, filter: nil)
     let shares = ShownTable(
         id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
         marks: [], rows: [.init(id: row, cells: [], mark: nil, ownMark: false)], rowsLeft: 0,
-        whyNot: nil)
+        rowsHidden: 0, sort: nil, whyNot: nil)
     for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
         #expect(
             SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])
@@ -245,11 +245,11 @@ func shownSheet(version: Int) -> ShownArtifact {
 private let wholeTrip = try! JSONDecoder().decode(
     [ShownTable].self,
     from: Data(
-        tripJSON.replacingOccurrences(of: #""rows_left":1200"#, with: #""rows_left":0"#).utf8))
+        tripJSON.replacingOccurrences(of: #""rows_left":1200,"rows_hidden":0"#, with: #""rows_left":0,"rows_hidden":0"#).utf8))
 
 @Test func aTableThatCannotBeWorkedOutSaysWhyAndKeepsItsRows() throws {
     let heavy = tripJSON.replacingOccurrences(
-        of: #""rows_left":1200"#, with: #""rows_left":0,"why_not":"It takes <too> long.""#)
+        of: #""rows_left":1200,"rows_hidden":0"#, with: #""rows_left":0,"rows_hidden":0,"why_not":"It takes <too> long.""#)
     let tables = try JSONDecoder().decode([ShownTable].self, from: Data(heavy.utf8))
     let page = SheetPage.content(of: tables, canWrite: true)
     #expect(page.contains("the sums can't be shown now. It takes &lt;too&gt; long.</p>"))

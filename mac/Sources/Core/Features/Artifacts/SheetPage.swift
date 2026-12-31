@@ -31,10 +31,12 @@ public enum SheetPage {
         if !table.marks.isEmpty {
             text += "<div class=\"marks\">\(table.marks.map { mark($0, canWrite) }.joined())</div>"
         }
+        text += shownRows(table, canWrite)
         text += "<div class=\"wide\"><table>\(head(table, canWrite))<tbody>"
         text += table.rows.map { row($0, of: table, canWrite) }.joined()
-        // A row goes to the end, which a long table doesn't show.
-        if canWrite, table.rowsLeft == 0 { text += emptyRow(table) }
+        // A row goes to the end, which a long table doesn't show. In a filtered
+        // one it could be hidden as soon as its first cell is typed.
+        if canWrite, table.rowsLeft == 0, !table.isFiltered { text += emptyRow(table) }
         text += "</tbody>\(totals(table, canWrite))</table></div>"
         if table.rowsLeft > 0 {
             let words = SheetWords.shownOf(
@@ -59,13 +61,42 @@ public enum SheetPage {
             + "\(inside)</button>"
     }
 
+    /// How many rows show and why the others don't, over the table.
+    private static func shownRows(_ table: ShownTable, _ canWrite: Bool) -> String {
+        guard table.isFiltered else { return "" }
+        let showing = table.rows.count + table.rowsLeft
+        let count = SheetWords.rowsShown(showing, of: showing + table.rowsHidden).text
+        let filters = table.columns.compactMap { column in
+            column.filter.map { filter in
+                let words = escaped(SheetWords.filter(filter, by: column))
+                if !canWrite { return "<span class=\"kept\">\(words)</span>" }
+                let off = escaped(SheetWords.takeFilterOff.text)
+                return "<button class=\"kept\" data-showall=\"\(escaped(column.id))\" "
+                    + "title=\"\(off)\" aria-description=\"\(off)\">\(words)<i>×</i></button>"
+            }
+        }
+        let all =
+            canWrite
+            ? "<button class=\"all\" data-showall=\"\(escaped(table.id))\">"
+                + "\(escaped(SheetWords.showAll.text))</button>" : ""
+        return "<div class=\"shown\"><span role=\"status\">\(escaped(count))</span>"
+            + "\(filters.joined())\(all)</div>"
+    }
+
     private static func head(_ table: ShownTable, _ canWrite: Bool) -> String {
         let names = table.columns.map { column in
             let choices = column.choices.map { "<option>\(escaped($0))</option>" }.joined()
             // The choices lie here once, for the field of any cell under it.
             let kept = choices.isEmpty ? "" : "<template><option></option>\(choices)</template>"
-            return "<th scope=\"col\"\(column.right ? " class=\"right\"" : "") "
-                + "data-part=\"\(escaped(column.id))\">\(escaped(column.name))\(kept)</th>"
+            let sort = table.sort?.column == column.id ? table.sort : nil
+            let order = sort.map { " aria-sort=\"\($0.down ? "descending" : "ascending")\"" }
+            let name = escaped(column.name)
+            let filtered = column.filter == nil ? "" : " data-filtered"
+            let pressed =
+                "<button aria-expanded=\"false\" data-view=\"\(escaped(column.id))\">\(name)</button>"
+            return "<th scope=\"col\"\(column.right ? " class=\"right\"" : "")\(order ?? "")"
+                + "\(filtered) data-part=\"\(escaped(column.id))\">\(canWrite ? pressed : name)"
+                + "\(kept)</th>"
         }
         return "<thead><tr>\(names.joined())\(canWrite ? "<td></td>" : "")</tr></thead>"
     }
@@ -137,7 +168,9 @@ public enum SheetPage {
         guard table.columns.contains(where: { $0.total != nil }) else { return "" }
         let cells = table.columns.map { column in
             let total = column.total.map {
-                pressable($0, "data-part=\"\(escaped(column.id))\"")
+                // The whole stands beside what shows, so neither is taken for the other.
+                let whole = $0.of.map { "<small> \(escaped(SheetWords.ofAll($0)))</small>" }
+                return pressable($0, "data-part=\"\(escaped(column.id))\"") + (whole ?? "")
             }
             return "<td\(column.right ? " class=\"right\"" : "")>\(total ?? "")</td>"
         }
@@ -236,6 +269,17 @@ public enum SheetPage {
             .wide>table:has([data-color]) tr>:first-child{padding-left:5px}
             .wide>table:has([data-color]) tr>:last-child{padding-right:5px}
             tr[data-color] .wrong{color:inherit}
+            th button{white-space:nowrap}
+            th[aria-sort] button,th[data-filtered] button{color:var(--accent);font-weight:600}
+            th[aria-sort=ascending] button::after{content:" \\2191"/""}
+            th[aria-sort=descending] button::after{content:" \\2193"/""}
+            tfoot small{font-weight:400}
+            .shown{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;\
+            font-size:.88em;color:var(--quiet)}
+            .shown .kept{padding:4px 10px;border-radius:8px;color:var(--text);\
+            background:color-mix(in srgb,var(--accent) 14%,var(--page));overflow-wrap:anywhere}
+            .shown i{font-style:normal;margin-left:7px;color:var(--quiet)}
+            .shown .all{padding:4px 6px}
             .marks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px;font-size:.88em}
             .marks>*{display:inline-flex;align-items:center;gap:7px;overflow-wrap:anywhere}
             .marks i{flex:none;width:14px;height:14px;border-radius:4px;\
@@ -253,7 +297,7 @@ public enum SheetPage {
             td :is(input,select):focus-visible{outline:0}
             td.right input,td.right select{inset:2px -5px 2px auto}
             td.right:not(:last-child) input{right:11px}
-            .card{position:absolute;z-index:2;min-width:240px;max-width:420px;max-height:340px;\
+            .card{position:absolute;z-index:2;min-width:240px;max-width:420px;max-height:460px;\
             overflow:auto;padding:14px 18px;background:var(--page);\
             border-radius:max(var(--corners),8px);\
             box-shadow:0 0 0 1px var(--line),0 20px 50px -14px rgb(0 0 0/.35)}
@@ -274,8 +318,23 @@ public enum SheetPage {
             .swatches button{width:26px;height:26px;border-radius:50%;\
             box-shadow:0 0 0 1px var(--line)}
             .swatches [aria-pressed=true]{box-shadow:0 0 0 2px var(--page),0 0 0 4px var(--text)}
+            .card .limit{display:flex;justify-content:space-between;align-items:center;gap:18px;\
+            margin-top:8px}
+            .card .limit input{position:static;width:150px;font:inherit;color:inherit;\
+            background:var(--page);border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+            .card .find{width:100%;margin-top:12px;font:inherit;color:inherit;\
+            background:var(--page);border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+            .choices{margin-top:10px;max-height:210px;overflow:auto}
+            .choices button{display:flex;gap:10px;width:100%;padding:4px 0}
+            .choices button::before{content:"";flex:none;width:14px;height:14px;margin-top:.2em;\
+            border:1.5px solid var(--quiet);border-radius:4px}
+            .choices [aria-checked=true]::before{content:"\\2713"/"";background:var(--accent);\
+            border-color:var(--accent);color:var(--page);font:700 10px/11px system-ui;\
+            text-align:center}
+            .choices span{overflow-wrap:anywhere}
+            .choices small{margin-left:auto;padding-left:14px}
             .card .does{display:block;margin-top:12px;color:var(--accent)}
-            @media print{.card,.new,.end{display:none}}
+            @media print{.card,.new,.end,.shown i,.shown .all{display:none}}
             """
     }
 }

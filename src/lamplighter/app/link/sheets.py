@@ -194,7 +194,8 @@ async def sheet_choices(
         choices, more = choices_of(table, values, params.column, today)
         return SheetChoicesReturns(
             choices=tuple(
-                ColumnChoice(words=each.words, count=each.count) for each in choices
+                ColumnChoice(words=each.words, count=each.count, on=each.on)
+                for each in choices
             ),
             more=more,
             at_pos=at_pos,

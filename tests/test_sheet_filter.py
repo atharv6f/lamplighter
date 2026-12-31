@@ -168,11 +168,15 @@ def test_each_choice_is_counted_among_the_rows_the_other_filters_show() -> None:
     filters = (MEALS, SheetFilter(AMOUNT, low=20.0))
     table = replace(receipts(), filters=filters)
     choices, more = choices_of(table, worked_out(table), KIND, TODAY)
-    assert [(each.words, each.count) for each in choices] == [
-        ("Meals", 3),
-        ("Supplies", 0),
-        ("Travel", 2),
+    assert [(each.words, each.count, each.on) for each in choices] == [
+        ("Meals", 3, True),
+        ("Supplies", 0, False),
+        ("Travel", 2, False),
     ]
+    # What was asked for is there to take off, also when its last row is gone.
+    gone = replace(table, filters=(SheetFilter(KIND, ("Rent",)),))
+    choices, _ = choices_of(gone, worked_out(gone), KIND, TODAY)
+    assert [each.words for each in choices if each.on] == ["Rent"]
     assert more == 0
 
 

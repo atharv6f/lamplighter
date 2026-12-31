@@ -2350,6 +2350,7 @@
  },
  "ColumnChoice": {
   "count": 7,
+  "on": true,
   "words": "made-up text"
  },
  "Comment": {
@@ -13366,6 +13367,7 @@
   "choices": [
    {
     "count": 7,
+    "on": true,
     "words": "made-up text"
    }
   ],

@@ -26,7 +26,7 @@ private let tables = #"""
     "numbers":[{"id":"p-00000000000c","name":"Meals","value":{"text":"$46.50"}}],
     "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Alma"},{"text":"46.50"}]},
     {"id":"p-000000000022","mark":null,"own_mark":false,"cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
-    "rows_left":0}]
+    "rows_left":0,"rows_hidden":0}]
     """#
 
 /// The reads of the sheet, each with its answer.
@@ -69,12 +69,22 @@ private func answers() -> [HeldAnswer] {
     let values: Json = .object([
         "version": .int(1), "tables": .string(tables), "next_offset": .null, "at_pos": .int(1),
     ])
+    let choices: Json = .object([
+        "choices": .array(
+            ["Alma", "City Taxi"].map {
+                .object(["words": .string($0), "count": .int(1), "on": .bool(true)])
+            }),
+        "more": .int(0), "at_pos": .int(1),
+    ])
     return [
         HeldAnswer(method: "artifact.get", params: [:], answer: .result(sheet)),
         HeldAnswer(method: "sheet.values", params: [:], answer: .result(values)),
         HeldAnswer(
             method: "sheet.behind", params: ["part": .string("p-00000000000c")],
             answer: .result(behind)),
+        HeldAnswer(
+            method: "sheet.choices", params: ["column": .string("p-00000000000a")],
+            answer: .result(choices)),
     ]
 }
 
@@ -434,5 +444,70 @@ private func answers() -> [HeldAnswer] {
         // The made-up service takes no act, and the page says so under the row.
         try await press(".swatches [data-color=yellow]", in: page)
         #expect(try await comesTrue { await ask(page, card) == ActWords.notRunning.text })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aColumnsNameOpensWhatToShowOfIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let card = "return document.querySelector('.card')?.innerText.trim() ?? 'none'"
+        let boxes = """
+            return [...document.querySelectorAll('.card [role=checkbox]')]
+                .map(box => box.textContent + box.ariaChecked).join()
+            """
+        let name = "[data-view='p-00000000000a']"
+        try await press(name, in: page)
+        #expect(
+            try await comesTrue { await ask(page, boxes) == "Alma1true,City Taxi1true" })
+        try await press(name, in: page)
+        #expect(try await comesTrue { await ask(page, card) == "none" })
+        try await press(name, in: page)
+        #expect(try await comesTrue { await ask(page, boxes)?.isEmpty == false })
+        // The made-up service takes no act, and the page says so under the name.
+        try await press(".card [role=checkbox]", in: page)
+        #expect(try await comesTrue { await ask(page, card) == ActWords.notRunning.text })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aTypedEndIsKeptWhenAnotherButtonOfTheCardIsPressed()
+        async throws
+    {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let id = "p-00000000000b"
+        await page.show(
+            "<main><table><tr><th data-part=\"\(id)\"><button data-view=\"\(id)\">Amount</button>"
+                + "</th></tr></table></main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        try await press("button", in: view)
+        #expect(try await comesTrue { heard.said.count == 1 })
+        let card = """
+            {"part":"\(id)","title":"Amount","does":[{"words":"Smallest first","sort":"up",
+            "now":false}],"choices":[],"more":null,"find":"Find","filtered":false,
+            "ends":[{"name":"from","words":"From","value":""},
+            {"name":"to","words":"To","value":""}],"kind":"number","periods":[],"all":"Show all"}
+            """
+        _ = try await page.call("view", of: SheetScript.name, with: card)
+        try await press("input[name=from]", in: view)
+        try key(23, "5", in: window)
+        #expect(
+            try await comesTrue {
+                await ask(view, "return document.querySelector('input').value") == "5"
+            })
+        try await press(".does", in: view)
+        #expect(
+            try await comesTrue {
+                heard.said.dropFirst() == [
+                    "{\"part\":\"\(id)\",\"from\":\"5\",\"to\":\"\"}",
+                    "{\"part\":\"\(id)\",\"sort\":\"up\"}",
+                ]
+            })
     }
 }

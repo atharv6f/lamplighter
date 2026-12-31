@@ -99,6 +99,11 @@
      "count",
      "int",
      "How many rows say it, of those the other columns' filters show."
+    ],
+    [
+     "on",
+     "bool",
+     "Whether the column's filter shows the rows that say it. All are on without one."
     ]
    ]
   }

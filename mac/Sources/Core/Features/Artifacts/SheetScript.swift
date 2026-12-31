@@ -24,6 +24,12 @@ public enum SheetSaid: Sendable, Equatable {
     case coloredAlike(row: String, column: String, SheetColor)
     /// Chose another color for a mark.
     case coloredMark(String, SheetColor)
+    /// Pressed a column's name, to choose which rows show and in what order.
+    case askedView(column: String)
+    /// Chose the order of the rows, by a column. Nil is the one they were added in.
+    case sorted(column: String, down: Bool?)
+    /// Chose which rows show, by a column. A table's id takes every filter off.
+    case filtered(String, RowsChosen)
 
     /// What a row can say of its own color.
     public enum RowColor: Sendable, Equatable {
@@ -45,6 +51,11 @@ public enum SheetSaid: Sendable, Equatable {
             .map(String.init)
         if said.deletes == true || said.colors == true || said.color != nil {
             guard let found = Self.aboutColorsOrTheWhole(said, in: tables) else { return nil }
+            self = found
+            return
+        }
+        if said.isAboutTheView {
+            guard let found = Self.aboutTheView(said, in: tables) else { return nil }
             self = found
             return
         }
@@ -98,7 +109,37 @@ public enum SheetSaid: Sendable, Equatable {
         }
     }
 
+    /// What was said of a column's name, or of a filter over the table.
+    private static func aboutTheView(_ said: Said, in tables: [ShownTable]) -> Self? {
+        let isColumn = tables.contains { $0.columns.contains { $0.id == said.part } }
+        if said.all == true {
+            let isTable = tables.contains { $0.id == said.part }
+            return isColumn || isTable ? .filtered(said.part, .all) : nil
+        }
+        guard isColumn else { return nil }
+        if said.view == true { return .askedView(column: said.part) }
+        switch said.sort {
+        case "up": return .sorted(column: said.part, down: false)
+        case "down": return .sorted(column: said.part, down: true)
+        case "none": return .sorted(column: said.part, down: nil)
+        case nil: break
+        default: return nil
+        }
+        if let words = said.words { return .filtered(said.part, .words(words)) }
+        if let during = said.during {
+            let isKnown = SheetWords.periods.contains { $0.name == during }
+            return isKnown ? .filtered(said.part, .during(during)) : nil
+        }
+        guard let from = said.from, let to = said.to else { return nil }
+        return .filtered(said.part, .range(from: from, to: to))
+    }
+
     private struct Said: Decodable {
+        private enum CodingKeys: String, CodingKey {
+            case part, typed, deletes, colors, color, alike, view, sort, during, from, to, all
+            case words = "is"
+        }
+
         let part: String
         let typed: String?
         let deletes: Bool?
@@ -108,6 +149,22 @@ public enum SheetSaid: Sendable, Equatable {
         let color: String?
         /// The column whose rows that say the same are colored too.
         let alike: String?
+        /// Asks for what one can choose of a column's rows.
+        let view: Bool?
+        /// The order chosen: `up`, `down` or `none`.
+        let sort: String?
+        /// The words of the cells whose rows show.
+        let words: [String]?
+        let during: String?
+        let from: String?
+        let to: String?
+        /// Shows all rows again.
+        let all: Bool?
+
+        var isAboutTheView: Bool {
+            view == true || all == true || sort != nil || words != nil || during != nil
+                || from != nil
+        }
     }
 }
 
@@ -234,11 +291,15 @@ public enum SheetScript {
     }
 
     /// What `refused` takes: why a cell wasn't saved, or a number not worked out.
-    public static func why(_ part: String, _ words: String) -> String {
-        encoded(.object(["part": .string(part), "why": .string(words)]))
+    /// With `underName` it stands under the column's name, and not under its total.
+    public static func why(_ part: String, _ words: String, underName: Bool = false) -> String {
+        encoded(
+            .object([
+                "part": .string(part), "why": .string(words), "under_name": .bool(underName),
+            ]))
     }
 
-    private static func encoded(_ value: Json) -> String {
+    static func encoded(_ value: Json) -> String {
         // A value made of texts always has a JSON text.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -256,6 +317,8 @@ public enum SheetScript {
         let ahead = []
         // Why something didn't work, while its card is there.
         let refusal = null
+        // Whether more was chosen in the card of a column's name since it was asked for.
+        let outdated = false
         // The cell that was being saved when the sheet was last drawn anew. That may
         // be another's change, and this cell may still be refused.
         let lately = null
@@ -264,6 +327,9 @@ public enum SheetScript {
         let deafUntil = 0
         // What opens the card with the colors, for a row or a mark.
         const opener = part => document.querySelector(`[data-colors="${CSS.escape(part)}"]`)
+        // What opens the card of a column's name.
+        const viewer = part => document.querySelector(`[data-view="${CSS.escape(part)}"]`)
+            ?? document.querySelector(`[data-showall="${CSS.escape(part)}"]`)
         // A column's name and its total have the same id: the total is what one
         // can press.
         const parted = part => {
@@ -293,6 +359,11 @@ public enum SheetScript {
             card = made('div', '', 'card')
             card.setAttribute('role', 'dialog')
             card.append(...inside)
+            // A field of the card is left only by the click. Else the page could be
+            // drawn anew between the mouse going down and up, and the click be lost.
+            card.addEventListener('mousedown', event => {
+                if (event.target.closest('button')) event.preventDefault()
+            })
             const main = document.querySelector('main')
             main.append(card)
             const at = about.getBoundingClientRect(), all = main.getBoundingClientRect()
@@ -367,9 +438,9 @@ public enum SheetScript {
                 .cells[cell.cellIndex].firstChild?.textContent ?? '')
             const first = kind === 'date' ? cell.dataset.day ?? '' : cell.textContent
             input.value = first
-            const over = cell.parentElement.previousElementSibling?.dataset.part
+            const there = new Set([...cell.closest('tbody').rows].map(row => row.dataset.part))
             field = {
-                cell, input, first, over, asDay, before: [...cell.childNodes], sent: false,
+                cell, input, first, there, asDay, before: [...cell.childNodes], sent: false,
             }
             // The text stays under the field, so no column changes its width.
             const under = made('span', cell.textContent, 'under')
@@ -447,13 +518,14 @@ public enum SheetScript {
         }
         // Where the owner goes on once a cell is saved: at the cell they pressed
         // meanwhile, or the one a key leads to. What was typed in the empty row
-        // is in the row over it by then, unless another change came first.
-        const goOn = (part, { over, back }, pressedCell) => {
+        // is in a new row by then, which may be anywhere in a sorted table.
+        const goOn = (part, { there, back }, pressedCell) => {
             const cell = parted(part), keys = ahead
             ahead = []
             if (!cell) return
-            const row = cell.dataset.new ? cell.parentElement.previousElementSibling : null
-            if (cell.dataset.new && (!row || row.dataset.part === over)) return cell.focus()
+            const row = !cell.dataset.new ? null : [...cell.closest('tbody').rows]
+                .findLast(row => row.dataset.part && !there.has(row.dataset.part))
+            if (cell.dataset.new && !row) return cell.focus()
             const typed = row ? row.cells[cell.cellIndex] : cell
             const other = pressedCell && parted(pressedCell)
             if (other) return (row && other.dataset.new ? row.cells[other.cellIndex] : other).focus()
@@ -475,7 +547,7 @@ public enum SheetScript {
             field.back = back
         }
         const sayWhy = given => {
-            const about = parted(given.part)
+            const about = given.under_name ? viewer(given.part) : parted(given.part)
             if (!about) return
             place([made('p', given.why)], about)
             refusal = given
@@ -490,6 +562,97 @@ public enum SheetScript {
             pressed = button
             button.setAttribute('aria-expanded', 'true')
             say(JSON.stringify({ part: button.dataset.colors, colors: true }))
+        }
+        const askView = button => {
+            pressed = button
+            button.setAttribute('aria-expanded', 'true')
+            outdated = false
+            say(JSON.stringify({ part: button.dataset.view, view: true }))
+        }
+        // The card under a column's name says this, and stays: one often picks more.
+        const tellFilter = (part, said) => {
+            outdated = true
+            say(JSON.stringify({ part, ...said }))
+        }
+        // The choices with a box each. With no filter all are ticked, and the first
+        // press picks that one alone, as one mostly wants to see one kind.
+        const choicesOf = given => {
+            const list = made('div', '', 'choices'), all = given.choices
+            list.append(...all.map((choice, at) => {
+                const button = made('button')
+                button.append(made('span', choice.words), made('small', choice.count))
+                button.setAttribute('role', 'checkbox')
+                button.setAttribute('aria-checked', String(choice.on))
+                button.dataset.at = `choice ${at}`
+                button.addEventListener('click', event => {
+                    if (!event.isTrusted) return
+                    if (given.filtered) choice.on = !choice.on
+                    else for (const each of all) each.on = each === choice
+                    const on = all.filter(each => each.on)
+                    const none = !on.length || (on.length === all.length && given.more === null)
+                    if (none) for (const each of all) each.on = true
+                    given.filtered = !none
+                    list.querySelectorAll('button').forEach((box, at) =>
+                        box.setAttribute('aria-checked', String(all[at].on)))
+                    tellFilter(given.part,
+                        none ? { all: true } : { is: on.map(each => each.says) })
+                })
+                return button
+            }))
+            if (given.more !== null) list.append(made('p', given.more, 'quiet'))
+            return list
+        }
+        const findIn = (list, given) => {
+            const input = made('input', '', 'find')
+            input.type = 'search'
+            input.placeholder = given.find
+            input.setAttribute('aria-label', given.find)
+            input.dataset.at = 'find'
+            input.addEventListener('input', () => {
+                const typed = input.value.trim().toLocaleLowerCase()
+                list.querySelectorAll('button').forEach((box, at) => {
+                    const words = given.choices[at].words.toLocaleLowerCase()
+                    box.style.display = words.includes(typed) ? '' : 'none'
+                })
+            })
+            return input
+        }
+        const endsOf = given => {
+            const inputs = given.ends.map(({ name, words, value }) => {
+                const input = made('input')
+                input.type = given.kind
+                input.step = 'any'
+                input.name = name
+                input.value = value
+                input.dataset.at = name
+                input.setAttribute('aria-label', words)
+                return input
+            })
+            let sent = given.ends.map(({ value }) => value), byKeys = false
+            const send = () => {
+                // Half a day or half a number is not sent.
+                if (inputs.some(each => each.validity.badInput)) return
+                const [from, to] = inputs.map(each => each.value)
+                if (from === sent[0] && to === sent[1]) return
+                sent = [from, to]
+                tellFilter(given.part, { from, to })
+            }
+            for (const input of inputs) {
+                input.addEventListener('keydown', event => {
+                    if (event.key === 'Enter') return send()
+                    if (event.key === 'Escape') inputs.forEach((each, at) => { each.value = sent[at] })
+                    byKeys = true
+                })
+                // A day being typed is a full day after its first digits already, so
+                // only one picked with the mouse is taken before the field is left.
+                input.addEventListener('change', () => byKeys || send())
+                input.addEventListener('blur', send)
+            }
+            return inputs.map((input, at) => {
+                const line = made('div', given.ends[at].words, 'limit')
+                line.append(input)
+                return line
+            })
         }
         // A button of the card with the colors. It closes the card and says this.
         const choose = (button, said) => {
@@ -513,6 +676,15 @@ public enum SheetScript {
             close()
             const colors = event.target.closest?.('button[data-colors]')
             if (colors) return colors === openBefore || askColors(colors)
+            const name = event.target.closest?.('button[data-view]')
+            if (name) {
+                if (name === openBefore) return
+                askView(name)
+                // What you write next is about the column.
+                return lamplighter.comments?.press(name)
+            }
+            const off = event.target.closest?.('button[data-showall]')?.dataset.showall
+            if (off) return say(JSON.stringify({ part: off, all: true }))
             const row = event.target.closest?.('button[data-row]')?.dataset.row
             if (row) return say(JSON.stringify({ part: row, deletes: true }))
             const empty = event.target.closest?.('td[data-new]')
@@ -631,11 +803,64 @@ public enum SheetScript {
                 place(inside, pressed)
                 card.querySelector('select, button').focus({ preventScroll: true })
             },
+            // The card to choose from which rows show, and in what order.
+            view: text => {
+                const given = JSON.parse(text)
+                // After a further choice the page is filled and asks once more.
+                if (pressed?.dataset.view !== given.part || outdated) return
+                // The one that is there is only brought up to date: where one was
+                // in it, and what one looked for, stays.
+                const old = card?.dataset.of === given.part ? card : null
+                const at = old?.contains(document.activeElement)
+                    && document.activeElement.dataset.at
+                const scrolled = old?.querySelector('.choices')?.scrollTop ?? 0
+                const looked = old?.querySelector('.find')?.value ?? ''
+                const inside = [made('h2', given.title), ...given.does.map(({ words, sort, now }) => {
+                    const button = made('button', words, 'does')
+                    button.setAttribute('aria-pressed', String(now))
+                    return choose(button, () => ({ part: given.part, sort }))
+                })]
+                const list = given.choices.length ? choicesOf(given) : null
+                const find = list && given.choices.length > 10 ? findIn(list, given) : null
+                if (find) inside.push(find)
+                if (list) inside.push(list)
+                if (given.periods.length) {
+                    const days = made('div', '', 'choices')
+                    days.append(...given.periods.map(({ words, during, on }) => {
+                        const button = made('button')
+                        button.append(made('span', words))
+                        button.setAttribute('role', 'checkbox')
+                        button.setAttribute('aria-checked', String(on))
+                        button.dataset.at = during
+                        button.addEventListener('click', event => {
+                            if (event.isTrusted) tellFilter(given.part, on ? { all: true } : { during })
+                        })
+                        return button
+                    }))
+                    inside.push(days)
+                }
+                inside.push(...endsOf(given))
+                if (given.filtered) {
+                    inside.push(choose(made('button', given.all, 'does'),
+                        () => ({ part: given.part, all: true })))
+                }
+                place(inside, pressed)
+                card.dataset.of = given.part
+                if (find && looked) {
+                    find.value = looked
+                    find.dispatchEvent(new Event('input'))
+                }
+                if (list) list.scrollTop = scrolled
+                const back = at && card.querySelector(`[data-at="${CSS.escape(at)}"]`)
+                if (back) back.focus({ preventScroll: true })
+                else if (!old) card.querySelector('button').focus({ preventScroll: true })
+            },
             // Why something didn't work, under it. What was typed stays.
             refused: text => {
                 const given = JSON.parse(text)
                 const about = parted(given.part)
                 ahead = []
+                if (given.under_name) return sayWhy(given)
                 if (!about) return
                 if (lately?.part === given.part && field?.cell !== about) {
                     // The sheet was drawn anew meanwhile, and the field went with it.
@@ -664,6 +889,12 @@ public enum SheetScript {
                 if (sent) lately = heldBy(sent)
                 const why = refusal
                 const behind = pressed?.dataset.part, colors = pressed?.dataset.colors
+                const view = pressed?.dataset.view
+                // The card of a column's name stays while its rows change under it.
+                const open = view && card?.dataset.of === view ? card : null
+                const inOpen = open?.contains(document.activeElement)
+                    && document.activeElement.dataset.at
+                const lists = open?.querySelector('.choices')?.scrollTop ?? 0
                 const kept = document.activeElement?.dataset.colors
                 const tick = document.activeElement?.closest('.tick')?.dataset.part
                 field = null
@@ -673,6 +904,15 @@ public enum SheetScript {
                 // its sheet once it has opened, and again after each change.
                 if (behind && parted(behind)) askBehind(parted(behind))
                 if (colors && opener(colors)) askColors(opener(colors))
+                if (view && !why && viewer(view)) {
+                    if (open) {
+                        document.querySelector('main').append(open)
+                        card = open
+                        if (lists) open.querySelector('.choices').scrollTop = lists
+                        if (inOpen) open.querySelector(`[data-at="${CSS.escape(inOpen)}"]`)?.focus()
+                    }
+                    askView(viewer(view))
+                }
                 if (typing && parted(typing.part)) {
                     reopen(typing)
                 } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)

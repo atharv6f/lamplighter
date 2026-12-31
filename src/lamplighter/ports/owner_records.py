@@ -5950,6 +5950,9 @@ class ColumnChoice:
     # How many rows say it, of those the other columns' filters show.
     count: int
 
+    # Whether the column's filter shows the rows that say it. All are on without one.
+    on: bool
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Skill:
