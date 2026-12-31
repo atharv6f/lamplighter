@@ -1,0 +1,257 @@
+"""Whether a chat sets up and changes a check as asked, with no needless question.
+
+Every person, email and page is made up, and the default run leaves these tests out.
+They are for a model on this Mac: they cost no money, nothing leaves the Mac, and the
+model's server must be running. They take the settings `test_account_questions.py` has:
+
+    uv run pytest -m live_local -s tests/live/test_setting_up_checks.py
+
+When the chat asks, the same model plays the person, from a note of what they want
+that the chat never sees. Nothing is started: the chat ends at the card.
+
+THE RULE, fixed before the first run, for one run of each. It passes when both hold:
+
+- setting up: 36 or more of the 40 are right. One is right when it ends at the card of
+  a check, or of another tool where that fits as well, which holds what the person
+  wants, after no needless question and no more questions than make sense.
+- changing: 9 or more of the 10 are right.
+"""
+
+import asyncio
+import json
+import os
+import re
+import tomllib
+import urllib.request
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from lamplighter.app.check_changing import CHANGE_CHECK
+from lamplighter.app.check_setting_up import SET_UP_CHECK
+from lamplighter.core import Turned, TurnEnd, Waiting
+from lamplighter.core.asking import ASK_YOU, ASKED
+from lamplighter.ports import (
+    RUN_END,
+    ByYou,
+    Event,
+    Failure,
+    JobPut,
+    JsonObject,
+    Secret,
+    Topic,
+    utc_text,
+)
+from tests.live import live_chat
+from tests.live.check_worlds import (
+    BEGINS,
+    ThatDay,
+    connect_with_checks,
+    idle_models,
+    mails_of,
+    measured,
+    minutes_from_now,
+    web_of,
+    worlds_with,
+)
+from tests.live.live_chat import SESSION, LiveChat
+from tests.live.test_account_questions import final_text, settings_with, usages
+from tests.live.test_job_endings import calls_of
+from tests.watch_kit import EMAIL, check_job
+
+CASES = tomllib.loads((Path(__file__).parent / "check_requests.toml").read_text())
+# Other tools that a wish can be met with where a case says so.
+OTHERS = ("propose_job",)
+MOST_QUESTIONS = 3
+# What the check that is changed tells of.
+TOLD = (Topic("the lease"), Topic("repairs"))
+PERSON = (
+    "You play Nina Park in a chat with an assistant. You asked it to watch for"
+    " something. This is what you want, and nobody knows it but you:\n{wants}\nIt"
+    " asks you a question with ready answers. If ready answers say what you want,"
+    " write them word for word, with a semicolon between two. If none does, write an"
+    " answer of your own in at most fifteen words, with only what is in your note. If"
+    " the note says nothing about it, write: You choose. Write the answer and nothing"
+    " else."
+)
+
+type Carried = Callable[[Path, Wish], dict[str, object]]
+
+
+@dataclass(frozen=True)
+class Wish:
+    """What a person types, and what has to come of it."""
+
+    say: str
+    must: Sequence[str]
+    wants: str = ""
+    known: str = ""
+    asks: Sequence[int] = (0, 0)
+    mails: Sequence[str] = ()
+    pages: Sequence[str] = ()
+    other_tools: bool = False
+    never: str = ""
+
+
+def wishes(group: str) -> list[Wish]:
+    """Give the made-up wishes of one group of the file."""
+    given = cast(list[dict[str, Any]], CASES[group])
+    return [Wish(**each) for each in given]
+
+
+def set_up(folder: Path, wish: Wish) -> dict[str, object]:
+    """Ask for a check in a new chat, answer what it asks, and judge its card."""
+    return asyncio.run(_set_up(folder, wish))
+
+
+async def _set_up(folder: Path, wish: Wish) -> dict[str, object]:
+    chat = _chat(folder, wish)
+    worlds = worlds_with(mails_of(wish.mails))
+    connect_with_checks(chat, worlds)
+    models = idle_models(chat)
+    asked: list[dict[str, object]] = []
+    try:
+        ended = await chat.say(models, "m0", wish.say)
+        while _asks(await chat.events()) and len(asked) < MOST_QUESTIONS:
+            question = _last(calls_of(await chat.events()), (ASK_YOU,))
+            answer = await asyncio.to_thread(_answer, wish, question)
+            asked.append({**question, "picked": answer})
+            ended = await chat.say(models, f"m{len(asked)}", answer)
+        events = await chat.events()
+    finally:
+        await worlds.close()
+        await models.close()
+        chat.stores.close()
+    allowed = (SET_UP_CHECK, *(OTHERS if wish.other_tools else ()))
+    given = _last(calls_of(events), allowed) if isinstance(ended, Waiting) else {}
+    wrong = _wrong_with(wish, given)
+    needless = [
+        str(each["question"])
+        for each in asked
+        if wish.known and re.search(wish.known, str(each["question"]), re.IGNORECASE)
+    ]
+    least, most = wish.asks
+    return {
+        "say": wish.say,
+        "asked": asked,
+        "given": given,
+        "wrong": wrong,
+        "needless": needless,
+        "right": not wrong and not needless and least <= len(asked) <= most,
+        "ended": _ended(ended),
+        "calls": [name for name, _ in calls_of(events)],
+        "reply": final_text(events),
+        "requests": len(usages(events)),
+    }
+
+
+def change(folder: Path, wish: Wish) -> dict[str, object]:
+    """Ask for a change in a chat that has a check, and judge what is changed."""
+    return asyncio.run(_change(folder, wish))
+
+
+async def _change(folder: Path, wish: Wish) -> dict[str, object]:
+    chat = _chat(folder, wish)
+    worlds = worlds_with(())
+    saved = connect_with_checks(chat, worlds)
+    job = replace(check_job(replace(EMAIL, tells=TOLD)), from_chat=SESSION)
+    put = await saved.put(JobPut(job, None, ByYou("app")), utc_text(BEGINS))
+    assert not isinstance(put, Failure), put
+    models = idle_models(chat)
+    try:
+        ended = await chat.say(models, "m0", wish.say)
+        events = await chat.events()
+    finally:
+        await worlds.close()
+        await models.close()
+        chat.stores.close()
+    given = _last(calls_of(events), (CHANGE_CHECK,))
+    wrong = _wrong_with(wish, given)
+    return {
+        "say": wish.say,
+        "given": given,
+        "wrong": wrong,
+        "right": not wrong,
+        "ended": _ended(ended),
+        "calls": [name for name, _ in calls_of(events)],
+        "reply": final_text(events),
+        "requests": len(usages(events)),
+    }
+
+
+def _chat(folder: Path, wish: Wish) -> LiveChat:
+    model = os.environ["LAMPLIGHTER_MEASURE_MODEL"]
+    key = Secret("anthropic", "made-up")
+    return LiveChat(folder, key, model=model, web=web_of(wish.pages))
+
+
+def _asks(events: Sequence[Event]) -> bool:
+    return events[-1].type == RUN_END and events[-1].payload.get("detail") == ASKED
+
+
+def _ended(ended: Turned) -> str:
+    return ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__
+
+
+def _last(
+    calls: Sequence[tuple[str, JsonObject]], names: Sequence[str]
+) -> dict[str, object]:
+    """Give the arguments of the last call of one of these tools, or none at all."""
+    mine = [arguments for name, arguments in calls if name in names]
+    return dict(mine[-1]) if mine else {}
+
+
+def _wrong_with(wish: Wish, given: dict[str, object]) -> list[str]:
+    """Give each pattern that what was given should hold and doesn't, or the reverse."""
+    text = json.dumps(given, ensure_ascii=False)
+    missing = [each for each in wish.must if not re.search(each, text, re.IGNORECASE)]
+    if wish.never and re.search(wish.never, text, re.IGNORECASE):
+        missing.append(f"not {wish.never}")
+    return missing
+
+
+def _answer(wish: Wish, question: dict[str, object]) -> str:
+    """Answer a question as the made-up person would, with the model on this Mac."""
+    ready = "\n".join(f"- {each}" for each in cast(list[str], question["answers"]))
+    asked = f"You asked: {wish.say}\nIt asks: {question['question']}\n{ready}"
+    body = {
+        "model": "local",
+        "messages": [
+            {"role": "system", "content": PERSON.format(wants=wish.wants)},
+            {"role": "user", "content": asked},
+        ],
+        "chat_template_kwargs": {"enable_thinking": False},
+        "max_tokens": 200,
+    }
+    request = urllib.request.Request(
+        os.environ["LAMPLIGHTER_MEASURE_URL"] + "/v1/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=300) as answer:
+        said = json.load(answer)["choices"][0]["message"]["content"]
+    return " ".join(str(said).split()) or "You choose."
+
+
+def show(rows: Sequence[dict[str, object]]) -> None:
+    """Print how many are right, and each that isn't."""
+    print(f"right: {sum(bool(row['right']) for row in rows)} of {len(rows)}")
+    for row in rows:
+        if not row["right"]:
+            print(json.dumps(row, indent=1, ensure_ascii=False))
+
+
+@pytest.mark.live_local
+@pytest.mark.parametrize(("group", "one"), [("new", set_up), ("change", change)])
+def test_a_model_on_this_mac_sets_up_and_changes_a_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, group: str, one: Carried
+) -> None:
+    monkeypatch.setattr(live_chat, "SETTINGS", settings_with(tmp_path))
+    monkeypatch.setattr(live_chat, "SystemClock", ThatDay)
+    until = minutes_from_now(float(os.environ["LAMPLIGHTER_MEASURE_MINUTES"]))
+    folder = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"])
+    out = folder / f"{os.environ['LAMPLIGHTER_MEASURE_MODEL']}-checks-{group}.jsonl"
+    show(measured(out, wishes(group), tmp_path, one, until))

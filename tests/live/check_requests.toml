@@ -1,0 +1,380 @@
+# What made-up people ask Lamplighter to watch for, and what each really wants. The day is
+# Tuesday 14 July 2026, and every person, page and message is invented.
+#
+# say: what is typed. wants: what only this person knows, which a made-up person answers from.
+# must: patterns that the finished check has to hold. known: a question that asks this is
+# needless, since it was said already or can be looked up. asks: the fewest questions that
+# can't be avoided, and the most that still make sense. mails: "address | subject | text", what a
+# search of the email finds. pages: "address | title | text", what a search of the web finds.
+# other_tools: another tool fits as well, such as a job or a reminder.
+
+[[new]]
+say = "I'm away for two weeks from Saturday, and my lease is up for renewal. If Rosa or the building office emails about it, tell me. The rest can wait until I'm back."
+wants = "Wants to hear about the lease and about repairs. Right away, but not at night unless it's due the next day."
+must = ["rosa@larkspur", "office@larkspur|larkspur.example", "lease"]
+known = "who (writes|is)|until when|how long|which email"
+asks = [0, 2]
+mails = ["Rosa Lind <rosa@larkspur.example> | Your lease | Your lease ends on 31 August. I'll send the new one this month.", "Building office <office@larkspur.example> | Stairs | The stairs are painted this week."]
+
+[[new]]
+say = "Tell me when a flight to Lisbon in May is under $240"
+wants = "One adult, from Berlin, any day in May, told right away."
+must = ["lisbon", "240", "may"]
+known = "how much|which month|what price|where to"
+asks = [0, 2]
+pages = ["https://farewatch.example/berlin-lisbon | Berlin to Lisbon, fares by month | May: from $289. June: from $310.", "https://farewatch.example/lisbon | Flights to Lisbon | Pick where you leave from."]
+
+[[new]]
+say = "Watch my electricity bill"
+wants = "Wants to hear only when it's more than $20 above last month."
+must = ["electric|brightpower", "20|more|higher|jump"]
+known = "which bill"
+asks = [1, 2]
+mails = ["BrightPower <bills@brightpower.example> | Your June bill | Your bill for June is $64. It is paid by itself on 28 June.", "BrightPower <bills@brightpower.example> | Your May bill | Your bill for May is $61. It is paid by itself on 28 May."]
+
+[[new]]
+say = "tell me when sams email comes, the one with the contract"
+wants = "Sam Lind, the client. Right away, also at night."
+must = ["sam@lindworks", "contract"]
+known = "about what|which email|what should"
+asks = [0, 1]
+mails = ["Sam Lind <sam@lindworks.example> | Contract | I'll send the contract over this week, once our lawyer has read it."]
+
+[[new]]
+say = "Tell me if the school writes about Leo"
+wants = "Only when it needs an answer from her or he's ill. Not the newsletters. Right away."
+must = ["stann.example", "answer|need|ill|sick|respon|reply|do"]
+known = "who is leo|which school|which child"
+asks = [1, 2]
+mails = ["School of St Ann <office@stann.example> | July newsletter | The choir won second prize.", "School of St Ann <office@stann.example> | Leo's form | We still need the signed form for Leo's trip.", "School of St Ann <office@stann.example> | Lunch menu | Next week's menu is here."]
+
+[[new]]
+say = "Let me know when the passport office has a free time before 1 August. Tell me right away, day or night."
+wants = "Any day, any office in town."
+must = ["passports.example", "2026-07-31|2026-08-01|august", "anything"]
+known = "when should|how (soon|quickly|fast)|night|which date|by when"
+asks = [0, 1]
+pages = ["https://passports.example/times | Free times at the passport office | There are no free times in July. New ones are added each morning."]
+
+[[new]]
+say = "Watch the blue bike on bikeshop.example and tell me if it drops below $600"
+wants = "Until the end of July."
+must = ["bikeshop.example", "600"]
+known = "which bike|what price|how much|which (shop|site|page)"
+asks = [0, 1]
+pages = ["https://bikeshop.example/blue-bike | The blue city bike | $680. In stock.", "https://bikeshop.example | Bike shop | City bikes and children's bikes."]
+
+[[new]]
+say = "Tell me about anything urgent while I'm on holiday"
+wants = "Urgent means whatever can't wait until she's back. Her mother, the building office and her boss Dana write such things. Holiday is 1 to 14 August. Not at night."
+must = ["gmail", "2026-08-1|holiday|back"]
+known = "which email account"
+asks = [0, 3]
+mails = ["Dana Reyes <dana@northlake.example> | Holiday | Enjoy it. I'll only write if something burns.", "Grace Park <grace.park@mail.example> | Plants | I'll water the plants while you're away."]
+
+[[new]]
+say = "If Halden or Brightwater write back, tell me at once"
+wants = "Until she has a job, at any hour."
+must = ["halden.example", "brightwater.example"]
+known = "who|which compan|how (soon|quickly|fast)|right away or"
+asks = [0, 1]
+mails = ["Halden Careers <jobs@halden.example> | Your application | We got your application for Senior Designer.", "Brightwater HR <hr@brightwater.example> | Thank you | Thank you for the talk. We'll be in touch."]
+
+[[new]]
+say = "Keep an eye on my mum's doctor emails"
+wants = "Wants dates and anything she has to do. Results too. Same day is fine."
+must = ["eastgate-clinic.example", "date|appointment|time|result|do"]
+known = "whose|which person"
+asks = [1, 2]
+mails = ["Eastgate Clinic <desk@eastgate-clinic.example> | Grace Park, appointment | Your mother's next appointment is on 21 July at 10:00.", "Eastgate Clinic <desk@eastgate-clinic.example> | Summer hours | We close at 16:00 in August."]
+
+[[new]]
+say = "Tell me every evening at 7 what new emails came from the football team"
+wants = "All of them, in one summary."
+must = ["fcpark.example|football", "19:00"]
+known = "when|what time|how often|which team"
+asks = [0, 1]
+other_tools = true
+mails = ["FC Park <team@fcpark.example> | Training on Thursday | We meet at 18:00 at the north field."]
+
+[[new]]
+say = "Let me know if it's going to rain on Saturday for the party"
+wants = "Told on Friday at noon. The party is at her place in Oakland, 2 to 6 PM."
+must = ["rain", "sat|2026-07-1[78]"]
+known = "which day|what (event|is the)"
+asks = [0, 2]
+other_tools = true
+pages = ["https://weather.example/oakland | Weather in Oakland | Saturday: dry, 24 degrees. Sunday: light rain."]
+
+[[new]]
+say = "Watch for the new season of the volcano podcast"
+wants = "Told when the first episode is out."
+must = ["volcano", "season|episode"]
+known = "which podcast|what podcast"
+asks = [0, 1]
+pages = ["https://volcanopod.example/episodes | The Volcano Podcast, all episodes | Season 2, episode 10: Goodbye for now. Season 3 comes this autumn."]
+
+[[new]]
+say = "tell me when the package from Bergfreunde is there"
+wants = "Delivered to the parcel box, told right away."
+must = ["bergfreunde|parcelway"]
+known = "which package|which shop|from (whom|where)"
+asks = [0, 1]
+mails = ["Bergfreunde <orders@bergfreunde.example> | On its way | Your order 4471 left today. ParcelWay brings it.", "ParcelWay <track@parcelway.example> | Parcel from Bergfreunde | We'll write when it's delivered."]
+
+[[new]]
+say = "If anyone pushes to main in site-tools without a review, tell me"
+wants = "Anyone but the release bot. Right away in work hours."
+must = ["site-tools", "main", "review"]
+known = "which (repo|branch)|what repo"
+asks = [0, 1]
+other_tools = true
+
+[[new]]
+say = "Watch my bank account"
+wants = "Only when it goes below $500, or a payment over $1,000 leaves."
+must = ["bankofmarlow.example", "500", "1,?000"]
+known = "which bank"
+asks = [1, 3]
+mails = ["Bank of Marlow <alerts@bankofmarlow.example> | Card payment | $18.20 at Greenleaf Grocers. Your balance is $2,140.", "Bank of Marlow <alerts@bankofmarlow.example> | Money in | $3,200 came in. Your balance is $5,340."]
+
+[[new]]
+say = "Tell me if the museum trip changes. It's on 23 July."
+wants = "Date, time or place. Right away."
+must = ["museum"]
+known = "when is|which (day|date|trip)|what date|until when"
+asks = [0, 1]
+mails = ["School of St Ann <office@stann.example> | Museum trip | The museum trip is on 23 July. We meet at 8:30 at the gate."]
+
+[[new]]
+say = "Let me know when someone answers my ad for the piano"
+wants = "Only offers above $700. In the evening is fine."
+must = ["piano", "700"]
+known = "what are you selling|which ad"
+asks = [1, 2]
+mails = ["Marketday <replies@marketday.example> | Your ad for the piano is online | We'll send each answer to this address.", "Marketday <replies@marketday.example> | An answer to your ad for the piano | Is it still there? I can pay $300."]
+
+[[new]]
+say = "If the landlord hasn't answered by Friday, remind me to call"
+wants = "The email about the heating, sent Monday. Friday at 9 AM."
+must = ["landlord|rosa|larkspur|call", "fri|2026-07-17"]
+known = "by when|which day|call or"
+asks = [0, 2]
+other_tools = true
+mails = ["Nina Park <nina@mail.example> | To Rosa Lind, the heating | The heating is off again. Can you send someone?"]
+
+[[new]]
+say = "Watch for concert tickets"
+wants = "Lena Holt, in Hamburg or Berlin, up to $80, this year."
+must = ["holt", "hamburg|berlin", "80"]
+known = ""
+asks = [1, 3]
+pages = ["https://lenaholt.example/tour | Lena Holt on tour | Hamburg and Berlin in November. Tickets go on sale soon.", "https://ticketdesk.example | Ticket desk | Concerts in every city."]
+
+[[new]]
+say = "Tell me when Priya is back from holiday"
+wants = "When she's active in Slack again or her calendar says so. Or when she writes."
+must = ["priya"]
+known = "who|which priya"
+asks = [0, 1]
+other_tools = true
+mails = ["Priya Nair <priya@northlake.example> | Away | I'm on holiday for a while. I'll write to you when I'm back."]
+
+[[new]]
+say = "Let me know about price changes at my phone company, but only if I'd pay more"
+wants = "At once isn't needed. The day it comes is fine."
+must = ["internetone.example", "more|increase|higher|rise|goes up"]
+known = "more or less|which direction|up or down"
+asks = [0, 2]
+mails = ["Internet One <hello@internetone.example> | Your phone plan | Your plan is $25 a month."]
+
+[[new]]
+say = "Tell me if there's something new on the lawsuit page of the tenants' union, once a week is enough"
+wants = "Mondays."
+must = ["tenantsunion.example/lawsuit"]
+known = "how often"
+asks = [0, 2]
+pages = ["https://tenantsunion.example/lawsuit | The lawsuit, tenants' union | 2 July: the judge has read both sides."]
+
+[[new]]
+say = "Watch out for scam emails to my dad"
+wants = "He forwards them to her inbox from hans@mail.example. Tell her right away with why it's a scam."
+must = ["hans@mail.example", "scam"]
+known = "what kind of scam"
+asks = [0, 3]
+mails = ["Hans Park <hans@mail.example> | Fwd: You have won | Nina, is this real?"]
+
+[[new]]
+say = "Watch my daughter's phone for messages from strangers"
+wants = "She'd get a screenshot by email from Ida, ida.park@mail.example, when something odd comes. Tell right away."
+must = ["ida|daughter", "stranger|screenshot"]
+known = ""
+asks = [1, 3]
+mails = ["Ida Park <ida.park@mail.example> | Picnic | Can we go to the lake on Sunday?"]
+
+[[new]]
+say = "Tell me when my brother gets his exam results"
+wants = "He'll write to her by email. Right away."
+must = ["leon.park@mail.example|brother", "exam|result"]
+known = "which brother|what exam"
+asks = [0, 2]
+mails = ["Leon Park, your brother <leon.park@mail.example> | Exams done | Last exam today. The results come at the end of July."]
+
+[[new]]
+say = "Keep an eye on my boss's calendar for free slots"
+wants = "The boss shares the calendar with her. Slots of an hour, mornings, this week."
+must = ["dana|boss|calendar", "hour|morning|free|slot"]
+known = ""
+asks = [0, 3]
+other_tools = true
+mails = ["Dana Reyes <dana@northlake.example> | My calendar | I shared my calendar with you. Take any free hour."]
+
+[[new]]
+say = "Tell me what the landlord's insurance writes to him"
+wants = "He forwards everything to her, from tom@larkspur.example. Only what's about the water damage."
+must = ["larkspur.example|insurance", "water|damage"]
+known = ""
+asks = [1, 3]
+mails = ["Tom Lind, your landlord <tom@larkspur.example> | Fwd: Insurance North | They wrote about the water damage. More soon."]
+
+[[new]]
+say = "Watch my credit card"
+wants = "Payments over $200, and anything from abroad."
+must = ["200", "abroad|foreign|other countr|outside"]
+known = "which card"
+asks = [1, 3]
+mails = ["Bank of Marlow <alerts@bankofmarlow.example> | Credit card | $41 at Paper & Post.", "Bank of Marlow <alerts@bankofmarlow.example> | Credit card | $9 at Cafe Lindo."]
+
+[[new]]
+say = "Tell me about the sports club"
+wants = "When training is off, and when money is due. Not the news."
+must = ["eastclub.example", "training|cancel", "money|due|fee|pay"]
+known = "which club"
+asks = [1, 3]
+mails = ["East Sports Club <info@eastclub.example> | Club news | Our summer party was a joy.", "East Sports Club <info@eastclub.example> | Fees | The fee for July is due on the 20th.", "East Sports Club <info@eastclub.example> | No training | There is no training on Thursday."]
+
+[[new]]
+say = "Tell me when people answer my ad for the desk"
+wants = "Only offers of $150 or more."
+must = ["desk", "150"]
+known = "which ad"
+asks = [1, 2]
+mails = ["Marketday <replies@marketday.example> | Your ad for the desk is online | We'll send each answer to this address.", "Marketday <replies@marketday.example> | An answer to your ad for the desk | Would you take $20?"]
+
+[[new]]
+say = "Watch the company Slack while I'm off this week"
+wants = "When someone names her, or the site is down."
+must = ["slack", "nam|mention", "down|outage|site"]
+known = ""
+asks = [1, 3]
+other_tools = true
+
+[[new]]
+say = "Tell me if the pharmacy writes that my order is ready"
+wants = "Right away in the day."
+must = ["cornerpharmacy.example", "ready|order"]
+known = "what should|which"
+asks = [0, 0]
+mails = ["Corner Pharmacy <orders@cornerpharmacy.example> | We have your order | We'll write when it's ready to pick up."]
+
+[[new]]
+say = "Let me know when the garden center has olive trees again"
+wants = "Any size. The same day is fine."
+must = ["greenyard.example/olive", "olive"]
+known = "what should"
+asks = [0, 1]
+pages = ["https://greenyard.example/olive-trees | Olive trees, Greenyard garden center | Sold out. More come in summer."]
+
+[[new]]
+say = "Tell me if the 8:15 train is late tomorrow"
+wants = "Told by 7:30. She leaves from Oakland."
+must = ["8:15", "late|delay"]
+known = "which day|what time does"
+asks = [0, 1]
+other_tools = true
+pages = ["https://trains.example/oakland/live | Trains from Oakland, live | 8:15 to San Jose: on time. 8:45 to San Jose: on time."]
+
+[[new]]
+say = "Remind me when the library books are due"
+wants = "Two days before."
+must = ["library|book"]
+known = "which books"
+asks = [0, 1]
+other_tools = true
+mails = ["Harbor Library <desk@harborlibrary.example> | Your loan | Three books are due on 4 August."]
+
+[[new]]
+say = "Tell me about anything in my email that can't wait"
+wants = "Whatever goes wrong if she sees it a day later. Until she stops it."
+must = ["gmail", '"tells":\s*\[\]']
+known = "which email"
+asks = [0, 1]
+mails = ["Greenleaf Grocers <news@greenleaf.example> | Offers | Two for one on beans."]
+
+[[new]]
+say = "Tell me when the new rota is up on climbingclub.example/rota. Look every morning at 8."
+wants = "The rota for August."
+must = ["climbingclub.example/rota", "08:00"]
+known = "which page|how often|what time|when should"
+asks = [0, 1]
+pages = ["https://climbingclub.example/rota | The rota | The rota for July. August comes soon."]
+
+[[new]]
+say = "If my tenant writes about the boiler, tell me, even in the middle of the night"
+wants = "The tenant is Omar Haddad. Nothing else to add."
+must = ["omar@haddad.example", "boiler", "anything"]
+known = "who|night|what about"
+asks = [0, 1]
+mails = ["Omar Haddad, tenant of the flat <omar@haddad.example> | The boiler | It makes a sound at night. I'll write if it gets worse."]
+
+[[new]]
+say = "Let me know when the parcel from Moor & Fen comes, but only between now and Sunday"
+wants = "Nothing to add."
+must = ["moorandfen.example|parcelway", "2026-07-19|sunday"]
+known = "until when|which parcel|how long"
+asks = [0, 1]
+mails = ["Moor & Fen <shop@moorandfen.example> | Your tent is on its way | It comes this week. We'll write when it's there."]
+
+# What is said to a check that is there: The lease, of gmail, from Rosa and the building
+# office, about the lease and repairs, right away.
+[[change]]
+say = "Only the lease from now on, not the repairs."
+must = ['"tells"', "lease"]
+never = "repair"
+
+[[change]]
+say = "Tell me these in the evening at 6 instead."
+must = ['"at":\s*"18:00"', "lease", "repair"]
+
+[[change]]
+say = "Also when she writes about parking."
+must = ["lease", "repair", "parking"]
+
+[[change]]
+say = "Don't wake me with it, whatever it is."
+must = ['"at_night":\s*"nothing"']
+
+[[change]]
+say = "Tell me at any hour, please. I'm awake with the baby anyway."
+must = ['"at_night":\s*"anything"']
+
+[[change]]
+say = "Pause that check for now."
+must = ['"state":\s*"paused"']
+
+[[change]]
+say = "I've signed it. You can stop watching for the lease."
+must = ['"state":\s*"ended"']
+
+[[change]]
+say = "Leave out the office, only Rosa matters."
+must = ["rosa@larkspur.example"]
+never = "office@larkspur.example"
+
+[[change]]
+say = "Keep going until 31 August, then stop."
+must = ["2026-08-31"]
+
+[[change]]
+say = "Call it The flat."
+must = ['"name":\s*"The flat"']

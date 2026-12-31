@@ -117,7 +117,7 @@ A check watches one thing and tells you when it matters. Example: "I'm away for 
 - **Start** is a plain press and no touch. A look can only read what is connected and tell you, and it changes nothing.
 - `change_check` works only in the check's own chat. A change that makes it tell you more, sooner or for longer is made at once, with Undo, unless the chat asks before each change. One that reads something new or can tell you less asks first. A mail that talks the model into something can then never quietly silence a check.
 
-Each look is a run in a session of its own, which is shown nowhere. It has read tools only: the mail of its account, or the web, and also the calendars when it looks for anything that can't wait. A call that would need your yes is refused and never asked. A look at email also starts when new email comes, as "New email" above says. It ends with `end_look`, which holds what it found. A look that never calls it has failed.
+Each look is a run in a session of its own, which is shown nowhere. It has read tools only. A look at email has the mail of its account, and also the calendars when it looks for anything that can't wait. A look at pages has one tool for the web, which opens the check's own pages and the addresses they link to, and nothing else. A call that would need your yes is refused and never asked. A look at email also starts when new email comes, as "New email" above says. It ends with `end_look`, which holds what it found. A look that never calls it has failed.
 
 What a look found is saved in the `findings` table before the occurrence is settled, with ids made from the occurrence, so saving it twice saves it once. At each tick code decides what is told now:
 
