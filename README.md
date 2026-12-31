@@ -234,6 +234,7 @@ What a job holds:
 | Kept on this Mac | | Set by itself when a chat on a model on this Mac makes the job, or a run of it starts on one. It then runs only there until you say otherwise |
 | Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
 | Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
+| Watch | | Only for a check, which a chat sets up: the email or pages it looks at, what it tells you about and when. How a check works: docs/service.md |
 | Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
 | Catching up | 12 hours | How late a missed occurrence may still run |
 | Waiting | 72 hours | How long a question of the run waits for your yes |
