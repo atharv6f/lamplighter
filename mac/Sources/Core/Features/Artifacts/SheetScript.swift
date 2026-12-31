@@ -159,9 +159,11 @@ public enum SheetScript {
         -> String
     {
         var does: [Json] = []
-        // A row without a color, and with no mark that could give it one, needs none.
         if row.mark != nil {
-            does.append(button(SheetWords.noColor, says: ["part": row.id, "color": "none"]))
+            // With no mark that could color it, a row need not say that none may.
+            // It would stay plain under one that comes later.
+            let none = table.marks.isEmpty ? "marks" : "none"
+            does.append(button(SheetWords.noColor, says: ["part": row.id, "color": none]))
         }
         if row.ownMark, !table.marks.isEmpty {
             does.append(button(SheetWords.asTheMarks, says: ["part": row.id, "color": "marks"]))

@@ -148,16 +148,25 @@ private struct Card: Decodable {
     #expect(try card(trip()) == ([none], ["yellow"]))
     #expect(try card(trip(row: #""mark":"red","own_mark":true"#)) == ([none, back], ["red"]))
     #expect(try card(trip(row: #""mark":null,"own_mark":true"#)) == ([back], []))
+    // A row that is the only one with a color isn't kept from a mark to come.
+    let alone = tripJSON.replacingOccurrences(
+        of: #""mark":null,"own_mark":false"#, with: #""mark":"red","own_mark":true"#)
+    let table = try #require(
+        try JSONDecoder().decode([ShownTable].self, from: Data(alone.utf8)).first)
+    let text = SheetScript.colorsCard(table.rows[0], of: table, alike: [])
+    #expect(text.contains(#""says":{"color":"marks","part":"\#(row)"}"#))
+    #expect(!text.contains(back))
 }
 
 /// A sheet with colors, with a service the test plays, on May 2, 2026.
 @MainActor private final class Choosing {
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd: PipeFarEnd
+    private let tables: [ShownTable]
     private(set) lazy var sheet = SheetOnPage(
         ShownArtifact(
             artifact: shownSheet(version: 6).artifact, version: 6, look: sheetLook, parts: [],
-            tables: trip()),
+            tables: tables),
         loader: rig.link.loader, acts: rig.runner,
         now: {
             Calendar(identifier: .gregorian).date(
@@ -165,18 +174,26 @@ private struct Card: Decodable {
         },
         readAgain: {})
 
-    init() async { farEnd = await rig.link.connect() }
+    init(_ tables: [ShownTable] = trip()) async {
+        self.tables = tables
+        farEnd = await rig.link.connect()
+    }
 
-    /// Says this for the page, and gives the change that is sent for it.
+    /// Says this for the page, and gives the one change that is sent for it.
     func change(_ said: String) async -> Json? {
+        let all = await changes(said)
+        return all.count == 1 ? all[0] : nil
+    }
+
+    func changes(_ said: String) async -> [Json] {
         async let told = sheet.hear(said)
         let call = await sentCall(farEnd)
         await farEnd.write(
             resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
         _ = await told
         guard case .object(let params) = call["params"], case .array(let all) = params["changes"]
-        else { return nil }
-        return all.first
+        else { return [] }
+        return all
     }
 }
 
@@ -220,4 +237,16 @@ private struct Card: Decodable {
     let mark = await choosing.sheet.hear(#"{"part":"\#(mark)","colors":true}"#)
     #expect(mark?.text.contains("Take this color off") == true)
     #expect(mark?.text.contains("Every row") == false)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRowWithItsOwnColorTakesTheOneForRowsAlike() async {
+    let choosing = await Choosing(trip(row: #""mark":"red","own_mark":true"#))
+    let sent = await choosing.changes(
+        #"{"part":"\#(row)","color":"green","alike":"p-00000000000c"}"#)
+    #expect(sent.count == 2)
+    #expect(
+        sent.first
+            == .object([
+                "kind": .string("write"), "part": .string(row), "text": .string(#"{"_mark":null}"#),
+            ]))
 }

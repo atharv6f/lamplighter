@@ -114,10 +114,12 @@ import Words
             let alike = RowsAlike.choices(for: found, of: table, today: sheetDay(now()))
                 .first(where: { $0.column == column })
         else { return nil }
-        return await write(
-            part: row,
-            ArtifactChangeAsked(
-                kind: .add, text: SheetScript.newMarkText(alike, color), after: table.id))
+        let mark = ArtifactChangeAsked(
+            kind: .add, text: SheetScript.newMarkText(alike, color), after: table.id)
+        // The row's own color would lie over the one just chosen.
+        let bare = ArtifactChangeAsked(
+            kind: .write, part: row, text: SheetScript.rowText(.asMarks))
+        return await write(part: row, found.ownMark ? [bare, mark] : [mark])
     }
 
     private func found(row: String) -> (ShownTable.Row, ShownTable)? {
@@ -139,22 +141,26 @@ import Words
 
     /// Saves a cell, or a row added or deleted, after what was typed before it.
     private func write(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
+        await write(part: part, [change])
+    }
+
+    private func write(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
         let before = saving
         let now = Task {
             _ = await before?.value
-            return await save(part: part, change)
+            return await save(part: part, changes)
         }
         saving = now
         return await now.value
     }
 
-    private func save(part: String, _ change: ArtifactChangeAsked) async -> ToldPage? {
+    private func save(part: String, _ changes: [ArtifactChangeAsked]) async -> ToldPage? {
         guard let acts else { return nil }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
             ArtifactChangeParams(
                 artifact: shown.artifact.id, version: known,
-                changes: [change]))
+                changes: changes))
         guard case .done = control.state, let version = control.result?.version else {
             if control.state.screenReadsAgain { await readAgain() }
             return ToldPage(

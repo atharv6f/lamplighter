@@ -37,7 +37,8 @@ def table_faults(table: SheetTable, values: TableValues) -> Iterator[str]:
 def _mark_faults(table: SheetTable, values: TableValues) -> Iterator[str]:
     for mark in table.marks:
         cells = values.marks.get(mark.part_id, ())
-        wrong = [cell for cell in cells if isinstance(cell, CellError | str)]
+        # An empty text is how a formula often says no: =IF([Amount]>9,TRUE,"").
+        wrong = [cell for cell in cells if cell and isinstance(cell, CellError | str)]
         if not wrong:
             continue
         why = "It comes to a text, and not to true or false."

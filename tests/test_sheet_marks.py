@@ -273,6 +273,8 @@ def test_a_mark_without_an_answer_is_told_of_after_the_save() -> None:
     assert "the mark Large has no answer in 3 rows. A column is gone." in faults
     text = marked(marks=[OVER_50 | {"formula": "=[Where]"}])
     assert "It comes to a text" in faults_of(text)
+    empty = OVER_50 | {"formula": '=IF([Amount]>50,TRUE,"")'}
+    assert faults_of(marked(marks=[empty])) == faults_of(made(RECEIPTS))
 
 
 def test_a_column_a_mark_adds_up_keeps_its_type() -> None:
@@ -287,3 +289,30 @@ def test_each_color_on_white_is_light_enough_to_read_on() -> None:
     for color in get_args(MarkColor):
         red, green, blue = bytes.fromhex(color_on_white(color)[1:])
         assert 0.2126 * red + 0.7152 * green + 0.0722 * blue > 190
+
+
+def test_what_the_app_writes_for_rows_alike_is_true_in_them() -> None:
+    """The app writes these formulas when a color is chosen for more than one row."""
+    sheet = {
+        "name": "Trip",
+        "columns": [
+            "What",
+            {"name": "Day", "type": "date"},
+            {"name": "P", "type": "tick"},
+        ],
+        "rows": [
+            {"What": 'a")+1&("', "Day": "2026-01-12", "P": True},
+            {"What": "A[b]", "Day": "2026-01-11"},
+        ],
+    }
+    for formula, colored in [
+        ('=[What]="a"")+1&("""', [True, False]),
+        ('=[What]="A[b]"', [False, True]),
+        ("=[Day]=TODAY()", [True, False]),
+        ("=[Day]=DATE(2026,1,11)", [False, True]),
+        ("=[P]", [True, False]),
+        ("=NOT([P])", [False, True]),
+    ]:
+        mark = {"name": "Alike", "formula": formula}
+        at = made(json.dumps({**sheet, "marks": [mark]}))
+        assert [color is not None for color in colors(at)] == colored, formula
