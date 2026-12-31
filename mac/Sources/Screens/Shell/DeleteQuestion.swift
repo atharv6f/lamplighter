@@ -163,6 +163,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             ActButton(
                 DeletingWords.cancel, kind: .line, state: .ready, action: context.cancelDelete
             )
+            // Escape reaches it wherever Tab took the keyboard. The question
+            // itself hears the key only while it holds the keyboard.
+            .keyboardShortcut(.cancelAction)
             // Sent, so there is nothing left to cancel.
             .disabled(isSending)
             ActButton(

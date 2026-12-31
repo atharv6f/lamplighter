@@ -85,6 +85,8 @@ final class SideListUITests: XCTestCase {
         app.menuItems["Delete all chats"].firstMatch.click()
         XCTAssertTrue(question.waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Delete 9 chats"].exists)
+        // Escape takes it back wherever Tab took the keyboard.
+        app.typeKey(.tab, modifierFlags: [])
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
     }
