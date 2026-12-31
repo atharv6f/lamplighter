@@ -212,10 +212,49 @@ private func proposed(brief: String, before: String? = nil) -> JobsCard {
     #expect(shown(more.lines) == ["Adds: Be brief."])
 }
 
-@Test func wordsWithNothingInCommonShowTheirFirstSentences() {
-    let change = proposed(brief: "Sum up my mail. Be brief.", before: "Name each dry plant.")
-    #expect(shown(change.lines) == ["Does: Name each dry plant.", "Becomes: Sum up my mail."])
-    #expect(change.brief?.text == "Sum up my mail. Be brief.")
+@Test func newWordsThatKeepNoSentenceStandWhole() {
+    let change = proposed(
+        brief: "Sum up my e-mail. Be short. Then look up each sender.",
+        before: "Sum up my email. Be brief.")
+    #expect(
+        shown(change.lines) == [
+            "Does: Sum up my email.",
+            "Becomes: Sum up my e-mail. Be short. Then look up each sender.",
+        ])
+    #expect(change.brief == nil)
+    // The end of one long sentence, and marks before a sentence, are seen too.
+    let long = String(repeating: "water ", count: 60)
+    let end = proposed(brief: long + "the roses", before: long + "the lawn")
+    #expect(shown(end.lines).last == "Becomes: \(long)the roses")
+    let marks = proposed(brief: "- Sum up my mail.", before: "Sum up my mail.")
+    #expect(shown(marks.lines) == ["Does: Sum up my mail.", "Becomes: - Sum up my mail."])
+    // So is a change of its lines alone.
+    let lines = proposed(brief: "Sum up my mail.\nBe brief.", before: "Sum up my mail. Be brief.")
+    #expect(lines.lines.count == 2)
+}
+
+@Test func aBriefInLinesStandsByItsFirstSentenceToo() {
+    // The service names a line end among the characters a reader can't see.
+    let lines = MarkedText(
+        text: "Water it.\nThen look.", source: .model,
+        unseen: [Unseen(start: 9, end: 10, name: "LINE FEED")], cut: false)
+    #expect(jobBriefLead(lines)?.text == "Water it.")
+    #expect(jobBriefChange(from: told("Water it."), to: lines)?.added?.text == "Then look.")
+}
+
+@Test func aFirstLineOfMarksAloneIsNoSentence() {
+    #expect(jobBriefLead(told("---\nWater the roses. Then look."))?.text == "Water the roses.")
+    #expect(jobBriefLead(told("---\n***")) == nil)
+}
+
+@Test func anotherModelIsSaidThoughBothGoByOneName() {
+    let draft = JobsMadeUp.draft(
+        "draft_1", job: "tea", checkDrafted: false, jobFields: ["model": .string("other")],
+        changed: ["model"], before: ["model": .string("other-2")])
+    let twin = Model(
+        name: "other-2", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true)
+    let card = jobsCardOf(draft, models: [ModelsMadeUp.other, twin], zone: london)
+    #expect(shown(card.lines) == ["Model: Made-Up Other 4B", "Becomes: Made-Up Other 4B"])
 }
 
 @Test func aChangeSaysEachThingItMovesAndNothingElse() {

@@ -112,10 +112,10 @@ The job is saved in one transaction, after its check and its wake test are writt
 
 ### Changing a job
 
-You can change a job on its page or in a chat, which asks with a card that shows only what differs: each thing as it is and as it becomes, and of the brief only the sentences that go and come.
+You can change a job on its page or in a chat, which asks with a card that shows only what differs: each thing as it is and as it becomes, and of the brief only the sentences that go and come, or the new one whole when it keeps none of the old.
 
 - **Its model.** "Runs on" on the job's page gives it another model with one press, and in a chat you say which. The next run uses it. A run going on keeps the model it has. A job kept on this Mac is given a model elsewhere only after you were told whom what it has done is sent to.
-- **Undo the last change.** The job's page has it in its menu, and the chat that made the change has it under the reply. It puts back what the last change moved, asks first with what comes back, and is a change too, so undoing again brings the newer setup back. Whether the job is paused or over stays as it is. Where the older setup lets the job use or send to more than it may now, it takes the same stronger yes as any such change.
+- **Undo the last change.** The job's page has it in its menu, and the chat that made the change has it under the reply. It puts back what the last change moved, asks first with what comes back, and is a change too, so undoing again brings the newer setup back. Whether the job is paused or over stays as it is. It says no when the job could then never run: its old model or skill is gone, or its old time has passed. Where the older setup lets the job use or send to more than it may now, it takes the same stronger yes as any such change.
 
 ### When a chat offers to keep going
 

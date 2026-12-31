@@ -9,24 +9,27 @@ import LinkRecords
 private let longestLead = 200
 
 /// The first sentence of a job's words. Nil when that is all of them, and for a
-/// text with characters a reader can't see: their places are counted in the whole
-/// text, which then stands on the card as it is.
+/// text with characters a reader can't see, other than its line ends: their places
+/// are counted in the whole text, which then stands on the card as it is.
 func jobBriefLead(_ brief: MarkedText) -> MarkedText? {
-    guard brief.unseen.isEmpty, let first = jobSentences(brief.text).first else { return nil }
-    let lead = cutAtAWord(String(first.drop { "#-* ".contains($0) }), at: longestLead)
+    // A line of marks alone, such as "---", says nothing of the job.
+    let sentences = jobSentences(brief.text).map { String($0.drop { "#-* ".contains($0) }) }
+    guard brief.showsAll, let first = sentences.first(where: { !$0.isEmpty }) else { return nil }
+    let lead = cutAtAWord(first, at: longestLead)
     guard lead != brief.text.trimmed else { return nil }
     return MarkedText(text: lead, source: brief.source, unseen: [], cut: false)
 }
 
 /// What new words of a job change: the sentences that go and those that come. Nil
-/// where they have none in common, or one has characters a reader can't see.
+/// where they have none in common, where only their lines or spaces moved, and where
+/// one has characters a reader can't see.
 func jobBriefChange(
     from old: MarkedText, to new: MarkedText
 ) -> (gone: MarkedText?, added: MarkedText?)? {
-    guard old.unseen.isEmpty, new.unseen.isEmpty else { return nil }
+    guard old.showsAll, new.showsAll else { return nil }
     let before = jobSentences(old.text)
     let change = jobSentences(new.text).difference(from: before)
-    guard change.removals.count < before.count else { return nil }
+    guard change.removals.count < before.count, !change.isEmpty else { return nil }
     return (joined(change.removals, of: old), joined(change.insertions, of: new))
 }
 
@@ -72,6 +75,19 @@ private func cutAtAWord(_ text: String, at length: Int) -> String {
     let start = text.prefix(length)
     let word = start.lastIndex(where: \.isWhitespace) ?? start.endIndex
     return String(start[..<word]).trimmed + "…"
+}
+
+extension MarkedText {
+    /// Whether a reader sees every character of it but its line ends, which the
+    /// service names among those that can't be seen.
+    fileprivate var showsAll: Bool {
+        guard !unseen.isEmpty else { return true }
+        let characters = Array(text.unicodeScalars)
+        return unseen.allSatisfy { run in
+            run.start >= 0 && run.start < run.end && run.end <= characters.count
+                && characters[run.start..<run.end].allSatisfy { $0 == "\n" || $0 == "\r" }
+        }
+    }
 }
 
 extension String {

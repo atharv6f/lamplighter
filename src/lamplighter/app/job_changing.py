@@ -20,15 +20,14 @@ from lamplighter.app.job_tools_parts import (
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import (
     changed_job,
+    never_runs,
     only_another_model,
     only_pauses,
     only_sends_less,
-    turned_on,
 )
 from lamplighter.core.job_kept import needs_your_yes, sends_out, sent_out
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
-from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.model_called import model_called
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
@@ -263,9 +262,7 @@ class JobChanges:
             return refused(MOVED) if saved.kind == "conflict" else saved
         told = [f"Changed job {after.id}.", self._runs_words(after)]
         if after.model != before.model:
-            told.append(
-                NEXT_RUN_ON.format(model=await self._parts.model_shown(after.model))
-            )
+            told.append(NEXT_RUN_ON.format(model=await self._parts.model_shown(after)))
         if after.check != before.check:
             told.append(CHECK_TAKEN_OFF)
         return ToolResult(" ".join((*told, REST_KEPT)), is_error=False, effect="done")
@@ -465,12 +462,6 @@ def _why_not(
     if before.until is not None and after.until != before.until:
         # The question would show only that the job is turned on.
         return LAST_DAY_PASSED.format(day=before.until.date)
-    if any(key in given for key in START_FIELDS) and _never_runs(after, now):
+    if any(key in given for key in START_FIELDS) and never_runs(after, now):
         return TIME_PASSED
     return None
-
-
-def _never_runs(job: ScheduledJob, now: datetime) -> bool:
-    # One that is paused or over is asked about as if it were on: its new
-    # times are for when it is.
-    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None

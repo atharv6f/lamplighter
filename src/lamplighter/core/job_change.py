@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from lamplighter.core.job_state import ends_at, job_state
+from lamplighter.core.mail_starts import starts_by_mail
+from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLOCK_FIELDS,
     AtTimes,
@@ -157,6 +159,15 @@ def only_pauses(before: ScheduledJob, after: ScheduledJob, now: datetime) -> boo
     return job_state(before, now) == "on" and after == paused_from(
         before, now, after.paused_until
     )
+
+
+def never_runs(job: ScheduledJob, now: datetime) -> bool:
+    """Say whether no time of the job is to come, and no new email starts it.
+
+    One that is paused or over is looked at as if it were on: its new times are
+    for when it is.
+    """
+    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None
 
 
 def _starts(

@@ -1832,7 +1832,9 @@ class _Service:
             return config or ()
         wiring = self._parts.wiring
         return await models_for_jobs(
-            config, None if wiring is None else wiring.settings_file
+            config,
+            None if wiring is None else wiring.settings_file,
+            self._models_of(config).clients,
         )
 
     def _models_of(self, config: Config) -> ModelSet:

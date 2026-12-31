@@ -1491,6 +1491,7 @@
    "safe_mode": "works",
    "why": "A model gives a job nothing more to use and nowhere more to send. Where one costs money, the day's limit holds.",
    "reasons": [
+    "no_key",
     "bad_job",
     "goes_out",
     "changed_since_shown"
@@ -1520,6 +1521,7 @@
     "changed_since_shown",
     "no_such",
     "goes_out",
+    "no_key",
     "bad_job"
    ]
   },

@@ -769,5 +769,7 @@ def test_a_kept_job_stays_kept_on_a_model_here_or_the_main_one(tmp_path: Path) -
     tool = JobChanges(bench.parts("private_run"))
     changed(tool, "old-letters", model="Qwen4")
     assert bench.job("old-letters").private
-    changed(tool, "old-letters", model="")
+    told = changed(tool, "old-letters", model="")
     assert bench.job("old-letters").private
+    # The main model is elsewhere, so it isn't the one that answers.
+    assert "Its next run uses a model on this Mac." in told

@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,13 @@ from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.link.job_put_back import (
     BACK_GOES_OUT,
     CHANGED,
+    DAY_PASSED,
     GOES_OUT,
     NEVER_CHANGED,
+    NO_KEY,
+    NO_SKILL,
+    NOT_SO,
+    TIME_PASSED,
 )
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.core.job_put_back import what_changed
@@ -23,11 +29,13 @@ from lamplighter.ports import (
     ByYou,
     JobPut,
     JsonObject,
+    Once,
     ScheduledJob,
     SendLine,
     ThingChange,
     ThingName,
     ToldLine,
+    Until,
     job_hash,
     job_json,
     utc_text,
@@ -117,7 +125,74 @@ def test_what_goes_on_or_is_held_is_no_part_of_how_a_job_is_set_up(mark: str) ->
     name = ThingName("job", "tides")
     at = "2026-11-26T07:35:00.000Z"
     change = ThingChange(name, "changed", at, ByYou("app"), before, after)
-    assert what_changed(change) == ("name",)
+    assert what_changed(change, "UTC") == ("name",)
+
+
+@pytest.mark.parametrize(
+    ("was", "refusal"),
+    [
+        ({"model": "gone"}, NOT_SO.format("its model gone is not in your settings")),
+        ({"skill": "gone"}, NO_SKILL.format("gone")),
+        (
+            {"code": "gone"},
+            NOT_SO.format("it codes in gone, and your settings have no [code] table"),
+        ),
+        ({"starts": (Once("2026-11-26 07:00"),)}, TIME_PASSED),
+        ({"until": Until("2026-11-25")}, DAY_PASSED),
+    ],
+)
+def test_a_job_does_not_go_back_to_what_would_never_run(
+    tmp_path: Path, was: dict[str, Any], refusal: str
+) -> None:
+    old = dataclasses.replace(NOTES, **was)
+    made = job_act_bench(tmp_path, (old,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    # What it had was still to come when it was changed.
+    bench.clock.wall -= timedelta(days=5)
+    bench.change(NOTES)
+    bench.clock.wall += timedelta(days=5)
+    shown = bench.hash_of("notes")
+    refused = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert (refused.reason, refused.message.text) == ("bad_job", refusal)
+    assert bench.job("notes") == NOTES
+    made.connection.close()
+
+
+def test_a_name_goes_back_though_the_job_s_model_is_gone(tmp_path: Path) -> None:
+    # Only what comes back is judged: the job is no worse for its old name.
+    lost = dataclasses.replace(NOTES, model="gone")
+    made = job_act_bench(tmp_path, (lost,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(lost, name="Tea"))
+    bench.back()
+    assert bench.job("notes") == lost
+    made.connection.close()
+
+
+def test_turning_a_job_back_on_is_no_change_to_undo(tmp_path: Path) -> None:
+    # Turned on after its last day, a job loses that day. Undo then takes back what
+    # you changed before, and doesn't end the job again.
+    over = dataclasses.replace(NOTES, until=Until("2026-11-25"))
+    made = job_act_bench(tmp_path, (over,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(over, name="Tea"))
+    bench.change(dataclasses.replace(NOTES, name="Tea"))
+    bench.back()
+    assert bench.job("notes") == NOTES
+    made.connection.close()
+
+
+@pytest.mark.parametrize(
+    ("zone", "counts"), [("America/Los_Angeles", True), ("Asia/Tokyo", False)]
+)
+def test_a_last_day_is_over_when_it_is_in_the_job_s_zone(
+    zone: str, counts: bool
+) -> None:
+    # At this moment it is still the 25th in Los Angeles, and the 26th in Tokyo.
+    at = "2026-11-25T20:00:00.000Z"
+    before: JsonObject = {"until": {"date": "2026-11-25"}}
+    change = ThingChange(ThingName("job", "tea"), "changed", at, ByYou("a"), before, {})
+    assert bool(what_changed(change, zone)) is counts
 
 
 def test_a_job_never_changed_has_nothing_to_undo(bench: Bench) -> None:
@@ -213,6 +288,21 @@ def test_a_model_the_settings_do_not_have_is_refused(bench: Bench) -> None:
     assert refused.reason == "bad_job"
     assert "made-up is not in your settings" in refused.message.text
     assert bench.job("notes") == NOTES
+
+
+def test_a_paid_model_with_no_key_is_refused_either_way(tmp_path: Path) -> None:
+    # A run passes such a model over, so another would answer than the one you chose.
+    paid = dataclasses.replace(NOTES, model="frontier")
+    made = job_act_bench(tmp_path, (paid,), settings=with_paid_first(), keys=())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(NOTES, model="local"))
+    shown = bench.hash_of("notes")
+    back = bench.refused("job.put_back", job="notes", job_hash=shown)
+    given = bench.refused("job.use_model", "req-2", job="notes", model="frontier")
+    assert back.reason == given.reason == "no_key"
+    assert back.message.text == NO_KEY
+    assert bench.job("notes").model == "local"
+    made.connection.close()
 
 
 def test_a_job_that_is_not_there_is_refused(bench: Bench) -> None:

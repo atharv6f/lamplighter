@@ -14548,6 +14548,7 @@ CALLS = {
         confirm="press",
         safe_mode="works",
         reasons=(
+            "no_key",
             "bad_job",
             "goes_out",
             "changed_since_shown",
@@ -14566,6 +14567,7 @@ CALLS = {
             "changed_since_shown",
             "no_such",
             "goes_out",
+            "no_key",
             "bad_job",
         ),
     ),

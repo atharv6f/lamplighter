@@ -119,17 +119,17 @@ async def job_get(
         job=job_shown(parts.folder, found, now),
         upcoming=upcoming[:_UPCOMING],
         if_resumed=resumed,
-        last_change=_last_change(changes),
+        last_change=_last_change(changes, job.zone),
         at_pos=at_pos,
     )
 
 
-def _last_change(changes: Sequence[ThingChange]) -> JobLastChange | None:
-    last = last_change(changes)
+def _last_change(changes: Sequence[ThingChange], zone: str) -> JobLastChange | None:
+    last = last_change(changes, zone)
     if last is None:
         return None
     run = last.by.run_id if isinstance(last.by, ByRun) else None
-    return JobLastChange(at=last.at, changed=what_changed(last), run=run)
+    return JobLastChange(at=last.at, changed=what_changed(last, zone), run=run)
 
 
 READS: Mapping[str, ReadHandler] = {"job.list": job_list, "job.get": job_get}

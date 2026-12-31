@@ -1340,7 +1340,7 @@ public enum Calls {
             capability: "jobs",
             confirm: "press",
             safeMode: "works",
-            reasons: ["bad_job", "goes_out", "changed_since_shown"]))
+            reasons: ["no_key", "bad_job", "goes_out", "changed_since_shown"]))
 
     /// Put a job back as it was before its last change. That is a change too, so doing it again
     /// puts the newer setup back. Whether the job is paused or over stays as it is.
@@ -1352,7 +1352,7 @@ public enum Calls {
             capability: "jobs",
             confirm: "service",
             safeMode: "works",
-            reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "bad_job"]))
+            reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
 
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =

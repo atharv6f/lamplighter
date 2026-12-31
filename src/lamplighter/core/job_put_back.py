@@ -6,8 +6,11 @@ putting the words back must not turn a paused job on.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
+from lamplighter.core.job_state import day_over
 from lamplighter.ports import (
+    JsonObject,
     ScheduledJob,
     ThingChange,
     job_fields,
@@ -31,28 +34,43 @@ _NOT_SET_UP = frozenset(
 )
 
 
-def last_change(changes: Sequence[ThingChange]) -> ThingChange | None:
+def last_change(changes: Sequence[ThingChange], zone: str) -> ThingChange | None:
     """Give the newest change of how the job is set up, or None when it had none.
 
-    `changes` are all of the job's, oldest first.
+    `changes` are all of the job's, oldest first, and `zone` is where its days turn.
     """
-    return next((each for each in reversed(changes) if what_changed(each)), None)
+    return next((each for each in reversed(changes) if what_changed(each, zone)), None)
 
 
-def what_changed(change: ThingChange) -> tuple[str, ...]:
+def what_changed(change: ThingChange, zone: str) -> tuple[str, ...]:
     """Give the names of the parts of the setup that the change moved, sorted.
 
     None for one that made the job, deleted it or brought it back.
     """
     if change.what != "changed" or change.before is None or change.after is None:
         return ()
-    return tuple(sorted((change.before.keys() | change.after.keys()) - _NOT_SET_UP))
+    moved = (change.before.keys() | change.after.keys()) - _NOT_SET_UP
+    if _last_day_had_passed(change.before, change.after, change.at, zone):
+        moved -= {"until"}
+    return tuple(sorted(moved))
+
+
+def _last_day_had_passed(
+    before: JsonObject, after: JsonObject, at: str, zone: str
+) -> bool:
+    # Turning a job back on takes away a last day that is over. That is how it goes
+    # on, and not how you set it up: put back, the day would end the job again.
+    was, now = before.get("until"), after.get("until")
+    day = was.get("date") if isinstance(was, dict) else None
+    if not isinstance(day, str) or (isinstance(now, dict) and now.get("date")):
+        return False
+    return day_over(day, zone) <= datetime.fromisoformat(at)
 
 
 def as_it_was(job: ScheduledJob, change: ThingChange) -> ScheduledJob | str:
     """Give the job with what `change` moved put back, or why it can't be so."""
     fields, was = dict(job_fields(job)), change.before or {}
-    for name in what_changed(change):
+    for name in what_changed(change, job.zone):
         if name in was:
             fields[name] = was[name]
         else:

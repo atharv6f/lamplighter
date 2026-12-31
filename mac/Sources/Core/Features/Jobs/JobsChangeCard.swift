@@ -23,7 +23,8 @@ func jobsChangeYes(_ draft: JobDraft) -> AppWords {
 }
 
 /// The lines of a job's new words, and whether they say all of them. None for
-/// words that stay as they are.
+/// words that stay as they are. New words that keep no sentence stand whole, since a
+/// part of them could look like the old ones and hide what was added.
 func jobsBriefChange(
     from old: MarkedText, to new: MarkedText
 ) -> (lines: [JobsCardLine], areAll: Bool) {
@@ -33,11 +34,11 @@ func jobsBriefChange(
         let added = change.added.map { JobsCardLine(name: "Adds", value: .marked($0)) }
         return ([gone, added].compactMap(\.self), false)
     }
-    let lead = jobBriefLead(new)
     return (
-        jobsChange(
-            "Does", from: [.marked(jobBriefLead(old) ?? old)], to: [.marked(lead ?? new)]),
-        lead == nil
+        [
+            JobsCardLine(name: "Does", value: .marked(jobBriefLead(old) ?? old)),
+            JobsCardLine(name: "Becomes", value: .marked(new)),
+        ], true
     )
 }
 
@@ -53,7 +54,13 @@ func jobsChangeLines(
     }
     var lines = change("Name") { JobsLine([.record(jobsName($0))]) }
     lines += change("When") { jobsSchedule($0, accounts: accounts, ownerZone: zone) }
-    lines += change("Model") { jobsCardModel($0, among: models) }
+    if before.model != after.model {
+        // Said also where the settings show both by one name.
+        lines += [
+            JobsCardLine(name: "Model", value: .line(jobsCardModel(before, among: models))),
+            JobsCardLine(name: "Becomes", value: .line(jobsCardModel(after, among: models))),
+        ]
+    }
     lines += change("Skill", jobsCardSkill)
     lines += jobsChange(
         "May use", from: jobsUses(before.connectorTools, among: accounts),

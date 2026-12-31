@@ -58,10 +58,12 @@ class JobToolsParts:
         """Say whether this chat may know of the job."""
         return may_know(self.asker, job.private)
 
-    async def model_shown(self, model: str | None) -> str:
-        """Give what the app calls the model, so that a reply calls it so too."""
+    async def model_shown(self, job: ScheduledJob) -> str:
+        """Give what the app calls the job's model, so that a reply calls it so too."""
+        model = job.model
         if model is None:
-            return "the main model"
+            # One kept here goes on here, whatever the main model is.
+            return "a model on this Mac" if job.private else "the main model"
         models = await self.models()
         named = () if isinstance(models, Failure) else models
         return next((each.shown for each in named if each.name == model), model)

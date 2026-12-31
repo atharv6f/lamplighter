@@ -357,3 +357,42 @@ func aChangeIsMeasuredByTheOldWordsReadToTheirEnd() async {
     await read
     #expect(body.isWhole)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCardThatLeftTheScreenReadsOnWhenItIsBack() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let question = proposing(["check_text": cutText("made-up check")])
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    let left = Task { await body.readWholes() }
+    _ = await sentCall(farEnd)
+    left.cancel()
+    await left.value
+    // It could be read, so the yes is only put off.
+    #expect(!body.cannotReadWhole && body.reading == nil && !body.isWhole)
+    async let read: Void = body.readWholes()
+    let again = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(again), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await read
+    #expect(body.isWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReplacedQuestionIsReadThoughTheOldReadGoesOn() async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let body = JobsCardBody(
+        question: proposing(["check_text": cutText("made-up old check")]), client: rig.link.client)
+    async let old: Void = body.readWholes()
+    let first = await sentCall(farEnd)
+    body.recordChanged(
+        to: proposing(["check_text": cutText("made-up new check")], shown: "made-up-new-shown"))
+    async let new: Void = body.readWholes()
+    let second = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(first), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await old
+    #expect(body.reading == .check && !body.isWhole)
+    await farEnd.write(
+        resultLine(callNumber(second), RecordBlobReturns(text: wholeCheck, atPos: 1)))
+    await new
+    #expect(body.isWhole && body.reading == nil)
+}

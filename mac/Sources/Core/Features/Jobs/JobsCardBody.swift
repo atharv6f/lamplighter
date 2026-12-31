@@ -32,23 +32,20 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 
     /// The texts read whole, each in place of its start.
     private var wholes: [JobsCardText: MarkedText] = [:]
-    @ObservationIgnored private var shown: Hash
+    /// The newest reading. One that a newer took over, or that ended with the card
+    /// off the screen, counts for nothing.
+    @ObservationIgnored private var newestReading = 0
     @ObservationIgnored private let client: LinkClient
 
     /// The body for a question, which reads through the client.
     public convenience init(question: Question, client: LinkClient) {
-        self.init(draft: question.proposesJob, shown: question.shown, client: client)
+        self.init(draft: question.proposesJob, client: client)
     }
 
-    /// The texts of a draft the form's review shows, which read through the
-    /// client. The draft's own hash marks what was shown.
-    convenience init(draft: JobDraft, client: LinkClient) {
-        self.init(draft: draft, shown: draft.draftHash, client: client)
-    }
-
-    private init(draft: JobDraft?, shown: Hash, client: LinkClient) {
+    /// The texts of a draft, such as the one the form's review shows, which read
+    /// through the client.
+    init(draft: JobDraft?, client: LinkClient) {
         self.draft = draft
-        self.shown = shown
         self.client = client
     }
 
@@ -98,32 +95,31 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// The question was replaced: its job is drawn from its start again.
     public func recordChanged(to question: Question) {
         draft = question.proposesJob
-        shown = question.shown
         wholes = [:]
         cannotReadWhole = false
+        reading = nil
+        newestReading += 1
     }
 
     /// Reads the rest of each text that came cut. It stops at the first that
-    /// cannot be read, since the yes stays off then.
+    /// cannot be read, since the yes stays off then. A card that leaves the screen
+    /// stops it, and coming back starts it again.
     public func readWholes() async {
+        newestReading += 1
+        let mine = newestReading
         for which in JobsCardText.allCases where !cannotReadWhole {
-            await showWhole(which)
-        }
-    }
-
-    /// Reads the rest of one text. A read that ends after the question was replaced
-    /// counts for nothing.
-    private func showWhole(_ which: JobsCardText) async {
-        guard let start = text(which), start.cut, reading == nil else { return }
-        let readFor = shown
-        reading = which
-        defer { reading = nil }
-        let whole = await readWhole(start, client: client)
-        guard shown == readFor else { return }
-        if let whole {
-            wholes[which] = whole
-        } else {
-            cannotReadWhole = true
+            guard let start = text(which), start.cut else { continue }
+            reading = which
+            let whole = await readWhole(start, client: client)
+            guard mine == newestReading else { return }
+            reading = nil
+            // A read that was stopped says nothing of whether the text can be read.
+            guard whole != nil || !Task.isCancelled else { return }
+            if let whole {
+                wholes[which] = whole
+            } else {
+                cannotReadWhole = true
+            }
         }
     }
 }
