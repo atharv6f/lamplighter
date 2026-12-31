@@ -713,7 +713,7 @@ public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -729,7 +729,7 @@ public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -8787,6 +8787,255 @@ public struct SearchFindReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case hits
+        case atPos = "at_pos"
+    }
+}
+
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
+/// nobody. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner sees.
+    public let version: Int
+
+    /// Where to.
+    public let place: SendPlace
+
+    /// The account it goes to. Left out, the app's main one, and the owner can change it in the
+    /// question.
+    public let account: String?
+
+    /// Who an email goes to. Only for an email, which needs one at least.
+    public let people: [String]?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.place = place
+        self.account = account
+        self.people = people
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case place
+        case account
+        case people
+    }
+}
+
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
+/// nobody. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendReturns: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The session that asks. Null when nobody is asked.
+    public let session: SessionId?
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(send: SendId, session: SessionId? = nil, atPos: Pos) {
+        self.send = send
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsReturns: Codable, Sendable, Equatable {
+    /// Newest first.
+    public let sends: [ArtifactSend]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sends: [ArtifactSend], atPos: Pos) {
+        self.sends = sends
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sends
+        case atPos = "at_pos"
+    }
+}
+
+/// What was changed in a copy of a document since it was last settled. It looks into Google Drive
+/// for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is
+/// changed.
+public struct ArtifactCameBackParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The id of the file's bytes, as `file.add` gave it. Only for a copy on this Mac.
+    public let file: String?
+
+    /// Makes the record from its fields.
+    public init(send: SendId, file: String? = nil) {
+        self.send = send
+        self.file = file
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case file
+    }
+}
+
+/// What was changed in a copy of a document since it was last settled. It looks into Google Drive
+/// for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is
+/// changed.
+public struct ArtifactCameBackReturns: Codable, Sendable, Equatable {
+    /// What came back.
+    public let came: CameBack
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(came: CameBack, atPos: Pos) {
+        self.came = came
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case came
+        case atPos = "at_pos"
+    }
+}
+
+/// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and
+/// join the bytes.
+public struct ArtifactSentFileParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// Where the piece starts, in bytes. Left out, at the file's start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(send: SendId, offset: Int? = nil) {
+        self.send = send
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case offset
+    }
+}
+
+/// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and
+/// join the bytes.
+public struct ArtifactSentFileReturns: Codable, Sendable, Equatable {
+    /// The piece.
+    public let base64: String
+
+    /// Where the next piece starts, in bytes. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(base64: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.base64 = base64
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case base64
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// Take changes that were made to a copy into the artifact, as one new version, and let the others
+/// go. A change let go is not told of again. The copy itself is never touched.
+public struct ArtifactSettleParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The id of the bytes that `artifact.came_back` compared.
+    public let file: String
+
+    /// The version it compared them with.
+    public let version: Int
+
+    /// The ids of the changes to take in. Empty lets all of them go.
+    public let take: [String]
+
+    /// Makes the record from its fields.
+    public init(send: SendId, file: String, version: Int, take: [String]) {
+        self.send = send
+        self.file = file
+        self.version = version
+        self.take = take
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case file
+        case version
+        case take
+    }
+}
+
+/// Take changes that were made to a copy into the artifact, as one new version, and let the others
+/// go. A change let go is not told of again. The copy itself is never touched.
+public struct ArtifactSettleReturns: Codable, Sendable, Equatable {
+    /// The artifact's version now.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
         case atPos = "at_pos"
     }
 }

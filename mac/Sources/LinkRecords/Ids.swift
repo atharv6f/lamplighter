@@ -358,6 +358,17 @@ public struct EffectId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
+/// The id of a copy of an artifact that was sent out.
+public struct SendId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 /// An id the client makes for one act, new for each act and kept for its repeats. A UUID is right.
 public struct RequestId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.

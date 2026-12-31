@@ -44,6 +44,8 @@ public enum SentWords {
         case ("added_event", _, let about?):
             return [.words("Put “"), about, .words("” in your calendar")]
         case ("saved_email_draft", _, let about?): return [.words("Saved a draft: "), about]
+        case ("saved_drive_copy", _, let about?):
+            return [.words("Put “"), about, .words("” in Google Drive")]
         case ("added_notion_page", _, let about?): return [.words("Added a Notion page: "), about]
         case ("used_tool", _, _): return [toolName(change.tool)]
         default:
@@ -86,6 +88,7 @@ public enum SentWords {
         case "sent_email": "It may not have gone out. Look in Sent in Gmail."
         case "saved_email_draft": "It may not have been saved. Look in Drafts in Gmail."
         case "added_event": "It may not have been added. Look in your calendar."
+        case "saved_drive_copy": "It may not have been made. Look in your Google Drive."
         default: "It may not have happened. Look there to be sure."
         }
     }

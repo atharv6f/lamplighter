@@ -12,12 +12,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.bench_connectors import BenchFakes, bench_file
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import FileLimits, read_mapping
 from lamplighter.app.connector_offers import FILES, offer_named, offered_file
-from lamplighter.app.main import EXTRA_TOOLS
+from lamplighter.app.main import extra_tools
 from lamplighter.ports import (
     ConnectorServer,
     Failure,
@@ -80,7 +81,9 @@ def with_app_tools(tools: list[JsonObject], server: str) -> list[JsonObject]:
     mapping = offered_file(offer, FileLimits(16_000, "/usr/bin/python3", "none"))
     transport = mapping.transport
     added = (
-        EXTRA_TOOLS.get(transport.url) if isinstance(transport, HttpServer) else None
+        extra_tools(transport.url, InMemoryBlobStore(1))
+        if isinstance(transport, HttpServer)
+        else None
     )
     named = [tool["name"] for tool in tools]
     listed = [] if added is None else added.listed()
