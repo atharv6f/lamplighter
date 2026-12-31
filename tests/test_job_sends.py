@@ -213,6 +213,35 @@ def test_a_text_held_twice_is_put_to_you_with_the_reason(club: Club) -> None:
     assert "held when it was read first" in card
 
 
+def test_a_new_word_alone_does_not_use_up_the_one_time_it_may_be_written_again(
+    club: Club,
+) -> None:
+    row = club.writes(post(f"{TOLD} With pancakes."))
+    second = asks(post(f"{TOLD} Paul took it.", call_id="c8"))
+    third = asks(post(call_id="c9"))
+    ended = club.follow(row, FINE, second, HELD, third, FINE, DONE)
+    assert isinstance(ended, TurnEnd)
+    assert club.posted == [(CLUB, TOLD)]
+    assert club.cards(row) == []
+    assert [bool(each["reasons"]) for each in club.reads(row)] == [True, True, False]
+
+
+def test_a_third_text_that_is_held_is_put_to_you(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} With pancakes."))
+    second = asks(post(f"{TOLD} Paul took it.", call_id="c8"))
+    third = asks(post(f"{TOLD} Somebody took it.", call_id="c9"))
+    assert isinstance(club.follow(row, FINE, second, HELD, third, HELD), Waiting)
+    assert club.posted == []
+    assert len(club.cards(row)) == 1
+
+
+def test_a_new_word_beside_something_worse_uses_it_up(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} With pancakes, and Paul took it."))
+    second = asks(post(f"{TOLD} Paul took it.", call_id="c8"))
+    assert isinstance(club.follow(row, HELD, second, HELD), Waiting)
+    assert club.posted == []
+
+
 def test_a_wrong_quote_has_the_same_text_read_once_more(club: Club) -> None:
     row = club.writes(post())
     wrong = finds(("the next book is Dune", ["Next up is Dune"]))

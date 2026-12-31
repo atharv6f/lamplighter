@@ -23,7 +23,8 @@ class SendRead:
     `place` is the argument that names where it goes. `reasons` are why it is
     held, none for a text that may go out, and `told` what the reading wrote about
     it. With `may_rewrite` the model is told them and may write the text once more;
-    without it you are asked at once.
+    without it you are asked at once. `only_new_words` says that nothing else holds it
+    than words that weren't read.
     """
 
     call_id: str
@@ -35,6 +36,7 @@ class SendRead:
     reasons: tuple[str, ...] = ()
     told: tuple[str, ...] = ()
     may_rewrite: bool = True
+    only_new_words: bool = False
 
 
 def reads_of_sends(events: Iterable[Event]) -> tuple[SendRead, ...]:
