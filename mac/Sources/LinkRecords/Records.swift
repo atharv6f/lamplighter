@@ -286,6 +286,31 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// What is being done for a comment now.
+public struct CommentWork: Codable, Sendable, Equatable {
+    /// When this work on it began.
+    public let since: Time
+
+    /// What the model thinks, or last thought. Null while nothing is known of it.
+    public let thinking: Thinking?
+
+    /// What it did so far, oldest first.
+    public let steps: [CommentStep]
+
+    /// Makes the record from its fields.
+    public init(since: Time, thinking: Thinking? = nil, steps: [CommentStep]) {
+        self.since = since
+        self.thinking = thinking
+        self.steps = steps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case since
+        case thinking
+        case steps
+    }
+}
+
 /// An artifact made in a chat of a folder.
 public struct FolderArtifact: Codable, Sendable, Equatable {
     /// What it is.
@@ -4984,6 +5009,122 @@ public struct WritingSignal: Codable, Sendable, Equatable {
         try container.encode(run, forKey: .run)
         try container.encode(step, forKey: .step)
         try container.encode(text, forKey: .text)
+    }
+}
+
+/// What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or
+/// short titles.
+public struct Thinking: Codable, Sendable, Equatable {
+    /// What it has thought so far. Of a long one only the end, which `cut` then says.
+    public let text: MarkedText
+
+    /// When the call began.
+    public let since: Time
+
+    /// When it stopped thinking and went on to write or to use a tool. Null while it thinks.
+    public let until: Time?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, since: Time, until: Time? = nil) {
+        self.text = text
+        self.since = since
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case since
+        case until
+    }
+}
+
+/// The model is thinking in a session's run. None is sent for a call whose provider gives nothing
+/// of it. The step's own record holds all of it once the call is over. A client that does not know
+/// it shows that alone.
+public struct ThinkingSignal: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// The model call, counted as in `writing`, and shown only as long as its text is.
+    public let step: Int
+
+    /// All there is of it now, so a client replaces what it holds.
+    public let thinking: Thinking
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, step: Int, thinking: Thinking) {
+        self.session = session
+        self.run = run
+        self.step = step
+        self.thinking = thinking
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case run
+        case step
+        case thinking
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.thinking = try container.decode(Thinking.self, forKey: .thinking)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("thinking", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(thinking, forKey: .thinking)
+    }
+}
+
+/// What works on a comment moved on. Nothing of it is saved: the comment's answer takes its place.
+/// A client that does not know it only shows that the comment has no answer yet.
+public struct CommentWorkSignal: Codable, Sendable, Equatable {
+    /// The comment.
+    public let comment: CommentId
+
+    /// All there is of it now. Null once nothing works on the comment, as when it is done or has to
+    /// wait.
+    public let work: CommentWork?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, work: CommentWork? = nil) {
+        self.comment = comment
+        self.work = work
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case comment
+        case work
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.comment = try container.decode(CommentId.self, forKey: .comment)
+        self.work = try container.decodeIfPresent(CommentWork.self, forKey: .work)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("comment_work", forKey: .kind)
+        try container.encode(comment, forKey: .comment)
+        try container.encodeIfPresent(work, forKey: .work)
     }
 }
 

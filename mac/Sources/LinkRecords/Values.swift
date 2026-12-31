@@ -213,6 +213,26 @@ public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
 }
 
+/// One thing done for a comment while it is worked on.
+public struct CommentStep: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A change that fits is written. It is made together with the answer.
+    public static let wroteChange = CommentStep(rawValue: "wrote_change")
+
+    /// A change was written and could not be taken, so it is written again.
+    public static let changeDidNotFit = CommentStep(rawValue: "change_did_not_fit")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentStep] = [CommentStep.wroteChange, CommentStep.changeDidNotFit]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

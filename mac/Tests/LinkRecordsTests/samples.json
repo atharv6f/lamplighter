@@ -2425,6 +2425,24 @@
    }
   }
  },
+ "CommentWork": {
+  "since": "2026-12-09T22:15:04Z",
+  "steps": [
+   "change_did_not_fit"
+  ],
+  "thinking": "max"
+ },
+ "CommentWorkSignal": {
+  "comment": "made-up CommentId",
+  "kind": "comment_work",
+  "work": {
+   "since": "2026-12-09T22:15:04Z",
+   "steps": [
+    "change_did_not_fit"
+   ],
+   "thinking": "max"
+  }
+ },
  "ComparisonRow": {
   "in_use": 2.5,
   "measure": "made-up text",
@@ -15058,6 +15076,14 @@
     "id": "made-up text"
    }
   }
+ },
+ "Thinking": "max",
+ "ThinkingSignal": {
+  "kind": "thinking",
+  "run": "made-up RunId",
+  "session": "made-up SessionId",
+  "step": 7,
+  "thinking": "max"
  },
  "ToldLine": {
   "chat": "made-up SessionId",
