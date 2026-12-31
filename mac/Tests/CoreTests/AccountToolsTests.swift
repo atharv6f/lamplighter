@@ -110,6 +110,7 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
         madeUpConnector("gmail2", of: "gmail", name: "Work", address: "jo@halyard.example"))
     #expect(work.whole == RecordText("Made-up gmail: Work"))
     #expect(work.line == RecordText("Made-up gmail, jo@halyard.example"))
+    #expect(work.short == work.name && work.shortPerson == RecordText("jo@halyard.example"))
     #expect(work.stamp.letter == RecordText("W") && work.app.icon == .mail)
     // "Work" looks the same in every app, and not like "Personal".
     #expect(AccountStamp("work").colour == work.stamp.colour)
@@ -117,6 +118,19 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     // A server of the owner's own has no name but its app's.
     let own = AccountHead(madeUpConnector("files", name: "Made-up files", address: nil))
     #expect(own.whole == RecordText("Made-up files") && own.person == own.name)
+    #expect(own.short == own.name && own.shortPerson == nil)
+}
+
+@Test func anAccountNamedAsItsAppIsToldByWhoseItIsAndNeverSaysTheAppTwice() {
+    let known = AccountHead(
+        madeUpConnector("gmail", name: "Made-up gmail", address: "jo@halyard.example"))
+    let address = RecordText("jo@halyard.example")
+    #expect(known.line == address && known.short == address && known.shortPerson == nil)
+    let unknown = AccountHead(madeUpConnector("gmail", name: "Made-up gmail", address: nil))
+    #expect(unknown.line == nil && unknown.address == nil && unknown.short == unknown.name)
+    // One with a name of its own says its app, also with nobody known for it.
+    let named = AccountHead(madeUpConnector("gmail2", of: "gmail", name: "Work", address: nil))
+    #expect(named.line == RecordText("Made-up gmail") && named.shortPerson == nil)
 }
 
 @Test func anIdSaysWhichAppItIsOf() {

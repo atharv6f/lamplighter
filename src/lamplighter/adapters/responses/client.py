@@ -1,10 +1,12 @@
 """The model client that calls a provider's Responses API over HTTP."""
 
 import contextlib
+import re
 from collections.abc import AsyncGenerator, Callable, Mapping
 
 import httpx
 
+from lamplighter.adapters.asked_for_thinking import AskedForThinking
 from lamplighter.adapters.bearer_key import BearerKey
 from lamplighter.adapters.provider_errors import (
     failure,
@@ -12,7 +14,11 @@ from lamplighter.adapters.provider_errors import (
     may_retry,
 )
 from lamplighter.adapters.request_images import with_images
-from lamplighter.adapters.responses.parts import prompt, render_request
+from lamplighter.adapters.responses.parts import (
+    prompt,
+    render_asking_summary,
+    render_request,
+)
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.responses.stream import ReplyAssembler
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
@@ -31,6 +37,9 @@ from lamplighter.ports import (
     Secret,
     check_request,
 )
+
+# What a refusal says when only the summary was too much to ask.
+_ABOUT_SUMMARY = re.compile(r"reasoning[._ ]summar", re.IGNORECASE)
 
 
 class ResponsesModel:
@@ -60,6 +69,7 @@ class ResponsesModel:
         self._profile = profile
         self._clock = clock
         self._blobs = blobs
+        self._thinking = AskedForThinking(_ABOUT_SUMMARY)
 
         def make(kind: FailureKind, detail: dict[str, JsonValue]) -> Failure:
             return failure(provider, kind, detail)
@@ -86,16 +96,20 @@ class ResponsesModel:
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
         model = self._profile.model
         sent, images = await with_images(self._blobs, self._profile, request)
-        body = render_request(self._provider, model, sent, images)
-        events = self._calls.stream(
-            f"{self._provider.base_url}/responses",
-            body,
-            lambda: ReplyAssembler(self._provider, model, body),
-            request.retries,
-            deadline,
-        )
+
+        def send(asking: bool) -> AsyncGenerator[ModelEvent]:
+            render = render_asking_summary if asking else render_request
+            body = render(self._provider, model, sent, images)
+            return self._calls.stream(
+                f"{self._provider.base_url}/responses",
+                body,
+                lambda: ReplyAssembler(self._provider, model, body),
+                request.retries,
+                deadline,
+            )
+
         # Closed with this stream, so a caller that stops part way ends the call.
-        async with contextlib.aclosing(events):
+        async with contextlib.aclosing(self._thinking.stream(send)) as events:
             async for event in events:
                 yield event
 

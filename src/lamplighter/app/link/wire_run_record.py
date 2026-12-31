@@ -5,6 +5,8 @@ import logging
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
+from lamplighter.adapters.openai_chat import GOOGLE
+from lamplighter.adapters.responses import CHATGPT, OPENAI
 from lamplighter.adapters.sqlite import SqliteDiskFolderStore, SqliteEffectLedger
 from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.link.own_parts import WireSources
@@ -31,9 +33,10 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
         effects=effects,
         blobs=blobs,
         undoer=work_folder_undoer(sources, blobs),
-        # Claude models never give their thinking itself: the text of a
-        # thinking block is a summary, or empty.
-        summarized_by=frozenset({ANTHROPIC}),
+        # None of these gives a model's thinking itself: what they send is a
+        # summary, or empty. Those of OpenRouter may do either, so its text is
+        # never called one.
+        summarized_by=frozenset({ANTHROPIC, OPENAI.name, CHATGPT.name, GOOGLE.name}),
     )
 
 

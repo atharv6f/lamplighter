@@ -9,6 +9,7 @@ from lamplighter.ports import (
     Failure,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     TextPart,
@@ -152,7 +153,11 @@ def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
         + block_delta(0, {"type": "signature_delta", "signature": "c2ln"})
         + block_stop(0)
     )
-    part = assemble(body)[0]
+    first, second, part = assemble(body)[:3]
+    assert (first, second) == (
+        ReasoningTextEvent(index=0, text="First, "),
+        ReasoningTextEvent(index=0, text="the list."),
+    )
     assert isinstance(part, ReasoningEvent)
     assert part.part == ReasoningPart(
         text="First, the list.",
@@ -166,6 +171,16 @@ def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
             "front": FRONT,
         },
     )
+
+
+def test_an_empty_piece_of_thinking_is_passed_over() -> None:
+    body = (
+        message_start()
+        + block_start(0, {"type": "thinking", "thinking": "", "signature": ""})
+        + block_delta(0, {"type": "thinking_delta", "thinking": ""})
+        + block_stop(0)
+    )
+    assert not [e for e in assemble(body) if isinstance(e, ReasoningTextEvent)]
 
 
 def test_hidden_reasoning_is_given_as_it_came() -> None:

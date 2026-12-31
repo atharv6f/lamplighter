@@ -12,7 +12,8 @@ import Words
 /// A made-up chat the facts came from.
 private let porto = Session(
     id: SessionId(rawValue: "ses-porto"), sessionKind: .chat, name: "Flights to Porto",
-    beganOn: .mac, replyPlace: .mac, private: false, readOutside: false, mode: .auto,
+    beganOn: .mac, replyPlace: .mac, private: false, thinking: .normal, answers: .normal,
+    readOutside: false, mode: .auto,
     startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
 
 private func page(
