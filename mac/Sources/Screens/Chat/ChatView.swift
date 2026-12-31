@@ -568,8 +568,8 @@ private struct ChatComposerView<Plugged: View>: View {
     }
 
     /// What Escape does while the keyboard is in the box: lets go of the part
-    /// pressed or the answer replied to, or stops the run at work. With neither, it is for whatever
-    /// else takes it.
+    /// pressed or the answer replied to, or stops the run at work. With
+    /// neither, it is for whatever else takes it.
     private var escape: (() -> Void)? {
         if chat.comments.takeTheNext { return { chat.comments.letGo() } }
         guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else { return nil }

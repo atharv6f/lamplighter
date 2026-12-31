@@ -27,12 +27,21 @@ struct CommentsOverPage: View {
             if comments.isWriting, beside.pressed != nil {
                 NewCommentField(comments: comments, on: beside.pressed)
                     .id(comments.timesOpened)
-                    .modifier(At(beside.placeToWrite, size: $size, room: room.size))
+                    .modifier(At(beside.placeToWrite, size: $size, room: roomForOpen(room.size)))
             } else if let card = beside.cards.cards.first(where: { $0.id == comments.opened }) {
                 CommentCardView(card: card, comments: comments, context: context)
-                    .modifier(At(beside.place(of: card.id), size: $size, room: room.size))
+                    .modifier(
+                        At(beside.place(of: card.id), size: $size, room: roomForOpen(room.size)))
             }
         }
+    }
+
+    /// Where what is open can stand: beside the folded marks and never on them.
+    private func roomForOpen(_ room: CGSize) -> CGSize {
+        let hasFolded = beside.cards.cards.contains { $0.id != beside.comments.opened }
+        guard hasFolded, !beside.comments.areHidden else { return room }
+        let marks = FoldedComment.side + 2 * Space.related
+        return CGSize(width: max(room.width - marks, 0), height: room.height)
     }
 
     private func folded(in room: CGSize) -> some View {
