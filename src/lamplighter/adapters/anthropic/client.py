@@ -118,7 +118,8 @@ class AnthropicModel:
             "anthropic-version": API_VERSION,
             "content-type": "application/json",
         }
-        asked = asked_thinking(profile.model)
+        # The header is the same at every effort.
+        asked = asked_thinking(profile.model, None)
         if asked is not None and asked.beta is not None:
             self._headers["anthropic-beta"] = asked.beta
         self._http = http

@@ -11,6 +11,7 @@ from lamplighter.adapters.anthropic.request import (
 )
 from lamplighter.ports import (
     CacheHint,
+    Effort,
     Message,
     ModelRequest,
     ReasoningPart,
@@ -90,6 +91,30 @@ def test_an_effort_is_sent_with_the_output_settings() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("model", "effort", "thinks"),
+    [
+        ("claude-opus-4-8", "xhigh", True),
+        ("claude-opus-4-7", "max", True),
+        ("claude-opus-4-6", "max", True),
+        ("claude-sonnet-4-6", "max", True),
+        # Less than usual is never more thinking than usual, which is none.
+        ("claude-opus-4-8", "low", False),
+        ("claude-opus-4-8", "high", False),
+        ("claude-opus-4-8", None, False),
+        # This one refuses to be told so.
+        ("claude-opus-4-5", "high", False),
+    ],
+)
+def test_a_model_that_thinks_only_when_told_is_told_for_more_effort(
+    model: str, effort: Effort | None, thinks: bool
+) -> None:
+    request = dataclasses.replace(REQUEST, effort=effort)
+    sent = json.loads(render_request(model, request, {}))
+    told = {"type": "adaptive", "display": "summarized"}
+    assert sent.get("thinking") == (told if thinks else None)
+
+
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:
     sent = body(REQUEST)
     assert sent["max_tokens"] == REQUEST.max_output
@@ -119,6 +144,7 @@ def test_no_sampling_setting_is_sent() -> None:
         ("claude-opus-5", "summarized"),
         ("claude-fable-5-2", "summarized"),
         ("claude-haiku-5-5", "summarized"),
+        ("claude-mythos-5-2", "summarized"),
     ],
 )
 def test_a_model_that_thinks_by_itself_is_asked_to_say_what(

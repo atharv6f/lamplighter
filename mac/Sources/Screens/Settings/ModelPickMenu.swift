@@ -28,6 +28,8 @@ struct ModelPickRows: View {
     var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
     @FocusState private var searching: Bool
+    /// The row the keys moved to, by its place in the list.
+    @State private var moved: Int?
 
     var body: some View {
         if list.isLong {
@@ -37,23 +39,50 @@ struct ModelPickRows: View {
             .focused($searching)
             .takesTheKeyboard($searching)
             .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
+            .movesThroughItsList(
+                move: { moved = highlightMoved(highlighted, by: $0, among: rows.count) },
+                pick: highlighted.map { row in { pick(rows[row].pick) } }
+            )
+            .onChange(of: typed) { moved = nil }
             .fieldLook()
             .emptyWords(ModelPickWords.search, isEmpty: typed.isEmpty)
         }
         if list.groups.isEmpty {
             Phrase(ModelPickWords.nothingFound, .note).padding(Space.blocks)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(list.groups, id: \.self) { group in models(of: group) }
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        // A group is told by its first model, so a pick in it
+                        // does not make it a new one, which would scroll away.
+                        ForEach(list.groups, id: \.rows.first?.pick) { group in models(of: group) }
+                    }
+                    // The stack is an element of its own to VoiceOver; named, it
+                    // is the list that holds the models.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
                 }
-                // The stack is an element of its own to VoiceOver; named, it
-                // is the list that holds the models.
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
+                .frame(height: min(rowsHeight, tallest))
+                .onAppear { scroll.scrollTo(toBeSeen) }
+                .onChange(of: highlighted) { scroll.scrollTo(toBeSeen) }
+                .onChange(of: typed) { scroll.scrollTo(toBeSeen) }
             }
-            .frame(height: min(rowsHeight, tallest))
         }
+    }
+
+    private var rows: [ModelPickRow] { list.groups.flatMap(\.rows) }
+
+    /// The row that Return picks: the one the keys moved to, or the first that
+    /// fits what is typed.
+    private var highlighted: Int? {
+        let first = typed.contains { !$0.isWhitespace } ? 0 : nil
+        return (moved ?? first).flatMap { $0 < rows.count ? $0 : nil }
+    }
+
+    /// The row to scroll to: the highlighted one, or the model in use, which may
+    /// be far down among an account's.
+    private var toBeSeen: ModelPick? {
+        highlighted.map { rows[$0].pick } ?? rows.first(where: \.isChosen)?.pick
     }
 
     @ViewBuilder private func models(of group: ModelPickGroup) -> some View {
@@ -63,15 +92,33 @@ struct ModelPickRows: View {
                 .frame(height: Self.titleHeight, alignment: .bottomLeading)
         }
         ForEach(group.rows, id: \.pick) { model in
-            Button {
-                pick(model.pick)
-            } label: {
-                row(model)
+            if list.isLong {
+                // Its keys are the search field's: only the rows in sight are
+                // drawn, so the menu can't count them.
+                button(model)
+            } else {
+                button(model).menuChoice { pick(model.pick) }
             }
-            .buttonStyle(.press(.row))
-            .accessibilityAddTraits(model.isChosen ? .isSelected : [])
-            .menuChoice { pick(model.pick) }
         }
+    }
+
+    private func button(_ model: ModelPickRow) -> some View {
+        Button {
+            pick(model.pick)
+        } label: {
+            row(model)
+        }
+        .buttonStyle(.press(.row))
+        .background(
+            RoundedRectangle(cornerRadius: Radius.small)
+                .fill(isHighlighted(model) ? Palette.fill : .clear)
+        )
+        .accessibilityAddTraits(model.isChosen ? .isSelected : [])
+        .id(ModelPick?.some(model.pick))
+    }
+
+    private func isHighlighted(_ model: ModelPickRow) -> Bool {
+        highlighted.map { rows[$0].pick == model.pick } ?? false
     }
 
     private func row(_ model: ModelPickRow) -> some View {

@@ -41,7 +41,7 @@ def render_request(model: str, request: ModelRequest, images: LoadedImages) -> b
         # Another effort than the last call's makes the provider read the
         # messages again at the full price, once.
         body["output_config"] = {"effort": request.effort}
-    asked = asked_thinking(model)
+    asked = asked_thinking(model, request.effort)
     if asked is not None:
         body["thinking"] = asked.field
     return _to_bytes(body)

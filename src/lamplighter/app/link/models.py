@@ -53,6 +53,7 @@ from lamplighter.app.model_settings import (
     may_be_shown,
     read_model_behaviour,
 )
+from lamplighter.app.thinking_levels import entry_levels, with_efforts
 from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
@@ -62,6 +63,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     JsonObject,
+    ModelProfile,
     canonical_json,
     owner_wire,
     utc_text,
@@ -374,6 +376,16 @@ def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
     return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
 
 
+def _profile(entry: ModelEntry, now: VersionNow) -> ModelProfile:
+    # A stored config leaves out where a model on this Mac is kept, which may
+    # be all that tells which model it is. A run has that from your settings,
+    # so what they say of its levels is what a run goes by.
+    levels = entry_levels(entry)
+    if not levels.efforts and not isinstance(now.draft, str):
+        levels = now.draft.levels.get(entry.name, levels)
+    return with_efforts(entry.profile, levels)
+
+
 def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
@@ -386,7 +398,7 @@ def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
         weights_hash=None if local is None else local.weights_sha256,
         key_set=key_set,
         images=entry.profile.images,
-        thinking=thinking_words(entry.profile),
+        thinking=thinking_words(_profile(entry, now)),
         app=None if entry.yours is None else entry.yours.kind,
     )
 

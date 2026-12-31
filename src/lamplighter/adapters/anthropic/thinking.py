@@ -8,11 +8,15 @@ https://platform.claude.com/docs/en/build-with-claude/extended-thinking
 import re
 from dataclasses import dataclass
 
-from lamplighter.ports import JsonValue
+from lamplighter.ports import Effort, JsonValue
 
-# These think only when told to, and it would cost you more. The oldest of
-# them refuse the field.
+# These think only when told to. The older of them refuse to be told in this
+# way, and have no effort to choose:
+# https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
 _THINKS_ONLY_WHEN_TOLD = re.compile(r"claude-(?:3|[a-z]+-[34])(?:-|$)")
+_CAN_BE_TOLD = re.compile(r"claude-(?:opus-4-[678]|sonnet-4-6)(?:-|$)")
+# What is more than Anthropic's own effort for those that can be.
+_MORE_THAN_USUAL = ("xhigh", "max")
 # These write a summary as they think. Later models write theirs only once
 # they are done, and send short titles meanwhile when asked for those instead.
 _SUMMARY_AS_IT_THINKS = frozenset(
@@ -46,8 +50,11 @@ _TITLES = AskedThinking(
 )
 
 
-def asked_thinking(model: str) -> AskedThinking | None:
+def asked_thinking(model: str, effort: Effort | None) -> AskedThinking | None:
     """Give what asks this model for its thinking, or None to ask for nothing."""
     if _THINKS_ONLY_WHEN_TOLD.match(model):
-        return None
+        # At a usual effort or less they stay as they are with none sent, or
+        # asking for less thinking would give more.
+        told = effort in _MORE_THAN_USUAL and _CAN_BE_TOLD.match(model)
+        return _SUMMARY if told else None
     return _SUMMARY if model in _SUMMARY_AS_IT_THINKS else _TITLES
