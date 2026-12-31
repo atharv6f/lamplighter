@@ -448,7 +448,7 @@
               "name": "brief",
               "value": {
                 "source": "model",
-                "text": "Read the notes folder and list what was left open today",
+                "text": "Read the notes folder and list what was left open today. Look only at notes changed since this morning. Count a line as open when it starts with an empty box, or when it asks something and no answer stands under it.\n\nGive each one on a line of its own with the name of its note. Leave out what is marked done. If nothing is open, say so in one sentence.",
                 "cut": false,
                 "unseen": []
               }
@@ -523,7 +523,7 @@
               "job_hash": "hash-evening-notes",
               "brief": {
                 "source": "you",
-                "text": "Read the notes folder and list what was left open today",
+                "text": "Read the notes folder and list what was left open today. Look only at notes changed since this morning. Count a line as open when it starts with an empty box, or when it asks something and no answer stands under it.\n\nGive each one on a line of its own with the name of its note. Leave out what is marked done. If nothing is open, say so in one sentence.",
                 "cut": false,
                 "unseen": []
               },
@@ -599,7 +599,7 @@
             "name": "brief",
             "value": {
               "source": "model",
-              "text": "Read the notes folder and list what was left open today",
+              "text": "Read the notes folder and list what was left open today. Look only at notes changed since this morning. Count a line as open when it starts with an empty box, or when it asks something and no answer stands under it.\n\nGive each one on a line of its own with the name of its note. Leave out what is marked done. If nothing is open, say so in one sentence.",
               "cut": false,
               "unseen": []
             }
@@ -674,7 +674,7 @@
             "job_hash": "hash-evening-notes",
             "brief": {
               "source": "you",
-              "text": "Read the notes folder and list what was left open today",
+              "text": "Read the notes folder and list what was left open today. Look only at notes changed since this morning. Count a line as open when it starts with an empty box, or when it asks something and no answer stands under it.\n\nGive each one on a line of its own with the name of its note. Leave out what is marked done. If nothing is open, say so in one sentence.",
               "cut": false,
               "unseen": []
             },

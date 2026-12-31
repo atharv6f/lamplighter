@@ -1,5 +1,5 @@
-// The model of a job on its form, and what picking a paid one sends of a job
-// that is kept on this Mac so far.
+// The model of a job, on its form and on its page, and what picking a paid one
+// sends of a job that is kept on this Mac so far.
 
 import Core
 import Design
@@ -19,7 +19,7 @@ struct JobModelPart: View {
             VStack(alignment: .leading, spacing: Space.related) {
                 SettingsGroup(JobModelWords.model) {
                     SettingsRow(
-                        title: { Text(verbatim: JobModelWords.answersWith.text) },
+                        title: { Text(verbatim: JobsWords.runsOn.text) },
                         control: { pick(models) })
                 }
                 line(sentTo)
@@ -34,6 +34,82 @@ struct JobModelPart: View {
     }
 
     private func pick(_ models: JobModels) -> some View {
+        JobModelPick(models: models) { flow.values.model = $0.own }
+    }
+}
+
+/// On a job's page: the model it runs on, which a pick changes at once, whom
+/// that sends what the job kept on this Mac, and how the change went.
+struct JobModelRow: View {
+    let change: JobModelChange
+    let job: Job
+    /// Whether a run of the job is at work, which keeps the model it has.
+    let isAtWork: Bool
+    /// Runs the job once now. None where that is not offered.
+    let runNow: (() -> Void)?
+    let context: ScreenContext
+
+    var body: some View {
+        // A stack holds the reads, since a model not known yet is no view.
+        VStack(alignment: .leading, spacing: Space.related) {
+            if let set = change.set, let models = context.source.loader.jobModels(of: job) {
+                HStack(spacing: Space.related) {
+                    Phrase(JobsWords.runsOn, .itemDetail)
+                    JobModelPick(models: models) { pick($0) }
+                        .disabled(!set.state.isAtAnEnd)
+                }
+                if let asked = change.asked { confirm(asked) }
+                if set.state == .done { whenItHolds }
+                PageActAfter(control: set, zone: context.zone, pressAgain: nil)
+            }
+        }
+        .holdingModels(in: context.source.loader)
+    }
+
+    private func pick(_ choice: JobModelChoice) {
+        let paid = context.source.loader.sentTo(job, given: choice)
+        Task { await change.pick(choice, sentTo: paid) }
+    }
+
+    private func confirm(_ asked: JobModelToConfirm) -> some View {
+        ComposerNote {
+            AccountLineView(SendingWords.whatTheJobRead(to: asked.paid), role: .itemDetail)
+        } actions: {
+            Button(SendingWords.cancel.text) { change.keep() }
+                .buttonStyle(.canvas(.line, height: .small))
+            Button {
+                Task { await change.sendOut() }
+            } label: {
+                // One plain text, which takes the button's own colour.
+                Text(
+                    AttributedString(NoAnswerWords.use.text)
+                        + RecordTextView.drawn(asked.paid.model)
+                )
+                .lineLimit(1)
+            }
+            .buttonStyle(.canvas(.ink, height: .small))
+        }
+    }
+
+    /// From when the new model answers, and the way to see it at once.
+    @ViewBuilder private var whenItHolds: some View {
+        if isAtWork {
+            Phrase(JobsWords.fromTheNextRun, .note)
+        } else {
+            FlowRow(spacing: Space.inControl) {
+                Phrase(JobsWords.nextRunUsesIt, .note)
+                if let runNow { TextLink(JobsWords.runNow, action: runNow) }
+            }
+        }
+    }
+}
+
+/// The model a job has, a button that opens the list of the others.
+private struct JobModelPick: View {
+    let models: JobModels
+    let pick: (JobModelChoice) -> Void
+
+    var body: some View {
         PickButton(
             JobModelWords.model, chosen: String(JobModelWords.named(models.chosen).characters)
         ) {
@@ -44,8 +120,8 @@ struct JobModelPart: View {
                     label: Text(JobModelWords.named(choice)),
                     mark: choice == models.chosen ? .chosen : .none
                 ) {
-                    flow.values.model = choice.own
                     close()
+                    if choice != models.chosen { pick(choice) }
                 }
             }
         }
@@ -55,7 +131,6 @@ struct JobModelPart: View {
 /// The words of a job's model.
 @MainActor private enum JobModelWords {
     static let model: AppWords = "Model"
-    static let answersWith: AppWords = "Runs on"
 
     /// The model's name, and that it is the main one.
     static func named(_ choice: JobModelChoice) -> AttributedString {

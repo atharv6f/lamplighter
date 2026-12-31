@@ -1,6 +1,6 @@
 // What a chat's question to change a job says: each thing that changes, as it
-// is now and as it would become. A question that only pauses a job or turns
-// it back on changes none of its lines, so it says what the job does and when.
+// is now and as it would become, and of the job's words only the sentences that go
+// and the ones that come.
 
 import LinkRecords
 import Words
@@ -22,34 +22,42 @@ func jobsChangeYes(_ draft: JobDraft) -> AppWords {
     return draft.job.enabled ? "Turn on" : "Pause"
 }
 
-/// The lines of a changed job's card.
+/// The lines of a job's new words, and whether they say all of them. None for
+/// words that stay as they are.
+func jobsBriefChange(
+    from old: MarkedText, to new: MarkedText
+) -> (lines: [JobsCardLine], areAll: Bool) {
+    guard old.text != new.text else { return ([], true) }
+    if let change = jobBriefChange(from: old, to: new) {
+        let gone = change.gone.map { JobsCardLine(name: "Takes out", value: .marked($0)) }
+        let added = change.added.map { JobsCardLine(name: "Adds", value: .marked($0)) }
+        return ([gone, added].compactMap(\.self), false)
+    }
+    let lead = jobBriefLead(new)
+    return (
+        jobsChange(
+            "Does", from: [.marked(jobBriefLead(old) ?? old)], to: [.marked(lead ?? new)]),
+        lead == nil
+    )
+}
+
+/// The lines of what else changes of a job. A part that would read the same as it
+/// does now has none.
 func jobsChangeLines(
-    _ draft: JobDraft, before: Job, brief: MarkedText?, accounts: [Connector] = [],
+    _ draft: JobDraft, before: Job, accounts: [Connector] = [], models: [Model] = [],
     zone: DrawingZone
 ) -> [JobsCardLine] {
     let after = draft.job
-    let does = JobsCardValue.marked(brief ?? after.brief)
-    let when = JobsCardValue.line(jobsSchedule(after, accounts: accounts, ownerZone: zone))
-    guard draft.changed != ["enabled"] else {
-        return [JobsCardLine(name: "Does", value: does), JobsCardLine(name: "When", value: when)]
+    func change(_ name: AppWords, _ said: (Job) -> JobsLine) -> [JobsCardLine] {
+        jobsChange(name, from: [.line(said(before))], to: [.line(said(after))])
     }
-    var lines: [JobsCardLine] = []
-    if before.brief.text != after.brief.text {
-        lines += jobsChange("Does", from: [.marked(before.brief)], to: [does])
-    }
-    let whenBefore = JobsCardValue.line(jobsSchedule(before, accounts: accounts, ownerZone: zone))
-    if whenBefore != when {
-        lines += jobsChange("When", from: [whenBefore], to: [when])
-    }
-    if before.skill != after.skill {
-        lines += jobsChange(
-            "Skill", from: [.line(jobsCardSkill(before))], to: [.line(jobsCardSkill(after))])
-    }
-    if before.connectorTools != after.connectorTools {
-        lines += jobsChange(
-            "May use", from: jobsUses(before.connectorTools, among: accounts),
-            to: jobsUses(after.connectorTools, among: accounts))
-    }
+    var lines = change("Name") { JobsLine([.record(jobsName($0))]) }
+    lines += change("When") { jobsSchedule($0, accounts: accounts, ownerZone: zone) }
+    lines += change("Model") { jobsCardModel($0, among: models) }
+    lines += change("Skill", jobsCardSkill)
+    lines += jobsChange(
+        "May use", from: jobsUses(before.connectorTools, among: accounts),
+        to: jobsUses(after.connectorTools, among: accounts))
     if before.sends != after.sends {
         lines += jobsChange(
             "Sends to", from: jobsSendsTo(before.sends, among: accounts),
@@ -60,19 +68,29 @@ func jobsChangeLines(
             JobsCardLine(name: "Sends to", value: .line($0))
         }
     }
-    if before.repo != after.repo || before.base != after.base {
-        lines += jobsChange(
-            "Works in", from: [.line(jobsCardRepo(before))], to: [.line(jobsCardRepo(after))])
-    }
+    lines += change("Works in", jobsCardRepo)
+    lines += change("Replies to", jobsCardReply)
+    lines += change("Mode") { jobsCardMode($0.mode) }
+    lines += change("Tells you", jobsCardTelling)
+    lines += change("Late runs") { JobsLine(jobsCardCatchUp($0.catchUpHours)) }
+    lines += change("Waits for you") { JobsLine(jobsHours($0.waitHours)) }
+    lines += change("Limits") { JobsLine(jobsLimitsWords($0.limits)) }
     if before.check != after.check {
         lines += jobsChange(
             "Check", from: [.line(JobsLine(jobsCheckBefore(draft, before: before)))],
             to: [.line(JobsLine(jobsCardCheck(draft)))])
     }
-    if before.enabled != after.enabled {
-        lines += jobsChange("It is", from: [jobsIsOn(before)], to: [jobsIsOn(after)])
-    }
-    return lines
+    return lines + change("It is") { JobsLine($0.enabled ? "On" : "Paused") }
+}
+
+/// When it tells the owner of a run, as its form says it.
+private func jobsCardTelling(_ job: Job) -> JobsLine {
+    JobsLine(jobsChosen(job.telling, in: jobsTellingChoices) ?? "In a way this app does not know")
+}
+
+/// How late a missed time may still run, as its form says it.
+private func jobsCardCatchUp(_ hours: Int) -> AppWords {
+    jobsChosen(hours, in: jobsCatchUpChoices) ?? jobsCatchUp(hours)
 }
 
 /// The check a changed job had. New words take off the one made for the old.
@@ -83,11 +101,12 @@ private func jobsCheckBefore(_ draft: JobDraft, before: Job) -> AppWords {
 }
 
 /// One thing that changes: what it is now under its name, then what it
-/// becomes.
+/// becomes. None where both are said the same.
 private func jobsChange(
     _ name: AppWords, from: [JobsCardValue], to: [JobsCardValue]
 ) -> [JobsCardLine] {
-    from.map { JobsCardLine(name: name, value: $0) }
+    guard from != to else { return [] }
+    return from.map { JobsCardLine(name: name, value: $0) }
         + to.map { JobsCardLine(name: "Becomes", value: $0) }
 }
 
@@ -101,8 +120,4 @@ private func jobsUses(_ tools: [String], among accounts: [Connector]) -> [JobsCa
 private func jobsSendsTo(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsCardValue] {
     let places = jobsCardSends(sends, among: accounts).map { JobsCardValue.line($0) }
     return places.isEmpty ? [.line(JobsLine("Nowhere without asking"))] : places
-}
-
-private func jobsIsOn(_ job: Job) -> JobsCardValue {
-    .line(JobsLine(job.enabled ? "On" : "Paused"))
 }

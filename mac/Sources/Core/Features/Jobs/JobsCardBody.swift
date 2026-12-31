@@ -1,10 +1,9 @@
 // The body of a question that asks to set up a job or change one, and the
-// texts of a job the form's review shows: the job line by line, then its
-// check and its first-look script. Once saved, the job runs these on its own
-// with standing power, so the yes waits until each of the three texts is on
-// the card whole. A text the question carries only the start of is read to
-// its end with `record.blob`. One that cannot be read keeps the yes off, and
-// no and "I did not expect this" still work.
+// texts of a job the form's review shows. Once saved, the job runs on these by
+// itself with standing power, so the yes waits until the card holds each of them
+// whole. A text the question carries only the start of is read to its end with
+// `record.blob` once the card is on screen. One that cannot be read keeps the yes
+// off, and no and "I did not expect this" still work.
 
 import LinkRecords
 import Observation
@@ -13,6 +12,8 @@ import Observation
 public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// What the job does.
     case brief
+    /// What it did before a change, which the change is measured by.
+    case briefBefore
     /// Its check.
     case check
     /// Its first-look script.
@@ -56,10 +57,14 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         wholes[which] ?? draft.flatMap { jobsCardText(which, of: $0) }
     }
 
-    /// The job's lines, its words whole once read.
-    public func lines(accounts: [Connector] = [], zone: DrawingZone) -> [JobsCardLine] {
-        guard let draft else { return [] }
-        return jobsCardLines(draft, brief: text(.brief), accounts: accounts, zone: zone)
+    /// The job's card. `models` are those of the settings, so that its model is
+    /// said by the name they show.
+    public func card(
+        accounts: [Connector] = [], models: [Model] = [], zone: DrawingZone
+    ) -> JobsCard? {
+        draft.map {
+            jobsCard($0, text: text, accounts: accounts, models: models, zone: zone)
+        }
     }
 
     /// What the job will read, and what it will ask before doing, in one
@@ -69,7 +74,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         return jobWillReach(draft.job, accounts: accounts)
     }
 
-    /// Whether every text the card shows is on it whole.
+    /// Whether the card holds every text of the job whole.
     public var isWhole: Bool {
         JobsCardText.allCases.allSatisfy { text($0)?.cut != true }
     }
@@ -82,10 +87,11 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         guard let draft else { return [] }
         guard draft.before == nil else { return jobsChangeArguments }
         return [
-            "id", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
+            "id", "name", "brief", "times", "days", "every_minutes", "once", "more_times",
+            "on_email",
             "catch_up_hours",
-            "channel", "private", "outside", "accounts", "sends", "check",
-            "wake_test", "wake_on_change",
+            "channel", "private", "outside", "accounts", "sends", "skill",
+            "until", "check", "wake_test", "wake_on_change",
         ]
     }
 
@@ -97,9 +103,17 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         cannotReadWhole = false
     }
 
-    /// "Show all of it": reads the rest of one text and draws it whole. A
-    /// read that ends after the question was replaced counts for nothing.
-    public func showWhole(_ which: JobsCardText) async {
+    /// Reads the rest of each text that came cut. It stops at the first that
+    /// cannot be read, since the yes stays off then.
+    public func readWholes() async {
+        for which in JobsCardText.allCases where !cannotReadWhole {
+            await showWhole(which)
+        }
+    }
+
+    /// Reads the rest of one text. A read that ends after the question was replaced
+    /// counts for nothing.
+    private func showWhole(_ which: JobsCardText) async {
         guard let start = text(which), start.cut, reading == nil else { return }
         let readFor = shown
         reading = which
@@ -116,7 +130,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 
 /// What a call to change a job gives, each said by the card's lines.
 private let jobsChangeArguments: Set<String> = [
-    "job", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
+    "job", "name", "brief", "skill", "model", "times", "days", "every_minutes", "once",
+    "more_times", "on_email",
     "accounts", "sends", "paused", "private", "outside",
 ]
 
@@ -124,6 +139,8 @@ private let jobsChangeArguments: Set<String> = [
 func jobsCardText(_ which: JobsCardText, of draft: JobDraft) -> MarkedText? {
     switch which {
     case .brief: draft.job.brief
+    // Words that stay as they are need no reading to say so.
+    case .briefBefore: draft.changed.contains("brief") ? draft.before?.brief : nil
     case .check: draft.checkText
     case .firstLook: draft.firstLookScript
     }

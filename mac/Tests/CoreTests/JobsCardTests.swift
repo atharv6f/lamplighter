@@ -1,5 +1,5 @@
-// The lines of a job that is about to be set up, as its card and the
-// form's review say them.
+// What the card of a job that is about to be set up says, and the form's review:
+// a sentence on what it does, and a line for each thing that matters.
 
 import Foundation
 import LinkRecords
@@ -21,6 +21,10 @@ private func shown(_ lines: [JobsCardLine]) -> [String] {
     }
 }
 
+private func card(_ draft: JobDraft) -> [String] {
+    shown(jobsCardOf(draft, zone: london).lines)
+}
+
 private func plain(_ line: JobsLine) -> String {
     line.pieces.map { piece in
         switch piece {
@@ -34,7 +38,7 @@ private func plain(_ line: JobsLine) -> String {
     }.joined()
 }
 
-@Test func aDraftSaysWhatItDoesWhenWhereInWhichModeAndHowItsCheckDid() {
+@Test func aDraftSaysWhatItDoesWhenAndHowItsCheckDidAndNothingThatIsAsUsual() {
     let draft = JobsMadeUp.draft(
         "draft_1", job: "garden-water", checkDrafted: true,
         jobFields: [
@@ -46,11 +50,8 @@ private func plain(_ line: JobsLine) -> String {
             (wrong: false, caught: true),
         ])
     #expect(
-        shown(jobsCardLines(draft, zone: london)) == [
-            "Does: Made-up words of a job.",
-            "When: Sundays at 6:00 PM, up to 12 hours late",
-            "Replies to: This Mac",
-            "Mode: Auto",
+        card(draft) == [
+            "When: Sundays at 6:00 PM",
             "Check: It caught 2 of 3 planted wrong answers and passed 1 of 1 right ones.",
         ])
 }
@@ -59,12 +60,12 @@ private func plain(_ line: JobsLine) -> String {
     let repo: [String: Json] = ["repo": .string("made-up/shed"), "base": .string("main")]
     let new = JobsMadeUp.draft(
         "draft_1", job: "tidy-tests", checkDrafted: false, jobFields: repo)
-    #expect(shown(jobsCardLines(new, zone: london)).contains("Works in: made-up/shed, from main"))
+    #expect(card(new).contains("Works in: made-up/shed, from main"))
     let changed = JobsMadeUp.draft(
         "draft_2", job: "tidy-tests", checkDrafted: false, jobFields: repo,
         changed: ["repo", "base"], before: [:])
     #expect(
-        shown(jobsCardLines(changed, zone: london)) == [
+        card(changed) == [
             "Works in: No repository", "Becomes: made-up/shed, from main",
         ])
 }
@@ -84,19 +85,19 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
     let three = "#garden (C777) in Slack, at most 3 messages each time. You won't see them first."
     let new = JobsMadeUp.draft(
         "draft_1", job: "book-club", checkDrafted: true, jobFields: sends)
-    let lines = shown(jobsCardLines(new, zone: london))
+    let lines = card(new)
     #expect(lines.contains("Sends to: \(one)") && lines.contains("Sends to: \(three)"))
     let more = JobsMadeUp.draft(
         "draft_2", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["sends"],
         before: [:])
     #expect(
-        shown(jobsCardLines(more, zone: london)) == [
+        card(more) == [
             "Sends to: Nowhere without asking", "Becomes: \(one)", "Becomes: \(three)",
         ])
     let none = JobsMadeUp.draft(
         "draft_3", job: "book-club", checkDrafted: false, changed: ["sends"], before: sends)
     #expect(
-        shown(jobsCardLines(none, zone: london)) == [
+        card(none) == [
             "Sends to: \(one)", "Sends to: \(three)", "Becomes: Nowhere without asking",
         ])
     // Another change may change what those people are told, so the card says it too.
@@ -104,21 +105,19 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
         "draft_4", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["skill"],
         before: sends)
     #expect(
-        shown(jobsCardLines(same, zone: london)).suffix(2) == [
+        card(same).suffix(2) == [
             "Sends to: \(one)", "Sends to: \(three)",
         ])
 }
 
 @Test func aNewCheckForTheSameWordsSaysHowItDidInPlaceOfTheOld() {
     func lines(brief: String, before: String) -> [String] {
-        shown(
-            jobsCardLines(
-                JobsMadeUp.draft(
-                    "draft_1", job: "garden-water", checkDrafted: true,
-                    jobFields: ["check": .string("drafted-2")],
-                    planted: [(wrong: true, caught: true)], changed: ["check"],
-                    before: ["check": .string(before), "brief": jobsMarked(brief)]),
-                zone: london)
+        card(
+            JobsMadeUp.draft(
+                "draft_1", job: "garden-water", checkDrafted: true,
+                jobFields: ["check": .string("drafted-2")],
+                planted: [(wrong: true, caught: true)], changed: ["check"],
+                before: ["check": .string(before), "brief": jobsMarked(brief)])
         ).suffix(2)
     }
     let caught = "Becomes: It caught 1 of 1 planted wrong answers."
@@ -129,24 +128,27 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
     #expect(old == ["Check: Made for the old words", caught])
 }
 
-@Test func whatAJobMayUseAndWhereItLooksFirstAreListed() {
+@Test func whatAJobMayUseWhereItLooksFirstAndWhatIsUnusualAreListed() {
     let draft = JobsMadeUp.draft(
         "draft_1", job: "release-watch", checkDrafted: true,
         jobFields: [
             "reply_place": .string("phone"), "catch_up_hours": .int(1),
+            "mode": .string("read_only"), "model": .string("other"),
+            "until": .object(["words": .string("the parcel has arrived")]),
             "connector_tools": .array([.string("gmail.search"), .string("gmail.read")]),
             "first_look": .object([
                 "addresses": .array([.string("example.org"), .string("example.net")])
             ]),
         ])
     #expect(
-        shown(jobsCardLines(draft, zone: london)) == [
-            "Does: Made-up words of a job.",
+        shown(jobsCardOf(draft, models: [ModelsMadeUp.other], zone: london).lines) == [
             "When: Every day at 2:15 PM, when a page has changed, up to 1 hour late",
-            "Replies to: Your phone",
-            "Mode: Auto",
+            "Until: the parcel has arrived",
             "May use: gmail.search and gmail.read",
             "Looks first at: example.org and example.net",
+            "Model: Made-Up Other 4B",
+            "Replies to: Your phone",
+            "Mode: Read only",
             "Check: Drafted with the job. Not tried on planted answers yet",
         ])
 }
@@ -158,4 +160,84 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
     let proposed = JobsMadeUp.draft(
         "draft_1", job: "inbox-digest", checkDrafted: false, fromChat: "made-up-session")
     #expect(jobsCardCheck(proposed) == "None")
+}
+
+private func told(_ text: String) -> MarkedText {
+    MarkedText(text: text, source: .model, unseen: [], cut: false)
+}
+
+private func proposed(brief: String, before: String? = nil) -> JobsCard {
+    jobsCardOf(
+        JobsMadeUp.draft(
+            "draft_1", job: "made-up", checkDrafted: false,
+            jobFields: ["brief": jobsMarked(brief)], changed: before == nil ? [] : ["brief"],
+            before: before.map { ["brief": jobsMarked($0)] }),
+        zone: london)
+}
+
+@Test func aLongBriefStandsOnTheCardByItsFirstSentence() {
+    let brief = "Tell me what changed in example.org's notes. Read them first.\n- Skip fixes."
+    let long = proposed(brief: brief)
+    #expect(long.lead?.text == "Tell me what changed in example.org's notes.")
+    #expect(long.brief?.text == brief && long.hasMore)
+    // One that is short is all there, so nothing is behind a press.
+    let short = proposed(brief: "Tell me what changed.")
+    #expect(short.lead?.text == "Tell me what changed." && !short.hasMore)
+    #expect(jobBriefLead(told("# Morning news\nRead them."))?.text == "Morning news")
+    #expect(
+        jobBriefLead(told("E.g. look at the news. Then stop."))?.text == "E.g. look at the news.")
+}
+
+@Test func aFirstSentenceWithNoEndIsCutAtAWord() {
+    let lead = jobBriefLead(told(String(repeating: "water ", count: 60)))?.text ?? ""
+    #expect(lead.hasSuffix("water…") && lead.count <= 201)
+}
+
+@Test func aBriefWithCharactersNobodySeesStandsWhole() {
+    let hidden = MarkedText(
+        text: "Water it. Then\u{200B} more.", source: .model,
+        unseen: [Unseen(start: 14, end: 15, name: "ZERO WIDTH SPACE")], cut: false)
+    #expect(jobBriefLead(hidden) == nil)
+    #expect(jobBriefChange(from: told("Water it."), to: hidden) == nil)
+}
+
+@Test func newWordsShowOnlyTheSentencesThatGoAndCome() {
+    let change = proposed(
+        brief: "Look at the garden list. Name each dry plant. Leave out the cactuses.",
+        before: "Look at the garden list. Name each dry plant. Send it to me.")
+    #expect(
+        shown(change.lines) == ["Takes out: Send it to me.", "Adds: Leave out the cactuses."])
+    #expect(change.lead == nil && change.brief != nil)
+    let more = proposed(brief: "Name each dry plant. Be brief.", before: "Name each dry plant.")
+    #expect(shown(more.lines) == ["Adds: Be brief."])
+}
+
+@Test func wordsWithNothingInCommonShowTheirFirstSentences() {
+    let change = proposed(brief: "Sum up my mail. Be brief.", before: "Name each dry plant.")
+    #expect(shown(change.lines) == ["Does: Name each dry plant.", "Becomes: Sum up my mail."])
+    #expect(change.brief?.text == "Sum up my mail. Be brief.")
+}
+
+@Test func aChangeSaysEachThingItMovesAndNothingElse() {
+    let fields: [String: Json] = [
+        "name": .string("Tea notes"), "model": .string("other"), "reply_place": .string("phone"),
+        "mode": .string("read_only"), "telling": .string("news_or_problem"),
+        "catch_up_hours": .int(6), "wait_hours": .int(1), "limits": .object(["steps": .int(10)]),
+        "enabled": .bool(false),
+    ]
+    let draft = JobsMadeUp.draft(
+        "draft_1", job: "tea", checkDrafted: false, jobFields: fields,
+        changed: fields.keys.sorted(), before: [:])
+    #expect(
+        shown(jobsCardOf(draft, models: [ModelsMadeUp.other], zone: london).lines) == [
+            "Name: Tea", "Becomes: Tea notes",
+            "Model: The main model", "Becomes: Made-Up Other 4B",
+            "Replies to: This Mac", "Becomes: Your phone",
+            "Mode: Auto", "Becomes: Read only",
+            "Tells you: After every run", "Becomes: Only news or a problem",
+            "Late runs: Run up to 12 hours late", "Becomes: Run up to 6 hours late",
+            "Waits for you: 12 hours", "Becomes: 1 hour",
+            "Limits: 40 steps, 20 minutes, $1.00", "Becomes: 10 steps",
+            "It is: On", "Becomes: Paused",
+        ])
 }
