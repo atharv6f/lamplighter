@@ -78,13 +78,15 @@ final class SideListUITests: XCTestCase {
         let app = open("ChatDelete.every")
         let question = app.staticTexts["Delete 9 chats?"]
         XCTAssertTrue(question.waitForExistence(timeout: drawn))
-        app.typeKey(.escape, modifierFlags: [])
+        app.buttons["Cancel"].firstMatch.click()
         XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
         // The menu asks it again.
         app.openTheMenuOfTheChats()
         app.menuItems["Delete all chats"].firstMatch.click()
         XCTAssertTrue(question.waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Delete 9 chats"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
     }
 
     @MainActor func testAFoldersMenuRenamesItOnItsPage() {
