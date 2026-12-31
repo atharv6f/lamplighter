@@ -46,10 +46,6 @@ public enum MemoryWords {
     /// Over the files the service could not read.
     public static let unreadable: AppWords =
         "These files in the memory folder could not be read, so their facts are not shown:"
-    /// The row that opens the memory test, and its page's title.
-    public static let testTitle: AppWords = "Does memory help?"
-    /// Under that row.
-    public static let testLink: AppWords = "A test on questions about your own facts"
 
     /// Over the facts of each kind.
     public static let memoryType = WordTable<MemoryType>([

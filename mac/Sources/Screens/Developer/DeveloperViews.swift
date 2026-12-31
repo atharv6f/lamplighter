@@ -8,9 +8,6 @@ import SwiftUI
 enum DeveloperViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = [
-        ViewLine(route: .developer) { route, _, context in
-            AnyView(DeveloperPage(context: context, atTrial: route == .developerTrial))
-        },
         ViewLine(route: .recordSent) { route, _, context in
             guard case .recordSent(let run) = route else { return AnyView(NeedsNewerPage()) }
             return AnyView(RecordSentPage(run: run, context: context))

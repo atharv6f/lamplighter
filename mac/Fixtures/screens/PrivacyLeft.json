@@ -128,12 +128,14 @@
               "at": "2026-12-09T14:15:00Z",
               "outward_kind": "heartbeat",
               "to": "heartbeat.example.org",
+              "changes": false,
               "count": 171
             },
             {
               "at": "2026-12-09T13:25:00Z",
               "outward_kind": "model_call",
               "to": "Anthropic",
+              "changes": false,
               "session": "ses_made_up_3",
               "run": "run_made_up_3",
               "rule": "move up when it struggles",
@@ -144,6 +146,7 @@
               "at": "2026-12-09T13:00:00Z",
               "outward_kind": "page_read",
               "to": "larkspur.example.org",
+              "changes": false,
               "rule": "pages named in the job",
               "count": 3
             },
@@ -151,6 +154,7 @@
               "at": "2026-12-09T10:12:00Z",
               "outward_kind": "phone_message",
               "to": "Telegram",
+              "changes": false,
               "count": 1,
               "bytes": 310
             },
@@ -158,18 +162,38 @@
               "at": "2026-12-09T07:31:00Z",
               "outward_kind": "connector_call",
               "to": "Gmail",
+              "changes": false,
               "session": "ses_made_up_1",
               "rule": "you said yes",
               "count": 3
             }
           ],
-          "sums": {
-            "model_call": 41,
-            "connector_call": 4,
-            "page_read": 15,
-            "phone_message": 3,
-            "heartbeat": 171
-          },
+          "sums": [
+            {
+              "outward_kind": "model_call",
+              "to": "anthropic",
+              "changes": false,
+              "count": 41
+            },
+            {
+              "outward_kind": "page_read",
+              "to": "larkspur.example.org",
+              "changes": false,
+              "count": 15
+            },
+            {
+              "outward_kind": "connector_call",
+              "to": "gmail",
+              "changes": false,
+              "count": 4
+            },
+            {
+              "outward_kind": "connector_call",
+              "to": "gmail",
+              "changes": true,
+              "count": 1
+            }
+          ],
           "at_pos": 120
         }
       }

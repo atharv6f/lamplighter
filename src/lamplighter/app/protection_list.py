@@ -162,6 +162,11 @@ NOT_STOPPED = (
     " stays inside the wall.",
     "A false fact you say yourself, or a held one you approve without reading."
     " A quote shows the words are yours, not that the fact follows from them.",
+    "Run commands set to Allow. A command can then delete files in the work"
+    " folder for good, with no question and no undo. No rule lets a command that"
+    " names a `.git` folder run unasked, but one that hides the name, or a program"
+    " it starts, can still put code there, which runs outside the wall when you"
+    " next use git in that folder yourself.",
     "A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or"
     " `find . -delete`. The wall holds a command in, not the rule.",
     "The key in a form the scan does not know, such as base64 wrapped into"
