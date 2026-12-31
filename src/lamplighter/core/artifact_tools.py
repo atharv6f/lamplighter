@@ -132,8 +132,11 @@ def _make(types: Sequence[ArtifactType]) -> ToolSpec:
         description=(
             "Make something for the user to keep, open beside the chat and send on:"
             f" {kinds}. Use it when what they want is longer than an answer or is"
-            " meant to be used again. Call it with type alone first: the answer says"
-            " how to write one. To make a sheet from an Excel or CSV file, or a"
+            " meant to be used again. What this chat has already, also from another"
+            " model, is changed with change_artifact, and keeps its type: make a second"
+            " one only when the user asks for one more or names another type. Call it"
+            " with type alone first: the answer says how to write one. To make a sheet"
+            " from an Excel or CSV file, or a"
             " document from a Word file, that the user added, give file and no text:"
             " code copies every row and formula, or every word."
             " Do so too when they want more in it, such as a new row or a sum for"

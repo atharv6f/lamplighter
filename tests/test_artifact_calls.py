@@ -47,7 +47,7 @@ from tests.artifact_kit import YOU
 from tests.documents.kit import id_of, whole
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
-from tests.run_history import SESSION, SPEC
+from tests.run_history import SESSION, SPEC, inbound
 
 BRIEF = SubRunBrief("sess-child", "read_pages", "Look.", 10, 60, 1_000, 0, 1, {})
 PLAN = "# Picnic\n\nWe meet at noon.\n\n## Food\n\n- Bread\n- Soup"
@@ -335,7 +335,7 @@ def test_your_yes_opens_one_kept_here_as_it_was_then(tmp_path: Path) -> None:
     kept.run(change(artifact_id, 1, title="A secret picnic"), session="fourth")
     assert now(kept, artifact_id).version == 2
     told = paid.one(look, session="fifth", links=(link,))
-    assert "No artifact has the id" in told
+    assert "never make another one in its place" in told
 
 
 def test_what_another_chat_wrote_in_it_does_not_go_with_the_chat(
@@ -346,7 +346,74 @@ def test_what_another_chat_wrote_in_it_does_not_go_with_the_chat(
     kept.one(change(artifact_id, 1, title="Our secret picnic"), session="other")
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
     told = paid.one(call("read_artifact", id=artifact_id))
-    assert "No artifact has the id" in told
+    assert "never make another one in its place" in told
+    refused = paid.one(change(artifact_id, 1, title="Mine"))
+    assert refused.startswith("Nothing was changed.")
+    assert "linking it with @" in refused
+    # What the other chat wrote is not told, nor that it was there.
+    assert "secret" not in told + refused
+    # A chat that never had the id is told what it is told of one never made.
+    never = paid.one(call("read_artifact", id=artifact_id), session="third")
+    assert "No artifact has the id" in never
+
+
+def told_how(chat: ArtifactChat, kind: str = "document") -> str:
+    return chat.one(call("make_artifact", type=kind))
+
+
+def test_a_later_run_is_told_of_what_is_there_before_it_makes_another(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    chat.run(change(artifact_id, 1, title="A secret picnic"))
+    told = told_how(chat, "sheet")
+    assert f"- {artifact_id}, document, version 2\n" in told
+    assert "Change that one with change_artifact" in told
+    assert "Nothing is made yet" not in told
+    # A title can hold words from outside, and the rules stand beside it.
+    assert "secret" not in told
+
+
+def test_what_this_run_made_does_not_stand_in_the_way_of_a_second_one(
+    chat: ArtifactChat,
+) -> None:
+    asked = call("make_artifact", type="sheet")
+    *_, told = chat.run(make(PLAN), asked)
+    assert "Nothing is made yet" in plain_text(told)
+
+
+def test_only_what_the_chat_has_and_may_read_is_told_before_a_new_one(
+    tmp_path: Path,
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    artifact_id = made_by(kept)
+    assert "Nothing is made yet" in kept.one(
+        call("make_artifact", type="document"), session="other"
+    )
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    assert artifact_id in told_how(paid)
+    kept.messages = paid.messages
+    kept.one(change(artifact_id, 1, title="Our secret picnic"), session="fourth")
+    paid.messages = kept.messages
+    assert artifact_id not in told_how(paid)
+
+
+def test_one_made_after_a_message_you_changed_is_not_told(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    events = asyncio.run(chat.loop.events(SESSION))
+    (yours,) = (each for each in events if each.type == "user_message")
+    changed = replace(inbound("again", "Go on.", SESSION), replaces=yours.event_id)
+    assert not isinstance(asyncio.run(chat.loop.inbox.accept(changed)), Failure)
+    chat.carry_on(call("make_artifact", type="document"))
+    told = plain_text(chat.results()[-1])
+    assert "Nothing is made yet" in told
+    assert artifact_id not in told
+
+
+def test_a_deleted_one_is_not_told_before_a_new_one(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    asyncio.run(chat.world.store.delete(artifact_id, YOU, "you"))
+    assert "Nothing is made yet" in told_how(chat)
 
 
 def test_a_deleted_one_is_told_as_deleted(chat: ArtifactChat) -> None:
