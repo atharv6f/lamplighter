@@ -1,7 +1,7 @@
 """Works out every formula of a sheet's tables, through the calculator."""
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import cast
 
@@ -43,7 +43,8 @@ class TableValues:
 
     `rows` are in the table's order, and hold the cells in the order of its
     columns. The totals are by the column's id, and the numbers by their own.
-    A day is written `2026-01-11`. `why_not` says why the formulas couldn't be
+    `marks` holds what each mark's formula came to in every row, by the mark's
+    id. A day is written `2026-01-11`. `why_not` says why the formulas couldn't be
     worked out, and then only what was typed is there.
     """
 
@@ -51,6 +52,9 @@ class TableValues:
     totals: Mapping[str, WorkedOut]
     numbers: Mapping[str, WorkedOut]
     why_not: str | None = None
+    marks: Mapping[str, tuple[WorkedOut, ...]] = field(
+        default_factory=dict[str, tuple[WorkedOut, ...]]
+    )
 
 
 def letters(place: int) -> str:
@@ -205,8 +209,9 @@ async def work_out(
     calculator: SheetCalculator, table: SheetTable, today: date
 ) -> TableValues | Failure:
     """Work out all that a table shows."""
-    grid = TableGrid(table, today)
-    rows = row_cells(table, grid.text)
+    marked = _with_marks(table)
+    grid = TableGrid(marked, today)
+    rows = row_cells(marked, grid.text)
     asked = {
         column.part_id: (column.total, column.form)
         for column in table.columns
@@ -227,11 +232,26 @@ async def work_out(
         for part_id, (_, form) in asked.items()
     }
     forms = [column.form for column in table.columns]
+    marks = {
+        mark.part_id: tuple(row[at] for row in cells)
+        for at, mark in enumerate(table.marks, start=len(forms))
+    }
     return TableValues(
+        # The marks' columns come last, and are no part of what is shown.
         tuple(tuple(map(shown_value, row, forms)) for row in cells),
         {c.part_id: answers[c.part_id] for c in table.columns if c.part_id in answers},
         {each.part_id: answers[each.part_id] for each in table.numbers},
+        marks=marks,
     )
+
+
+def _with_marks(table: SheetTable) -> SheetTable:
+    """Give the table with a column at its end for each mark's formula."""
+    columns = (
+        SheetColumn(mark.part_id, "", CellForm("tick"), mark.formula)
+        for mark in table.marks
+    )
+    return replace(table, columns=(*table.columns, *columns))
 
 
 async def work_out_or_typed(

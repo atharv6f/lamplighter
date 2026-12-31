@@ -3,10 +3,12 @@
 import json
 from collections.abc import Iterator, Mapping, Sequence
 
-from lamplighter.adapters.sheet_form.reading import MOST_ROWS_SHOWN, SOURCE
+from lamplighter.adapters.sheet_form.reading import MARK_OF_ROW, MOST_ROWS_SHOWN, SOURCE
 from lamplighter.core.sheet import (
+    NO_MARK,
     CellForm,
     SheetColumn,
+    SheetMark,
     SheetNumber,
     SheetRow,
     SheetTable,
@@ -17,6 +19,7 @@ from lamplighter.core.sheet_formula import (
     read_saved_formula,
     shown_formula,
 )
+from lamplighter.core.sheet_marks import is_marked, row_colors
 from lamplighter.core.sheet_shown import cell_shown, worked_shown
 from lamplighter.core.sheet_values import TableValues, cell_text
 from lamplighter.ports import JsonValue, WorkedOut
@@ -50,6 +53,12 @@ def number_written(
     return {"name": number.name, **form_settings(number.form), "formula": formula}
 
 
+def mark_written(mark: SheetMark, names: Mapping[str, str]) -> dict[str, JsonValue]:
+    """Give a mark as a model writes it."""
+    formula = formula_text(mark.formula, names, in_row=True)
+    return {"name": mark.name, "color": mark.color, "formula": formula}
+
+
 def row_written(row: SheetRow, columns: Sequence[SheetColumn]) -> dict[str, JsonValue]:
     """Give a row as a model writes it, without the cells that are worked out."""
     said = {
@@ -59,16 +68,19 @@ def row_written(row: SheetRow, columns: Sequence[SheetColumn]) -> dict[str, Json
     }
     if row.source is not None:
         said[SOURCE] = {row.source.kind: row.source.title}
+    if row.mark is not None:
+        said[MARK_OF_ROW] = row.mark
     return said
 
 
 def part_written(table: SheetTable, part_id: str) -> str:
-    """Give one column, number or row of a table as a model writes it."""
+    """Give one part under a table as a model writes it."""
     names = table.names()
     return _json(
         {
             **{c.part_id: column_written(c, names) for c in table.columns},
             **{n.part_id: number_written(n, names) for n in table.numbers},
+            **{m.part_id: mark_written(m, names) for m in table.marks},
             **{
                 row.part_id: row_written(row, table.columns)
                 for row in table.rows
@@ -105,6 +117,11 @@ def table_written(table: SheetTable) -> str:
                 )
             ]
             if table.numbers
+            else []
+        ),
+        *(
+            [_listed("marks", [mark_written(each, names) for each in table.marks])]
+            if table.marks
             else []
         ),
         _listed("rows", [row_written(each, table.columns) for each in table.rows]),
@@ -148,6 +165,11 @@ def table_shown(
         lines.append(
             f"{number.part_id} {said}{_comes_to(value, number.form, this_year)}"
         )
+    if table.marks:
+        lines.append("Marks of its rows:")
+    for mark in table.marks:
+        said = _json(mark_written(mark, names))
+        lines.append(f"{mark.part_id} {said}{_true_in(values, mark)}")
     lines += _rows_shown(table, values, this_year, first)
     return "\n".join(lines)
 
@@ -155,7 +177,7 @@ def table_shown(
 def results_shown(
     table: SheetTable, values: TableValues, this_year: int
 ) -> Iterator[str]:
-    """Give each number above the table and each total with what it comes to."""
+    """Give each number, each total and each mark with what it comes to."""
     for number in table.numbers:
         value = worked_shown(values.numbers[number.part_id], number.form, this_year)
         yield f"{number.name}: {value or 'nothing'}"
@@ -163,6 +185,8 @@ def results_shown(
         if column.total is not None:
             value = worked_shown(values.totals[column.part_id], column.form, this_year)
             yield f"the total of {column.name}: {value or 'nothing'}"
+    for mark in table.marks:
+        yield f"the mark {mark.name}:{_true_in(values, mark)}"
 
 
 def _rows_shown(
@@ -175,17 +199,35 @@ def _rows_shown(
     end = min(count, first + MOST_ROWS_SHOWN)
     which = f"{first + 1} to {end} of {count}"
     yield f"Rows {which}, each with its cells in the order of the columns:"
-    for row, cells in zip(table.rows[first:end], values.rows[first:end], strict=True):
+    colors = row_colors(table, values.marks)
+    for row, cells, color in zip(
+        table.rows[first:end], values.rows[first:end], colors[first:end], strict=True
+    ):
         written = [
             _cell(value, column, this_year)
             for value, column in zip(cells, table.columns, strict=True)
         ]
         source = row.source
         told = "" if source is None else f" from {_json({source.kind: source.title})}"
-        yield f"{row.part_id} {_json(written)}{told}"
+        marked = "" if color is None else f" marked {color}"
+        if row.mark == NO_MARK:
+            marked = " never marked"
+        yield f"{row.part_id} {_json(written)}{told}{marked}"
     if end < count:
         left = f"{count - end} more rows"
         yield f"{left}. Read the part {table.rows[end].part_id} to go on from there."
+
+
+def _true_in(values: TableValues, mark: SheetMark) -> str:
+    answers = values.marks.get(mark.part_id)
+    if answers is None:
+        return " wasn't worked out"
+    return f" true in {rows_counted(sum(map(is_marked, answers)))}"
+
+
+def rows_counted(rows: int) -> str:
+    """Say how many rows there are."""
+    return "1 row" if rows == 1 else f"{rows} rows"
 
 
 def _cell(value: WorkedOut, column: SheetColumn, this_year: int) -> JsonValue:

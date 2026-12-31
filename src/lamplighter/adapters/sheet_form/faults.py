@@ -5,6 +5,7 @@ from collections.abc import Iterator, Sequence
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
 from lamplighter.adapters.sheet_form.reading import key_of
+from lamplighter.adapters.sheet_form.showing import rows_counted
 from lamplighter.core.sheet import SheetColumn, SheetTable
 from lamplighter.core.sheet_shown import error_words
 from lamplighter.core.sheet_values import TableValues
@@ -29,7 +30,23 @@ def table_faults(table: SheetTable, values: TableValues) -> Iterator[str]:
                 f"{number.part_id}: the number {number.name} has no answer. "
                 f"{error_words(value)}."
             )
+    yield from _mark_faults(table, values)
     yield from _equal_keys(table)
+
+
+def _mark_faults(table: SheetTable, values: TableValues) -> Iterator[str]:
+    for mark in table.marks:
+        cells = values.marks.get(mark.part_id, ())
+        wrong = [cell for cell in cells if isinstance(cell, CellError | str)]
+        if not wrong:
+            continue
+        why = "It comes to a text, and not to true or false."
+        if isinstance(wrong[0], CellError):
+            why = f"{error_words(wrong[0])}."
+        yield (
+            f"{mark.part_id}: the mark {mark.name} has no answer in "
+            f"{rows_counted(len(wrong))}. {why}"
+        )
 
 
 def _column_faults(
@@ -42,7 +59,7 @@ def _column_faults(
             assert isinstance(first, CellError)
             yield (
                 f"{column.part_id}: the formula of {column.name} has no answer in "
-                f"{_rows(len(wrong))}. {error_words(first)}. The first is "
+                f"{rows_counted(len(wrong))}. {error_words(first)}. The first is "
                 f"{table.rows[wrong[0]].part_id}."
             )
         return
@@ -60,11 +77,7 @@ def _equal_keys(table: SheetTable) -> Iterator[str]:
     for key, count in keys.items():
         if key and count > 1:
             yield (
-                f"{table.part_id}: {_rows(count)} have the same key, {', '.join(key)}. "
-                "A key finds one row."
+                f"{table.part_id}: {rows_counted(count)} have the same key, "
+                f"{', '.join(key)}. A key finds one row."
             )
             return
-
-
-def _rows(count: int) -> str:
-    return "1 row" if count == 1 else f"{count} rows"

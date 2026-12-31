@@ -191,6 +191,26 @@ def test_a_sheet_comes_with_every_value_as_it_is_read(world: World) -> None:
     ]
 
 
+def test_a_sheet_comes_with_what_its_colors_mean_and_the_color_of_each_row(
+    world: World,
+) -> None:
+    large = {"name": "Over 20", "color": "red", "formula": "=[Amount]>20"}
+    sheet: dict[str, Any] = json.loads(json.dumps(RECEIPTS))
+    sheet["marks"] = [large]
+    sheet["rows"][1]["_mark"] = "none"
+    sheet["rows"][2]["_mark"] = "blue"
+    make(world, sheet)
+    (table,) = values(world)
+    assert table["marks"] == [
+        {"id": the(world, "Over 20"), "name": "Over 20", "color": "red"}
+    ]
+    assert [(row["mark"], row["own_mark"]) for row in table["rows"]] == [
+        ("red", False),
+        (None, True),
+        ("blue", True),
+    ]
+
+
 def test_a_large_sheet_comes_in_pieces_and_says_what_is_left(world: World) -> None:
     rows = [{"N": f"Row {n}"} for n in range(MOST_ROWS_IN_VIEW + 3)]
     make(world, {"name": "Long", "columns": ["N"], "rows": rows})
