@@ -51,6 +51,7 @@ from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.job_models import models_for_jobs
 from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
@@ -222,6 +223,7 @@ from lamplighter.core.link import (
     outside_of,
 )
 from lamplighter.core.link.use_tally import OwnUse
+from lamplighter.core.model_called import NamedModel
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
@@ -1112,6 +1114,7 @@ class _Service:
             workspaces=self._all_workspaces,
             paused=self._paused,
             starts_here=self._starts_here,
+            phone_paired=self._phone_paired,
             mail=lambda could_start: self._mail.ready(could_start),
         )
 
@@ -1823,6 +1826,15 @@ class _Service:
             return config
         return config is not None and config.starts_here(own_model)
 
+    async def _models_for_jobs(self) -> Sequence[NamedModel] | Failure:
+        config = await self._of_active(self._config_of)
+        if config is None or isinstance(config, Failure):
+            return config or ()
+        wiring = self._parts.wiring
+        return await models_for_jobs(
+            config, None if wiring is None else wiring.settings_file
+        )
+
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
         held = self._model_sets.get(config.stored_as)
@@ -2245,6 +2257,8 @@ class _Service:
                 ).lines,
                 asker="private_run",
                 starts_here=self._starts_here,
+                models=self._models_for_jobs,
+                phone_paired=self._phone_paired,
             ),
             self._skill_changes(),
             self._told_zone,

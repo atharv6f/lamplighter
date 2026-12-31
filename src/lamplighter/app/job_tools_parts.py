@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.send_places import FindPlaces
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     Asker,
     Clock,
@@ -35,7 +36,9 @@ class JobToolsParts:
     the places a job may send to by itself. `asker` is
     the kind of run the chat has, which says whether it may know of a job
     kept on this Mac. `starts_here(model)` says whether a job with this model of
-    its own, or None for your main one, starts on a model on this Mac now.
+    its own, or None for your main one, starts on a model on this Mac now. `models`
+    gives the models a job can be given. `phone_paired()` says whether a phone is
+    there to get a reply.
     """
 
     folder: Path
@@ -48,10 +51,20 @@ class JobToolsParts:
     places: FindPlaces
     asker: Asker
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]
+    models: Callable[[], Awaitable[Sequence[NamedModel] | Failure]]
+    phone_paired: Callable[[], bool]
 
     def may_see(self, job: ScheduledJob) -> bool:
         """Say whether this chat may know of the job."""
         return may_know(self.asker, job.private)
+
+    async def model_shown(self, model: str | None) -> str:
+        """Give what the app calls the model, so that a reply calls it so too."""
+        if model is None:
+            return "the main model"
+        models = await self.models()
+        named = () if isinstance(models, Failure) else models
+        return next((each.shown for each in named if each.name == model), model)
 
     def left_out(self, jobs: Sequence[ScheduledJob]) -> tuple[LeftOut, ...]:
         """Give those of `jobs` this chat may not know of, to show you."""

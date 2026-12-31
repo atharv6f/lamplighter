@@ -98,7 +98,7 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a chat kept on this Mac is kept there too, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
 - The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
-- Its replies go to your phone when one is paired, and to this Mac when none is, unless the job says where.
+- Its replies come on this Mac, unless you ask for them on your phone.
 - It names the connected accounts its runs use, and a run can use no other. The job is saved with each account's tools as they are then, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, is asked about once the run's reply is out.
 - A job with times says its days too, all seven for every day, so the question shows them.
 - A job that could not be saved, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
@@ -106,7 +106,16 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 - The brief can be about 3,300 characters, since it is shown whole in the question. The form on the Jobs page takes 4,000.
 - The bench never says yes to a job.
 
+The card says what the job does by the first sentence of its brief, then when it runs, what it may use and where it sends. The whole brief, the check and the wake test stand behind **Show the full text**, and the card takes a yes only once it holds them to their end.
+
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
+
+### Changing a job
+
+You can change a job on its page or in a chat, which asks with a card that shows only what differs: each thing as it is and as it becomes, and of the brief only the sentences that go and come.
+
+- **Its model.** "Runs on" on the job's page gives it another model with one press, and in a chat you say which. The next run uses it. A run going on keeps the model it has. A job kept on this Mac is given a model elsewhere only after you were told whom what it has done is sent to.
+- **Undo the last change.** The job's page has it in its menu, and the chat that made the change has it under the reply. It puts back what the last change moved, asks first with what comes back, and is a change too, so undoing again brings the newer setup back. Whether the job is paused or over stays as it is. Where the older setup lets the job use or send to more than it may now, it takes the same stronger yes as any such change.
 
 ### When a chat offers to keep going
 

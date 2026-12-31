@@ -11,6 +11,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteChangeStore,
     SqliteEventLog,
     SqliteJobLedger,
     SqliteJobStore,
@@ -32,9 +33,11 @@ from lamplighter.ports.owner_records import (
     JobEndParams,
     JobKeepOnParams,
     JobPauseParams,
+    JobPutBackParams,
     JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
+    JobUseModelParams,
     Status,
 )
 from scripts.made_up_jobs import set_jobs
@@ -57,6 +60,8 @@ _PARAMS: dict[str, Any] = {
     "job.end": JobEndParams,
     "job.keep_on": JobKeepOnParams,
     "job.resume": JobResumeParams,
+    "job.use_model": JobUseModelParams,
+    "job.put_back": JobPutBackParams,
 }
 
 
@@ -119,7 +124,14 @@ def job_act_bench(
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
-    parts = JobsParts(ledger, SqliteJobStore(connection), folder, NO_REPOS, in_use)
+    parts = JobsParts(
+        ledger,
+        SqliteJobStore(connection),
+        folder,
+        NO_REPOS,
+        in_use,
+        SqliteChangeStore(connection),
+    )
     version = version_stores(folder / "version", settings or GOOD)
     if settings is not None:
         put_in_use(version)

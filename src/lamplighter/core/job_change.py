@@ -41,8 +41,8 @@ def changed_job(
 ) -> ScheduledJob | str:
     """Give the job with what is given changed, or why it can't be so.
 
-    `given` may hold the start's fields, `name`, `skill`, whose empty text
-    takes the job's away, `paused`, and `brief`, which comes in place of all
+    `given` may hold the start's fields, `name`, `skill` and `model`, whose empty
+    text takes the job's away, `paused`, and `brief`, which comes in place of all
     the job was told. A `from_chat` and `message` beside it say which message
     the brief came from. `connector_tools` are all the tools of the accounts
     it may use from now on, or None to leave them as they are. `sends`, when given,
@@ -57,10 +57,9 @@ def changed_job(
         fields["name"] = given["name"]
     if "brief" in given:
         fields["told"] = [told_from(given)]
-    if "skill" in given:
-        fields.pop("skill", None)
-        if given["skill"]:
-            fields["skill"] = given["skill"]
+    for own in ("skill", "model"):
+        if own in given:
+            fields[own] = given[own] or None
     if connector_tools is not None:
         fields["connector_tools"] = list(connector_tools)
     tools = job.connector_tools if connector_tools is None else connector_tools
@@ -99,6 +98,14 @@ def only_sends_less(before: ScheduledJob, after: ScheduledJob) -> bool:
     """Say whether all a change does is to take away places the job may send to."""
     fewer = set(after.sends) < set(before.sends)
     return fewer and after == dataclasses.replace(before, sends=after.sends)
+
+
+def only_another_model(before: ScheduledJob, after: ScheduledJob) -> bool:
+    """Say whether all a change does is to give the job another model.
+
+    One that sends out what was kept on this Mac changes more than that.
+    """
+    return after == dataclasses.replace(before, model=after.model)
 
 
 def told_from(given: Mapping[str, JsonValue]) -> dict[str, JsonValue]:

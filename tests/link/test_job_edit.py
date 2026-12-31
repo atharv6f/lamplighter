@@ -13,7 +13,12 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path, write_measured
-from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteEventLog,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.job_drafts import (
     DRAFTS_FOLDER,
@@ -190,7 +195,14 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
     run(set_jobs(connection, (NOTES, WATER)))
     ledger, saved = SqliteJobLedger(connection), Meddling(connection)
     book = FileLedger(tmp_path / "ledger.jsonl")
-    jobs = JobsParts(ledger, saved, store, NO_REPOS, InMemoryRolloutLedger())
+    jobs = JobsParts(
+        ledger,
+        saved,
+        store,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        SqliteChangeStore(connection),
+    )
     checks = ChecksParts(store / CHECKS_FOLDER, book)
     # A job's removal looks in the log for a run that has begun.
     log = SqliteEventLog(connection, {}, LIMIT)
@@ -213,6 +225,7 @@ def test_a_new_draft_is_listed_with_its_check_and_takes_the_strong_yes(
         None,
         (),
     )
+    assert shown.before is None
     assert shown.check_text is not None and shown.check_text.source == "outside"
     assert shown.check_text.text == SCRIPT.decode()
     assert (shown.strength, shown.level, len(shown.planted)) == (
@@ -268,6 +281,10 @@ def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
     # The check is new, so the change adds power after all.
     assert shown.level == "strong"
     assert shown.changed == ("limits", "check", "mode")
+    # The job as it is now stands beside it, so a card can say only what differs.
+    assert shown.before is not None
+    assert (shown.before.limits.steps, shown.job.limits.steps) == (NOTES.max_steps, 10)
+    assert shown.before.job_hash == shown.replaces
 
 
 def notes_with_its_check(edit: Edit) -> ScheduledJob:
