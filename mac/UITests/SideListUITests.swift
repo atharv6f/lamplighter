@@ -94,6 +94,8 @@ final class SideListUITests: XCTestCase {
         folder.rightClick()
         XCTAssertTrue(app.menuItems["Select its chats"].firstMatch.exists)
         app.menuItems["Rename"].firstMatch.click()
-        XCTAssertTrue(app.textFields["Folder name"].waitForExistence(timeout: drawn))
+        // While it holds the keyboard macOS doesn't call the field a text field.
+        let field = app.descendants(matching: .any)["Folder name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
     }
 }

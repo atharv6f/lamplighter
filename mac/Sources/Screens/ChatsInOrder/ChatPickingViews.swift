@@ -19,17 +19,11 @@ struct ChatsMenu: View {
 
     var body: some View {
         Menu {
-            if context.makesFolders {
-                Button(ChatsInOrderWords.newFolder.text) { context.chatsInOrder.nameAFolder() }
-            }
+            if context.makesFolders { newFolder }
             if context.managesChats {
-                Button(ChatsInOrderWords.selectChats.text) { context.chatsInOrder.pick() }
-                    .disabled(state.everyChat.isEmpty)
+                selectChats.disabled(state.everyChat.isEmpty)
                 Divider()
-                Button(ChatsInOrderWords.deleteAllChats.text, role: .destructive) {
-                    context.askToDelete(chats: state.everyChat.map(\.id), .all)
-                }
-                .disabled(state.everyChat.isEmpty || !state.hasEveryChat)
+                deleteAll.disabled(!canDeleteAll)
             }
         } label: {
             IconView(.more, size: .size15)
@@ -42,8 +36,34 @@ struct ChatsMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
+        // Without an element of its own a menu drawn as an icon isn't there
+        // at all for VoiceOver. It offers no press either, so what is in it
+        // is among the element's actions.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ChatsInOrderWords.moreAboutChats.text))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityActions {
+            if context.makesFolders { newFolder }
+            if context.managesChats, !state.everyChat.isEmpty { selectChats }
+            if context.managesChats, canDeleteAll { deleteAll }
+        }
     }
+
+    private var newFolder: some View {
+        Button(ChatsInOrderWords.newFolder.text) { context.chatsInOrder.nameAFolder() }
+    }
+
+    private var selectChats: some View {
+        Button(ChatsInOrderWords.selectChats.text) { context.chatsInOrder.pick() }
+    }
+
+    private var deleteAll: some View {
+        Button(ChatsInOrderWords.deleteAllChats.text, role: .destructive) {
+            context.askToDelete(chats: state.everyChat.map(\.id), .all)
+        }
+    }
+
+    private var canDeleteAll: Bool { !state.everyChat.isEmpty && state.hasEveryChat }
 }
 
 /// How many chats are ticked, in place of the switch between the lists, and
