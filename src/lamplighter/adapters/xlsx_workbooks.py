@@ -7,13 +7,13 @@
 import asyncio
 import io
 import re
-from collections.abc import Iterable, Iterator
 from datetime import datetime
 
 from xlsxwriter import Workbook as XlsxFile
 from xlsxwriter.format import Format
 from xlsxwriter.worksheet import Worksheet
 
+from lamplighter.core.excel_tab_names import excel_tab_names
 from lamplighter.ports import (
     MOST_GRID_COLUMNS,
     MOST_GRID_ROWS,
@@ -26,8 +26,6 @@ from lamplighter.ports import (
     Workbook,
 )
 
-_LONGEST_TAB_NAME = 31
-_NOT_IN_A_TAB_NAME = re.compile(r"[\[\]:*?/\\\x00-\x1f]")
 # XML has no way to write these, and one of them makes Excel call the whole file
 # damaged. XlsxWriter sees to a plain text, and not to a formula or its answer.
 _NOT_IN_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
@@ -62,7 +60,8 @@ def _written(book: Workbook) -> bytes:
     made_at = datetime.fromisoformat(book.made_at).replace(tzinfo=None)
     file.set_properties({"title": book.title, "created": made_at})
     styles = _Styles(file)
-    for name, tab in zip(_tab_names(book.tabs), book.tabs, strict=True):
+    names = excel_tab_names(tab.name for tab in book.tabs)
+    for name, tab in zip(names, book.tabs, strict=True):
         _write_tab(file.add_worksheet(name), tab, styles)
     file.close()
     return out.getvalue()
@@ -174,20 +173,3 @@ def _write_cell(
 
 def _plain(text: str) -> str:
     return _NOT_IN_XML.sub("", text)
-
-
-def _tab_names(tabs: Iterable[BookTab]) -> Iterator[str]:
-    """Give each tab a name Excel takes, with a number behind one that is used."""
-    used: set[str] = set()
-    for tab in tabs:
-        # Excel takes no quote at either end.
-        plain = _NOT_IN_A_TAB_NAME.sub(" ", tab.name).strip().strip("'").strip()
-        name = plain[:_LONGEST_TAB_NAME].rstrip(" '") or "Sheet"
-        count = 1
-        # Excel keeps "History" for itself.
-        while name.casefold() in used or name.casefold() == "history":
-            count += 1
-            behind = f" {count}"
-            name = (plain or "Sheet")[: _LONGEST_TAB_NAME - len(behind)] + behind
-        used.add(name.casefold())
-        yield name

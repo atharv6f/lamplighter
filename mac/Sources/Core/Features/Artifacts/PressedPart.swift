@@ -29,7 +29,7 @@ public struct PressedPart: Sendable, Equatable {
     static let mostMarked = 2_000
 
     init?(_ said: SaidPress, in shown: ShownArtifact) {
-        if shown.artifact.type == .sheet {
+        if shown.type == .sheet {
             guard let cell = PressedInSheet(said, in: shown.tables) else { return nil }
             self.init(said, on: cell.part, named: cell.name, about: cell.about, in: shown)
             return

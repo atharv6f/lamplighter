@@ -1,6 +1,7 @@
 """Names the part a comment is on, as you know it, such as by its heading."""
 
 from lamplighter.core.artifact_parts import ArtifactParts
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import ArtifactAt, ArtifactComment, Failure
 
 
@@ -24,7 +25,7 @@ async def comment_label(
             return then
         if then is not None and _has(then, part_id):
             named = then
-    form = artifacts.forms[now.head.type]
+    form = TabbedForm(artifacts.forms, now.head.type)
     return form.label(named, part_id) if _has(named, part_id) else None
 
 

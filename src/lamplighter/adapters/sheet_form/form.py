@@ -1,5 +1,6 @@
 """What a model writes a sheet as, and how a change of it becomes edits."""
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
@@ -34,11 +35,14 @@ from lamplighter.core.sheet import (
     MARK,
     NUMBER,
     TABLE,
+    CellForm,
+    SheetColumn,
     SheetMark,
     SheetNumber,
+    SheetRow,
     SheetTable,
-    read_sheet,
 )
+from lamplighter.core.sheet_beside import tables_elsewhere, tables_of
 from lamplighter.core.sheet_filter import showing
 from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.ports import (
@@ -61,6 +65,7 @@ from lamplighter.ports import (
 )
 
 _WORDS = {TABLE: "table", COLUMN: "column", NUMBER: "number", MARK: "mark", ROW: "row"}
+_BLANK_ROWS = 5
 # The lists a text for more parts of a table may hold.
 _PIECES = ("columns", "numbers", "marks", "rows")
 
@@ -87,14 +92,31 @@ class SheetForm:
         """What a model is told of how to write a sheet."""
         return HOW_TO
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         """Give the parts of a new sheet."""
-        found = _read(lambda problems: _tables(read_json(text), (), new_id, problems))
+        elsewhere = tables_elsewhere(others, ())
+
+        def read(problems: Problems) -> tuple[SheetTable, ...]:
+            return _tables(read_json(text), (), elsewhere, new_id, problems)
+
+        found = _read(read)
         if isinstance(found, Unreadable):
             # A model that wrote it wrong may not have read how to write one.
             return Unreadable((*found.problems, HOW_TO))
         # With nothing there before, every edit adds a part.
         edits = table_edits((), found, 0)
+        return tuple(edit for edit in edits if isinstance(edit, AddPart))
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give one table with a few columns and rows to type in."""
+        columns = tuple(
+            SheetColumn(new_id(), name, CellForm()) for name in ("A", "B", "C")
+        )
+        rows = tuple(SheetRow(new_id(), {}) for _ in range(_BLANK_ROWS))
+        table = SheetTable(new_id(), "Table", columns=columns, rows=rows)
+        edits = table_edits((), (table,), 0)
         return tuple(edit for edit in edits if isinstance(edit, AddPart))
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
@@ -116,7 +138,7 @@ class SheetForm:
         A piece of a table has all its columns and numbers, or its rows would
         say little.
         """
-        tables = read_sheet(at.parts)
+        tables = tables_of(at)
         if tuple(scope) == self.scope(at, None):
             return tables_written(tables)
         only = _table_with(tables, scope[0]) if len(scope) == 1 else None
@@ -131,7 +153,7 @@ class SheetForm:
 
         A row that is asked for comes with the rows after it.
         """
-        tables = read_sheet(at.parts)
+        tables = tables_of(at)
         first = 0
         if part_id is not None:
             row_id = part_id.partition(".")[0]
@@ -158,13 +180,14 @@ class SheetForm:
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that make the parts of a scope say `text`."""
-        tables = read_sheet(at.parts)
+        tables = tables_of(at)
+        elsewhere = tables_elsewhere(at.others, at.parts)
         rules: list[RowRule] = []
 
         def read(problems: Problems) -> tuple[SheetTable, ...]:
             value = read_json(text)
             if tuple(scope) == self.scope(at, None):
-                return _tables(value, tables, new_id, problems)
+                return _tables(value, tables, elsewhere, new_id, problems)
             table = _table_with(tables, scope[0]) if scope else None
             if table is None:
                 raise Unfit("That part is not in the sheet.")
@@ -195,7 +218,9 @@ class SheetForm:
         table and is put beside one goes into that table: a change can name
         only a part to put things after, and not one to put them in.
         """
-        tables = read_sheet(at.parts)
+        tables = tables_of(at)
+        elsewhere = tables_elsewhere(at.others, at.parts)
+        here_by_name = {table.name: table for table in tables}
 
         def read(problems: Problems) -> tuple[SheetTable, ...]:
             value = read_json(text)
@@ -203,7 +228,9 @@ class SheetForm:
             if place.parent is None and tables and not _is_table(value):
                 into = _inside(tables, place.after)
             if into.parent is None:
-                more = _tables(value, (), new_id, problems)
+                more = _tables(
+                    value, (), {**elsewhere, **here_by_name}, new_id, problems
+                )
                 ids = [table.part_id for table in tables]
                 here = ids.index(place.after) + 1 if place.after in ids else None
                 here = len(tables) if here is None else here
@@ -229,14 +256,18 @@ class SheetForm:
         """Give None: nothing in it is laid out by hand."""
         return None
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""
         return _WORDS.get(part.kind, "part")
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give nothing: the store takes them from the cells and the names."""
+        return ""
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
         """Give the name of a part. A row's is its key, or what it holds first."""
         row_id, _, column_id = part_id.partition(".")
-        table = _table_with(read_sheet(at.parts), row_id)
+        table = _table_with(tables_of(at), row_id)
         if table is None:
             return ""
         names = {
@@ -254,7 +285,7 @@ class SheetForm:
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give formulas with no answer, cells that don't fit, and equal keys."""
         found: list[str] = []
-        for table in read_sheet(at.parts):
+        for table in tables_of(at):
             values = await work_out(self.calculator, table, self.today())
             if isinstance(values, Failure):
                 return values
@@ -264,7 +295,7 @@ class SheetForm:
     async def results(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give each total and each number above a table, as you read it."""
         found: list[str] = []
-        tables = read_sheet(at.parts)
+        tables = tables_of(at)
         for table in tables:
             values = await work_out(self.calculator, table, self.today())
             if isinstance(values, Failure):
@@ -291,12 +322,14 @@ def _read(
 def _tables(
     value: JsonValue,
     known: Sequence[SheetTable],
+    elsewhere: Mapping[str, SheetTable],
     new_id: NewPartId,
     problems: Problems,
 ) -> tuple[SheetTable, ...]:
     """Read a whole sheet: one table alone, or `tables` with a list of them.
 
-    A table is the one there was by its name, or by being the only one.
+    A table is the one there was by its name, or by being the only one. Its formulas
+    can use the others of the text, and the tables `elsewhere`.
     """
     given = as_object(value, "A sheet")
     listed = as_list(given["tables"], "`tables`") if "tables" in given else [given]
@@ -305,15 +338,40 @@ def _tables(
             f"`{name[:40]}` can't stand beside `tables`. Put it in the table it is of."
         )
     left = {table.name: table for table in reversed(known)}
-    tables: list[SheetTable] = []
+    before: list[SheetTable] = []
     for each in listed:
         name = as_object(each, "A table").get("name")
         old = left.pop(name, None) if isinstance(name, str) else None
         if old is None and len(known) == len(listed) == 1:
             old = known[0]
-        old = old or SheetTable(new_id(), "")
-        tables.append(TableReader(old, new_id, problems).table(each))
-    return tuple(tables)
+        before.append(old or SheetTable(new_id(), ""))
+    read: dict[int, SheetTable] = {}
+    for at in _in_order_of_use(listed):
+        there = {**elsewhere, **{table.name: table for table in read.values()}}
+        old = replace(before[at], beside=there)
+        read[at] = TableReader(old, new_id, problems).table(listed[at])
+    return tuple(read[at] for at in range(len(listed)))
+
+
+def _in_order_of_use(listed: Sequence[JsonValue]) -> list[int]:
+    """Give the places of tables in a text, each after those its formulas name.
+
+    A budget may be written before the receipts it adds up.
+    """
+    names = [str(as_object(each, "A table").get("name")) for each in listed]
+    named = [json.dumps(each, ensure_ascii=False) for each in listed]
+    left = list(range(len(listed)))
+    order: list[int] = []
+    while left:
+        ready = [
+            at
+            for at in left
+            if not any(f"[{names[o]}!" in named[at] for o in left if o != at)
+        ]
+        # Two that name each other are read as they come, and the first is refused.
+        order += ready or left[:1]
+        left = [at for at in left if at not in order]
+    return order
 
 
 def _part_again(
@@ -331,7 +389,7 @@ def _part_again(
     for number in table.numbers:
         if number.part_id == part_id:
             # What the text leaves out stays, as for a column.
-            kept = number_written(number, table.names())
+            kept = number_written(number, table.names_in_formulas())
             given = {**kept, **as_object(value, "A number")}
             again = replace(reader.number(table, given), part_id=part_id)
             numbers = tuple(
@@ -340,7 +398,7 @@ def _part_again(
             return replace(table, numbers=numbers), None
     for mark in table.marks:
         if mark.part_id == part_id:
-            kept = mark_written(mark, table.names())
+            kept = mark_written(mark, table.names_in_formulas())
             given = {**kept, **as_object(value, "A mark")}
             again = replace(reader.mark(table, given), part_id=part_id)
             marks = tuple(

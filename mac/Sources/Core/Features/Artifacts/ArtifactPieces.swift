@@ -42,13 +42,13 @@ enum ArtifactPieces {
         func shown(_ parts: [ArtifactPart], _ tables: [ShownTable]) -> ShownArtifact {
             ShownArtifact(
                 artifact: first.artifact, version: first.version, look: first.look, parts: parts,
-                tables: tables)
+                tables: tables, tabs: first.tabs, tab: first.tab)
         }
         let artifact = first.artifact.id
-        if first.artifact.type == .sheet {
+        if first.typeShown == .sheet {
             let tables: Pieces<[ShownTable]> = await join("", next: 0) { start in
                 let params = SheetValuesParams(
-                    artifact: artifact, version: first.version, offset: start)
+                    artifact: artifact, version: first.version, tab: first.tab, offset: start)
                 return await loader.readOnce(Calls.sheetValues, params)
                     .map { ($0.tables, $0.nextOffset) }
             }
@@ -57,7 +57,7 @@ enum ArtifactPieces {
         let parts: Pieces<[ArtifactPart]> = await join(first.parts, next: first.nextOffset) {
             start in
             let params = ArtifactGetParams(
-                artifact: artifact, version: first.version, offset: start)
+                artifact: artifact, version: first.version, tab: first.tab, offset: start)
             return await loader.readOnce(Calls.artifactGet, params)
                 .map { ($0.parts, $0.nextOffset) }
         }

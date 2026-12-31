@@ -20,6 +20,7 @@ from lamplighter.adapters.whiteboards.board_parts import (
     KeptBoard,
     board_drafts,
     kept_board,
+    root_draft,
 )
 from lamplighter.ports import (
     LAST,
@@ -86,12 +87,18 @@ class WhiteboardForm:
         """Give the words on writing one."""
         return HOW_TO
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         """Give the parts of a new board."""
         board = read_board(text)
         if isinstance(board, Unreadable):
             return board
         return added(board_drafts(board), None, LAST, new_id)
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give a board with nothing on it."""
+        return added((root_draft("right"),), None, LAST, new_id)
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         """Give every part, or none for a part that is not there."""
@@ -169,7 +176,7 @@ class WhiteboardForm:
             return typed_edits(at, part, asked["text"])
         return by_hand_edits(at, asked, new_id) if part.kind == BOARD else None
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for a part."""
         if part.kind == BOARD:
             return "whiteboard"
@@ -177,6 +184,10 @@ class WhiteboardForm:
             return part.kind
         shape = part.settings.get("shape")
         return shape if shape in ("note", "text") else "box"
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give what the part says, for the search."""
+        return str(part.body.get("text", ""))
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
         """Give a box's words, a group's name, or the boxes an arrow joins."""

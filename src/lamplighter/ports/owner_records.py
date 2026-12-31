@@ -181,7 +181,15 @@ OFFERED_LOOK_VALUES: tuple[OfferedLook, ...] = (
 
 # What a change does to an artifact.
 type ArtifactChangeKind = Literal[
-    "replace", "write", "add", "remove", "move", "arrange"
+    "replace",
+    "write",
+    "add",
+    "remove",
+    "move",
+    "arrange",
+    "add_tab",
+    "name_tab",
+    "copy_tab",
 ]
 ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "replace",
@@ -190,6 +198,9 @@ ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "remove",
     "move",
     "arrange",
+    "add_tab",
+    "name_tab",
+    "copy_tab",
 )
 
 # Where a comment stands after one of its lines.
@@ -1328,6 +1339,20 @@ class Artifact:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactTab:
+    """A tab of an artifact."""
+
+    # Its id.
+    id: PartId
+
+    # What stands on it.
+    name: str
+
+    # What it holds.
+    type: ArtifactType
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactChangeAsked:
     """One change to an artifact. A part's text is written as its type is written in
     a chat: a row of a sheet is a JSON object of its cells by their columns' names,
@@ -1346,10 +1371,12 @@ class ArtifactChangeAsked:
     # For `replace`: the words in their place. Empty takes them out.
     new: str | None = None
 
-    # For `write` and `add`: the text.
+    # For `write`, `add` and `add_tab`: the text.
     text: str | None = None
 
-    # For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    # For `add`, `move` and `add_tab`: the id of the part to go after, or `first` or
+    # `last`. In an artifact with tabs, `first` and `last` are the ends of the tab of
+    # `part`.
     after: str | None = None
 
     # For `add` and `move`: the id of the part to go before.
@@ -1357,6 +1384,13 @@ class ArtifactChangeAsked:
 
     # For `arrange`: the settings that change, as the JSON text of an object.
     settings: str | None = None
+
+    # For `add_tab`: what the tab holds.
+    type: ArtifactType | None = None
+
+    # For `add_tab`, `name_tab` and `copy_tab`: what stands on the tab. Left out for a
+    # new one, it is a name with a number.
+    name: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1410,6 +1444,9 @@ class Comment:
 
     # The part it is on, which may be gone by now. Null for all of it.
     part: PartId | None = None
+
+    # The tab it is in. Null for an artifact without tabs.
+    tab: PartId | None = None
 
     # A few words that name the part, such as its heading. Null for all of it, and while
     # the service is down.
@@ -2611,6 +2648,10 @@ class DocumentRun:
 
     # The web page or mail address they lead to. Any other address is left out.
     link: str | None = None
+
+    # What they follow in a sheet of another tab: the id of a number above a table, or
+    # of a column with a total. The sheet then says what they are.
+    number: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4599,6 +4640,9 @@ class PageLayoutWanted:
     # The version to lay out.
     version: int
 
+    # The tab to lay out. Null when the artifact has no tabs.
+    tab: PartId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Phone:
@@ -6397,16 +6441,19 @@ UNIONS = {
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGetParams:
-    """One artifact with its look and its parts, as it is now or as it was at a
-    version. A long one comes in pieces: ask again with the `version` of the first
-    answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact
-    is `no_such`."""
+    """One artifact with its look and its parts, or those of one of its tabs, as it
+    is now or as it was at a version. A long one comes in pieces: ask again with the
+    `version` and the `tab` of the first answer and its `next_offset`, and join the
+    pieces of `parts`. A deleted artifact is `no_such`."""
 
     # Which.
     artifact: ArtifactId
 
     # The version to give. Left out, the newest.
     version: int | None = None
+
+    # The tab to give, by its id. Left out, or when it isn't there, the first one.
+    tab: PartId | None = None
 
     # Where to start in the text of the parts, in Unicode code points. Left out, at its
     # start.
@@ -6415,10 +6462,10 @@ class ArtifactGetParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGetReturns:
-    """One artifact with its look and its parts, as it is now or as it was at a
-    version. A long one comes in pieces: ask again with the `version` of the first
-    answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact
-    is `no_such`."""
+    """One artifact with its look and its parts, or those of one of its tabs, as it
+    is now or as it was at a version. A long one comes in pieces: ask again with the
+    `version` and the `tab` of the first answer and its `next_offset`, and join the
+    pieces of `parts`. A deleted artifact is `no_such`."""
 
     # What it is now.
     artifact: Artifact
@@ -6429,9 +6476,16 @@ class ArtifactGetReturns:
     # The look at that version.
     look: ArtifactLook
 
-    # A piece of the parts as JSON text. Whole, it is a list in reading order, each part
-    # before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at
-    # the top), `name`, `settings` and `body`.
+    # Its tabs at that version, in their order. None when it has no tabs.
+    tabs: tuple[ArtifactTab, ...]
+
+    # The tab given. Null for an artifact without tabs.
+    tab: PartId | None = None
+
+    # A piece of the parts as JSON text. The parts of a tab are given as those of an
+    # artifact without tabs. Whole, it is a list in reading order, each part before the
+    # parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top),
+    # `name`, `settings` and `body`.
     parts: str
 
     # Where the next piece starts. Null at the end.
@@ -8916,6 +8970,9 @@ class DocumentTypeParams:
 
     # The version it was typed into. Changes to other parts since then don't matter.
     version: int
+
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
 
     # What was typed, at most once for each part or cell.
     typed: tuple[DocumentTyped, ...]
@@ -11532,6 +11589,9 @@ class PageRowsParams:
     # Which page.
     page: ArtifactId
 
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
+
     # The version of the sheet, for the pieces after the first. Left out, the newest.
     version: int | None = None
 
@@ -11577,6 +11637,9 @@ class PageSaveParams:
 
     # Which page.
     page: ArtifactId
+
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
 
     # The version of the sheet whose rows the page has.
     version: int
@@ -11626,6 +11689,9 @@ class PageBrokeParams:
     # Which page.
     page: ArtifactId
 
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
+
     # The version that was open.
     version: int
 
@@ -11666,6 +11732,9 @@ class PageBehindParams:
 
     # Which page.
     page: ArtifactId
+
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
 
     # The table's name.
     table: str
@@ -12681,13 +12750,17 @@ class InstructionsSaveReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SheetValuesParams:
     """What each cell, total and number of a sheet shows, worked out now. It comes in
-    pieces as `artifact.get` does. `no_such` when the artifact is no sheet."""
+    pieces as `artifact.get` does. `no_such` when the artifact or the tab is no
+    sheet."""
 
     # Which sheet.
     artifact: ArtifactId
 
     # The version to show. Left out, the newest.
     version: int | None = None
+
+    # The tab it is in, by its id. Left out when the artifact has no tabs.
+    tab: PartId | None = None
 
     # Where to start in the text of the tables, in Unicode code points. Left out, at its
     # start.
@@ -12697,7 +12770,8 @@ class SheetValuesParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SheetValuesReturns:
     """What each cell, total and number of a sheet shows, worked out now. It comes in
-    pieces as `artifact.get` does. `no_such` when the artifact is no sheet."""
+    pieces as `artifact.get` does. `no_such` when the artifact or the tab is no
+    sheet."""
 
     # The version shown.
     version: int
@@ -12764,6 +12838,12 @@ class SheetBehindReturns:
     # Where its rows came from. Empty when nothing says so.
     came_from: tuple[RowsCameFrom, ...]
 
+    # The tab the number is in. Null for an artifact without tabs.
+    tab: PartId | None = None
+
+    # The other tabs whose rows it counts.
+    other_tabs: tuple[PartId, ...]
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -12804,14 +12884,17 @@ class SheetChoicesReturns:
 class ArtifactFileParams:
     """An artifact as a file, in pieces small enough for one line each. Nothing is
     saved on this Mac. Ask again with the `version` of the first answer and its
-    `next_offset`, and join the bytes. `no_such` when an artifact of its type can't
-    be made into such a file."""
+    `next_offset`, and join the bytes. `no_such` when what is in it can't be made
+    into such a file."""
 
     # Which.
     artifact: ArtifactId
 
     # The version to make the file from. Left out, the newest.
     version: int | None = None
+
+    # One tab alone, by its id. Left out, every tab that such a file can hold.
+    tab: PartId | None = None
 
     # What file.
     as_: ArtifactFile
@@ -12824,8 +12907,8 @@ class ArtifactFileParams:
 class ArtifactFileReturns:
     """An artifact as a file, in pieces small enough for one line each. Nothing is
     saved on this Mac. Ask again with the `version` of the first answer and its
-    `next_offset`, and join the bytes. `no_such` when an artifact of its type can't
-    be made into such a file."""
+    `next_offset`, and join the bytes. `no_such` when what is in it can't be made
+    into such a file."""
 
     # The version it was made from.
     version: int

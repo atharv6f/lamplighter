@@ -81,7 +81,7 @@ public enum ArtifactWords {
     public static let openAgain: AppWords = "Open again"
 
     /// What an artifact is. Nil for a kind this app does not know.
-    static func kind(_ type: ArtifactType) -> AppWords? {
+    public static func kind(_ type: ArtifactType) -> AppWords? {
         switch type {
         case .document: "Document"
         case .slides: "Slides"

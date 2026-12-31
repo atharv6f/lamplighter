@@ -77,7 +77,7 @@ def row_written(row: SheetRow, columns: Sequence[SheetColumn]) -> dict[str, Json
 
 def part_written(table: SheetTable, part_id: str) -> str:
     """Give one part under a table as a model writes it."""
-    names = table.names()
+    names = table.names_in_formulas()
     return _json(
         {
             **{c.part_id: column_written(c, names) for c in table.columns},
@@ -107,7 +107,7 @@ def row_label(table: SheetTable, row: SheetRow, this_year: int) -> str:
 
 def table_written(table: SheetTable) -> str:
     """Give a table as a model writes it, with each row on a line of its own."""
-    names = table.names()
+    names = table.names_in_formulas()
     pieces = [
         f'"name": {_json(table.name)}',
         *([f'"note": {_json(table.note)}'] if table.note else []),
@@ -150,7 +150,7 @@ def table_shown(
 
     `first` is the first row to show, and at most 100 are.
     """
-    names = table.names()
+    names = table.names_in_formulas()
     note = f": {table.note}" if table.note else ""
     lines = [f"Table {table.part_id} {table.name}{note}"]
     if values.why_not is not None:

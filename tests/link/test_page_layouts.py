@@ -31,7 +31,7 @@ def test_an_answer_reaches_the_caller_that_waits(tmp_path: Path) -> None:
 
     async def play() -> None:
         before = await _wanted(link)
-        wait = asyncio.create_task(waits.measured(ARTIFACT, 3))
+        wait = asyncio.create_task(waits.measured(ARTIFACT, 3, None))
         await asyncio.sleep(0)
         now = await _wanted(link)
         assert now.wanted == (

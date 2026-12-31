@@ -582,6 +582,7 @@ from lamplighter.core import (
     with_asking,
     with_asking_rule,
 )
+from lamplighter.core.following_numbers import FollowingNumbers
 from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.core.link.use_tally import OwnUse
@@ -3897,7 +3898,7 @@ def artifact_parts(
     )
     return ArtifactParts(
         stores.store,
-        stores.library,
+        FollowingNumbers(stores.library, sheets.calculator, sheets.today),
         stores.comments,
         {each.type: each for each in forms},
         workbooks,

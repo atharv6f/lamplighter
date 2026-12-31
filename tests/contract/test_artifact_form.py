@@ -126,7 +126,7 @@ def test_what_a_model_reads_has_ids_and_what_it_writes_has_none(
 def test_every_part_has_a_word_and_a_short_label(case: FormCase) -> None:
     at = made(case.form, case.text)
     for part in at.parts:
-        assert case.form.word(part)
+        assert case.form.word(at, part)
         label = case.form.label(at, part.part_id)
         assert label and len(label) <= 256 and "\n" not in label
 

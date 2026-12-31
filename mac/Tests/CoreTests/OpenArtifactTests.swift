@@ -28,7 +28,7 @@ private func onePage(_ html: String) -> String {
 
 private func piece(_ parts: String, version: Int = 1, next: Int? = nil) -> ArtifactGetReturns {
     ArtifactGetReturns(
-        artifact: artifact(version: version), version: version, look: look, parts: parts,
+        artifact: artifact(version: version), version: version, look: look, tabs: [], parts: parts,
         nextOffset: next, rev: Rev(rawValue: "r\(version)"), atPos: 1)
 }
 
@@ -281,8 +281,8 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     let opened = await Opened()
     await opened.answerFirst(
         ArtifactGetReturns(
-            artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
-            nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+            artifact: artifact(.sheet, version: 3), version: 3, look: look, tabs: [],
+            parts: "[", nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
     // The screen follows the answer, and so does a change saved from it.
     async let rest: Void = opened.open.follow()
     async let same: Void = opened.open.follow()

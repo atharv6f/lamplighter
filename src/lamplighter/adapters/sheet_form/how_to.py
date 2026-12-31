@@ -28,7 +28,11 @@ formula: in each row (`formula`), below a column (`total`), or above the table \
 =SUM([Amount])*0.2.
 - A sum for each kind, person or month goes in `numbers` of the table that has the \
 rows, one number for each, with SUMIF or SUMIFS. It then counts the rows added later \
-too. Never make a second table for such sums: a formula reaches only its own table.
+too. Never make a second table only for such sums.
+- A table with something of its own for each kind, such as a budget, can use the rows \
+of another: "=SUMIFS([Receipts!Amount],[Receipts!What for],[What for])". A whole \
+column of another table is written with that table's name and "!", always in a \
+function. A table in another tab goes by the name of its tab.
 - A sum for this week, from Monday on, is \
 "=SUMIFS([Amount],[Date],\\">=\\"&TODAY()-WEEKDAY(TODAY(),3))". For this month it is \
 "=SUMIFS([Amount],[Date],\\">\\"&EOMONTH(TODAY(),-1))".

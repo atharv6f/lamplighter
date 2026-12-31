@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from lamplighter.adapters.sqlite.artifact_words import hide_words, show_words
 from lamplighter.ports import (
     ROW,
+    TAB,
 )
 
 
@@ -181,6 +182,16 @@ class PartRows:
             "SELECT part_id FROM artifact_layouts WHERE artifact_id = ?"
             " AND parent IS ? AND until IS NULL ORDER BY place",
             (self.artifact_id, part_id),
+        )
+
+    def in_no_tab(self) -> tuple[str, ...]:
+        """Give the parts at the top beside a tab that are none themselves."""
+        return self._ids(
+            "SELECT part_id FROM artifact_layouts WHERE artifact_id = ?1"
+            " AND parent IS NULL AND until IS NULL AND kind != ?2"
+            " AND EXISTS (SELECT 1 FROM artifact_layouts WHERE artifact_id = ?1"
+            " AND parent IS NULL AND until IS NULL AND kind = ?2)",
+            (self.artifact_id, TAB),
         )
 
     def under(self, part_id: str) -> tuple[str, ...]:

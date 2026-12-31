@@ -12,6 +12,7 @@ import Observation
 let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "ArtifactLook": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactLook.self, from: $0)) },
     "Artifact": { try JSONEncoder().encode(try JSONDecoder().decode(Artifact.self, from: $0)) },
+    "ArtifactTab": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactTab.self, from: $0)) },
     "ArtifactChangeAsked": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeAsked.self, from: $0)) },
     "MarkedWords": { try JSONEncoder().encode(try JSONDecoder().decode(MarkedWords.self, from: $0)) },
     "CommentLine": { try JSONEncoder().encode(try JSONDecoder().decode(CommentLine.self, from: $0)) },

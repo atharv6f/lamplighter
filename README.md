@@ -150,6 +150,10 @@ You can type into a document in the app, and what you type is saved as an edit o
 
 Write "@" at the end of a message to link an artifact. The model gets its id and title, and reads it with `read_artifact`.
 
+An artifact can hold several tabs, each a document, a sheet, slides, a page or a whiteboard. You add, rename, copy, move and delete them in the app, and the model does the same with `change_artifact`. A formula can use a table of another tab, as in `=SUM([Costs!Amount])`, and a document can hold a number that goes on following a sheet beside it. All tabs together are saved as one PDF, or as a folder with a file for each kind. A number in a Word file is as it was when the file was saved.
+
+A tab is a part of the kind `tab` with the parts of what it holds under it, and the forms work on one tab as if it were the whole artifact. That is in `src/lamplighter/core/artifact_tabs.py`.
+
 Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`, and that of slides in `src/lamplighter/adapters/slides/`.
 
 Slides are small pages of 1920 by 1080 pixels, which the model lays out freely with the few tags and the plain CSS the form takes. After each save the Mac app draws them off the screen and tells the service where everything stands. The service tells the model what runs off a slide, lies on something else or can't be read. With the app closed the model is told that nobody looked. What the app measured is also what the PowerPoint file is made from, in `src/lamplighter/adapters/powerpoint/`: its text, tables and charts can be changed in PowerPoint.

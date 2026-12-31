@@ -126,7 +126,7 @@ async def _save(
         ArtifactChange(
             artifact_id=landing.comment.artifact_id,
             change_id=change.message_id,
-            edits=edits,
+            edits=change.saved_as(edits),
             by=landing.by,
             asker=landing.asker,
             outside=end.outside,
@@ -181,4 +181,4 @@ def _word(landing: Landing) -> str | None:
     # None for a comment on everything, which has no one part to name.
     change, part_id = landing.change, landing.comment.part_id
     part = next((p for p in change.at.parts if p.part_id == part_id), None)
-    return None if part is None else change.form.word(part)
+    return None if part is None else change.form.word(change.at, part)

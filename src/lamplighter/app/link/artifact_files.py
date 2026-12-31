@@ -5,9 +5,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
-from lamplighter.app.link.artifacts import artifact_at
+from lamplighter.app.link.artifacts import artifact_at, tab_in
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.sheets import not_worked_out, owner_day
+from lamplighter.core.artifact_tabs import tab_holding, types_in
 from lamplighter.ports import ArtifactAt, ArtifactType, Failure
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -27,6 +28,7 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
     "web_page": ".html",
 }
 
+_NO_TAB = "The artifact has no such tab."
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 
@@ -45,7 +47,8 @@ class StoreFailed:
     failure: Failure
 
 
-# Makes a file from an artifact on a day. The same artifact on the same day
+# Makes a file from an artifact on a day. With tabs it is made of every tab whose
+# type it is for. The same artifact on the same day
 # gives the same bytes, so its pieces fit together.
 type MakeFile = Callable[
     [ArtifactAt, date], Awaitable[bytes | Zipped | StoreFailed | Failure]
@@ -69,7 +72,13 @@ async def artifact_file(
     at = await artifact_at(context, params.artifact, params.version)
     if isinstance(at, Refusal | Failure):
         return at
-    make = context.own.get(FileMakers).by_type.get((at.head.type, params.as_))
+    title = at.head.title
+    if params.tab is not None:
+        named, at = tab_holding(at, params.tab), tab_in(at, params.tab)
+        if isinstance(at, Refusal) or named is None:
+            return refusal("no_such", _NO_TAB)
+        title = f"{title} - {named.name}"
+    make = _maker(context, at, params.as_)
     if make is None:
         return refusal("no_such", _NO_FILE)
     made = await make(at, owner_day(context))
@@ -86,12 +95,20 @@ async def artifact_file(
     end = offset + MOST_PIECE_BYTES
     return ArtifactFileReturns(
         version=at.version,
-        name=file_name(at.head.title, ending),
+        name=file_name(title, ending),
         size=len(made),
         base64=base64.b64encode(made[offset:end]).decode("ascii"),
         next_offset=end if end < len(made) else None,
         at_pos=at_pos,
     )
+
+
+def _maker(
+    context: LinkContext, at: ArtifactAt, wanted: ArtifactFile
+) -> MakeFile | None:
+    """Give what makes the file of all in it that such a file can hold."""
+    by_type, held = context.own.get(FileMakers).by_type, types_in(at, None)
+    return next((by_type[t, wanted] for t in held if (t, wanted) in by_type), None)
 
 
 def file_name(title: str, ending: str) -> str:

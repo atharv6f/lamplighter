@@ -51,10 +51,10 @@ private func text(_ words: String, _ source: TextSource = .you) -> MarkedText {
 /// A comment whose lines are in these states, a minute apart.
 private func comment(
     _ name: String, _ states: CommentState..., on place: Int? = 1, from minute: Int = 0,
-    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil
+    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil, tab: PartId? = nil
 ) -> LinkRecords.Comment {
     LinkRecords.Comment(
-        id: CommentId(rawValue: name), artifact: id, part: place.map(part),
+        id: CommentId(rawValue: name), artifact: id, part: place.map(part), tab: tab,
         label: place == nil ? nil : "What to bring", session: chat, changed: changed,
         parts: parts.map(part),
         lines: states.enumerated().map { place, state in
@@ -179,13 +179,15 @@ private func comment(
     let acts = ActRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd: PipeFarEnd
     let comments: ChatComments
+    let tabs: ArtifactTabs
     let beside: CommentedArtifact
 
     init() async {
         farEnd = await acts.link.connect()
         comments = ChatComments(session: chat, acts: acts.runner, loader: acts.link.loader)
+        tabs = ArtifactTabs(id, loader: acts.link.loader, acts: nil)
         beside = CommentedArtifact(
-            of: OpenArtifact(id, loader: acts.link.loader), beside: comments,
+            of: tabs, beside: comments,
             loader: acts.link.loader)
     }
 
@@ -500,4 +502,43 @@ private func comment(
     #expect(rig.beside.partToShow == part(2).rawValue)
     rig.comments.closed(id)
     #expect(rig.comments.shown == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func commentsStandBesideTheirOwnTab() async throws {
+    let rig = await Beside()
+    let plan = PartId(rawValue: "p-0000000000a1"), map = PartId(rawValue: "p-0000000000a2")
+    let gone = PartId(rawValue: "p-0000000000a3")
+    await rig.holds([
+        comment("c1", .waiting, tab: plan), comment("c2", .waiting, on: 2, tab: map),
+        comment("c3", .waiting, tab: gone), comment("c4", .waiting, on: nil),
+    ])
+    async let read: Void = rig.acts.link.loader.open(Calls.artifactGet, rig.tabs.open.read)
+    let given = try shown()
+    await rig.answer(
+        ArtifactGetReturns(
+            artifact: given.artifact, version: given.version, look: given.look,
+            tabs: [
+                ArtifactTab(id: plan, name: "Plan", type: .document),
+                ArtifactTab(id: map, name: "Map", type: .document),
+            ],
+            tab: plan, parts: "[]", rev: Rev(rawValue: "1"), atPos: 1))
+    await read
+    await rig.tabs.open.follow()
+    // One of a tab that is gone, and one on the whole, are beside every tab.
+    #expect(rig.beside.cards.cards.map(\.id.rawValue).sorted() == ["c1", "c3", "c4"])
+    #expect(rig.beside.tabToShow == nil)
+    rig.beside.heard(#"{"say":"scrolled","to":"40"}"#)
+
+    // Gone to from the chat, its tab comes first and then its part.
+    rig.comments.show(CommentId(rawValue: "c2"), on: id)
+    #expect(rig.beside.tabToShow == map && rig.beside.partToShow == nil)
+    rig.tabs.show(map)
+    #expect(rig.beside.tabToShow == nil && rig.beside.partToShow == part(2).rawValue)
+    #expect(rig.beside.cards.cards.map(\.id.rawValue).sorted() == ["c2", "c3", "c4"])
+    #expect(rig.beside.scrolledTo == nil)
+    rig.tabs.show(plan)
+    #expect(rig.beside.scrolledTo == "40")
+    // Its tab isn't there any more, so none is looked for.
+    rig.comments.show(CommentId(rawValue: "c3"), on: id)
+    #expect(rig.beside.tabToShow == nil)
 }

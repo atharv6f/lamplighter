@@ -43,6 +43,14 @@ enum DocumentStyle {
             li{margin-bottom:\(room / 3)em}
             li>ul,li>ol{margin:\(room / 3)em 0 0}
             a{color:var(--accent);text-underline-offset:2px}
+            .number{cursor:pointer;border-bottom:1.5px solid var(--accent);border-radius:1px}
+            .number:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            .card{position:absolute;z-index:2;width:270px;padding:14px 18px;background:var(--page);\
+            border:1px solid var(--line);border-radius:max(var(--corners),10px);\
+            box-shadow:0 12px 32px -12px rgb(0 0 0/.3);font-size:.95em;line-height:1.45}
+            .card :is(h2,p){margin:0;font:inherit}.card h2{font-weight:600}.card p{color:var(--quiet)}
+            .card button{margin-top:6px;padding:0;border:0;background:none;color:var(--accent);\
+            font:inherit;font-weight:600;cursor:pointer}
             .note{background:var(--shade);border-radius:max(var(--corners),6px);padding:12px 16px}
             blockquote{border-left:2px solid var(--line);padding-left:16px;color:var(--quiet)}
             hr{border:0;border-top:1px solid var(--line);margin:\(2 * room)em 0}
@@ -69,6 +77,7 @@ enum DocumentStyle {
             aside{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);\
             max-width:36em;padding:10px 16px;background:var(--text);color:var(--page);\
             border-radius:8px;font-size:.92em}
+            .tab{color:var(--quiet);font-size:.9em}
             .why{color:var(--quiet);font-size:.9em}
             figure{margin:\(1.6 * room)em 0 \(1.8 * room)em}
             figure figcaption{font-weight:600;margin-bottom:.4em}
@@ -90,7 +99,7 @@ enum DocumentStyle {
             stroke-linecap:round}
             .s2.line,.s3.line{stroke-dasharray:2 5}
             .dot{fill:var(--c);stroke:var(--page);stroke-width:2}
-            @media print{.why{display:none}main{max-width:none;padding:0}\
+            @media print{.why,.card{display:none}.number{border:0}main{max-width:none;padding:0}\
             section{display:inline-block;width:100%;vertical-align:top}\
             figure,tr,.note,li,h1,h2,h3,h4{break-inside:avoid}\
             section:first-child>:first-child{margin-top:0}\

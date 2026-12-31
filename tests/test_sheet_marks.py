@@ -138,7 +138,7 @@ def test_a_mark_is_made_with_the_sheet_and_read_as_it_was_written() -> None:
     assert json.loads(FORM.written(at, (the(at, "Large"),))) == OVER_50
     assert rewritten(at, None, text) == ()
     part = next(each for each in at.parts if each.name == "Large")
-    assert (FORM.word(part), FORM.label(at, part.part_id)) == ("mark", "Large")
+    assert (FORM.word(at, part), FORM.label(at, part.part_id)) == ("mark", "Large")
 
 
 def test_a_model_reads_which_rows_are_marked() -> None:

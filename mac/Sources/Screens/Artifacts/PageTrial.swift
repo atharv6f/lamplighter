@@ -11,8 +11,8 @@ import WebKit
 @MainActor func tried(_ shown: ShownArtifact, loader: ReadLoader) async -> String? {
     guard let html = ArtifactPages.text(of: shown) else { return nil }
     let page = LoadedPage(
-        html, of: shown.artifact.id, version: shown.version, loader: loader, acts: nil,
-        timeLimit: .seconds(2))
+        html, of: shown.artifact.id, tab: shown.tab, version: shown.version, loader: loader,
+        acts: nil, timeLimit: .seconds(2))
     // A page that is still at work when its time is over stops here.
     defer { page.walled.close() }
     let opened = await page.opensOutOfSight(size: CGSize(width: 900, height: 800))

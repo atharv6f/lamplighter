@@ -23,6 +23,8 @@ import Words
     /// Reads the sheet again.
     private let readAgain: @MainActor () async -> Void
     private let now: @MainActor () -> Date
+    /// Shows another tab of the artifact.
+    private let openTab: @MainActor (PartId) -> Void
     /// The change before, which the next one waits for.
     private var saving: Task<ToldPage?, Never>?
 
@@ -30,9 +32,11 @@ import Words
     public init(
         _ shown: ShownArtifact, loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> Date = { .now },
+        openTab: @escaping @MainActor (PartId) -> Void = { _ in },
         readAgain: @escaping @MainActor () async -> Void
     ) {
         self.now = now
+        self.openTab = openTab
         self.shown = shown
         self.loader = loader
         self.acts = acts
@@ -65,6 +69,14 @@ import Words
     /// Does what the page's script says the owner did. It gives what to tell
     /// the page, or nil when the page has no such thing.
     public func hear(_ text: String) async -> ToldPage? {
+        if let tab = shown.tab(askedBy: text) {
+            openTab(tab)
+            return nil
+        }
+        return await does(text)
+    }
+
+    private func does(_ text: String) async -> ToldPage? {
         switch SheetSaid(text, in: shown.tables) {
         case .pressed(let part): await behind(part)
         case .wrote(let row, let column, let typed):
@@ -255,6 +267,6 @@ import Words
                 function: "refused",
                 text: SheetScript.why(part, SheetWords.couldNotWorkOut.text))
         }
-        return ToldPage(function: "behind", text: SheetScript.card(part, found))
+        return ToldPage(function: "behind", text: SheetScript.card(part, found, tabs: shown.tabs))
     }
 }

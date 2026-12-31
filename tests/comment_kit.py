@@ -61,13 +61,21 @@ class PlainForm:
     type: ArtifactType = "document"
     how_to: str = "Leave an empty line between paragraphs."
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         if UNREADABLE in text:
             return Unreadable(("A paragraph can't look like a tag.",))
         return tuple(
             AddPart(new_id(), "text", None, LAST, {"md": each}, each)
             for each in _paragraphs(text)
         )
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        return (AddPart(new_id(), "text", None, LAST, {"md": ""}),)
+
+    def words(self, part: ArtifactPart) -> str:
+        return str(part.body["md"])
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         found: set[str | None] = {part_id}
@@ -127,7 +135,7 @@ class PlainForm:
         del at
         return ()
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         return "paragraph"
 
     def label(self, at: ArtifactAt, part_id: str) -> str:

@@ -86,7 +86,10 @@ def test_what_you_draw_is_added_where_you_drew_it() -> None:
     drawing = after.parts[-1]
     assert drawing.kind == "drawing"
     assert drawing.body == {"points": [[0, 0], [5.5, 5]]}
-    assert FORM.word(drawing) == "drawing" and FORM.word(part(after, "b8")) == "text"
+    assert (
+        FORM.word(after, drawing) == "drawing"
+        and FORM.word(after, part(after, "b8")) == "text"
+    )
     assert FORM.label(after, drawing.part_id) == "A drawing"
 
 

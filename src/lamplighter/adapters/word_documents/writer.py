@@ -20,12 +20,14 @@ from lamplighter.adapters.word_documents.diagrams import add_diagram
 from lamplighter.adapters.word_documents.lists import WordLists
 from lamplighter.adapters.word_documents.tables import add_table
 from lamplighter.adapters.word_documents.words import clean, tick_box, write_words
+from lamplighter.core.artifact_tabs import held_as
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactPart,
     Failure,
     JsonValue,
     LaidOutDiagram,
+    Look,
     needs_places,
 )
 
@@ -43,7 +45,8 @@ class WordDocuments:
         """Make the file on a thread, since a long one takes seconds."""
         missing = [
             part.part_id
-            for part in at.parts
+            for _, document in held_as(at, "document")
+            for part in document.parts
             if needs_places(part) and part.part_id not in diagrams
         ]
         if missing:
@@ -60,7 +63,9 @@ def _written(at: ArtifactAt, diagrams: Mapping[str, LaidOutDiagram]) -> bytes:
     file = docx.Document()
     _unname(file)
     styles.set_styles(file, at.look)
-    _Body(file, at, diagrams).write()
+    body = _Body(file, at.look, diagrams)
+    for name, document in held_as(at, "document"):
+        body.write(document.parts, name)
     out = io.BytesIO()
     file.save(out)
     return _with_no_times(out.getvalue())
@@ -91,28 +96,34 @@ def _with_no_times(data: bytes) -> bytes:
 
 
 class _Body:
-    """Writes the parts of one document into one file, in their order."""
+    """Writes the parts of documents into one file, in their order."""
 
     def __init__(
         self,
         file: Document,
-        at: ArtifactAt,
+        look: Look,
         diagrams: Mapping[str, LaidOutDiagram],
     ) -> None:
         self._file = file
-        self._look = at.look
-        self._parts = at.parts
+        self._look = look
         self._lists = WordLists(file)
         self._diagrams = diagrams
         self._drawings = 0
-        self._room = Pt(styles.room(at.look))
+        self._tabs = 0
+        self._room = Pt(styles.room(look))
         section = file.sections[0]
         sides = (section.left_margin or 0) + (section.right_margin or 0)
         self._wide = Emu((section.page_width or 0) - sides)
 
-    def write(self) -> None:
-        title = _title(self._parts)
-        for part in self._parts:
+    def write(self, parts: tuple[ArtifactPart, ...], tab: str) -> None:
+        """Write one document. One in a tab starts on a page under the tab's name."""
+        if tab:
+            self._lists.end(self._room)
+            name = self._file.add_paragraph(clean(tab), styles.TAB)
+            name.paragraph_format.page_break_before = self._tabs > 0
+            self._tabs += 1
+        title = _title(parts)
+        for part in parts:
             if part.kind != "item":
                 self._lists.end(self._room)
             if part is title:

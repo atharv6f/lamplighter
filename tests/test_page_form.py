@@ -124,7 +124,7 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
     make_page(world.store, world.library)
     trial = MadeUpTrial()
     assert faults(world, trial) == ""
-    assert trial.tried == [("a-00000000000a", 1)]
+    assert trial.tried == [("a-00000000000a", 1, None)]
 
 
 @pytest.mark.parametrize(

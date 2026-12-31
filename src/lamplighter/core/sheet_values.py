@@ -3,6 +3,8 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import partial
+from itertools import chain
 from typing import cast
 
 from lamplighter.core.sheet import (
@@ -13,6 +15,7 @@ from lamplighter.core.sheet import (
     day_number,
     day_of,
 )
+from lamplighter.core.sheet_beside import tables_used
 from lamplighter.core.sheet_formula import (
     BadFormula,
     Call,
@@ -48,7 +51,7 @@ class TableValues:
     worked out, and then only what was typed is there.
     """
 
-    rows: tuple[tuple[WorkedOut, ...], ...]
+    rows: "Cells"
     totals: Mapping[str, WorkedOut]
     numbers: Mapping[str, WorkedOut]
     why_not: str | None = None
@@ -71,47 +74,94 @@ def letters(place: int) -> str:
 class Places:
     """Where a table's columns and rows stand, to write a formula with places.
 
-    `first` is the number of the first row, and `last` of the last one.
+    `first` is the number of the first row, and `last` of the last one. `beside` has
+    the place of each whole column of another table that a formula can use.
     """
 
     columns: Mapping[str, str]
     first: int
     last: int
+    beside: Mapping[str, str] = field(default_factory=dict[str, str])
 
     def of(self, named: Named, row: int | None) -> str:
         """Give the place of a whole column, or of its cell in the row."""
         letter = self.columns.get(named.column)
-        if letter is None:
-            return "#REF!"
-        if named.whole:
-            return f"${letter}${self.first}:${letter}${self.last}"
-        return f"{letter}{row}"
+        if letter is not None:
+            return self.whole(letter) if named.whole else f"{letter}{row}"
+        return self.beside.get(named.column, GONE.code) if named.whole else GONE.code
+
+    def whole(self, letter: str) -> str:
+        """Give the place of all rows of a column."""
+        return f"${letter}${self.first}:${letter}${self.last}"
+
+    def wholes(self) -> dict[str, str]:
+        """Give the place of each whole column of the table, by its id."""
+        return {part_id: self.whole(letter) for part_id, letter in self.columns.items()}
 
 
-def places_of(columns: Sequence[SheetColumn], rows: int, first: int) -> Places:
-    """Give the places of a table whose first of `rows` rows is number `first`."""
-    named = {column.part_id: letters(at) for at, column in enumerate(columns)}
+def places_of(
+    columns: Sequence[SheetColumn], rows: int, first: int, left: int = 0
+) -> Places:
+    """Give the places of a table whose first of `rows` rows is number `first`.
+
+    `left` is how many columns stand to the left of it.
+    """
+    named = {column.part_id: letters(at) for at, column in enumerate(columns, left)}
     # A column of no rows still needs a cell to name, which is empty.
     return Places(named, first, first + max(rows, 1) - 1)
+
+
+type Cells = tuple[tuple[WorkedOut, ...], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class GridAnswers:
+    """What the cells of a grid came to.
+
+    `rows` are each table's own, by its id. `below` are the cells below the rows, and
+    `asked` the columns that were asked for beside them.
+    """
+
+    rows: Mapping[str, Cells]
+    below: tuple[WorkedOut, ...]
+    asked: Cells = ()
 
 
 @dataclass
 class TableGrid:
     """The cells to hand to the calculator: the table's rows, then all the rest.
 
-    What stands below the rows is one cell each, in the first column. A part
-    of a row's formula that is the same for every row, such as `SUM([Cost])`,
-    gets such a cell too. Otherwise each of 5,000 rows would add up 5,000.
+    The other tables its formulas use stand to the right of it. What stands below
+    the rows is one cell each, in the first column. A part of a row's formula that
+    is the same for every row, such as `SUM([Cost])`, gets such a cell too.
+    Otherwise each of 5,000 rows would add up 5,000.
     """
 
     table: SheetTable
     today: date
-    places: Places = field(init=False)
+    tables: Mapping[str, tuple[SheetTable, Places]] = field(init=False)
     _below: dict[str, int] = field(default_factory=dict[str, int])
 
     def __post_init__(self) -> None:
         """Work out where everything stands."""
-        self.places = places_of(self.table.columns, len(self.table.rows), 1)
+        left = 0
+        laid: list[tuple[SheetTable, Places]] = []
+        for table in (self.table, *tables_used(self.table)):
+            laid.append((table, places_of(table.columns, len(table.rows), 1, left)))
+            left += len(table.columns)
+        whole = {
+            part_id: place
+            for _, places in laid
+            for part_id, place in places.wholes().items()
+        }
+        self.tables = {
+            table.part_id: (table, replace(places, beside=whole))
+            for table, places in laid
+        }
+
+    @property
+    def _last(self) -> int:
+        return max(places.last for _, places in self.tables.values())
 
     def below(self, formula: str) -> int:
         """Give a formula a cell of its own, and say which one it is, from 0."""
@@ -121,8 +171,12 @@ class TableGrid:
         """Give a cell of its own to a formula that belongs to no row."""
         return self.below(self.text(tree, None))
 
-    def text(self, tree: Node, row: int | None) -> str:
-        """Write a formula with places. What is the same in each row is shared."""
+    def text(self, tree: Node, row: int | None, table_id: str | None = None) -> str:
+        """Write a formula with places. What is the same in each row is shared.
+
+        `table_id` is the table whose row it is, when it isn't the grid's own.
+        """
+        places = self.tables[table_id or self.table.part_id][1]
 
         def shared(call: Call) -> str | None:
             if call.name == "TODAY":
@@ -132,23 +186,54 @@ class TableGrid:
                 return None
             return self.place_below(self.below(self.text(call, None)))
 
-        return written(tree, lambda named: self.places.of(named, row), shared)
+        return written(tree, lambda named: places.of(named, row), shared)
 
     def place_below(self, at: int) -> str:
         """Give the place of a cell below the rows."""
-        return f"$A${self.places.last + 1 + at}"
+        return f"$A${self._last + 1 + at}"
 
     async def worked_out(
-        self, calculator: SheetCalculator, rows: Sequence[Sequence[CellValue | Formula]]
-    ) -> tuple[tuple[tuple[WorkedOut, ...], ...], tuple[WorkedOut, ...]] | Failure:
-        """Give the rows with their answers, and the cells below them."""
-        filled = tuple(map(tuple[CellValue | Formula, ...], rows)) or ((),)
+        self, calculator: SheetCalculator, asked: Sequence[Sequence[Formula]] = ()
+    ) -> GridAnswers | Failure:
+        """Give what each cell comes to. `asked` are more columns, at the right."""
+        held = [
+            row_cells(table, partial(self.text, table_id=part_id))
+            for part_id, (table, _) in self.tables.items()
+        ]
+        widths = [len(table.columns) for table, _ in self.tables.values()]
+        lines = (
+            (
+                *chain.from_iterable(
+                    rows[at] if at < len(rows) else (None,) * width
+                    for rows, width in zip(held, widths, strict=True)
+                ),
+                *(column[at] if at < len(column) else None for column in asked),
+            )
+            for at in range(self._last)
+        )
+        rows = tuple(lines)
         below = tuple((Formula(f"={text}"),) for text in self._below)
-        found = await calculator.work_out((*filled, *below))
+        found = await calculator.work_out((*rows, *below))
         if isinstance(found, Failure):
             return found
-        last = self.places.last
-        return found[: len(rows)], tuple(row[0] for row in found[last:])
+        return self._answers(found, [len(column) for column in asked])
+
+    def _answers(self, found: Cells, asked: Sequence[int]) -> GridAnswers:
+        """Take what the calculator gave apart again."""
+        rows: dict[str, Cells] = {}
+        left = 0
+        for part_id, (table, _) in self.tables.items():
+            right = left + len(table.columns)
+            rows[part_id] = tuple(row[left:right] for row in found[: len(table.rows)])
+            left = right
+        return GridAnswers(
+            rows,
+            tuple(row[0] for row in found[self._last :]),
+            tuple(
+                tuple(row[left + at] for row in found[:length])
+                for at, length in enumerate(asked)
+            ),
+        )
 
 
 def _same_in_each_row(call: Call) -> bool:
@@ -211,7 +296,6 @@ async def work_out(
     """Work out all that a table shows."""
     marked = _with_marks(table)
     grid = TableGrid(marked, today)
-    rows = row_cells(marked, grid.text)
     asked = {
         column.part_id: (column.total, column.form)
         for column in table.columns
@@ -223,10 +307,10 @@ async def work_out(
         tree = read_saved_formula(formula, in_row=False)
         if not isinstance(tree, BadFormula):
             below[part_id] = grid.total(tree)
-    found = await grid.worked_out(calculator, rows)
+    found = await grid.worked_out(calculator)
     if isinstance(found, Failure):
         return found
-    cells, others = found
+    cells, others = found.rows[table.part_id], found.below
     answers = {
         part_id: shown_value(others[below[part_id]], form) if part_id in below else GONE
         for part_id, (_, form) in asked.items()

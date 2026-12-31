@@ -86,6 +86,22 @@ let sheetLook = ArtifactLook(
     ] { #expect(said(text) == nil, "\(text)") }
 }
 
+@Test func aCardLeadsToTheOtherTabsItsNumberIsFrom() throws {
+    let tabs = [("p-0000000000a1", "Costs"), ("p-0000000000a2", "Trips")].map {
+        ArtifactTab(id: PartId(rawValue: $0), name: $1, type: .sheet)
+    }
+    let found = SheetBehindReturns(
+        name: "Meals", shown: "$54.80", parts: [], cameFrom: [],
+        otherTabs: [tabs[1].id, PartId(rawValue: "p-0000000000a9")], atPos: 1)
+    let card = SheetScript.card("p-000000000010", found, tabs: tabs)
+    let read = try JSONDecoder().decode([String: Json].self, from: Data(card.utf8))
+    #expect(
+        read["tabs"]
+            == .array([
+                .object(["tab": .string("p-0000000000a2"), "words": .string("Open Trips")])
+            ]))
+}
+
 @Test func aCardSaysThePartsTheRowsAndWhereTheyCameFrom() throws {
     let rows = [RowBehind(part: "p-000000000021", cells: ["Pastries", "$54.80"])]
     let found = SheetBehindReturns(
@@ -100,7 +116,7 @@ let sheetLook = ArtifactLook(
             RowsCameFrom(kind: .email, count: 3, titles: []),
             RowsCameFrom(kind: .file, count: 1, titles: []),
         ],
-        atPos: 1)
+        otherTabs: [], atPos: 1)
     let card = SheetScript.card("p-000000000010", found)
     let read = try JSONDecoder().decode(Json.self, from: Data(card.utf8))
     #expect(
@@ -121,6 +137,7 @@ let sheetLook = ArtifactLook(
                     ]),
                 ]),
                 "from": .array([.string("From 3 emails"), .string("From 1 file")]),
+                "tabs": .array([]),
             ]))
 }
 
@@ -150,7 +167,9 @@ func shownSheet(version: Int) -> ShownArtifact {
     await farEnd.write(
         resultLine(
             callNumber(call),
-            SheetBehindReturns(name: "Meals", shown: "$54.80", parts: [], cameFrom: [], atPos: 1)))
+            SheetBehindReturns(
+                name: "Meals", shown: "$54.80", parts: [], cameFrom: [], otherTabs: [],
+                atPos: 1)))
     #expect(await told?.function == "behind")
 
     async let refused = sheet.hear(pressed)

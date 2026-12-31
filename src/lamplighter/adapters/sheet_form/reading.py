@@ -7,8 +7,9 @@ its name, and a row by its key columns. All else gets a new id.
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import chain
 from typing import Literal, cast
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
@@ -244,14 +245,9 @@ class TableReader:
         """Refuse a type of texts for a column that a formula adds up."""
         if column.form.type not in ("text", "choice"):
             return
-        formulas = [
-            (each.name, formula, in_row)
-            for each in table.columns
-            for formula, in_row in ((each.formula, True), (each.total, False))
-        ]
-        formulas += [(each.name, each.formula, False) for each in table.numbers]
-        formulas += [(each.name, each.formula, True) for each in table.marks]
-        for name, formula, in_row in formulas:
+        for name, formula, in_row in chain.from_iterable(
+            map(_formulas_of, (table, *table.beside.values()))
+        ):
             tree = read_saved_formula(formula, in_row) if formula else None
             if tree is None or isinstance(tree, BadFormula):
                 continue
@@ -416,7 +412,9 @@ class TableReader:
             return "numbers"
         formula = value.get("formula")
         if value.keys() <= _NUMBER_KEYS and isinstance(formula, str):
-            tree = read_formula(formula, self.known.ids(), False)
+            tree = read_formula(
+                formula, self.known.ids(), False, self.known.ids_beside()
+            )
             if not isinstance(tree, BadFormula):
                 return "numbers"
         return "columns"
@@ -581,12 +579,13 @@ class TableReader:
         if not isinstance(value, str):
             self.problems.add(f"The formula {of} is not a text.")
             return None
-        tree = read_formula(value, table.ids(), in_row)
+        tree = read_formula(value, table.ids(), in_row, table.ids_beside())
         if isinstance(tree, BadFormula):
             self.problems.add(f"The formula {of}, {value[:80]}: {tree.why}")
             return None
         added = columns_added_up(tree)
-        for column in table.columns:
+        beside = [c for each in table.beside.values() for c in each.columns]
+        for column in (*table.columns, *beside):
             if column.part_id in added and column.form.type in ("text", "choice"):
                 self.problems.add(
                     f"The formula {of}, {value[:80]}, adds up {column.name}, whose "
@@ -617,6 +616,17 @@ class TableReader:
         for at, name in enumerate(names):
             if plain[at] in plain[:at]:
                 self.problems.add(f"Two {what} are called {name}.")
+
+
+def _formulas_of(table: SheetTable) -> Iterator[tuple[str, str | None, bool]]:
+    """Give each formula of a table with whose it is, and whether it is a row's."""
+    for column in table.columns:
+        yield column.name, column.formula, True
+        yield column.name, column.total, False
+    for number in table.numbers:
+        yield number.name, number.formula, False
+    for mark in table.marks:
+        yield mark.name, mark.formula, True
 
 
 def _no_chart(name: str) -> str:

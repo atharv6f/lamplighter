@@ -190,7 +190,11 @@ def test_a_box_keeps_where_you_dragged_it_when_a_chat_changes_it() -> None:
 def asked(at: ArtifactAt, *changes: JsonObject) -> ArtifactAt | str:
     """Give the board after a chat's changes, or why they are refused."""
     ids = count(1000)
-    done = run(edits_for(FORM, at, since(at, at), changes, lambda: part_id(next(ids))))
+    done = run(
+        edits_for(
+            {"whiteboard": FORM}, at, since(at, at), changes, lambda: part_id(next(ids))
+        )
+    )
     if isinstance(done, Edited):
         return done.at
     assert isinstance(done, Refused)
@@ -383,7 +387,7 @@ def test_faults_name_a_box_left_alone_and_an_answer_not_given() -> None:
 
 def test_each_part_has_a_word_and_a_label() -> None:
     at = board()
-    said = {(FORM.word(p), FORM.label(at, p.part_id)) for p in at.parts}
+    said = {(FORM.word(at, p), FORM.label(at, p.part_id)) for p in at.parts}
     assert {
         ("whiteboard", "An order"),
         ("group", "Workshop"),

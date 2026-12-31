@@ -411,12 +411,14 @@
  "ArtifactChangeAsked": {
   "after": "made-up text",
   "before": "made-up text",
-  "kind": "arrange",
+  "kind": "copy_tab",
+  "name": "made-up text",
   "new": "made-up text",
   "old": "made-up text",
   "part": "made-up text",
   "settings": "made-up text",
-  "text": "made-up text"
+  "text": "made-up text",
+  "type": "whiteboard"
  },
  "ArtifactChangeParams": {
   "artifact": "made-up ArtifactId",
@@ -424,12 +426,14 @@
    {
     "after": "made-up text",
     "before": "made-up text",
-    "kind": "arrange",
+    "kind": "copy_tab",
+    "name": "made-up text",
     "new": "made-up text",
     "old": "made-up text",
     "part": "made-up text",
     "settings": "made-up text",
-    "text": "made-up text"
+    "text": "made-up text",
+    "type": "whiteboard"
    }
   ],
   "version": 7
@@ -479,7 +483,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "tab": "made-up PartId"
   }
  },
  "ArtifactCommentParams": {
@@ -531,7 +536,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "tab": "made-up PartId"
   }
  },
  "ArtifactCommentReturns": {
@@ -565,7 +571,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "tab": "made-up PartId"
   }
  },
  "ArtifactCommentUndoParams": {
@@ -605,7 +612,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "tab": "made-up PartId"
   }
  },
  "ArtifactCommentsParams": {
@@ -642,7 +650,8 @@
     "parts": [
      "made-up PartId"
     ],
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "tab": "made-up PartId"
    }
   ],
   "rev": "made-up Rev"
@@ -657,6 +666,7 @@
   "artifact": "made-up ArtifactId",
   "as": "web_page",
   "offset": 7,
+  "tab": "made-up PartId",
   "version": 7
  },
  "ArtifactFileReturns": {
@@ -670,6 +680,7 @@
  "ArtifactGetParams": {
   "artifact": "made-up ArtifactId",
   "offset": 7,
+  "tab": "made-up PartId",
   "version": 7
  },
  "ArtifactGetReturns": {
@@ -698,6 +709,14 @@
   "next_offset": 7,
   "parts": "made-up text",
   "rev": "made-up Rev",
+  "tab": "made-up PartId",
+  "tabs": [
+   {
+    "id": "made-up PartId",
+    "name": "made-up text",
+    "type": "whiteboard"
+   }
+  ],
   "version": 7
  },
  "ArtifactGoBackParams": {
@@ -804,6 +823,11 @@
  },
  "ArtifactRenameReturns": {
   "at_pos": 7
+ },
+ "ArtifactTab": {
+  "id": "made-up PartId",
+  "name": "made-up text",
+  "type": "whiteboard"
  },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
@@ -2406,7 +2430,8 @@
   "parts": [
    "made-up PartId"
   ],
-  "session": "made-up SessionId"
+  "session": "made-up SessionId",
+  "tab": "made-up PartId"
  },
  "CommentLine": {
   "at": "2026-12-09T22:15:04Z",
@@ -3119,11 +3144,13 @@
   "code": true,
   "italic": true,
   "link": "made-up text",
+  "number": "made-up text",
   "strike": true,
   "text": "made-up text"
  },
  "DocumentTypeParams": {
   "artifact": "made-up ArtifactId",
+  "tab": "made-up PartId",
   "typed": [
    {
     "column": 7,
@@ -3161,6 +3188,7 @@
     "code": true,
     "italic": true,
     "link": "made-up text",
+    "number": "made-up text",
     "strike": true,
     "text": "made-up text"
    }
@@ -7746,6 +7774,7 @@
   "rows": [
    "made-up text"
   ],
+  "tab": "made-up PartId",
   "table": "made-up text"
  },
  "PageBehindReturns": {
@@ -7770,6 +7799,7 @@
   "kind": "blocked",
   "line": 7,
   "page": "made-up ArtifactId",
+  "tab": "made-up PartId",
   "version": 7
  },
  "PageBrokeReturns": {
@@ -7785,6 +7815,7 @@
  "PageLayoutWanted": {
   "artifact": "made-up ArtifactId",
   "id": "made-up PageLayoutId",
+  "tab": "made-up PartId",
   "version": 7
  },
  "PageLayoutWantedParams": {},
@@ -7795,6 +7826,7 @@
    {
     "artifact": "made-up ArtifactId",
     "id": "made-up PageLayoutId",
+    "tab": "made-up PartId",
     "version": 7
    }
   ]
@@ -7803,6 +7835,7 @@
   "offset": 7,
   "page": "made-up ArtifactId",
   "page_version": 7,
+  "tab": "made-up PartId",
   "version": 7
  },
  "PageRowsReturns": {
@@ -7817,6 +7850,7 @@
   "kind": "remove",
   "page": "made-up ArtifactId",
   "row": "made-up text",
+  "tab": "made-up PartId",
   "table": "made-up text",
   "version": 7
  },
@@ -12001,7 +12035,8 @@
     "parts": [
      "made-up PartId"
     ],
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "tab": "made-up PartId"
    }
   ],
   "rev": "made-up Rev"
@@ -13359,6 +13394,9 @@
    }
   ],
   "name": "made-up text",
+  "other_tabs": [
+   "made-up PartId"
+  ],
   "parts": [
    {
     "columns": [
@@ -13375,7 +13413,8 @@
     "words": "made-up text"
    }
   ],
-  "shown": "made-up text"
+  "shown": "made-up text",
+  "tab": "made-up PartId"
  },
  "SheetChoicesParams": {
   "artifact": "made-up ArtifactId",
@@ -13396,6 +13435,7 @@
  "SheetValuesParams": {
   "artifact": "made-up ArtifactId",
   "offset": 7,
+  "tab": "made-up PartId",
   "version": 7
  },
  "SheetValuesReturns": {

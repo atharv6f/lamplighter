@@ -29,6 +29,11 @@
      "Which page."
     ],
     [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
+    ],
+    [
      "version",
      "int?",
      "The version of the sheet, for the pieces after the first. Left out, the newest."
@@ -79,6 +84,11 @@
      "page",
      "ArtifactId",
      "Which page."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
     ],
     [
      "version",
@@ -136,6 +146,11 @@
      "Which page."
     ],
     [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
+    ],
+    [
      "version",
      "int",
      "The version that was open."
@@ -168,6 +183,11 @@
      "page",
      "ArtifactId",
      "Which page."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
     ],
     [
      "table",

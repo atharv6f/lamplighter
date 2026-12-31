@@ -6,11 +6,14 @@ goes, and whether the part is still as the model read it.
 """
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_tabs import tab_holding, tab_view, tabs_of, view_on
+from lamplighter.core.tab_changes import tab_edits
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     COLUMN,
     FIRST,
@@ -19,6 +22,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     ArtifactForm,
+    ArtifactType,
     Failure,
     JsonObject,
     MovePart,
@@ -75,7 +79,7 @@ def since(before: ArtifactAt, now: ArtifactAt) -> Since:
 
 
 async def edits_for(
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     now: ArtifactAt,
     apart: Since,
     changes: Sequence[JsonObject],
@@ -87,6 +91,7 @@ async def edits_for(
     leave. One that can't be made refuses them all, so what is saved is all
     that was asked or nothing. `changes` have passed the tool's schema.
     """
+    form = TabbedForm(forms, now.head.type)
     at, edits = now, list[ArtifactEdit]()
     for number, change in enumerate(changes, start=1):
         done = await _one(_Asked(form, at, apart, change, new_id))
@@ -101,6 +106,9 @@ async def edits_for(
         edits += done
     if now.parts and not at.parts:
         return Refused(_LEAVES_NOTHING)
+    for tab in tabs_of(at):
+        if not tab_view(at, tab).parts:
+            return Refused(_LEAVES_A_TAB_EMPTY.format(name=_quoted(tab.name)))
     return Edited(at, tuple(edits))
 
 
@@ -108,13 +116,17 @@ async def edits_for(
 _LEAVES_NOTHING = (
     "That takes out everything there is. To put something else in its place, use write."
 )
+_LEAVES_A_TAB_EMPTY = (
+    "That takes out everything in the tab {name}. To take the tab itself out, use"
+    " remove with its id."
+)
 
 
 @dataclass(frozen=True, slots=True)
 class _Asked:
     """One change, and all that is needed to make it."""
 
-    form: ArtifactForm
+    form: TabbedForm
     at: ArtifactAt
     apart: Since
     change: JsonObject
@@ -161,6 +173,8 @@ async def _one(asked: _Asked) -> _Done:
             return _remove(asked)
         case "arrange":
             return _arrange(asked)
+        case "add_tab" | "name_tab" | "copy_tab":
+            return tab_edits(asked.form.forms, asked.at, asked.change, asked.new_id)
         case _:
             return _move(asked)
 
@@ -262,7 +276,9 @@ def _names_one_part(asked: _Asked) -> bool:
     take the sentence out.
     """
     part = asked.said("part")
-    if part is None or asked.said("text") is None or asked.form.type != "sheet":
+    if part is None or asked.said("text") is None:
+        return False
+    if view_on(asked.at, part)[0].head.type != "sheet":
         return False
     return len(asked.form.scope(asked.at, part)) == 1
 
@@ -374,6 +390,8 @@ def _move(asked: _Asked) -> _Done:
 
 def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     """Give the place a change names, as if the parts to move were not there."""
+    if moved and not _stays_in_its_tab(asked, moved[0]):
+        return Refused(_OTHER_TAB)
     after, before = asked.said("after"), asked.said("before")
     if after is None and before is None and not moved:
         # A model that names only a part to add to means to put it after that.
@@ -381,7 +399,7 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     if after is None and before is None:
         return Refused("Give after or before with a part's id.")
     if after in (FIRST, LAST):
-        return Place(None, after)
+        return Place(_tab_meant(asked), after)
     if after is not None:
         # What is moved may stand in what it is moved after. The part named is
         # itself never moved, so one is always left. A part that always stays
@@ -399,6 +417,33 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     ]
     at = beside.index(before)
     return Place(parent, FIRST if at == 0 else beside[at - 1], before)
+
+
+_OTHER_TAB = (
+    "A part stays in its tab. To have it in another one, add it there and remove it"
+    " here."
+)
+
+
+def _stays_in_its_tab(asked: _Asked, moved: str) -> bool:
+    beside = asked.said("after") or asked.said("before")
+    if beside is None or beside in (FIRST, LAST):
+        return True
+    one, other = tab_holding(asked.at, moved), tab_holding(asked.at, beside)
+    if one is None or other is None:
+        return one is other
+    # A tab goes beside a tab, and what is in one stays there.
+    is_tab = one.part_id == moved, other.part_id == beside
+    return all(is_tab) or (not any(is_tab) and one == other)
+
+
+def _tab_meant(asked: _Asked) -> str | None:
+    """Give the tab whose start or end a change means, by the part it names."""
+    part = asked.said("part")
+    tab = tab_holding(asked.at, part)
+    if tab is None or (tab.part_id == part and asked.said("do") == "move"):
+        return None
+    return tab.part_id
 
 
 def _clash[Part: (str, str | None)](

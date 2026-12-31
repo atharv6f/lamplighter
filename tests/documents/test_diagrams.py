@@ -184,7 +184,7 @@ def test_other_code_is_no_drawing(block: str) -> None:
 
 def test_a_diagram_goes_by_its_title() -> None:
     at = document(BLOCK)
-    assert (FORM.word(at.parts[0]), FORM.label(at, part_id(1))) == (
+    assert (FORM.word(at, at.parts[0]), FORM.label(at, part_id(1))) == (
         "diagram",
         "Parcels",
     )

@@ -10,7 +10,9 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.artifact_history import built_on
+from lamplighter.core.artifact_tabs import tabs_of
 from lamplighter.core.comment_label import comment_label
+from lamplighter.core.comment_tab import commented_tab
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
 from lamplighter.core.session_privacy import private_now
@@ -492,11 +494,25 @@ async def _shown_all(
         label = await comment_label(artifacts, comment, now[comment.artifact_id])
         if isinstance(label, Failure):
             return label
+        tab = await _tab_of(artifacts, comment, now[comment.artifact_id])
+        if isinstance(tab, Failure):
+            return tab
         left = left_to_take_back(comment)
         if comment.artifact_id in still_in:
             left = tuple(v for v in left if v in still_in[comment.artifact_id])
-        shown.append(_shown(comment, label, now[comment.artifact_id], left))
+        place = _Place(label, tab)
+        shown.append(_shown(comment, place, now[comment.artifact_id], left))
     return tuple(shown)
+
+
+async def _tab_of(
+    artifacts: ArtifactParts, comment: ArtifactComment, now: ArtifactAt | None
+) -> str | None | Failure:
+    # The tab its helper works on is the one its card stands beside.
+    if now is None or not tabs_of(now):
+        return None
+    found = await commented_tab(comment, now, artifacts.library)
+    return found if isinstance(found, Failure) else found.at.tab
 
 
 async def _built_on(
@@ -517,9 +533,16 @@ async def _built_on(
     return found
 
 
+@dataclass(frozen=True)
+class _Place:
+    # What a comment is on: a few words for its part, and the tab it is in.
+    label: str | None
+    tab: str | None
+
+
 def _shown(
     comment: ArtifactComment,
-    label: str | None,
+    place: _Place,
     now: ArtifactAt | None,
     versions: tuple[int, ...],
 ) -> records.Comment:
@@ -529,7 +552,8 @@ def _shown(
         id=comment.comment_id,
         artifact=comment.artifact_id,
         part=comment.part_id,
-        label=label,
+        label=place.label,
+        tab=place.tab,
         marked=(
             None
             if marked is None

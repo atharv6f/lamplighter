@@ -39,7 +39,7 @@ private func answer(title: String = "Rent or buy") -> Json {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "rev": .string("1"),
+        "tabs": .array([]), "parts": .string(parts), "next_offset": .null, "rev": .string("1"),
         "at_pos": .int(1),
     ])
 }

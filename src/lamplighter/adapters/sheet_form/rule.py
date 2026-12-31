@@ -119,7 +119,7 @@ def _formula(
     if not isinstance(value, str):
         problems.add(f"`{name}` is a formula, written as a text.")
         return None
-    tree = read_formula(value, table.ids(), in_row=True)
+    tree = read_formula(value, table.ids(), True, table.ids_beside())
     if isinstance(tree, BadFormula):
         problems.add(f"The formula of `{name}`, {value[:80]}: {tree.why}")
         return None

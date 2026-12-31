@@ -17,6 +17,7 @@ from lamplighter.app.link.comments import (
 )
 from lamplighter.app.readers import ArtifactReader, CommentReader
 from lamplighter.core import ArtifactParts, Deleted, Thing
+from lamplighter.core.artifact_tabs import Tab, tab_part
 from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
     ArtifactChange,
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     CommentState,
     Failure,
     GoBack,
+    MovePart,
     NewCommentLine,
     NewEvent,
     TakeOutPart,
@@ -485,6 +487,32 @@ def test_a_part_keeps_the_name_it_had_when_you_wrote(bench: Bench) -> None:
     on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
     assert isinstance(on, ArtifactCommentsReturns)
     assert [each.label for each in on.comments] == ["What to bring", "What to pack"]
+
+
+def test_a_comment_says_which_tab_it_is_in(bench: Bench) -> None:
+    bench.said(comment=FIRST, part=None)
+    bench.said(comment=SECOND, part=THREE)
+    now = bench.world.now()
+    first, second = Tab(part_id(7), "A", "document"), Tab(part_id(8), "B", "document")
+    bench.world.saved(
+        tab_part(first, "last"),
+        tab_part(second, "last"),
+        MovePart(ONE, now.version, first.part_id, "last"),
+        MovePart(THREE, now.version, second.part_id, "last"),
+    )
+
+    def tabs() -> list[str | None]:
+        params = ArtifactCommentsParams(artifact=ARTIFACT)
+        on = run(artifact_comments(bench.link.context, params))
+        assert isinstance(on, ArtifactCommentsReturns)
+        return [each.tab for each in on.comments]
+
+    # The one on everything was written when that was the first tab.
+    assert tabs() == [first.part_id, second.part_id]
+    bench.said(comment="c-000000000003", part=THREE)
+    bench.world.saved(TakeOutPart(THREE, bench.world.now().version))
+    # What it was on is gone, but not the tab.
+    assert tabs()[2] == second.part_id
 
 
 def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:

@@ -268,7 +268,10 @@ public enum SheetScript {
     }
 
     /// What `behind` takes: the card under a pressed number.
-    public static func card(_ part: String, _ found: SheetBehindReturns) -> String {
+    /// `tabs` are the artifact's, for those with the rows it counts.
+    public static func card(
+        _ part: String, _ found: SheetBehindReturns, tabs: [ArtifactTab] = []
+    ) -> String {
         let many = found.parts.count > 1
         let parts = found.parts.map { each in
             let left = each.count - each.rows.count
@@ -287,6 +290,13 @@ public enum SheetScript {
                 "title": .string("\(found.name), \(found.shown)"),
                 "parts": .array(parts),
                 "from": .array(found.cameFrom.map { .string(SheetWords.from($0).text) }),
+                "tabs": .array(
+                    tabs.filter { found.otherTabs.contains($0.id) }.map {
+                        .object([
+                            "tab": .string($0.id.rawValue),
+                            "words": .string(TabWords.open($0.name)),
+                        ])
+                    }),
             ]))
     }
 
@@ -776,6 +786,8 @@ public enum SheetScript {
                     if (each.more !== null) inside.push(made('p', each.more, 'quiet'))
                 }
                 inside.push(...given.from.map(words => made('p', words, 'quiet')))
+                inside.push(...given.tabs.map(({ tab, words }) =>
+                    choose(made('button', words, 'does'), () => ({ tab }))))
                 place(inside, pressed)
             },
             // The card to choose a color from, unless another was pressed meanwhile.

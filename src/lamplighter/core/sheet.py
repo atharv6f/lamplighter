@@ -154,7 +154,10 @@ class SheetRow:
 
 @dataclass(frozen=True, slots=True)
 class SheetTable:
-    """One table, with the line that stands under its name."""
+    """One table, with the line that stands under its name.
+
+    `beside` are the other tables its formulas can use, by what they are called there.
+    """
 
     part_id: str
     name: str
@@ -165,6 +168,7 @@ class SheetTable:
     marks: tuple[SheetMark, ...] = ()
     filters: tuple[SheetFilter, ...] = ()
     sort: SheetSort | None = None
+    beside: "Mapping[str, SheetTable]" = field(default_factory=dict[str, "SheetTable"])
 
     def names(self) -> dict[str, str]:
         """Give each column's name by its id."""
@@ -173,6 +177,29 @@ class SheetTable:
     def ids(self) -> dict[str, str]:
         """Give each column's id by its name."""
         return {column.name: column.part_id for column in self.columns}
+
+    def names_in_formulas(self) -> dict[str, str]:
+        """Give each column a formula can use by its id: `Amount`, or `Costs!Amount`."""
+        return {
+            **{
+                column.part_id: f"{name}!{column.name}"
+                for name, table in self.beside.items()
+                for column in table.columns
+            },
+            **self.names(),
+        }
+
+    def ids_beside(self) -> dict[str, str]:
+        """Give each column of the other tables by its name there: `Costs!Amount`.
+
+        A table that goes by the name of its tab is found by its own name too.
+        """
+        named = [(table.name, table) for table in self.beside.values()]
+        return {
+            f"{name}!{column.name}": column.part_id
+            for name, table in (*named, *self.beside.items())
+            for column in table.columns
+        }
 
 
 @dataclass

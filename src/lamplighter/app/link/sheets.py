@@ -5,11 +5,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
+from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at, tab_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.owner import told_zone
-from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.core.artifact_tabs import tab_holding, types_in, view_on
+from lamplighter.core.sheet import SheetTable
 from lamplighter.core.sheet_behind import Behind, behind
+from lamplighter.core.sheet_beside import tables_of
 from lamplighter.core.sheet_filter import choices_of, only_these, rows_showing, showing
 from lamplighter.core.sheet_values import work_out, work_out_or_typed
 from lamplighter.core.sheet_view import table_view
@@ -45,6 +47,7 @@ class SheetRead:
 
     artifact: str
     version: int
+    tab: str | None
     today: date
 
 
@@ -100,16 +103,18 @@ async def sheet_values(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    found = await _sheet_at(context, params.artifact, params.version)
-    if isinstance(found, Refusal | Failure):
-        return found
-    at, tables = found
+    at = await tab_at(context, params.artifact, params.version, params.tab)
+    if isinstance(at, Refusal | Failure):
+        return at
+    if at.head.type != "sheet":
+        return refusal("no_such", _NO_SHEET)
     parts, today = context.own.get(SheetParts), owner_day(context)
-    sheet, offset = SheetRead(params.artifact, at.version, today), params.offset or 0
+    sheet = SheetRead(params.artifact, at.version, params.tab, today)
+    offset = params.offset or 0
     # The first piece is worked out anew: a program that failed may run by now.
     text = parts.kept.find(sheet) if offset else None
     if text is None:
-        text = await _tables_text(parts.calculator, tables, today)
+        text = await _tables_text(parts.calculator, tables_of(at), today)
         parts.kept.keep(sheet, text)
     if not 0 <= offset <= len(text):
         return refusal("bad_request", _OFFSET_OUTSIDE)
@@ -142,11 +147,14 @@ async def sheet_behind(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    found = await _sheet_at(context, params.artifact, params.version)
-    if isinstance(found, Refusal | Failure):
+    at = await artifact_at(context, params.artifact, params.version)
+    if isinstance(at, Refusal | Failure):
+        return at
+    found = _tables_with(at, params.part)
+    if isinstance(found, Refusal):
         return found
     calculator, today = context.own.get(SheetParts).calculator, owner_day(context)
-    for table in found[1]:
+    for table in found:
         asked = await _as_seen(calculator, table, params.part, today)
         if isinstance(asked, Failure):
             return not_worked_out(asked)
@@ -154,7 +162,7 @@ async def sheet_behind(
         if isinstance(answer, Failure):
             return not_worked_out(answer)
         if answer is not None:
-            return _record(answer, at_pos)
+            return _record(answer, at, params.part, at_pos)
     return refusal("no_such", _NO_NUMBER)
 
 
@@ -180,11 +188,14 @@ async def sheet_choices(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    found = await _sheet_at(context, params.artifact, params.version)
-    if isinstance(found, Refusal | Failure):
+    at = await artifact_at(context, params.artifact, params.version)
+    if isinstance(at, Refusal | Failure):
+        return at
+    found = _tables_with(at, params.column)
+    if isinstance(found, Refusal):
         return found
     today = owner_day(context)
-    for table in found[1]:
+    for table in found:
         if params.column not in table.names():
             continue
         calculator = context.own.get(SheetParts).calculator
@@ -203,19 +214,23 @@ async def sheet_choices(
     return refusal("no_such", _NO_COLUMN)
 
 
-async def _sheet_at(
-    context: LinkContext, artifact: str, version: int | None
-) -> tuple[ArtifactAt, tuple[SheetTable, ...]] | Refusal | Failure:
-    at = await artifact_at(context, artifact, version)
-    if isinstance(at, Refusal | Failure):
-        return at
-    if at.head.type != "sheet":
+def _tables_with(at: ArtifactAt, part: str) -> tuple[SheetTable, ...] | Refusal:
+    # A number and a column have ids of their own, so no tab need be named.
+    if "sheet" not in types_in(at, None):
         return refusal("no_such", _NO_SHEET)
-    return at, read_sheet(at.parts)
+    return tables_of(view_on(at, part)[0])
 
 
-def _record(found: Behind, at_pos: int) -> SheetBehindReturns:
+def _record(
+    found: Behind, at: ArtifactAt, part: str, at_pos: int
+) -> SheetBehindReturns:
+    tab = tab_holding(at, part)
+    others = [tab_holding(at, table) for table in found.other_tables]
     return SheetBehindReturns(
+        tab=None if tab is None else tab.part_id,
+        other_tabs=tuple(
+            dict.fromkeys(each.part_id for each in others if each and each != tab)
+        ),
         name=found.name,
         shown=found.value,
         parts=tuple(

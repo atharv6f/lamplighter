@@ -59,6 +59,7 @@ from lamplighter.ports.artifact_store import (
     FIRST,
     LAST,
     ROW,
+    TAB,
     AddPart,
     ArtifactChange,
     ArtifactEdit,
@@ -668,7 +669,7 @@ from lamplighter.ports.sheet_calculator import (
     WorkedOut,
 )
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
-from lamplighter.ports.slides_file import SlidesFile
+from lamplighter.ports.slides_file import SlideSection, SlidesFile
 from lamplighter.ports.slides_layout import (
     Align,
     CellSpot,
@@ -948,6 +949,7 @@ __all__ = [
     "FIRST",
     "LAST",
     "ROW",
+    "TAB",
     "AddPart",
     "ArtifactChange",
     "ArtifactEdit",
@@ -1645,6 +1647,7 @@ __all__ = [
     "SlideFault",
     "SlideFaultKind",
     "SlideItem",
+    "SlideSection",
     "SlidesFile",
     "SlidesLayout",
     "Spot",

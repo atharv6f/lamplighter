@@ -70,6 +70,9 @@ public enum Icon: CaseIterable, Sendable {
     case bell
     case chart
     case shield
+    case slides
+    case webPage
+    case whiteboard
 }
 
 extension Icon {
@@ -141,6 +144,9 @@ extension Icon {
         case .bell: "bell"
         case .chart: "chart.bar"
         case .shield: "shield"
+        case .slides: "play.rectangle"
+        case .webPage: "macwindow"
+        case .whiteboard: "rectangle.3.group"
         }
     }
 }

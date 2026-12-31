@@ -439,7 +439,7 @@ def test_a_formula_for_another_table_is_told_where_its_sum_goes(formula: str) ->
     change = {"numbers": [{"name": "All", "formula": formula}]}
     text = json.dumps({**json.loads(RECEIPTS), **change})
     said = problems(FORM.read(text, ids_from(1)))
-    assert "reaches no other table: put a sum of a table's rows in that" in said
+    assert "Put a sum of a table's rows in that table's own `numbers`" in said
 
 
 @pytest.mark.parametrize("text", ["", "[]", "{", '{"a": NaN}', "[" * 100_000, "null"])
@@ -698,7 +698,7 @@ def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
         {"do": "remove", "part": row(at, 0)},
         {"do": "write", "part": row(at, 1), "text": '{"Amount": 5}'},
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert isinstance(done, Edited), done
     assert [line[1:3] for line in cells(done.at)] == [
         ["City Taxi", 5],
@@ -713,7 +713,7 @@ def test_a_replace_with_only_a_part_and_its_new_text_writes_it() -> None:
     changes: list[JsonObject] = [
         {"do": "replace", "part": row(at, 1), "text": '{"Amount": 5}'}
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert isinstance(done, Edited), done
     assert cells(done.at)[1][1:3] == ["City Taxi", 5]
 
@@ -722,7 +722,7 @@ def replaced(at: ArtifactAt, part: str, old: str, new: str) -> Edited | Refused:
     changes: list[JsonObject] = [
         {"do": "replace", "part": part, "old": old, "new": new}
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert not isinstance(done, Failure), done
     return done
 
@@ -761,7 +761,7 @@ def test_a_number_that_uses_another_is_told_how_to_do_without() -> None:
 def test_the_sum_for_this_week_and_month_that_a_model_is_told_is_right() -> None:
     sunday = date(2026, 12, 27)
     told = re.findall(r'"(=SUMIFS.*?[^\\])"', HOW_TO)
-    week, month = (each.replace('\\"', '"') for each in told)
+    week, month = (each.replace('\\"', '"') for each in told if "TODAY" in each)
     days = [date(2026, 11, 20) + timedelta(days=n) for n in range(60)]
     rows = [{"Date": day.isoformat(), "Amount": 1} for day in days if day <= sunday]
     columns = [{"name": "Date", "type": "date"}, {"name": "Amount", "type": "number"}]
