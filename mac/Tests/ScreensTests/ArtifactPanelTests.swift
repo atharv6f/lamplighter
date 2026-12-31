@@ -210,8 +210,8 @@ private func isGreen(_ color: NSColor?) -> Bool {
     }
 
     @Test func aNarrowCardShowsItsTitleAndAWideOneAlsoWhatItIs() throws {
-        let narrow = try #require(caption("Lunch", .document, width: 114))
-        #expect(narrow != caption("Rent", .document, width: 114))
+        let narrow = try #require(caption("Lunch", .document, width: 94))
+        #expect(narrow != caption("Rent", .document, width: 94))
         let long = String(repeating: "Lunch by the pond. ", count: 10)
         let wide = try #require(caption(long, .document, width: 300))
         #expect(wide != caption(long, .slides, width: 300))
