@@ -361,8 +361,10 @@ jobs:
       # The gallery draws each part and compares it with its saved picture.
       # The picture library writes a missing picture in its place and a
       # differing one under SNAPSHOT_ARTIFACTS; both are uploaded, so a
-      # thread looks at what this machine drew and saves that.
+      # thread looks at what this machine drew and saves that. A failed UI test
+      # says nothing about the pictures, so they are drawn all the same.
       - id: gallery
+        if: ${{ !cancelled() }}
         env:
           SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/pictures/differing
         run: cd mac/Gallery && swift test --only-use-versions-from-resolved-file

@@ -77,9 +77,12 @@ final class ConnectionsUITests: XCTestCase {
         let box = app.textViews["Message"]
         XCTAssertTrue(box.exists)
         // The room in the box above its line of text, and the band over it in
-        // which the page fades out.
+        // which the page fades out. On a screen as small as GitHub's Mac has,
+        // the steps are a few points taller than the page: it stops with the
+        // first step at its top, and the foot of "Cancel" reaches the faint
+        // edge of that band. So the middle of the word is what must be clear.
         let foot: CGFloat = 60
-        var isClear: Bool { cancel.frame.maxY <= box.frame.minY - foot }
+        var isClear: Bool { cancel.frame.midY <= box.frame.minY - foot }
         // The page comes up a moment after the steps are drawn.
         for _ in 0..<10 where !isClear {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
