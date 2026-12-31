@@ -56,10 +56,8 @@ _NOT_LET = ("declined", "expired")
 class Sending:
     """A call that one of the job's lines covers, and what is known of its text.
 
-    `read` is None until the text was read. `words_looked_at` says that an earlier
-    text to this place was held in the open run, so the model was told once of words
-    that weren't read, and is not told again. `held_before` says that one was held for
-    more than new words: only that uses up the one time it may write the text again.
+    `read` is None until the text was read. `held_before` says that an earlier
+    text to this place was held in the open run.
     """
 
     line: SendLine
@@ -67,7 +65,6 @@ class Sending:
     text: str
     job: ScheduledJob
     read: SendRead | None
-    words_looked_at: bool
     held_before: bool
 
     def answer(self, allowed: Decision) -> Decision:
@@ -172,15 +169,14 @@ async def sending_of(
         return None
     arguments = call.call.arguments or {}
     read = None
-    looked_at = held = False
+    held_before = False
     for one in _reads(events, view.run_id):
         if (one.call_id, one.reply_seq) == (call.call.id, call.reply_seq):
             read = one
         elif (one.tool, one.to) == (line.tool, line.to) and one.reasons:
-            looked_at = True
-            held = held or not one.only_new_words
+            held_before = True
     text = cast(str, arguments[entry.sends.text])
-    return Sending(line, entry.sends, text, job, read, looked_at, held)
+    return Sending(line, entry.sends, text, job, read, held_before)
 
 
 def held_before(
