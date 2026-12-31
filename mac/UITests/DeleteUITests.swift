@@ -111,12 +111,17 @@ final class DeleteUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: drawn))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
-        // The page's own button asks again.
-        app.buttons["Delete"].firstMatch.click()
+        // The page's own menu asks again.
+        let more = app.buttons["More for this job"]
+        XCTAssertTrue(more.waitForExistence(timeout: drawn))
+        more.click()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: drawn))
+        delete.click()
         XCTAssertTrue(question.waitForExistence(timeout: drawn))
         app.buttons["Cancel"].firstMatch.click()
         XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Edit"].firstMatch.exists)
+        XCTAssertTrue(more.exists)
     }
 
     @MainActor func testADeletedThingIsBroughtBackFromItsRow() {

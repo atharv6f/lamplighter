@@ -8,6 +8,8 @@ import SwiftUI
 public enum TileTint: Sendable, CaseIterable {
     /// Grey, for anything that is not an account.
     case plain
+    /// The app's own colour, for what Lamplighter made or changed.
+    case own
     case mail, calendar, page, messages
 
     /// The ground and the mark. Not private, so the contrast test reads the
@@ -15,6 +17,7 @@ public enum TileTint: Sendable, CaseIterable {
     var colours: (ground: Color, mark: Color) {
         switch self {
         case .plain: (Palette.fill, Palette.ink2)
+        case .own: (Palette.ownTile, Palette.teal)
         case .mail: (Palette.mailTile, Palette.mailMark)
         case .calendar: (Palette.calendarTile, Palette.calendarMark)
         case .page: (Palette.hover, Palette.ink)

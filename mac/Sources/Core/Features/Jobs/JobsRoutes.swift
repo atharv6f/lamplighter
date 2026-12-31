@@ -22,18 +22,16 @@ public enum JobsRoutes {
         RouteLine(
             route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),
     ]
-    /// Its part lines: "Set up a job" among the home page's starts, the
-    /// home page's centre while it is chosen, its quiet line while jobs
-    /// wait for the model on this Mac, and in a chat a job's body on its card, the links to its
-    /// draft by the card and the form above the composer. A chat that sets up
-    /// a job asks the agent for one, which proposes it with its check for the
-    /// owner's yes; it needs `jobs`, as the jobs it sets up do.
+    /// Its part lines: "New job" among the home page's starts, its quiet line
+    /// while jobs wait for the model on this Mac, and in a chat a job's body on its
+    /// card and the link to its details by the card. A chat that sets up a job asks the agent
+    /// for one, which proposes it with its check for the owner's yes; it needs
+    /// `jobs`, as the jobs it sets up do.
     public static let parts: [PartLine] = [
-        setUpStartPart, setUpCentrePart, waitingPart, cardBodyPart, draftLinksPart,
-        formInsteadPart,
+        setUpStartPart, waitingPart, cardBodyPart, draftLinksPart,
     ]
 
-    /// "Set up a job" among the home page's starts.
+    /// "New job" among the home page's starts.
     public static let setUpStartPart = PartLine(
         into: .home, kind: .homeStart, screens: [], needs: "jobs")
 
@@ -42,10 +40,6 @@ public enum JobsRoutes {
     public static let waitingPart = PartLine(
         into: .home, kind: .homeQuiet, screens: ["ModelDown"], needs: "jobs")
 
-    /// The home page's centre while a job is being set up.
-    public static let setUpCentrePart = PartLine(
-        into: .home, kind: .homeCentre, screens: [], needs: "jobs")
-
     /// A job's body on its question's card in a chat: the job, its check
     /// and its first-look script.
     public static let cardBodyPart = PartLine(
@@ -53,18 +47,12 @@ public enum JobsRoutes {
 
     /// "Change the details first" by the card of a question that proposes a
     /// job. It opens the form filled in from the proposal where the gate
-    /// would open it.
+    /// would open it. A screen is named by one line, so this one names the chat
+    /// that sets up a job, "JobNew", for the card's body too.
     public static let draftLinksPart = PartLine(
-        into: .chat, kind: .chatItem, screens: [], needs: "jobs")
+        into: .chat, kind: .chatItem, screens: ["JobNew"], needs: "jobs")
 
-    /// "Fill in a form instead" above the composer of a chat that sets up a
-    /// job, while the agent's proposal waits. A screen is named by one line,
-    /// so this line names the chat that sets up a job, "JobNew", for all
-    /// three of its parts.
-    public static let formInsteadPart = PartLine(
-        into: .chat, kind: .chatAboveComposer, screens: ["JobNew"], needs: "jobs")
-
-    /// The name of the home page's start that sets up a job, chosen by "Set
-    /// up a job" there.
+    /// The name of the home page's start that sets up a job, chosen by "New
+    /// job" there and on the page of jobs.
     public static let setUpStart = "jobs.setUp"
 }
