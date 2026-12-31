@@ -63,30 +63,36 @@ if [ -n "$entitlements" ]; then
     fail "the owner's app has entitlements: $entitlements"
 fi
 
-# The small app for Reminders lies inside the owner's app alone, signed on its
-# own, with the one entitlement it needs to be asked about.
-helper="Contents/Helpers/Lamplighter Reminders.app"
-if [ -e "$trial/$helper" ]; then
-    fail "the trial app holds the app for Reminders, which reaches real lists."
-fi
-if [ ! -d "$owner/$helper" ]; then
-    fail "the owner's app does not hold the app for Reminders."
-else
+# Two small apps lie inside the owner's app alone, each signed on its own, with
+# the one entitlement it needs to be asked about and the words macOS asks with.
+check_helper() {
+    helper="Contents/Helpers/$1.app"
+    if [ -e "$trial/$helper" ]; then
+        fail "the trial app holds $1, which reaches what is really the owner's."
+    fi
+    if [ ! -d "$owner/$helper" ]; then
+        fail "the owner's app does not hold $1."
+        return
+    fi
     if ! codesign -dv "$owner/$helper" 2>&1 | grep -q 'flags=.*runtime'; then
-        fail "the app for Reminders is signed without the hardened runtime."
+        fail "$1 is signed without the hardened runtime."
     fi
     may="$(codesign -d --entitlements - --xml "$owner/$helper" 2>/dev/null |
         grep -o '<key>[^<]*</key>' | sed 's/<[^>]*>//g' | tr '\n' ' ' || true)"
-    if [ "$may" != "com.apple.security.personal-information.calendars " ]; then
-        fail "the app for Reminders has other entitlements than its one: $may"
+    if [ "$may" != "$2 " ]; then
+        fail "$1 has other entitlements than its one: $may"
     fi
-    if ! /usr/libexec/PlistBuddy -c "Print :NSRemindersFullAccessUsageDescription" \
+    if ! /usr/libexec/PlistBuddy -c "Print :$3" \
         "$owner/$helper/Contents/Info.plist" >/dev/null 2>&1; then
-        fail "the app for Reminders does not say why it asks, so macOS refuses it."
+        fail "$1 does not say why it asks, so macOS refuses it."
     fi
-    if ! codesign --verify --deep --strict "$owner"; then
-        fail "the owner's app is not signed whole with the app inside it."
-    fi
+}
+check_helper "Lamplighter Reminders" com.apple.security.personal-information.calendars \
+    NSRemindersFullAccessUsageDescription
+check_helper "Lamplighter Pages" com.apple.security.automation.apple-events \
+    NSAppleEventsUsageDescription
+if ! codesign --verify --deep --strict "$owner"; then
+    fail "the owner's app is not signed whole with the apps inside it."
 fi
 
 # TestKit's symbols, which hold its module's name. A build that links TestKit

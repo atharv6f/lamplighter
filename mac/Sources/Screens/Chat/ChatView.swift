@@ -300,6 +300,10 @@ struct ChatView: View {
                         write: {
                             showMessageBox(state)
                             chat.write($0, fromAPage: $1)
+                        },
+                        make: {
+                            showMessageBox(state)
+                            await chat.make($0, from: $1)
                         })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)

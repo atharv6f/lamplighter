@@ -26,6 +26,15 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
     "powerpoint": ".pptx",
     "web_page": ".html",
 }
+# What each file is, as the web and the apps that read it name it.
+_OFFICE = "application/vnd.openxmlformats-officedocument."
+MEDIA_TYPES: Mapping[ArtifactFile, str] = {
+    "word": _OFFICE + "wordprocessingml.document",
+    "excel": _OFFICE + "spreadsheetml.sheet",
+    "csv": "text/csv",
+    "powerpoint": _OFFICE + "presentationml.presentation",
+    "web_page": "text/html",
+}
 
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
@@ -92,6 +101,11 @@ async def artifact_file(
         next_offset=end if end < len(made) else None,
         at_pos=at_pos,
     )
+
+
+def file_named(title: str, kind: ArtifactFile) -> str:
+    """Give the name of the file of one kind made from an artifact with this title."""
+    return file_name(title, _ENDINGS[kind])
 
 
 def file_name(title: str, ending: str) -> str:

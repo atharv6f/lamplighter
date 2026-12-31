@@ -36,6 +36,7 @@ class ConfigRunParts:
     `job_spec(row, private)`, built from the job its row holds and private
     when the session is. A shadow session rehearses the job of its row on
     `shadow_spec(row, private)`, private when the job is.
+    A call the app hands over runs on `handed_spec(private)`.
     `copies` give the ports of a run in a coding session's copy, or are
     None when no copy can be made.
     """
@@ -45,6 +46,7 @@ class ConfigRunParts:
     spec: Callable[[bool], RunSpec]
     job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     shadow_spec: Callable[[OccurrenceRow, bool], RunSpec]
+    handed_spec: Callable[[bool], RunSpec]
     copies: CopyParts | None
 
 
@@ -126,6 +128,22 @@ class RunConfigs:
         spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         deps = parts.private_deps if private else parts.deps
         return TurnParts(spec, deps, parts.copies)
+
+    async def handed(
+        self, events: Sequence[Event], private: bool
+    ) -> TurnParts | Failure:
+        """Give the parts of a turn of a session that makes one handed call.
+
+        `events` is the session's log. It takes its config as a chat does.
+        """
+        config_id = await run_config_id(self._rollout, events, None)
+        if isinstance(config_id, Failure):
+            return config_id
+        parts = await self._built(config_id)
+        if isinstance(parts, Failure):
+            return parts
+        deps = parts.private_deps if private else parts.deps
+        return TurnParts(parts.handed_spec(private), deps, None)
 
     async def rehearsal(
         self, events: Sequence[Event], row: OccurrenceRow
