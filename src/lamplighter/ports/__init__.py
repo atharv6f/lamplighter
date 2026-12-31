@@ -739,7 +739,7 @@ from lamplighter.ports.thing_name import (
 )
 from lamplighter.ports.tool_provider import (
     CLOSED_PATHS,
-    GIT_SHUT,
+    UNDO_ONLY,
     LeftOut,
     Plan,
     ServerQuestion,
@@ -882,7 +882,7 @@ from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
     "CLOSED_PATHS",
-    "GIT_SHUT",
+    "UNDO_ONLY",
     "UNDO_TOOL",
     "left_this_mac",
     "DiagramLayout",

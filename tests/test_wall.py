@@ -140,6 +140,7 @@ class Place:
         wall: SeatbeltExecutor | None = None,
         closed: tuple[Path, ...] = (),
         git_shut: bool = False,
+        held: tuple[str, ...] = (),
     ) -> ExecResult:
         command = Command(
             argv=argv,
@@ -150,6 +151,7 @@ class Place:
             capture_bytes=1_000_000,
             closed=tuple(str(path) for path in closed),
             git_shut=git_shut,
+            held=held,
         )
         ended = asyncio.run((wall or self.wall()).run(command))
         assert isinstance(ended, ExecResult), ended
@@ -160,8 +162,11 @@ class Place:
         line: str,
         profile: Profile = "workspace_write",
         git_shut: bool = False,
+        held: tuple[str, ...] = (),
     ) -> ExecResult:
-        return self.run("/bin/sh", "-c", line, profile=profile, git_shut=git_shut)
+        return self.run(
+            "/bin/sh", "-c", line, profile=profile, git_shut=git_shut, held=held
+        )
 
 
 @pytest.fixture
@@ -670,6 +675,31 @@ def test_a_command_with_git_shut_writes_in_no_git_folder(
     found = [path for path in place.work.rglob("*") if path.name.lower() == ".git"]
     assert len(found) == 1 and files_under(found[0]) == before
     assert not (place.scratch / "tmp/mine/.git").exists()
+
+
+HELD_WRITES = {
+    "a write": "echo made-up > shop/big.bin",
+    "a removal": "rm -f shop/big.bin",
+    "the folder, removed": "rm -rf shop",
+    "a move": "mv shop/big.bin other.bin",
+    "the folder above, moved": "mv shop yard && rm -f yard/big.bin",
+    "through a link": "ln -s shop/big.bin b && echo made-up > b",
+    "through a hard link": "ln shop/big.bin b && echo made-up > b",
+    "one put over it": "echo made-up > new && mv -f new shop/big.bin",
+}
+
+
+@pytest.mark.parametrize("line", HELD_WRITES.values(), ids=HELD_WRITES.keys())
+def test_a_held_file_is_read_and_never_changed(place: Place, line: str) -> None:
+    (place.work / "shop").mkdir()
+    big = place.work / "shop/big.bin"
+    big.write_text("as it was")
+    held = (os.path.realpath(big),)
+    read = place.shell("cat shop/big.bin > shop/copy.txt", held=held)
+    assert read.exit_code == 0, read
+    ended = place.shell(line, held=held)
+    assert ended.exit_code != 0, ended
+    assert big.read_text() == "as it was"
 
 
 def files_under(folder: Path) -> dict[str, bytes]:

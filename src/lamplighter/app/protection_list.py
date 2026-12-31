@@ -120,8 +120,10 @@ NOT_STOPPED = (
     " changes before you run it.",
     "A command in a job's run. Your yes at the job's set-up covers it, so outside"
     " text the run read can have it change a file in the work folder, a script you"
-    " run later among them. It writes nowhere else, reaches no network and leaves"
-    " git's own folders alone, and an undo puts the files back.",
+    " run later among them. It writes nowhere else, reaches no network, and"
+    " changes neither git's own folders nor a file it has no copy of. An undo puts"
+    " the files back, unless the command filled the folder past what a copy can"
+    " hold.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
     "A page you open from a button. The address was yours or the web's, but a web"

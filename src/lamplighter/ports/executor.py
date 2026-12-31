@@ -19,8 +19,9 @@ class Command:
     `cwd` is the work folder or a folder inside it. `env` is every variable
     the command gets. `wall_ms` is its time limit, and `capture_bytes` the
     most output that is kept. `closed` are files and folders in the two folders
-    a command may use that this one may not, each by its whole path. With
-    `git_shut` it may write in no `.git`, wherever one is in those folders.
+    a command may use that this one may not, each by its whole path, and `held`
+    those it may read and not change. With `git_shut` it may write in no `.git`,
+    wherever one is in those folders.
     """
 
     argv: tuple[str, ...]
@@ -30,6 +31,7 @@ class Command:
     wall_ms: int
     capture_bytes: int
     closed: tuple[str, ...] = ()
+    held: tuple[str, ...] = ()
     git_shut: bool = False
 
 
@@ -75,7 +77,8 @@ class Executor(Protocol):
       coding wall's sockets and loopback below, and the store's folder cannot be read
       or written from inside.
     - What `closed` names can be neither read nor written, and no folder above
-      it can be moved. A listing of its folder still shows its name. Only a wall
+      it can be moved. A listing of its folder still shows its name. What `held`
+      names can be read, and is kept from writes in the same way. Only a wall
       of the macOS sandbox with no coding session's rules can close a path.
       Every other gives `invalid_input` for a command with one, and starts
       nothing. `wall()` does not name them, since they differ by the command.
@@ -164,7 +167,7 @@ def no_closed_paths(source: str) -> Failure:
 
 def closes_more(command: Command) -> bool:
     """Say whether a command is to be held to less than its profile lets it do."""
-    return bool(command.closed) or command.git_shut
+    return bool(command.closed or command.held) or command.git_shut
 
 
 def _passable(text: str) -> bool:

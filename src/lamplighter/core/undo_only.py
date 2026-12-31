@@ -1,12 +1,12 @@
 """The commands of a run that no yes of yours was for but the one you gave its job.
 
-Git runs the hooks and the settings it finds in a `.git` folder outside the sandbox,
-the next time you use it there, and an undo leaves that folder alone. So these
-commands may write in no `.git`.
+They may change only what an undo can put back, since nobody looks at them first. A
+`.git` folder is shut to them too: git runs the hooks and the settings it finds there
+outside the sandbox, the next time you use it.
 """
 
 from lamplighter.ports import (
-    GIT_SHUT,
+    UNDO_ONLY,
     Failure,
     JsonObject,
     Plan,
@@ -19,8 +19,8 @@ from lamplighter.ports import (
 _COMMAND = "shell"
 
 
-class WithGitShut:
-    """A provider's tools, with every `.git` shut to its commands. A ToolProvider."""
+class WithUndoOnly:
+    """A provider's tools, its commands held to what can be undone. A ToolProvider."""
 
     def __init__(self, tools: ToolProvider) -> None:
         """Offer the tools of `tools`."""
@@ -49,9 +49,9 @@ class WithGitShut:
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
-        """Apply the change, a command with every `.git` shut."""
+        """Apply the change, a command held to what can be undone."""
         if name == _COMMAND:
-            arguments = {**arguments, GIT_SHUT: True}
+            arguments = {**arguments, UNDO_ONLY: True}
         return await self._tools.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:

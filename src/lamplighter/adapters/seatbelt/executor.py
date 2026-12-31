@@ -22,6 +22,7 @@ from lamplighter.adapters.seatbelt.profile import (
     PROFILES,
     closed_rules,
     coding_profile_text,
+    held_rules,
     profile_text,
     profiles_sha256,
     protected_param,
@@ -127,8 +128,13 @@ class SeatbeltExecutor:
 
     def _added(self, command: Command) -> str:
         # The rules for this command alone, which go last.
-        closed = closed_rules(command.closed, (self._work, self._scratch))
-        return "\n".join(filter(None, (closed, GIT_SHUT_RULE * command.git_shut)))
+        roots = (self._work, self._scratch)
+        rules = (
+            closed_rules(command.closed, roots),
+            held_rules(command.held, roots),
+            GIT_SHUT_RULE * command.git_shut,
+        )
+        return "\n".join(filter(None, rules))
 
     def _prefix(self, profile: Profile, added: str = "") -> list[str]:
         if self._files is None:

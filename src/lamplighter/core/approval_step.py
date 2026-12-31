@@ -30,7 +30,6 @@ from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     TOOL_RESULT,
 )
-from lamplighter.core.git_shut import WithGitShut
 from lamplighter.core.goes_to import goes_to
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.job_sends import HeldBefore, Sending, line_of
@@ -113,6 +112,7 @@ from lamplighter.core.tool_step import (
     run_reads,
     warned_if_repeated,
 )
+from lamplighter.core.undo_only import WithUndoOnly
 from lamplighter.ports import (
     Action,
     ApprovalAsk,
@@ -766,7 +766,7 @@ async def _run(
         return await _read(session_id, view, call, entry, spec, deps, fields)
     if fields["rule_id"] == JOB_SET_UP and spec.workspace is None:
         # A coding job's copy has a wall of its own, which keeps its git files.
-        deps = replace(deps, tools=WithGitShut(deps.tools))
+        deps = replace(deps, tools=WithUndoOnly(deps.tools))
     return await run_change(session_id, view, call, entry, spec, deps, fields)
 
 

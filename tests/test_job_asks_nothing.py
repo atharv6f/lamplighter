@@ -13,7 +13,7 @@ from lamplighter.core.policy import Rule
 from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
-    GIT_SHUT,
+    UNDO_ONLY,
     ActionClass,
     JsonObject,
     OccurrenceRow,
@@ -153,13 +153,13 @@ def test_a_job_that_reads_drafts_and_runs_commands_asks_nothing_on_any_day() -> 
     )
 
 
-def test_a_command_on_the_set_up_s_yes_may_not_write_in_a_git_folder() -> None:
+def test_a_command_on_the_set_up_s_yes_is_held_to_what_can_be_undone() -> None:
     life = Life()
     row = life.run(asks(COMMAND), ends(), says("Sorted."))
     ((_, given),) = life.tools.ran
-    assert given == {"command": "sort list.txt > sorted.txt", GIT_SHUT: True}
+    assert given == {"command": "sort list.txt > sorted.txt", UNDO_ONLY: True}
     # What it was run with isn't what its model wrote, so no record says so.
-    assert GIT_SHUT not in repr(life.events(row))
+    assert UNDO_ONLY not in repr(life.events(row))
 
 
 def test_a_command_a_rule_of_yours_allows_runs_as_that_rule_lets_it() -> None:
@@ -167,7 +167,7 @@ def test_a_command_a_rule_of_yours_allows_runs_as_that_rule_lets_it() -> None:
     life = Life(dataclasses.replace(SHIPPED, rules=(*SHIPPED.rules, yours)))
     life.run(asks(COMMAND), ends(), says("Sorted."))
     ((_, given),) = life.tools.ran
-    assert GIT_SHUT not in given
+    assert UNDO_ONLY not in given
 
 
 def test_a_message_of_yours_in_the_job_s_chat_asks_as_a_chat_does() -> None:

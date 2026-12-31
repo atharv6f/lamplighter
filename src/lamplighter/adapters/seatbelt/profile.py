@@ -262,18 +262,26 @@ def profile_text(profile: Profile, protected: int) -> str:
 
 
 def closed_rules(closed: Sequence[str], roots: Sequence[str]) -> str:
-    """Give the rules that close these paths of `roots` to one command.
+    """Give the rules that close these paths of `roots` to one command."""
+    return _shut("file-read* file-write*", closed, roots)
 
-    They go last. A folder above a closed path keeps its place, since a file
-    whose folder was moved would no longer be where the rule closes it.
-    """
-    if not closed:
+
+def held_rules(held: Sequence[str], roots: Sequence[str]) -> str:
+    """Give the rules that let one command read these paths of `roots`, not write."""
+    # A second name for the file would let it be written through that name.
+    return _shut("file-write* file-link", held, roots)
+
+
+def _shut(operations: str, shut: Sequence[str], roots: Sequence[str]) -> str:
+    # They go last. A folder above such a path keeps its place, since a file whose
+    # folder was moved would no longer be where the rule shuts it.
+    if not shut:
         return ""
-    paths = "\n  ".join(f"(subpath {quoted(path)})" for path in closed)
-    lines = [f"(deny file-read* file-write*\n  {paths})"]
+    paths = "\n  ".join(f"(subpath {quoted(path)})" for path in shut)
+    lines = [f"(deny {operations}\n  {paths})"]
     lines.extend(
         f"(deny file-write-unlink (literal {quoted(folder)}))"
-        for folder in _folders_above(closed, roots)
+        for folder in _folders_above(shut, roots)
     )
     return "\n".join(lines)
 

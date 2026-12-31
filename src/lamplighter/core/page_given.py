@@ -32,6 +32,8 @@ from lamplighter.ports import (
 # An address ends at a space, a quote, a bracket or a backslash. The marks after it
 # belong to the sentence around it.
 _ADDRESS = re.compile(r"https?://[^\s<>\"'`\\\[\](){}|^]+", re.IGNORECASE)
+# What JSON writes for a line's end, a tab or a quote.
+_ESCAPED = re.compile(r'\\[nrtbf"\\]')
 _AFTER_IT = ".,;:!?*_"
 _READ_OUTPUT = "read_output"
 
@@ -49,7 +51,7 @@ def page_given(url: JsonValue, events: Sequence[Event]) -> bool:
     for given, text in _in_order(events):
         if given and wanted in map(_as_asked, _ADDRESS.findall(html.unescape(text))):
             return True
-        if not given and _holds(text, wanted):
+        if not given and _letters(wanted.partition("://")[2]) in _letters(text):
             return False
     return False
 
@@ -59,9 +61,11 @@ def _as_asked(url: str) -> str:
     return url.partition("#")[0].rstrip(_AFTER_IT).rstrip("/")
 
 
-def _holds(text: str, wanted: str) -> bool:
-    plain = text.replace("\\/", "/")
-    return any(wanted in form for form in (plain, unquote(plain)))
+def _letters(text: str) -> str:
+    # The model may have written it with other marks between, and had a search or a
+    # draft give it back as an address.
+    plain = unquote(html.unescape(_ESCAPED.sub("", text)))
+    return "".join(filter(str.isalnum, plain.casefold()))
 
 
 def _in_order(events: Sequence[Event]) -> Iterator[tuple[bool, str]]:

@@ -601,7 +601,25 @@ def test_a_command_with_git_shut_gets_that_rule_last(folders: Folders) -> None:
     )
 
 
-@pytest.mark.parametrize("held_to", [{"closed": ("/a",)}, {"git_shut": True}])
+def test_a_held_path_can_be_read_and_neither_changed_nor_moved(
+    folders: Folders,
+) -> None:
+    open_to_it = command(folders.work, "/usr/bin/true")
+    work = os.path.realpath(folders.work)
+    held = dataclasses.replace(open_to_it, held=(f"{work}/shop/big.bin",))
+    wall = folders.executor()
+    for each in (open_to_it, held):
+        assert not isinstance(asyncio.run(wall.run(each)), Failure)
+    plain, text = (call[1] for call in folders.calls()[-2:])
+    assert text == (
+        f'{plain}\n(deny file-write* file-link\n  (subpath "{work}/shop/big.bin"))\n'
+        f'(deny file-write-unlink (literal "{work}/shop"))'
+    )
+
+
+@pytest.mark.parametrize(
+    "held_to", [{"closed": ("/a",)}, {"held": ("/a",)}, {"git_shut": True}]
+)
 def test_a_coding_wall_closes_nothing_to_one_command(
     folders: Folders, held_to: dict[str, Any]
 ) -> None:

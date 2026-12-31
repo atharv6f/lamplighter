@@ -100,6 +100,24 @@ def test_an_address_the_model_wrote_first_was_not_given_by_an_echo_of_it() -> No
     assert not page_given(PAGE, [wrote(2, encoded), *read(3, "web_search", PAGE)])
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "shop.example/offers?week=2",
+        "https://shop.example/offers?week=\u200b2",
+        "HTTPS://SHOP.EXAMPLE/OFFERS?WEEK=2",
+        "shop.example/off\ners?\tweek=2",
+        "h t t p s://shop . example/offers ? week = 2",
+        "shop.example&#47;offers&#63;week&#61;2",
+    ],
+)
+def test_one_it_wrote_with_other_marks_was_not_given_by_what_came_back(
+    written: str,
+) -> None:
+    drafted = [wrote(2, written), *read(3, "gmail__get_message", PAGE)]
+    assert not page_given(PAGE, drafted)
+
+
 @pytest.mark.parametrize("tool", ["shell", "read_file", "search_files"])
 def test_a_file_or_a_command_gives_no_address(tool: str) -> None:
     assert not page_given(PAGE, read(2, tool, PAGE))

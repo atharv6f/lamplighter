@@ -124,8 +124,8 @@ class TestsOnTree:
 # kept on this Mac that it may not reach, whole. No schema offers it to a model.
 CLOSED_PATHS = "closed_paths"
 # What it puts in a command's call that no yes of yours is for, but the one you gave
-# the job: that it may write in no `.git`. No schema offers it either.
-GIT_SHUT = "git_shut"
+# the job: that it may change only what an undo can put back. No schema has it either.
+UNDO_ONLY = "undo_only"
 
 type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
 
