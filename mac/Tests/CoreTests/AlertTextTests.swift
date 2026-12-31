@@ -125,17 +125,23 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
     #expect(text?.body == "Save this file? a.txt")
 }
 
-@MainActor @Test func aHelpersQuestionIsToldOnceUnderTheChatItWorksFor() {
+@MainActor @Test func aHelpersQuestionIsToldOnceUnderTheChatItWorksFor() throws {
     let told = Told()
     #expect(
         told.ask(["label": .string("wrote_file")], in: "helper")?.title == "A question is waiting")
     // Its session read a moment later says whose helper it is.
+    let open = try #require(told.store.openQuestions.keys.first)
     told.bring(
         .session(
             SessionChange(
                 session: MadeUp.session(
-                    "helper", with: ["session_kind": .string("helper"), "parent": .string("s1")]))))
+                    "helper",
+                    with: [
+                        "session_kind": .string("helper"), "parent": .string("s1"),
+                        "question": .string(open.rawValue),
+                    ]))))
     #expect(told.said().isEmpty)
+    #expect(told.store.openQuestions[open] != nil)
     #expect(told.ask(["label": .string("wrote_file")], in: "helper")?.title == "Trip to Lisbon")
 }
 
