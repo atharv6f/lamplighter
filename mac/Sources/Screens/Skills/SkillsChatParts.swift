@@ -82,9 +82,12 @@ struct SkillsHomePickList: View {
 private struct SkillsPickOver: View {
     let picking: any SkillPicking
     let context: ScreenContext
+    /// What was typed when the owner closed the list. It opens again once they
+    /// type on.
+    @State private var closedAt: String?
 
     var body: some View {
-        if let typed = skillPickQuery(picking.draft) {
+        if let typed = skillPickQuery(picking.draft), typed != closedAt {
             // The host lays the list over the composer's top edge. A line of
             // no height there carries the card above it, foot down, so the
             // typed "/" stays in sight. An alignment guide on the card would
@@ -92,9 +95,12 @@ private struct SkillsPickOver: View {
             Color.clear
                 .frame(width: 420, height: 0)
                 .overlay(alignment: .bottomLeading) {
-                    SkillsPickCard(typed: typed, picking: picking, context: context)
-                        .padding(.bottom, Space.blocks)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SkillsPickCard(
+                        typed: typed, picking: picking, context: context,
+                        close: { closedAt = typed }
+                    )
+                    .padding(.bottom, Space.blocks)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
         }
     }
@@ -105,24 +111,30 @@ private struct SkillsPickCard: View {
     let typed: String
     let picking: any SkillPicking
     let context: ScreenContext
+    let close: () -> Void
+    /// The row that Return picks.
+    @State private var highlighted = 0
 
     var body: some View {
         let loader = context.source.loader
+        let read = skillsPickRead(
+            loader.state(Calls.skillList, SkillListParams()), typed: typed)
         let shape = RoundedRectangle(cornerRadius: Radius.card)
         VStack(alignment: .leading, spacing: Space.inControl) {
             Phrase(SkillsWords.useASkill, .groupNote)
                 .padding(.horizontal, Space.blocks)
                 .padding(.vertical, Space.related)
             SkillsShown(
-                read: skillsPickRead(
-                    loader.state(Calls.skillList, SkillListParams()), typed: typed),
+                read: read,
                 tryAgain: { Task { await loader.tryAgain(Calls.skillList, SkillListParams()) } }
             ) { rows in
                 if rows.isEmpty {
                     Phrase(SkillsWords.noSkillFits, .itemDetail).padding(Space.blocks)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    SkillsPickRowView(row: row, isFirst: index == 0) { picking.pick(row.name) }
+                    SkillsPickRowView(row: row, isHighlighted: index == highlighted) {
+                        picking.pick(row.name)
+                    }
                 }
             }
             Rectangle().fill(Palette.line2).frame(height: 1).padding(.vertical, Space.related)
@@ -142,14 +154,22 @@ private struct SkillsPickCard: View {
         .overlay(shape.strokeBorder(Palette.line))
         .liesOverThePage()
         .holdingRead(Calls.skillList, SkillListParams(), in: loader)
+        .onChange(of: typed) { highlighted = 0 }
+        .takesListKeys(
+            close: close, move: { move($0, in: read) },
+            press: skillsReturn(read, highlighted: highlighted, picking: picking))
+    }
+
+    private func move(_ step: Int, in read: SkillsRead<[SkillPickRow]>) {
+        guard case .shown(let rows) = read else { return }
+        highlighted = highlightMoved(highlighted, by: step, among: rows.count) ?? 0
     }
 }
 
-/// One skill the list offers: its name and its one line. The first is
-/// drawn as the one a press would pick first.
+/// One skill the list offers: its name and its one line.
 private struct SkillsPickRowView: View {
     let row: SkillPickRow
-    let isFirst: Bool
+    let isHighlighted: Bool
     let pick: () -> Void
 
     var body: some View {
@@ -164,11 +184,13 @@ private struct SkillsPickRowView: View {
             .padding(.vertical, Space.blocks)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Radius.control).fill(isFirst ? Palette.fill : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(
+                    isHighlighted ? Palette.fill : .clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 }
 

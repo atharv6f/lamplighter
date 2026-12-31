@@ -63,8 +63,9 @@ struct AnswerMenuInputs {
     /// Whether the chat can have another model, now or once its run is over.
     var takesModel = true
     var canPick = true
-    /// The names of the models that the newest chats use.
-    var recent: [String] = []
+    /// The names of the models that the owner's other chats use, the most used
+    /// first.
+    var mostUsed: [String] = []
     /// What is typed in the menu's search box.
     var typed = ""
 }
@@ -78,7 +79,7 @@ func answerMenu(_ inputs: AnswerMenuInputs) -> AnswerMenu? {
     let list =
         inputs.typed.contains { !$0.isWhitespace }
         ? modelPickList(for: .main, from: inputs.used, typed: inputs.typed)
-        : fewModels(chosen: name, recent: inputs.recent, sources)
+        : answerModels(chosen: name, mostUsed: inputs.mostUsed, sources)
     let answering = inputs.standIn ?? model
     let levels = answering.thinking.filter { AnswerMenuWords.thinkingLevel.known($0) != nil }
     return AnswerMenu(
@@ -119,7 +120,12 @@ extension Source {
                 sources: sources, used: sources.used(by: chat),
                 how: picked.over(HowAnswered(thinking: chat.thinking, answers: chat.answers)),
                 defaults: loader.newChatsAnswered, takesModel: chat.sessionKind == .chat,
-                canPick: chat.state == .idle, recent: recentModels, typed: typed))
+                canPick: chat.state == .idle,
+                // Without this chat, or a pick in it could move the rows while
+                // the menu is open.
+                mostUsed: mostUsedModels(
+                    store.sessions.values.filter { $0.id != session }, sources),
+                typed: typed))
     }
 
     /// The menu in the message box of a chat not yet started.
@@ -133,21 +139,30 @@ extension Source {
             AnswerMenuInputs(
                 sources: sources, used: used,
                 standIn: sources.standIn(for: used.models.main, keptHere: keptHere),
-                how: picked.over(defaults ?? normal), defaults: defaults, recent: recentModels,
-                typed: typed))
+                how: picked.over(defaults ?? normal), defaults: defaults,
+                mostUsed: mostUsedModels(Array(store.sessions.values), sources), typed: typed))
     }
 
     /// The models, where a chat can be given one.
     private var menuSources: ModelSources? {
         store.facts?.offers("chat_model") == true ? loader.modelSources : nil
     }
+}
 
-    /// The models that chats have of their own, the newest chat's first.
-    private var recentModels: [String] {
-        // Few have one, so only those are put in order.
-        store.sessions.values.filter { $0.model != nil }
-            .sorted { $0.lastAt > $1.lastAt }.compactMap(\.model)
+/// The models by how many of these chats each answers, the most first. A chat
+/// with none of its own is answered by the main model. Of two used as much, the
+/// one with the newest chat comes first.
+func mostUsedModels(_ sessions: [Session], _ sources: ModelSources) -> [String] {
+    var used: [String: (chats: Int, last: Time)] = [:]
+    for session in sessions where session.sessionKind == .chat {
+        guard let name = sources.used(by: session).models.main else { continue }
+        let before = used[name]
+        used[name] = (
+            (before?.chats ?? 0) + 1, max(before?.last ?? session.lastAt, session.lastAt)
+        )
     }
+    return used.sorted { ($0.value.chats, $0.value.last) > ($1.value.chats, $1.value.last) }
+        .map(\.key)
 }
 
 extension ModelSources {
