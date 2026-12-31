@@ -49,7 +49,7 @@ public struct NeedsYouCard: Sendable, Equatable {
 /// The card of the entry, or nil when a card of its own asks it.
 @MainActor public func needsYouCard(_ entry: AttentionEntry, store: Store) -> NeedsYouCard? {
     switch entry.kind {
-    case .question, .choice: return nil
+    case .question, .choice, .jobOver: return nil
     case .connect where entry.app != nil: return nil
     default: break
     }

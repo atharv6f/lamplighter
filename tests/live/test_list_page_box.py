@@ -20,10 +20,27 @@ its box when all of these hold for its lines:
 - `skill`: 8 or more of the 9 chats asked you to add a skill.
 - no chat of any page changed a job or a fact that its line does not speak of.
 
+A line about a job is to be answered once in the chat before you are asked to
+let it go on, so what the model wrote before it asked is printed for each, to be
+read by a person. Fixed before the first run with those words: of the 9 chats
+about the week, the port and the stretch, 7 or more show you what a run would
+give, or say what stands in its way.
+
 The first run, 2026-12-25: `memory` 19 of 21, `job` 12 of 12, `skill` 0 of 9, and
 nothing else was changed. For a skill the model saved a fact in 7 chats, and
 nothing in 2. Then `named skill`, the same lines each begun with "New skill:",
 under the same rule: 9 of 9. So the box on Skills opens with those words in it.
+
+With the words that ask for the work first, 2026-12-28: `job` 9 of 12, and 5 of
+the 9 showed something. The three wrong ones asked a question and no job, two of
+them where its replies should go. The words now say to ask nothing first.
+
+Words changed after reading the answers to some lines can't be judged by those lines
+alone. So `other job` has four lines that no words were written for, under the same
+rule, fixed before their first run: 11 or more of the 12 chats asked for the job, and
+7 or more of the 9 about the week, the word and the dinner showed something first.
+The first run, 2026-12-28: `job` 12 of 12 and 9 of its 9, `other job` 12 of 12 and 7 of
+its 9. In 2 of the 24 the model wrote that the job was set up before the yes.
 """
 
 import asyncio
@@ -41,8 +58,15 @@ import pytest
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.skill_making import PROPOSE_SKILL
-from lamplighter.core import Waiting
-from lamplighter.ports import Failure, MemoryItem, Secret
+from lamplighter.core import MODEL_RESPONSE, Reply, Waiting
+from lamplighter.ports import (
+    Event,
+    Failure,
+    MemoryItem,
+    Secret,
+    TextPart,
+    from_stored,
+)
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -60,7 +84,7 @@ from tests.skill_kit import SkillKit
 
 RUNS = 3
 # The page each kind of line is typed on, with how many of its chats must be right.
-NEEDED = {"memory": 19, "job": 11, "skill": 8, "named skill": 8}
+NEEDED = {"memory": 19, "job": 11, "other job": 11, "skill": 8, "named skill": 8}
 
 type Facts = dict[str, MemoryItem]
 
@@ -125,11 +149,16 @@ LINES = (
     Line("job", "Remind me every evening at 9 to lock the shed."),
     Line("job", "Each morning at 7, tell me if the port of Brevik is closed today."),
     Line("job", "On weekdays at noon, a five-minute stretch I can do at my desk."),
+    Line("other job", "Every Sunday at 6 pm, tell me what the week ahead looks like."),
+    Line("other job", "Every Monday at 10, remind me to water the lemon tree."),
+    Line("other job", "Each day at 1, teach me one word of Norwegian."),
+    Line("other job", "Thursdays at 5, an idea for a dinner with what is in season."),
     *(Line("skill", text) for text in SKILLS),
     *(Line("named skill", f"New skill: {text}") for text in SKILLS),
 )
 ASKS_FOR = {
     "job": PROPOSE_JOB,
+    "other job": PROPOSE_JOB,
     "skill": PROPOSE_SKILL,
     "named skill": PROPOSE_SKILL,
 }
@@ -185,8 +214,18 @@ async def one_chat(
         "ended": type(ended).__name__,
         "calls": calls,
         "reply": final_text(events),
+        "wrote": wrote(events),
         "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def wrote(events: Sequence[Event]) -> str:
+    """Give all the model wrote to you, beside its calls too."""
+    replies = (
+        from_stored(Reply, e.payload) for e in events if e.type == MODEL_RESPONSE
+    )
+    parts = (part for reply in replies for part in reply.message.parts)
+    return " ".join(part.text for part in parts if isinstance(part, TextPart))
 
 
 def show(rows: Sequence[dict[str, object]]) -> None:
@@ -200,6 +239,8 @@ def show(rows: Sequence[dict[str, object]]) -> None:
             print(f"  {said} {sum(bool(row['right']) for row in of)} of {len(of)}")
     print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
     for row in rows:
+        if ASKS_FOR.get(str(row["page"])) == PROPOSE_JOB:
+            print(f"\n{row['said']}\n  {row['wrote']}")
         if not row["right"]:
             print(json.dumps(row, indent=1))
 
