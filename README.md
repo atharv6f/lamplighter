@@ -148,6 +148,10 @@ A diagram in a document is boxes and arrows, written as a whiteboard is. The app
 
 You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
 
+A job can keep one page or sheet up to date as its own. A page's text is its layout, and its rows are in a sheet, so the job's runs change only rows. What you typed stays, and going back to an earlier version puts back the layout and leaves the rows. When the rows stand in what a connected account answered, a run writes them with `fill_sheet`: it says where each column's cell is, and code writes the rows. That look-up is saved with the sheet, so the round arrow over it in the Mac app looks the same up again, with no model. The code is in `src/lamplighter/core/kept_artifact.py` and `src/lamplighter/app/link/update_now.py`.
+
+The Mac app's page "Artifacts" lists everything that was made, the newest change first.
+
 Write "@" at the end of a message to link an artifact. The model gets its id and title, and reads it with `read_artifact`.
 
 Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`, and that of slides in `src/lamplighter/adapters/slides/`.
