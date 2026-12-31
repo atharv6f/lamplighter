@@ -71,6 +71,7 @@ private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
     for (name, ground) in [("teal", Palette.teal), ("ink", Palette.ink)] {
         try expectContrast(Palette.onStrong, on: ground, atLeast: 4.5, name)
     }
+    try expectContrast(Palette.ink, on: Palette.segment, atLeast: 4.5, "the choice made")
 }
 
 @Test @MainActor func aStampsLetterCanBeRead() throws {
@@ -116,6 +117,8 @@ private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
     for look in bothLooks {
         let page = try luminance(try drawn(Palette.bg, in: look))
         #expect(try luminance(try drawn(Palette.sheet, in: look)) > page)
+        let choices = try luminance(try drawn(Palette.fill, in: look))
+        #expect(try luminance(try drawn(Palette.segment, in: look)) > choices)
     }
     #expect(try luminance(try drawn(Palette.night, in: .darkAqua)) > dark)
 }

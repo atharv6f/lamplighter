@@ -32,6 +32,9 @@ public enum Palette {
     public static let hover = rgb(0xEFEDE9, dark: 0x292724)
     /// The row of a side menu whose page is open.
     public static let picked = rgb(0xEAE8E3, dark: 0x302D2A)
+    /// The choice that is made among a few side by side, which stands on `fill`
+    /// and is the lighter of the two in both looks.
+    public static let segment = rgb(0xFFFFFF, dark: 0x3D3935)
     /// A message the owner wrote.
     public static let bubble = rgb(0xEFEDE8, dark: 0x2B2926)
     /// A card's border and a rule between rows.
