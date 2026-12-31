@@ -5,6 +5,9 @@
 import Foundation
 import LinkRecords
 import TestKit
+import Words
+
+@testable import Core
 
 /// Builders of made-up jobs records.
 enum JobsMadeUp {
@@ -52,13 +55,17 @@ enum JobsMadeUp {
     }
 
     /// A run that ended and said how its job went, in a headline.
-    static func ended(_ id: String, _ ending: String, _ headline: String) -> Run {
+    static func ended(
+        _ id: String, _ ending: String, _ headline: String, seen: Bool = false,
+        userMust: String? = nil
+    ) -> Run {
         MadeUp.run(
             id, session: "ses_\(id)",
             with: [
-                "state": .string("ended"), "reason": .string("done"),
+                "state": .string("ended"), "reason": .string("done"), "seen": .bool(seen),
                 "job_ending": .object([
                     "ending": .string(ending), "headline": jobsMarked(headline),
+                    "user_must": userMust.map(jobsMarked) ?? .null,
                 ]),
             ])
     }
@@ -67,6 +74,25 @@ enum JobsMadeUp {
     static func attention(_ id: String, kind: String, job: String) -> AttentionEntry {
         record(
             attentionBase, ["id": .string(id), "kind": .string(kind), "job": .string(job)])
+    }
+
+    /// An account that needs the owner and holds up a job.
+    static func heldUp(_ kind: String, account: String, job: String) -> AttentionEntry {
+        record(
+            attentionBase,
+            [
+                "id": .string("att_\(account)"), "kind": .string(kind),
+                "connector": .string("made-up"), "account": .string(account),
+                "holds_up": .array([
+                    .object([
+                        "since": .string("2026-12-09T13:00:00Z"),
+                        "job": .object([
+                            "job": .string(job), "private": .bool(false),
+                            "rehearsal": .bool(false),
+                        ]),
+                    ])
+                ]),
+            ])
     }
 
     /// A session at work on a job's run.
@@ -259,4 +285,18 @@ private func decoded<Value: Decodable>(_: Value.Type, from data: Data) -> Value 
     } catch {
         preconditionFailure("A made-up record did not decode")
     }
+}
+
+/// The line as one string, its record pieces as they are shown.
+func jobsLineText(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }.joined()
+        }
+    }.joined()
 }

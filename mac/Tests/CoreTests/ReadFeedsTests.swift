@@ -1,7 +1,7 @@
 // What feeds a read: an open screen's read goes again after an arrival that
 // feeds it, at most once a second, and never for a closed screen.
 
-import Core
+@testable import Core
 import Foundation
 import LinkRecords
 import TestKit
@@ -226,11 +226,24 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     await arrived
 }
 
+@MainActor @Test func whatTheJobsLastCameToIsReadAgainOnceOneOfTheirRunsWasSeen() throws {
+    let row = try #require(readFeedRows.first { $0.read == "job.newest" })
+    func feeds(_ arrival: ReadArrival) -> Bool { row.feeds(arrival, .object([:]), Store()) }
+    let ofAJob: Json = .object([
+        "job": .string("release-watch"), "private": .bool(false), "rehearsal": .bool(false),
+    ])
+    let ran = MadeUp.run("r1", session: "s1", with: ["state": .string("ended"), "job": ofAJob])
+    #expect(feeds(.run(ran)))
+    #expect(feeds(.marksMoved(["job_runs"])))
+    #expect(!feeds(.run(MadeUp.run("r2", session: "s2"))))
+    #expect(!feeds(.marksMoved(["sessions"])))
+}
+
 @Test func everyFedReadIsAReadAndOnlyTheModelsAreACollectionsOwn() {
     let names = readFeedRows.map(\.read)
     let reads = Set(Calls.all.filter { $0.kind == .read }.map(\.name))
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
     #expect(Set(names).intersection(collectionRows.map(\.read)) == ["model.list"])
-    #expect(names.count == 38)
+    #expect(names.count == 39)
 }

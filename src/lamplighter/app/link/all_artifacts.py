@@ -103,7 +103,7 @@ async def _shown(
     listed: list[ListedArtifact] = []
     for each in found:
         head = each.head
-        chat = await _made_in(context, head.artifact_id)
+        chat = await made_in(context, head.artifact_id)
         if isinstance(chat, Failure):
             return chat
         job = await jobs.of(head.artifact_id, chat)
@@ -122,7 +122,7 @@ async def _shown(
     return tuple(listed)
 
 
-async def _made_in(context: LinkContext, artifact_id: str) -> str | None | Failure:
+async def made_in(context: LinkContext, artifact_id: str) -> str | None | Failure:
     """Give the chat it was made in, or None once that chat is deleted."""
     links = context.own.get(ChatLinkParts).links
     found = await links.linked_from(ThingName("artifact", artifact_id))

@@ -38,15 +38,19 @@ struct SafeModeResumeView: View {
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             if page.inSafeMode {
-                Phrase(ChatsInOrderWords.waitingLead, .lead)
-                RowList {
-                    ForEach(page.messages, id: \.id) { SafeModeResumeRowView(row: $0) }
+                if !page.messages.isEmpty {
+                    Phrase(ChatsInOrderWords.waitingLead, .lead)
+                    RowList {
+                        ForEach(page.messages, id: \.id) { SafeModeResumeRowView(row: $0) }
+                    }
                 }
                 buttons(page)
                 if let control = resume.control {
                     SafeModeResumeAfter(resume: resume, control: control, zone: context.zone)
                 }
-                Phrase(ChatsInOrderWords.setAsideStays, .note)
+                if !page.messages.isEmpty {
+                    Phrase(ChatsInOrderWords.setAsideStays, .note)
+                }
             } else {
                 Phrase(ChatsInOrderWords.notInSafeMode, .lead)
             }
@@ -57,7 +61,8 @@ struct SafeModeResumeView: View {
     }
 
     /// "Run them" and "Set them aside" at the left, "Stay in safe mode" at
-    /// the right. The reader has no act, so it draws only the way back.
+    /// the right. With no message there is one way to leave. The reader has no
+    /// act, so it draws only the way back.
     private func buttons(_ page: SafeModeResumeState) -> some View {
         let sending = resume.control?.state.isAtAnEnd == false
         // "Stay in safe mode" stands at the card's right edge, as the canvas
@@ -65,19 +70,23 @@ struct SafeModeResumeView: View {
         return HStack(spacing: Space.blocks) {
             if resume.control != nil {
                 ActButton(
-                    ChatsInOrderWords.runThem, kind: .ink,
+                    page.messages.isEmpty
+                        ? ChatsInOrderWords.leaveSafeMode : ChatsInOrderWords.runThem,
+                    kind: .ink,
                     state: sending && resume.settingAside == false ? .sending : .ready
                 ) {
                     Task { await resume.runThem(page) }
                 }
                 .disabled(sending)
-                ActButton(
-                    ChatsInOrderWords.setThemAside, kind: .line,
-                    state: sending && resume.settingAside == true ? .sending : .ready
-                ) {
-                    Task { await resume.setThemAside(page) }
+                if !page.messages.isEmpty {
+                    ActButton(
+                        ChatsInOrderWords.setThemAside, kind: .line,
+                        state: sending && resume.settingAside == true ? .sending : .ready
+                    ) {
+                        Task { await resume.setThemAside(page) }
+                    }
+                    .disabled(sending)
                 }
-                .disabled(sending)
             }
             Spacer(minLength: 0)
             Button {

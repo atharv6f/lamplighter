@@ -4,6 +4,10 @@ from dataclasses import dataclass
 
 from lamplighter.ports.json_value import JsonObject
 
+# The most that one sheet keeps. Each is one call at a press of "Update now", made
+# one after another.
+MOST_LOOK_UPS = 20
+
 
 @dataclass(frozen=True, slots=True)
 class FilledColumn:

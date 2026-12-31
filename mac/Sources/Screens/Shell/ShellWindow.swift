@@ -172,7 +172,8 @@ public struct ShellWindow: View {
                         modelDown: frame.source.loader.modelDown),
                     zone: frame.zone, navigation: frame.navigation, actions: actions,
                     opens: opens, steps: frame.services.steps,
-                    stepSource: frame.services.stepSource)
+                    stepSource: frame.services.stepSource, acts: frame.acts,
+                    store: frame.source.store)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let held = frame.acts?.held {
                     HeldSendsView(held: held).id(ObjectIdentifier(held))

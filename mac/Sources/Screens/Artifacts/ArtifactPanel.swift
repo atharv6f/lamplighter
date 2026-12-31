@@ -17,14 +17,22 @@ struct ChatBeside {
     let write: @MainActor (String, Artifact) -> Void
 }
 
+/// What stands at the end of an artifact's bar.
+enum ArtifactBarEnd {
+    /// Closes the artifact.
+    case close(() -> Void)
+    /// Opens it whole, from a page that shows it among other things.
+    case open(() -> Void)
+}
+
 /// An artifact beside its chat.
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
     static let chatWidth: CGFloat = 420
     /// Narrower than this, too little of a page shows, and none of its title.
-    private static let leastWidth: CGFloat = 400
+    static let leastWidth: CGFloat = 400
 
-    let close: () -> Void
+    let end: ArtifactBarEnd
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
@@ -46,9 +54,9 @@ struct ArtifactPanel: View {
     /// `chat` is nil when the artifact stands on a page of its own.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        chat: ChatBeside?, close: @escaping () -> Void
+        chat: ChatBeside?, end: ArtifactBarEnd
     ) {
-        self.close = close
+        self.end = end
         // On the reader of a stopped service nothing can be said either.
         let chat = context.acts == nil ? nil : chat
         self.chat = chat
@@ -114,7 +122,6 @@ struct ArtifactPanel: View {
             }
             .overlay(alignment: .leading) { edge }
         }
-        .needs(width: Self.leastWidth)
         .background(Palette.bg)
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
@@ -230,7 +237,12 @@ struct ArtifactPanel: View {
                 if case .shown(let shown) = open.state { buttons(for: shown) }
             }
             .fixedSize()
-            IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            switch end {
+            case .close(let close):
+                IconButton(
+                    .close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            case .open(let open): TextLink(ArtifactWords.open, action: open).fixedSize()
+            }
         }
         .padding(.vertical, Space.related)
         .frame(minHeight: 56)

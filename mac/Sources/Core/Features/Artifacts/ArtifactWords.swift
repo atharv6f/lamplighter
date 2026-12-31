@@ -18,6 +18,8 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
+    /// Opens the artifact whole, from a job's page that shows it in part.
+    public static let open: AppWords = "Open"
     /// What VoiceOver calls the field an artifact is renamed in.
     public static let title: AppWords = "Title"
     /// The artifact couldn't be read.

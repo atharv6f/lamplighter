@@ -18,6 +18,7 @@ from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.core.sheet_filling import Filled, filled
 from lamplighter.core.sheet_formula import plain_name
 from lamplighter.ports import (
+    MOST_LOOK_UPS,
     ArtifactAt,
     ArtifactForm,
     BlobStore,
@@ -51,6 +52,10 @@ TWICE = "Give each column once: {column} is there twice."
 TAKES_EACH_OTHERS = (
     "Another look-up of this run fills the same table, so taking the rest out would"
     " take its rows out. Leave out take_out_rest in both."
+)
+TOO_MANY = (
+    "This run has filled the sheet with {most} look-ups, and more are not kept. Write"
+    " the rows of this one with change_artifact."
 )
 
 SPEC = ToolSpec(
@@ -182,7 +187,10 @@ async def sheet_fill(
     if not answer.reads:
         return Refused(NOT_A_READ.format(tool=tool))
     look_up = _look_up(call, table, columns, answer)
-    if _take_each_others(look_up, call.kept):
+    beside = _beside(look_up, call.kept)
+    if len(beside) >= MOST_LOOK_UPS:
+        return Refused(TOO_MANY.format(most=MOST_LOOK_UPS))
+    if _take_each_others(look_up, beside):
         return Refused(TAKES_EACH_OTHERS)
     if wrong := names_not_there(answer.text, look_up):
         return Refused(wrong)
@@ -251,13 +259,19 @@ def _look_up(
     )
 
 
-def _take_each_others(look_up: LookUp, kept: tuple[LookUp, ...]) -> bool:
-    """Say whether this look-up or another of its run would take the other's rows."""
-    beside = [
+def _beside(look_up: LookUp, kept: tuple[LookUp, ...]) -> tuple[LookUp, ...]:
+    """Give the other look-ups of the same run that the sheet keeps."""
+    return tuple(
         each
         for each in kept
-        if each.session_id == look_up.session_id
-        and each.table == look_up.table
-        and not each.same_call(look_up)
-    ]
-    return any(look_up.takes_out_rest or each.takes_out_rest for each in beside)
+        if each.session_id == look_up.session_id and not each.same_call(look_up)
+    )
+
+
+def _take_each_others(look_up: LookUp, beside: tuple[LookUp, ...]) -> bool:
+    """Say whether this look-up or another would take the other's rows out."""
+    return any(
+        look_up.takes_out_rest or each.takes_out_rest
+        for each in beside
+        if each.table == look_up.table
+    )

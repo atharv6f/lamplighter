@@ -9624,6 +9624,35 @@ class JobGetReturns:
     # For a paused job: what turning it back on would do. Null for a job that is on.
     if_resumed: ResumeFacts | None = None
 
+    # The page or sheet it keeps up to date. Null for a job that keeps none, and once
+    # that is deleted.
+    kept: ListedArtifact | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobNewestParams:
+    """What each job last came to: the newest of its times that is over and was not
+    skipped, for a page that shows every job once. A job with no such time has none
+    here. A run the owner marked seen says so in its `seen`."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobNewestReturns:
+    """What each job last came to: the newest of its times that is over and was not
+    skipped, for a page that shows every job once. A job with no such time has none
+    here. A run the owner marked seen says so in its `seen`."""
+
+    # At most one for each job, in the order of `job.list`.
+    occurrences: tuple[Occurrence, ...]
+
+    # The run of each of them that had one.
+    runs: tuple[Run, ...]
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -12303,10 +12332,11 @@ class RunChangeReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunMarkSeenParams:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
+    """Mark runs as seen by the owner: runs that could not be checked, passes worth a
+    second look, and a job's result that was opened. An unchecked run leaves what
+    needs the owner and still counts as not checked everywhere runs are counted. A
+    second-look pass keeps its reasons and leaves the home line. It approves no
+    action."""
 
     # The runs.
     runs: tuple[RunId, ...]
@@ -12321,10 +12351,11 @@ class RunMarkSeenParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunMarkSeenReturns:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
+    """Mark runs as seen by the owner: runs that could not be checked, passes worth a
+    second look, and a job's result that was opened. An unchecked run leaves what
+    needs the owner and still counts as not checked everywhere runs are counted. A
+    second-look pass keeps its reasons and leaves the home line. It approves no
+    action."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -14491,6 +14522,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "job.newest": CallRow(
+        name="job.newest",
+        kind="read",
+        capability="jobs",
+        params=JobNewestParams,
+        returns=JobNewestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "job.runs": CallRow(
         name="job.runs",
         kind="read",
@@ -16070,6 +16111,7 @@ CAPABILITIES = {
             "activity.board",
             "job.list",
             "job.get",
+            "job.newest",
             "job.runs",
             "job.day",
             "job.use",

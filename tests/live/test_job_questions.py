@@ -21,6 +21,7 @@ import random
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -400,7 +401,11 @@ class JobsPlace:
         )
 
     def jobs(self) -> dict[str, ScheduledJob]:
-        return {job.id: job for job in jobs_saved(self.folder)}
+        # A chat asks while its loop runs, and the reader starts a loop itself, so it
+        # reads on a thread of its own.
+        with ThreadPoolExecutor(1) as one:
+            saved = one.submit(jobs_saved, self.folder).result()
+        return {job.id: job for job in saved}
 
     async def ran(
         self, job_id: str, due: datetime, state: OccurrenceState, **more: str

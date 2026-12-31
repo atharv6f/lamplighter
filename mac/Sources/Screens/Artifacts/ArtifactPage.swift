@@ -13,14 +13,16 @@ enum ArtifactPage {
         return AnyView(
             ArtifactPanel(
                 artifact: artifact, comments: ChatComments(ofNoChat: context.source.loader),
-                context: context, chat: nil
-            ) {
-                if context.navigation.canGoBack {
-                    context.navigation.back()
-                } else {
-                    context.navigation.openTop(.home)
+                context: context, chat: nil,
+                end: .close {
+                    if context.navigation.canGoBack {
+                        context.navigation.back()
+                    } else {
+                        context.navigation.openTop(.home)
+                    }
                 }
-            }
+            )
+            .needs(width: ArtifactPanel.leastWidth)
             // Another artifact, or another source, starts afresh.
             .id(ArtifactPageKey(artifact: artifact, source: ObjectIdentifier(context.source))))
     }

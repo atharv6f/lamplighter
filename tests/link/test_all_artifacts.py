@@ -17,6 +17,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app.link.all_artifacts import artifact_all
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.chat_links import ChatLinkParts
+from lamplighter.app.link.jobs import job_get
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.core import Things
@@ -31,6 +32,8 @@ from lamplighter.ports.owner_records import (
     ArtifactAllParams,
     ArtifactAllReturns,
     ArtifactJob,
+    JobGetParams,
+    JobGetReturns,
     ListedArtifact,
 )
 from tests.artifact_kit import ARTIFACT, YOU, change, new, text
@@ -154,6 +157,25 @@ def test_a_job_that_keeps_a_page_is_named_with_the_page_and_its_sheet(
         ARTIFACT: job,
         SHEET_ID: job,
     }
+
+
+def test_a_job_gives_what_it_keeps_while_that_is_there(bench: ChatBench) -> None:
+    def kept(job: str) -> ListedArtifact | None:
+        found = run(job_get(bench.context, JobGetParams(job=job)))
+        assert isinstance(found, JobGetReturns), found
+        return found.kept
+
+    make_sheet(store(bench))
+    make_page(store(bench), bench.context.own.get(ArtifactParts).library)
+    set_up(bench, VENUE, AT)
+    set_up(bench, dataclasses.replace(VENUE, id="log", keeps=ARTIFACT), AT)
+    (in_the_list,) = [e for e in listed(bench) if e.artifact.id == ARTIFACT]
+    assert (kept("venue"), kept("log")) == (None, in_the_list)
+    # A page whose sheet you deleted is still there, and says so itself.
+    assert run(store(bench).delete(SHEET_ID, YOU, "you")) is None
+    assert kept("log") == in_the_list
+    assert run(store(bench).delete(ARTIFACT, YOU, "you")) is None
+    assert kept("log") is None
 
 
 def test_what_a_run_made_is_its_jobs(bench: ChatBench) -> None:

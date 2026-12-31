@@ -56,7 +56,7 @@ from lamplighter.ports.artifact_library import (
     TakenOutRow,
     YourHand,
 )
-from lamplighter.ports.artifact_look_up import FilledColumn, LookUp
+from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, LookUp
 from lamplighter.ports.artifact_store import (
     COLUMN,
     FIRST,
@@ -882,6 +882,7 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "MOST_LOOK_UPS",
     "CLOSED_PATHS",
     "UNDO_TOOL",
     "left_this_mac",

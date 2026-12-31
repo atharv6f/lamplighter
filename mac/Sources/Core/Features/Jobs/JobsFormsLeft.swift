@@ -1,10 +1,9 @@
 // The forms of jobs the owner left with something in them the service does not
 // have. While a check is being drafted, or could not be, the page says that
 // they can leave, so the form is kept here with what they typed until its
-// draft is ready, which the service then lists itself. A form that was not
-// sent is kept too, as a chat keeps the message typed in it: a new job's for
-// the next "New job", and a change for the next "Edit" of its job. Kept while
-// the app is open, not after.
+// draft is ready, which the service then lists itself. A change that was not
+// sent is kept too, as a chat keeps the message typed in it, for the next
+// "Change" of its job. Kept while the app is open, not after.
 
 import Foundation
 import LinkRecords
@@ -19,15 +18,12 @@ import Words
     public init() {}
 
     /// The page of the form was left. The form is kept while its check is
-    /// being drafted, or could not be, and while it holds a new job or a
-    /// change that was not sent. A finished draft is in the service's own list.
+    /// being drafted, or could not be, and while it holds a change that
+    /// was not sent. A finished draft is in the service's own list.
     public func pageLeft(_ flow: JobsFormFlow) {
         kept.removeAll { $0 === flow || !$0.isKeptWhenLeft }
         if flow.isKeptWhenLeft { kept.append(flow) }
     }
-
-    /// The form of a new job that was left before it was sent, the newest one.
-    public var unsentNewJob: JobsFormFlow? { kept.last { $0.holdsAnUnsentJob } }
 
     /// The form whose long work has this id, as the jobs' row names it.
     public func form(drafting work: String?) -> JobsFormFlow? {
@@ -46,7 +42,7 @@ import Words
 
 extension JobsFormFlow {
     fileprivate var isKeptWhenLeft: Bool {
-        waitingRow != nil || holdsAnUnsentJob || holdsAnUnsentChange
+        waitingRow != nil || holdsAnUnsentChange
     }
 
     /// The jobs' row of a form whose check is being drafted or could not be,

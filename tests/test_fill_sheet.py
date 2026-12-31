@@ -119,6 +119,20 @@ def test_two_look_ups_never_take_each_others_rows(gym: Gym) -> None:
     assert len(gym.log()) == 3
 
 
+def test_a_run_past_the_most_look_ups_is_told_what_to_do_instead(
+    gym: Gym, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # So many calls that the run would reach its own limit first.
+    monkeypatch.setattr(fill_sheet, "MOST_LOOK_UPS", 2)
+    weeks = [{"week": number} for number in range(3)]
+    asked = [call for week in (*weeks, weeks[0]) for call in (looks(week), fills())]
+    *_, one_more, _, again = map(plain_text, gym.calls(*asked))
+    assert fill_sheet.TOO_MANY.format(most=2) in one_more
+    # One it made before may be made again.
+    assert "Rows in the answer" in again
+    assert {each.arguments["week"] for each in gym.look_ups()} == {0, 1}
+
+
 def test_an_answer_too_long_for_the_model_is_read_whole(gym: Gym) -> None:
     gym.gym.cap = 2_000
     many = [session("2026-01-12", f"Press {n}", n) for n in range(1, 200)]

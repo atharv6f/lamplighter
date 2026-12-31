@@ -287,10 +287,10 @@ struct ChatView: View {
                         write: {
                             showMessageBox(state)
                             chat.write($0, fromAPage: $1)
-                        })
-                ) {
-                    context.navigation.closeChatPanel(of: state.session)
-                }
+                        }),
+                    end: .close { context.navigation.closeChatPanel(of: state.session) }
+                )
+                .needs(width: ArtifactPanel.leastWidth)
                 // Another artifact starts afresh.
                 .id(artifact)
             } else if let panel {
@@ -334,7 +334,7 @@ extension ChatView {
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.4 : 1)
+                .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 

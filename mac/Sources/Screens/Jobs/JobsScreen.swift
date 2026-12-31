@@ -1,9 +1,12 @@
-// The jobs page: the timeline of what ran today and what is to come, then the
-// jobs with nothing to come and the drafts not saved, or in its place the week.
-// Each row opens its job, whose page holds every control, and has a menu with
-// "Delete". This page has the
-// switch between the two views, New job, which opens the form, and the box at
-// its foot, where the owner says in their own words what a job should do.
+// The page of jobs: a card for each job with where it stands, the first across
+// the page and the rest in two columns. What needs the owner comes first, then
+// what is new. Under the cards are the jobs that are over, folded away, and the
+// drafts not saved. A card opens its job, whose page holds every control, and has
+// a menu with "Delete". New job opens the home page's box, which asks what the job
+// should look after; the box at this page's foot asks the same.
+// A job that keeps a page or a sheet up to date has a picture of it on its card.
+//
+// The list of checks will stand under the cards.
 
 import Core
 import Design
@@ -15,9 +18,6 @@ import Words
 struct JobsScreen: View {
     let context: ScreenContext
 
-    /// Whether the week shows. It is kept, so the page opens as it was left.
-    private var asWeek: Bool { context.services.switches.value(of: .jobsAsWeek) }
-
     static let line = ViewLine(route: .jobs) { _, _, context in
         AnyView(JobsScreen(context: context))
     }
@@ -25,83 +25,72 @@ struct JobsScreen: View {
     var body: some View {
         let loader = context.source.loader
         PlacePage(
-            JobsWords.jobs, action: { controls },
-            foot: { ListPageChatBox(JobsWords.sayAJob, context: context) }
+            JobsWords.jobs, width: .wide, action: { newJob },
+            foot: { ListPageChatBox(JobsWords.whatToLookAfter, context: context) }
         ) {
-            if asWeek { JobsWeekPart(context: context) } else { JobsListPart(context: context) }
-        }
-        .holdingRead(Calls.jobList, JobListParams(), in: loader)
-    }
-
-    private var controls: some View {
-        HStack(spacing: Space.blocks) {
-            Segments(
-                JobsWords.view,
-                choices: [(false, JobsWords.timeline), (true, JobsWords.week)], picked: asWeek
-            ) {
-                context.services.switches.set(.jobsAsWeek, to: $0)
+            if context.source.store.status?.pausedSince != nil {
+                JobsPausedNotice(context: context)
             }
-            .fixedSize()
-            if context.opens(.jobForm(draft: nil)) {
-                Button(JobsWords.newJob.text) { context.navigation.open(.jobForm(draft: nil)) }
-                    .buttonStyle(.canvas(.line))
-            }
-        }
-    }
-}
-
-/// The timeline and the groups under it, from today's occurrences.
-private struct JobsListPart: View {
-    let context: ScreenContext
-
-    /// Today's occurrences, from the start of the owner's day.
-    private var today: JobRunsParams {
-        JobRunsParams(from: Time(jobsStartOfDay(context.now(), in: context.zone)))
-    }
-
-    var body: some View {
-        let loader = context.source.loader
-        // The stack holds the read: while it loads the list is no view, and
-        // SwiftUI starts no task on one that isn't there.
-        VStack(alignment: .leading, spacing: Space.page) {
             JobsListView(
                 list: jobsListState(
                     list: loader.state(Calls.jobList, JobListParams()),
-                    today: loader.list(Calls.jobRuns, today),
+                    newest: loader.state(Calls.jobNewest, JobNewestParams()),
                     left: context.source.jobFormsLeft.rows, store: context.source.store,
                     now: context.now(), zone: context.zone),
-                context: context, tryAgain: { jobsTryAgain(today, in: loader) })
+                context: context, tryAgain: tryAgain)
         }
-        .holdingWholeList(Calls.jobRuns, today, in: loader)
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
+        .holdingRead(Calls.jobNewest, JobNewestParams(), in: loader)
+    }
+
+    /// A job starts as a chat, so there is none to start on a service with no
+    /// chats, nor on the reader.
+    @ViewBuilder private var newJob: some View {
+        if context.source.store.facts?.offers("sessions") == true {
+            Button(JobsWords.newJob.text) {
+                context.navigation.openHome(choosing: JobsRoutes.setUpStart)
+            }
+            .buttonStyle(.canvas(.ink))
+            .off(context.acts == nil ? ActWords.notRunning : nil)
+        }
+    }
+
+    private func tryAgain() {
+        let loader = context.source.loader
+        Task {
+            await loader.tryAgain(Calls.jobList, JobListParams())
+            await loader.tryAgain(Calls.jobNewest, JobNewestParams())
+        }
     }
 }
 
-/// The week, from its occurrences since Monday.
-private struct JobsWeekPart: View {
+/// While everything is paused: that no job runs, and the way on.
+private struct JobsPausedNotice: View {
     let context: ScreenContext
+    @State private var pauseSwitch: PauseSwitch
+
+    init(context: ScreenContext) {
+        self.context = context
+        _pauseSwitch = State(initialValue: PauseSwitch(acts: context.acts))
+    }
 
     var body: some View {
-        let loader = context.source.loader
-        let ran = jobsWeekParams(now: context.now(), zone: context.zone)
-        // A stack holds the read, as in the list's part.
-        VStack(alignment: .leading, spacing: 0) {
-            JobsWeekStateView(
-                state: jobsWeekState(
-                    list: loader.state(Calls.jobList, JobListParams()),
-                    week: loader.list(Calls.jobRuns, ran), now: context.now(),
-                    zone: context.zone),
-                open: { context.navigation.open(.job($0)) },
-                tryAgain: { jobsTryAgain(ran, in: loader) })
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            Notice(JobsWords.allPaused) {
+                Button(JobsWords.resumeAll.text) {
+                    Task { await pauseSwitch.flipped(to: false) }
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+                .disabled(!pauseSwitch.takesPress)
+            }
+            if let resume = pauseSwitch.resume {
+                PageActAfter(
+                    control: resume, zone: context.zone,
+                    tryAgain: { await resume.tryAgain() },
+                    pressAgain: { Task { await pauseSwitch.flipped(to: false) } })
+            }
         }
-        .holdingWholeList(Calls.jobRuns, ran, in: loader)
-    }
-}
-
-/// Sends the reads of a view again, after one failed.
-@MainActor private func jobsTryAgain(_ ran: JobRunsParams, in loader: ReadLoader) {
-    Task {
-        await loader.tryAgain(Calls.jobList, JobListParams())
-        await loader.tryAgain(Calls.jobRuns, ran)
+        .onDisappear { pauseSwitch.resume?.leave() }
     }
 }
 
@@ -119,22 +108,34 @@ private struct JobsListView: View {
             EmptyView()
         case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
-        case .loaded(let days, let onEmail, let resting, let drafts)
-        where !days.contains(where: \.hasJobs) && (onEmail + resting).isEmpty && drafts.isEmpty:
+        case .loaded(let cards, let finished, let drafts)
+        where cards.isEmpty && finished.isEmpty && drafts.isEmpty:
             Phrase(JobsWords.noJobs, .lead)
-        case .loaded(let days, let onEmail, let resting, let drafts):
-            JobsTimelineView(days: days, context: context)
-            group(JobsWords.onEmail, of: onEmail)
-            group(JobsWords.resting, of: resting)
-            if !drafts.isEmpty {
-                JobsGroupView(title: JobsWords.notSaved) {
-                    ForEach(drafts, id: \.draft) { row in
-                        JobsRowView(name: row.name, detail: JobsLine(row.words)) {
-                            context.navigation.open(row.opens)
-                        }
-                        .deletable(row.isHeld && context.canDelete(by: Calls.jobDiscardDraft)) {
-                            context.askToDelete(draft: row)
-                        }
+        case .loaded(let cards, let finished, let drafts):
+            if let first = cards.first {
+                VStack(spacing: Space.inCard) {
+                    JobsCardTile(tile: first, context: context)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TileGrid(items: Array(cards.dropFirst()), columns: 2) {
+                        JobsCardTile(tile: $0, context: context)
+                    }
+                }
+            }
+            if !finished.isEmpty { JobsFinishedView(finished: finished, context: context) }
+            if !drafts.isEmpty { drawn(drafts) }
+        }
+    }
+
+    private func drawn(_ drafts: [JobsDraftRow]) -> some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            Phrase(JobsWords.notSaved, .partHead)
+            RowList {
+                ForEach(drafts, id: \.draft) { row in
+                    JobsRowView(name: row.name, detail: JobsLine(row.words)) {
+                        context.navigation.open(row.opens)
+                    }
+                    .deletable(row.isHeld && context.canDelete(by: Calls.jobDiscardDraft)) {
+                        context.askToDelete(draft: row)
                     }
                 }
             }
@@ -142,39 +143,95 @@ private struct JobsListView: View {
     }
 }
 
-extension JobsListView {
-    /// The jobs of one group under its title, or nothing when there are none.
-    @ViewBuilder private func group(_ title: AppWords, of jobs: [JobsRow]) -> some View {
-        if !jobs.isEmpty {
-            JobsGroupView(title: title) {
-                ForEach(jobs, id: \.job) { row in
-                    JobsRowView(name: row.name, detail: row.detail) {
-                        context.navigation.open(.job(row.job))
-                    }
-                    .deletable(context.canDelete(by: Calls.jobRemove)) {
-                        context.askToDelete(job: row.job)
-                    }
-                }
+/// One job's card, pressed anywhere.
+private struct JobsCardTile: View {
+    let tile: JobsTile
+    let context: ScreenContext
+
+    var body: some View {
+        // Three lines, and under them what the job keeps up to date.
+        TileButton(isOpen: context.opens(.job(tile.id)), minHeight: 72) {
+            context.navigation.open(.job(tile.id))
+        } words: {
+            HStack(spacing: Space.related) {
+                RecordTextView(tile.name, role: .jobsName)
+                Spacer(minLength: 0)
+                // The menu's dots stand in the mark's corner.
+                if let mark = tile.mark { JobsMarkView(mark: mark).givesWayToRowDots() }
+            }
+            JobsLineView(tile.headline, role: .jobsStands)
+            if let line = tile.line { JobsLineView(line, role: .itemDetail) }
+            if let kept = tile.keeps {
+                // Another artifact is another picture.
+                ArtifactPicture(of: kept, height: 132, context: context).id(kept)
+                    .padding(.top, Space.related)
             }
         }
+        .deletable(
+            context.canDelete(by: Calls.jobRemove), at: .topTrailing, inset: Space.blocks
+        ) { context.askToDelete(job: tile.id) }
     }
 }
 
-/// A titled group of rows under the timeline.
-private struct JobsGroupView<Rows: View>: View {
-    let title: AppWords
-    @ViewBuilder let rows: Rows
+/// "Needs you" or "New", with its dot.
+private struct JobsMarkView: View {
+    let mark: JobsTileMark
+
+    var body: some View {
+        HStack(spacing: Space.related) {
+            switch mark {
+            case .needsYou:
+                Dot(.needs, size: .size7)
+                Phrase(mark.words, .jobsNeedsYou)
+            case .new:
+                Dot(.pass, size: .size7)
+                Phrase(mark.words, .jobsNew)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// The jobs that are over, folded under one line.
+private struct JobsFinishedView: View {
+    let finished: [JobsTile]
+    let context: ScreenContext
+    @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            Phrase(title, .jobsDayTitle)
-            RowList { rows }
+            Button {
+                isOpen.toggle()
+            } label: {
+                HStack(spacing: Space.related) {
+                    Phrase(JobsWords.finished, .partHead)
+                    Phrase(countWords(finished.count), .note)
+                    Spacer(minLength: 0)
+                    Chevron().rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.press(.row))
+            .accessibilityValue(
+                Text(verbatim: isOpen ? ChatWords.shown.text : ChatWords.closed.text))
+            if isOpen {
+                RowList {
+                    ForEach(finished) { tile in
+                        JobsRowView(name: tile.name, detail: tile.headline) {
+                            context.navigation.open(.job(tile.id))
+                        }
+                        .deletable(context.canDelete(by: Calls.jobRemove)) {
+                            context.askToDelete(job: tile.id)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/// A row of a group: the name and the line under it, and a chevron, the whole
-/// row pressable.
+/// A row under the cards: the name and the line under it, and a chevron, the
+/// whole row pressable.
 private struct JobsRowView: View {
     let name: RecordText
     let detail: JobsLine

@@ -1,33 +1,54 @@
-// The page of jobs: the timeline of what ran today and what is to come, then
-// the jobs with nothing to come. A draft the owner filled in and left before
-// reading its check stays here, not saved, from the press that sent it. The page has no controls of its
-// own: pausing is on the job's page.
+// The page of jobs: a card for each job with where it stands, the ones that
+// need the owner first, then the ones with news. Under them are the jobs that
+// are over, and each job the owner filled in and left before reading its check,
+// which stays here, not saved, from the press that sent it.
 
 import Foundation
 import LinkRecords
 import Words
 
-/// The list's rows, or where its read stands.
+/// The page's parts, or where its reads stand.
 public enum JobsList: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// The timeline, the jobs that wait for new email, those with nothing to
-    /// come, and the drafts.
-    case loaded(
-        days: [JobsTimelineDay], onEmail: [JobsRow], resting: [JobsRow], drafts: [JobsDraftRow])
+    /// The cards of the jobs that go on, the jobs that are over, and the drafts.
+    case loaded(cards: [JobsTile], finished: [JobsTile], drafts: [JobsDraftRow])
 }
 
-/// A job with nothing to come, as the list shows it.
-public struct JobsRow: Sendable, Equatable {
-    /// The job, which the row opens.
-    public let job: JobId
+/// A job's card: its name, where it stands, and whether that wants the owner's
+/// eye.
+public struct JobsTile: Sendable, Equatable, Identifiable {
+    /// The job, which the card opens.
+    public let id: JobId
     /// Its name.
     public let name: RecordText
-    /// When it runs, and that it is paused.
-    public let detail: JobsLine
+    /// Where it stands, in a few words.
+    public let headline: JobsLine
+    /// The line under that, when there is more to say.
+    public let line: JobsLine?
+    /// Why the card comes before the others. None for one that can wait.
+    public let mark: JobsTileMark?
+    /// The page or sheet it keeps up to date, of which its card has a picture.
+    public let keeps: ArtifactId?
 }
 
-/// A draft not saved yet, as the list shows it.
+/// What stands at the top of a card.
+public enum JobsTileMark: Sendable, Equatable {
+    /// The job can't go on, or something goes wrong, without the owner.
+    case needsYou
+    /// It has a result the owner has not opened.
+    case new
+
+    /// The mark's words.
+    public var words: AppWords {
+        switch self {
+        case .needsYou: NeedsYouWords.needsYou
+        case .new: JobsWords.new
+        }
+    }
+}
+
+/// A draft not saved yet, as the page shows it.
 public struct JobsDraftRow: Sendable, Equatable {
     /// The draft's id, or that of the long work that makes it.
     public let draft: String
@@ -48,63 +69,130 @@ public struct JobsDraftRow: Sendable, Equatable {
     }
 }
 
-/// The list from `job.list`, today's pages of `job.runs`, and what is open and
-/// at work in the store, with the rows of the forms `left` while their check is
-/// drafted. Nothing is listed until all are read, so a row never
-/// moves under the pointer.
+/// The page from `job.list`, what each job last came to, and what needs the
+/// owner and is at work in the store, with the rows of the forms `left` while
+/// their check is drafted. Nothing is listed until both are read, so a card
+/// never moves under the pointer.
 @MainActor public func jobsListState(
-    list: ReadState<JobListReturns>, today: ReadState<PagedList<JobRunsReturns>>,
+    list: ReadState<JobListReturns>, newest: ReadState<JobNewestReturns>,
     left: [JobsDraftRow], store: Store, now: Date, zone: DrawingZone
 ) -> JobsList {
-    switch (list, today.whole()) {
+    switch (list, newest) {
     case (.failed(let failure), _), (_, .failed(let failure)):
         return .failed(failure)
-    case (.loaded(let answer), .loaded(let pages)):
-        let facts = JobsTimelineFacts(
-            jobs: answer.jobs, today: pages, store: store, now: now, zone: zone)
+    case (.loaded(let answer), .loaded(let came)):
+        let facts = JobsTileFacts(
+            newest: jobsLastResults(came), stopped: jobsStopped(store, now: now),
+            working: Set((store.status?.working ?? []).compactMap { $0.job?.job }),
+            now: now, zone: zone)
+        let shown = answer.jobs.map { (job: $0, tile: jobsTile($0, facts)) }
+        // One that is over and still has something to say waits among the rest.
+        let isOver = { (job: Job, tile: JobsTile) in
+            tile.mark == nil && !facts.working.contains(job.id)
+                && jobIsOver(job, now: now, zone: zone)
+        }
         return .loaded(
-            days: jobsTimeline(facts), onEmail: jobsOnEmail(facts), resting: jobsResting(facts),
+            cards: jobsInOrder(shown.filter { !isOver($0.job, $0.tile) }.map(\.tile), facts),
+            finished: jobsInOrder(shown.filter { isOver($0.job, $0.tile) }.map(\.tile), facts),
             drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) } + left)
     default:
         return .loading
     }
 }
 
-/// The jobs with nothing to come: the paused ones, and those whose one time is
-/// past, once their run of today no longer has a row.
-private func jobsResting(_ facts: JobsTimelineFacts) -> [JobsRow] {
-    let ranToday = Set(facts.occurrences.filter { !$0.job.rehearsal }.map(\.job.job))
-    return facts.jobs.filter { job in
-        guard job.enabled else { return true }
-        return job.nextDue == nil && !jobsStartsOnEmail(job) && !ranToday.contains(job.id)
-    }.map { jobsRow($0, facts) }
+/// What the cards are made from.
+struct JobsTileFacts {
+    /// What each job last came to.
+    let newest: [JobId: JobLastResult]
+    /// The jobs that need the owner.
+    let stopped: [JobId: JobsStop]
+    /// The jobs with a run at work.
+    let working: Set<JobId>
+    let now: Date
+    let zone: DrawingZone
 }
 
-/// The jobs that only new email starts. They are always to come, at no known
-/// time, so the timeline has no place for them until they run.
-private func jobsOnEmail(_ facts: JobsTimelineFacts) -> [JobsRow] {
-    facts.jobs.filter { $0.enabled && $0.nextDue == nil && jobsStartsOnEmail($0) }
-        .map { jobsRow($0, facts) }
+private func jobsLastResults(_ came: JobNewestReturns) -> [JobId: JobLastResult] {
+    let runs = Dictionary(came.runs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    return Dictionary(
+        came.occurrences.map { occurrence in
+            (
+                occurrence.job.job,
+                JobLastResult(
+                    occurrence: occurrence, run: occurrence.run.flatMap { runs[$0] })
+            )
+        }, uniquingKeysWith: { first, _ in first })
 }
 
-private func jobsRow(_ job: Job, _ facts: JobsTimelineFacts) -> JobsRow {
-    JobsRow(
-        job: job.id, name: jobsName(job.id),
-        detail: jobsDetail(job, now: facts.now, zone: facts.zone))
+/// Why a job needs the owner.
+struct JobsStop {
+    /// The account that holds it up, in a line. Nil when it is the job's own
+    /// question or result, which its page shows.
+    let account: JobsLine?
 }
 
-/// "Every day at 2:00 AM. Next: tomorrow 2:00 AM", or "Paused" in place of what
-/// is next.
-func jobsDetail(_ job: Job, now: Date, zone: DrawingZone) -> JobsLine {
-    jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone)
+/// The jobs that need the owner now: each that has a line in the side menu, and
+/// each that an account holds up, whose line there is the account's.
+@MainActor private func jobsStopped(_ store: Store, now: Date) -> [JobId: JobsStop] {
+    var stopped: [JobId: JobsStop] = [:]
+    for entry in needsYouNow(store.attention, now: now) {
+        if case .job(let job) = needsYouPlace(of: entry, in: store), stopped[job] == nil {
+            stopped[job] = JobsStop(account: nil)
+        }
+        for job in (entry.holdsUp ?? []).compactMap(\.job?.job) {
+            stopped[job] = JobsStop(account: jobsHeldUp(by: entry))
+        }
+    }
+    return stopped
 }
 
-/// What a line about a job ends with: ". Next: tomorrow 2:15 PM", ". Paused",
-/// or nothing when no time is due.
-func jobsNext(_ job: Job, now: Date, zone: DrawingZone) -> AppWords {
-    guard job.enabled else { return ". Paused" }
-    guard let next = job.nextDue else { return "" }
-    return ". Next: " + jobsWhen(next.date, now: now, zone: zone)
+/// What an account that needs the owner keeps a job from.
+private func jobsHeldUp(by entry: AttentionEntry) -> JobsLine? {
+    guard let name = entry.account ?? entry.connector.map(ToolNames.readable) else { return nil }
+    let account = JobsLine([.record(RecordText(name))])
+    return entry.kind == .signInEnding
+        ? JobsLine("Waits for a new sign-in to ") + account
+        : JobsLine("Waits until you look at ") + account
+}
+
+/// Those that need the owner, then those with news, then the rest. In each the
+/// one with the newest result comes first, and one that has not run last.
+private func jobsInOrder(_ tiles: [JobsTile], _ facts: JobsTileFacts) -> [JobsTile] {
+    func rank(_ tile: JobsTile) -> Int {
+        switch tile.mark {
+        case .needsYou: 0
+        case .new: 1
+        case nil: 2
+        }
+    }
+    func ran(_ tile: JobsTile) -> Date {
+        facts.newest[tile.id]?.occurrence.dueAt.date ?? .distantPast
+    }
+    return tiles.sorted {
+        (rank($0), ran($1), $0.id.rawValue) < (rank($1), ran($0), $1.id.rawValue)
+    }
+}
+
+private func jobsTile(_ job: Job, _ facts: JobsTileFacts) -> JobsTile {
+    let newest = facts.newest[job.id]
+    let stands = jobStands(job, last: newest) ?? .notRunYet
+    let mark: JobsTileMark? =
+        facts.stopped[job.id] != nil
+        ? .needsYou : newest?.isNews == true ? .new : nil
+    return JobsTile(
+        id: job.id, name: jobsName(job), headline: stands.headline,
+        line: jobsTileLine(job, stands: stands, facts), mark: mark,
+        keeps: job.keeps)
+}
+
+/// The line under the headline: what is so now comes before what the job said
+/// when it last ran, and what is next only stands in for that.
+private func jobsTileLine(_ job: Job, stands: JobStands, _ facts: JobsTileFacts) -> JobsLine? {
+    if facts.working.contains(job.id) { return JobsLine("Running now") }
+    if jobIsOver(job, now: facts.now, zone: facts.zone) { return stands.line }
+    if !job.enabled { return JobsLine(jobPaused(job, now: facts.now, zone: facts.zone)) }
+    if let account = facts.stopped[job.id]?.account { return account }
+    return stands.line ?? jobNextRun(job, now: facts.now, zone: facts.zone)
 }
 
 /// Why a new job's draft waits.
@@ -116,7 +204,7 @@ private func jobsDraftWords(_ draft: JobDraft) -> AppWords {
 
 /// The row of a draft, or nil for a change that can't be saved any more.
 private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow? {
-    let name = jobsName(draft.job.id)
+    let name = jobsName(draft.job)
     if draft.replaces != nil {
         guard jobsCanSaveChange(draft, to: jobs) else { return nil }
         return JobsDraftRow(

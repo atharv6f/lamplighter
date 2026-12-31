@@ -136,6 +136,14 @@ private func gathered(
     }
 }
 
+extension ListedArtifact {
+    /// Where it opens: beside its chat, or on a page of its own once that chat
+    /// is deleted.
+    var opens: Route {
+        session.map { .artifact($0, artifact.id) } ?? .artifactAlone(artifact.id)
+    }
+}
+
 private func madeEachRun(_ listed: ListedArtifact) -> MadeEachRun? {
     guard let job = listed.job, !job.keeps else { return nil }
     return MadeEachRun(job: job.id, type: listed.artifact.type)
@@ -149,6 +157,6 @@ private func card(
     return ArtifactCardRow(
         artifact: artifact, from: AllArtifactsWords.from(listed, now: now, in: zone),
         line: listed.line,
-        opens: listed.session.map { .artifact($0, artifact.id) } ?? .artifactAlone(artifact.id),
+        opens: listed.opens,
         earlier: earlier)
 }

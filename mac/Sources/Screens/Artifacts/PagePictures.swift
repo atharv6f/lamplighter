@@ -19,7 +19,7 @@ struct PictureSize: Hashable {
 
     /// On a card in a chat: as beside the chat, or the width of a slide.
     static func inChat(_ type: ArtifactType) -> PictureSize {
-        PictureSize(width: 364, height: 148, pageWidth: type == .slides ? 1920 : 960)
+        PictureSize(width: 320, height: 112, pageWidth: type == .slides ? 1920 : 960)
     }
 
     /// On the page of all artifacts: a whole slide, or the start of a page.
