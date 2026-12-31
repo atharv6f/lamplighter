@@ -16,7 +16,8 @@ extension XCUIApplication {
         let more = descendants(matching: .any).matching(
             NSPredicate(format: "label == 'More for chats'")
         ).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        // What was drawn instead says why it isn't there.
+        XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription)
         more.click()
     }
 }
