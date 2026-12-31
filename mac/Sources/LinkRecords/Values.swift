@@ -213,6 +213,26 @@ public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
 }
 
+/// One thing done for a comment while it is worked on.
+public struct CommentStep: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A change that fits is written. It is made together with the answer.
+    public static let wroteChange = CommentStep(rawValue: "wrote_change")
+
+    /// A change was written and could not be taken, so it is written again.
+    public static let changeDidNotFit = CommentStep(rawValue: "change_did_not_fit")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentStep] = [CommentStep.wroteChange, CommentStep.changeDidNotFit]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -2365,6 +2385,36 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
+}
+
+/// A kind of work the owner sets to Allow, Ask or Never in Settings.
+public struct PermissionKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Reads files in the folders the owner allowed.
+    public static let readFiles = PermissionKind(rawValue: "read_files")
+
+    /// Changes files in the folders the owner allowed.
+    public static let changeFiles = PermissionKind(rawValue: "change_files")
+
+    /// Opens websites and searches the web, and starts a helper that does.
+    public static let readWebsites = PermissionKind(rawValue: "read_websites")
+
+    /// Changes something in a connected app that nobody else sees and an undo takes back, such as a
+    /// draft.
+    public static let saveDrafts = PermissionKind(rawValue: "save_drafts")
+
+    /// Runs a command.
+    public static let runCommands = PermissionKind(rawValue: "run_commands")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PermissionKind] = [PermissionKind.readFiles, PermissionKind.changeFiles, PermissionKind.readWebsites, PermissionKind.saveDrafts, PermissionKind.runCommands]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.

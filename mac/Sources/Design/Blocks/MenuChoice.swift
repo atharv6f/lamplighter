@@ -46,7 +46,7 @@ private struct MenuChoice: ViewModifier {
 /// The highlighted entry's place among a menu's entries, moved by `step`
 /// entries among `count`: from none, Down starts at the first and Up at the
 /// last. It stops at either end, as a Mac menu's does.
-func highlightMoved(_ highlighted: Int?, by step: Int, among count: Int) -> Int? {
+public func highlightMoved(_ highlighted: Int?, by step: Int, among count: Int) -> Int? {
     guard count > 0 else { return nil }
     guard let highlighted, highlighted < count else { return step > 0 ? 0 : count - 1 }
     return min(max(highlighted + step, 0), count - 1)

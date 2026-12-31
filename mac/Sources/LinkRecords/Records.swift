@@ -286,6 +286,31 @@ public struct Comment: Codable, Sendable, Equatable {
     }
 }
 
+/// What is being done for a comment now.
+public struct CommentWork: Codable, Sendable, Equatable {
+    /// When this work on it began.
+    public let since: Time
+
+    /// What the model thinks, or last thought. Null while nothing is known of it.
+    public let thinking: ThoughtSoFar?
+
+    /// What it did so far, oldest first.
+    public let steps: [CommentStep]
+
+    /// Makes the record from its fields.
+    public init(since: Time, thinking: ThoughtSoFar? = nil, steps: [CommentStep]) {
+        self.since = since
+        self.thinking = thinking
+        self.steps = steps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case since
+        case thinking
+        case steps
+    }
+}
+
 /// An artifact and the chat it was made in.
 public struct FolderArtifact: Codable, Sendable, Equatable {
     /// What it is.
@@ -4423,7 +4448,7 @@ public struct Status: Codable, Sendable, Equatable {
     /// Messages to the owner that no client has shown yet.
     public let resultsWaiting: Int
 
-    /// Whether "Keep all work on this Mac" is on. New to build.
+    /// Whether "Work offline" is on. New to build.
     public let keepHere: Bool
 
     /// Since when the owner has all work but the chats paused. Null while it is not.
@@ -4984,6 +5009,122 @@ public struct WritingSignal: Codable, Sendable, Equatable {
         try container.encode(run, forKey: .run)
         try container.encode(step, forKey: .step)
         try container.encode(text, forKey: .text)
+    }
+}
+
+/// What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or
+/// short titles.
+public struct ThoughtSoFar: Codable, Sendable, Equatable {
+    /// What it has thought so far. Of a long one only the end, which `cut` then says.
+    public let text: MarkedText
+
+    /// When the call began.
+    public let since: Time
+
+    /// When it stopped thinking and went on to write or to use a tool. Null while it thinks.
+    public let until: Time?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, since: Time, until: Time? = nil) {
+        self.text = text
+        self.since = since
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case since
+        case until
+    }
+}
+
+/// The model is thinking in a session's run. None is sent for a call whose provider gives nothing
+/// of it. The step's own record holds all of it once the call is over. A client that does not know
+/// it shows that alone.
+public struct ThinkingSignal: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// The model call, counted as in `writing`, and shown only as long as its text is.
+    public let step: Int
+
+    /// All there is of it now, so a client replaces what it holds.
+    public let thinking: ThoughtSoFar
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, step: Int, thinking: ThoughtSoFar) {
+        self.session = session
+        self.run = run
+        self.step = step
+        self.thinking = thinking
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case run
+        case step
+        case thinking
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.thinking = try container.decode(ThoughtSoFar.self, forKey: .thinking)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("thinking", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(thinking, forKey: .thinking)
+    }
+}
+
+/// What works on a comment moved on. Nothing of it is saved: the comment's answer takes its place.
+/// A client that does not know it only shows that the comment has no answer yet.
+public struct CommentWorkSignal: Codable, Sendable, Equatable {
+    /// The comment.
+    public let comment: CommentId
+
+    /// All there is of it now. Null once nothing works on the comment, as when it is done or has to
+    /// wait.
+    public let work: CommentWork?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, work: CommentWork? = nil) {
+        self.comment = comment
+        self.work = work
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case comment
+        case work
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.comment = try container.decode(CommentId.self, forKey: .comment)
+        self.work = try container.decodeIfPresent(CommentWork.self, forKey: .work)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("comment_work", forKey: .kind)
+        try container.encode(comment, forKey: .comment)
+        try container.encodeIfPresent(work, forKey: .work)
     }
 }
 
@@ -6054,6 +6195,10 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
     /// Where it went: a provider, a host, an account.
     public let to: String
 
+    /// Whether it changes something where it went, as a draft or an email does. False for what only
+    /// asks or reads.
+    public let changes: Bool
+
     /// The session it belongs to.
     public let session: SessionId?
 
@@ -6074,10 +6219,11 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
     public let bytes: Int?
 
     /// Makes the record from its fields.
-    public init(at: Time, outwardKind: OutwardKind, to: String, session: SessionId? = nil, run: RunId? = nil, step: ItemId? = nil, rule: String? = nil, count: Int, bytes: Int? = nil) {
+    public init(at: Time, outwardKind: OutwardKind, to: String, changes: Bool, session: SessionId? = nil, run: RunId? = nil, step: ItemId? = nil, rule: String? = nil, count: Int, bytes: Int? = nil) {
         self.at = at
         self.outwardKind = outwardKind
         self.to = to
+        self.changes = changes
         self.session = session
         self.run = run
         self.step = step
@@ -6090,12 +6236,43 @@ public struct OutwardEntry: Codable, Sendable, Equatable {
         case at
         case outwardKind = "outward_kind"
         case to
+        case changes
         case session
         case run
         case step
         case rule
         case count
         case bytes
+    }
+}
+
+/// How many times something left this Mac in one way for one place.
+public struct OutwardSum: Codable, Sendable, Equatable {
+    /// How it left.
+    public let outwardKind: OutwardKind
+
+    /// Where it went, as an entry has it.
+    public let to: String
+
+    /// Whether they change something there.
+    public let changes: Bool
+
+    /// How many.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(outwardKind: OutwardKind, to: String, changes: Bool, count: Int) {
+        self.outwardKind = outwardKind
+        self.to = to
+        self.changes = changes
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outwardKind = "outward_kind"
+        case to
+        case changes
+        case count
     }
 }
 
@@ -7944,8 +8121,28 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     }
 }
 
+/// What the owner's rules say of one kind of work.
+public struct Permission: Codable, Sendable, Equatable {
+    /// The kind of work.
+    public let kind: PermissionKind
+
+    /// `allow`, `ask` or `deny`. Null when the rules treat parts of it differently.
+    public let decision: Decision?
+
+    /// Makes the record from its fields.
+    public init(kind: PermissionKind, decision: Decision? = nil) {
+        self.kind = kind
+        self.decision = decision
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case decision
+    }
+}
+
 /// One line of the owner's rule table. It follows the code's `Rule`. A rule is matched by tool, by
-/// kind of action, or by a command's first words; a rule for one web site cannot be written.
+/// kind of action, or by a command's first words.
 public struct Rule: Codable, Sendable, Equatable {
     /// Its id.
     public let id: String
@@ -7962,17 +8159,13 @@ public struct Rule: Codable, Sendable, Equatable {
     /// Or: the first words of a command it is for.
     public let command: [String]?
 
-    /// True for a rule Lamplighter ships with.
-    public let shipped: Bool
-
     /// Makes the record from its fields.
-    public init(id: String, decision: Decision, tool: String? = nil, actionClass: ActionClass? = nil, command: [String]? = nil, shipped: Bool) {
+    public init(id: String, decision: Decision, tool: String? = nil, actionClass: ActionClass? = nil, command: [String]? = nil) {
         self.id = id
         self.decision = decision
         self.tool = tool
         self.actionClass = actionClass
         self.command = command
-        self.shipped = shipped
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7981,68 +8174,6 @@ public struct Rule: Codable, Sendable, Equatable {
         case tool
         case actionClass = "action_class"
         case command
-        case shipped
-    }
-}
-
-/// One of the two rules nobody can switch off. They are in the code. No call changes them.
-public struct FixedRule: Codable, Sendable, Equatable {
-    /// The rule's id in the code.
-    public let id: String
-
-    /// The rule in plain words.
-    public let line: MarkedText
-
-    /// Makes the record from its fields.
-    public init(id: String, line: MarkedText) {
-        self.id = id
-        self.line = line
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case line
-    }
-}
-
-/// What a rule would have done to past questions, had it been in force.
-public struct RuleTrial: Codable, Sendable, Equatable {
-    /// Past questions it was tried against.
-    public let lookedAt: Int
-
-    /// Questions it would have removed, all of which the owner answered yes.
-    public let wouldRemove: Int
-
-    /// Questions that would still have been asked, because a fixed rule or the stronger
-    /// confirmation asks them.
-    public let stillAsk: Int
-
-    /// Questions the owner answered no that it would have allowed.
-    public let againstANo: Int
-
-    /// A few of each, to read.
-    public let examples: [QuestionId]
-
-    /// Why this rule can never be added, when it cannot.
-    public let refused: MarkedText?
-
-    /// Makes the record from its fields.
-    public init(lookedAt: Int, wouldRemove: Int, stillAsk: Int, againstANo: Int, examples: [QuestionId], refused: MarkedText? = nil) {
-        self.lookedAt = lookedAt
-        self.wouldRemove = wouldRemove
-        self.stillAsk = stillAsk
-        self.againstANo = againstANo
-        self.examples = examples
-        self.refused = refused
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case lookedAt = "looked_at"
-        case wouldRemove = "would_remove"
-        case stillAsk = "still_ask"
-        case againstANo = "against_a_no"
-        case examples
-        case refused
     }
 }
 

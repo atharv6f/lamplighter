@@ -709,51 +709,34 @@ def summary_with(text: str) -> str:
     return summary
 
 
-def refused_as_too_long(text: str) -> bool:
-    """Say whether a put of `text` into notes is refused, with no question."""
-
-    async def body(scene: Scene) -> None:
-        await scene.say(inbound("m1", "Write it."))
-        assert isinstance(await scene.turn(ASKING), TurnEnd)
-
-    events = acted(scene_of(asks(put("notes", text))), body)
-    (result,) = results(events)
-    return of_type(events, "approval_asked") == [] and (
-        result["rule_id"] == "too_long_to_show"
-    )
-
-
-def test_a_question_too_long_to_read_is_refused_and_never_asked() -> None:
-    # Each value fits alone, and the whole does not.
-    long = "x" * (MOST_SUMMARY_CHARS // 2)
-    scene = scene_of(asks(put(long, long)))
-
-    async def body(scene: Scene) -> None:
-        await scene.say(inbound("m1", "Write it."))
-        assert isinstance(await scene.turn(ASKING), TurnEnd)
-
-    events = acted(scene, body)
-    assert of_type(events, "approval_asked") == []
-    (result,) = results(events)
-    assert (result["rule_id"], result["reason"]) == (
-        "too_long_to_show",
-        "the question for it would be too long to read",
-    )
-
-
-def test_a_question_of_exactly_the_limit_is_asked_and_one_more_is_not() -> None:
+def test_a_question_of_exactly_the_limit_is_whole_and_a_longer_one_is_cut() -> None:
     # The summary's length with a one-letter text, so the text that fills
     # it to the limit is known.
     room = MOST_SUMMARY_CHARS - len(summary_with("x")) + 1
     assert len(summary_with("x" * room)) == MOST_SUMMARY_CHARS
-    assert refused_as_too_long("x" * (room + 1))
+    cut = summary_with("x" * (room + 1))
+    assert len(cut) <= MOST_SUMMARY_CHARS and "more characters" in cut
 
 
 def test_the_summary_is_measured_after_escaping() -> None:
     # A space after a space is shown as four characters, so this text fits
     # the limit as typed and not as shown.
     room = MOST_SUMMARY_CHARS - len(summary_with("x")) + 1
-    assert refused_as_too_long("x" + " " * (room // 2))
+    assert "more characters" in summary_with("x" + " " * (room // 2))
+
+
+def test_a_cut_question_is_answered_in_the_app_and_its_yes_runs_it_whole() -> None:
+    long = "x" * (2 * MOST_SUMMARY_CHARS)
+    scene = scene_of(asks(put("notes", long)))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    (ask,) = of_type(acted(scene, body), "approval_asked")
+    assert ask.payload["only_on_mac"] is True and ask.payload["code_reason"] is None
+    assert scene.world.texts == {"notes": long}
 
 
 def test_a_question_is_bound_to_its_reply_so_the_same_call_later_asks_again() -> None:

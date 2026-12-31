@@ -26,7 +26,8 @@
       "protections",
       "secrets",
       "phone",
-      "operations"
+      "operations",
+      "disk_folders"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -72,7 +73,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1640
+    "height": 900
   },
   "reads": [
     {
@@ -98,76 +99,55 @@
       "method": "rule.list",
       "answer": {
         "result": {
+          "permissions": [
+            {
+              "kind": "read_files",
+              "decision": "allow"
+            },
+            {
+              "kind": "change_files",
+              "decision": "allow"
+            },
+            {
+              "kind": "read_websites",
+              "decision": "allow"
+            },
+            {
+              "kind": "save_drafts",
+              "decision": "allow"
+            },
+            {
+              "kind": "run_commands",
+              "decision": "ask"
+            }
+          ],
           "rules": [
             {
-              "id": "rule-made-up-1",
+              "id": "always_sips",
               "decision": "allow",
+              "tool": "shell",
               "command": [
-                "git",
-                "status"
-              ],
-              "shipped": false
-            },
-            {
-              "id": "rule-made-up-2",
-              "decision": "ask",
-              "tool": "web_read",
-              "shipped": true
-            },
-            {
-              "id": "rule-made-up-3",
-              "decision": "deny",
-              "action_class": "irreversible",
-              "shipped": false
+                "sips"
+              ]
             }
           ],
-          "fixed": [
-            {
-              "id": "own-settings",
-              "line": {
-                "text": "Lamplighter cannot change its own settings, code or saved state.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "stays-here",
-              "line": {
-                "text": "What a model on this Mac reads and writes goes to no other model without your yes.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            },
-            {
-              "id": "outside-text",
-              "line": {
-                "text": "After reading outside text, it asks before anything leaves this Mac.",
-                "source": "harness",
-                "unseen": [],
-                "cut": false
-              }
-            }
-          ],
-          "question_minutes": 30,
-          "suggested": [],
           "draft_hash": "made-up-draft",
           "at_pos": 120
         }
       }
     },
     {
-      "method": "instructions.get",
+      "method": "disk_folder.list",
       "answer": {
         "result": {
-          "text": {
-            "text": "Be brief. Say which file you changed.",
-            "source": "you",
-            "unseen": [],
-            "cut": false
-          },
-          "draft_hash": "made-up-draft",
+          "folders": [
+            {
+              "path": "/Users/made-up/Documents/House papers",
+              "access": "read",
+              "opened_at": "2026-12-08T10:00:00Z"
+            }
+          ],
+          "rev": "made-up-folders-rev",
           "at_pos": 120
         }
       }

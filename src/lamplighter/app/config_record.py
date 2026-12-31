@@ -71,6 +71,7 @@ from lamplighter.app.own_files import (
 from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.skill_header import read_skill_file
+from lamplighter.app.thinking_levels import entry_levels
 from lamplighter.core import (
     ARTIFACT_KINDS,
     DEFAULT_SCREEN,
@@ -159,7 +160,9 @@ class Draft:
     `labels` gives the plain name the settings file gives each model that
     has one, by the model's name, and `yours` what runs each model you put
     on this Mac yourself, with where that is. `shown_as` gives the name you
-    gave a model in the app. The record leaves all three out.
+    gave a model in the app. `levels` says how hard each model can be told to
+    think, which for one on this Mac may take where its files are to know. The
+    record leaves all four out.
     """
 
     record: JsonObject
@@ -169,6 +172,9 @@ class Draft:
         default_factory=dict[str, YourServer]
     )
     shown_as: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    levels: Mapping[str, EffortRange] = dataclasses.field(
+        default_factory=dict[str, EffortRange]
+    )
 
 
 def read_draft(settings: Path) -> Draft | str:
@@ -185,8 +191,9 @@ def read_draft(settings: Path) -> Draft | str:
     labels = {e.name: e.label for e in config.models if e.label is not None}
     yours = {e.name: e.yours for e in config.models if e.yours is not None}
     shown_as = {e.name: e.shown_as for e in config.models if e.shown_as is not None}
+    levels = {e.name: entry_levels(e) for e in config.models}
     left_out = tuple(config.own.refused)
-    return Draft(config_record(config), left_out, labels, yours, shown_as)
+    return Draft(config_record(config), left_out, labels, yours, shown_as, levels)
 
 
 # Gives your draft as `read_draft` reads it from the settings file given,

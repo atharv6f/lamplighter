@@ -326,9 +326,11 @@ import Words
             let chat = source.store.sessions[session], let models = source.loader.modelSources
         else { return }
         let before = models.before(run, in: chat)
+        let mostUsed = mostUsedModels(
+            Array(source.store.sessions.values), models, besides: session)
         again = AnswerAgain(
             run: line.run, message: edit(of: item, acts), before: before,
-            models: models.others(than: before, in: chat, recent: source.recentModels))
+            models: models.others(than: before, in: chat, mostUsed: mostUsed))
     }
 
     /// The menu closed with nothing sent.

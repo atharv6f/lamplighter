@@ -181,7 +181,8 @@ public struct ChatInputs: Sendable, Equatable {
             sends: isNewest ? inputs.sends : [], runs: store.runs, session: session,
             ahead: workAhead(of: session, store: store),
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
-            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel,
+            writing: store.writing.calls[session.id], thinking: store.thinking.calls[session.id],
+            waitsForModel: inputs.waitsForModel,
             chats: chatsRead(in: shown.items, of: session, store: store)))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
     for index in rows.indices {

@@ -10,8 +10,10 @@ extension View {
     /// rows, its top 40 points under the control's and their edges in line:
     /// the right ones, or the left ones for a control at the left. It opens
     /// over the control when only there the window has room for all of it, and
-    /// it keeps inside the page's sides. A menu that can be wider than a
-    /// narrow page reads `roomForMenu` and draws itself narrower.
+    /// it keeps inside the page's sides. One with room on neither side goes up
+    /// over its control, as far as its foot needs. A menu that can be wider than
+    /// a narrow page reads `roomForMenu` and draws itself narrower, and one with
+    /// a list in it reads `heightForMenu` and scrolls the list sooner.
     /// Only a `PlacePage`, a `HomeCentre` and a chat's talk draw it.
     public func menuOverPage(
         isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
@@ -36,6 +38,9 @@ extension View {
                         Color.clear.allowsHitTesting(false)
                         open.menu
                             .environment(\.roomForMenu, width - 2 * sides)
+                            .environment(
+                                \.heightForMenu, heightForMenu(under: control.minY, in: seen)
+                            )
                             .fixedSize()
                             .alignmentGuide(.leading) { menu in
                                 let inLine = atLeft ? control.minX : control.maxX - menu.width
@@ -43,11 +48,7 @@ extension View {
                                 return -max(sides, min(inLine, furthest))
                             }
                             .alignmentGuide(.top) { menu in
-                                let below = control.minY + 40
-                                let above = control.minY - Space.inControl - menu.height
-                                let opensOver =
-                                    below + menu.height > seen.maxY && above >= seen.minY
-                                return -(opensOver ? above : below)
+                                -menuTop(under: control.minY, tall: menu.height, in: seen)
                             }
                     }
                 }
@@ -56,10 +57,31 @@ extension View {
     }
 }
 
+/// How far under its control's top a menu opens.
+private let menuDrop: CGFloat = 40
+
+/// Where the top of a menu this tall stands, for a control whose top is at
+/// `top` and a page of which `seen` is on screen.
+func menuTop(under top: CGFloat, tall: CGFloat, in seen: CGRect) -> CGFloat {
+    let below = top + menuDrop
+    let above = top - Space.inControl - tall
+    if below + tall <= seen.maxY { return below }
+    if above >= seen.minY { return above }
+    return max(seen.minY, min(below, seen.maxY - Space.related - tall))
+}
+
+/// The most a menu can be tall and still open under its control.
+func heightForMenu(under top: CGFloat, in seen: CGRect) -> CGFloat {
+    seen.maxY - Space.related - top - menuDrop
+}
+
 extension EnvironmentValues {
     /// How wide a menu drawn over the page can be. Endless for a menu drawn
     /// anywhere else.
     @Entry public var roomForMenu: CGFloat = .infinity
+    /// How tall a menu drawn over the page can be and still open under its
+    /// control. Endless for a menu drawn anywhere else.
+    @Entry public var heightForMenu: CGFloat = .infinity
 }
 
 /// The menu a control has open, where the control is, and which of their

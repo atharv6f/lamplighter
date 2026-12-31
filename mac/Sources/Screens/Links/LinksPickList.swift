@@ -1,6 +1,6 @@
 // The list an "@" opens over the message box, of the chats, jobs and saved facts to
 // link in the message ("Mention"). The owner types on while it is open: Down
-// and Up move the highlight, Return picks, and Escape closes it.
+// and Up move the highlight, Return and Tab pick, and Escape closes it.
 
 import Core
 import Design

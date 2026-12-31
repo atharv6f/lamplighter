@@ -70,7 +70,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 900
+    "height": 1100
   },
   "reads": [
     {
@@ -89,6 +89,155 @@
           },
           "rev": "made-up-settings-rev",
           "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "record.day",
+      "answer": {
+        "result": {
+          "models": [],
+          "runs": [
+            {
+              "id": "run_made_up_1",
+              "session": "ses_made_up_job_1",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "8873a0c4e91b",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": true,
+              "totals": {
+                "steps": 6,
+                "tool_calls": 5,
+                "tokens_in": 6208,
+                "tokens_out": 412,
+                "cost_at_least": 0,
+                "models": [
+                  "made-up-local"
+                ],
+                "moved_up": false,
+                "skills": []
+              },
+              "job": {
+                "job": "bills-reminder",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_made_up_2",
+              "session": "ses_made_up_job_2",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-07T15:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "8873a0c4e91b",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": true,
+              "totals": {
+                "steps": 6,
+                "tool_calls": 5,
+                "tokens_in": 6208,
+                "tokens_out": 412,
+                "cost_at_least": 0,
+                "models": [
+                  "made-up-local"
+                ],
+                "moved_up": false,
+                "skills": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_made_up_3",
+              "session": "ses_made_up_job_2",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T21:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "8873a0c4e91b",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": true,
+              "totals": {
+                "steps": 6,
+                "tool_calls": 5,
+                "tokens_in": 6208,
+                "tokens_out": 412,
+                "cost_at_least": 0,
+                "models": [
+                  "made-up-local"
+                ],
+                "moved_up": false,
+                "skills": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_made_up_4",
+              "session": "ses_made_up_1",
+              "trigger": "message",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T14:02:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "8873a0c4e91b",
+              "answers": "normal",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": true,
+              "totals": {
+                "steps": 4,
+                "tool_calls": 3,
+                "tokens_in": 6208,
+                "tokens_out": 412,
+                "cost_at_least": 0,
+                "models": [
+                  "made-up-local"
+                ],
+                "moved_up": false,
+                "skills": []
+              }
+            }
+          ],
+          "checks": {},
+          "no_reply_calls": 0,
+          "lines": [],
+          "at_pos": 40
         }
       }
     }

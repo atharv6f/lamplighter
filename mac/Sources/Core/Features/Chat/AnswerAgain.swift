@@ -111,16 +111,19 @@ extension Source {
 }
 
 extension ModelSources {
-    /// The models that can answer again, a few of them, with the one that
-    /// answered marked. Nil when there is no other.
-    func others(than answered: AnswerBefore, in session: Session, recent: [String])
-        -> ModelPickList?
-    {
+    /// The models that can answer again, with the one that answered marked. Nil when there is no other.
+    func others(
+        than answered: AnswerBefore, in session: Session, mostUsed: [String]
+    ) -> ModelPickList? {
         guard let gave = answered.model ?? used(by: session).models.main else { return nil }
-        let few = fewModels(chosen: gave, recent: recent, self)
-        // One found by a search may not be in the settings yet, and only those
-        // that are can be asked, so nothing is searched here.
-        let list = ModelPickList(groups: few.groups, isLong: false)
+        let all = answerModels(chosen: gave, mostUsed: mostUsed, self)
+        // One the settings don't have yet would have to be added first, so
+        // only those they have are here, and nothing is searched.
+        let groups = all.groups.compactMap { group -> ModelPickGroup? in
+            let rows = group.rows.filter { if case .named = $0.pick { true } else { false } }
+            return rows.isEmpty ? nil : ModelPickGroup(title: group.title, rows: rows)
+        }
+        let list = ModelPickList(groups: groups, isLong: false)
         return list.groups.reduce(0) { $0 + $1.rows.count } > 1 ? list : nil
     }
 

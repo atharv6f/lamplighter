@@ -1,13 +1,12 @@
-// The one list of models: which of an account's models show before the owner
-// types, what typing looks through, the backup's "None", and what picking
-// each model names.
+// The one list of models: that every model of an account is there, what typing
+// looks through, the backup's "None", and what picking each model names.
 
 import LinkRecords
 import Testing
 
 @testable import Core
 
-@Test func anAccountShowsItsNewestFewAndTheOneInUse() {
+@Test func anAccountShowsEveryModelItHas() {
     var offered = ModelsMadeUp.priced(8)
     offered[7] = ProviderModel(name: "made-up-8", label: "Made-Up 8", model: "paid")
     let sources = ModelsMadeUp.sources(
@@ -16,10 +15,8 @@ import Testing
     let list = modelPickList(for: .main, from: sources, typed: "")
     #expect(list.groups.map(\.title) == [.words("Anthropic")])
     #expect(
-        names(list) == [
-            ["Made-Up 1", "Made-Up 2", "Made-Up 3", "Made-Up 4", "Made-Up 5", "Made-Up 8"]
-        ])
-    #expect(list.groups[0].rows.map(\.isChosen) == [false, false, false, false, false, true])
+        names(list) == [(1...8).map { "Made-Up \($0)" }])
+    #expect(list.groups[0].rows.filter(\.isChosen).map(\.pick) == [.named("paid")])
     #expect(list.isLong)
 }
 
@@ -58,7 +55,7 @@ import Testing
     #expect(!list.isLong)
     #expect(
         names(modelPickList(for: .main, from: sources, typed: "")) == [
-            ["Made-Up Paid 2"], ["Made-Up Local 9B"],
+            ["Made-Up Local 9B"], ["Made-Up Paid 2"],
         ])
 }
 

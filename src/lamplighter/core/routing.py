@@ -358,9 +358,9 @@ async def _one_was_taken_back(
     """Say whether you took one of these back since the pass read them.
 
     Nothing is saved then, and the next pass uses that one up and reads the rest.
-    It is asked right before the messages are saved: the stores answer without
-    giving way to other work, so none can be taken back in between. One that is
-    saved first can't be taken back any more.
+    It is asked right before the messages are saved. The inbox and the event log
+    promise to let no other work go first, so none can be taken back in between.
+    One that is saved can't be taken back any more.
     """
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
