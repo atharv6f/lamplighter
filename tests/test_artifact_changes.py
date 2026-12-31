@@ -39,6 +39,13 @@ class Cells(MarkdownDocuments):
         return (WriteCells(scope[0], at.version, {column: words}),)
 
 
+class SaysOne(MarkdownDocuments):
+    """A made-up form whose every part is written as `One`."""
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        return "One"
+
+
 @pytest.mark.parametrize(("column", "taken"), [(NAME, True), (PRICE, False)])
 def test_two_people_can_write_in_two_cells_of_a_row(
     tmp_path: Path, column: str, taken: bool
@@ -89,7 +96,7 @@ def test_for_a_change_of_yours_one_that_does_not_fit_refuses_them_all(
         {"do": "add", "after": "last", "text": "Two"},
         {"do": "replace", "part": part_id(1), "old": "Three", "new": "Four"},
     ]
-    form = MarkdownDocuments()
+    form = SaysOne()
     done = asyncio.run(edits_for(form, now, since(now, now), changes, ids_from(9)))
     assert isinstance(done, Refused) and "Three" in done.why
 
