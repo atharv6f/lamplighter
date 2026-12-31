@@ -60,7 +60,8 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"content":[{"type":"text","text":"Is the café open?"}]}],'
         '"system":[{"type":"text","text":"Be brief."}],'
         '"max_tokens":64,'
-        '"stream":true}'
+        '"stream":true,'
+        '"thinking":{"type":"adaptive","display":"titles"}}'
     )
     assert render_request("made-up-1", SMALL, {}) == expected.encode("utf-8")
 
@@ -101,9 +102,6 @@ def test_an_effort_is_sent_with_the_output_settings() -> None:
         ("claude-opus-4-8", "low", False),
         ("claude-opus-4-8", "high", False),
         ("claude-opus-4-8", None, False),
-        # These think unasked.
-        ("claude-opus-5-6", "max", False),
-        ("claude-sonnet-5", "max", False),
         # This one refuses to be told so.
         ("claude-opus-4-5", "high", False),
     ],
@@ -113,7 +111,8 @@ def test_a_model_that_thinks_only_when_told_is_told_for_more_effort(
 ) -> None:
     request = dataclasses.replace(REQUEST, effort=effort)
     sent = json.loads(render_request(model, request, {}))
-    assert sent.get("thinking") == ({"type": "adaptive"} if thinks else None)
+    told = {"type": "adaptive", "display": "summarized"}
+    assert sent.get("thinking") == (told if thinks else None)
 
 
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:
@@ -123,15 +122,44 @@ def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> 
     assert sent["stream"] is True
 
 
-def test_no_thinking_or_sampling_setting_is_sent() -> None:
+def test_no_sampling_setting_is_sent() -> None:
     assert set(body(REQUEST)) == {
         "max_tokens",
         "messages",
         "model",
         "stream",
         "system",
+        "thinking",
         "tools",
     }
+
+
+@pytest.mark.parametrize(
+    ("model", "display"),
+    [
+        ("claude-sonnet-5-6", "titles"),
+        ("claude-opus-5-6", "titles"),
+        ("claude-made-up-6", "titles"),
+        ("claude-sonnet-5-5", "summarized"),
+        ("claude-opus-5", "summarized"),
+        ("claude-fable-5-2", "summarized"),
+        ("claude-haiku-5-5", "summarized"),
+        ("claude-mythos-5-2", "summarized"),
+    ],
+)
+def test_a_model_that_thinks_by_itself_is_asked_to_say_what(
+    model: str, display: str
+) -> None:
+    sent = json.loads(render_request(model, REQUEST, {}))
+    assert sent["thinking"] == {"type": "adaptive", "display": display}
+
+
+@pytest.mark.parametrize(
+    "model", ["claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5"]
+)
+def test_a_model_that_thinks_only_when_told_is_not_told(model: str) -> None:
+    # Naming the field would start its thinking, and you would pay for it.
+    assert "thinking" not in json.loads(render_request(model, REQUEST, {}))
 
 
 def test_a_tool_call_and_its_result_take_the_api_shapes() -> None:
@@ -226,7 +254,7 @@ def test_a_mark_moves_back_past_reasoning_which_cannot_carry_one() -> None:
 def test_a_counting_body_is_the_prompt_and_nothing_about_the_reply() -> None:
     whole = body(REQUEST)
     counting = json.loads(render_count_request("made-up-1", REQUEST, {}))
-    assert set(whole) - set(counting) == {"max_tokens", "stream"}
+    assert set(whole) - set(counting) == {"max_tokens", "stream", "thinking"}
     assert counting == {key: whole[key] for key in counting}
 
 

@@ -44,6 +44,11 @@ import Observation
     /// page that reads only which call is writing is not made again for
     /// every piece of text.
     public let writing = LiveWriting()
+    /// What the models think now. It tracks its own reads, as `writing` does.
+    public let thinking = LiveThinking()
+    /// What is being done for each comment on an artifact, while something
+    /// works on it.
+    public internal(set) var commentWork: [CommentId: CommentWork] = [:]
     /// The keys the service takes a signature from. Nil until read. Only the
     /// main source reads them.
     public internal(set) var enrolledKeys: [SigningKey]?
@@ -109,6 +114,7 @@ import Observation
         notices = [:]
         operations = [:]
         writing.dropEverything()
+        thinking.dropEverything()
         enrolledKeys = nil
         keyProofs = nil
         toldMarks = [:]

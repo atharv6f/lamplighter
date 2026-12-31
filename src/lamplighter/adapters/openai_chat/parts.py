@@ -176,6 +176,11 @@ def reasoning_part(made_by: str, text: str, field: str) -> ReasoningPart:
     return ReasoningPart(text=text, made_by=made_by, opaque={"field": field})
 
 
+def summary_part(made_by: str, text: str) -> ReasoningPart:
+    """Wrap a summary of the thinking, which the server never wants back."""
+    return ReasoningPart(text=text, made_by=made_by, opaque={})
+
+
 def signature_part(
     made_by: str, model: str, call_id: str, extra: JsonObject
 ) -> ReasoningPart:

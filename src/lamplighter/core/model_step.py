@@ -30,12 +30,11 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME, MODEL_STOPPED
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
+from lamplighter.core.live_call import LiveCall
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
-    ModelWriting,
     notify,
-    tell_writing,
 )
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
@@ -222,15 +221,14 @@ async def _exchange(
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
 
-    def written(text: str) -> None:
-        if kinds.told_as_written:
-            record = ModelWriting(session_id, run_id, step, text)
-            tell_writing(deps.observers.writing, record)
-
-    written("")
+    told = (
+        LiveCall(deps.observers, deps.clock, session_id, run_id, step).take
+        if kinds.told_as_written
+        else _told_to_nobody
+    )
     start = deps.clock.monotonic()
     first_text: list[float] = []
-    reply = await _ask(session_id, named, request, first_text, written, spec, deps)
+    reply = await _ask(session_id, named, request, first_text, told, spec, deps)
     if reply == "gave_way":
         gave = in_run(
             asked,
@@ -311,8 +309,8 @@ async def ask_aside(
     return await _ask(session_id, named, request, [], _told_to_nobody, spec, deps)
 
 
-def _told_to_nobody(text: str) -> None:
-    """Take the text of a call that is no reply to you."""
+def _told_to_nobody(event: ModelEvent) -> None:
+    """Take what a call gives that is no reply to you."""
 
 
 async def _ask(
@@ -320,7 +318,7 @@ async def _ask(
     named: NamedModel,
     request: ModelRequest,
     first_text: list[float],
-    written: Callable[[str], None],
+    told: Callable[[ModelEvent], None],
     spec: RunSpec,
     deps: Deps,
 ) -> Reply | Literal["gave_way"] | None:
@@ -330,7 +328,7 @@ async def _ask(
     got: list[ModelEvent] = []
     raced = await interruptible(
         _read_stream(
-            deps.models[named.name], request, got, first_text, written, deps.clock
+            deps.models[named.name], request, got, first_text, told, deps.clock
         ),
         call_signal(stop, deps.way, named.profile.stays_on_mac),
         deps.clock,
@@ -359,39 +357,19 @@ async def _read_stream(
     request: ModelRequest,
     got: list[ModelEvent],
     first_text: list[float],
-    written: Callable[[str], None],
+    told: Callable[[ModelEvent], None],
     clock: Clock,
 ) -> None:
     # The events are kept outside the task, so the part of a reply that
     # arrived before a cut is not lost. Closing the stream, which a cancel
     # does here, ends the call. The time of the first piece of text is kept
     # the same way, so the time to a first reply can be read from the log.
-    text = _TextSoFar()
     async with aclosing(model.stream(request)) as stream:
         async for event in stream:
-            if isinstance(event, TextEvent):
-                if not first_text:
-                    first_text.append(clock.monotonic())
-                written(text.add(event))
+            if isinstance(event, TextEvent) and not first_text:
+                first_text.append(clock.monotonic())
+            told(event)
             got.append(event)
-
-
-class _TextSoFar:
-    # The text of a reply as it streams in, with its text parts joined by a
-    # blank line, as the reply's final text joins them. A piece of a new
-    # part starts that part. Pieces arrive in order, so a part never
-    # resumes after the next one starts.
-
-    def __init__(self) -> None:
-        self._text = ""
-        self._part: int | None = None
-
-    def add(self, piece: TextEvent) -> str:
-        if self._part is not None and piece.index != self._part and self._text:
-            self._text += "\n\n"
-        self._part = piece.index
-        self._text += piece.text
-        return self._text
 
 
 def reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:

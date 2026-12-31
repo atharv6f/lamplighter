@@ -9,11 +9,38 @@ from lamplighter.adapters.wire_calls import to_bytes
 from lamplighter.adapters.wire_json import object_or_empty, whole_or_none
 from lamplighter.ports import JsonValue, ModelRequest, Usage
 
+# How hard Google lets a call that asks for thoughts think. It takes no other
+# word there, and no `reasoning_effort` beside it.
+_GOOGLE_LEVELS = ("minimal", "low", "medium", "high")
+
 
 def render_hosted(
     provider: ChatProvider, model: str, request: ModelRequest, images: LoadedImages
 ) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
+    return to_bytes(_hosted(provider, model, request, images))
+
+
+def render_asking_thoughts(
+    provider: ChatProvider, model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
+    """Give the bytes of a streamed call to Google that asks for its thoughts too.
+
+    https://ai.google.dev/gemini-api/docs/openai
+    """
+    body = _hosted(provider, model, request, images)
+    if request.effort is not None and request.effort not in _GOOGLE_LEVELS:
+        return to_bytes(body)
+    thinking: dict[str, JsonValue] = {"include_thoughts": True}
+    if body.pop("reasoning_effort", None) is not None:
+        thinking["thinking_level"] = request.effort
+    body["extra_body"] = {"google": {"thinking_config": thinking}}
+    return to_bytes(body)
+
+
+def _hosted(
+    provider: ChatProvider, model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
     body = conversation(model, request, images, provider.name)
     body |= streamed(request.max_output)
     for message in cast(list[dict[str, JsonValue]], body["messages"]):
@@ -21,7 +48,7 @@ def render_hosted(
             _sign(message, provider)
     if request.effort is not None:
         body["reasoning_effort"] = request.effort
-    return to_bytes(body)
+    return body
 
 
 def _sign(turn: dict[str, JsonValue], provider: ChatProvider) -> None:
