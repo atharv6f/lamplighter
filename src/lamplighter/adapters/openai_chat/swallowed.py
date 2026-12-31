@@ -16,6 +16,9 @@ makes the model write it once more. Run as it came, the call would write that
 markup into a file. The fault is llama.cpp's issue 33752, open in
 December 2026. Without it, this finds nothing to give back.
 
+When the last argument is the empty one, the server reads the end of the call into
+it, and on into a call that the model then writes.
+
 A model can also begin its next call before it has ended a text. The server then
 reads that beginning into the text, to its very end:
 
@@ -35,6 +38,10 @@ from lamplighter.ports import JsonObject, JsonValue
 
 # The last argument can be empty too, and then nothing follows its name.
 _SWALLOWED = re.compile(r"</parameter>\n<parameter=([^>\n]+)>(?:\n|\Z)")
+_ENDED = re.compile(
+    r"</parameter>\s*</function>\s*(?:</tool_call>\s*)?"
+    r"(?:<tool_call>\s*<function=([^>\n]+)>|\Z)"
+)
 _CALL_END = "</function>"
 _CALL_BEGIN = re.compile(r"<tool_call>\s*<function=([^>\n]+)>\s*(?:<parameter=|\Z)")
 
@@ -56,16 +63,18 @@ def runs_into_a_call(arguments: JsonObject, tools: Collection[str]) -> bool:
     return not begun.isdisjoint(tools)
 
 
-def give_back_swallowed(arguments: JsonObject, schema: JsonObject) -> JsonObject | None:
+def give_back_swallowed(
+    arguments: JsonObject, schema: JsonObject, tools: Collection[str]
+) -> JsonObject | None:
     """Give the arguments as the model wrote them, by the tool's own schema.
 
     None when an argument was written twice with two values, since nobody can
     say which was meant. Markup for an argument the tool doesn't have is left as
-    it is: that is a text about such markup.
+    it is: that is a text about such markup. So is a call that is not of `tools`.
     """
     takes = cast(JsonObject, schema.get("properties", {}))
-    given = dict(arguments)
-    for name, value in arguments.items():
+    given = {name: _before_its_end(value, tools) for name, value in arguments.items()}
+    for name, value in tuple(given.items()):
         swallowed = _swallowed_by(value)
         if not swallowed or not swallowed.keys() <= takes.keys():
             continue
@@ -75,6 +84,15 @@ def give_back_swallowed(arguments: JsonObject, schema: JsonObject) -> JsonObject
             if given.setdefault(other, read) != read:
                 return None
     return given
+
+
+def _before_its_end(value: JsonValue, tools: Collection[str]) -> JsonValue:
+    # What a call written after this one says is lost. The model sees that it was not
+    # made, and mostly it was this same call once more.
+    ended = _ENDED.match(value) if isinstance(value, str) else None
+    if ended is None or (ended[1] is not None and ended[1] not in tools):
+        return value
+    return ""
 
 
 def _swallowed_by(value: JsonValue) -> dict[str, str]:

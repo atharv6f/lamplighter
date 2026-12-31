@@ -32,6 +32,7 @@ SCHEMA: dict[str, Any] = {
         "times": {"type": "integer"},
     },
 }
+TOOLS = ("edit_list", "end_job")
 
 
 def swallowed(name: str, text: str) -> str:
@@ -41,7 +42,7 @@ def swallowed(name: str, text: str) -> str:
 
 def test_the_argument_after_an_empty_one_is_given_back() -> None:
     came = {"path": "list.txt", "new_text": swallowed("old_text", "- tea\n- milk")}
-    assert give_back_swallowed(came, SCHEMA) == {
+    assert give_back_swallowed(came, SCHEMA, TOOLS) == {
         "path": "list.txt",
         "new_text": "",
         "old_text": "- tea\n- milk",
@@ -50,16 +51,34 @@ def test_the_argument_after_an_empty_one_is_given_back() -> None:
 
 def test_an_empty_one_before_an_empty_last_one_is_given_back() -> None:
     came = {"new_text": "</parameter>\n<parameter=old_text>"}
-    assert give_back_swallowed(came, SCHEMA) == {"new_text": "", "old_text": ""}
+    assert give_back_swallowed(came, SCHEMA, TOOLS) == {"new_text": "", "old_text": ""}
 
 
 def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
     came = {"new_text": swallowed("note", swallowed("old_text", "- tea"))}
-    assert give_back_swallowed(came, SCHEMA) == {
+    assert give_back_swallowed(came, SCHEMA, TOOLS) == {
         "new_text": "",
         "note": "",
         "old_text": "- tea",
     }
+
+
+CALL_ENDED = "</parameter>\n</function>\n</tool_call>"
+NEXT = "<tool_call>\n<function=end_job>\n<parameter=ending>\ndone"
+
+
+@pytest.mark.parametrize("after", ["", NEXT, f"\n{NEXT}"])
+def test_an_empty_last_one_holds_nothing_of_what_comes_after_its_call(
+    after: str,
+) -> None:
+    last = CALL_ENDED + after
+    came = {"new_text": "- tea", "old_text": last}
+    given = give_back_swallowed(came, SCHEMA, TOOLS)
+    assert given == {"new_text": "- tea", "old_text": ""}
+    # So a local model leaves two empty in a row.
+    came = {"new_text": "</parameter>\n<parameter=old_text>", "old_text": last}
+    given = give_back_swallowed(came, SCHEMA, TOOLS)
+    assert given == {"new_text": "", "old_text": ""}
 
 
 @pytest.mark.parametrize(
@@ -73,7 +92,7 @@ def test_two_empty_ones_in_a_row_are_both_given_back() -> None:
     ],
 )
 def test_it_is_read_as_its_own_kind(name: str, text: str, read: object) -> None:
-    given = give_back_swallowed({"new_text": swallowed(name, text)}, SCHEMA)
+    given = give_back_swallowed({"new_text": swallowed(name, text)}, SCHEMA, TOOLS)
     assert given == {"new_text": "", name: read}
 
 
@@ -84,7 +103,7 @@ def test_one_the_model_wrote_once_more_is_there_once(
     name: str, text: str, read: JsonValue
 ) -> None:
     came: JsonObject = {"new_text": swallowed(name, text), name: read}
-    assert give_back_swallowed(came, SCHEMA) == {"new_text": "", name: read}
+    assert give_back_swallowed(came, SCHEMA, TOOLS) == {"new_text": "", name: read}
 
 
 @pytest.mark.parametrize(
@@ -96,12 +115,16 @@ def test_one_the_model_wrote_once_more_is_there_once(
         {"new_text": "It ends with " + swallowed("old_text", "- tea")},
         # Its name is followed by more on the same line.
         {"new_text": "</parameter>\n<parameter=old_text>- tea"},
+        # A text about the end of a call goes on, or names a tool nobody has.
+        {"new_text": f"{CALL_ENDED} ends a call."},
+        {"new_text": CALL_ENDED + NEXT.replace("end_job", "made_up")},
+        {"new_text": f"It ends with {CALL_ENDED}"},
         {"new_text": "", "old_text": "- tea"},
         {"times": 2},
     ],
 )
 def test_any_other_call_stays_as_it_came(came: dict[str, Any]) -> None:
-    assert give_back_swallowed(came, SCHEMA) == came
+    assert give_back_swallowed(came, SCHEMA, TOOLS) == came
 
 
 def the_call(dialect: Dialect, came: dict[str, Any]) -> ToolCallPart:

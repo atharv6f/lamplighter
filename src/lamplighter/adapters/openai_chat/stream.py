@@ -320,7 +320,7 @@ class ReplyAssembler:
         schema = self._schemas.get(call.name)
         if schema is None or call.arguments is None:
             return call
-        arguments = give_back_swallowed(call.arguments, schema)
+        arguments = give_back_swallowed(call.arguments, schema, self._schemas)
         if arguments is None:
             return ToolCallPart(call.id, call.name, None, text, _TWO_VALUES)
         if runs_into_a_call(arguments, self._schemas):
