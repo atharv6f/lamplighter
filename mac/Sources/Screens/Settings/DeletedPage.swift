@@ -90,7 +90,7 @@ private struct DeletedRowView: View {
         HStack(spacing: Space.related) {
             IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
             if let name = row.name {
-                RecordTextView(name, role: .settingName).lineLimit(2)
+                SettingsRecord(name, role: .settingName).lineLimit(2)
             } else {
                 Phrase(ShellWords.unnamedChat, .settingName)
             }
@@ -112,12 +112,11 @@ private struct DeletedRowView: View {
 
     @ViewBuilder private var control: some View {
         if row.isBack {
-            Phrase(DeletedWords.isBack, .note)
+            Phrase(DeletedWords.isBack, .settingValue)
         } else if row.bringBack.drawn {
-            ActButton(
-                DeletedWords.bringBack, kind: .line, height: .small, state: row.act.button
-            ) { Task { await presses.bringBack(row.thing) } }
-            .disabled(!row.bringBack.sends || !row.act.isAtAnEnd)
+            Button(DeletedWords.bringBack.text) { Task { await presses.bringBack(row.thing) } }
+                .buttonStyle(.settingWord)
+                .disabled(!row.bringBack.sends || !row.act.isAtAnEnd)
         }
     }
 }

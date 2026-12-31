@@ -61,7 +61,26 @@ extension SettingsActAfter {
     }
 }
 
-/// A value of a list: the app's words for it, or its own text in mono.
+/// A record's text in a settings row, in the typeface of the words beside it.
+/// Elsewhere a command, a host or an id is set in mono. A settings page is one
+/// column of short rows, where a second typeface reads as a mistake.
+struct SettingsRecord: View {
+    let text: RecordText
+    let role: TextRole
+
+    init(_ text: RecordText, role: TextRole) {
+        self.text = text
+        self.role = role
+    }
+
+    var body: some View {
+        // Drawn as everywhere, so an unseen character or a letter that only
+        // looks like another still shows its mark.
+        Text(RecordTextView.drawn(text)).role(role)
+    }
+}
+
+/// A value of a list: the app's words for it, or its own text.
 struct SettingsShown: View {
     let value: ShownValue
     let role: TextRole
@@ -74,7 +93,7 @@ struct SettingsShown: View {
     var body: some View {
         switch value {
         case .words(let words): Phrase(words, role)
-        case .notKnown(let text): RecordTextView(text, role: role)
+        case .notKnown(let text): SettingsRecord(text, role: role)
         }
     }
 }
@@ -259,7 +278,7 @@ struct SettingsStepAfter: View {
             case .message(let message)?:
                 HStack(spacing: Space.related) {
                     Dot(.fail, size: .size8)
-                    RecordTextView(message, role: .note)
+                    SettingsRecord(message, role: .note)
                 }
             }
         }

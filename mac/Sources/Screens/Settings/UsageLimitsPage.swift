@@ -124,7 +124,7 @@ private struct UsageLimitRow: View {
             .onChange(of: typing) { if !typing { finish() } }
             .onSubmit { finish() }
             .onExitCommand { close() }
-            if let unit = SetUsageWords.unit(row.limit) { Phrase(unit, .usageAmount) }
+            if let unit = SetUsageWords.unit(row.limit) { Phrase(unit, .settingValue) }
         }
     }
 

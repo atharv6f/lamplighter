@@ -120,7 +120,7 @@ private struct SetSecretsRowView: View {
     @ViewBuilder private var name: some View {
         switch row.secret {
         case .known(let secret): Phrase(secret.words, .settingName)
-        case .notKnown(let name): RecordTextView(name, role: .settingName)
+        case .notKnown(let name): SettingsRecord(name, role: .settingName)
         }
     }
 
@@ -151,24 +151,24 @@ private struct SetSecretsRowView: View {
 
     @ViewBuilder private var controls: some View {
         if case .known(let secret) = row.secret {
-            HStack(spacing: Space.related) {
+            HStack(spacing: Space.cards) {
                 if row.check.drawn {
-                    ActButton(
-                        SetSecretsWords.check, kind: .line, height: .small,
-                        state: row.checkAct.button
-                    ) { Task { await presses.check(secret) } }
-                    .disabled(!row.check.sends)
+                    Button(SetSecretsWords.check.text) {
+                        Task { await presses.check(secret) }
+                    }
+                    .buttonStyle(.settingWord)
+                    .disabled(!row.check.sends || row.checkAct == .sending)
                 }
                 if row.put {
                     Button((row.isSet ? SetSecretsWords.replace : SetSecretsWords.add).text) {
                         context.navigation.open(.settings(.secretAdd(name: secret.rawValue)))
                     }
-                    .buttonStyle(.canvas(.line, height: .small))
+                    .buttonStyle(.settingWord)
                 }
                 if case .drawn(let stage) = row.remove {
-                    SettingsStepButton(
-                        words: SetSecretsWords.remove, kind: .remove, stage: stage,
-                        ask: { presses.askRemove(secret) })
+                    Button(SetSecretsWords.remove.text) { presses.askRemove(secret) }
+                        .buttonStyle(.settingWord)
+                        .disabled(stage == .asking || stage == .running)
                 }
             }
         }
@@ -219,7 +219,7 @@ struct SettingsScanView: View {
                     // place's line, so places of two words read apart.
                     ForEach(result.lookedIn.indices, id: \.self) { index in
                         HStack(spacing: 0) {
-                            RecordTextView(RecordText(result.lookedIn[index]), role: .note)
+                            SettingsRecord(RecordText(result.lookedIn[index]), role: .note)
                             if index < result.lookedIn.count - 1 {
                                 Phrase(",", .note)
                             }
@@ -350,7 +350,7 @@ private struct SecretAddEnded: View {
             case .message(let message):
                 HStack(spacing: Space.related) {
                     Dot(.fail)
-                    RecordTextView(message, role: .note)
+                    SettingsRecord(message, role: .note)
                 }
             }
         }
