@@ -141,7 +141,7 @@ async def _read(
         if not is_whole(reply):
             # No fault of the text's, and the model may be away for a while.
             return replace(_unread(_NO_ANSWER), costs=tuple(costs))
-        held = held_for(text, final_text(reply), not sending.held_before)
+        held = held_for(text, final_text(reply), not sending.words_looked_at)
         if not held.may_be_misread:
             break
     return _Read(held, may_rewrite=not held.no_answer, costs=tuple(costs))
@@ -169,6 +169,7 @@ async def _save(
             reasons=read.held.reasons,
             told=read.held.told,
             may_rewrite=read.may_rewrite,
+            only_new_words=read.held.only_new_words,
         )
         batch.append(in_run(view, at, SEND_READ, {"read": to_plain(found)}))
     # Its cost counts for the day as any work beside a run's own steps does.
