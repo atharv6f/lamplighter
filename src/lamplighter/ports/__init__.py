@@ -145,6 +145,7 @@ from lamplighter.ports.connector_server import (
     StdioServer,
     UndoRule,
     definition_hash,
+    same_person,
     signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
@@ -219,6 +220,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -308,6 +310,7 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -449,6 +452,7 @@ from lamplighter.ports.model import (
     Part,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -882,6 +886,9 @@ __all__ = [
     "CLOSED_PATHS",
     "UNDO_TOOL",
     "left_this_mac",
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -1120,6 +1127,7 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "same_person",
     "signed_in_as",
     "ServerTransport",
     "SignIn",
@@ -1457,6 +1465,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1465,6 +1475,7 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
     "CameBefore",
     "FollowUp",
     "Inbound",
@@ -1496,6 +1507,7 @@ __all__ = [
     "UNDO_PLANNED",
     "EFFECTS_UNDONE",
     "ReasoningEvent",
+    "ReasoningTextEvent",
     "ReasoningPart",
     "RepairOf",
     "Sender",

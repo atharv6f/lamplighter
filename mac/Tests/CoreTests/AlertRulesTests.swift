@@ -1,8 +1,9 @@
-// When the main source raises a notification, what it says, and when it is
-// taken back.
+// When the main source raises a notification, of what kind, and when it is
+// taken back. What it says is in `AlertTextTests.swift`.
 
 import Foundation
 import LinkRecords
+import Ports
 import TestKit
 import Testing
 
@@ -47,8 +48,10 @@ private func safeMode(since: String) -> Signal {
             ])))
 }
 
-private func titles(_ steps: [AlertStep]) -> [String] {
-    steps.compactMap { if case .show(let title, _) = $0 { title.text } else { nil } }
+/// The kinds of the notifications shown, in the words they say while the Mac
+/// hides the rest.
+private func kinds(_ steps: [AlertStep]) -> [String] {
+    steps.compactMap { if case .show(let text, _) = $0 { text.whenHidden } else { nil } }
 }
 
 private func tokens(_ steps: [AlertStep]) -> [String] {
@@ -78,7 +81,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     store.applyCaughtUp(WatchCaughtUpParams(pos: 11))
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyChanges(event(12, asked("q2", in: "s1")))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A question is waiting"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A question is waiting"])
 }
 
 @MainActor @Test func eachThingRaisesOneNotificationForItsId() {
@@ -93,7 +96,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(rules.look(at: store, front: nil).isEmpty)
 }
 
-@MainActor @Test func aNotificationSaysOnlyTheKindOfThing() {
+@MainActor @Test func eachKindOfThingRaisesItsOwn() {
     let rules = AlertRules(ids: CountingIds())
     let store = caughtUpStore(rules)
     store.applyChanges(
@@ -102,7 +105,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
             noticeOf("n1", kind: "key_enrolled"), noticeOf("n2", kind: "key_removed")))
     store.applySignal(safeMode(since: "2026-12-09T22:16:00Z"))
     #expect(
-        titles(rules.look(at: store, front: nil)) == [
+        kinds(rules.look(at: store, front: nil)) == [
             "A question is waiting", "A job can't do its work", "Lamplighter is in safe mode",
             "A confirmation key was set up or removed", "A confirmation key was set up or removed",
         ])
@@ -140,7 +143,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
             ]),
         ])
     store.applyChanges(event(11, .run(RunChange(run: checked))))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A job can't do its work"])
 }
 
 @MainActor @Test func aNotificationIsTakenBackWhenItsThingEnds() {
@@ -171,7 +174,11 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(
         rules.look(at: store, front: nil) == [
             .takeBack(token: "made-up-id-1"),
-            .show(title: "Lamplighter is in safe mode", token: "made-up-id-2"),
+            .show(
+                NotificationText(
+                    title: "Lamplighter is in safe mode", body: nil,
+                    whenHidden: "Lamplighter is in safe mode"),
+                token: "made-up-id-2"),
         ])
 }
 
@@ -184,7 +191,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     // The owner saw it there, so it raises nothing later either.
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyChanges(event(12, asked("q2", in: "s3")))
-    #expect(titles(rules.look(at: store, front: front)) == ["A question is waiting"])
+    #expect(kinds(rules.look(at: store, front: front)) == ["A question is waiting"])
 }
 
 @MainActor @Test func afterAReconnectOneNotificationCountsWhatArrived() {
@@ -198,7 +205,8 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyCaughtUp(WatchCaughtUpParams(pos: 12))
     let steps = rules.look(at: store, front: nil)
-    #expect(steps == [.show(title: "2 things to look at", token: "made-up-id-1")])
+    #expect(kinds(steps) == ["There are things to look at"])
+    #expect(tokens(steps) == ["made-up-id-1"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .home)
     // It is taken back once everything it counted has ended.
     store.applyChanges(event(13, asked("q1", in: "s1", ending: "answered")))
@@ -214,7 +222,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     _ = rules.look(at: store, front: nil)
     store.applyChanges(event(11, jobRun("r1")))
     store.applyCaughtUp(WatchCaughtUpParams(pos: 11))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A job can't do its work"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .job(JobId(rawValue: "made-up-job")))
 }
 
@@ -275,9 +283,9 @@ private func took(seconds: Int) -> [String: Json] {
     store.applyChanges(event(11, endedWell("r1", job: true, jobSaid("nothing_new"))))
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyChanges(event(12, endedWell("r2", job: true, jobSaid("done"))))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job has something to tell you"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A job has something to tell you"])
     store.applyChanges(event(13, endedWell("r3", job: true, jobSaid("could_not_finish"))))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A job can't do its work"])
 }
 
 @MainActor @Test func onlyAnAnswerThatTookAMinuteIsTold() {
@@ -286,7 +294,7 @@ private func took(seconds: Int) -> [String: Json] {
     store.applyChanges(event(11, endedWell("quick", job: false, took(seconds: 59))))
     #expect(rules.look(at: store, front: nil).isEmpty)
     store.applyChanges(event(12, endedWell("long", job: false, took(seconds: 60))))
-    #expect(titles(rules.look(at: store, front: nil)) == ["A long answer is ready"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A long answer is ready"])
     // Opening the chat is all it asks, so it is taken back there for good.
     #expect(
         rules.look(at: store, front: .chat(SessionId(rawValue: "s1")))
@@ -299,7 +307,7 @@ private func took(seconds: Int) -> [String: Json] {
     let store = caughtUpStore(rules)
     store.applyChanges(event(11, asked("q1", in: "s1"), jobRun("r1")))
     #expect(
-        titles(rules.look(at: store, front: nil) { $0 != .question })
+        kinds(rules.look(at: store, front: nil) { $0 != .question })
             == ["A job can't do its work"])
     #expect(rules.look(at: store, front: nil).isEmpty)
 }
@@ -325,7 +333,7 @@ private func took(seconds: Int) -> [String: Json] {
         ])
     ])
     store.attention = [MadeUp.attention("a1", with: ends.merging(["holds_up": holds]) { $1 })]
-    #expect(titles(rules.look(at: store, front: nil)) == ["A job can't do its work"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A job can't do its work"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .connector(server: "gmail"))
 }
 
@@ -336,6 +344,6 @@ private func took(seconds: Int) -> [String: Json] {
         MadeUp.attention(
             "a1", with: ["kind": .string("choice"), "job": .string("made-up-job")])
     ]
-    #expect(titles(rules.look(at: store, front: nil)) == ["A question is waiting"])
+    #expect(kinds(rules.look(at: store, front: nil)) == ["A question is waiting"])
     #expect(rules.place(ofClicked: "made-up-id-1") == .job(JobId(rawValue: "made-up-job")))
 }

@@ -90,7 +90,7 @@ private struct CommentCardView: View {
                 }
             }
             if card.state == .working {
-                Phrase(CommentWords.working, .note)
+                CommentWorking(comment: card.id, context: context)
             }
             if comments.question?.card.id == card.id {
                 laterChange
