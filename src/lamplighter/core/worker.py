@@ -175,6 +175,8 @@ class Worker:
       shown again, once, marked as a repeat.
     - A run that waits for you to sign in again is looked at every
       `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
+    - A chat's run stops half way, between two steps, once you answer another
+      chat's question. That chat goes on first, then the run that stopped.
     - A run that gave way to a chat stays ready. It is passed over while the
       chat's turn goes on, but for a stop, and then goes on before the rest.
       Meanwhile the worker carries other sessions on.
@@ -250,8 +252,12 @@ class Worker:
         self._left_open: set[str] = set()
         # The newest message there was when the turn going on was picked.
         self._newest_picked = 0
+        # The newest answer of yours that a run of this lane stepped aside for.
+        self._stepped_aside_for = 0
         self._way: Way = (
-            GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
+            GoesFirst(parts.way, self._another_was_answered)
+            if parts.lane == CHAT_LANE
+            else GivesWay(parts.way)
         )
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
@@ -537,6 +543,28 @@ class Worker:
         if isinstance(mine, Failure):
             return mine
         return rows if mine else None
+
+    async def _another_was_answered(self) -> bool | Failure:
+        # Whether an answer of yours waits for a chat other than the one being
+        # carried on. Each answer is stepped aside for once, so one that no turn
+        # takes, as when another lane has its session, holds this run up no more.
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        for row in pending:
+            is_new = row.inbox_id > self._stepped_aside_for
+            if row.inbound.kind != "approval_answer" or not is_new:
+                continue
+            root = await self._roots.root_of_row(row.inbound)
+            if isinstance(root, Failure):
+                return root
+            mine = await self._is_mine(root, [row])
+            if isinstance(mine, Failure):
+                return mine
+            if mine and root != self._parts.ready.working:
+                self._stepped_aside_for = row.inbox_id
+                return True
+        return False
 
     async def _is_mine(self, root: str, rows: Sequence[InboxEntry]) -> bool | Failure:
         lane = await self._parts.lanes.lane(root, rows)
