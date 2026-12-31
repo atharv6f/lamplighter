@@ -10,22 +10,23 @@ The answer is saved, so a run that goes on after a kill doesn't ask again.
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 
 from lamplighter.core.arguments_check import problems
-from lamplighter.core.cost import NO_COUNTS, cost_micro_dollars
-from lamplighter.core.event_types import READ_VERSION, SECOND_READING, SPEND_NOTED
+from lamplighter.core.event_types import SECOND_READING, SPEND_NOTED
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
-from lamplighter.core.model_step import ask_named
+from lamplighter.core.model_step import ask_aside, reply_payload
 from lamplighter.core.offer_replay import typed_part
 from lamplighter.core.policy import NOT_ASKED_FOR, Decision
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.reply_shape import is_stopped, tool_calls
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_links import links_of
+from lamplighter.core.thinking import least_effort
 from lamplighter.ports import (
     USER_MESSAGE,
     Event,
@@ -140,49 +141,46 @@ async def read_again(
 ) -> Failure | None:
     """Ask the run's own model, and save what it said. The next pass goes by it.
 
-    A call that made way for a chat, or that you stopped, saves nothing.
+    A call that made way for a chat, or that you stopped, saves no answer.
     """
     if view.route is None:
         raise ValueError("a call is made by a model the run chose")
     words = newest_words(view, events)
     if not words:
-        return await _save(session_id, view, call, False, (), deps)
+        return await _save(session_id, view, (_answer(view, call, False, deps),), deps)
     named = spec.model(view.route.model)
     request = reading_request(words, call.call.arguments or {})
-    reply = await ask_named(session_id, named, request, spec, deps)
-    if reply is None:
+    # It thinks as little as it can: the answer is one word.
+    request = replace(request, effort=least_effort(named.profile))
+    reply = await ask_aside(session_id, named, request, spec, deps)
+    if reply is None or reply == "gave_way":
         return None
-    spent = _spent(named, reply, utc_text(deps.clock.now()))
-    return await _save(session_id, view, call, was_asked(reply), spent, deps)
+    saved = (_spent(view, named, reply, deps),)
+    if not is_stopped(reply):
+        saved = (_answer(view, call, was_asked(reply), deps), *saved)
+    return await _save(session_id, view, saved, deps)
 
 
-def _spent(named: NamedModel, reply: Reply, at: str) -> tuple[NewEvent, ...]:
-    # What it cost counts toward the day's limits. A model of this Mac costs none.
-    cost = (
-        None
-        if named.prices is None
-        else cost_micro_dollars(reply.usage or NO_COUNTS, named.prices)
-    )
-    if cost == 0:
-        return ()
-    payload: JsonObject = {"micro_dollars": cost, "runs": 0, "by": SECOND_READING}
-    return (NewEvent(SPEND_NOTED, READ_VERSION[SPEND_NOTED], payload, at),)
-
-
-async def _save(
-    session_id: str,
-    view: RunView,
-    call: OpenCall,
-    asked: bool | None,
-    spent: tuple[NewEvent, ...],
-    deps: Deps,
-) -> Failure | None:
+def _answer(view: RunView, call: OpenCall, asked: bool | None, deps: Deps) -> NewEvent:
     payload: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
         "asked": asked,
     }
     at = utc_text(deps.clock.now())
-    read = in_run(view, at, SECOND_READING, payload, cause=call.reply_id)
-    saved = await deps.log.append(session_id, (read, *spent), view.last_seq)
+    return in_run(view, at, SECOND_READING, payload, cause=call.reply_id)
+
+
+def _spent(view: RunView, named: NamedModel, reply: Reply, deps: Deps) -> NewEvent:
+    # What it cost counts toward the run's own limit and the day's. It is None on a
+    # model with no price, as one of this Mac.
+    cost = reply_payload(reply, named.prices).get("cost_micro_dollars")
+    payload: JsonObject = {"micro_dollars": cost, "runs": 0, "by": SECOND_READING}
+    return in_run(view, utc_text(deps.clock.now()), SPEND_NOTED, payload)
+
+
+async def _save(
+    session_id: str, view: RunView, events: tuple[NewEvent, ...], deps: Deps
+) -> Failure | None:
+    saved = await deps.log.append(session_id, events, view.last_seq)
     return saved if isinstance(saved, Failure) else None

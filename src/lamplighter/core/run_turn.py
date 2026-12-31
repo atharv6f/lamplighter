@@ -257,8 +257,9 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         provided = with_connect_app(provided)
     if spec.artifact_types:
         provided = with_artifacts(provided, spec.artifact_types)
-    if spec.kind != "chat" or spec.for_job or spec.depth > 0:
-        # Only a chat with you changes Lamplighter itself. Anything else may look.
+    if spec.kind != "chat" or not spec.asks_you:
+        # Only a chat with you changes Lamplighter itself. Anything else may look,
+        # what goes on with a change a job put aside too: no message of yours is there.
         provided = tuple(
             entry
             for entry in provided
