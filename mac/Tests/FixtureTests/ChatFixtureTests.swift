@@ -577,3 +577,13 @@ private struct FixtureNotAChat: Error {}
     #expect(rows.filter { $0.answer == nil }.count == 1)
     #expect(rows.first?.label == RecordText("What to ask"))
 }
+
+@MainActor @Test func aThoughtStandsUnderTheStepsItFollows() throws {
+    let rows = try chat("ChatWorking.thinking").rows
+    guard case .working(let working) = rows.last, case .work = rows.dropLast().last else {
+        Issue.record("no line at work under the steps")
+        return
+    }
+    #expect(working.showsThinking)
+    #expect(!working.showsText)
+}

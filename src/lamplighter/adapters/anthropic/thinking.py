@@ -25,6 +25,9 @@ _SUMMARY_AS_IT_THINKS = frozenset(
         "claude-fable-5",
         "claude-fable-5-1",
         "claude-fable-5-2",
+        "claude-mythos-5",
+        "claude-mythos-5-1",
+        "claude-mythos-5-2",
     }
 )
 
