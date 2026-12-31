@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from lamplighter.core.answered_calls import AnsweredCall, answered_calls
 from lamplighter.core.event_types import SEND_READ
 from lamplighter.core.run_view import call_key
+from lamplighter.core.send_call import place_in, text_in
 from lamplighter.ports import Event, ToolCallPart, from_stored
 
 # What makes two calls the same change.
@@ -20,10 +21,10 @@ type ChangeKey = tuple[str, str, str]
 class SendRead:
     """What the reading of one text found, as `send_read` saves it.
 
-    `place` is the argument that names where it goes. `reasons` are why it is
-    held, none for a text that may go out, and `told` what the reading wrote about
-    it. With `may_rewrite` the model is told them and may write the text once more;
-    without it you are asked at once.
+    `place` is the argument that names where it goes, and `said_in` those that hold
+    the text. `reasons` are why it is held, none for a text that may go out, and
+    `told` what the reading wrote about it. With `may_rewrite` the model is told them
+    and may write the text once more; without it you are asked at once.
     """
 
     call_id: str
@@ -32,6 +33,7 @@ class SendRead:
     place: str
     to: str
     text: str
+    said_in: tuple[str, ...]
     reasons: tuple[str, ...] = ()
     told: tuple[str, ...] = ()
     may_rewrite: bool = True
@@ -67,7 +69,8 @@ def held_back(
         there = {
             key: call
             for key, call in newest.items()
-            if call.name == read.tool and call.arguments.get(read.place) == read.to
+            if call.name == read.tool
+            and place_in(call.arguments.get(read.place)) == read.to
         }
         instead = tuple(call for key, call in there.items() if key not in asked)
         held = (
@@ -75,7 +78,7 @@ def held_back(
             for key in asked & set(there)
             if there[key].harness == "denied"
             and read.reasons
-            and read.text in there[key].arguments.values()
+            and text_in(there[key].arguments, read.said_in) == read.text
         )
         found.update(dict.fromkeys(held, instead))
     return found

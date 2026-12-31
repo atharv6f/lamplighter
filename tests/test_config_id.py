@@ -22,6 +22,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     CheckRef,
     JsonObject,
+    LookUp,
     ModelProfile,
     SendRule,
     ToolEntry,
@@ -100,7 +101,7 @@ WAIT = ToolSpec(
         "properties": {"seconds": {"type": "number", "maximum": 0.5}},
     },
 )
-SENDS = SendRule("channel", "text", "club__find", "query", "Name:", "ID:")
+SENDS = SendRule("channel", ("text",), LookUp("club__find", "query", "Name:", "ID:"))
 OTHER_PLACE = dataclasses.replace(SENDS, to="thread")
 ENTRY = ToolEntry(
     spec=WAIT,

@@ -324,12 +324,14 @@ def test_a_place_the_job_sends_to_by_itself_is_named_and_only_fewer_is_a_press(
 ) -> None:
     club = SendLine("chat__post", "C1", "#book-club")
     shed = SendLine("chat__post", "C2", "#shed", 3)
+    mira = SendLine("chat__post", "mira@example.com", "mira@example.com")
     named = dataclasses.replace(
         notes_with_its_check(edit), connector_tools=("chat__post",), sends=(club,)
     )
     edit.set(named, WATER)
     edit.draft(
-        dataclasses.replace(named, sends=(club, shed)), replaces=edit.hash_of("notes")
+        dataclasses.replace(named, sends=(club, shed, mira)),
+        replaces=edit.hash_of("notes"),
     )
     (shown,) = edit.listed()
     assert shown.changed == ("sends",)
@@ -342,6 +344,7 @@ def test_a_place_the_job_sends_to_by_itself_is_named_and_only_fewer_is_a_press(
         ),
         ("#book-club (C1), with chat__post, at most 1 in a run", "outside"),
         ("#shed (C2), with chat__post, at most 3 in a run", "outside"),
+        ("mira@example.com, with chat__post, at most 1 in a run", "outside"),
     ]
     none = dataclasses.replace(named, sends=())
     edit.draft(none, edit.hash_of("notes"), "draft-2")

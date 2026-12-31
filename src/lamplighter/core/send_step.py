@@ -165,6 +165,7 @@ async def _save(
             place=sending.rule.to,
             to=sending.line.to,
             text=sending.text,
+            said_in=sending.rule.texts,
             reasons=read.held.reasons,
             told=read.held.told,
             may_rewrite=read.may_rewrite,

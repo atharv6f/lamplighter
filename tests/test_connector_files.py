@@ -24,6 +24,7 @@ from lamplighter.ports import (
     ConfirmRule,
     ConnectorServer,
     HttpServer,
+    LookUp,
     OAuthSignIn,
     SendRule,
     StaticSignIn,
@@ -211,17 +212,21 @@ def test_only_slack_s_send_asks_what_its_channel_is_called(tmp_path: Path) -> No
     assert asking == {"slack__send_message": CHANNEL_NAME}
 
 
-def test_only_slack_s_messages_can_go_out_by_a_job_itself(tmp_path: Path) -> None:
-    # A mail or a pull request is asked about each time, whatever you agreed to.
+def test_only_a_slack_message_and_an_email_can_go_out_by_a_job_itself(
+    tmp_path: Path,
+) -> None:
+    # A pull request is asked about each time, whatever you agreed to.
     can = {
         row.model_name: row.sends
         for server in ROWS
         for row in read_shipped(server, tmp_path).rows
         if row.sends is not None
     }
-    look_up = "slack__search_channels"
-    rule = SendRule("channel_id", "message", look_up, "query", "Name:", "ID:")
-    assert can == {"slack__send_message": rule}
+    channels = LookUp("slack__search_channels", "query", "Name:", "ID:")
+    assert can == {
+        "slack__send_message": SendRule("channel_id", ("message",), channels),
+        "gmail__send_email": SendRule("to", ("subject", "body"), None),
+    }
 
 
 def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:

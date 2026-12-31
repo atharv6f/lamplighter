@@ -79,6 +79,8 @@ def test_a_text_for_the_agreed_place_goes_out_after_the_reply_and_asks_nobody(
 
 def test_the_run_is_told_that_its_text_goes_out_by_itself(club: Club) -> None:
     row = club.writes(post(), post(to="C999", call_id="c2"))
+    (first,) = [e for e in club.events(row) if e.type == "user_message"]
+    assert f"{SEND} to #book-club ({CLUB}), 1 in a run." in str(first.payload["text"])
     told = [
         str(e.payload["text"])
         for e in club.events(row)
