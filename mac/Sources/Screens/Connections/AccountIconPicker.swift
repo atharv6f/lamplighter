@@ -75,8 +75,8 @@ private struct AccountIconPicker: View {
                     Text(verbatim: AccountWords.useLetter.text)
                 }
                 .buttonStyle(.canvas(.line, height: .small))
-                .disabled(stamp.symbol == nil)
                 .menuChoice { pick(.letter) }
+                .disabled(stamp.symbol == nil)
             }
         }
         .padding(Space.related)
