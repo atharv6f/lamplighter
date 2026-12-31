@@ -97,6 +97,7 @@ class _Call:
     """
 
     key: str
+    reply_seq: int
     by: ByRun
     arguments: JsonObject
     private: bool
@@ -151,6 +152,7 @@ async def run_artifact_call(
         raise ValueError("an artifact call needs the stores and parsed arguments")
     work = _Call(
         key=effect_key(session_id, call.reply_seq, call.place, 0),
+        reply_seq=call.reply_seq,
         by=ByRun(session_id, open_run_id(view)),
         arguments=arguments,
         private=spec.private or view.private,
@@ -312,7 +314,7 @@ async def _make(work: _Call) -> _Did:
     if text is None:
         how = replies.HOW.format(how=form.how_to)
         return _Did(_told(f"{how}\n\n{replies.make_or_change(before)}"))
-    if before and not replies.was_told_of_others(_saving(work.view)):
+    if before and not _was_told_of_others(work):
         # Measured with a model on this Mac: asked to turn a board, it wrote a second
         # one at once, so what the tool says of itself is not enough. A second one
         # that is wanted costs one more round.
@@ -354,6 +356,21 @@ async def _made_before(work: _Call) -> list[ArtifactHead] | Failure:
         if len(before) == _MOST_FOUND:
             break
     return before
+
+
+def _was_told_of_others(work: _Call) -> bool:
+    """Say whether the model had read what the chat has before it wrote this call.
+
+    A call of the same reply was written at the same time, so its answer was not
+    read yet. Only this tool's answers count: that of a change can repeat a text.
+    """
+    return replies.names_others(
+        [
+            call
+            for call in work.view.calls
+            if call.key[0] == MAKE_ARTIFACT and call.reply_seq < work.reply_seq
+        ]
+    )
 
 
 def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
