@@ -73,7 +73,7 @@ func runJSON(
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "\#(trigger)", "attempt": 1,
      "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
-     "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
+     "config": "made-up-config", "answers": "normal", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
 }
@@ -90,7 +90,7 @@ func sessionJSON(
 ) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
-        {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
+        {"id": "s1", "session_kind": "chat", "began_on": "mac", "thinking": "normal", "answers": "normal", "reply_place": "mac",
          "private": \#(isPrivate), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
@@ -337,7 +337,8 @@ func ties(_ rows: [ChatRow]) -> [RowTie] {
         guard case .message(let message) = row else { return nil }
         return message.moment
     }
-    #expect(moments == [.kept, .takenBack, .waiting(.otherWork)])
+    // One taken back is gone from the chat.
+    #expect(moments == [.kept, .waiting(.otherWork)])
 }
 
 @MainActor @Test func aStoppedRunOffersItsThreeControlsOnlyWhileItIsTheNewestAndNotLeft()
@@ -713,4 +714,18 @@ func aChatsTitleIsAFewOfItsFirstWords(message: String, title: String) throws {
 @MainActor @Test(arguments: ["working", "asking", "waiting"])
 func nothingBesideTheTitleSaysWhatTheChatDoesNow(state: String) throws {
     #expect(try shownChat(state: state).note == nil)
+}
+
+@MainActor
+@Test(arguments: [
+    (nil, "2026-12-09T22:15:46Z", "42s"), (nil, "2026-12-09T22:17:09Z", "2m 05s"),
+    // A wait for the model to download is no part of it, and it is never "0s".
+    ("2026-12-09T22:15:46Z", "2026-12-09T22:15:46.2Z", "1s"),
+])
+func anAnswerSaysHowLongItTook(chosen: String?, ended: String, said: String) throws {
+    let chosenField = chosen.map { #""model_chosen_at": "\#($0)", "# } ?? ""
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Tea?"), replyJSON("y1")],
+        runs: [runJSON(fields: chosenField + #""ended_at": "\#(ended)", "# + endedDone)])
+    #expect(runLineOf(shownRows(store))?.took?.text == said)
 }

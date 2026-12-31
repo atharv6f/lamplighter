@@ -51,7 +51,7 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     case homeComposer, homeFolders, homeAttention, homeQuiet, homeLocalModel, homeStart
     /// On the home screen, the list that opens over its composer, and a line
     /// under it.
-    case homeComposerList, homeBelowComposer
+    case homeComposerList
     /// On the home screen, in place of its centre while a start of another
     /// kind is chosen: the start's own title, composer or form, and links.
     /// Each such part draws itself only while its own start is chosen.

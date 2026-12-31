@@ -9,7 +9,12 @@ from lamplighter.adapters.request_images import (
 )
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
-from lamplighter.adapters.wire_json import as_object, list_or_empty, text_in
+from lamplighter.adapters.wire_json import (
+    as_object,
+    list_or_empty,
+    object_or_empty,
+    text_in,
+)
 from lamplighter.ports import (
     ImagePart,
     JsonValue,
@@ -28,6 +33,24 @@ def render_request(
     provider: Provider, model: str, request: ModelRequest, images: LoadedImages
 ) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
+    return to_bytes(_streamed(provider, model, request, images))
+
+
+def render_asking_summary(
+    provider: Provider, model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
+    """Give the bytes of a streamed call that asks for a summary of the thinking.
+
+    https://developers.openai.com/api/docs/guides/reasoning
+    """
+    body = _streamed(provider, model, request, images)
+    body["reasoning"] = {**object_or_empty(body.get("reasoning")), "summary": "auto"}
+    return to_bytes(body)
+
+
+def _streamed(
+    provider: Provider, model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
     body = prompt(provider, model, request, images)
     if provider.capped:
         body["max_output_tokens"] = request.max_output
@@ -36,8 +59,10 @@ def render_request(
     # to come back sealed in the reply, so the next request can carry it.
     body["store"] = False
     body["include"] = ["reasoning.encrypted_content"]
+    if request.effort is not None:
+        body["reasoning"] = {"effort": request.effort}
     body.update(provider.extra)
-    return to_bytes(body)
+    return body
 
 
 def prompt(

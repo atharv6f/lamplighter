@@ -12,6 +12,8 @@ public struct TextRole: Sendable {
     let colour: Color
     /// The colour on the dark ground.
     let nightColour: Color
+    /// How far apart its lines stand.
+    public var lineHeight: CGFloat { style.lineHeight }
     /// Whether the line keeps to one line, as the canvas's `nowrap` does.
     let oneLine: Bool
     /// Whether the line heads a part of the page, for VoiceOver.

@@ -118,13 +118,14 @@ public enum ChatPanel: Sendable, Equatable {
 }
 
 /// What one answer read from and took. Nil when the service does not count it.
-@MainActor private func answerUse(_ run: RunId, loader: ReadLoader) -> ChatUsePart? {
+@MainActor private func answerUse(_ run: Run, loader: ReadLoader) -> ChatUsePart? {
     guard loader.store.facts?.offers("usage") == true else { return nil }
     let models = loader.state(Calls.modelList, ModelListParams()).loaded?.models
-    switch loader.state(Calls.usageAnswer, UsageAnswerParams(run: run)) {
+    switch loader.state(Calls.usageAnswer, UsageAnswerParams(run: run.id)) {
     case .notAsked, .loading: return .reading
     case .failed(let failure): return .failed(failure)
-    case .loaded(let answer): return .shown(chatUse(answer, models: models))
+    case .loaded(let answer):
+        return .shown(chatUse(answer, thinking: run.thinking, models: models))
     }
 }
 
@@ -136,7 +137,7 @@ public enum ChatPanel: Sendable, Equatable {
         items: store.timelines[session]?.items ?? [],
         ledger: store.facts?.offers("run_record") == true
             ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
-        use: answerUse(run.id, loader: loader),
+        use: answerUse(run, loader: loader),
         tracePort: tracePort(loader))
     return .details(chatDetails(run, input: input))
 }

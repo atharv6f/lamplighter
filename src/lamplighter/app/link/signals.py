@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 
 from lamplighter.app.link.live_replies import LiveReply
+from lamplighter.app.link.live_thinking import LiveThought
 from lamplighter.core.chat_session import Wake
 from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
@@ -40,7 +41,9 @@ class SignalParts:
     ones it is asked for, as they are now. `running` gives the id of each
     piece of long work running now, and `operation` gives one as it is
     now, or None once its row is gone. `writing` gives, for each session
-    whose model is writing a reply now, what it has written so far.
+    whose model is writing a reply now, what it has written so far, and
+    `thinking` what it thinks. `comments` gives what is being done for each
+    comment that is worked on now.
     """
 
     status: Callable[[], Awaitable[records.Status | Failure]]
@@ -54,6 +57,10 @@ class SignalParts:
     running: Callable[[], Collection[str]]
     operation: Callable[[str], Awaitable[records.Operation | None | Failure]]
     writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
+    thinking: Callable[[], Mapping[str, LiveThought]] = dict[str, LiveThought]
+    comments: Callable[[], Mapping[str, records.CommentWork]] = dict[
+        str, records.CommentWork
+    ]
 
 
 @dataclass
@@ -70,6 +77,10 @@ class _Held:
     # Only sessions whose model is writing now: a client hides a reply's
     # live text by itself once the run's saved items arrive.
     writing: dict[str, LiveReply] = field(default_factory=dict[str, LiveReply])
+    thinking: dict[str, LiveThought] = field(default_factory=dict[str, LiveThought])
+    comments: dict[str, records.CommentWork] = field(
+        default_factory=dict[str, records.CommentWork]
+    )
 
 
 class SignalHub:
@@ -171,7 +182,7 @@ class SignalHub:
         self._flag.wake()
 
     def writing_changed(self) -> None:
-        """Note that the text a model is writing may have changed."""
+        """Note that what a model writes, thinks or does for a comment moved."""
         self._writing_changed = True
         self._flag.wake()
 
@@ -198,7 +209,10 @@ class SignalHub:
             return None
         if self._writing_changed:
             self._writing_changed = False
+            # The thinking first: it comes before the text it led to.
+            self._tell_thinking(parts.thinking())
             self._tell_writing(parts.writing())
+            self._tell_comments(parts.comments())
         if self._queue_changed:
             self._queue_changed = False
             self._tell_ahead(parts.ahead())
@@ -294,6 +308,43 @@ class SignalHub:
                 continue
             if _given(listener, records.StatusSignal(status=status)):
                 held.status = status
+
+    def _tell_thinking(self, thinking: Mapping[str, LiveThought]) -> None:
+        # As with the text: what is saved takes its place at the client.
+        for listener, held in tuple(self._held.items()):
+            kept = {
+                session_id: thought
+                for session_id, thought in held.thinking.items()
+                if session_id in thinking
+            }
+            for session_id, thought in sorted(thinking.items()):
+                if kept.get(session_id) == thought:
+                    continue
+                signal = records.ThinkingSignal(
+                    session=session_id,
+                    run=thought.run,
+                    step=thought.step,
+                    thinking=thought.thinking,
+                )
+                if _given(listener, signal):
+                    kept[session_id] = thought
+            held.thinking = kept
+
+    def _tell_comments(self, comments: Mapping[str, records.CommentWork]) -> None:
+        # A comment that waits for its turn has nothing saved that says so, so
+        # the end of the work is told too.
+        for listener, held in tuple(self._held.items()):
+            for comment_id in sorted({*held.comments, *comments}):
+                work = comments.get(comment_id)
+                if held.comments.get(comment_id) == work:
+                    continue
+                signal = records.CommentWorkSignal(comment=comment_id, work=work)
+                if not _given(listener, signal):
+                    continue
+                if work is None:
+                    del held.comments[comment_id]
+                else:
+                    held.comments[comment_id] = work
 
     def _tell_writing(self, writing: Mapping[str, LiveReply]) -> None:
         # A session whose model stopped writing is not told: its saved

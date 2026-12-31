@@ -13,6 +13,7 @@ from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import (
     BuiltinUndoer,
     FolderCopies,
+    FolderCopy,
     open_work_folder,
 )
 from lamplighter.adapters.sqlite import open_database
@@ -23,7 +24,6 @@ from lamplighter.core.undo_plan import undo_plan, undo_scope
 from lamplighter.core.undo_step import UndoDeps, save_undo
 from lamplighter.ports import (
     Action,
-    BlobHandle,
     ChangeSet,
     EffectResult,
     Failure,
@@ -88,7 +88,7 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     with contextlib.closing(open_work_folder(str(work))) as folder:
         copies = FolderCopies(folder, blobs)
         before = await copies.before()
-        assert isinstance(before, BlobHandle), before
+        assert isinstance(before, FolderCopy), before
         (work / "a.txt").write_bytes(NEW)
         recipe = await copies.recipe(before)
     seq = len(history.events)

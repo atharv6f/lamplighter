@@ -13,13 +13,16 @@ enum ModelsMadeUp {
     static let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "models", "secrets"]))
 
     static let local = Model(
-        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: true)
+        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: true,
+        thinking: [])
     static let paid = Model(
-        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: true)
+        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: true,
+        thinking: [.quick, .normal, .deep, .max])
 
     /// A second model on this Mac.
     static let other = Model(
-        name: "other", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true)
+        name: "other", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true,
+        thinking: [])
 
     static func models(
         _ models: [Model], main: String? = nil, backup: String? = nil, forPrivate: String? = nil

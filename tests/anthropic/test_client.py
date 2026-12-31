@@ -19,6 +19,7 @@ from lamplighter.ports import (
     Message,
     ModelEvent,
     ModelRequest,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     TextPart,
@@ -38,6 +39,8 @@ from tests.anthropic.fake_server import (
 )
 from tests.anthropic.wire_text import (
     MODEL,
+    block_delta,
+    block_start,
     error,
     message_end,
     message_start,
@@ -190,6 +193,38 @@ def test_a_fault_that_may_clear_is_tried_again_with_the_same_bytes() -> None:
     assert [r.content for r in server.requests] == [
         render_request(MODEL, ask(), {})
     ] * 3
+
+
+def test_thinking_that_was_shown_does_not_stop_another_try() -> None:
+    thought = (
+        message_start()
+        + block_start(0, {"type": "thinking", "thinking": "", "signature": ""})
+        + block_delta(0, {"type": "thinking_delta", "thinking": "Reading the list"})
+    )
+    server = FakeServer(reply(thought), reply(GOOD))
+    events = collect(client_for(server), ask(retries=1))
+    assert events[0] == ReasoningTextEvent(index=0, text="Reading the list")
+    reply_read = fold_reply(events)
+    assert isinstance(reply_read.end, StopEvent)
+    assert reply_read.message.parts == TEXT_REPLY.parts
+    assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("model", "beta"),
+    [
+        ("claude-sonnet-5-6", "thinking-display-titles-2026-12-01"),
+        ("claude-sonnet-5-5", None),
+        ("claude-opus-4-8", None),
+    ],
+)
+def test_titles_of_the_thinking_are_asked_for_with_their_header(
+    model: str, beta: str | None
+) -> None:
+    server = FakeServer(reply(GOOD))
+    profile = dataclasses.replace(PROFILE, model=model)
+    collect(client_for(server, profile=profile), ask())
+    assert server.requests[0].headers.get("anthropic-beta") == beta
 
 
 @pytest.mark.parametrize("status", [408, 409, 429, 500, 502, 503, 504, 529])

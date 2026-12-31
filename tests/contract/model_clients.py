@@ -5,6 +5,7 @@ that script into a client that will play it.
 """
 
 import contextlib
+import dataclasses
 import random
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -185,14 +186,16 @@ def with_a_plan(turns: Sequence[Turn]) -> ModelClient:
     return PlanModel(responses.client_for(responses.playing(turns), CHATGPT), plan)
 
 
+SCRIPTED_REASONING = dataclasses.replace(REASONING, text="The list is in list.txt.")
+
 KINDS = {
-    "scripted": ClientKind(make=scripted, reasoning=REASONING),
+    "scripted": ClientKind(make=scripted, reasoning=SCRIPTED_REASONING),
     # The Anthropic client stamps its reasoning with the fingerprint of the
     # request that made it, and the contract asks with `ask` alone.
     "anthropic": ClientKind(
         make=anthropic, reasoning=anthropic_reasoning(front_of(MODEL, ask()))
     ),
-    "replayed": ClientKind(make=replayed, reasoning=REASONING),
+    "replayed": ClientKind(make=replayed, reasoning=SCRIPTED_REASONING),
     "llama_cpp": ClientKind(
         make=local_server("llama_cpp"), reasoning=own_reasoning("llama_cpp")
     ),

@@ -91,7 +91,7 @@ private let invoiceSteps = [
         let settings = try held(
             "settings.get",
             #"""
-            {"settings": {"default_mode": "auto", "notices_to_phone": true,
+            {"settings": {"default_mode": "auto", "default_thinking": "normal", "default_answers": "normal", "notices_to_phone": true,
                           "trace_port": \#(tracePort), "trace_viewer_up": false,
                           "day_follows_zone": false}, "rev": "v", "at_pos": 1}
             """#)
