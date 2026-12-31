@@ -22,8 +22,6 @@ import Testing
     rig.way.pass(.chooseModel)
     #expect(rig.here == .setUp(.connectApps))
     rig.way.pass(.connectApps)
-    #expect(rig.here == .setUp(.tryTouch))
-    rig.way.pass(.tryTouch)
     #expect(rig.here == .setUp(.ready))
 }
 

@@ -34,7 +34,7 @@ private let failedOutput = Array(
             commandPath: commandPath, checkoutFolder: checkout, commands: commands, files: tree,
             log: LogList(), notSetUp: { [unowned self] in self.notSetUp }),
         way: SetUpWay(navigation: navigation, switches: switches),
-        touch: .asksNothing(.finger), clock: clock,
+        clock: clock,
         setUpDone: { [unowned self] in self.setUpDoneCount += 1 })
 
     convenience init(answering output: [UInt8] = okOutput) {

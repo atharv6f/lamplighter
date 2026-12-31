@@ -33,8 +33,6 @@ public enum AppSetting: Sendable, CaseIterable {
     case setUpPastModel
     /// Whether the set-up is past connecting apps.
     case setUpPastApps
-    /// Whether the set-up is past the first try of Touch ID.
-    case setUpPastTouch
     /// Whether the owner said "Skip" when asked for a model, so the app does
     /// not ask again by itself.
     case skippedModel
@@ -48,8 +46,7 @@ public enum AppSetting: Sendable, CaseIterable {
             .tellLongAnswers:
             true
         case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate,
-            .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .setUpPastTouch,
-            .skippedModel:
+            .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .skippedModel:
             false
         }
     }

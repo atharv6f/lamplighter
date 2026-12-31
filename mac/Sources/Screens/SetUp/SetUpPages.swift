@@ -1,6 +1,5 @@
 // The set-up's route: the step the route names, each drawn on the street.
-// Every step can be skipped but the welcome, and the try of Touch ID, which
-// has the password in place of a skip.
+// Every step can be skipped but the welcome.
 
 import Core
 import Design
@@ -28,7 +27,6 @@ private struct SetUpStep: View {
         case .checkMac: CheckStep(context: context)
         case .chooseModel: ModelStep(context: context)
         case .connectApps: AppsStep(context: context)
-        case .tryTouch: TouchStep(context: context)
         case .ready: ReadyStep(way: context.setUpWay)
         }
     }

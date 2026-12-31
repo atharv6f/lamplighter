@@ -153,25 +153,8 @@ public enum SetUpWords {
     static func lastConnected(_ app: AppWords) -> AppWords {
         app + "'s connected.\nThat's all of them."
     }
-    /// At the foot of the step, and under the try of Touch ID.
+    /// At the foot of the step.
     public static let asksFirst: AppWords = "I'll ask before I send anything."
-
-    // The try of Touch ID.
-
-    /// Asks for a finger.
-    public static let tryFinger: AppWords = "Try your fingerprint."
-    /// Asks for the password, on a Mac with no Touch ID.
-    public static let tryPassword: AppWords = "Try your password."
-    /// This Mac can ask for neither.
-    public static let noPassword: AppWords = "This Mac has no password, so I'll skip this part."
-    /// When it will be asked for.
-    public static let whenAsked: AppWords = "I'll ask for it before I send anything."
-    /// Asks for the password in place of the finger.
-    public static let usePassword: AppWords = "Use my password"
-    /// It worked.
-    public static let worked: AppWords = "That worked."
-    /// The end of macOS's own sentence, "Lamplighter is trying to …".
-    static let touchReason: AppWords = "check that it's you"
 
     // The end.
 

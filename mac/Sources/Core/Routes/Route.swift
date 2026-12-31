@@ -99,8 +99,6 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
     case chooseModel
     /// Offers apps to connect.
     case connectApps
-    /// The first try of Touch ID.
-    case tryTouch
     case ready
 }
 

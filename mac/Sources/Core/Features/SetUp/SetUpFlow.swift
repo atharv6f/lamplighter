@@ -24,8 +24,6 @@ private let alreadySetUp = "already_set_up"
 
     /// The way through the steps after this one.
     public let way: SetUpWay
-    /// The try of Touch ID, one for the run.
-    public let touch: TouchTry
 
     @ObservationIgnored private let steps: StepRunner
     @ObservationIgnored private let clock: any Clock
@@ -35,12 +33,11 @@ private let alreadySetUp = "already_set_up"
     /// this Mac, and `setUpDone` tells the watcher to look for the service
     /// again.
     public init(
-        steps: StepRunner, way: SetUpWay, touch: TouchTry, clock: any Clock,
+        steps: StepRunner, way: SetUpWay, clock: any Clock,
         setUpDone: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
         self.way = way
-        self.touch = touch
         self.clock = clock
         self.setUpDone = setUpDone
     }

@@ -335,8 +335,6 @@ public enum StreetPalette {
     public static let ink = Palette.rgb(0x23292B)
     /// The quieter words under them.
     public static let ink2 = Palette.rgb(0x535A5C)
-    /// A round place inside what he says.
-    public static let speechDeep = Palette.rgb(0xEDE6D3)
     /// Words on the button that is the one thing to press.
     public static let onLight = Palette.rgb(0x2B2418)
     /// A sign on a house.

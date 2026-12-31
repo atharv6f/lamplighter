@@ -9,7 +9,8 @@ import Testing
 @testable import Core
 
 private let absent = Model(
-    name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, here: false)
+    name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, here: false,
+    thinking: [])
 
 private let suggested = SuggestedModel(
     short: "Made-Up", label: "Made-Up 9B", repo: "made-up/coming", file: "coming.gguf",

@@ -101,13 +101,6 @@ extension StreetScene {
 
     /// The end: the same five lamps, all lit.
     public static let allLit = apps(lit: Set(appPosts.indices))
-
-    /// The try of Touch ID, with the lamp lit once it worked.
-    public static func touch(worked: Bool) -> StreetScene {
-        StreetScene(
-            nearness: 2.5, corner: SketchPoint(700, 34), lamps: fiveLamps(lit: worked ? 3 : nil),
-            man: 791, walksIn: !worked, cat: SketchPoint(738, 118))
-    }
 }
 
 /// The houses an app's sign hangs on: where the sign is, the windows it takes

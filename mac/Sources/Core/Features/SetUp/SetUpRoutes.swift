@@ -10,7 +10,7 @@ public enum SetUpRoutes {
         RouteLine(
             route: .setUp,
             screens: [
-                "FirstWelcome", "FirstCheck", "FirstModel", "FirstApps", "FirstTouch", "FirstReady",
+                "FirstWelcome", "FirstCheck", "FirstModel", "FirstApps", "FirstReady",
             ],
             needs: []),
         // The tour draws pages the app carries, so it needs nothing either.

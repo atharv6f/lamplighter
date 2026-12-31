@@ -13,14 +13,14 @@ final class SetUpUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
 
-    @MainActor func testSkippingLeadsFromTheCheckToTheFingerprint() {
+    @MainActor func testSkippingLeadsFromTheCheckToTheEnd() {
         let app = launched(on: "FirstCheck")
         sees("I need an AI model to work.", in: app)
         press("Skip", in: app)
         press("Skip", in: app)
         sees("Pick an app to start with.", in: app)
         press("Skip", in: app)
-        sees("Try your fingerprint.", in: app)
+        sees("You're all set.", in: app)
     }
 
     @MainActor func testTheTourShowsFourPagesAndEndsAtHome() {

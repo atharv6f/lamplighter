@@ -110,7 +110,6 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "FirstCheck", calls: ["model.on_apps", "model.suggest", "model.list", "model.assign", "model.assign_from_app"], steps: []),
     ScreenRow(name: "FirstModel", calls: ["model.suggest", "model.list", "model.providers", "secret.list", "model.download", "model.assign_from_app", "secret.took", "model.assign_from_provider"], steps: ["secret_put", "secret_put_at", "secret_remove", "chatgpt_sign_in"]),
     ScreenRow(name: "FirstApps", calls: ["connector.list", "connector.get", "connector.add", "connector.check", "connector.approve"], steps: ["connector_sign_in"]),
-    ScreenRow(name: "FirstTouch", calls: [], steps: []),
     ScreenRow(name: "FirstReady", calls: [], steps: []),
     ScreenRow(name: "Tour", calls: [], steps: []),
     ScreenRow(name: "Trial", calls: ["status.get"], steps: ["trial_start", "trial_stop"]),

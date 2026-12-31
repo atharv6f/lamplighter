@@ -44,20 +44,10 @@ public actor TouchPresence: PresenceCheck {
         case .cannotAsk: return .notPossible
         case .cancelled: return .cancelled
         }
-        return await password(reason: reason, for: ask)
-    }
-
-    /// Asks for the Mac's password alone.
-    public func askForPassword(reason: String) async -> PresenceAnswer {
-        takeBack()
-        return await password(reason: reason, for: asks)
-    }
-
-    private func password(reason: String, for ask: Int) async -> PresenceAnswer {
         switch await show(.password, reason: reason, for: ask) {
-        case .confirmed: .confirmedByPassword
-        case .cannotAsk: .notPossible
-        case .passwordInstead, .cancelled: .cancelled
+        case .confirmed: return .confirmedByPassword
+        case .cannotAsk: return .notPossible
+        case .passwordInstead, .cancelled: return .cancelled
         }
     }
 

@@ -40,7 +40,6 @@ struct NoProofs: PresenceCheck, KeySigner, FingerWait {
         _ bytes: [UInt8], withKey id: String, reason: String
     ) async -> Signing { .notPossible }
     func ask(reason: String) async -> PresenceAnswer { .notPossible }
-    func askForPassword(reason: String) async -> PresenceAnswer { .notPossible }
     func heldKeys() async -> [String] { [] }
     func makeKey() async -> KeyMaking { .notPossible }
     func sign(_ bytes: [UInt8], withKey id: String, reason: String) async -> Signing {

@@ -12,7 +12,6 @@ extension SetUpPage {
         case .checkMac: .setUpPastCheck
         case .chooseModel: .setUpPastModel
         case .connectApps: .setUpPastApps
-        case .tryTouch: .setUpPastTouch
         case .welcome, .ready: nil
         }
     }

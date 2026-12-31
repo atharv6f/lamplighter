@@ -126,7 +126,6 @@ public struct BuiltWith: Sendable, Equatable {
     /// the page is drawn again.
     public private(set) lazy var setUp = SetUpFlow(
         steps: steps, way: SetUpWay(navigation: navigation, switches: switches),
-        touch: TouchTry(finger: ports.finger, presence: ports.presence, clock: ports.clock),
         clock: ports.clock,
         setUpDone: { [watcher] in watcher.setUpDone() })
     /// Whether the window shows the first-time set-up, which has a size of its
