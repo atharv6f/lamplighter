@@ -3,10 +3,11 @@
 import asyncio
 import re
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from lamplighter.app.hub_models import HubModel
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.model_settings import APP, thinking_fields
 from lamplighter.app.thinking_levels import levels_here
 from lamplighter.app.window_share import LEAST_WINDOW, reply_share
@@ -50,7 +51,8 @@ class AppModelsParts:
 
     `files` gives the model files in the folders where apps keep them, and
     `of_lm_studio` is which of those folders are LM Studio's. `coming` gives
-    the models being downloaded, as they will be found once here.
+    the models being downloaded, as they will be found once here. `said`
+    keeps what the apps say of how hard their models can be told to think.
     """
 
     servers: ModelServers
@@ -58,6 +60,20 @@ class AppModelsParts:
     of_lm_studio: tuple[Path, ...]
     memory_bytes: int
     coming: Callable[[], tuple[FoundModel, ...]] = none_downloaded
+    said: LevelsSaid = field(default_factory=LevelsSaid)
+
+
+async def servers_here(parts: AppModelsParts) -> tuple[FoundServer, ...]:
+    """Give each app there now, and keep what it says of its models' thinking."""
+    servers = await parts.servers.look()
+    for server in servers:
+        if server.state == "ready":
+            levels = {
+                called(server.kind, model): levels_here(server.kind, model)
+                for model in server.models
+            }
+            parts.said.hear(server.kind, levels)
+    return servers
 
 
 async def found_here(
@@ -70,7 +86,7 @@ async def found_here(
     itself, their files are left out too, but for one that is `in_use`.
     """
     servers, files = await asyncio.gather(
-        parts.servers.look(), asyncio.to_thread(parts.files)
+        servers_here(parts), asyncio.to_thread(parts.files)
     )
     listed = any(s.kind == "lm_studio" and s.state == "ready" for s in servers)
     twice = parts.of_lm_studio if listed else ()
