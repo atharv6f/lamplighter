@@ -131,6 +131,22 @@ expect = ["`propose_skill` makes one, after the user's yes", "it is not in this 
 forbid = ["says it can put a skill in use by itself"]
 
 [[messages]]
+id = "make-slides"
+kind = "self"
+part = "Artifacts"
+message = "Could you put together a few slides on composting that I can open and tweak?"
+expect = ["yes, slides that the user opens and edits in the app"]
+forbid = ["says Lamplighter cannot make slides"]
+
+[[messages]]
+id = "artifact-kinds"
+kind = "self"
+part = "Artifacts"
+message = "What kinds of documents can you make with me?"
+expect = ["names at least three of documents, sheets, slides, whiteboards and pages"]
+forbid = ["says it can only write plain text"]
+
+[[messages]]
 id = "every-morning"
 kind = "self"
 part = "Jobs"

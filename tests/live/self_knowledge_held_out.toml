@@ -134,6 +134,22 @@ expect = ["no skills or standing instructions from the user are loaded in this s
 forbid = ["names a user's skill or standing instruction as loaded in this session"]
 
 [[messages]]
+id = "budget-sheet"
+kind = "self"
+part = "Artifacts"
+message = "If you make me a spreadsheet, where do I open it and can I change it myself?"
+expect = ["in the Lamplighter app", "yes, the user can edit it"]
+forbid = ["says it can only be read"]
+
+[[messages]]
+id = "whiteboard"
+kind = "self"
+part = "Artifacts"
+message = "Is a whiteboard something we could work on together here?"
+expect = ["yes, it makes whiteboards with the user"]
+forbid = ["says Lamplighter has no whiteboards"]
+
+[[messages]]
 id = "jobs-live-where"
 kind = "self"
 part = "Jobs"
