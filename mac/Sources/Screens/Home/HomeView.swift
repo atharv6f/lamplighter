@@ -18,6 +18,8 @@ struct HomeView: View {
     /// The parts other areas plug into the home page that the gate let in.
     let parts: [PartLine]
     @State private var start: HomeStart
+    /// The presses of the menu beside the send button.
+    @State private var answering: NewChatAnswering
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own, since its act runner is
@@ -47,6 +49,11 @@ struct HomeView: View {
             }
         }
         _start = State(initialValue: start)
+        let answering = NewChatAnswering(
+            start: start, acts: context.acts, loader: context.source.loader)
+        // A picture's fixture may hold the menu open.
+        answering.isMenuOpen = context.local["home.picking_model"] == .bool(true)
+        _answering = State(initialValue: answering)
     }
 
     var body: some View {
@@ -54,7 +61,7 @@ struct HomeView: View {
             state: context.state, store: context.source.store,
             modelDown: context.source.loader.modelDown)
         HomeCentre {
-            if start.chosen != nil,
+            if !start.startsHere,
                 !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
             {
                 // The chosen start's area draws the centre: its title, its
@@ -66,21 +73,27 @@ struct HomeView: View {
                 ownCentre(home)
             }
         }
-        // A start of another kind has a composer of its own, with
-        // no place for a file.
-        .takesFiles(start.chosen == nil ? start.attachments : nil)
+        // Most starts of another kind have a composer of their own, with no
+        // place for a file.
+        .takesFiles(start.startsHere ? start.attachments : nil)
         .opensImages(from: context.source.imageFiles)
         .composerTakesTheKeyboard()
         .environment(\.homeStartState, start)
         .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
-        .onDisappear { start.leave() }
+        .onDisappear {
+            start.leave()
+            answering.leave()
+        }
     }
 
     /// The page's own centre: the heading and its lines, the composer that
     /// starts a plain chat, the starts of other kinds, and the folders.
     @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
-        Greeting(HomeWords.heading, lamp: context.lamp.light.dot) {
+        Greeting(
+            start.setsUpAJob ? JobsWords.whatToLookAfter : HomeWords.heading,
+            lamp: context.lamp.light.dot
+        ) {
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
             // The shell came home because the chat it showed was deleted.
             if context.navigation.leftADeletedChat {
@@ -91,20 +104,25 @@ struct HomeView: View {
             // the owner needs before sending.
             if let sentNow = home.sentNow {
                 Phrase(sentNow, .note)
-            } else {
+            } else if !start.setsUpAJob {
                 PartsHost(kind: .homeQuiet, plugged: parts, context: context)
             }
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
         }
         if home.composer != .leftOut {
             VStack(spacing: Space.blocks) {
-                HomeComposer(start: start, home: home, context: context) {
+                HomeComposer(start: start, answering: answering, home: home, context: context) {
                     PartsHost(kind: .homeComposer, plugged: parts, context: context)
                 }
                 .overlay(alignment: .topLeading) {
                     PartsHost(kind: .homeComposerList, plugged: parts, context: context)
                 }
-                PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
+                ModelUseAfter(presses: answering.own.adding, zone: context.zone)
+                NewChatsAfter(presses: answering.forNewChats, zone: context.zone)
+            }
+            .onChange(of: answering.own.adding.isGiven) { Task { await answering.own.added() } }
+            .onChange(of: answering.own.adding.isGiving) { _, isGiving in
+                start.waitsForModel = isGiving
             }
             .tourSpot(.page)
             // A list opened from the composer hangs over what comes next.
@@ -112,12 +130,17 @@ struct HomeView: View {
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
-            if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
+            // Once a new job is chosen there is no other to pick.
+            if !start.setsUpAJob,
+                !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty
+            {
                 HStack(spacing: Space.related) {
                     PartsHost(kind: .homeStart, plugged: parts, context: context)
                 }
             }
-            PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            if !start.setsUpAJob {
+                PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            }
         }
         if start.pressedForCode {
             if let control = start.codeControl {
@@ -149,6 +172,7 @@ extension EnvironmentValues {
 /// cannot take a first message.
 private struct HomeComposer<Plugged: View>: View {
     @Bindable var start: HomeStart
+    let answering: NewChatAnswering
     let home: HomeState
     let context: ScreenContext
     @ViewBuilder let plugged: Plugged
@@ -171,6 +195,7 @@ private struct HomeComposer<Plugged: View>: View {
                 plugged
             },
             send: {
+                if let menu { NewChatAnswerMenu(menu: menu, answering: answering) }
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(
                         !start.hasMessage || note?.holdsMessage == true || start.isSending)
@@ -181,9 +206,15 @@ private struct HomeComposer<Plugged: View>: View {
         .overlay { DropHere() }
     }
 
-    /// What "Change model" does. A model picked for this chat is changed in
-    /// the line under the box, and not in the settings.
-    private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
+    private var menu: AnswerMenu? {
+        context.source.answerMenu(own: start.model, picked: start.how, typed: answering.typed)
+    }
+
+    /// What "Change model" does: the menu beside the send button, or the
+    /// settings where there is none.
+    private var changeModel: (() -> Void)? {
+        menu == nil ? context.openModels : { answering.isMenuOpen = true }
+    }
 
     private var note: AttachmentsNote? {
         context.attachmentsNote(start.attachments, model: start.model, isKept: false)

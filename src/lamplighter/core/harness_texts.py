@@ -311,6 +311,16 @@ def private_detail(name: str, reason: str) -> str:
     )
 
 
+def left_out(name: str, reason: str) -> str:
+    """Tell a job's model that the run goes on without a read, as nobody is there."""
+    return (
+        f"{name} was not run: {reason}. Nobody is watching this job's run, so nobody"
+        " is asked. If you can do it in a way that this does not stop, do it that way."
+        " Otherwise leave it out, go on with the rest, and say in your reply what is"
+        " missing and why."
+    )
+
+
 def repeated_change(name: str, reason: str) -> str:
     """Tell the model a repair would make a change again, and how to go on."""
     return (
@@ -392,7 +402,9 @@ YOUR_MESSAGE_FIRST = (
     "Your message comes first. What waits for your yes is asked again after it."
 )
 YOUR_MESSAGE_ALONE = "Your message comes first, so what was asked last was not done."
-NEWER_RUN_ASKS = "A newer run of this job asks about this instead."
+NEWER_RUN_ASKS = (
+    "A newer run of this job takes over, and asks you about this if it still needs to."
+)
 
 
 def declined(name: str) -> str:
@@ -1063,7 +1075,7 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " service on the Mac answers both all day and runs scheduled jobs.",
         f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
         " or on this Mac. What one here reads goes to others only by their yes, but"
-        " it may search the web; `Keep all work on this Mac` in the app stops that.",
+        " it may search the web; `Work offline` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -1132,6 +1144,31 @@ LOAD_SKILL_LINE = (
 def picked_skill(name: str) -> str:
     """Give the line over a message for which you picked a skill by name."""
     return f"[Use the skill {name} for this message: load it before you answer.]"
+
+
+# How long the answers in a chat are to be, said once when you change it and
+# again after a summary, beside your own words. The front never says it, since a
+# front that changed would be read again at the full price.
+ANSWER_STYLES = {
+    "short": (
+        "Answer briefly from here on: the answer first, then only what the user"
+        " needs to act on it. A simple question takes one to three sentences. Keep"
+        " warnings, errors and corrections whole, and work as thoroughly as ever."
+        " What the user asks you to write or to explain in detail gets the length"
+        " it needs."
+    ),
+    "normal": "Answer at your usual length from here on.",
+    "explain": (
+        "Explain from here on: the answer first, then why it is so, in plain words,"
+        " with one concrete example. Say what a term means the first time you use"
+        " it."
+    ),
+}
+
+
+def answer_style_note(style: str) -> str:
+    """Give the note that sets how long the answers are from a message on."""
+    return f"<answer_style>{ANSWER_STYLES[style]}</answer_style>"
 
 
 SUMMARY_NOTE = (
@@ -1661,6 +1698,20 @@ def default_mode_change_asked(was: str, to: str) -> str:
     return f"New chats start in {_MODE_WORDS[to]} rather than {_MODE_WORDS[was]}."
 
 
+_THINKING_WORDS = {"quick": "Quick", "normal": "Normal", "deep": "Deep", "max": "Max"}
+_ANSWER_WORDS = {"short": "Short", "normal": "Normal", "explain": "Explain"}
+
+
+def default_thinking_asked(to: str) -> str:
+    """Say in a challenge how much the model of a new chat thinks after a yes."""
+    return f"Thinking in new chats changes to {_THINKING_WORDS[to]}."
+
+
+def default_answers_asked(to: str) -> str:
+    """Say in a challenge how long the answers in a new chat are after a yes."""
+    return f"Answers in new chats change to {_ANSWER_WORDS[to]}."
+
+
 def phone_copies_asked(on: bool) -> str:
     """Say in a challenge whether notices that need you go to your phone after a yes."""
     if on:
@@ -1690,7 +1741,7 @@ def stay_awake_asked(on: bool) -> str:
 
 
 def keep_here_asked(on: bool, held: int) -> str:
-    """Say in a challenge what switching "Keep all work on this Mac" does.
+    """Say in a challenge what switching "Work offline" does.
 
     `held` is how many pieces of work are held now, each named on a line
     of its own after this one.

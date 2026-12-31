@@ -78,10 +78,6 @@ public enum Route: Sendable, Hashable {
     // Settings.
     case settings(SettingsPage)
     // Developer.
-    case developer
-    /// The developer's place, brought to its trial copy's row, as the
-    /// settings' trial copy row opens it. Its page is the developer's.
-    case developerTrial
     case recordSent(RunId)
     /// Two runs side by side; with none named, the page lets the owner pick.
     case recordCompare(first: RunId?, second: RunId?)
@@ -123,27 +119,23 @@ public enum TourStop: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, deleted, models, modelTest, permissions
-    /// The page that tries a rule before it is added: with the rule, or with
-    /// none when it was opened some other way.
-    case ruleTry(SettingsRuleTried?)
+    case general, deleted, shortcuts, instructions, models, modelTest, permissions, notifications
     /// What was used, and the limits on it.
     case usage, usageLimits
+    case privacy, privacyLeft, protections
     /// What the protections do not stop.
-    case limits, privacy
-    case privacyLeft, protections, signedConfirmation, secrets
+    case limits
+    case signedConfirmation, secrets
     /// The form that saves a secret: for the one named, whose saved value it
     /// replaces, or with none picked yet.
     case secretAdd(name: String?)
     case developer
 
-    /// Every page, the secret's form with none picked and the rule's trial
-    /// with no rule.
+    /// Every page, the secret's form with none picked.
     public static let allCases: [SettingsPage] = [
-        .general, .deleted, .models, .modelTest, .permissions, .ruleTry(nil), .usage,
-        .usageLimits, .limits,
-        .privacy,
-        .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil),
+        .general, .deleted, .shortcuts, .instructions, .models, .modelTest, .permissions,
+        .notifications, .usage, .usageLimits, .privacy,
+        .privacyLeft, .protections, .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
         .developer,
     ]
 }
@@ -163,11 +155,11 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
     case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
-    case settingsRuleTry, settingsUsage, settingsUsageLimits, settingsLimits, settingsPrivacy,
-        settingsPrivacyLeft
+    case settingsShortcuts, settingsInstructions, settingsNotifications
+    case settingsUsage, settingsUsageLimits, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
     case settingsDeveloper
-    case developer, recordSent, recordCompare, rerun, words, killTests, parts, machinery
+    case recordSent, recordCompare, rerun, words, killTests, parts, machinery
     case safetyRecord
 }
 
@@ -181,7 +173,9 @@ extension SettingsPage {
         case .models: .settingsModels
         case .modelTest: .settingsModelTest
         case .permissions: .settingsPermissions
-        case .ruleTry: .settingsRuleTry
+        case .shortcuts: .settingsShortcuts
+        case .instructions: .settingsInstructions
+        case .notifications: .settingsNotifications
         case .usage: .settingsUsage
         case .usageLimits: .settingsUsageLimits
         case .limits: .settingsLimits
@@ -246,7 +240,6 @@ extension Route {
         case .notices: .notices
         case .keepHere: .keepHere
         case .settings(let page): page.routeName
-        case .developer, .developerTrial: .developer
         case .recordSent: .recordSent
         case .recordCompare: .recordCompare
         case .rerun: .rerun

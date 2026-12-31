@@ -16,11 +16,11 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,
         .addAccount, .copyChanges, .keepHere, .leaveSafeMode, .audit, .rerun, .words:
         nil
-    case .settings(let page): isForm(page) ? nil : PageBoxWords.anything
+    case .settings(let page): isForm(page) ? nil : PageBoxWords.settings
     case .folder: PageBoxWords.folder
     case .connections, .connector: PageBoxWords.accounts
     case .questionHistory, .memoryTest, .improvement, .configs, .experiments, .status, .notices,
-        .developer, .developerTrial, .recordSent, .recordCompare, .killTests, .parts, .machinery,
+        .recordSent, .recordCompare, .killTests, .parts, .machinery,
         .safetyRecord, .sentAndChanged, .sentOne:
         PageBoxWords.anything
     }
@@ -29,7 +29,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
 /// The settings pages that are one thing to fill in or to go through.
 private func isForm(_ page: SettingsPage) -> Bool {
     switch page {
-    case .ruleTry, .secretAdd, .signedConfirmation: true
+    case .instructions, .secretAdd, .signedConfirmation: true
     default: false
     }
 }
@@ -37,6 +37,7 @@ private func isForm(_ page: SettingsPage) -> Bool {
 /// What the empty boxes say.
 private enum PageBoxWords {
     static let anything: AppWords = "Ask Lamplighter"
+    static let settings: AppWords = "Ask, or change a setting"
     static let folder: AppWords = "Ask in this folder"
     static let accounts: AppWords = "Ask about your accounts"
 }

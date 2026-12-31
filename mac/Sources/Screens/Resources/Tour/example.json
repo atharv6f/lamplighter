@@ -67,7 +67,9 @@
       "mode": "auto",
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-09T13:59:00Z",
-      "state": "idle"
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_2",
@@ -80,7 +82,9 @@
       "mode": "auto",
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-09T13:40:00Z",
-      "state": "idle"
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_3",
@@ -93,7 +97,9 @@
       "mode": "auto",
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-09T12:31:00Z",
-      "state": "idle"
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_4",
@@ -106,7 +112,9 @@
       "mode": "auto",
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-09T10:20:00Z",
-      "state": "idle"
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_5",
@@ -119,7 +127,9 @@
       "mode": "auto",
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-09T09:05:00Z",
-      "state": "idle"
+      "state": "idle",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_6",
@@ -133,7 +143,9 @@
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-08T15:00:00Z",
       "state": "idle",
-      "folder": "example_folder_1"
+      "folder": "example_folder_1",
+      "thinking": "normal",
+      "answers": "normal"
     },
     {
       "id": "example_chat_7",
@@ -147,7 +159,9 @@
       "started_at": "2026-12-08T09:00:00Z",
       "last_at": "2026-12-08T11:00:00Z",
       "state": "idle",
-      "folder": "example_folder_2"
+      "folder": "example_folder_2",
+      "thinking": "normal",
+      "answers": "normal"
     }
   ],
   "folders": [
@@ -172,7 +186,9 @@
           "notices_to_phone": true,
           "trace_port": null,
           "trace_viewer_up": false,
-          "day_follows_zone": false
+          "day_follows_zone": false,
+          "default_thinking": "normal",
+          "default_answers": "normal"
         },
         "rev": "made-up-settings",
         "at_pos": 1
@@ -188,7 +204,8 @@
             "on_this_mac": true,
             "priced": false,
             "here": true,
-            "up": true
+            "up": true,
+            "thinking": []
           }
         ],
         "choice": "this_mac_only",
@@ -331,132 +348,6 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "method": "job.runs",
-      "result": {
-        "occurrences": [
-          {
-            "key": "flights-to-lisbon@2026-12-09T08:00:00Z",
-            "job": {
-              "job": "flights-to-lisbon",
-              "private": false,
-              "rehearsal": false
-            },
-            "due_at": "2026-12-09T08:00:00Z",
-            "state": "ok",
-            "late": false,
-            "tries": 1,
-            "claimed_at": "2026-12-09T08:00:00Z",
-            "run": "example_run_flights-to-lisbon"
-          },
-          {
-            "key": "ai-news@2026-12-09T07:30:00Z",
-            "job": {
-              "job": "ai-news",
-              "private": false,
-              "rehearsal": false
-            },
-            "due_at": "2026-12-09T07:30:00Z",
-            "state": "ok",
-            "late": false,
-            "tries": 1,
-            "claimed_at": "2026-12-09T07:30:00Z",
-            "run": "example_run_ai-news"
-          }
-        ],
-        "runs": [
-          {
-            "id": "example_run_flights-to-lisbon",
-            "session": "example_job_chat_flights-to-lisbon",
-            "trigger": "job",
-            "attempt": 1,
-            "state": "ended",
-            "started_at": "2026-12-09T08:00:00Z",
-            "differs": false,
-            "private": false,
-            "mode": "auto",
-            "config": "example",
-            "code_revision": "example",
-            "changes": 0,
-            "can_undo": false,
-            "second_look": [],
-            "seen": true,
-            "ended_at": "2026-12-09T08:02:10Z",
-            "reason": "done",
-            "verdict": {
-              "outcome": "pass",
-              "strength": "verifies",
-              "measured": "clean",
-              "check": "example-check",
-              "check_hash": "example",
-              "read_outside": false,
-              "evidence": []
-            },
-            "job": {
-              "job": "flights-to-lisbon",
-              "private": false,
-              "rehearsal": false
-            },
-            "job_ending": {
-              "ending": "done",
-              "headline": {
-                "source": "model",
-                "text": "$286 to Lisbon, $14 less than yesterday",
-                "cut": false,
-                "unseen": []
-              }
-            }
-          },
-          {
-            "id": "example_run_ai-news",
-            "session": "example_job_chat_ai-news",
-            "trigger": "job",
-            "attempt": 1,
-            "state": "ended",
-            "started_at": "2026-12-09T07:30:00Z",
-            "differs": false,
-            "private": false,
-            "mode": "auto",
-            "config": "example",
-            "code_revision": "example",
-            "changes": 0,
-            "can_undo": false,
-            "second_look": [],
-            "seen": true,
-            "ended_at": "2026-12-09T07:32:10Z",
-            "reason": "done",
-            "verdict": {
-              "outcome": "pass",
-              "strength": "verifies",
-              "measured": "clean",
-              "check": "example-check",
-              "check_hash": "example",
-              "read_outside": false,
-              "evidence": []
-            },
-            "job": {
-              "job": "ai-news",
-              "private": false,
-              "rehearsal": false
-            },
-            "job_ending": {
-              "ending": "done",
-              "headline": {
-                "source": "model",
-                "text": "Four stories this morning",
-                "cut": false,
-                "unseen": []
-              }
-            }
-          }
-        ],
-        "rev": "example",
-        "at_pos": 1
-      },
-      "params": {
-        "from": "2026-12-09T00:00:00.000Z"
       }
     },
     {
@@ -677,6 +568,130 @@
         "at_pos": 40
       },
       "params": {}
+    },
+    {
+      "method": "job.newest",
+      "result": {
+        "occurrences": [
+          {
+            "key": "flights-to-lisbon@2026-12-09T08:00:00Z",
+            "job": {
+              "job": "flights-to-lisbon",
+              "private": false,
+              "rehearsal": false
+            },
+            "due_at": "2026-12-09T08:00:00Z",
+            "state": "ok",
+            "late": false,
+            "tries": 1,
+            "claimed_at": "2026-12-09T08:00:00Z",
+            "run": "example_run_flights-to-lisbon"
+          },
+          {
+            "key": "ai-news@2026-12-09T07:30:00Z",
+            "job": {
+              "job": "ai-news",
+              "private": false,
+              "rehearsal": false
+            },
+            "due_at": "2026-12-09T07:30:00Z",
+            "state": "ok",
+            "late": false,
+            "tries": 1,
+            "claimed_at": "2026-12-09T07:30:00Z",
+            "run": "example_run_ai-news"
+          }
+        ],
+        "runs": [
+          {
+            "id": "example_run_flights-to-lisbon",
+            "session": "example_job_chat_flights-to-lisbon",
+            "trigger": "job",
+            "attempt": 1,
+            "state": "ended",
+            "started_at": "2026-12-09T08:00:00Z",
+            "differs": false,
+            "private": false,
+            "mode": "auto",
+            "config": "example",
+            "code_revision": "example",
+            "changes": 0,
+            "can_undo": false,
+            "second_look": [],
+            "seen": true,
+            "ended_at": "2026-12-09T08:02:10Z",
+            "reason": "done",
+            "verdict": {
+              "outcome": "pass",
+              "strength": "verifies",
+              "measured": "clean",
+              "check": "example-check",
+              "check_hash": "example",
+              "read_outside": false,
+              "evidence": []
+            },
+            "job": {
+              "job": "flights-to-lisbon",
+              "private": false,
+              "rehearsal": false
+            },
+            "job_ending": {
+              "ending": "done",
+              "headline": {
+                "source": "model",
+                "text": "$286 to Lisbon, $14 less than yesterday",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            "answers": "normal"
+          },
+          {
+            "id": "example_run_ai-news",
+            "session": "example_job_chat_ai-news",
+            "trigger": "job",
+            "attempt": 1,
+            "state": "ended",
+            "started_at": "2026-12-09T07:30:00Z",
+            "differs": false,
+            "private": false,
+            "mode": "auto",
+            "config": "example",
+            "code_revision": "example",
+            "changes": 0,
+            "can_undo": false,
+            "second_look": [],
+            "seen": true,
+            "ended_at": "2026-12-09T07:32:10Z",
+            "reason": "done",
+            "verdict": {
+              "outcome": "pass",
+              "strength": "verifies",
+              "measured": "clean",
+              "check": "example-check",
+              "check_hash": "example",
+              "read_outside": false,
+              "evidence": []
+            },
+            "job": {
+              "job": "ai-news",
+              "private": false,
+              "rehearsal": false
+            },
+            "job_ending": {
+              "ending": "done",
+              "headline": {
+                "source": "model",
+                "text": "Four stories this morning",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            "answers": "normal"
+          }
+        ],
+        "at_pos": 1
+      }
     }
   ]
 }

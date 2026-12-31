@@ -42,6 +42,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case handedOn(Item)
     /// The offer to do the same again every week.
     case keepGoing(KeepGoingRow)
+    /// A job set up in the chat, which goes on by itself now.
+    case keptJob(KeptJobRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -60,6 +62,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let item): "use:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         case .keepGoing(let row): "offer:" + row.id.rawValue
+        case .keptJob(let row): "kept:" + row.id.rawValue
         }
     }
 
@@ -75,7 +78,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing: false
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob: false
         }
     }
 
@@ -241,6 +244,8 @@ struct ChatRowsInput: Sendable {
     let holdsStart: Bool
     /// The call the session's model is writing in, as last told.
     var writing: WritingCall? = nil
+    /// The call the session's model thinks in, as last told.
+    var thinking: WritingCall? = nil
     /// Whether the chat waits for its model to download. Then nothing works,
     /// and no line says that something does.
     var waitsForModel = false
@@ -250,9 +255,10 @@ struct ChatRowsInput: Sendable {
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
-/// between them are one row, and what the model wrote before a step stands
-/// above it. What follows a run (the line under it, the line that says it is
-/// at work) is placed after the run's last item.
+/// between them are one row, which holds what the model wrote before each,
+/// unless those words stand in the talk above it. What follows a run (the line
+/// under it, the line that says it is at work) is placed after the run's last
+/// item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
@@ -262,7 +268,9 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let stepOf = stepsById(input.items)
     let endings = endingsOnSteps(input.items, steps: stepOf)
     let thought = thoughtBefore(input.items, runs: input.runs)
+    let inTheTalk = wordsInTheTalk(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
+    let kept = keptJobs(in: input.items)
     let needed = appsNeeded(input.items)
     var rows: [ChatRow] = []
     /// Where each run's rows begin: none of them stands above its first item.
@@ -275,15 +283,18 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     /// still at them.
     func endSteps(atWork: Bool = false) {
         if let row = workRow(
-            steps, endings: endings, thought: thought, chats: input.chats, atWork: atWork)
+            steps, endings: endings, thought: thought, chats: input.chats,
+            inTheTalk: inTheTalk, atWork: atWork)
         {
             rows.append(.work(row))
         }
         steps = []
     }
-    /// Adds what the model wrote before the step, unless it stands already.
+    /// Adds what the model wrote before the step, when it stands in the talk
+    /// and is not there already.
     func say(before step: StepItem) {
-        guard let words = step.said, said.insert(step.id).inserted else { return }
+        guard let words = step.said, inTheTalk.contains(step.id), said.insert(step.id).inserted
+        else { return }
         endSteps()
         rows.append(.reply(ReplyRow(words, before: step)))
     }
@@ -304,7 +315,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             } else if index == 0, opensReview {
                 rows.append(.handedOn(item))
             } else {
-                rows += itemRows(item, ahead: input.ahead, needed: needed)
+                rows += itemRows(item, input: input, needed: needed)
             }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
@@ -321,18 +332,19 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
+            if run.state == .ended { rows += kept[id] ?? [] }
         }
     }
     endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
-        rows.append(messageRow(message, ahead: input.ahead, needed: needed))
+        rows.append(messageRow(message, input: input, needed: needed))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
 }
 
 /// Adds a run's reply under what is drawn of the run: only what the model
-/// wrote after its steps, since the words before a step stand above it. A run
+/// wrote after its steps, since the words before a step are drawn with it. A run
 /// that wrote nothing after its steps, as one stopped while a tool ran, has
 /// its last words for its reply. The run's rows all stand from `first` on,
 /// so only those are looked through.
@@ -406,10 +418,13 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
 
 /// The rows an item gives by itself. A reply here is the service's notice: the
 /// model's is added by `add`, which looks at the rows above it.
-private func itemRows(_ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded]) -> [ChatRow] {
+private func itemRows(
+    _ item: Item, input: ChatRowsInput, needed: [ItemId: AppNeeded]
+) -> [ChatRow] {
     switch item {
     case .message(let message):
-        return [messageRow(message, ahead: ahead, needed: needed)]
+        // One the owner took back is gone from the chat. The record keeps it.
+        return message.takenBack ? [] : [messageRow(message, input: input, needed: needed)]
     case .reply(let reply):
         return [
             .notice(
@@ -449,13 +464,19 @@ private func appsNeeded(_ items: [Item]) -> [ItemId: AppNeeded] {
     return needed
 }
 
+/// The run that is open in the chat, which reads what the owner sends now.
+private func openRun(of session: Session) -> RunId? {
+    session.state == .working || session.state == .asking ? session.run : nil
+}
+
 /// The row of a message. The one the service sends once an app is connected is
 /// in its own words, so it is a line and never the owner's.
 private func messageRow(
-    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded]
+    _ message: MessageItem, input: ChatRowsInput, needed: [ItemId: AppNeeded]
 ) -> ChatRow {
     guard message.text.source == .harness else {
-        return .message(MessageRow(saved: message, ahead: ahead))
+        return .message(
+            MessageRow(saved: message, ahead: input.ahead, openRun: openRun(of: input.session)))
     }
     guard let app = message.answers.flatMap({ needed[$0] }) else {
         // The ask is further back than what was read.

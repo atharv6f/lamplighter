@@ -544,6 +544,43 @@ public struct ArtifactListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The artifacts made in a chat, the newest change first. A chat that made none has an empty list,
+/// and so has one that is deleted.
+public struct ArtifactOfChatParams: Codable, Sendable, Equatable {
+    /// Which chat.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The artifacts made in a chat, the newest change first. A chat that made none has an empty list,
+/// and so has one that is deleted.
+public struct ArtifactOfChatReturns: Codable, Sendable, Equatable {
+    /// The artifacts. Deleted ones are left out.
+    public let artifacts: [FolderArtifact]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifacts: [FolderArtifact], atPos: Pos) {
+        self.artifacts = artifacts
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifacts
+        case atPos = "at_pos"
+    }
+}
+
 /// The versions of an artifact, the newest first. What the owner changed by hand within ten minutes
 /// is given once, as it was at the end. Of a very long list the newest 200 are given, and the first
 /// version. A deleted artifact is `no_such`.
@@ -1078,6 +1115,12 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// How much its model thinks. Left out: the owner's default.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: the owner's default.
+    public let answers: AnswerStyle?
+
     /// What was open where the owner typed the message. The model is told it. One that is not there
     /// any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out`
     /// when the chat's model isn't on it.
@@ -1088,7 +1131,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
+    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
         self.text = text
         self.mode = mode
         self.folder = folder
@@ -1097,6 +1140,8 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
+        self.thinking = thinking
+        self.answers = answers
         self.about = about
         self.sendOut = sendOut
     }
@@ -1110,6 +1155,8 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
+        case thinking
+        case answers
         case about
         case sendOut = "send_out"
     }
@@ -1181,6 +1228,12 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// this Mac has no model there that answers.
     public let replaces: ItemId?
 
+    /// How this message is answered, in place of what the chat is set to, which stays as it is.
+    /// Only with `replaces`, to have a message answered again in another way. A model that isn't on
+    /// this Mac, for a chat kept on it, needs `send_out`, and the chat isn't kept on this Mac from
+    /// then on.
+    public let once: AnswerOnce?
+
     /// The choice, or the offer, this message answers by a press. `text` is then one of the
     /// choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is attached.
     /// Refused with nothing saved when it is closed, or when a press for it already waits.
@@ -1191,7 +1244,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, once: AnswerOnce? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -1199,6 +1252,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.replaces = replaces
+        self.once = once
         self.answers = answers
         self.sendOut = sendOut
     }
@@ -1211,6 +1265,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case files
         case links
         case replaces
+        case once
         case answers
         case sendOut = "send_out"
     }
@@ -1484,8 +1539,9 @@ public struct SessionWaitingReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Take back a message that has not started a run yet, such as one kept in safe mode. The session's
-/// record keeps that it was sent and taken back, and it will not run.
+/// Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a
+/// run is open, which the run reads before its next model call. The session's record keeps that it
+/// was sent and taken back, and it will not run.
 public struct SessionTakeBackParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
@@ -1505,8 +1561,9 @@ public struct SessionTakeBackParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Take back a message that has not started a run yet, such as one kept in safe mode. The session's
-/// record keeps that it was sent and taken back, and it will not run.
+/// Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a
+/// run is open, which the run reads before its next model call. The session's record keeps that it
+/// was sent and taken back, and it will not run.
 public struct SessionTakeBackReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -1636,6 +1693,54 @@ public struct SessionSetModelParams: Codable, Sendable, Equatable {
 /// Set the model that answers a chat, from its next message on. The backup model still takes over
 /// when it cannot finish, but never from a model on this Mac to one that isn't.
 public struct SessionSetModelReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
+/// It may be set while a run is open, which goes on as it began.
+public struct SessionSetAnsweringParams: Codable, Sendable, Equatable {
+    /// Which. One the owner sends messages to.
+    public let session: SessionId
+
+    /// How much its model thinks. Left out: as it is.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: as they are.
+    public let answers: AnswerStyle?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, thinking: Thinking? = nil, answers: AnswerStyle? = nil) {
+        self.session = session
+        self.thinking = thinking
+        self.answers = answers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case thinking
+        case answers
+    }
+}
+
+/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
+/// It may be set while a run is open, which goes on as it began.
+public struct SessionSetAnsweringReturns: Codable, Sendable, Equatable {
     /// The session as it now is.
     public let session: Session
 
@@ -1900,12 +2005,18 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// How much its model thinks. Left out: the owner's default.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: the owner's default.
+    public let answers: AnswerStyle?
+
     /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
     /// one that needs it is refused as `goes_out`.
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, sendOut: Bool? = nil) {
+    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, sendOut: Bool? = nil) {
         self.repos = repos
         self.base = base
         self.text = text
@@ -1915,6 +2026,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
+        self.thinking = thinking
+        self.answers = answers
         self.sendOut = sendOut
     }
 
@@ -1928,6 +2041,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
+        case thinking
+        case answers
         case sendOut = "send_out"
     }
 }
@@ -4486,6 +4601,42 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
         case job
         case upcoming
         case ifResumed = "if_resumed"
+        case atPos = "at_pos"
+    }
+}
+
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
+public struct JobNewestParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
+public struct JobNewestReturns: Codable, Sendable, Equatable {
+    /// At most one for each job, in the order of `job.list`.
+    public let occurrences: [Occurrence]
+
+    /// The run of each of them that had one.
+    public let runs: [Run]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(occurrences: [Occurrence], runs: [Run], atPos: Pos) {
+        self.occurrences = occurrences
+        self.runs = runs
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case occurrences
+        case runs
         case atPos = "at_pos"
     }
 }
@@ -7690,7 +7841,7 @@ public struct PhoneUnpairReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What left this Mac in a period, one by one and summed by kind.
+/// What left this Mac in a period, one by one and summed by where it went.
 public struct PrivacyLeftParams: Codable, Sendable, Equatable {
     /// From this moment.
     public let from: Time
@@ -7725,13 +7876,14 @@ public struct PrivacyLeftParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What left this Mac in a period, one by one and summed by kind.
+/// What left this Mac in a period, one by one and summed by where it went.
 public struct PrivacyLeftReturns: Codable, Sendable, Equatable {
     /// The page, newest first.
     public let entries: [OutwardEntry]
 
-    /// How many of each kind in the whole period, by kind.
-    public let sums: [String: Int]
+    /// How many in the whole period, by how it left, where it went and whether it changes something
+    /// there. The most first.
+    public let sums: [OutwardSum]
 
     /// Where the next page starts, when there is one.
     public let next: Cursor?
@@ -7740,7 +7892,7 @@ public struct PrivacyLeftReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(entries: [OutwardEntry], sums: [String: Int], next: Cursor? = nil, atPos: Pos) {
+    public init(entries: [OutwardEntry], sums: [OutwardSum], next: Cursor? = nil, atPos: Pos) {
         self.entries = entries
         self.sums = sums
         self.next = next
@@ -8296,9 +8448,10 @@ public struct RunChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look.
-/// An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are
-/// counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.
+/// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and
+/// a job's result that was opened. An unchecked run leaves what needs the owner and still counts as
+/// not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the
+/// home line. It approves no action.
 public struct RunMarkSeenParams: Codable, Sendable, Equatable {
     /// The runs.
     public let runs: [RunId]
@@ -8313,9 +8466,10 @@ public struct RunMarkSeenParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look.
-/// An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are
-/// counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.
+/// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and
+/// a job's result that was opened. An unchecked run leaves what needs the owner and still counts as
+/// not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the
+/// home line. It approves no action.
 public struct RunMarkSeenReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -8715,6 +8869,12 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// The mode a new chat starts in.
     public let defaultMode: PermissionMode?
 
+    /// How much the model of a new chat thinks.
+    public let defaultThinking: Thinking?
+
+    /// How long the answers in a new chat are.
+    public let defaultAnswers: AnswerStyle?
+
     /// Copy notices that need the owner to the phone.
     public let noticesToPhone: Bool?
 
@@ -8731,9 +8891,11 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, defaultThinking: Thinking? = nil, defaultAnswers: AnswerStyle? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
+        self.defaultThinking = defaultThinking
+        self.defaultAnswers = defaultAnswers
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
@@ -8744,6 +8906,8 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case zone
         case defaultMode = "default_mode"
+        case defaultThinking = "default_thinking"
+        case defaultAnswers = "default_answers"
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
@@ -8773,27 +8937,23 @@ public struct SettingsSetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The owner's rules in order, the three fixed rules, and how long a question stays open.
+/// What the owner's rules say of each kind of work, and the rules that are apart from those, such
+/// as a command that is always allowed.
 public struct RuleListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
     }
 }
 
-/// The owner's rules in order, the three fixed rules, and how long a question stays open.
+/// What the owner's rules say of each kind of work, and the rules that are apart from those, such
+/// as a command that is always allowed.
 public struct RuleListReturns: Codable, Sendable, Equatable {
-    /// The owner's rules. The first that matches decides. A call no rule matches asks.
+    /// One for each kind of work, in the order Settings shows them.
+    public let permissions: [Permission]
+
+    /// The owner's other rules, in order. A rule that Lamplighter ships with is left out while it
+    /// is as shipped.
     public let rules: [Rule]
-
-    /// The three fixed rules.
-    public let fixed: [FixedRule]
-
-    /// How long a question stays open. The settings ship with 4320, three days.
-    public let questionMinutes: Int
-
-    /// Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action
-    /// that cannot be undone, or for anything after outside text. New to build.
-    public let suggested: [Rule]
 
     /// The owner's draft as it stands. A change passes it back.
     public let draftHash: Hash
@@ -8802,96 +8962,52 @@ public struct RuleListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(rules: [Rule], fixed: [FixedRule], questionMinutes: Int, suggested: [Rule], draftHash: Hash, atPos: Pos) {
+    public init(permissions: [Permission], rules: [Rule], draftHash: Hash, atPos: Pos) {
+        self.permissions = permissions
         self.rules = rules
-        self.fixed = fixed
-        self.questionMinutes = questionMinutes
-        self.suggested = suggested
         self.draftHash = draftHash
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case permissions
         case rules
-        case fixed
-        case questionMinutes = "question_minutes"
-        case suggested
         case draftHash = "draft_hash"
         case atPos = "at_pos"
     }
 }
 
-/// Try a rule against the owner's past questions before it applies. It changes nothing.
-public struct RuleTryParams: Codable, Sendable, Equatable {
-    /// The rule to try.
-    public let rule: Rule
+/// Set what one kind of work may do. It is a change to the config in use: the service changes the
+/// owner's draft and puts it in use in one step. If the draft already differed from the config in
+/// use, the challenge lists every difference, because all of it goes in use.
+public struct PermissionSetParams: Codable, Sendable, Equatable {
+    /// The kind of work.
+    public let kind: PermissionKind
 
-    /// How many past questions to try it against.
-    public let last: Int?
-
-    /// Makes the record from its fields.
-    public init(rule: Rule, last: Int? = nil) {
-        self.rule = rule
-        self.last = last
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case rule
-        case last
-    }
-}
-
-/// Try a rule against the owner's past questions before it applies. It changes nothing.
-public struct RuleTryReturns: Codable, Sendable, Equatable {
-    /// What it would have done.
-    public let trial: RuleTrial
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(trial: RuleTrial, atPos: Pos) {
-        self.trial = trial
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case trial
-        case atPos = "at_pos"
-    }
-}
-
-/// Add a rule or change one. It is a change to the config in use: the service changes the owner's
-/// draft and puts it in use in one step. If the draft already differed from the config in use, the
-/// challenge lists every difference, because all of it goes in use.
-public struct RulePutParams: Codable, Sendable, Equatable {
-    /// The rule as it should be.
-    public let rule: Rule
-
-    /// The id of the rule it goes before. Left out: last.
-    public let before: String?
+    /// `allow`, `ask` or `deny`.
+    public let decision: Decision
 
     /// The draft as the owner saw it.
     public let draftHash: Hash
 
     /// Makes the record from its fields.
-    public init(rule: Rule, before: String? = nil, draftHash: Hash) {
-        self.rule = rule
-        self.before = before
+    public init(kind: PermissionKind, decision: Decision, draftHash: Hash) {
+        self.kind = kind
+        self.decision = decision
         self.draftHash = draftHash
     }
 
     private enum CodingKeys: String, CodingKey {
-        case rule
-        case before
+        case kind
+        case decision
         case draftHash = "draft_hash"
     }
 }
 
-/// Add a rule or change one. It is a change to the config in use: the service changes the owner's
-/// draft and puts it in use in one step. If the draft already differed from the config in use, the
-/// challenge lists every difference, because all of it goes in use.
-public struct RulePutReturns: Codable, Sendable, Equatable {
+/// Set what one kind of work may do. It is a change to the config in use: the service changes the
+/// owner's draft and puts it in use in one step. If the draft already differed from the config in
+/// use, the challenge lists every difference, because all of it goes in use.
+public struct PermissionSetReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

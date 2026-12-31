@@ -11,7 +11,8 @@ import Testing
     let boxed: [Route] = [
         .connections, .connector(server: "gmail"), .status, .notices,
         .folder(FolderId(rawValue: "f")),
-        .settings(.general), .settings(.deleted), .settings(.usage), .questionHistory, .developer,
+        .settings(.general), .settings(.deleted), .settings(.usage), .questionHistory,
+        .settings(.developer), .settings(.permissions),
     ]
     for route in boxed { #expect(pageBoxPrompt(route) != nil, "\(route)") }
     let without: [Route] = [
@@ -19,7 +20,8 @@ import Testing
         .home, .chat(SessionId(rawValue: "s")), .jobs, .job(JobId(rawValue: "j")), .memory,
         .skills,
         // Something else to fill in, or a yes to give.
-        .jobForm(draft: nil), .addSkill, .settings(.secretAdd(name: nil)), .keepHere,
+        .jobForm(draft: nil), .addSkill, .settings(.secretAdd(name: nil)), .settings(.instructions),
+        .keepHere,
         .leaveSafeMode, .setUp(.welcome), .tour(.jobs),
     ]
     for route in without { #expect(pageBoxPrompt(route) == nil, "\(route)") }

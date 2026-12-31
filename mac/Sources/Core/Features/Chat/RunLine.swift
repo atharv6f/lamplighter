@@ -1,47 +1,64 @@
-// The quiet line under a run that ended: how it came out when there is
-// something to say of it, what it changed by the action ledger's count and
-// never by the model's words, and what can be opened, with the reason under
-// it when the owner should look.
+// What stands under the answer of a run that ended: how it came out when the
+// owner should know, what it changed that can be put back, by the action
+// ledger's count and never by the model's words, and the reply that "Copy"
+// copies.
 
+import Foundation
 import LinkRecords
 import Words
 
-/// The line under a run that ended.
+/// What stands under the answer of a run that ended.
 public struct RunLine: Sendable, Equatable {
     /// The run.
     public let run: RunId
-    /// How it came out, or nil when there is nothing to say, as under a
-    /// plain answer.
+    /// How it came out, or nil when all is well: a good result is in the
+    /// run's details, and nothing is said of it here.
     public let result: RunResult?
-    /// What it changed, or tried to, by the record. Empty when it changed
-    /// nothing.
-    public let changed: [WorkPart]
-    /// How much of that an undo put back, or nil when none of it.
-    public let undone: AppWords?
+    /// How many of its changes failed: "6 of 40 edits didn't happen". Nil when
+    /// none did.
+    public let failed: AppWords?
+    /// What it changed that can still be put back, on one card. Nil when
+    /// there is nothing to undo.
+    public let changed: RunChanges?
     /// The model that answered when the first one asked could not, by its
     /// name in the settings.
     public let tookOver: String?
     /// The skills the run used, each a link to the skill.
     public let skills: [SkillName]
-    /// Whether "Undo" is offered: the ledger holds a change that can be put
-    /// back. The gate still decides whether the undo's page can open.
-    public let canUndo: Bool
-    /// Whether each of its changes may have a line with an Undo of its own:
+    /// Whether each of its changes may have a card with an Undo of its own:
     /// under the chat's newest run, once it ended.
     public let listsUndo: Bool
-    /// The run's last reply, which "Copy" on the line copies, or nil when
-    /// the run gave none.
+    /// The run's last reply, which "Copy" copies, or nil when the run gave
+    /// none.
     public let reply: ReplyRow?
 
-    /// Why the result reads as it does, said under the line only when
-    /// something failed or needs a look. A good result needs no reason here,
-    /// and its details hold it.
+    /// How long the answer took: "42s", "2m 05s". Nil when the service didn't
+    /// say when the run ended.
+    public let took: AppWords?
+
+    /// Why the result reads as it does, said only when something failed or
+    /// needs a look.
     public var note: ResultReason? {
         switch result?.look {
         case .fail?, .doubt?: result?.reason
         default: nil
         }
     }
+
+    /// Whether anything is said before the presses under the answer.
+    public var saysMore: Bool {
+        result != nil || failed != nil || tookOver != nil || !skills.isEmpty
+    }
+}
+
+/// What a run changed, on one card with one Undo.
+public struct RunChanges: Sendable, Equatable {
+    /// The kind of work, for the card's icon.
+    public let kind: StepKind
+    /// "9 files edited", or "1 event added, 1 draft saved".
+    public let words: AppWords
+    /// How much of that an undo put back, or nil when none of it.
+    public let undone: AppWords?
 }
 
 /// What each run's items hold, read once for all of a chat's runs: a chat of
@@ -80,7 +97,7 @@ func afterRun(
         guard !input.waitsForModel else { return }
         let working = workingNow(
             run, session: input.session, steps: steps, replied: items.replied.contains(run.id),
-            writing: input.writing)
+            writing: input.writing, thinking: input.thinking)
         if let working { rows.append(.working(working)) }
         return
     }
@@ -137,30 +154,35 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
 
 /// The run's last reply among the rows: the reply row nearest above the
 /// run's line, of this run. A notice is not a reply, and neither is what the
-/// model wrote before a step.
+/// model wrote before a step, unless that was the answer and the reply only
+/// a word after it.
 private func lastReply(of run: RunId, in rows: ArraySlice<ChatRow>) -> ReplyRow? {
-    for row in rows.reversed() {
-        if case .reply(let reply) = row, reply.run == run, !reply.beforeStep { return reply }
+    let words = rows.reversed().compactMap { row -> ReplyRow? in
+        if case .reply(let reply) = row, reply.run == run { reply } else { nil }
     }
-    return nil
+    guard let last = words.first(where: { !$0.beforeStep }) else { return nil }
+    return words.first(where: \.beforeStep) ?? last
 }
 
-/// The run's line: how it came out unless the notice above it says so, what
-/// it changed, "Undo" unless the run's ending choices above it offer the undo,
-/// and the reply its "Copy" copies.
+/// What stands under the run's answer: how it came out unless the notice above
+/// it says so, its changes unless the run's ending choices above it offer
+/// their undo, and the reply its "Copy" copies.
 private func runLine(
     _ run: Run, of session: Session, result: RunResult?, steps: [StepItem], undoInEnding: Bool,
     reply: ReplyRow?
 ) -> RunLine {
-    let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
+    let offersUndo = runOffersUndo(run) && !undoInEnding
     return RunLine(
-        run: run.id, result: result, changed: whatChanged(run, steps: steps),
-        undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
-        tookOver: run.totals?.tookOver,
-        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
-        listsUndo: runOffersUndo(run) && !undoInEnding && run.changes <= RunUndo.mostLines
-            && session.run == run.id,
-        reply: reply)
+        run: run.id, result: result.flatMap { $0.isGood ? nil : $0 }, failed: failedChanges(steps),
+        changed: offersUndo ? changesOf(run, steps: steps) : nil,
+        tookOver: run.totals?.tookOver, skills: run.totals?.skills ?? [],
+        listsUndo: offersUndo && run.changes <= RunUndo.mostLines && session.run == run.id,
+        reply: reply,
+        took: run.endedAt.map {
+            // Never "0s": something was done, however quick.
+            WorkingWords.elapsed(
+                seconds: max(1, Int($0.date.timeIntervalSince(run.workSince.date))))
+        })
 }
 
 /// Whether an undo of the run is offered: the ledger holds a change of it
@@ -170,22 +192,26 @@ public func runOffersUndo(_ run: Run) -> Bool {
     run.canUndo && run.changes > 0
 }
 
-/// What the run changed, or how many of its changes failed. A run that
-/// changed nothing gets no words: that is what an answer is. Blocked steps
-/// are counted in the row of steps above the reply and not again here: a
-/// step blocked with no question has no class saved, so changes and reads
-/// can't be told apart among them.
-private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
+/// How many of the run's changes failed, or nil when none did. Blocked steps are
+/// not counted: a step blocked with no question has no class saved, so changes
+/// and reads can't be told apart among them.
+private func failedChanges(_ steps: [StepItem]) -> AppWords? {
     let changing = steps.filter { $0.actionClass != .read }
-    let labels = Set(changing.map(\.label))
     let failed = changing.filter { $0.state == .failed }.count
-    if failed > 0 {
-        let words = StepWords.failed(failed, of: changing.count, labels: labels)
-        return [WorkPart(mark: .notDone, words: words)]
-    }
-    guard run.changes > 0 else { return [] }
-    return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
-        .map { WorkPart(mark: .did($0.kind), words: $0.words) }
+    guard failed > 0 else { return nil }
+    return StepWords.failed(failed, of: changing.count, labels: Set(changing.map(\.label)))
+}
+
+/// What the run changed, by the ledger's count.
+private func changesOf(_ run: Run, steps: [StepItem]) -> RunChanges {
+    let changing = steps.filter { $0.actionClass != .read }
+    let parts = StepWords.changed(
+        run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
+    let undone = changing.filter { $0.state == .undone }.count
+    return RunChanges(
+        kind: parts.count == 1 ? parts[0].kind : .edit,
+        words: .joined(parts.map(\.words), separator: ", "),
+        undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil)
 }
 
 /// The steps counted by label, in the order each label first came.

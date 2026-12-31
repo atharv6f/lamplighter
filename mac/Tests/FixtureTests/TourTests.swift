@@ -20,18 +20,15 @@ private let example = URL(fileURLWithPath: #filePath)
     let frame = try tourFrame(at: .jobs)
     #expect(frame.navigation.current == .jobs)
     let loader = frame.source.loader
-    let today = JobRunsParams(from: Time(jobsStartOfDay(frame.now(), in: frame.zone)))
     let state = jobsListState(
         list: loader.state(Calls.jobList, JobListParams()),
-        today: loader.list(Calls.jobRuns, today), left: [], store: frame.source.store,
-        now: frame.now(), zone: frame.zone)
-    guard case .loaded(let days, _, _, _) = state else {
+        newest: loader.state(Calls.jobNewest, JobNewestParams()), left: [],
+        store: frame.source.store, now: frame.now(), zone: frame.zone)
+    guard case .loaded(let cards, _, _) = state else {
         Issue.record("The jobs were not read: \(state)")
         return
     }
-    let jobs = days.flatMap(\.rows).compactMap { row -> JobId? in
-        if case .run(let run) = row { run.job } else { nil }
-    }
+    let jobs = cards.map(\.id)
     #expect(jobs.contains(TourExample.job))
 }
 

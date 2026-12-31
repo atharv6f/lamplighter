@@ -1,5 +1,5 @@
 // The main source's notifications, raised through the Mac's notifier while the
-// owner has them on. The switch on the general settings page calls `turnOn`
+// owner has them on. The switch on the settings page for them calls `turnOn`
 // and `turnOff`; the rules of when are in `AlertRules`.
 
 import LinkRecords
@@ -92,7 +92,9 @@ import Ports
             let changed = OnceSignal()
             lookAgain = changed
             let steps = withObservationTracking {
-                rules.look(at: store, front: front)
+                rules.look(at: store, front: front) { kind in
+                    kind.setting.map(switches.value(of:)) ?? true
+                }
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }
@@ -105,9 +107,9 @@ import Ports
 
     private func take(_ step: AlertStep) async {
         switch step {
-        case .show(let title, let token):
+        case .show(let text, let token):
             guard switches.value(of: .notifyMe) else { return }
-            _ = await notifier.show(title: title.text, token: token)
+            _ = await notifier.show(text, token: token)
         case .takeBack(let token):
             await notifier.takeBack(token: token)
         }

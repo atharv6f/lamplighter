@@ -83,7 +83,8 @@
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "here": false
+              "here": false,
+              "thinking": []
             }
           ],
           "choice": "this_mac_only",

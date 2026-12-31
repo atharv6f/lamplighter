@@ -64,7 +64,7 @@ def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolRe
         is_error=not found,
         effect="none",
         clean=not (found and skill.outside),
-        others_skill=found and skill.by_others,
+        others_skill=skill.name if found and skill.by_others else None,
     )
 
 

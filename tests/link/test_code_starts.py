@@ -43,6 +43,7 @@ from lamplighter.ports import (
     MOST_TOGETHER,
     Failure,
     HostedRepo,
+    HowToAnswer,
     PullAsk,
     RepoHost,
     WorkspaceAsk,
@@ -160,6 +161,8 @@ def _start(
     files: tuple[str, ...] | None = None,
     links: tuple[str, ...] | None = None,
     model: str | None = None,
+    thinking: records.Thinking | None = None,
+    answers: records.AnswerStyle | None = None,
 ) -> object:
     params = records.CodeStartParams(
         repos=(repo,),
@@ -171,6 +174,8 @@ def _start(
         files=files,
         links=links,
         model=model,
+        thinking=thinking,
+        answers=answers,
         request_id="req-1",
     )
     return bench.act("code.start", params)
@@ -225,6 +230,19 @@ def test_a_coding_start_saves_its_first_message_asking_for_a_new_copy(
     assert isinstance(session, dict)
     assert (session["id"], session["session_kind"]) == (STARTED, "coding")
     assert [mode["to"] for mode in _modes_saved(bench)] == ["ask"]
+
+
+def test_a_coding_start_is_answered_as_you_say_and_else_as_new_chats_are(
+    bench: CodeBench,
+) -> None:
+    held = bench.chat.context.settings.held
+    held.put(dataclasses.replace(held.get(), default_answers="explain"))
+    session = _answer(_start(bench, thinking="deep"))["session"]
+    assert isinstance(session, dict)
+    assert (session["thinking"], session["answers"]) == ("deep", "explain")
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert pending[0].inbound.how == HowToAnswer(thinking="deep", answers="explain")
 
 
 def test_a_coding_start_with_no_mode_takes_your_default(bench: CodeBench) -> None:

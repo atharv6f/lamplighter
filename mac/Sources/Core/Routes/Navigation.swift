@@ -58,7 +58,7 @@ import Words
     }
 
     /// The settings page the page shown was opened from, when the page
-    /// shown is not one of the settings, as "Keep all work on this Mac" is
+    /// shown is not one of the settings, as "Work offline" is
     /// opened from Privacy. The settings' own side menu stays, and "Back"
     /// names that page. Nil otherwise.
     public var settingsOpenedFrom: SettingsPage? {

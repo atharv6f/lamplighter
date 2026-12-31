@@ -43,7 +43,7 @@ struct CommentRowView: View {
                     }
                 }
             } else if row.onItsWay == nil {
-                Phrase(CommentWords.working, TextRole.note.on(ground))
+                CommentWorking(comment: row.comment, context: context)
             }
         }
         // Under the bubble, where an answer's last line leaves room.

@@ -1,6 +1,6 @@
 // One row of a chat: the owner's message with where it is, the reply, the
-// service's notice with what the owner can do about how a run ended, the
-// quiet line under a run, a run's steps, the line of a run at work, a line
+// service's notice with what the owner can do about how a run ended, what
+// stands under a run's answer, a run's steps, the line of a run at work, a line
 // across the chat, and a question that ended. An item another area draws
 // goes to that area's part.
 
@@ -33,11 +33,13 @@ struct ChatRowView: View {
             CommentRowView(
                 row: comment, session: session, comments: chat.comments, context: context)
         case .reply(let reply):
-            ReplyRowView(reply: reply, forms: chat.replyForms)
+            ReplyRowView(
+                reply: reply, forms: chat.replyForms,
+                live: context.source.store.writing.text(of: session))
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
-            RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
+            AnswerFoot(line: line, session: session, forms: chat.replyForms, context: context)
         case .artifact(let artifact):
             ArtifactCard(row: artifact, session: session, context: context)
         case .work(let work):
@@ -65,6 +67,8 @@ struct ChatRowView: View {
                 .environment(\.chatItem, item)
         case .keepGoing(let offer):
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
+        case .keptJob(let kept):
+            KeptJobView(kept: kept, context: context)
         }
     }
 }
@@ -75,9 +79,6 @@ private struct MessageRowView: View {
     let message: MessageRow
     let chat: OpenChat
     let context: ScreenContext
-    /// The message's controls show while the pointer or the keyboard is on
-    /// it, so a chat at rest has none.
-    @State private var pointed = false
     @Environment(\.chatParts) private var parts
     @Environment(\.ground) private var ground
 
@@ -85,14 +86,12 @@ private struct MessageRowView: View {
         if message.moment == .saved {
             VStack(alignment: .trailing, spacing: 0) {
                 words
-                MessageTools(message: message, chat: chat, pointed: pointed)
+                MessageTools(message: message, chat: chat)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .contentShape(Rectangle())
-            .onHover { pointed = $0 }
-            // The controls stand in the space the next row leaves above it,
-            // so a message with none showing is as far from its answer.
-            .padding(.bottom, message.versions == nil ? -MessageTools.height : -Space.blocks)
+            // The controls have room of their own around them, so the answer
+            // starts closer to them than to another message.
+            .padding(.bottom, -Space.blocks)
         } else {
             words
         }
@@ -112,7 +111,7 @@ private struct MessageRowView: View {
                 MessageFiles(shown: message.files, files: context.source.imageFiles)
             }
             if message.hasWords {
-                OwnerMessage {
+                OwnerMessage(isRead: isRead) {
                     switch message.text {
                     case .saved(let text):
                         MarkedTextView(
@@ -161,12 +160,14 @@ private struct MessageRowView: View {
         case .waiting(let ahead):
             if let ahead {
                 WaitingLine(ahead: ahead)
+                waitingTools(sendNow: nil)
             }
+        case .next(let run):
+            Phrase(ChatWords.next, note)
+            waitingTools(sendNow: run)
         case .kept:
             Phrase(ChatWords.kept, note)
             PartsHost(kind: .chatRowControl, plugged: parts, context: context)
-        case .takenBack:
-            Phrase(ChatWords.takenBack, note)
         case .notConfirmed:
             HStack(spacing: Space.inCard) {
                 Phrase(ActWords.notConfirmed, note)
@@ -182,6 +183,21 @@ private struct MessageRowView: View {
                     press { await $0.seeWhatWasSaved(send) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func waitingTools(sendNow run: RunId?) -> some View {
+        if message.canTakeBack, context.offersTakeBack {
+            WaitingMessageTools(
+                message: ItemId(rawValue: message.id), chat: chat, run: run, context: context)
+        }
+    }
+
+    /// Whether a run has read it.
+    private var isRead: Bool {
+        switch message.moment {
+        case .waiting, .next, .kept: false
+        default: true
         }
     }
 
@@ -225,6 +241,9 @@ private struct WaitingLine: View {
 private struct ReplyRowView: View {
     let reply: ReplyRow
     let forms: ReplyForms
+    /// The text the run was writing, whose forms are this reply's until its
+    /// own are read, so a long one is not drawn plain in between.
+    let live: LiveText?
     @Environment(\.ground) private var ground
 
     var body: some View {
@@ -234,7 +253,8 @@ private struct ReplyRowView: View {
             }
             Reply {
                 MarkedTextView(
-                    reply: reply.text, blocks: forms.blocks(of: reply),
+                    reply: reply.text,
+                    blocks: forms.blocks(of: reply) ?? live?.forms.blocks(of: reply.text),
                     roles: ReplyRoles.chatReply.on(ground), outsideLabel: ShellWords.fromOutside)
             }
             .task(id: reply.text) { await forms.parse(reply) }
@@ -300,136 +320,6 @@ private struct NoticeRowView: View {
     }
 }
 
-/// The quiet line under a run that ended: its verdict, what it changed, the
-/// skills it used, then what can be done with it: copy its reply, open its
-/// details, undo it. Under it, why, when the owner should look.
-private struct RunLineView: View {
-    let line: RunLine
-    let session: SessionId
-    let forms: ReplyForms
-    let context: ScreenContext
-    /// The undo of each of its changes, where each may have a line.
-    @State private var undo: RunUndo?
-    @Environment(\.ground) private var ground
-
-    init(line: RunLine, session: SessionId, forms: ReplyForms, context: ScreenContext) {
-        self.line = line
-        self.session = session
-        self.forms = forms
-        self.context = context
-        _undo = State(
-            initialValue: context.acts.map {
-                RunUndo(session: session, run: line.run, loader: context.source.loader, acts: $0)
-            })
-    }
-
-    /// The undo, while each change has a line of its own.
-    private var listed: RunUndo? {
-        guard line.listsUndo, let undo, !undo.lines.isEmpty,
-            context.opens(.undoPlan(session, line.run))
-        else { return nil }
-        return undo
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.inControl) {
-            // As high as a row of small controls, so what can be pressed has
-            // room and the line stands clear of the reply.
-            quietLine.frame(minHeight: 28)
-            if let note = line.note { ResultReasonView(reason: note) }
-            if let listed {
-                RunUndoLines(
-                    undo: listed, zone: context.zone,
-                    today: ownerDay(context.now(), in: context.zone)
-                ) {
-                    context.navigation.open(.undoPlan(session, line.run))
-                }
-            }
-        }
-        .task(id: line.listsUndo) {
-            guard line.listsUndo, let undo, context.opens(.undoPlan(session, line.run)) else {
-                return
-            }
-            await context.source.loader.holdUntilCancelled(Calls.undoPlan, undo.plan)
-        }
-        // An undo changed what is left to put back.
-        .onChange(of: line.undone) {
-            guard let undo else { return }
-            Task { await context.source.loader.tryAgain(Calls.undoPlan, undo.plan) }
-        }
-    }
-
-    private var quietLine: some View {
-        ProofLine(line.result.map { (kind: $0.look.dot, words: $0.words) }) {
-            WorkPartsView(parts: line.changed, role: .chatChanged)
-            if let undone = line.undone {
-                Text(verbatim: undone.text)
-            }
-            if let model = line.tookOver {
-                HStack(spacing: 0) {
-                    Text(verbatim: ChatWords.answeredBy.text)
-                    RecordTextView(
-                        context.source.loader.modelName(model), role: TextRole.chatLine.on(ground))
-                }
-            }
-            ForEach(line.skills, id: \.rawValue) { skill in
-                HStack(spacing: 0) {
-                    Text(verbatim: ChatWords.used.text)
-                    ChatLink(record: RecordText(skill.rawValue), role: .chatRunLink) {
-                        context.navigation.open(.skill(skill))
-                    }
-                    .disabled(!context.opens(.skill(skill)))
-                }
-            }
-            if let reply = line.reply {
-                ReplyCopy(reply: reply, forms: forms)
-            }
-            if context.opens(.runDetails(session, line.run)) {
-                ChatLink(ChatWords.details, icon: .details, role: .chatRunLink) {
-                    context.navigation.openChatPanel(.runDetails(session, line.run))
-                }
-            }
-            if line.canUndo, listed == nil, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
-                    context.navigation.open(.undoPlan(session, line.run))
-                }
-            }
-        }
-    }
-}
-
-/// Each change of a run, with its own Undo: "Changed notes.md. Undo".
-private struct RunUndoLines: View {
-    let undo: RunUndo
-    let zone: DrawingZone
-    /// The owner's day now, from which a reminder's day is told.
-    let today: Day
-    /// Opens the run's plan, for a change with no plain way back any more.
-    let openPlan: () -> Void
-    @Environment(\.ground) private var ground
-
-    var body: some View {
-        ForEach(undo.lines) { line in
-            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
-                Phrase(line.did, TextRole.chatLine.on(ground))
-                MarkedTextView(
-                    inRow: line.target, role: TextRole.chatLine.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
-                if let reminder = line.reminder {
-                    Phrase(reminderWhen(reminder, today: today), TextRole.chatLine.on(ground))
-                }
-                ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
-                    Task { if await !undo.undo(line.id) { openPlan() } }
-                }
-                .disabled(!undo.takesPress)
-            }
-        }
-        if let pressed = undo.pressed, let apply = pressed.apply {
-            ChatUndoAfter(undo: pressed, apply: apply, zone: zone)
-        }
-    }
-}
-
 /// Why a run's result reads as it does: the app's own sentence, or what the
 /// check saw first.
 struct ResultReasonView: View {
@@ -444,39 +334,6 @@ struct ResultReasonView: View {
         case .evidence(let evidence):
             MarkedTextView(evidence, role: role, outsideLabel: ShellWords.fromOutside)
         }
-    }
-}
-
-/// "Copy" for the reply above the line: the reply as plain text, its marks
-/// taken out, so it pastes into a note as it reads. Its menu adds "Copy as
-/// Markdown", the reply as the model wrote it.
-private struct ReplyCopy: View {
-    let reply: ReplyRow
-    let forms: ReplyForms
-    @Environment(\.ground) private var ground
-
-    var body: some View {
-        CopyButton(text: { plain }) { icon, words in
-            Phrase(words, TextRole.chatRunLink.on(ground), icon: icon)
-        }
-        .buttonStyle(.press(.link))
-        .contextMenu {
-            Button(TextWords.copyAsMarkdown.text) {
-                copyForThisMacOnly(
-                    MarkedTextView.copy(of: reply.text), to: NSPasteboard.general)
-            }
-        }
-    }
-
-    /// The reply as plain text: from its blocks once the parser read them,
-    /// and as written while it is drawn plain.
-    private var plain: String {
-        // Only the model's words are ever formatted, as the reply above
-        // draws them.
-        guard reply.text.source == .model, let blocks = forms.blocks(of: reply) else {
-            return MarkedTextView.copy(of: reply.text)
-        }
-        return plainText(of: blocks)
     }
 }
 

@@ -63,6 +63,7 @@ struct ComposerField: NSViewRepresentable {
         }
         view.textPaste = context.environment.composerTextPaste
         view.marks(cursor?.marked ?? 0, leaving: cursor?.after ?? 0)
+        view.marksAdded(context.environment.composerAddedWords)
         if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
 
@@ -188,6 +189,10 @@ extension EnvironmentValues {
 
     /// The cursor of the composers inside. Nil: their screen doesn't follow it.
     @Entry public var composerCursor: ComposerCursor? = nil
+
+    /// The words the owner added to a text that was there before, as ranges
+    /// of UTF-16 units, which the composers inside draw marked.
+    @Entry public var composerAddedWords: [Range<Int>] = []
 
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
@@ -363,6 +368,17 @@ final class PlainTextView: NSTextView {
             ],
             forCharacterRange: NSRange(
                 location: String(before).utf16.count - length, length: length))
+    }
+
+    /// Draws these words marked too. Their colour stays, since they are the
+    /// owner's own and only new.
+    func marksAdded(_ ranges: [Range<Int>]) {
+        let end = (string as NSString).length
+        for range in ranges where range.upperBound <= end {
+            layoutManager?.addTemporaryAttribute(
+                .backgroundColor, value: Palette.forAppKit(Palette.lampHalo),
+                forCharacterRange: NSRange(range))
+        }
     }
 
     /// How many lines the words take at a width, measured on the words

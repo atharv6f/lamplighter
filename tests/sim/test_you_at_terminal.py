@@ -41,8 +41,8 @@ class Service:
 
     cut: list[str] = field(default_factory=list[str])
     refused: dict[str, Refusal] = field(default_factory=dict[str, Refusal])
-    streams: list[list[StreamMessage]] = field(
-        default_factory=list[list[StreamMessage]]
+    streams: list[list[StreamMessage | None]] = field(
+        default_factory=list[list[StreamMessage | None]]
     )
     questions: tuple[records.Question, ...] = ()
     safe: bool = False
@@ -69,7 +69,7 @@ class _Connection:
     # One connection: its stream sends its messages, and ends with the
     # service, or once an act's answer is cut off.
 
-    def __init__(self, service: Service, messages: list[StreamMessage]) -> None:
+    def __init__(self, service: Service, messages: list[StreamMessage | None]) -> None:
         self._service = service
         self._stream = HeldStream()
         for message in messages:
@@ -101,6 +101,8 @@ class _Connection:
             await self._stream.close()
 
     async def watch(self, after_pos: int | None) -> Watch | Refusal:
+        if self._ended:
+            return connection_ended()
         service = self._service
         service.watched_from.append(after_pos)
         safe = sample_record(records.SafeModeFacts) if service.safe else None
@@ -332,6 +334,17 @@ def test_a_question_on_the_mac_is_handed_over_once_with_its_code() -> None:
     assert call == "question.answer"
     assert params["answer"] == "yes"
     assert params["proof"] == {"kind": "code", "code": "1234"}
+
+
+def test_a_watch_that_ends_before_the_service_is_opened_again_from_its_place() -> None:
+    asked: list[str] = []
+    later = _changes(3, records.ItemChange(session=SESSION, item=_question()))
+    # The stream's end, then what the next watch sends.
+    service = Service(streams=[[_changes(2), None, later]])
+    you = YouAtTerminal([], lambda s, r: None, lambda q: asked.append(q.id) or [])
+    _played(service, you, 1)
+    assert service.watched_from == [0, 2]
+    assert asked == ["made-up-question"]
 
 
 def test_a_question_on_the_phone_is_not_handed_over() -> None:

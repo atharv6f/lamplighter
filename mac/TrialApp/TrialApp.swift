@@ -46,7 +46,7 @@ struct TrialApp: App {
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {
             ShellWindow(
-                frame: shell.frame, showsDeveloper: shell.switches.value(of: .showDeveloper),
+                frame: shell.frame,
                 startService: {}, backToMine: nil, tryAgain: {}
             )
             // A new fixture is a new shell, so the window draws it afresh
@@ -79,7 +79,9 @@ struct TrialApp: App {
         }
         .commands {
             ShellCommands(
-                navigation: { shell.frame.navigation }, bringForward: {}, textScale: $textScale)
+                navigation: { shell.frame.navigation },
+                needsYouFirst: { shell.frame.needsYouFirst }, bringForward: {},
+                textScale: $textScale)
         }
         // At first, the owner's app's size, which the screen makes smaller if
         // need be. Left to itself the window took its content's ideal size,

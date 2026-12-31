@@ -1,18 +1,21 @@
 // The parts of a chat's talk: the owner's message on the right in a soft
 // bubble, Lamplighter's reply as plain paragraphs, and the quiet line under a
-// reply that says how it was checked. Each holds views the screen hands in,
-// since every word of them comes from the service.
+// reply that says what the owner should know of it. Each holds views the screen
+// hands in, since every word of them comes from the service.
 
 import SwiftUI
 import Words
 
-/// A message the owner wrote, on the right.
+/// A message the owner wrote, on the right. One that wasn't read yet has only
+/// an outline.
 public struct OwnerMessage<Content: View>: View {
+    let isRead: Bool
     let content: Content
     @Environment(\.ground) private var ground
 
     /// The message.
-    public init(@ViewBuilder content: () -> Content) {
+    public init(isRead: Bool = true, @ViewBuilder content: () -> Content) {
+        self.isRead = isRead
         self.content = content()
     }
 
@@ -25,10 +28,18 @@ public struct OwnerMessage<Content: View>: View {
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
                 .padding(.vertical, Space.blocks)
                 .padding(.horizontal, Space.inCard)
-                .background(
-                    RoundedRectangle(cornerRadius: Radius.large)
-                        .fill(ground == .night ? Palette.night2 : Palette.bubble)
-                )
+                .background { bubble }
+        }
+    }
+}
+
+extension OwnerMessage {
+    @ViewBuilder private var bubble: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.large)
+        if isRead {
+            shape.fill(ground == .night ? Palette.night2 : Palette.bubble)
+        } else {
+            shape.strokeBorder(ground == .night ? Palette.nline : Palette.line2)
         }
     }
 }
@@ -71,14 +82,14 @@ public struct Reply<Content: View>: View {
     /// The paragraphs.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) { content }
-            .textStyle(.reading)
+            .textStyle(.answer)
             .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// The quiet line under a reply: how it came out, in a dot and a word when
-/// there is something to say, then what can be opened.
+/// there is something to say, then the rest.
 public struct ProofLine<Rest: View>: View {
     let result: (kind: DotKind, words: AppWords)?
     let rest: Rest

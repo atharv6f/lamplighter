@@ -175,6 +175,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The artifacts made in a chat, the newest change first. A chat that made none has an empty
+    /// list, and so has one that is deleted.
+    public static let artifactOfChat =
+        Call<ArtifactOfChatParams, ArtifactOfChatReturns>(
+        row: CallRow(
+            name: "artifact.of_chat",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The versions of an artifact, the newest first. What the owner changed by hand within ten
     /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
     /// and the first version. A deleted artifact is `no_such`.
@@ -408,8 +420,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Take back a message that has not started a run yet, such as one kept in safe mode. The
-    /// session's record keeps that it was sent and taken back, and it will not run.
+    /// Take back a message that no run has read yet, such as one kept in safe mode, or one sent
+    /// while a run is open, which the run reads before its next model call. The session's record
+    /// keeps that it was sent and taken back, and it will not run.
     public static let sessionTakeBack =
         Call<SessionTakeBackParams, SessionTakeBackReturns>(
         row: CallRow(
@@ -454,6 +467,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["run_open", "no_key", "goes_out"]))
+
+    /// Set how much the model of a chat thinks, or how long its answers are, from its next message
+    /// on. It may be set while a run is open, which goes on as it began.
+    public static let sessionSetAnswering =
+        Call<SessionSetAnsweringParams, SessionSetAnsweringReturns>(
+        row: CallRow(
+            name: "session.set_answering",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -1194,6 +1219,19 @@ public enum Calls {
         Call<JobGetParams, JobGetReturns>(
         row: CallRow(
             name: "job.get",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What each job last came to: the newest of its times that is over and was not skipped, for a
+    /// page that shows every job once. A job with no such time has none here. A run the owner
+    /// marked seen says so in its `seen`.
+    public static let jobNewest =
+        Call<JobNewestParams, JobNewestReturns>(
+        row: CallRow(
+            name: "job.newest",
             kind: CallKind.read,
             capability: "jobs",
             confirm: nil,
@@ -2128,7 +2166,7 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// What left this Mac in a period, one by one and summed by kind.
+    /// What left this Mac in a period, one by one and summed by where it went.
     public static let privacyLeft =
         Call<PrivacyLeftParams, PrivacyLeftReturns>(
         row: CallRow(
@@ -2277,10 +2315,10 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second
-    /// look. An unchecked run leaves what needs the owner and still counts as not checked
-    /// everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line.
-    /// It approves no action.
+    /// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look,
+    /// and a job's result that was opened. An unchecked run leaves what needs the owner and still
+    /// counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and
+    /// leaves the home line. It approves no action.
     public static let runMarkSeen =
         Call<RunMarkSeenParams, RunMarkSeenReturns>(
         row: CallRow(
@@ -2397,7 +2435,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
-    /// The owner's rules in order, the three fixed rules, and how long a question stays open.
+    /// What the owner's rules say of each kind of work, and the rules that are apart from those,
+    /// such as a command that is always allowed.
     public static let ruleList =
         Call<RuleListParams, RuleListReturns>(
         row: CallRow(
@@ -2408,24 +2447,13 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Try a rule against the owner's past questions before it applies. It changes nothing.
-    public static let ruleTry =
-        Call<RuleTryParams, RuleTryReturns>(
+    /// Set what one kind of work may do. It is a change to the config in use: the service changes
+    /// the owner's draft and puts it in use in one step. If the draft already differed from the
+    /// config in use, the challenge lists every difference, because all of it goes in use.
+    public static let permissionSet =
+        Call<PermissionSetParams, PermissionSetReturns>(
         row: CallRow(
-            name: "rule.try",
-            kind: CallKind.read,
-            capability: "rules",
-            confirm: nil,
-            safeMode: nil,
-            reasons: []))
-
-    /// Add a rule or change one. It is a change to the config in use: the service changes the
-    /// owner's draft and puts it in use in one step. If the draft already differed from the config
-    /// in use, the challenge lists every difference, because all of it goes in use.
-    public static let rulePut =
-        Call<RulePutParams, RulePutReturns>(
-        row: CallRow(
-            name: "rule.put",
+            name: "permission.set",
             kind: CallKind.act,
             capability: "rules",
             confirm: "service",
@@ -2680,6 +2708,7 @@ public enum Calls {
         artifactCommentUndo.row,
         artifactCommentDelete.row,
         artifactList.row,
+        artifactOfChat.row,
         artifactVersions.row,
         artifactGoBack.row,
         artifactRename.row,
@@ -2703,6 +2732,7 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetModel.row,
+        sessionSetAnswering.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,
@@ -2767,6 +2797,7 @@ public enum Calls {
         activityBoard.row,
         jobList.row,
         jobGet.row,
+        jobNewest.row,
         jobRuns.row,
         jobDay.row,
         jobUse.row,
@@ -2868,8 +2899,7 @@ public enum Calls {
         settingsGet.row,
         settingsSet.row,
         ruleList.row,
-        ruleTry.row,
-        rulePut.row,
+        permissionSet.row,
         ruleRemove.row,
         instructionsGet.row,
         instructionsSave.row,

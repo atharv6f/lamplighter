@@ -1,5 +1,5 @@
-// What a chat shows under a run at work: the reply as the model writes it,
-// then a turning star, an emoji line for the kind of work, how long the run
+// What a chat shows under a run at work: what the model thinks and the reply,
+// each as it comes, then a turning star, an emoji line for the kind of work, how long the run
 // has worked and what it has cost. A held run says what it waits for
 // instead. Everything moves on the app's own clock, so a picture of the
 // page, taken at a set time, always looks the same.
@@ -10,13 +10,20 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The reply being written, then the working line.
+/// What the model thinks and the reply being written, then the working line.
 struct WorkingView: View {
     let working: WorkingNow
     let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
+            if working.showsThinking,
+                let thought = context.source.store.thinking.thought(of: working.session)
+            {
+                // Another call thinks anew, so what was opened of this one closes.
+                LiveThoughtView(live: thought)
+                    .id(context.source.store.thinking.calls[working.session]?.step)
+            }
             if working.showsText, let live = context.source.store.writing.text(of: working.session)
             {
                 LiveTextView(live: live)
@@ -87,13 +94,75 @@ private struct LiveTextView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
+        words.task(id: live.text) {
+            guard live.beginRest() else { return }
+            // Also when the view goes, so that another one starts afresh.
+            try? await Task.sleep(for: .milliseconds(200))
+            live.endRest()
+        }
+    }
+
+    @ViewBuilder private var words: some View {
         if !live.text.text.isEmpty {
             // In its forms from its first words, as the saved reply that
             // takes its place is drawn, so the page does not jump when a table
             // or a heading would turn up only at the end.
-            MarkedTextView(
-                reply: live.text, blocks: formattedReply(live.text),
-                roles: ReplyRoles.chatReply.on(ground), outsideLabel: ShellWords.fromOutside)
+            if live.forms.isFormatted {
+                GrowingReply(forms: live.forms)
+            } else {
+                MarkedTextView(
+                    live.text, role: TextRole.chatReply.on(ground),
+                    outsideLabel: ShellWords.fromOutside)
+            }
+        }
+    }
+}
+
+/// A growing reply in its forms. What no longer changes is drawn once, and a
+/// new piece draws only the end again, so a long reply is as quick to go on
+/// with as a short one.
+struct GrowingReply: View {
+    let forms: GrowingForms
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            ForEach(forms.settled) { stretch in
+                ReplyStretch(
+                    blocks: stretch.blocks,
+                    above: stretch.id > 0 ? forms.settled[stretch.id - 1].blocks.last : nil
+                )
+                .equatable()
+            }
+            if !forms.tail.isEmpty {
+                ReplyStretch(blocks: forms.tail, above: forms.settled.last?.blocks.last)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Some of a reply's blocks, under the block they follow.
+private struct ReplyStretch: View, Equatable {
+    let blocks: [TextBlock]
+    let above: TextBlock?
+    @Environment(\.ground) private var ground
+
+    nonisolated static func == (left: ReplyStretch, right: ReplyStretch) -> Bool {
+        left.blocks == right.blocks && left.above == right.above
+    }
+
+    var body: some View {
+        FormattedReply(blocks: blocks, roles: ReplyRoles.chatReply.on(ground))
+            .padding(.top, startsUnderWords ? Space.related : 0)
+    }
+
+    /// Whether they start with a heading under running text. The whole reply,
+    /// drawn as one, leaves more room there.
+    private var startsUnderWords: Bool {
+        guard case .heading? = blocks.first else { return false }
+        switch above {
+        case .code?, .table?, nil: return false
+        default: return true
         }
     }
 }
