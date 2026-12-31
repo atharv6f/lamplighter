@@ -121,10 +121,8 @@ extension Source {
                 how: picked.over(HowAnswered(thinking: chat.thinking, answers: chat.answers)),
                 defaults: loader.newChatsAnswered, takesModel: chat.sessionKind == .chat,
                 canPick: chat.state == .idle,
-                // Without this chat, or a pick in it could move the rows while
-                // the menu is open.
                 mostUsed: mostUsedModels(
-                    store.sessions.values.filter { $0.id != session }, sources),
+                    Array(store.sessions.values), sources, besides: session),
                 typed: typed))
     }
 
@@ -151,10 +149,13 @@ extension Source {
 
 /// The models by how many of these chats each answers, the most first. A chat
 /// with none of its own is answered by the main model. Of two used as much, the
-/// one with the newest chat comes first.
-func mostUsedModels(_ sessions: [Session], _ sources: ModelSources) -> [String] {
+/// one with the newest chat comes first. The chat whose menu is open, `open`, is
+/// not counted, or a pick in it could move the rows under the pointer.
+func mostUsedModels(
+    _ sessions: [Session], _ sources: ModelSources, besides open: SessionId? = nil
+) -> [String] {
     var used: [String: (chats: Int, last: Time)] = [:]
-    for session in sessions where session.sessionKind == .chat {
+    for session in sessions where session.sessionKind == .chat && session.id != open {
         guard let name = sources.used(by: session).models.main else { continue }
         let before = used[name]
         used[name] = (

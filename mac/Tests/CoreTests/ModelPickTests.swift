@@ -1,6 +1,5 @@
-// The one list of models: that every model of an
-// account is there, what typing looks through, the backup's "None", and what picking
-// each model names.
+// The one list of models: that every model of an account is there, what typing
+// looks through, the backup's "None", and what picking each model names.
 
 import LinkRecords
 import Testing

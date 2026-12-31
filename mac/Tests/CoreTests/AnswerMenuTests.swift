@@ -140,6 +140,9 @@ private let sixteen = ModelsMadeUp.sources(
         chat("h", "local", kind: "job"), chat("i", "local", kind: "job"),
     ]
     #expect(mostUsedModels(chats, sources) == ["paid", "other", "local"])
+    // The chat whose menu is open is not counted.
+    #expect(
+        mostUsedModels(chats, sources, besides: SessionId(rawValue: "f")) == ["paid", "other"])
     #expect(mostUsedModels([], sources).isEmpty)
 }
 
