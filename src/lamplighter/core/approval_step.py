@@ -743,7 +743,7 @@ def _decided(
         decision = _asked_all_the_same(view, found)
         if isinstance(sending, HeldBefore):
             return sending.answer(decision)
-        return _never_asked(action, view, spec, decision)
+        decision = _never_asked(action, view, spec, decision)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.

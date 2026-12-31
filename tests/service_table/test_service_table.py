@@ -912,6 +912,7 @@ NOT_YET: dict[str, str] = {
     ),
     "log.append:model_gave_way": "no scenario works on a model of this Mac",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
+    "findings.drop": "no scenario takes a topic out while a finding of it waits",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",
     "log.append:memory_candidate": "no scenario's model calls a memory tool",
