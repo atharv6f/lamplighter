@@ -145,6 +145,7 @@ from lamplighter.ports.connector_server import (
     StdioServer,
     UndoRule,
     definition_hash,
+    same_person,
     signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
@@ -1120,6 +1121,7 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "same_person",
     "signed_in_as",
     "ServerTransport",
     "SignIn",

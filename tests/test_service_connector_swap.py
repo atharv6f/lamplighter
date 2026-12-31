@@ -247,3 +247,78 @@ def test_a_start_carries_on_a_chat_whose_app_was_connected_before_a_kill(
         if event.type == "user_message"
     ]
     assert said.payload["text"] == text
+
+
+def test_an_account_that_gets_its_name_reaches_the_runs_once_none_runs(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    known = [("mail",), ()]
+    asked: list[None] = []
+    swaps: list[None] = []
+    heard: list[RunningService] = []
+
+    async def name_accounts() -> tuple[str, ...]:
+        asked.append(None)
+        # A run is under way as the name comes.
+        if len(asked) == 1:
+            heard[0].running.begin("s-made-up")
+        return known.pop(0) if known else ()
+
+    async def swap() -> Connectors | None:
+        swaps.append(None)
+        return None
+
+    def wire(sources: WireSources) -> _Running:
+        assert sources.service is not None
+        heard.append(sources.service)
+        return _Running(sources.service)
+
+    parts = dataclasses.replace(
+        made.parts,
+        wiring=LinkWiring(made.folder / "settings.toml", (wire,), OwnParts()),
+        swap_connectors=swap,
+        name_accounts=name_accounts,
+    )
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(asked), made.clock, "ask whose they are")
+        for _ in range(20):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        assert swaps == []
+        heard[0].running.end("s-made-up")
+        await until_in_time(lambda: bool(swaps), made.clock, "take the name up")
+        await made.clock.advance(3_600.0)
+        await until_in_time(lambda: len(asked) == 2, made.clock, "ask again")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert len(swaps) == 1
+
+
+def test_a_fault_in_asking_whose_accounts_are_leaves_the_service_running(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    asked: list[None] = []
+
+    async def name_accounts() -> tuple[str, ...]:
+        asked.append(None)
+        raise RuntimeError("made up")
+
+    parts = dataclasses.replace(made.parts, name_accounts=name_accounts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(asked), made.clock, "ask whose they are")
+        for _ in range(5):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        assert not running.done()
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0

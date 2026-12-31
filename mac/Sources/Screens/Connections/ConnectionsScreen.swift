@@ -139,7 +139,7 @@ private struct AppRowView: View {
     }
 }
 
-/// One account, by its stamp and name.
+/// One account, by its stamp, its name and whose it is.
 private struct AccountChip: View {
     let account: ListedAccount
     let context: ScreenContext
@@ -150,11 +150,15 @@ private struct AccountChip: View {
         } label: {
             HStack(spacing: Space.related) {
                 AccountStampView(account.head.stamp, size: .chip)
-                RecordTextView(account.head.name, role: .said)
+                RecordTextView(account.head.short, role: .said).lineLimit(1)
+                if let person = account.head.shortPerson {
+                    RecordTextView(person, role: .itemDetail).lineLimit(1)
+                }
             }
         }
         .buttonStyle(.fixedChip)
         .accessibilityLabel(Text(MemoryLineText.drawn([.record(account.head.whole)])))
+        .accessibilityValue(Text(MemoryLineText.drawn([.record(account.head.person)])))
     }
 }
 

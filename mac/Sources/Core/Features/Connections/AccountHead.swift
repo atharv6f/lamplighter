@@ -36,8 +36,14 @@ public struct AccountHead: Sendable, Equatable {
     /// Whose it is, as its service says, or what the owner calls it when that
     /// isn't known.
     public let person: RecordText
-    /// Its app, then whose it is: "Gmail, jo@larkspur.example".
-    public let line: RecordText
+    /// What its page says under its name: "Gmail, jo@larkspur.example". It
+    /// leaves out an app the name says already, and is nil with nothing left.
+    public let line: RecordText?
+    /// What stands for it in a list: its name, or whose it is where its only
+    /// name is its app's.
+    public let short: RecordText
+    /// Whose it is, for beside `short`, where that doesn't say it.
+    public let shortPerson: RecordText?
     /// The account in one name, for a page of many things: "Gmail: Work".
     public let whole: RecordText
     /// The round mark beside its name.
@@ -48,8 +54,11 @@ public struct AccountHead: Sendable, Equatable {
         app = AppHead(service: connector.service, title: connector.title)
         name = RecordText(connector.name)
         person = RecordText(connector.address ?? connector.name)
-        line = RecordText(
-            connector.address.map { "\(connector.title), \($0)" } ?? connector.title)
+        let isNamed = connector.name != connector.title
+        let about = [isNamed ? connector.title : nil, connector.address].compactMap { $0 }
+        line = about.isEmpty ? nil : RecordText(about.joined(separator: ", "))
+        short = isNamed ? name : person
+        shortPerson = isNamed ? connector.address.map { RecordText($0) } : nil
         whole = RecordText(accountInWhole(connector.name, of: connector.title))
         stamp = AccountStamp(connector.name)
     }
