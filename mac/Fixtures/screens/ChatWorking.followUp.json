@@ -370,6 +370,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 0,
         "can_undo": false,
