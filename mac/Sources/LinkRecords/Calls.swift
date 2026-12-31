@@ -2130,7 +2130,7 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// What left this Mac in a period, one by one and summed by kind.
+    /// What left this Mac in a period, one by one and summed by where it went.
     public static let privacyLeft =
         Call<PrivacyLeftParams, PrivacyLeftReturns>(
         row: CallRow(
@@ -2462,7 +2462,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
-    /// The owner's rules in order, the three fixed rules, and how long a question stays open.
+    /// What the owner's rules say of each kind of work, and the rules that are apart from those,
+    /// such as a command that is always allowed.
     public static let ruleList =
         Call<RuleListParams, RuleListReturns>(
         row: CallRow(
@@ -2473,24 +2474,13 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Try a rule against the owner's past questions before it applies. It changes nothing.
-    public static let ruleTry =
-        Call<RuleTryParams, RuleTryReturns>(
+    /// Set what one kind of work may do. It is a change to the config in use: the service changes
+    /// the owner's draft and puts it in use in one step. If the draft already differed from the
+    /// config in use, the challenge lists every difference, because all of it goes in use.
+    public static let permissionSet =
+        Call<PermissionSetParams, PermissionSetReturns>(
         row: CallRow(
-            name: "rule.try",
-            kind: CallKind.read,
-            capability: "rules",
-            confirm: nil,
-            safeMode: nil,
-            reasons: []))
-
-    /// Add a rule or change one. It is a change to the config in use: the service changes the
-    /// owner's draft and puts it in use in one step. If the draft already differed from the config
-    /// in use, the challenge lists every difference, because all of it goes in use.
-    public static let rulePut =
-        Call<RulePutParams, RulePutReturns>(
-        row: CallRow(
-            name: "rule.put",
+            name: "permission.set",
             kind: CallKind.act,
             capability: "rules",
             confirm: "service",
@@ -2938,8 +2928,7 @@ public enum Calls {
         settingsGet.row,
         settingsSet.row,
         ruleList.row,
-        ruleTry.row,
-        rulePut.row,
+        permissionSet.row,
         ruleRemove.row,
         instructionsGet.row,
         instructionsSave.row,

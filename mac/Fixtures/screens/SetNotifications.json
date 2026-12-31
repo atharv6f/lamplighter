@@ -1,14 +1,8 @@
 {
-  "screen": "RuleTry",
+  "screen": "SetNotifications",
   "route": {
     "settings": {
-      "page": "ruleTry",
-      "rule": {
-        "id": "rule-made-up-1",
-        "decision": "allow",
-        "tool": "calendar.add_private_event",
-        "shipped": false
-      }
+      "page": "notifications"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -42,7 +36,9 @@
     "owner": {
       "phone_paired": false
     },
-    "proofs": [],
+    "proofs": [
+      "signature"
+    ],
     "code_revision": "made-up"
   },
   "records": {
@@ -76,7 +72,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 920
+    "height": 900
   },
   "reads": [
     {
@@ -92,44 +88,6 @@
             "day_follows_zone": false
           },
           "rev": "made-up-settings-rev",
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "rule.try",
-      "answer": {
-        "result": {
-          "trial": {
-            "looked_at": 500,
-            "would_remove": 14,
-            "still_ask": 2,
-            "against_a_no": 0,
-            "examples": [
-              "qst_made_up_11",
-              "qst_made_up_12"
-            ]
-          },
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "rule.list",
-      "answer": {
-        "result": {
-          "rules": [
-            {
-              "id": "rule-made-up-0",
-              "decision": "ask",
-              "action_class": "external_message",
-              "shipped": true
-            }
-          ],
-          "fixed": [],
-          "question_minutes": 30,
-          "suggested": [],
-          "draft_hash": "made-up-draft",
           "at_pos": 120
         }
       }

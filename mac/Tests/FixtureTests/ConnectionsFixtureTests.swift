@@ -158,7 +158,7 @@ private let choices = [
         server: "gmail", lookUps: [.words("Read your email")],
         changes: [
             .words("Write drafts"), .words("Attach sheets to drafts"), .words("Send email"),
-            .words("Star messages"),
+            .words("Email a file you send from here"), .words("Star messages"),
         ], tools: 11),
     Choices(
         server: "calendar", lookUps: [.words("See your calendars")],

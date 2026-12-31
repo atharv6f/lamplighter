@@ -1,4 +1,4 @@
-// "What changed": two runs picked side by side, the first model call at which
+// "Compare two runs": two runs picked side by side, the first model call at which
 // they differ and what differs between their configs; and, for a job, the
 // first stored config under which its check began to fail. The runs to pick
 // from are the ones the app holds: those the stream told it of and today's.

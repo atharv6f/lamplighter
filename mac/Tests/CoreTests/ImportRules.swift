@@ -68,9 +68,14 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // answer may come on any thread, and Synchronization guards it.
     "FirstAnswer.swift": ("", ["Synchronization"]),
     "MacAdapters.swift": ("", []),
+    // Carbon's table of hot keys gives one key without the permission to
+    // watch every key typed. No newer framework has a call for it.
+    "OptionSpaceKey.swift": ("OptionSpaceKey", ["Carbon"]),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
     "ProcessRunner.swift": ("ProcessRunner", ["Darwin"]),
+    // macOS's list of login items is the ServiceManagement framework's.
+    "ServiceLoginItem.swift": ("ServiceLoginItem", ["ServiceManagement"]),
     // The Network framework opens the link's Unix socket.
     "SocketTransport.swift": ("SocketTransport", ["Network"]),
     "SystemClock.swift": ("SystemClock", []),

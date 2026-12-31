@@ -48,6 +48,8 @@ private struct NoHomeFolder: FileFacts {
     let settings = SettingsTable()
     let notifier = NotificationList()
     let opener = OpenList(settingsFile: built.settingsFile)
+    let loginItem = LoginItemInMemory()
+    let anywhereKey = HandPressedKey()
     let commands: ScriptedCommands
     let app: OwnersApp
 
@@ -75,7 +77,8 @@ private struct NoHomeFolder: FileFacts {
                 commands: commands, files: tree, presence: ScriptedPresence(),
                 signer: KeysInMemory(), finger: ScriptedFinger(), events: events,
                 settings: settings, notifier: notifier, opener: opener, icons: IconList(),
-                copies: CopyList(), documents: OpenedList()),
+                copies: CopyList(), documents: OpenedList(), loginItem: loginItem,
+                anywhereKey: anywhereKey),
             built: built)
     }
 }
@@ -253,6 +256,35 @@ private struct NoHomeFolder: FileFacts {
     await waitUntil { rig.app.seen.isSeen(outId, from: rig.app.main) }
     #expect(rig.app.seen.isSeen(outId, from: rig.app.main))
     following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theKeyFromAnyAppFollowsItsSwitch() async {
+    let rig = AppRig()
+    let following = Task { await rig.app.followAnywhereSwitch() }
+    await waitUntil { await rig.anywhereKey.isListening }
+    #expect(await rig.anywhereKey.isListening)
+    rig.app.switches.set(.openFromAnyApp, to: false)
+    await waitUntil { await !rig.anywhereKey.isListening }
+    #expect(await !rig.anywhereKey.isListening)
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theKeyFromAnyAppOpensANewChat() async {
+    let rig = AppRig()
+    var broughtForward = 0
+    rig.app.bringWindowForward = { broughtForward += 1 }
+    rig.app.navigation.openTop(.jobs)
+    await rig.anywhereKey.listen(true)
+    let opening = Task { await rig.app.openOnAnywhereKey() }
+    await rig.anywhereKey.press()
+    await waitUntil { broughtForward == 1 }
+    #expect(rig.app.navigation.current == .home)
+    // Nothing can be asked before the set-up is done, so its page stays.
+    rig.app.navigation.openTop(.setUp(.welcome))
+    await rig.anywhereKey.press()
+    await waitUntil { broughtForward == 2 }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    opening.cancel()
 }
 
 @MainActor @Test func theSwitchesStartAsTheMacKeepsThem() {
@@ -496,8 +528,8 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
 
 /// Yields until the condition holds; the test's time limit ends a wait that
 /// never does.
-@MainActor private func waitUntil(_ condition: @MainActor () -> Bool) async {
-    while !condition(), !Task.isCancelled {
+@MainActor private func waitUntil(_ condition: @MainActor () async -> Bool) async {
+    while await !condition(), !Task.isCancelled {
         await Task.yield()
     }
 }

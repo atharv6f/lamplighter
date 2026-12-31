@@ -14,6 +14,13 @@ public enum AccountIcon: Sendable, Equatable, CaseIterable {
     case other
 }
 
+extension AccountIcon {
+    /// The icon of an account, from its id.
+    public init(ofAccount server: String) {
+        self = accountEntry(serviceOfAccount(server))?.icon ?? .other
+    }
+}
+
 /// The icon beside what a tool does.
 public enum ToolIcon: Sendable, Equatable, CaseIterable {
     case look, write, star, add, send, code
@@ -141,8 +148,15 @@ private let gmail = AccountEntry(
             title: "Send email", detail: "Sent as you, and can't be undone",
             icon: .send,
             tools: [
-                KnownTool(name: "send_email", actionClass: .externalMessage, seenByOthers: true),
-                KnownTool(name: "send_file", actionClass: .externalMessage, seenByOthers: true),
+                KnownTool(name: "send_email", actionClass: .externalMessage, seenByOthers: true)
+            ]),
+        // Apart from "Send email", since no chat or job is given it. A job's card
+        // says a group only when the job has every tool in it.
+        ToolGroup(
+            title: "Email a file you send from here", detail: "Only when you press for it",
+            icon: .send,
+            tools: [
+                KnownTool(name: "send_file", actionClass: .externalMessage, seenByOthers: true)
             ]),
         ToolGroup(
             title: "Star messages", detail: nil,
