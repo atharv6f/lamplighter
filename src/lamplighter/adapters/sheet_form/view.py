@@ -8,6 +8,7 @@ from typing import cast
 from lamplighter.adapters.sheet_form.problems import Problems, as_list, as_object
 from lamplighter.core.sheet import (
     IN_WORDS,
+    MOST_AMOUNT,
     PERIODS,
     CellType,
     Period,
@@ -94,8 +95,11 @@ def _filter(
 
 def _by_words(
     table: SheetTable, column: SheetColumn, value: JsonValue, problems: Problems
-) -> SheetFilter:
+) -> SheetFilter | None:
     listed = value if isinstance(value, list | tuple) else [value]
+    if not listed:
+        # Nothing asked for is no filter. It would hide every row.
+        return None
     asked = [_words(each) for each in listed]
     if column.formula is None and table.rows:
         # A word that no row says would leave an empty table, and nobody would
@@ -178,7 +182,8 @@ def _day(value: JsonValue) -> str | None:
 def _amount(value: JsonValue) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    # Compared before it is made a float, which a longer number has no room in.
+    return float(value) if abs(value) <= MOST_AMOUNT else None
 
 
 def _sort(table: SheetTable, value: JsonValue, problems: Problems) -> SheetSort | None:

@@ -21,6 +21,7 @@ from lamplighter.core.sheet import (
 )
 from lamplighter.core.sheet_book import sheet_book, table_csv
 from lamplighter.core.sheet_filter import (
+    MOST_CHOICES,
     Showing,
     choices_of,
     ends_of,
@@ -180,6 +181,20 @@ def test_each_choice_is_counted_among_the_rows_the_other_filters_show() -> None:
     assert more == 0
 
 
+def test_what_is_asked_for_is_never_left_out_of_a_long_list() -> None:
+    column = SheetColumn(WHERE, "Where", CellForm("text"))
+    one = receipts().rows[0]
+    shops = [f"Shop {at:04}" for at in range(MOST_CHOICES + 5)]
+    many = tuple(replace(one, part_id=shop, cells={WHERE: shop}) for shop in shops)
+    last = SheetFilter(WHERE, ("Shop 1004",))
+    table = replace(receipts(), columns=(column,), rows=many, filters=(last,))
+    values = TableValues(tuple((shop,) for shop in shops), {}, {})
+    choices, more = choices_of(table, values, WHERE, TODAY)
+    assert (len(choices), more) == (MOST_CHOICES, 5)
+    assert [each.words for each in choices if each.on] == ["Shop 1004"]
+    assert choices[-1].on
+
+
 def test_the_excel_file_has_every_row_in_order_with_the_filter_on() -> None:
     table = replace(TOTAL, filters=(MEALS,), sort=SheetSort(AMOUNT))
     values = worked_out(table)
@@ -263,6 +278,7 @@ def test_a_filter_goes_with_its_column_and_with_its_type() -> None:
         ({"column": "Where", "from": 3}, "is written with `is`"),
         ({"column": "Amount", "is": [3]}, "is written with `from`, `to`"),
         ({"column": "Amount", "from": "much"}, "a plain number"),
+        ({"column": "Amount", "to": 10**400}, "a plain number"),
         ({"column": "Date", "from": "January"}, "a day such as 2026-01-31"),
         ({"column": "Date", "during": "last week"}, "`during` is one of today"),
         ({"column": "Amount", "above": 3}, "A filter has no `above`"),
@@ -272,6 +288,11 @@ def test_a_filter_that_can_t_be_is_refused_with_what_would_do(
     kept: dict[str, object], why: str
 ) -> None:
     assert why in refused(filter=[kept])
+
+
+def test_a_list_of_no_words_hides_nothing() -> None:
+    at = made(with_text(filter=[{"column": "Where", "is": list[str]()}]))
+    assert tables(at)[0].filters == ()
 
 
 def test_two_filters_by_one_column_are_refused() -> None:

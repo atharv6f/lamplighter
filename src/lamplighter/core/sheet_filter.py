@@ -264,13 +264,19 @@ def choices_of(
     # What is asked for stays in the list, also when no row says it any more.
     for words in asked:
         names.setdefault(plain_name(words), words)
-    on = frozenset(map(plain_name, asked)) if asked else frozenset(names)
-    # The empty one comes last.
-    ordered = sorted(names, key=lambda plain: (not plain, plain))
-    chars, found = 0, list[Choice]()
-    for plain in ordered[:MOST_CHOICES]:
+    chosen = frozenset(map(plain_name, asked))
+    # One that is left out couldn't be kept with the next choice.
+    first = sorted(names, key=lambda plain: (plain not in chosen, not plain, plain))
+    chars, found = 0, list[str]()
+    for plain in first[:MOST_CHOICES]:
         chars += len(plain)
         if chars > _MOST_CHOICE_CHARS:
             break
-        found.append(Choice(names[plain], counts[plain], plain in on))
-    return tuple(found), len(ordered) - len(found)
+        found.append(plain)
+    # The empty one comes last.
+    found.sort(key=lambda plain: (not plain, plain))
+    choices = (
+        Choice(names[plain], counts[plain], not chosen or plain in chosen)
+        for plain in found
+    )
+    return tuple(choices), len(names) - len(found)
