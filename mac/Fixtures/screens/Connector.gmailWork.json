@@ -689,6 +689,28 @@
               }
             },
             {
+              "name": "gmail2__draft_with_sheet",
+              "server_tool": "google_api/draft_with_file",
+              "action_class": "compensable",
+              "seen_by_others": false,
+              "can_undo": true,
+              "answer": "ask",
+              "may_allow": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail2__draft_with_sheet: a change that can be made up for, not seen by others; your file gives a way to put it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Save a draft in this account with a sheet attached as an Excel file. Nothing is sent. For a draft with nothing attached, use create_draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
               "name": "gmail2__send_email",
               "server_tool": "google_api/send_email",
               "action_class": "external_message",

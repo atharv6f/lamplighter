@@ -46,6 +46,7 @@ from tests.artifact_kit import ARTIFACT, change, done, new
 from tests.link.act_kit import refused
 from tests.link.test_artifact_sends import DRIVE, GMAIL, LEE, Desk, desk_with
 from tests.link.test_manage_sessions import CLIENT, chats_bench, run
+from tests.sheet_kit import NO_EXCEL
 
 FORM = MarkdownDocuments()
 TEXT = """# Spring trip
@@ -185,6 +186,7 @@ def trip_in(folder: Path, place: records.SendPlace) -> Trip:
         {"document": FORM},
         FakeWorkbookReader(),
         words,
+        NO_EXCEL,
     )
     trip = Trip(cast(Desk, None), drive, connectors, place)
     parts = CameBackParts(words, bench.blobs, lambda: trip.connectors)

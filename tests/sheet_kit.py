@@ -3,6 +3,7 @@
 import asyncio
 from datetime import date
 
+from lamplighter.adapters import XlsxWorkbooks
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core.sheet import (
@@ -13,6 +14,7 @@ from lamplighter.core.sheet import (
     SheetRow,
     SheetTable,
 )
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.core.sheet_formula import BadFormula, read_formula, saved_formula
 from lamplighter.core.sheet_values import TableValues, work_out
 from lamplighter.ports import Failure, Grid
@@ -22,6 +24,7 @@ TODAY = date(2026, 1, 12)
 # The form for a test that gives a run what it makes artifacts with, and works
 # out no sheet: its calculator has no wall to run behind.
 NO_SHEETS = SheetForm(IronCalcCalculator(()), lambda: TODAY)
+NO_EXCEL = ExcelMaker(IronCalcCalculator(()), XlsxWorkbooks())
 MONEY = CellForm("money", currency="$")
 TABLE, DAY, WHERE, KIND, AMOUNT = map(part_id, range(1, 6))
 IDS = {"Date": DAY, "Where": WHERE, "What for": KIND, "Amount": AMOUNT}

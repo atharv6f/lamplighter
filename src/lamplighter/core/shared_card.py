@@ -76,6 +76,8 @@ def may_share(entry: ToolEntry, decision: Decision) -> bool:
         and decision.rule_id not in _ASKED_ALONE
         and entry.action_class != "read"
         and not (entry.standing or entry.checked_first or entry.saves_first)
+        # Its file is made only in its own turn.
+        and entry.sheet_into is None
     )
 
 

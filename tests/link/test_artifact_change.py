@@ -45,7 +45,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.artifact_kit import ARTIFACT, World, new, open_world, part_id
 from tests.link.test_notices import context_of
-from tests.sheet_kit import TODAY, FailingCalculator
+from tests.sheet_kit import NO_EXCEL, TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -75,6 +75,7 @@ def context(world: World, *forms: ArtifactForm) -> LinkContext:
         {form.type: form for form in forms},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])

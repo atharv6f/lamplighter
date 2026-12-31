@@ -376,6 +376,7 @@ CHANGES: dict[str, dict[str, Callable[[Json, Json], Json]]] = {
     "gmail": {
         "create_draft": _create_draft,
         "google_api/delete_draft": _delete_draft,
+        "google_api/draft_with_file": _create_draft,
         "google_api/send_email": _send_email,
         "google_api/send_file": _send_file,
         "label_message": _label_message,

@@ -31,6 +31,7 @@ from lamplighter.core.artifact_looks import (
     look_with,
     new_look_faults,
 )
+from lamplighter.core.artifact_opening import head_for, named, refusal_of
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
     CHANGE_ARTIFACT,
@@ -62,7 +63,6 @@ from lamplighter.ports import (
     GoBack,
     JsonObject,
     JsonValue,
-    LeftOut,
     Look,
     NewArtifact,
     SavedVersion,
@@ -74,7 +74,6 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
-    is_artifact_id,
     run_asker,
 )
 
@@ -209,55 +208,23 @@ def _told(text: str, outside: bool = False) -> ToolResult:
     return ToolResult(text, is_error=False, effect="none", clean=not outside)
 
 
-def _hidden(head: ArtifactHead) -> ToolResult:
-    # The model is told what it would be told of one that never was. The name
-    # is for you.
-    told = _no(replies.NO_SUCH.format(id=head.artifact_id))
-    return replace(told, left_out=_named([head]))
-
-
-def _named(heads: Sequence[ArtifactHead]) -> tuple[LeftOut, ...]:
-    return tuple(LeftOut("artifact", each.artifact_id, each.title) for each in heads)
-
-
-def _no(text: str) -> ToolResult:
-    # Every such text is the harness's own, but for words the model itself
-    # just sent and the ids it asked for.
-    return ToolResult(text, is_error=True, effect="none", clean=True, refused=True)
-
-
 def _not_there(text: str) -> ToolResult:
     # Not a refusal: what the next read asks for may be there.
     return ToolResult(text, is_error=True, effect="none", clean=True)
 
 
 async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
-    """Give what the call's artifact is, or the answer for one it can't have.
-
-    One kept on this Mac looks to a run on another model as if it had never
-    been made.
-    """
+    """Give what the call's artifact is, or the answer for one it can't have."""
     artifact_id = work.said("id") or ""
-    if not is_artifact_id(artifact_id):
-        return _no(replies.MADE_UP_ID.format(id=artifact_id))
-    head = await work.artifacts.library.head(artifact_id)
-    if isinstance(head, Failure):
-        return head
-    if head is None:
-        return _no(replies.NO_SUCH.format(id=artifact_id))
-    known = await _may_read(work, head)
-    if isinstance(known, Failure):
-        return known
-    if head.deleted_at is not None:
-        # The name of a deleted one is not shown, so it is not left out by name.
-        gone = replies.DELETED if known else replies.NO_SUCH
-        return _no(gone.format(id=artifact_id))
-    return head if known else _hidden(head)
+    return await head_for(work.artifacts, artifact_id, _reader(work), work.log)
+
+
+def _reader(work: _Call) -> ArtifactReader:
+    return ArtifactReader(work.session_id, work.private, work.view.sent_out)
 
 
 async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
-    reader = ArtifactReader(work.session_id, work.private, work.view.sent_out)
-    return await may_know_artifact(work.artifacts, head, reader, work.log)
+    return await may_know_artifact(work.artifacts, head, _reader(work), work.log)
 
 
 async def _opened(
@@ -269,7 +236,7 @@ async def _opened(
         return head
     form = work.artifacts.forms.get(head.type)
     if form is None:
-        return _no(replies.NO_FORM.format(type=head.type))
+        return refusal_of(replies.NO_FORM.format(type=head.type))
     return head, form
 
 
@@ -373,7 +340,7 @@ async def _make_of(
 
 
 def _not_made(why: str) -> _Did:
-    return _Did(_no(replies.refused(why, replies.NOTHING_MADE)))
+    return _Did(refusal_of(replies.refused(why, replies.NOTHING_MADE)))
 
 
 def _look(look: Look, work: _Call) -> Look | str:
@@ -434,7 +401,7 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
 
 
 def _not_changed(why: str) -> _Did:
-    return _Did(_no(replies.refused(why, replies.NOTHING_CHANGED)))
+    return _Did(refusal_of(replies.refused(why, replies.NOTHING_CHANGED)))
 
 
 async def _versions(
@@ -543,9 +510,9 @@ def _failed(failure: Failure, nothing: str) -> _Did:
     # The store names what a model can put right, such as a part too large. A
     # part changed since the read is told in words that say what to do.
     if (failure.detail or {}).get("check") == "part_changed":
-        return _Did(_no(replies.refused(replies.CHANGED_MEANWHILE, nothing)))
+        return _Did(refusal_of(replies.refused(replies.CHANGED_MEANWHILE, nothing)))
     if failure.kind in ("invalid_input", "too_large"):
-        return _Did(_no(replies.refused(failure.message, nothing)))
+        return _Did(refusal_of(replies.refused(failure.message, nothing)))
     return _Did(failure)
 
 
@@ -687,7 +654,7 @@ async def _newest(work: _Call) -> ToolResult | Failure:
         return hidden
     shown = [each for each in every if each not in hidden][:_MOST_FOUND]
     told = _told(replies.heads_text(shown), any(each.outside for each in shown))
-    return replace(told, left_out=_named(hidden[:_MOST_FOUND]))
+    return replace(told, left_out=named(hidden[:_MOST_FOUND]))
 
 
 async def _holding(work: _Call, words: str) -> ToolResult | Failure:
@@ -706,7 +673,7 @@ async def _holding(work: _Call, words: str) -> ToolResult | Failure:
     own = [e for e in every if e not in found and e.head.private]
     hits = (*found, *(each for each in own if each.head not in hidden))[:_MOST_FOUND]
     told = _told(replies.found_text(hits), any(each.head.outside for each in hits))
-    return replace(told, left_out=_named(hidden))
+    return replace(told, left_out=named(hidden))
 
 
 async def _hidden_among(

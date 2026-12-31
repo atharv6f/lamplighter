@@ -1,10 +1,11 @@
 """Tools Google's own MCP servers lack, made on Google's plain web API.
 
 Google's Gmail server can't delete a draft or send an email, and its Calendar
-server can't delete an event without asking its own question. The app needs
-all three: two to undo what a run made, and one to send what you said yes to.
-So they are listed beside the server's own tools, and go through the same
-mapping file, the same review and the same yes.
+server can't delete an event without asking its own question. It can attach a file
+to a draft, but only one that the model writes out inside the call. The app needs
+all of these: two to undo what a run made, one to send what you said yes to, and
+one to attach a file that code made. So they are listed beside the server's own
+tools, and go through the same mapping file, the same review and the same yes.
 """
 
 import base64
@@ -29,6 +30,7 @@ _OURS = "google_api/"
 DELETE_DRAFT = f"{_OURS}delete_draft"
 SEND_EMAIL = f"{_OURS}send_email"
 SEND_FILE = f"{_OURS}send_file"
+DRAFT_WITH_FILE = f"{_OURS}draft_with_file"
 DELETE_EVENT = f"{_OURS}delete_event"
 
 _MAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -41,6 +43,7 @@ _SAVED_WITHIN_SECONDS = 5.0
 # One plain address: no name, no list, no line break.
 _ADDRESS = re.compile(r"[^\s@<>(),;:\"\\\[\]]+@[^\s@<>(),;:\"\\\[\]]+")
 _MOST_PEOPLE = 20
+_TOO_FEW_OR_MANY = f"it must go to between 1 and {_MOST_PEOPLE} addresses"
 
 _CHANGED_DRAFT = "You changed this draft since, so it was left as it is."
 _NO_DRAFT = "It isn't among your drafts any more. It was deleted or sent."
@@ -49,23 +52,28 @@ _NO_EVENT = "It isn't in your calendar any more."
 
 
 class GmailTools:
-    """Deletes a draft, and sends an email, with a file or without.
+    """Deletes a draft, saves one with a file, and sends an email.
 
     Satisfies ExtraTools.
     """
 
     def __init__(self, blobs: BlobStore) -> None:
-        """Read a file to send from `blobs`."""
+        """Read a file to attach from `blobs`."""
         self._blobs = blobs
 
     def listed(self) -> list[dict[str, Any]]:
-        """Give the three tools."""
-        return [_DELETE_DRAFT_TOOL, _SEND_EMAIL_TOOL, _SEND_FILE_TOOL]
+        """Give the four tools."""
+        return [
+            _DELETE_DRAFT_TOOL,
+            _DRAFT_WITH_FILE_TOOL,
+            _SEND_EMAIL_TOOL,
+            _SEND_FILE_TOOL,
+        ]
 
     async def call(
         self, http: httpx.AsyncClient, name: str, arguments: Mapping[str, Any]
     ) -> dict[str, Any] | SessionFailure:
-        """Run one of the three once."""
+        """Run one of the four once."""
         if name == DELETE_DRAFT:
             return await _delete_draft(http, arguments)
         if name == SEND_EMAIL:
@@ -73,7 +81,9 @@ class GmailTools:
         data = await sent_bytes(self._blobs, arguments["file"])
         if isinstance(data, SessionFailure):
             return data
-        email = _email(arguments, None)
+        if name == DRAFT_WITH_FILE:
+            return await _save_draft(http, arguments, data)
+        email = _email_to_send(arguments, None)
         if isinstance(email, SessionFailure):
             return email
         failed = _attach(email, arguments["file"], data)
@@ -159,19 +169,59 @@ async def _send_email(
     An email that answers another goes into the same conversation, with the
     two headers other mail programs go by.
     """
-    answered: dict[str, Any] | None = None
-    if arguments.get("replyToMessageId") is not None:
-        found = await _message_answered(http, arguments["replyToMessageId"])
-        if isinstance(found, SessionFailure):
-            return found
-        answered = found
+    answered = await _answered(http, arguments)
+    if isinstance(answered, SessionFailure):
+        return answered
+    email = _email_to_send(arguments, answered)
+    if isinstance(email, SessionFailure):
+        return email
+    return await _sent(http, _in_conversation(_raw(email), answered))
+
+
+async def _save_draft(
+    http: httpx.AsyncClient, arguments: Mapping[str, Any], data: bytes
+) -> dict[str, Any] | SessionFailure:
+    """Save one draft with a file attached. It may name nobody yet.
+
+    The two ids it gives are the ones that its undo asks for.
+    """
+    answered = await _answered(http, arguments)
+    if isinstance(answered, SessionFailure):
+        return answered
     email = _email(arguments, answered)
     if isinstance(email, SessionFailure):
         return email
-    body = _raw(email)
-    if answered is not None:
-        body["threadId"] = str(answered["threadId"])
-    return await _sent(http, body)
+    failed = _attach(email, arguments["file"], data)
+    if failed is not None:
+        return failed
+    message = _in_conversation(_raw(email), answered)
+    made = await _asked(http, "POST", f"{_MAIL}/drafts", json={"message": message})
+    if isinstance(made, SessionFailure):
+        return made
+    name, held = made.get("id"), made.get("message")
+    inner = cast(dict[str, Any], held).get("id") if isinstance(held, dict) else None
+    if not isinstance(name, str) or not isinstance(inner, str):
+        # Google took it, and what it answered can't be read.
+        return SessionFailure("bad_reply", "Gmail's answer held no draft.")
+    file = arguments["file"]["name"]
+    said = f"The draft is saved in Gmail with {file} attached. Nothing was sent."
+    return _said(said, {"id": name, "messageId": inner})
+
+
+async def _answered(
+    http: httpx.AsyncClient, arguments: Mapping[str, Any]
+) -> dict[str, Any] | SessionFailure | None:
+    # The email that this one answers, if it answers one.
+    name = arguments.get("replyToMessageId")
+    return None if name is None else await _message_answered(http, name)
+
+
+def _in_conversation(
+    message: dict[str, str], answered: Mapping[str, Any] | None
+) -> dict[str, str]:
+    if answered is None:
+        return message
+    return {**message, "threadId": str(answered["threadId"])}
 
 
 def _raw(email: EmailMessage) -> dict[str, str]:
@@ -222,6 +272,14 @@ async def _message_answered(
     return found
 
 
+def _email_to_send(
+    arguments: Mapping[str, Any], answered: Mapping[str, Any] | None
+) -> EmailMessage | SessionFailure:
+    if not arguments["to"]:
+        return _bad(_TOO_FEW_OR_MANY)
+    return _email(arguments, answered)
+
+
 def _email(
     arguments: Mapping[str, Any], answered: Mapping[str, Any] | None
 ) -> EmailMessage | SessionFailure:
@@ -236,8 +294,8 @@ def _email(
         people += len(addresses)
         if addresses:
             email[field.capitalize()] = ", ".join(addresses)
-    if not arguments["to"] or people > _MOST_PEOPLE:
-        return _bad(f"it must go to between 1 and {_MOST_PEOPLE} addresses")
+    if people > _MOST_PEOPLE:
+        return _bad(_TOO_FEW_OR_MANY)
     try:
         email["Subject"] = arguments["subject"]
         email.set_content(arguments["body"])
@@ -395,6 +453,12 @@ _ADDRESSED: dict[str, Any] = {
     "bcc": _people("Plain email addresses."),
     "subject": {"type": "string", "description": "One line."},
 }
+_BODY: dict[str, Any] = {
+    "type": "string",
+    "description": "Plain text, with no Markdown.",
+    "minLength": 1,
+}
+_REPLY_TO = {**_TEXT, "description": "The id of the email this one answers."}
 _DELETE_DRAFT_TOOL = _tool(
     DELETE_DRAFT,
     "Delete a draft that nobody changed since it was made.",
@@ -413,17 +477,26 @@ _SEND_EMAIL_TOOL = _tool(
     " change it and says whether it goes.",
     {
         **_ADDRESSED,
-        "body": {
-            "type": "string",
-            "description": "Plain text, with no Markdown.",
-            "minLength": 1,
-        },
-        "replyToMessageId": {
-            **_TEXT,
-            "description": "The id of the email this one answers.",
-        },
+        "body": _BODY,
+        "replyToMessageId": _REPLY_TO,
     },
     ["to", "subject", "body"],
+)
+# A model is asked for a sheet in place of `file`, which code makes from it.
+_DRAFT_WITH_FILE_TOOL = _tool(
+    DRAFT_WITH_FILE,
+    "Save a draft in this account with a sheet attached as an Excel file. Nothing is"
+    " sent. For a draft with nothing attached, use create_draft.",
+    {
+        "file": HANDED_FILE_SCHEMA,
+        "to": _people("Plain email addresses, with no names."),
+        "cc": _people("Plain email addresses."),
+        "bcc": _people("Plain email addresses."),
+        "subject": {"type": "string", "description": "One line."},
+        "body": _BODY,
+        "replyToMessageId": _REPLY_TO,
+    },
+    ["file", "subject", "body"],
 )
 # No model is given this one: it names a file that only the app can make.
 _SEND_FILE_TOOL = _tool(

@@ -15,6 +15,7 @@ from lamplighter.adapters.extra_tools import ExtraTools, ServerCall
 from lamplighter.adapters.google_tools import (
     DELETE_DRAFT,
     DELETE_EVENT,
+    DRAFT_WITH_FILE,
     SEND_EMAIL,
     SEND_FILE,
     CalendarTools,
@@ -353,12 +354,76 @@ def test_the_tools_are_listed_beside_the_servers_and_never_reach_it() -> None:
     assert [tool["name"] for tool in listed] == [
         "search",
         DELETE_DRAFT,
+        DRAFT_WITH_FILE,
         SEND_EMAIL,
         SEND_FILE,
     ]
     assert said(got) == "The draft is deleted."
     assert server.hosts == ["gmail.googleapis.com"] * 2
     assert server.tokens == {f"Bearer {TOKEN}"}
+
+
+MADE_DRAFT = httpx.Response(200, json={"id": "r-1", "message": {"id": "m-1"}})
+
+
+def drafted(
+    google: MadeUpGoogle, **more: Any
+) -> tuple[dict[str, Any], EmailMessage, dict[str, Any]]:
+    """Save a draft with a made-up file, and give the answer and what Gmail was sent."""
+    blobs = InMemoryBlobStore(1_000)
+    kept = asyncio.run(blobs.put(b"made-up Excel file", "application/x-made-up"))
+    assert isinstance(kept, BlobHandle)
+    arguments = {**EMAIL, "file": HandedFile("May.xlsx", kept).argument, **more}
+    got = ran(google, GmailTools(blobs), DRAFT_WITH_FILE, arguments)
+    assert isinstance(got, dict), got
+    [post] = [each for each in google.asked if each.method == "POST"]
+    # The drafts, and never the place that sends.
+    assert post.url.path == f"{MAIL}/drafts"
+    message = json.loads(post.content)["message"]
+    read = message_from_bytes(base64.urlsafe_b64decode(message["raw"]), policy=default)
+    assert isinstance(read, EmailMessage)
+    return got, read, message
+
+
+def test_a_draft_is_saved_with_its_file_and_its_undo_deletes_it() -> None:
+    got, email, message = drafted(MadeUpGoogle(post=MADE_DRAFT))
+    assert said(got) == (
+        "The draft is saved in Gmail with May.xlsx attached. Nothing was sent."
+    )
+    # What the undo asks for, by the names it reads them by.
+    assert got["structuredContent"] == DRAFT
+    assert (email["To"], email["Subject"]) == ("mira@example.com", "Thursday")
+    (file,) = email.iter_attachments()
+    assert file.get_filename() == "May.xlsx"
+    assert file.get_payload(decode=True) == b"made-up Excel file"
+    assert "threadId" not in message
+
+
+def test_a_draft_may_name_nobody_yet() -> None:
+    _, email, _ = drafted(MadeUpGoogle(post=MADE_DRAFT), to=[])
+    assert "To" not in email
+
+
+def test_a_draft_that_answers_an_email_goes_into_its_conversation() -> None:
+    headers = [{"name": "Message-ID", "value": "<b@example.com>"}]
+    found = {"id": "m-5", "threadId": "t-5", "payload": {"headers": headers}}
+    google = MadeUpGoogle(get=httpx.Response(200, json=found), post=MADE_DRAFT)
+    _, email, message = drafted(google, replyToMessageId="m-5")
+    assert message["threadId"] == "t-5"
+    assert email["In-Reply-To"] == "<b@example.com>"
+
+
+@pytest.mark.parametrize("answer", [{}, {"id": "r-1"}, {"message": {"id": "m-1"}}])
+def test_a_draft_that_gmail_does_not_name_is_not_said_to_be_saved(
+    answer: dict[str, Any],
+) -> None:
+    blobs = InMemoryBlobStore(1_000)
+    kept = asyncio.run(blobs.put(b"made-up", "application/x-made-up"))
+    assert isinstance(kept, BlobHandle)
+    arguments = {**EMAIL, "file": HandedFile("May.xlsx", kept).argument}
+    google = MadeUpGoogle(post=httpx.Response(200, json=answer))
+    got = ran(google, GmailTools(blobs), DRAFT_WITH_FILE, arguments)
+    assert isinstance(got, SessionFailure) and got.kind == "bad_reply"
 
 
 def test_an_email_carries_the_file_your_yes_was_to() -> None:

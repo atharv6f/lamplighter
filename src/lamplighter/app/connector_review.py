@@ -376,6 +376,11 @@ def row_lines(
         lines.append(f"  Fixed by your file: {_json_line(row.fixed)}")
     if mapped.drop:
         lines.append(f"  Dropped by your file: {escaped(', '.join(mapped.drop))}.")
+    if row.sheet_into is not None:
+        lines.append(
+            "  The model names a sheet. The app makes its Excel file and sends that as"
+            f" {escaped(row.sheet_into)}."
+        )
     lines += _bound_lines(row, mapped)
     lines += _undo_lines(row, definitions)
     if row.named_by is not None:

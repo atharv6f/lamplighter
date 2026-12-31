@@ -99,6 +99,7 @@ _TOOL_KEYS = frozenset(
         "most_items",
         "undo",
         "sends",
+        "sheet_into",
     }
 )
 _SENDS_KEYS = frozenset({"to", "text", "look_up", "query", "name_line", "place_line"})
@@ -168,6 +169,7 @@ class MappedRow:
     undo: UndoRule | None
     sends: SendRule | None
     named_by: str | None = None
+    sheet_into: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -620,7 +622,22 @@ def _row(
         undo=_undo_of(table, cast(ActionClass, action_class), where),
         named_by=_named_by(table, target, where),
         sends=_sends_of(names, table, target, where),
+        sheet_into=_sheet_into(table, cast(ActionClass, action_class), where),
     )
+
+
+def _sheet_into(
+    table: dict[str, Any], action_class: ActionClass, where: str
+) -> str | None:
+    into = table.get("sheet_into")
+    if into is None:
+        return None
+    if not isinstance(into, str) or not into:
+        raise _Refused(f"{where}.sheet_into", "must be an argument's name")
+    if action_class == "read":
+        # Reads run several at a time, and no file is made for them.
+        raise _Refused(f"{where}.sheet_into", "a read attaches no sheet")
+    return into
 
 
 def _named_by(table: dict[str, Any], target: tuple[str, ...], where: str) -> str | None:

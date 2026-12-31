@@ -35,6 +35,7 @@ from tests.comment_kit import PlainForm
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, changed, inbound
+from tests.sheet_kit import NO_EXCEL
 from tests.test_run_rules import DONE
 
 ONE, TWO = ids(1, 2)
@@ -56,6 +57,7 @@ class Chat:
             {"document": PlainForm()},
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         )
 
     async def comment(

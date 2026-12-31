@@ -42,6 +42,7 @@ from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import USAGE
 from tests.run_history import SPEC
+from tests.sheet_kit import NO_EXCEL
 from tests.waiting_clock import JumpingClock
 
 CHAT = "s-lunch"
@@ -249,6 +250,7 @@ class Desk:
                     {"document": PlainForm()},
                     FakeWorkbookReader(),
                     FakeWordReader(),
+                    NO_EXCEL,
                 ),
                 way=self.way,
                 changed=changed,

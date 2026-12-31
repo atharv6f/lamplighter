@@ -15,6 +15,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.accounts import full_name, tool_of
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.attached_sheet import takes_the_file
 from lamplighter.core.connector_grant import accounts_in, has_tool
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -68,7 +69,7 @@ def may_change(
     if fixed or entry.action_class == "read":
         return None
     accounts = () if pick is None else _other_accounts(pick, entry.spec.name, spec)
-    return {"schema": entry.spec.arguments_schema, "accounts": to_plain(accounts)}
+    return {"schema": takes_the_file(entry), "accounts": to_plain(accounts)}
 
 
 def read_may_change(saved: JsonValue) -> MayChange | None:

@@ -7,6 +7,7 @@ read in your own mail is named to you before it goes in there.
 from collections.abc import Iterator, Sequence
 
 from lamplighter.core.accounts import is_connector_name, server_of
+from lamplighter.core.attached_sheet import AttachedSheet
 from lamplighter.core.connector_grant import accounts_in
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.private_detail import unshared_details
@@ -22,11 +23,13 @@ def carried_over(
     events: Sequence[Event],
     view: RunView,
     spec: RunSpec,
+    attached: AttachedSheet | None = None,
 ) -> str | None:
     """Name each private detail the change takes from another account, or None.
 
     What you typed, what the web gave and what is in the account already
-    count for nothing.
+    count for nothing. What is in an attached sheet goes too, and another session
+    may have put it there, after reading an account that this one never did.
     """
     name = call.call.name
     if entry.action_class == "read" or not is_connector_name(name):
@@ -36,9 +39,13 @@ def carried_over(
     if into is None or not into.company:
         return None
     read = list(_read_in_accounts(events))
+    if attached is not None:
+        read.extend(_read_in_accounts(attached.written_after))
     known = [text for server, text in read if server == into.id]
     others = [(server, text) for server, text in read if server != into.id]
     sent = "\n".join(texts_in(call.call.arguments or {}))
+    if attached is not None:
+        sent = f"{sent}\n{attached.words}"
     shared = [*words_of(events, view, spec).shared, *known]
     found: list[str] = []
     for detail in unshared_details(sent, shared, [text for _, text in others]):

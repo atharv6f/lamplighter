@@ -191,7 +191,9 @@ class ConnectorRow:
     are yours. `target` names the arguments whose values say what a call
     touches. `named_by` is the server's tool that tells what the one target
     is called, for a target that is an id no person can read. `sends` says how
-    a job may send with it by itself, or None.
+    a job may send with it by itself, or None. `sheet_into` is the server's
+    argument that holds a file: its schema here asks for a sheet's id instead, and
+    code makes the file.
     """
 
     model_name: str
@@ -207,6 +209,7 @@ class ConnectorRow:
     undo: UndoRule | None
     named_by: str | None = None
     sends: SendRule | None = None
+    sheet_into: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
