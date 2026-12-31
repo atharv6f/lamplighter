@@ -45,6 +45,25 @@ private func jobRunRepairs(_ tries: Int) -> AppWords {
     }
 }
 
+/// What a time the job was due came to: how the job went in its own words, or
+/// the app's words where it said none.
+func jobsFound(_ occurrence: Occurrence, run: Run?) -> JobsLine {
+    if let account = signInAwaited(occurrence) {
+        return JobsLine("Needs a new sign-in to ") + account.name
+    }
+    if occurrence.state == .waiting { return JobsLine("Needs your answer") }
+    if occurrence.state == .ok, let said = run?.jobEnding {
+        let headline = JobsLine([.record(RecordText(said.headline.text))])
+        return said.ending == .couldNotFinish
+            ? JobsLine("Couldn't finish. ") + headline : headline
+    }
+    if occurrence.state == .failed {
+        guard let why = jobRunFailedWhy(run) else { return JobsLine("Failed") }
+        return JobsLine("Failed. ") + JobsLine([.record(RecordText(why.text))])
+    }
+    return JobsLine(jobRunWords(occurrence))
+}
+
 /// Why a run failed: what ended it, or what its check found. A run that ended
 /// on its own has no detail, so only its check says why it failed.
 func jobRunFailedWhy(_ run: Run?) -> MarkedText? {
@@ -108,14 +127,6 @@ func jobRunsSkipped(_ skipped: [Occurrence], zone: DrawingZone) -> AppWords {
             countWords(others) + (others == 1 ? " time was" : " times were") + " skipped.")
     }
     return AppWords.joined(sentences, separator: " ")
-}
-
-/// Why one time was skipped, on its own: "Nothing new", or "Skipped while the
-/// Mac was asleep or off".
-func jobsSkipped(_ reason: String?) -> AppWords {
-    if reason == "nothing_new" { return "Nothing new" }
-    let why = jobRunsSkipReasons.first { $0.0 == reason }?.1
-    return "Skipped" + (why ?? "")
 }
 
 /// Why a time was skipped, after "The 1:00 AM time was skipped", in the

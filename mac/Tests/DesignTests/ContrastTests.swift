@@ -60,6 +60,11 @@ private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
         let colours = CanvasButtonStyle(kind).kindColours
         try expectContrast(colours.words, on: colours.ground, atLeast: 4.5, "the \(kind) control")
     }
+    // One with words alone has the ground it stands on: a card, or a message
+    // that is being changed.
+    let soft = CanvasButtonStyle(.soft).kindColours.words
+    try expectContrast(soft, on: ground, atLeast: 4.5, "words alone on a card")
+    try expectContrast(soft, on: Palette.bubble, atLeast: 4.5, "words alone on a message")
 }
 
 @Test @MainActor func whatStandsOnAStrongControlCanBeRead() throws {

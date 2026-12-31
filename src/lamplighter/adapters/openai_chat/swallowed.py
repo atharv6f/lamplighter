@@ -23,7 +23,8 @@ from typing import cast
 
 from lamplighter.ports import JsonObject, JsonValue
 
-_SWALLOWED = re.compile(r"</parameter>\n<parameter=([^>\n]+)>\n")
+# The last argument can be empty too, and then nothing follows its name.
+_SWALLOWED = re.compile(r"</parameter>\n<parameter=([^>\n]+)>(?:\n|\Z)")
 
 
 def give_back_swallowed(arguments: JsonObject, schema: JsonObject) -> JsonObject | None:

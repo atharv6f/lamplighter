@@ -95,6 +95,8 @@ func aWindowMadeSmallerWhileAQuestionIsOpenStaysSmall(writes: Bool) throws {
     // What the page makes its window's least height. A card that asks for all
     // its room keeps a shown window tall.
     #expect(window.contentMinSize.height <= 640)
+    // Shorter than this, the window would cut the question's answers.
+    #expect(window.contentMinSize.height > 500)
     let tall = drawn.box
     for height in [CGFloat(760), 700, 640] {
         window.setContentSize(CGSize(width: 800, height: height))
@@ -106,4 +108,18 @@ func aWindowMadeSmallerWhileAQuestionIsOpenStaysSmall(writes: Bool) throws {
     window.setContentSize(CGSize(width: 800, height: 900))
     settle(host)
     #expect(drawn.box == tall)
+}
+
+@MainActor @Test func aChatThatAsksNothingFitsAShortWindow() {
+    let quiet = ChatPage(toEndWords: "Jump to latest") {
+        Text(verbatim: "Made-up chat")
+    } controls: {
+        EmptyView()
+    } talk: {
+        ForEach(0..<40, id: \.self) { Text(verbatim: "Made-up row \($0)") }
+    } composer: {
+        Color.clear.frame(height: 80)
+    }
+    let host = NSHostingController(rootView: quiet)
+    #expect(host.sizeThatFits(in: CGSize(width: 800, height: 300)).height <= 300)
 }

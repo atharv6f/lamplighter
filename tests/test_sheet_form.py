@@ -347,6 +347,20 @@ def test_a_rule_writes_money_that_can_be_paid() -> None:
     assert [each[2] for each in cells(now)] == [48.83, 1073.63, 67.2]
 
 
+def test_a_refused_change_to_a_column_names_the_one_for_every_row() -> None:
+    at = made(RECEIPTS)
+    amount = the(at, "Amount")
+    wrong = problems(rewritten(at, amount, {"values": [1, 2, 3]}))
+    assert "A column has no `values`." in wrong
+    assert ", set, " in wrong and ", where." in wrong
+    assert "`set` takes a formula that changes every row." in wrong
+    # A new column has no rows to change yet.
+    columns = [{"name": "Rate", "values": [1]}]
+    assert "`set`" not in problems(
+        FORM.read(json.dumps({"name": "T", "columns": columns}), ids_from(1))
+    )
+
+
 def test_a_rule_leaves_an_empty_cell_empty_and_a_wrong_answer_out() -> None:
     at = made(RECEIPTS)
     amount = the(at, "Amount")

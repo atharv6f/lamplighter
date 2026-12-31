@@ -132,6 +132,26 @@ import Testing
     #expect(!isMarked(length - 1))
 }
 
+@Test @MainActor func addedWordsAreMarkedInTheirOwnColour() throws {
+    let view = composerField()
+    view.string = "\u{1F375} for two"
+    view.marks(0, leaving: 0)
+    // The second is of a text that was longer, as when a letter was just taken
+    // out.
+    view.marksAdded([6..<10, 8..<12])
+    let layout = try #require(view.layoutManager)
+    func isMarked(_ place: Int) -> Bool {
+        layout.temporaryAttribute(.backgroundColor, atCharacterIndex: place, effectiveRange: nil)
+            != nil
+    }
+    #expect((0..<10).filter(isMarked) == [6, 7, 8, 9])
+    #expect(
+        layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 6, effectiveRange: nil)
+            == nil)
+    view.marks(0, leaving: 0)
+    #expect(!isMarked(6))
+}
+
 /// What a field told its screen of the cursor.
 @MainActor private final class ToldOfTheCursor {
     var typed: [Int] = []

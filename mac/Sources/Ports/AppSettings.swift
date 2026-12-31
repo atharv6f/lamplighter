@@ -22,8 +22,6 @@ public enum AppSetting: Sendable, CaseIterable {
     /// Whether the owner has read that chats use their ChatGPT plan, which is
     /// said once.
     case sawPlanWelcome
-    /// Whether the jobs page shows the week in place of the timeline.
-    case jobsAsWeek
     /// Whether the memory page lists the facts by date in place of by subject.
     case memoryByDate
 
@@ -35,7 +33,7 @@ public enum AppSetting: Sendable, CaseIterable {
         case .showInMenuBar, .openFromAnyApp, .tellQuestions, .tellJobTrouble, .tellJobNews,
             .tellLongAnswers:
             true
-        case .notifyMe, .showDeveloper, .sawPlanWelcome, .jobsAsWeek, .memoryByDate: false
+        case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate: false
         }
     }
 }
