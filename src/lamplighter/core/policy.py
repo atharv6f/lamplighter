@@ -3,13 +3,13 @@
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES, RESEARCH
-from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
+from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
 from lamplighter.ports.owner_records import PermissionMode
 
 type Verdict = Literal["allow", "ask", "deny"]
@@ -58,6 +58,10 @@ PUT_ASIDE = "put_aside"
 # one whose text was held when it was read first.
 JOB_LINE = "job_line"
 HELD_SEND = "held_send"
+# What your yes to a job at its set-up covers in each of its runs, and a read that
+# it does not cover, which the run goes on without: nobody is there to ask.
+JOB_SET_UP = "job_set_up"
+LEFT_OUT = "left_out"
 # A call whose server asked you to confirm it always asks, with the
 # server's question, whatever the table says. Only a refusal stands.
 SERVER_ASKS = "server_asks"
@@ -114,6 +118,8 @@ RESERVED_IDS = (
     PUT_ASIDE,
     JOB_LINE,
     HELD_SEND,
+    JOB_SET_UP,
+    LEFT_OUT,
     SERVER_ASKS,
     MODE_READ_ONLY,
     MODE_ASK,
@@ -140,6 +146,7 @@ _WEB_READERS = (READ_PAGES, RESEARCH)
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
 _FILE_TOOLS = ("write_file", "edit_file")
+_NOT_IN_A_NAME = re.compile(r"[^\w.\-]+")
 # The words go back to the model, which may have meant no harm: a test that
 # looks wrong is worth saying so, not working around.
 _FROZEN_REASON = (
@@ -151,6 +158,16 @@ _LINE_REASON = "you agreed that this job may send there by itself"
 # What your touch on a job's line was about: that others see the change, and that
 # an organization may run the account. Its rules don't ask for that a second time.
 _AGREED_AT_THE_LINE = (ALWAYS_ASKS, COMPANY_ACCOUNT)
+# What your yes to a job covers, for a change that only you see and that an undo can
+# take back: the job names the tool, so its account's rules don't ask once more.
+_AGREED_AT_SET_UP = (ACCOUNT_ANSWER, COMPANY_ACCOUNT)
+_SET_UP_REASON = "you agreed to it when you set up this job"
+_PAGE_REASON = (
+    "new mail started this job, and this page's address is in nothing it was told"
+    " or has read. A web search can still find the page"
+)
+_SHELL = "shell"
+_SEARCH = "web_search"
 _MARKS_REASON = "a job or a skill must carry this session's own marks"
 
 # Whether an earlier attempt of the job already changed the call's target, and if
@@ -204,7 +221,11 @@ class PolicyContext:
     earlier call of the run was refused for. `repeat` says whether a repair makes the
     change a second time. `job_line` says that a line of the job covers the call, so
     you have agreed to it already. `started_by_mail` says that new email started
-    the run.
+    the run. `in_job` says the run is one of a job's, or asks about what such a run
+    put aside. There `others_skill` leaves out the skill the job itself names, since
+    you agreed to that one. `page_given` says the address a call fetches stood in what
+    the run was told or read before its model wrote it. `carried_over` says that a
+    change takes something from another account into an organization's.
     """
 
     tainted: bool
@@ -223,6 +244,9 @@ class PolicyContext:
     others_skill: bool = False
     job_line: bool = False
     started_by_mail: bool = False
+    in_job: bool = False
+    page_given: bool = False
+    carried_over: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +306,10 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     A send that a line of the job covers is not asked about for what you agreed to
     there: that others see it, that outside text was read, and that an organization
     runs the account. Every refusal stands, and so does any other reason to ask.
+
+    In a job's run a read never asks: it runs, or the run goes on without it. A change
+    that your yes at the job's set-up covers runs too. Any other goes the way above,
+    and where that asks, the caller puts the call aside until the run's reply is out.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -295,7 +323,11 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
-    held = _refused_once(action, context) or _by_the_line(action, context, rules)
+    held = (
+        _in_a_job(action, context, rules, found)
+        or _refused_once(action, context)
+        or _by_the_line(action, context, rules)
+    )
     if held is not None:
         return held
     reader = context.sub_run_kind == READ_PAGES
@@ -325,6 +357,46 @@ def _change_after_the_table(
     if action.seen_by_others and found.decision == "allow":
         return Decision("ask", OTHERS_SEE, "others can see it, so it always asks")
     return found
+
+
+def _in_a_job(
+    action: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
+) -> Decision | None:
+    # What a job's run may do on your yes at set-up, or None where that yes says
+    # nothing. A command's own wall keeps it to the folder, with no network.
+    if not context.in_job:
+        return None
+    if action.action_class == "read":
+        return _read_in_a_job(action, context, found)
+    if context.standing or action.seen_by_others or context.mode != "auto":
+        return None
+    if context.others_skill or context.carried_over or context.repeat != "no":
+        return None
+    if found.decision == "allow":
+        return found
+    others = [rule for rule in rules if rule.id not in _AGREED_AT_SET_UP]
+    table = table_decision(action.tool, action.action_class, action.args, others)
+    a_command = action.tool == _SHELL and table.rule_id == NO_RULE
+    if table.decision == "allow" or a_command:
+        return Decision("allow", JOB_SET_UP, _SET_UP_REASON)
+    return None
+
+
+def _read_in_a_job(action: Action, context: PolicyContext, found: Decision) -> Decision:
+    if context.private_details:
+        held = _private_detail(context.private_details, ())
+        never = held.rule_id == SECRET_DETAIL
+        return held if never else replace(held, rule_id=LEFT_OUT)
+    if context.others_skill and action.outward:
+        return Decision("deny", LEFT_OUT, _OTHERS_SKILL_ASK.reason)
+    # Whoever wrote the mail chose that this run starts, so its words must not lead
+    # a read to an address that the model made up from what it has read.
+    steered = context.started_by_mail and action.seen_by_others
+    if steered and action.tool != _SEARCH and not context.page_given:
+        return Decision("deny", LEFT_OUT, _PAGE_REASON)
+    if found.decision == "allow":
+        return found
+    return Decision("allow", JOB_SET_UP, _SET_UP_REASON)
 
 
 def _by_the_line(
@@ -527,6 +599,8 @@ def table_decision(
     matched: list[tuple[Verdict, Rule]] = []
     for rule in rules:
         verdict = _match(rule, tool, action_class, words)
+        if verdict == "allow" and tool == "shell" and _names_git(line, words):
+            continue
         if verdict is not None:
             matched.append((verdict, rule))
     if not matched:
@@ -555,20 +629,21 @@ def _match(
     if rule.command is None:
         return rule.decision
     if words is not None:
-        if rule.decision == "allow" and tool == "shell" and _names_git(words):
-            return None
         return rule.decision if command_matches(rule.command, words) else None
     # A line that cannot be read may be the one the rule names. An allow is
     # never given on a guess, and a deny on a guess is put to you instead.
     return None if rule.decision == "allow" else "ask"
 
 
-def _names_git(words: Sequence[str]) -> bool:
+def _names_git(line: JsonValue, words: Sequence[str] | None) -> bool:
     # A hook or a setting put in git's own folder runs outside the wall, the
-    # next time you use git there yourself. So a rule for a program never
-    # lets it write there unasked. A flag can hold its path after `=`.
-    paths = (part for word in words[1:] for part in re.split("[/=:]", word))
-    return any(part.casefold() == _GIT_FOLDER for part in paths)
+    # next time you use git there yourself. So no rule lets a command write
+    # there unasked, a rule for one program or for every command. A flag can hold
+    # its path after `=`. A line that cannot be read for sure is searched as it is
+    # written, which a name put together by the shell gets past.
+    texts = words[1:] if words is not None else [line] if isinstance(line, str) else []
+    parts = (part for text in texts for part in _NOT_IN_A_NAME.split(text))
+    return any(part.casefold() == _GIT_FOLDER for part in parts)
 
 
 def _parts(path: str, work_dir: str) -> tuple[str, ...]:

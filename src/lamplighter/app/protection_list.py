@@ -48,13 +48,14 @@ TAINTED_OUTWARD = Guard(
     True,
     "Once a chat has read text you did not type, anything that sends data off"
     " this Mac waits for your yes, with the whole address shown. In Auto, a"
-    " web page read does not wait.",
+    " web page read does not wait. Your yes to a job covers what it reads.",
 )
 OTHERS_SKILL = Guard(
     "others_skill",
     True,
     "Once a chat has used a skill someone else wrote, it asks you before it opens"
-    " a website or uses one of your accounts, in every mode.",
+    " a website or uses one of your accounts, in every mode. Your yes to a job"
+    " covers the skill that the job names.",
 )
 YOUR_YES = Guard(
     "your_yes",
@@ -117,6 +118,12 @@ NOT_STOPPED = (
     " have the model change a script or a build file there that you run later,"
     " outside every wall. Open a folder with code only to read, or read the"
     " changes before you run it.",
+    "A command in a job's run. Your yes at the job's set-up covers it, so outside"
+    " text the run read can have it change a file in the work folder, a script you"
+    " run later among them. It writes nowhere else, reaches no network, and"
+    " changes neither git's own folders nor a file it has no copy of. An undo puts"
+    " the files back, unless the command filled the folder past what a copy can"
+    " hold.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
     "A page you open from a button. The address was yours or the web's, but a web"
@@ -155,6 +162,11 @@ NOT_STOPPED = (
     " stays inside the wall.",
     "A false fact you say yourself, or a held one you approve without reading."
     " A quote shows the words are yours, not that the fact follows from them.",
+    "Run commands set to Allow. A command can then delete files in the work"
+    " folder for good, with no question and no undo. No rule lets a command that"
+    " names a `.git` folder run unasked, but one that hides the name, or a program"
+    " it starts, can still put code there, which runs outside the wall when you"
+    " next use git in that folder yourself.",
     "A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or"
     " `find . -delete`. The wall holds a command in, not the rule.",
     "The key in a form the scan does not know, such as base64 wrapped into"

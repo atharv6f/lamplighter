@@ -1,31 +1,17 @@
-// The permissions page as one value: the mode a new chat starts in, the
-// owner's rules with what each decides, the rules the service offers, the
-// three fixed rules, and the standing instructions. The stronger
-// confirmation's two groups are the app's own words and hold no state.
+// The permissions page as one value: what each kind of work may do, what the
+// owner allowed for good, a command or an opened folder, and the owner's other
+// rules. What always asks is fixed in the service's code, so it is the app's own
+// words and holds no state.
 
 import LinkRecords
 import Words
 
 /// The permissions page.
 public struct SetPermissionsState: Sendable, Equatable {
-    /// The mode a new chat starts in.
-    public let mode: SetPermissionsMode
-    /// The owner's rules, the offered ones and the fixed ones.
+    /// What each kind of work may do, and the owner's other rules.
     public let rules: SetPermissionsRules
-    /// The standing instructions.
-    public let instructions: SetPermissionsInstructions
-}
-
-/// "A new chat starts in" and its menu.
-public struct SetPermissionsMode: Sendable, Equatable {
-    /// The mode picked, while the settings are read.
-    public let picked: ShownValue?
-    /// What the mode does, under the row.
-    public let detail: AppWords?
-    /// Whether the menu may change it now.
-    public let pick: MaySend
-    /// Where the last change's act is.
-    public let act: ActState
+    /// The folders opened.
+    public let folders: SetPermissionsFolders
 }
 
 /// The rules, as the read has them.
@@ -34,185 +20,148 @@ public enum SetPermissionsRules: Sendable, Equatable {
     case loading
     /// They could not be read.
     case couldNotRead
-    /// The rules, and what the owner can change.
+    /// The rules, and whether the owner can change them.
     case listed(SetPermissionsListed)
 }
 
 /// The rules once read.
 public struct SetPermissionsListed: Sendable, Equatable {
-    /// The owner's rules, in the order they are matched.
-    public let rules: [SetPermissionsRule]
-    /// Rules the service offers for a yes the owner keeps giving.
-    public let offered: [SetPermissionsRule]
-    /// The three fixed rules, in their own words.
-    public let fixed: [MarkedText]
-    /// Whether a rule may be changed or removed now.
-    public let change: MaySend
-    /// Where the last change or removal is.
-    public let act: ActState
-    /// Whether "Add a rule" is drawn: "Try a rule" opens and its read may
-    /// be sent.
-    public let addRule: Bool
-    /// The id of every rule in the table, those the page leaves out
-    /// included, so a new rule is given one of its own.
-    public let ids: Set<String>
+    /// Each kind of work and what it may do, in the service's order.
+    public let work: [SetPermissionsWork]
+    /// The rules that let something through without asking.
+    public let allowed: [SetPermissionsRule]
+    /// The rules that ask or refuse.
+    public let others: [SetPermissionsRule]
+    /// Whether a kind of work may be set now.
+    public let set: MaySend
+    /// Whether a rule may be removed now.
+    public let remove: MaySend
+    /// The draft the rules were read from, which a change passes back.
+    public let draftHash: Hash
+}
+
+/// One kind of work.
+public struct SetPermissionsWork: Sendable, Equatable {
+    /// Which it is.
+    public let kind: PermissionKind
+    /// Its name.
+    public let name: AppWords
+    /// What it may do now. Nil while the rules treat parts of it differently.
+    public let decision: Decision?
+    /// What it may do now, in words.
+    public let shown: ShownValue
 }
 
 /// One rule as its row draws it.
 public struct SetPermissionsRule: Sendable, Equatable {
+    /// The id its removal names.
+    public let id: String
     /// What it is for.
     public let shown: SettingsRuleShown
     /// What it decides.
     public let decision: ShownValue
-    /// The rule and where it stands, for the presses.
-    public let ref: SetPermissionsRuleRef
 }
 
-/// A rule and the rule after it, as the page read them: a change puts the
-/// rule back before the same one, so the order the rules are matched in
-/// stays as it was.
-public struct SetPermissionsRuleRef: Sendable, Equatable {
-    let rule: Rule
-    let before: String?
-    let draftHash: Hash
-
-    /// Whether the rules read now are still the draft this rule was drawn
-    /// from, so a change sent with it is a change to what the owner saw.
-    public func isDrawn(from rules: RuleListReturns) -> Bool {
-        rules.draftHash == draftHash
-    }
-}
-
-/// The standing instructions, as the read has them.
-public struct SetPermissionsInstructions: Sendable, Equatable {
-    /// The words, or why they are not shown.
-    public let text: SetPermissionsText
-    /// The draft they were read from, which a save passes back.
-    public let draftHash: Hash?
-    /// Whether "Edit" may save now.
-    public let edit: MaySend
-    /// Where the last save is.
-    public let act: ActState
-}
-
-/// The instructions' words.
-public enum SetPermissionsText: Sendable, Equatable {
-    /// They are on their way.
-    case loading
+/// The folders opened, as the read has them.
+public enum SetPermissionsFolders: Sendable, Equatable {
+    /// They are on their way, or this service opens none.
+    case notShown
     /// They could not be read.
     case couldNotRead
-    /// The owner has written none.
-    case none
-    /// The words, whole.
-    case shown(MarkedText)
+    /// The folders, and whether one may be closed now.
+    case listed([SetPermissionsFolder], close: MaySend)
 }
 
-/// What the permissions page is built from beyond its presses.
+/// One opened folder as its row draws it.
+public struct SetPermissionsFolder: Sendable, Equatable {
+    /// Its whole path, which closing it names and the pointer's help shows.
+    public let path: String
+    /// Its own name, the last part of the path. The whole path while another
+    /// opened folder has the same name, so the owner closes the one they mean.
+    public let name: RecordText
+    /// What may be done in it.
+    public let access: ShownValue
+}
+
+/// What the permissions page is built from.
 public struct SetPermissionsInputs: Sendable {
     /// The main source's state.
     public let state: WatcherState
-    /// The settings, as the base read holds them.
-    public let settings: ReadState<SettingsGetReturns>
     /// The rules.
     public let rules: ReadState<RuleListReturns>
-    /// The standing instructions.
-    public let instructions: ReadState<InstructionsGetReturns>
+    /// The folders opened.
+    public let folders: ReadState<DiskFolderListReturns>
     /// What the last hello of the source said it offers.
     public let facts: LinkFacts?
-    /// Whether the gate opens "Try a rule".
-    public let ruleTryOpens: Bool
 
     /// Gathers the inputs.
     public init(
-        state: WatcherState, settings: ReadState<SettingsGetReturns>,
-        rules: ReadState<RuleListReturns>, instructions: ReadState<InstructionsGetReturns>,
-        facts: LinkFacts?, ruleTryOpens: Bool
+        state: WatcherState, rules: ReadState<RuleListReturns>,
+        folders: ReadState<DiskFolderListReturns>, facts: LinkFacts?
     ) {
         self.state = state
-        self.settings = settings
         self.rules = rules
-        self.instructions = instructions
+        self.folders = folders
         self.facts = facts
-        self.ruleTryOpens = ruleTryOpens
     }
 }
 
-/// The permissions page from its inputs and its acts.
-@MainActor public func setPermissionsState(
-    _ inputs: SetPermissionsInputs, presses: SetPermissionsPresses
-) -> SetPermissionsState {
-    SetPermissionsState(
-        mode: mode(inputs, presses),
-        rules: rules(inputs, presses),
-        instructions: instructions(inputs, presses))
+/// The permissions page from its inputs.
+public func setPermissionsState(_ inputs: SetPermissionsInputs) -> SetPermissionsState {
+    SetPermissionsState(rules: rules(inputs), folders: folders(inputs))
 }
 
-@MainActor private func mode(_ inputs: SetPermissionsInputs, _ presses: SetPermissionsPresses)
-    -> SetPermissionsMode
-{
-    guard case .loaded(let answer) = inputs.settings else {
-        return SetPermissionsMode(picked: nil, detail: nil, pick: .leftOut, act: .ready)
-    }
-    let mode = answer.settings.defaultMode
-    return SetPermissionsMode(
-        picked: SharedWords.permissionMode.shown(mode),
-        detail: SetPermissionsWords.modeDetail[mode],
-        pick: inputs.state.maySend(Calls.settingsSet.row, offered: inputs.facts),
-        act: presses.mode?.state ?? .ready)
-}
-
-@MainActor private func rules(_ inputs: SetPermissionsInputs, _ presses: SetPermissionsPresses)
-    -> SetPermissionsRules
-{
+private func rules(_ inputs: SetPermissionsInputs) -> SetPermissionsRules {
     switch inputs.rules {
     case .notAsked, .loading: return .loading
     case .failed: return .couldNotRead
     case .loaded(let answer):
-        let tryOffered = inputs.state.maySend(Calls.ruleTry.row, offered: inputs.facts)
         return .listed(
             SetPermissionsListed(
-                rules: rows(answer.rules, draftHash: answer.draftHash),
-                offered: rows(answer.suggested, draftHash: answer.draftHash),
-                fixed: answer.fixed.map(\.line),
-                change: inputs.state.maySend(Calls.rulePut.row, offered: inputs.facts),
-                act: presses.ruleAct,
-                addRule: inputs.ruleTryOpens && tryOffered != .leftOut,
-                ids: Set(answer.rules.map(\.id))))
+                work: answer.permissions.compactMap(work),
+                allowed: answer.rules.filter { $0.decision == .allow }.map(rule),
+                others: answer.rules.filter { $0.decision != .allow }.map(rule),
+                set: inputs.state.maySend(Calls.permissionSet.row, offered: inputs.facts),
+                remove: inputs.state.maySend(Calls.ruleRemove.row, offered: inputs.facts),
+                draftHash: answer.draftHash))
     }
 }
 
-/// The rows of rules the app can draw, each with the rule after it. A rule
-/// that names none of the three things a rule is for is left out.
-private func rows(_ rules: [Rule], draftHash: Hash) -> [SetPermissionsRule] {
-    rules.indices.compactMap { index in
-        let rule = rules[index]
-        guard let match = SettingsRuleMatch(rule) else { return nil }
-        let next = rules.index(after: index)
-        return SetPermissionsRule(
-            shown: match.shown,
-            decision: SettingsRuleWords.decision.shown(rule.decision),
-            ref: SetPermissionsRuleRef(
-                rule: rule, before: next < rules.endIndex ? rules[next].id : nil,
-                draftHash: draftHash))
+/// The row of a kind of work the app has words for.
+private func work(_ permission: Permission) -> SetPermissionsWork? {
+    guard case .words(let name) = SetPermissionsWords.work.shown(permission.kind) else {
+        return nil
     }
+    return SetPermissionsWork(
+        kind: permission.kind, name: name, decision: permission.decision,
+        shown: permission.decision.map(SettingsRuleWords.decision.shown)
+            ?? .words(SetPermissionsWords.mixed))
 }
 
-@MainActor private func instructions(
-    _ inputs: SetPermissionsInputs, _ presses: SetPermissionsPresses
-) -> SetPermissionsInstructions {
-    let act = presses.instructions?.state ?? .ready
-    switch inputs.instructions {
-    case .notAsked, .loading:
-        return SetPermissionsInstructions(
-            text: .loading, draftHash: nil, edit: .leftOut, act: act)
-    case .failed:
-        return SetPermissionsInstructions(
-            text: .couldNotRead, draftHash: nil, edit: .leftOut, act: act)
+private func rule(_ rule: Rule) -> SetPermissionsRule {
+    SetPermissionsRule(
+        id: rule.id, shown: SettingsRuleShown(rule),
+        decision: SettingsRuleWords.decision.shown(rule.decision))
+}
+
+private func folders(_ inputs: SetPermissionsInputs) -> SetPermissionsFolders {
+    switch inputs.folders {
+    case .notAsked, .loading: return .notShown
+    case .failed: return .couldNotRead
     case .loaded(let answer):
-        return SetPermissionsInstructions(
-            text: answer.text.text.isEmpty ? .none : .shown(answer.text),
-            draftHash: answer.draftHash,
-            edit: inputs.state.maySend(Calls.instructionsSave.row, offered: inputs.facts),
-            act: act)
+        let names = answer.folders.map { folderName($0.path) }
+        return .listed(
+            zip(answer.folders, names).map { folder, name in
+                let isAlone = names.filter { $0 == name }.count == 1
+                return SetPermissionsFolder(
+                    path: folder.path, name: RecordText(isAlone ? name : folder.path),
+                    access: SetPermissionsWords.access.shown(folder.access))
+            },
+            close: inputs.state.maySend(Calls.diskFolderClose.row, offered: inputs.facts))
     }
+}
+
+/// The last part of a path, or the whole of one that has no parts, such as "/".
+private func folderName(_ path: String) -> String {
+    path.split(separator: "/").last.map(String.init) ?? path
 }

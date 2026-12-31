@@ -29,7 +29,7 @@ final class MenuBarPanelUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop"].exists)
         // A Toggle is read out on macOS as a check box, whatever it looks
         // like.
-        XCTAssertTrue(app.checkBoxes["Keep all work on this Mac"].exists)
+        XCTAssertTrue(app.checkBoxes["Work offline"].exists)
         let open = app.buttons["Open"]
         XCTAssertTrue(open.exists)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

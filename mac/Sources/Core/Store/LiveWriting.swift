@@ -21,10 +21,48 @@ public struct WritingCall: Sendable, Equatable {
 /// What one session's model has written so far in its newest call.
 @MainActor @Observable public final class LiveText {
     /// The whole text so far, empty while the model thinks.
-    public internal(set) var text: MarkedText
+    public private(set) var text: MarkedText
+    /// The text in its forms. Not watched by itself: it changes with the text.
+    @ObservationIgnored public private(set) var forms = GrowingForms()
+
+    /// The newest text told while the view rested. Nil when it did not, or
+    /// none came.
+    @ObservationIgnored private var kept: MarkedText?
+    @ObservationIgnored private var isResting = false
 
     init(_ text: MarkedText) {
         self.text = text
+        forms.take(text)
+    }
+
+    func take(_ text: MarkedText) {
+        guard !isResting || !Self.isLong(text) else { return kept = text }
+        show(text)
+    }
+
+    /// The view drew the text, and draws no more of it until `endRest`. A
+    /// piece of a very long text takes long to draw, and a model can write
+    /// faster than that: the window would have time for nothing else. False
+    /// for a text that is quick to draw, which needs no rest.
+    public func beginRest() -> Bool {
+        isResting = Self.isLong(text)
+        return isResting
+    }
+
+    /// The rest is over: what came meanwhile is shown at once.
+    public func endRest() {
+        isResting = false
+        if let kept { show(kept) }
+    }
+
+    private func show(_ text: MarkedText) {
+        kept = nil
+        forms.take(text)
+        self.text = text
+    }
+
+    private static func isLong(_ text: MarkedText) -> Bool {
+        text.text.utf8.count > Limits.quicklyDrawnBytes
     }
 }
 
@@ -57,7 +95,7 @@ public struct WritingCall: Sendable, Equatable {
             return
         }
         if held.text != text {
-            held.text = text
+            held.take(text)
         }
     }
 

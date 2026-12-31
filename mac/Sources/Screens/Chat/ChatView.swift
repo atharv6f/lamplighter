@@ -334,7 +334,7 @@ extension ChatView {
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.4 : 1)
+                .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 
@@ -564,6 +564,15 @@ private struct ChatComposerView<Plugged: View>: View {
         return menu?.own == nil ? context.openModels : nil
     }
 
+    /// What Escape does while the keyboard is in the box: lets go of the part
+    /// pressed, or stops the run at work. With neither, it is for whatever
+    /// else takes it.
+    private var escape: (() -> Void)? {
+        if chat.comments.pressed != nil { return { chat.comments.letGo() } }
+        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else { return nil }
+        return { Task { await chat.stopRun(run) } }
+    }
+
     private var prompt: AppWords {
         isBesideArtifact && composer.stops == nil ? CommentWords.prompt : composer.prompt
     }
@@ -602,10 +611,7 @@ private struct ChatComposerView<Plugged: View>: View {
         )
         .composerTakesTheKeyboard()
         .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
-        // With no part pressed, Escape is for whatever else takes it.
-        .onExitCommand(
-            perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }
-        )
+        .onExitCommand(perform: escape)
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }

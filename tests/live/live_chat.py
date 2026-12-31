@@ -136,7 +136,7 @@ class LiveChat:
         self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
         # The check of a job whose spec names one of its own.
         self.check: Check | None = None
-        # What a chat makes artifacts with, for a test whose spec has their tools.
+        # What a run whose spec offers artifacts makes them with.
         self.artifacts: ArtifactParts | None = None
 
     def write(self, name: str, text: str) -> None:

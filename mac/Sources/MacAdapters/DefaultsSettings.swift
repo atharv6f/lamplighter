@@ -42,10 +42,14 @@ public struct DefaultsSettings: AppSettings {
     static func key(of setting: AppSetting) -> String {
         switch setting {
         case .showInMenuBar: "showInMenuBar"
+        case .openFromAnyApp: "openFromAnyApp"
         case .notifyMe: "notifyMe"
+        case .tellQuestions: "tellQuestions"
+        case .tellJobTrouble: "tellJobTrouble"
+        case .tellJobNews: "tellJobNews"
+        case .tellLongAnswers: "tellLongAnswers"
         case .showDeveloper: "showDeveloper"
         case .sawPlanWelcome: "sawPlanWelcome"
-        case .jobsAsWeek: "jobsAsWeek"
         case .memoryByDate: "memoryByDate"
         }
     }

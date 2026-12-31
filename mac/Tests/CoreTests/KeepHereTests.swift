@@ -1,4 +1,4 @@
-// "Keep all work on this Mac": the page's line under the switch, on and off,
+// "Work offline": the page's line under the switch, on and off,
 // each held piece of work named by its chat or its job with where it leads,
 // and the switch's act, which passes back the mark of the held work only
 // when switching off. The data is made up.
