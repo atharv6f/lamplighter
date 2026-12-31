@@ -392,9 +392,10 @@ public struct ChatPage<
     }
 }
 
-/// The least height a chat's page asks its window for. It holds the head, a few
-/// lines of the talk and the message box.
-private let leastHeight: CGFloat = 320
+/// The most a chat's page asks its window for, however much it needs. It holds a
+/// question's title, who gets what it sends, and its answers on two rows. The page
+/// of a chat that asks nothing needs less, and asks for less.
+private let leastHeight: CGFloat = 640
 
 /// Takes the height it is offered, even when what it holds needs more, which then
 /// runs out at the foot. SwiftUI makes a window as tall as its content needs, so a

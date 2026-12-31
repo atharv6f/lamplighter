@@ -54,7 +54,7 @@ struct HomeView: View {
             state: context.state, store: context.source.store,
             modelDown: context.source.loader.modelDown)
         HomeCentre {
-            if start.chosen != nil,
+            if !start.startsHere,
                 !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
             {
                 // The chosen start's area draws the centre: its title, its
@@ -66,9 +66,9 @@ struct HomeView: View {
                 ownCentre(home)
             }
         }
-        // A start of another kind has a composer of its own, with
-        // no place for a file.
-        .takesFiles(start.chosen == nil ? start.attachments : nil)
+        // Most starts of another kind have a composer of their own, with no
+        // place for a file.
+        .takesFiles(start.startsHere ? start.attachments : nil)
         .opensImages(from: context.source.imageFiles)
         .composerTakesTheKeyboard()
         .environment(\.homeStartState, start)
@@ -80,7 +80,10 @@ struct HomeView: View {
     /// The page's own centre: the heading and its lines, the composer that
     /// starts a plain chat, the starts of other kinds, and the folders.
     @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
-        Greeting(HomeWords.heading, lamp: context.lamp.light.dot) {
+        Greeting(
+            start.setsUpAJob ? JobsWords.whatToLookAfter : HomeWords.heading,
+            lamp: context.lamp.light.dot
+        ) {
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
             // The shell came home because the chat it showed was deleted.
             if context.navigation.leftADeletedChat {
@@ -91,7 +94,7 @@ struct HomeView: View {
             // the owner needs before sending.
             if let sentNow = home.sentNow {
                 Phrase(sentNow, .note)
-            } else {
+            } else if !start.setsUpAJob {
                 PartsHost(kind: .homeQuiet, plugged: parts, context: context)
             }
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
@@ -111,12 +114,17 @@ struct HomeView: View {
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
-            if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
+            // Once a new job is chosen there is no other to pick.
+            if !start.setsUpAJob,
+                !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty
+            {
                 HStack(spacing: Space.related) {
                     PartsHost(kind: .homeStart, plugged: parts, context: context)
                 }
             }
-            PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            if !start.setsUpAJob {
+                PartsHost(kind: .homeFolders, plugged: parts, context: context)
+            }
         }
         if start.pressedForCode {
             if let control = start.codeControl {

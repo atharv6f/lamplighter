@@ -52,7 +52,7 @@ private let screens = URL(fileURLWithPath: #filePath)
         ("Skills.deleting", "job.list"),
         ("ModelDown", "job.list"), ("ChatReview", "copy.list"),
         ("ChatCodeDetails", "copy.changes"),
-        ("Jobs", "job.runs"), ("Jobs.week", "job.runs"), ("Job", "session.timeline"),
+        ("Jobs", "job.newest"), ("Job", "session.timeline"),
     ])
 func aPageAsksForWhatItDrawsFrom(screen: String, method: String) async throws {
     let frame = try frame(of: screen, without: method)

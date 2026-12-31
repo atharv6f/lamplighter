@@ -4529,6 +4529,42 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
+public struct JobNewestParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// What each job last came to: the newest of its times that is over and was not skipped, for a page
+/// that shows every job once. A job with no such time has none here. A run the owner marked seen
+/// says so in its `seen`.
+public struct JobNewestReturns: Codable, Sendable, Equatable {
+    /// At most one for each job, in the order of `job.list`.
+    public let occurrences: [Occurrence]
+
+    /// The run of each of them that had one.
+    public let runs: [Run]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(occurrences: [Occurrence], runs: [Run], atPos: Pos) {
+        self.occurrences = occurrences
+        self.runs = runs
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case occurrences
+        case runs
+        case atPos = "at_pos"
+    }
+}
+
 /// Occurrences from the run ledger, newest first: one row for every time a job was due, whether or
 /// not it ran.
 public struct JobRunsParams: Codable, Sendable, Equatable {
@@ -8297,9 +8333,10 @@ public struct RunChangeReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look.
-/// An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are
-/// counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.
+/// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and
+/// a job's result that was opened. An unchecked run leaves what needs the owner and still counts as
+/// not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the
+/// home line. It approves no action.
 public struct RunMarkSeenParams: Codable, Sendable, Equatable {
     /// The runs.
     public let runs: [RunId]
@@ -8314,9 +8351,10 @@ public struct RunMarkSeenParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look.
-/// An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are
-/// counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.
+/// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and
+/// a job's result that was opened. An unchecked run leaves what needs the owner and still counts as
+/// not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the
+/// home line. It approves no action.
 public struct RunMarkSeenReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
