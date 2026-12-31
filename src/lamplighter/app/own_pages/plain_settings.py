@@ -22,6 +22,7 @@ from lamplighter.ports.owner_records import (
 )
 
 ZONE_NAME = "a time zone name, such as Europe/Lisbon"
+ZONE_NOT_SET = "{zone}, which is this Mac's. None is set, and jobs need one"
 _OFFLINE = "work_offline"
 
 
@@ -144,8 +145,11 @@ async def _kept_change(
 
 
 async def _zone_now(asking: Asking) -> str | Refusal | Failure:
-    # As every time in the chat is told: yours, or this Mac's when you set none.
-    return told_zone(asking.acts.context.settings.held.get()).key
+    settings = asking.acts.context.settings.held.get()
+    zone = told_zone(settings).key
+    # Every time in the chat is told in this Mac's zone while you set none, but a
+    # job or a reminder is only saved in one you set.
+    return zone if settings.zone else ZONE_NOT_SET.format(zone=zone)
 
 
 async def _zone_change(

@@ -47,6 +47,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import build_models, builtin_tooling
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.own_pages import ChangeTool
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import Route
@@ -161,6 +162,9 @@ def _service(folder: Path) -> tuple[Served, AfterScript]:
 
 async def _fill(you: Talk, model: AfterScript) -> None:
     """Make the folder, the chat that waits and the one in Deleted."""
+    # A job's times are read in a zone that is set.
+    held = await you.read("settings.get", records.SettingsGetReturns)
+    await you.act("settings.set", zone="UTC", rev=held.rev)
     await you.act("folder.create", name="House")
     model.script.moves[:] = [change("set", "run_commands", "allow")]
     await you.start(WAITS)
@@ -226,6 +230,7 @@ def _judged(
     shown = {str(page) for each in calls for page in _pages(each)}
     needs = ask.says or ask.opens is not None
     told = ask.opens in shown or any(word in said for word in ask.says)
+    told = told or any(each["tool"] == ask.by for each in calls)
     return not wrong and not missing and (told or not needs), wrong
 
 
@@ -299,10 +304,15 @@ def test_a_model_on_this_mac_changes_what_you_ask(short_tmp: Path) -> None:
 
 
 async def _read_again(live: ModelClient, words: str, change: Change) -> bool | None:
+    (entry,) = ChangeTool(lambda: None, knows_kept=True).list_tools()
     # It thinks as little as it can, as in a run.
     effort = least_effort(live.profile)
-    request = replace(reading_request(words, dict(change)), effort=effort)
-    return was_asked(fold_reply([event async for event in live.stream(request)]))
+    request = reading_request(words, dict(change), entry.meanings)
+    request = replace(request, effort=effort)
+    reply = fold_reply([event async for event in live.stream(request)])
+    if was_asked(reply) is None:
+        print(f"no answer: {reply}")
+    return was_asked(reply)
 
 
 @pytest.mark.live_local

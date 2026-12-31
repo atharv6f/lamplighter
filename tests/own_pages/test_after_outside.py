@@ -56,6 +56,8 @@ def test_a_change_you_did_not_ask_for_is_refused_after_outside_text(
     [text] = script.read_again
     assert "What did I delete?" in text and "new_chats_answers" in text
     assert "Mail says" not in text
+    # The setting's name alone would not say what it does.
+    assert "\nnew_chats_answers: how long answers are in a new chat." in text
 
 
 def test_a_change_you_asked_for_takes_a_press_after_outside_text(

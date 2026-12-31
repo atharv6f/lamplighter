@@ -27,6 +27,7 @@ def test_a_look_gives_what_may_be_done_with_each_tool(
     async def scene(you: Talk) -> None:
         chat = await you.start("What may you do in my notes?")
         [text] = await you.results(chat)
+        assert text.startswith("Accounts here: 1.\n")
         assert _answers(text) == (
             "Notes (notes): ready. Without asking: notes__list_notes."
             " Asks first: notes__add_note."

@@ -6,6 +6,9 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
 from tests.own_pages.kit import Script, Talk, change, look, play
 
+# A zone you never set: the times go by the Mac's, and a job needs one.
+NOT_SET = "time_zone: Etc/UTC, which is this Mac's. None is set, and jobs need one."
+
 
 def test_undo_puts_back_all_a_chat_changed_on_a_press(short_tmp: Path) -> None:
     script = Script(
@@ -38,7 +41,7 @@ def test_undo_puts_back_all_a_chat_changed_on_a_press(short_tmp: Path) -> None:
         script.moves[:] = [look("settings")]
         await you.say(chat, "What is set now?")
         before, *_, after = await you.results(chat)
-        assert after == before.replace("time_zone: Etc/UTC", "time_zone: Europe/Lisbon")
+        assert after == before.replace(NOT_SET, "time_zone: Europe/Lisbon.")
 
     play(short_tmp, script, scene)
 

@@ -32,8 +32,8 @@ public enum ProtectionsWords {
         ProtectionsPart(
             title: "Its own settings",
             text:
-                "It can change a setting when you ask. What lets it do more waits for your "
-                + "Touch ID. It can't change its own code, or sign in for you."),
+                "It can change a setting when you ask. What lets it do more waits until you "
+                + "confirm it. It can't change its own code, or sign in for you."),
         ProtectionsPart(
             title: "What it reads from others",
             text:

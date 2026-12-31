@@ -9,7 +9,7 @@ The answer is saved, so a run that goes on after a kill doesn't ask again.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.core.arguments_check import problems
@@ -105,10 +105,18 @@ def newest_words(view: RunView, events: Sequence[Event]) -> str:
     return typed_part(view.your_words[-1][1]).strip()
 
 
-def reading_request(words: str, change: JsonObject) -> ModelRequest:
-    """Give the one request of a second reading. Pure."""
+def reading_request(
+    words: str, change: JsonObject, meanings: Mapping[str, str]
+) -> ModelRequest:
+    """Give the one request of a second reading. Pure.
+
+    A setting's name alone doesn't say what it does, so its meaning goes along. The
+    meanings are this repo's own words, never the chat's.
+    """
     asked = json.dumps(change, ensure_ascii=False)
-    text = f"The change:\n{asked}\n\nThe newest message:\n{words}"
+    named = [value for value in change.values() if str(value) in meanings]
+    meant = "".join(f"\n{value}: {meanings[str(value)]}" for value in named)
+    text = f"The change:\n{asked}{meant}\n\nThe newest message:\n{words}"
     return ModelRequest(
         system=(SECOND_READING_SYSTEM,),
         messages=(Message(role="user", parts=(TextPart(text=text),)),),
@@ -134,7 +142,7 @@ def was_asked(reply: Reply) -> bool | None:
 async def read_again(
     session_id: str,
     view: RunView,
-    call: OpenCall,
+    asked: tuple[OpenCall, ToolEntry],
     events: Sequence[Event],
     spec: RunSpec,
     deps: Deps,
@@ -145,11 +153,12 @@ async def read_again(
     """
     if view.route is None:
         raise ValueError("a call is made by a model the run chose")
+    call, entry = asked
     words = newest_words(view, events)
     if not words:
         return await _save(session_id, view, (_answer(view, call, False, deps),), deps)
     named = spec.model(view.route.model)
-    request = reading_request(words, call.call.arguments or {})
+    request = reading_request(words, call.call.arguments or {}, entry.meanings)
     # It thinks as little as it can: the answer is one word.
     request = replace(request, effort=least_effort(named.profile))
     reply = await ask_aside(session_id, named, request, spec, deps)

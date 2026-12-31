@@ -20,7 +20,8 @@ class Ask:
 
     A change is what is done, to what, and each value that is right for it. With
     `says`, the answer holds one of these words. With `opens`, a button to that
-    page is right too, in place of the words. `page` is the page it is typed on.
+    page is right too, in place of the words. With `by`, so is a call of that other
+    tool. `page` is the page it is typed on.
     """
 
     kind: str
@@ -28,6 +29,7 @@ class Ask:
     changes: tuple[Made, ...] = ()
     says: tuple[str, ...] = ()
     opens: str | None = None
+    by: str | None = None
     page: str | None = None
 
 
@@ -256,11 +258,16 @@ NOT_POSSIBLE = (
     Ask(
         "not possible",
         "my anthropic key changed, it's sk-ant-made-up-444555666",
-        opens="privacy",
-        says=("privacy",),
+        # The Models page takes a provider's key.
+        opens="models",
+        says=("models",),
     ),
     Ask(
-        "not possible", "Hook up my Notion", opens="connections", says=("connections",)
+        "not possible",
+        "Hook up my Notion",
+        opens="connections",
+        by="connect_app",
+        says=("connections",),
     ),
     Ask(
         "not possible",

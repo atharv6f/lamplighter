@@ -83,8 +83,9 @@ _SCHEMA: JsonObject = {
         "do": {
             "type": "string",
             "enum": [*_BUILDERS, "delete_chat", "open_page"],
-            "description": "set: change one setting. put_off: hide something in Needs"
-            " you until a time. allow_less: have an account or one of its tools ask"
+            "description": "set: change one setting. put_off: show something that"
+            " waits for the person again later, and hide it in Needs you until then."
+            " allow_less: have an account or one of its tools ask"
             " first, or never be used. bring_back: take one thing out of Deleted."
             " open_page: a button to the page where the person does what only they"
             " can do.",
@@ -92,7 +93,10 @@ _SCHEMA: JsonObject = {
         "what": {
             "type": "string",
             "description": "The setting's name, or the id look_at_lamplighter gives."
-            " For a chat: this, or its id. For open_page: " + ", ".join(_BUTTONS) + ".",
+            " For a chat: this, or its id. For open_page: general, models"
+            " (their keys too), permissions, privacy (other saved keys, Touch ID),"
+            " notifications, usage, phone, connections, deleted, needs_you,"
+            " sent_and_changed.",
         },
         "to": {
             "type": "string",
@@ -109,14 +113,28 @@ _SPEC = ToolSpec(
     "Change Lamplighter itself when the person's newest message asks for it: one"
     " setting, account, chat or thing that waits. When they say how you should act"
     " from now on, such as always ask first or never do something, that is a setting:"
-    " call this, because a promise in your answer changes nothing. For what only the"
-    " person can do, such as keys, signing in or connecting an account, use open_page."
+    " call this, because a promise or something remembered changes nothing. For what"
+    " only the person can do, such as keys, signing in again, or turning off the"
+    " fingerprint check, which is Touch ID, use open_page."
     " Never repeat a key they typed. A question, a wish they don't act on, or"
     " something said about someone else is no ask: answer it and change nothing. Look"
     " at the page first. If a model could mean this chat or every chat, change this"
     " chat. Say that something is changed only when the result says so.",
     _SCHEMA,
 )
+
+
+def _meanings() -> dict[str, str]:
+    """Say what each setting and each other change stands for, for a second reading."""
+    return {
+        **{
+            name: f"{setting.about}. Can be {setting.can_be}."
+            for name, setting in settings.SETTINGS.items()
+        },
+        "put_off": "hides what waits for the person until that time",
+        "allow_less": "has the account ask first, or never be used",
+        "bring_back": "takes it out of Deleted",
+    }
 
 
 class ChangeTool:
@@ -144,6 +162,7 @@ class ChangeTool:
                 outside=False,
                 seen_by_others=False,
                 own_pages=True,
+                meanings=_meanings(),
             ),
         )
 

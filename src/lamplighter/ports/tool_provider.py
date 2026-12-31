@@ -1,7 +1,9 @@
 """The port the core calls to list the tools, run reads, and plan and apply changes."""
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import ClassVar, Literal, Protocol
 
 from lamplighter.ports.connector_server import SendRule
@@ -56,6 +58,8 @@ class ToolEntry:
     says it is about Lamplighter's own pages, such as its settings. Such a
     change takes the yes its page takes, which its plan gives, and only a chat
     with you may make it. Its call carries the session's id, as `from_chat`.
+    `meanings` says what the names in such a change's arguments stand for, such as
+    a setting's, for the reading of your words that comes before some changes.
     """
 
     spec: ToolSpec
@@ -72,6 +76,7 @@ class ToolEntry:
     in_work_folder: bool = False
     sends: SendRule | None = None
     own_pages: bool = False
+    meanings: Mapping[str, str] = MappingProxyType({})
 
 
 @dataclass(frozen=True, slots=True)

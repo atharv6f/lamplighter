@@ -141,7 +141,8 @@ private struct ChangeCards: View {
                         outsideLabel: ShellWords.fromOutside)
                 } detail: {
                     // When it comes says already that a reminder was set.
-                    if let said = line.reminder.map({ reminderWhen($0, today: today) }) ?? line.did {
+                    if let said = line.reminder.map({ reminderWhen($0, today: today) }) ?? line.did
+                    {
                         Phrase(said, .itemDetail)
                     }
                 } trailing: {

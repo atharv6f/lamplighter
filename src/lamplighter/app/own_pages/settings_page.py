@@ -18,11 +18,12 @@ SETTINGS: Mapping[str, Setting] = {**WORK_SETTINGS, **PLAIN_SETTINGS, **LIMIT_SE
 NO_SETTING = "There is no setting {what}. These are there: {names}."
 # What no chat may change, by the page you do it on.
 _ONLY_THEM = (
-    "Only the person can do these, on the page named: keys for models and saved keys"
-    " (privacy), instructions for every chat (general), Touch ID and what needs it"
-    " (privacy), always allowed commands and opened folders (permissions), the phone"
-    " (phone), accounts (connections), emptying Deleted (deleted). Sending, posting,"
-    " sharing and deleting for good always ask, and no setting changes that."
+    "Only the person can do these, on the page named: keys for models (models), other"
+    " saved keys (privacy), instructions for every chat (general), Touch ID, which is"
+    " the fingerprint check, and what needs it (privacy), always allowed commands and"
+    " opened folders (permissions), the phone (phone), accounts (connections),"
+    " emptying Deleted (deleted). Sending, posting, sharing and deleting for good"
+    " always ask, and no setting changes that."
 )
 
 

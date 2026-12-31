@@ -34,6 +34,7 @@ from lamplighter.ports.owner_records import (
 
 PAGE = "connections"
 NONE_YET = "No account is connected."
+COUNT = "Accounts here: {count}."
 NO_ACCOUNT = "No account and no tool has the id {id}. Look at connections for the ids."
 ASK_OR_NEVER = "Give to as ask or never."
 ONLY_THEM = (
@@ -86,7 +87,8 @@ async def look(asking: Asking) -> Look | Refusal | Failure:
         name = called(asking, each.server)
         lines.append(f"{name} ({each.server}): {_STATES[each.state]}.{_said(tools)}")
         links.append(PageLink(PAGE, name, each.server, _STATES[each.state]))
-    text = "\n".join(lines) if lines else NONE_YET
+    # The count, so that "this account" is never asked about where there is one.
+    text = "\n".join([COUNT.format(count=len(lines)), *lines]) if lines else NONE_YET
     return Look(text + ONLY_THEM, tuple(links))
 
 

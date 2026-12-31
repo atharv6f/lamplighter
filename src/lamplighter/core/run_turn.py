@@ -716,8 +716,10 @@ async def _tool_move(
             session_id, view, move, shown, spec, deps, mode, sends
         )
     call = move.call
-    if is_read_again(call, shown[call.call.name], view, live_path(events)):
-        return await read_again(session_id, view, call, live_path(events), spec, deps)
+    entry = shown[call.call.name]
+    if is_read_again(call, entry, view, live_path(events)):
+        asked = (call, entry)
+        return await read_again(session_id, view, asked, live_path(events), spec, deps)
     deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
     return await _decided_with_what_was_said(
         session_id, view, move, events, shown, spec, deps, mode

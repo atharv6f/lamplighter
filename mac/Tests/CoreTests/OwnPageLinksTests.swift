@@ -40,7 +40,7 @@ private let run = RunId(rawValue: "r1")
         ("sent_and_changed", nil, Route.sentAndChanged),
         ("connections", nil, .connections), ("connections", "gmail", .connector(server: "gmail")),
         ("deleted", nil, .settings(.deleted)), ("models", nil, .settings(.models)),
-        ("usage", nil, .settings(.usage)), ("chat", "s2", .chat(SessionId(rawValue: "s2"))),
+        ("usage", nil, .settings(.usageLimits)), ("chat", "s2", .chat(SessionId(rawValue: "s2"))),
         ("job", "tea-notes", .job(JobId(rawValue: "tea-notes"))),
         ("folder", "house", .folder(FolderId(rawValue: "house"))),
         // Needs you is in the side menu, beside every page.
