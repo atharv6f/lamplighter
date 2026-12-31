@@ -49,7 +49,7 @@ private func isSpace(_ scalar: Unicode.Scalar) -> Bool {
 /// Whether the character only says how the emoji before it is drawn, or
 /// joins it to the emoji after it. Anywhere else the same characters are
 /// unseen, and a row of them can carry a hidden message.
-private func isPartOfEmoji(_ place: Int, in scalars: [Unicode.Scalar]) -> Bool {
+func isPartOfEmoji(_ place: Int, in scalars: [Unicode.Scalar]) -> Bool {
     guard place > 0 else { return false }
     let before = scalars[place - 1]
     switch scalars[place] {

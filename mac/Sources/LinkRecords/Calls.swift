@@ -175,6 +175,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The artifacts made in a chat, the newest change first. A chat that made none has an empty
+    /// list, and so has one that is deleted.
+    public static let artifactOfChat =
+        Call<ArtifactOfChatParams, ArtifactOfChatReturns>(
+        row: CallRow(
+            name: "artifact.of_chat",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The versions of an artifact, the newest first. What the owner changed by hand within ten
     /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
     /// and the first version. A deleted artifact is `no_such`.
@@ -408,8 +420,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Take back a message that has not started a run yet, such as one kept in safe mode. The
-    /// session's record keeps that it was sent and taken back, and it will not run.
+    /// Take back a message that no run has read yet, such as one kept in safe mode, or one sent
+    /// while a run is open, which the run reads before its next model call. The session's record
+    /// keeps that it was sent and taken back, and it will not run.
     public static let sessionTakeBack =
         Call<SessionTakeBackParams, SessionTakeBackReturns>(
         row: CallRow(
@@ -1206,6 +1219,19 @@ public enum Calls {
         Call<JobGetParams, JobGetReturns>(
         row: CallRow(
             name: "job.get",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What each job last came to: the newest of its times that is over and was not skipped, for a
+    /// page that shows every job once. A job with no such time has none here. A run the owner
+    /// marked seen says so in its `seen`.
+    public static let jobNewest =
+        Call<JobNewestParams, JobNewestReturns>(
+        row: CallRow(
+            name: "job.newest",
             kind: CallKind.read,
             capability: "jobs",
             confirm: nil,
@@ -2278,10 +2304,10 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second
-    /// look. An unchecked run leaves what needs the owner and still counts as not checked
-    /// everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line.
-    /// It approves no action.
+    /// Mark runs as seen by the owner: runs that could not be checked, passes worth a second look,
+    /// and a job's result that was opened. An unchecked run leaves what needs the owner and still
+    /// counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and
+    /// leaves the home line. It approves no action.
     public static let runMarkSeen =
         Call<RunMarkSeenParams, RunMarkSeenReturns>(
         row: CallRow(
@@ -2681,6 +2707,7 @@ public enum Calls {
         artifactCommentUndo.row,
         artifactCommentDelete.row,
         artifactList.row,
+        artifactOfChat.row,
         artifactVersions.row,
         artifactGoBack.row,
         artifactRename.row,
@@ -2769,6 +2796,7 @@ public enum Calls {
         activityBoard.row,
         jobList.row,
         jobGet.row,
+        jobNewest.row,
         jobRuns.row,
         jobDay.row,
         jobUse.row,

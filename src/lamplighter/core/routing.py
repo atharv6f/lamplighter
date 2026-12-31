@@ -146,6 +146,7 @@ async def start_run(
     before changes when your chats do, and the model is told that your
     message is about that job. A run about what a job put aside starts with
     those calls, in the same batch, so a kill never leaves it without them.
+    Nothing is saved when one of the messages was taken back meanwhile.
     """
     first = messages[0].inbound
     trigger = _trigger(first, spec)
@@ -190,6 +191,11 @@ async def start_run(
     if isinstance(calls, Failure):
         return calls
     batch.extend(calls)
+    taken = await _one_was_taken_back(messages, deps)
+    if isinstance(taken, Failure):
+        return taken
+    if taken:
+        return None
     saved = await deps.log.append(session_id, batch, view.last_seq)
     if isinstance(saved, Failure):
         return saved
@@ -319,7 +325,10 @@ async def _snapshot(
 async def take_messages(
     session_id: str, view: RunView, messages: Sequence[InboxEntry], deps: Deps
 ) -> Failure | None:
-    """Add messages that arrived during the open run, before its next model call."""
+    """Add messages that arrived during the open run, before its next model call.
+
+    Nothing is added when one of them was taken back meanwhile.
+    """
     told = await comments_to_tell(session_id, messages, view.private, deps)
     if isinstance(told, Failure):
         return told
@@ -334,8 +343,30 @@ async def take_messages(
         )
         for row in messages
     ]
+    taken = await _one_was_taken_back(messages, deps)
+    if isinstance(taken, Failure):
+        return taken
+    if taken:
+        return None
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+async def _one_was_taken_back(
+    messages: Sequence[InboxEntry], deps: Deps
+) -> bool | Failure:
+    """Say whether you took one of these back since the pass read them.
+
+    Nothing is saved then, and the next pass uses that one up and reads the rest.
+    It is asked right before the messages are saved: the stores answer without
+    giving way to other work, so none can be taken back in between. One that is
+    saved first can't be taken back any more.
+    """
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    asked = {row.inbox_id for row in messages}
+    return any(row.taken_back and row.inbox_id in asked for row in pending)
 
 
 def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> NewEvent:

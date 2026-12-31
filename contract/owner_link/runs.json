@@ -1132,7 +1132,7 @@
   "run.mark_seen": {
    "kind": "act",
    "needs": "sessions",
-   "doc": "Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look. An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.",
+   "doc": "Mark runs as seen by the owner: runs that could not be checked, passes worth a second look, and a job's result that was opened. An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.",
    "params": [
     [
      "runs",
