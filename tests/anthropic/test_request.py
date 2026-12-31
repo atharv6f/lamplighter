@@ -2,6 +2,8 @@ import dataclasses
 import json
 from typing import Any
 
+import pytest
+
 from lamplighter.adapters.anthropic.request import (
     front_of,
     render_count_request,
@@ -9,6 +11,7 @@ from lamplighter.adapters.anthropic.request import (
 )
 from lamplighter.ports import (
     CacheHint,
+    Effort,
     Message,
     ModelRequest,
     ReasoningPart,
@@ -85,6 +88,32 @@ def test_an_effort_is_sent_with_the_output_settings() -> None:
         **body(REQUEST),
         "output_config": {"effort": "xhigh"},
     }
+
+
+@pytest.mark.parametrize(
+    ("model", "effort", "thinks"),
+    [
+        ("claude-opus-4-8", "xhigh", True),
+        ("claude-opus-4-7", "max", True),
+        ("claude-opus-4-6", "max", True),
+        ("claude-sonnet-4-6", "max", True),
+        # Less than usual is never more thinking than usual, which is none.
+        ("claude-opus-4-8", "low", False),
+        ("claude-opus-4-8", "high", False),
+        ("claude-opus-4-8", None, False),
+        # These think unasked.
+        ("claude-opus-5-6", "max", False),
+        ("claude-sonnet-5", "max", False),
+        # This one refuses to be told so.
+        ("claude-opus-4-5", "high", False),
+    ],
+)
+def test_a_model_that_thinks_only_when_told_is_told_for_more_effort(
+    model: str, effort: Effort | None, thinks: bool
+) -> None:
+    request = dataclasses.replace(REQUEST, effort=effort)
+    sent = json.loads(render_request(model, request, {}))
+    assert sent.get("thinking") == ({"type": "adaptive"} if thinks else None)
 
 
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:
