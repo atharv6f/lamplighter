@@ -2,6 +2,7 @@
 // was on, and the marks last as long as the page does.
 
 import AppKit
+import LinkRecords
 import Testing
 import WebKit
 

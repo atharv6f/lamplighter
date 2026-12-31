@@ -105,7 +105,7 @@ private func shownDocument() throws -> ShownArtifact {
         let shown = try shownDocument()
         let comments = ChatComments(
             session: SessionId(rawValue: "made-up"), acts: context.acts,
-            loader: context.source.loader)
+            loader: context.source.loader, unsent: ChatDraft(text: "", attachments: nil))
         let window = window(
             of: ArtifactPanel(
                 artifact: shown.artifact.id, comments: comments, context: context,
