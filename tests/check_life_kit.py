@@ -34,12 +34,16 @@ from lamplighter.ports import (
     ModelProfile,
     NewMail,
     OccurrenceRow,
+    ServerQuestion,
     ToolCallPart,
+    ToolEntry,
     ToolResult,
     ToolSpec,
     Watch,
     WorkspaceInfo,
+    question_hash,
 )
+from tests.asking_tools import QUESTION
 from tests.check_chat_kit import MOST, CheckChat, run, says
 from tests.model_samples import PROFILE
 from tests.service_kit import service_config
@@ -54,8 +58,31 @@ _ANY: JsonObject = {"type": "object", "properties": {}}
 DONE = says("Done.")
 
 
-class _NamedByAddress(ScriptedTools):
-    """Scripted tools whose fetch names the page it opens, as the real one does."""
+class _MailAndWeb(ScriptedTools):
+    """Scripted tools whose fetch names the page it opens, as the real one does.
+
+    With `server_asks`, the mail's server asks for a yes before each read, and with
+    `others_see`, others see that a read was made.
+    """
+
+    server_asks = False
+    others_see = False
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the tools, each marked with who sees its reads."""
+        entries = super().list_tools()
+        if not self.others_see:
+            return entries
+        return tuple(dataclasses.replace(one, seen_by_others=True) for one in entries)
+
+    # A port's `call` may give a question, which the plain scripted tools never do.
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
+        """Read, or give the server's question while no yes to it comes along."""
+        if self.server_asks and name == READ and confirmed != question_hash(QUESTION):
+            return QUESTION
+        return await super().call(name, arguments, confirmed)
 
     def target(self, name: str, arguments: JsonObject) -> str:
         """Give the address of a page, and `.` for anything else."""
@@ -101,10 +128,13 @@ class CheckLife(CheckChat):
         self.here = False
         # Whether your rules ask before the account is read.
         self.reads_ask = False
+        # Whether a look counts as started by the mail that started it.
+        self.started_by_mail = True
         self.ledger = SqliteJobLedger(self.connection)
         inbox = SqliteInbox(self.connection, MOST)
+        self.mail_and_web = self._tools()
         self.loop = dataclasses.replace(
-            self.loop, inbox=inbox, tools=self._tools(), jobs=self.ledger
+            self.loop, inbox=inbox, tools=self.mail_and_web, jobs=self.ledger
         )
         self.config = service_config(folder)
         self.connectors = Connectors(sets=(MAIL,))
@@ -136,7 +166,7 @@ class CheckLife(CheckChat):
         )
         self.tick()
 
-    def _tools(self) -> ScriptedTools:
+    def _tools(self) -> _MailAndWeb:
         def tool(name: str, outward: bool = False) -> ScriptedTool:
             async def answer(arguments: JsonObject) -> ToolResult:
                 del arguments
@@ -147,7 +177,7 @@ class CheckLife(CheckChat):
             spec = ToolSpec(name, "A made-up tool.", _ANY)
             return ScriptedTool(spec, answer, taints=True, outward=outward)
 
-        return _NamedByAddress(
+        return _MailAndWeb(
             [tool(READ), tool(SEND, outward=True), tool(FETCH), tool(READ_ON)]
         )
 
@@ -218,7 +248,10 @@ class CheckLife(CheckChat):
         )
         # The loop's one made-up model stands for the one the settings name.
         own = self.chat_spec
-        spec = dataclasses.replace(spec, models=own.models, routes=own.routes)
+        by_mail = spec.started_by_mail and self.started_by_mail
+        spec = dataclasses.replace(
+            spec, models=own.models, routes=own.routes, started_by_mail=by_mail
+        )
         if not self.reads_ask:
             return spec
         asks = Rule("ask_first", "ask", tool=READ)

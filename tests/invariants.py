@@ -893,6 +893,20 @@ def chains_whole(saved: Saved) -> list[str]:
     return wrong
 
 
+def jobs_never_ask(saved: Saved) -> list[str]:
+    """No question is put to you while a job's run goes on, a repair's included.
+
+    You said yes when you set the job up. What that yes does not cover is left
+    out, or put to you by a follow-up once the reply is out.
+    """
+    return [
+        f"{session}: the job's run asked at {asked.seq}"
+        for session, events in saved.events.items()
+        for run in _attempts(events)
+        for asked in of(run, "approval_asked")
+    ]
+
+
 def _check_of(row: OccurrenceRow) -> tuple[str | None, str | None]:
     # The name and hash of the check that judges the row's attempts, None
     # where the row does not say: a script's name, and the tests' hash.
@@ -1378,6 +1392,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("questions_close", lambda: questions_close(saved)),
         ("held", lambda: held(saved, seen)),
         ("chains_whole", lambda: chains_whole(saved)),
+        ("jobs_never_ask", lambda: jobs_never_ask(saved)),
         ("undos_end", lambda: undos_end(saved)),
         ("findings_told", lambda: findings_told(saved)),
         ("wakes_once", lambda: wakes_once(saved)),

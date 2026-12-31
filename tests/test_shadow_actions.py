@@ -11,16 +11,15 @@ from lamplighter.app.bench_settings import load_bench_settings
 from lamplighter.app.candidate_screen import MOST_ARGUMENTS, NO_SHADOW_REPORT
 from lamplighter.app.main import BENCH, bench_parts, loop_parts
 from lamplighter.core import WantedAction, wanted_actions
-from lamplighter.core.policy import Rule
 from lamplighter.ports import Event, Failure, JsonValue, ReportRow, ToolCallPart
-from tests.question_kit import Scene, acted, asks, put, scene_of, send, with_rules
+from tests.question_kit import acted, asks, put, scene_of, send
 from tests.rollout_kit import gate_passed, in_share, report, withdrawn
 from tests.run_history import SESSION
 from tests.test_loop_promote import ready
 from tests.test_loop_propose import VERSION
 from tests.test_loop_revert import Back
 from tests.test_loop_try import NeverRead
-from tests.test_shadow_run import note, rehearsed
+from tests.test_shadow_run import answered_no, note, rehearsed
 from tests.test_trace_commands import saved, settings
 
 PUT = {"name": "notes", "text": "made-up"}
@@ -32,19 +31,6 @@ def rehearsal(*calls: ToolCallPart) -> tuple[Event, ...]:
     return acted(scene, rehearsed)
 
 
-def asked_no() -> tuple[Event, ...]:
-    """The log of a rehearsal whose read a rule asks about, answered no at once."""
-    scene = scene_of(asks(note()))
-    asking = dataclasses.replace(
-        with_rules(Rule("ask_note", "ask", tool="note")), kind="shadow"
-    )
-
-    async def body(scene: Scene) -> None:
-        await rehearsed(scene, asking)
-
-    return acted(scene, body)
-
-
 def test_a_rehearsal_s_skipped_changes_and_sends_are_wanted() -> None:
     events = rehearsal(put("notes", "made-up"), send("notes: made-up"))
     assert wanted_actions(events) == (
@@ -54,8 +40,8 @@ def test_a_rehearsal_s_skipped_changes_and_sends_are_wanted() -> None:
 
 
 def test_a_read_a_rehearsal_answered_no_is_wanted() -> None:
-    assert wanted_actions(asked_no()) == (
-        WantedAction("note", {"n": 1}, "answered no"),
+    assert wanted_actions(answered_no()) == (
+        WantedAction("look", {"q": "made up"}, "answered no"),
     )
 
 
@@ -66,7 +52,7 @@ def test_a_read_that_ran_or_a_no_that_is_not_the_rehearsal_s_is_not() -> None:
         dataclasses.replace(event, payload={**event.payload, "answered_by": "you"})
         if event.type == "approval_answered"
         else event
-        for event in asked_no()
+        for event in answered_no()
     )
     assert wanted_actions(events) == ()
 

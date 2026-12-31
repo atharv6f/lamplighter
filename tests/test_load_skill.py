@@ -161,8 +161,10 @@ def test_a_skill_someone_else_wrote_marks_the_result_that_holds_it() -> None:
         "theirs", "Made up.", (("a.md", "A."),), outside=True, by_others=True
     )
     skills = (BARE, theirs)
-    assert load_skill(skills, {"name": "theirs"}).others_skill
-    assert load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill
-    assert not load_skill(skills, {"name": "bare"}).others_skill
+    assert load_skill(skills, {"name": "theirs"}).others_skill == "theirs"
+    assert (
+        load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill == "theirs"
+    )
+    assert load_skill(skills, {"name": "bare"}).others_skill is None
     # An answer that holds none of it marks nothing.
     assert not load_skill(skills, {"name": "theirs", "file": "none.md"}).others_skill

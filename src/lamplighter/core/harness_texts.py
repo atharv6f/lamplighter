@@ -328,6 +328,16 @@ def private_detail(name: str, reason: str) -> str:
     )
 
 
+def left_out(name: str, reason: str) -> str:
+    """Tell a job's model that the run goes on without a read, as nobody is there."""
+    return (
+        f"{name} was not run: {reason}. Nobody is watching this job's run, so nobody"
+        " is asked. If you can do it in a way that this does not stop, do it that way."
+        " Otherwise leave it out, go on with the rest, and say in your reply what is"
+        " missing and why."
+    )
+
+
 def repeated_change(name: str, reason: str) -> str:
     """Tell the model a repair would make a change again, and how to go on."""
     return (
@@ -409,7 +419,9 @@ YOUR_MESSAGE_FIRST = (
     "Your message comes first. What waits for your yes is asked again after it."
 )
 YOUR_MESSAGE_ALONE = "Your message comes first, so what was asked last was not done."
-NEWER_RUN_ASKS = "A newer run of this job asks about this instead."
+NEWER_RUN_ASKS = (
+    "A newer run of this job takes over, and asks you about this if it still needs to."
+)
 
 
 def declined(name: str) -> str:

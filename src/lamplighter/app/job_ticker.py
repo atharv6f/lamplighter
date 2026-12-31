@@ -52,6 +52,7 @@ from lamplighter.core import (
     tick,
     told_before,
 )
+from lamplighter.core.follow_up import AskingStores, let_go_of_the_copy
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_runs import Settled
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
@@ -411,13 +412,14 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
-        if job.watch is None:
-            stores = JobStores(parts.saved, parts.ledger, parts.log)
-            before = await came_before(row, stores)
-        else:
-            before = await self._looks.before(job)
+        before = await self._came_before(row, job)
         if isinstance(before, Failure):
             return before
+        if job.code is not None:
+            stores = AskingStores(parts.log, parts.inbox, parts.ledger, parts.clock)
+            freed = await let_go_of_the_copy(row, stores)
+            if freed is not None:
+                return freed
         if job.private:
             # Before the run can write anything. A kill here does it again at the
             # next tick.
@@ -439,6 +441,15 @@ class JobTicker:
         # It waited for a sign-in until now. A kill before this move leaves
         # it shown as waiting until its run's first turn settles it.
         return await parts.ledger.move(row.key, "running", None, self._now_text())
+
+    async def _came_before(
+        self, row: OccurrenceRow, job: ScheduledJob
+    ) -> CameBefore | None | Failure:
+        # What the run is told of the past: a look's is what its check found.
+        if job.watch is not None:
+            return await self._looks.before(job)
+        parts = self._parts
+        return await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
 
     def _as_it_starts(self, row: OccurrenceRow) -> OccurrenceRow:
         # One that waited for your sign-in starts later than it was claimed,

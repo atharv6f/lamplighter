@@ -107,14 +107,40 @@ def test_a_look_that_found_no_config_in_use_is_told_to_nobody(life: CheckLife) -
     assert life.replies == ["I will."]
 
 
-def test_a_call_that_needs_a_yes_is_refused_and_not_asked(life: CheckLife) -> None:
-    life.reads_ask = True
+def _reads_once(life: CheckLife) -> tuple[list[str], OccurrenceRow]:
+    # What each call of a look that reads the mail once was told.
     life.mail_came("m1")
-    row = life.look(looks((READ, {})), ends_look(), DONE)
+    row = life.look(looks((READ, {})), looks((READ, {})), ends_look(), DONE)
     events = life.of_look(row)
     assert "approval_asked" not in {event.type for event in events}
     told = [str(e.payload["text"]) for e in events if e.type == "tool_result"]
-    assert told[0] == look_never_asks(READ, LOOK_NEVER_ASKS)
+    return told, row
+
+
+def test_your_yes_to_the_check_covers_a_read_your_rules_ask_about(
+    life: CheckLife,
+) -> None:
+    life.reads_ask = True
+    told, row = _reads_once(life)
+    assert life.called[0] == READ and row.state == "ok"
+    assert told[0] == "Rosa: the lease is attached."
+
+
+def test_it_covers_a_read_the_account_s_app_asks_about(life: CheckLife) -> None:
+    life.mail_and_web.server_asks = True
+    told, row = _reads_once(life)
+    assert life.called == [READ] and row.state == "ok"
+    assert told[1] == "Rosa: the lease is attached."
+
+
+def test_a_read_that_would_still_need_you_is_refused_and_not_asked(
+    life: CheckLife,
+) -> None:
+    life.mail_and_web.server_asks = life.mail_and_web.others_see = True
+    # One that mail started is refused such a read before its server is reached.
+    life.started_by_mail = False
+    told, row = _reads_once(life)
+    assert told[1] == look_never_asks(READ, LOOK_NEVER_ASKS)
     assert life.called == [] and row.state == "ok"
 
 

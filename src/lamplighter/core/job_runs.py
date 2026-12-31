@@ -12,7 +12,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.attempts import attempt_of
-from lamplighter.core.counted import counted
 from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     CHECK_VERDICT,
@@ -70,6 +69,10 @@ NO_CONFIG_WHY = "no config is in use: type lamplighter config use at the Mac"
 
 # How the line before a brief begins.
 _FIRST_WORDS = "[Scheduled job "
+_AGREED = (
+    " The person agreed to this job when they set it up, so reading, drafts, and files"
+    " and commands in the work folder need no yes now."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,14 +270,11 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
             f" The job is over when this holds: {ends_it}. If it holds now,"
             f" set over in {says_it}, and the person is asked to end it."
         )
-    waits = ""
-    if ask is not None:
-        # Only a coding job's change is asked about while it runs.
-        hours = counted(job.wait_hours, "hour")
-        waits = f" A question for a yes waits up to {hours}."
+    # The command tool's own text says that each command waits for a yes.
+    agreed = _AGREED if job.permission_mode == "auto" else ""
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
-        f" watching.{coding}{waits}{over}]"
+        f" watching.{coding}{agreed}{over}]"
     )
 
 
