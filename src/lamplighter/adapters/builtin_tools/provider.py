@@ -170,7 +170,7 @@ class BuiltinTools:
     ) -> Plan | ToolResult | Failure:
         """Say what a change will touch, saving a file's old bytes first."""
         if name == "shell":
-            return shell.SHELL_PLAN
+            return await shell.plan_shell(arguments, self._copies)
         if name == "write_file":
             return await write_file.plan_write(self._work, self._blobs, arguments)
         if name == "edit_file":

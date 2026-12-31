@@ -18,9 +18,11 @@ from lamplighter.ports import (
     DeletedStore,
     Failure,
     JsonObject,
+    OwnChange,
     Plan,
     ToolEntry,
     ToolResult,
+    undo_of,
 )
 
 _PROBE_KIND = "skill_changed"
@@ -46,7 +48,7 @@ class SkillTools:
         self._applying: set[str] = set()
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give both entries: changes with no undo in a chat, which stand.
+        """Give both entries: changes that stand, each with an undo in the chat.
 
         They taint for a skill with words written after outside text was read,
         since the result holds them. Every other result says it is clean.
@@ -54,7 +56,7 @@ class SkillTools:
         return tuple(
             ToolEntry(
                 spec,
-                "irreversible",
+                "compensable",
                 _OUTPUT_CAP,
                 taints=True,
                 outward=False,
@@ -95,8 +97,14 @@ class SkillTools:
                 "skill": write.name,
                 **write.revs(),
             },
-            # An undo in the chat can't put it back. You can, on the skill's page.
-            undo={"kind": "skill_page", "v": 1},
+            undo=undo_of(
+                OwnChange(
+                    "skill",
+                    write.name,
+                    None if write.before is None else write.active,
+                    skill_rev(write.after),
+                )
+            ),
             press_is_enough=True,
         )
 

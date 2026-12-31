@@ -165,6 +165,15 @@ id = "file_changes"
 decision = "allow"
 action_class = "reversible_write"
 
+# A command in the work folder. One this rule lets through goes ahead only with a
+# copy of the folder taken first, so an undo can take back what it did, and it can't
+# write in a .git folder. Where no copy fits, or the command uses git to change
+# something, it asks. A rule with command runs that command with no such limits.
+[[policy.rules]]
+id = "commands"
+decision = "allow"
+tool = "shell"
+
 # A change in one of your accounts that an undo can take back, such as a star
 # on an email. One that others can see asks whatever this table says.
 [[policy.rules]]

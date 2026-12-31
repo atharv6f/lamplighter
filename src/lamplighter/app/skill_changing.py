@@ -45,9 +45,8 @@ SPEC = ToolSpec(
     " once and don't change the skill. If what they call the skill fits two in your"
     " list, ask which one and end your turn. Otherwise load the skill first, then"
     " change as little as you can: lines replaced, added or taken out. Give all that"
-    " they asked for in one call, since the person is asked for a yes each time. It"
-    " can't change a skill's name or its line in your list: they do that on the"
-    " Skills page.",
+    " they asked for in one call. The person can undo it. It can't change a skill's"
+    " name or its line in your list: they do that on the Skills page.",
     {
         "type": "object",
         "properties": {

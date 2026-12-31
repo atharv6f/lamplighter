@@ -16,6 +16,7 @@ from lamplighter.app.skill_history import (
 )
 from lamplighter.app.skill_tools import SkillTools
 from lamplighter.core import Turned, run_turn
+from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     DeletedThing,
@@ -148,6 +149,14 @@ class SkillKit:
         found = self.applied(tool, arguments, plan)
         assert isinstance(found, ToolResult) and found.effect == "done", found
         return found
+
+
+# A chat with the rule that ships, under which what can be undone needs no yes, and
+# one whose table asks about each such change.
+_UNDONE = Rule("changes_with_an_undo", "allow", action_class="compensable")
+WITH_UNDO = dataclasses.replace(SPEC, rules=(*SPEC.rules, _UNDONE))
+_ASK = Rule("ask_first", "ask", action_class="compensable")
+ASKS_FIRST = dataclasses.replace(SPEC, rules=(*SPEC.rules, _ASK))
 
 
 def in_a_run(

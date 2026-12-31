@@ -43,12 +43,14 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    Confirm,
     DeletedBringBackParams,
     DeletedEmptyParams,
     DeletedKind,
     DeletedListParams,
     DeletedListReturns,
     FolderRemoveParams,
+    PresenceProof,
 )
 from tests.artifact_kit import ARTIFACT, YOU, new, text
 from tests.artifact_kit import done as done_making
@@ -91,7 +93,11 @@ def empty(bench: Bench, expect: str | None = None) -> object:
     """Empty the list as it is now, unless told another mark."""
     seen = listed(bench).rev if expect is None else expect
     params = DeletedEmptyParams(expect=seen, request_id=bench.request())
-    return bench.act("deleted.empty", params)
+    asked = bench.act("deleted.empty", params)
+    if not isinstance(asked, Refusal) or asked.challenge is None:
+        return asked
+    yes = Confirm(challenge=asked.challenge.id, proof=PresenceProof(by="touch_id"))
+    return bench.act("deleted.empty", dataclasses.replace(params, confirm=yes))
 
 
 def remove_folder(bench: Bench, folder: str) -> None:

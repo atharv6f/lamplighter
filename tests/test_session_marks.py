@@ -30,7 +30,7 @@ from tests.no_places import no_places
 from tests.question_kit import DONE, asks, of_type, results, typed
 from tests.run_history import PRICES, SESSION, SPEC, inbound, open_run
 from tests.saved_jobs_kit import store_of
-from tests.skill_kit import SkillKit
+from tests.skill_kit import ASKS_FIRST, SkillKit
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingPastThreadsClock
 
@@ -74,7 +74,9 @@ def run_to_a_yes(
     played = in_order(asks(call), DONE, DONE)
     tools = JoinedTools(StubTools(clock), tool)
     loop = in_memory(ModelByRequest(played), clock, tools)
-    spec = dataclasses.replace(ON_THIS_MAC, private=private)
+    # A new skill you asked for makes no question of its own.
+    rules = ASKS_FIRST.rules
+    spec = dataclasses.replace(ON_THIS_MAC, private=private, rules=rules)
     first = dataclasses.replace(inbound("m1", "Set that up."), outside=outside)
 
     async def body() -> tuple[Event, ...]:
@@ -90,9 +92,14 @@ def run_to_a_yes(
     return asyncio.run(body())
 
 
-def check_question(events: tuple[Event, ...], private: bool, outside: bool) -> None:
+def check_question(
+    events: tuple[Event, ...],
+    private: bool,
+    outside: bool,
+    clean_rule: str = "standing_change",
+) -> None:
     (asked,) = of_type(events, "approval_asked")
-    rule = "tainted_standing" if outside else "standing_change"
+    rule = "tainted_standing" if outside else clean_rule
     assert asked.payload["rule_id"] == rule
     # You are shown the marks, though the model never gave them.
     summary = str(asked.payload["summary"])
@@ -146,7 +153,7 @@ def test_a_skill_takes_its_session_s_outside_mark(
     kit = SkillKit(tmp_path)
     call = ToolCallPart(id="k1", name=PROPOSE_SKILL, arguments=SKILL)
     events = run_to_a_yes(kit.tool, call, False, outside)
-    check_question(events, False, outside)
+    check_question(events, False, outside, ASKS_FIRST.rules[-1].id)
     made = read_skill_file(kit.in_use(str(SKILL["name"])))
     assert isinstance(made, SkillFile) and made.outside is outside
 

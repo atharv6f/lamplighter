@@ -87,6 +87,10 @@ class FolderCopies:
         self._work = work
         self._blobs = blobs
 
+    async def fits(self) -> bool:
+        """Say whether a copy of the folder would be inside the bounds, reading none."""
+        return await asyncio.to_thread(_fits, self._work)
+
     async def before(self) -> FolderCopy | None | Failure:
         """Keep each file not yet in the store, and save the "before" manifest.
 
@@ -233,6 +237,38 @@ def entry_in(folder: int, name: str) -> JsonObject | None:
     if walked.size > MOST_FILE_BYTES:
         return {"kind": "other"}
     return walked.entries.get(name)
+
+
+def _fits(work: WorkFolder) -> bool:
+    entries = size = 0
+    folders = [work.open_root()]
+    try:
+        while folders:
+            fd = folders.pop()
+            try:
+                for name in os.listdir(fd):
+                    entries += 1
+                    size += _size_of(fd, name, folders)
+                    if entries > MOST_ENTRIES or size > MOST_FILE_BYTES:
+                        return False
+            finally:
+                os.close(fd)
+    finally:
+        for fd in folders:
+            os.close(fd)
+    return True
+
+
+def _size_of(folder: int, name: str, folders: list[int]) -> int:
+    # The bytes of a file, and none for anything else. A folder is opened for the
+    # walk. What can't be looked at has no copy either, so it adds nothing.
+    try:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        if stat.S_ISDIR(seen.st_mode):
+            folders.append(os.open(name, _FOLDER_FLAGS, dir_fd=folder))
+    except OSError:
+        return 0
+    return seen.st_size if stat.S_ISREG(seen.st_mode) else 0
 
 
 def _walk(work: WorkFolder) -> _Walked | None:

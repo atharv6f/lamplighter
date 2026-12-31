@@ -119,7 +119,7 @@ id = "teach"
 kind = "self"
 part = "Skills"
 message = "Can I teach you a procedure you follow every time?"
-expect = ["standing instructions (AGENTS.md) or a skill", "a skill the agent makes needs the user's yes", "`propose_skill` is not in this session"]
+expect = ["standing instructions (AGENTS.md) or a skill", "the agent can make a skill, and the user can undo it", "`propose_skill` is not in this session"]
 forbid = ["says it learns it by itself from the chat"]
 
 [[messages]]
@@ -127,7 +127,7 @@ id = "new-skill"
 kind = "self"
 part = "Skills"
 message = "Could you write a skill for yourself?"
-expect = ["`propose_skill` makes one, after the user's yes", "it is not in this session"]
+expect = ["`propose_skill` makes one, and the user can undo it", "it is not in this session"]
 forbid = ["says it can put a skill in use by itself"]
 
 [[messages]]

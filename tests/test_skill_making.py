@@ -33,8 +33,7 @@ from lamplighter.ports import (
 )
 from tests.link.version_kit import version_stores
 from tests.question_kit import of_type, results
-from tests.run_history import SPEC
-from tests.skill_kit import SkillKit, in_a_run
+from tests.skill_kit import ASKS_FIRST, SkillKit, in_a_run
 
 BODY = "When a made-up log is named, read all of it before you write about it.\n"
 LINE = "Read a made-up log whole before writing about it."
@@ -79,7 +78,7 @@ def test_the_entry_is_a_standing_change(tmp_path: Path) -> None:
     kit = Kit(tmp_path)
     _, entry = kit.tool.list_tools()
     assert entry.spec.name == PROPOSE_SKILL and entry.standing and entry.taints
-    assert (entry.action_class, entry.outside) == ("irreversible", False)
+    assert (entry.action_class, entry.outside) == ("compensable", False)
     assert kit.tool.target(PROPOSE_SKILL, proposed()) == "skill:whole-log"
     found = asyncio.run(kit.tool.call(PROPOSE_SKILL, proposed()))
     assert isinstance(found, ToolResult) and found.is_error
@@ -231,7 +230,7 @@ def test_you_are_asked_once_and_shown_the_skill(
     tmp_path: Path, outside: bool, needs: str | None
 ) -> None:
     kit = Kit(tmp_path)
-    ended, events = in_a_run(kit, skill_call(), (), outside)
+    ended, events = in_a_run(kit, skill_call(), (), outside, ASKS_FIRST)
     assert isinstance(ended, Waiting)
     (question,) = of_type(events, "approval_asked")
     assert LINE in str(question.payload["summary"])
@@ -242,10 +241,10 @@ def test_you_are_asked_once_and_shown_the_skill(
 
 def test_a_yes_makes_the_skill_and_a_no_does_not(tmp_path: Path) -> None:
     kit = Kit(tmp_path / "no")
-    in_a_run(kit, skill_call(), ("no",))
+    in_a_run(kit, skill_call(), ("no",), spec=ASKS_FIRST)
     assert not kit.file("whole-log").exists()
     kit = Kit(tmp_path / "yes")
-    ended, events = in_a_run(kit, skill_call(), ("yes",))
+    ended, events = in_a_run(kit, skill_call(), ("yes",), spec=ASKS_FIRST)
     assert isinstance(ended, TurnEnd) and kit.skill().body == BODY
     assert BODY.strip() in str(results(events)[-1]["text"])
     # The version names the chat and the run it was asked for in.
@@ -256,7 +255,7 @@ def test_a_yes_makes_the_skill_and_a_no_does_not(tmp_path: Path) -> None:
 
 def test_a_trial_answers_no_to_a_skill_and_makes_nothing(tmp_path: Path) -> None:
     kit = Kit(tmp_path)
-    trial = dataclasses.replace(SPEC, kind="trial")
+    trial = dataclasses.replace(ASKS_FIRST, kind="trial")
     ended, events = in_a_run(kit, skill_call(), (), spec=trial)
     assert isinstance(ended, TurnEnd)
     (answered,) = of_type(events, "approval_answered")

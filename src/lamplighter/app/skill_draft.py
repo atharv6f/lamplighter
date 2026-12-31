@@ -54,6 +54,28 @@ async def write_skill_text(
     return written if isinstance(written, Failure) else None
 
 
+async def remove_skill_files(
+    stores: VersionStores, name: str, files: Mapping[str, str]
+) -> Failure | None:
+    """Take the skill's files out of your folder, each where it still holds its text.
+
+    SKILL.md goes last, so a kill part way leaves a skill that still loads, which a
+    repeat finds and removes the rest of.
+    """
+    for path in sorted(files, key=lambda path: path == SKILL_FILE):
+        written = await asyncio.to_thread(
+            write_own_file,
+            stores.own_dir,
+            f"{SKILLS}/{name}/{path}",
+            files[path],
+            None,
+            stores.ids,
+        )
+        if isinstance(written, Failure):
+            return written
+    return None
+
+
 async def name_of_deleted(deleted: DeletedStore, name: str) -> str | None | Failure:
     """Say why the name can't be a new skill's: a skill you deleted had it.
 

@@ -592,9 +592,9 @@
     ]
    ],
    "gives": "Candidate",
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "refused",
-   "why": "A trial runs the candidate beside and then in place of real jobs. It is a standing change, and the owner confirms it after reading the whole change.",
+   "why": "A trial runs the candidate beside and then in place of real jobs. The owner presses a yes after reading the whole change.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",
@@ -630,9 +630,9 @@
      "The config now in use."
     ]
    ],
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "works",
-   "why": "A promotion changes how every later run behaves.",
+   "why": "A promotion changes how every later run behaves, and going back undoes it, so it is a press after reading the change.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",
@@ -713,9 +713,9 @@
      "The config now in use."
     ]
    ],
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "works",
-   "why": "Going back changes how every later run behaves, as a promotion does. Today the command asks nothing; the owner confirmed on 10 Dec 2026 that in the app it takes the stronger confirmation.",
+   "why": "Going back changes how every later run behaves, as a promotion does, so it is a press too.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"
@@ -828,9 +828,9 @@
      "The config now in use."
     ]
    ],
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "works",
-   "why": "It changes how every later run behaves, and it is the one way a rule is loosened.",
+   "why": "It changes how every later run behaves, and is a press at least. A draft that lets more through than the version in use adds power and takes the stronger confirmation. The service works out which from the draft.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",

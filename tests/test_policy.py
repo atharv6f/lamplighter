@@ -10,9 +10,11 @@ import pytest
 from lamplighter.app.policy_settings import SHIPPED_RULES
 from lamplighter.core.policy import (
     FROZEN_PATH,
+    JOB_SET_UP,
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
+    NO_UNDO,
     OTHERS_SEE,
     OTHERS_SKILL,
     PRIVATE_DETAIL,
@@ -25,6 +27,7 @@ from lamplighter.core.policy import (
     SHADOW_RUN,
     STANDING_CHANGE,
     STANDING_FLAGS,
+    STANDING_RULES,
     TAINTED_OUTWARD,
     TAINTED_STANDING,
     Decision,
@@ -32,6 +35,8 @@ from lamplighter.core.policy import (
     Rule,
     decide,
     in_protected,
+    needs_an_undo,
+    no_undo,
     table_decision,
     with_marks,
 )
@@ -395,7 +400,7 @@ def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
         "ask",
         STANDING_CHANGE,
-        "a job, skill or open folder outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -1137,9 +1142,84 @@ def test_allowing_every_command_never_lets_one_into_gits_folder(line: str) -> No
     allow = Rule("run_commands_shell", "allow", tool="shell")
     args: JsonObject = {"command": line}
     found = table_decision("shell", "irreversible", args, [allow]).decision
-    assert found == ("allow" if line == "git add ." else "ask")
+    assert found == "ask"
     other: JsonObject = {"command": "cat a.gitignore > b.git; ls .github"}
     assert table_decision("shell", "irreversible", other, [allow]).decision == "allow"
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("git status --short", "allow"),
+        ("git log -3", "allow"),
+        ("git commit -m 'Made up'", "ask"),
+        ("git -C notes status", "ask"),
+        ("git", "ask"),
+        ("cd notes && git push", "ask"),
+        ("rm -r drafts; ls", "allow"),
+        ("grep git notes.md", "allow"),
+    ],
+)
+def test_every_command_but_one_that_changes_git_goes_ahead(
+    line: str, found: str
+) -> None:
+    every = Rule("commands", "allow", tool="shell")
+    args: JsonObject = {"command": line}
+    assert table_decision("shell", "irreversible", args, [every]).decision == found
+    # Your word on one command is for just that, git and all.
+    words = shell_words(line)
+    if words is not None:
+        yours = Rule("yours", "allow", tool="shell", command=words)
+        assert table_decision("shell", "irreversible", args, [yours]).rule_id == "yours"
+
+
+def test_a_command_or_a_standing_change_allowed_by_the_table_needs_an_undo() -> None:
+    every = Rule("commands", "allow", tool="shell")
+    one = Rule("yours", "allow", tool="shell", command=("make",))
+    rules = (every, one, ALLOW_JOBS[0])
+    assert needs_an_undo("shell", "commands", rules)
+    assert needs_an_undo("shell", JOB_SET_UP, rules)
+    assert not needs_an_undo("shell", "yours", rules)
+    assert needs_an_undo("change_job", "anything", rules)
+    assert not needs_an_undo("write_file", "file_changes", rules)
+    assert no_undo("shell").rule_id == NO_UNDO
+    assert no_undo("change_skill").rule_id == STANDING_CHANGE
+
+
+CHANGES_OF_YOURS = ("propose_skill", "change_skill", "change_job")
+
+
+@pytest.mark.parametrize("tool", CHANGES_OF_YOURS)
+def test_a_change_of_a_skill_or_a_job_keeps_the_tables_answer(tool: str) -> None:
+    allow = (Rule("undone", "allow", action_class="compensable"),)
+    for context in (CLEAN, dataclasses.replace(TAINTED, others_skill=True)):
+        made = own_change(tool, context)
+        assert decide(made, standing(context), allow).rule_id == "undone"
+        asks = dataclasses.replace(standing(context), mode="ask")
+        assert decide(made, asks, allow).rule_id == MODE_ASK
+
+
+@pytest.mark.parametrize("tool", CHANGES_OF_YOURS)
+@pytest.mark.parametrize(
+    "context",
+    [
+        dataclasses.replace(TAINTED, steered=True),
+        dataclasses.replace(CLEAN, steered=True),
+        dataclasses.replace(CLEAN, in_job=True),
+        PRIVATE,
+    ],
+)
+def test_such_a_change_asks_when_others_words_or_no_one_there_led_to_it(
+    tool: str, context: PolicyContext
+) -> None:
+    allow = (Rule("undone", "allow", action_class="compensable"),)
+    found = decide(own_change(tool, context), standing(context), allow)
+    assert (found.decision, found.rule_id in STANDING_RULES) == ("ask", True)
+
+
+def own_change(tool: str, context: PolicyContext) -> Action:
+    marks: JsonObject = {"private": context.private, "outside": context.tainted}
+    return action(tool, "compensable", "job:tide-watch", args=marks)
 
 
 # A skill someone else wrote.

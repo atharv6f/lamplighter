@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.builtin_tools.undo import ON_ITS_PAGE
 from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.app import skill_writes
 from lamplighter.app.config_record import refused_config
@@ -39,7 +38,7 @@ from lamplighter.ports import (
 from tests.link.version_kit import rows_of, version_stores
 from tests.question_kit import of_type, results
 from tests.rollout_kit import candidate, gate_passed, override, shadow
-from tests.skill_kit import LETTERS, SkillKit, in_a_run
+from tests.skill_kit import ASKS_FIRST, LETTERS, WITH_UNDO, SkillKit, in_a_run
 
 OLD, NEW = "- Sign with a name.", "- Sign with first names."
 CHANGED_LETTERS = LETTERS.replace(OLD, NEW)
@@ -226,7 +225,7 @@ def test_the_tool_s_entry_and_target(tmp_path: Path) -> None:
     tool = Kit(tmp_path).tool
     entry, _ = tool.list_tools()
     assert entry.spec.name == CHANGE_SKILL and entry.standing and entry.taints
-    assert (entry.action_class, entry.outside) == ("irreversible", False)
+    assert (entry.action_class, entry.outside) == ("compensable", False)
     assert tool.target(CHANGE_SKILL, asked()) == "skill:letters"
     found = asyncio.run(tool.call(CHANGE_SKILL, asked()))
     assert isinstance(found, ToolResult) and found.is_error
@@ -452,11 +451,11 @@ def change_call() -> ToolCallPart:
 
 
 @pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "outside_text")])
-def test_you_are_asked_and_shown_both_lines(
+def test_when_you_are_asked_you_are_shown_both_lines(
     tmp_path: Path, outside: bool, needs: str | None
 ) -> None:
     kit = Kit(tmp_path)
-    ended, events = in_a_run(kit, change_call(), (), outside)
+    ended, events = in_a_run(kit, change_call(), (), outside, ASKS_FIRST)
     assert isinstance(ended, Waiting) and kit.in_use() == LETTERS
     (question,) = of_type(events, "approval_asked")
     assert OLD in str(question.payload["summary"])
@@ -467,12 +466,25 @@ def test_you_are_asked_and_shown_both_lines(
 
 def test_a_yes_changes_the_skill_and_a_no_does_not(tmp_path: Path) -> None:
     kit = Kit(tmp_path / "no")
-    in_a_run(kit, change_call(), ("no",))
+    in_a_run(kit, change_call(), ("no",), spec=ASKS_FIRST)
     assert kit.in_use() == LETTERS == kit.file("letters").read_text()
     kit = Kit(tmp_path / "yes")
-    ended, events = in_a_run(kit, change_call(), ("yes",))
+    ended, events = in_a_run(kit, change_call(), ("yes",), spec=ASKS_FIRST)
     assert isinstance(ended, TurnEnd) and kit.in_use() == CHANGED_LETTERS
     assert "tainted" not in results(events)[-1]
-    # The chat can't undo it, and says where you can.
+
+
+def test_a_change_you_asked_for_goes_ahead_with_an_undo(tmp_path: Path) -> None:
+    kit = Kit(tmp_path)
+    ended, events = in_a_run(kit, change_call(), (), spec=WITH_UNDO)
+    assert isinstance(ended, TurnEnd) and kit.in_use() == CHANGED_LETTERS
+    assert of_type(events, "approval_asked") == []
     [reply] = of_type(events, "reply_ready")
-    assert ON_ITS_PAGE in str(reply.payload["footer"])
+    assert "Undo at the Mac" in str(reply.payload["footer"])
+    assert "Cannot undo" not in str(reply.payload["footer"])
+
+
+def test_a_change_after_words_you_did_not_point_to_asks(tmp_path: Path) -> None:
+    kit = Kit(tmp_path)
+    ended, _ = in_a_run(kit, change_call(), (), outside=True, spec=WITH_UNDO)
+    assert isinstance(ended, Waiting) and kit.in_use() == LETTERS

@@ -1093,14 +1093,14 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " app's Memory page or in `lamplighter memory review`.",
         "- Skills: the user's standing instructions, if any, and skills are"
         " above. propose_skill makes a new skill and change_skill changes one,"
-        " each after the user's yes. It can be used at once, in this chat too.",
+        " and the user can undo it. It can be used at once, in this chat too.",
         "- Artifacts: documents, sheets, slides, whiteboards and pages that you"
         " make with the user, who opens and edits them in the app.",
         "- Jobs: the service runs the user's jobs on a schedule or on new"
         " email, with nobody watching. look_at_jobs tells what they are and"
         " what they found."
-        " propose_job adds one, change_job changes or pauses one, and run_job"
-        " runs one now, each after the user's yes.",
+        " propose_job adds one and run_job runs one now, each after the user's"
+        " yes, and change_job changes or pauses one.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
@@ -1760,6 +1760,21 @@ def stay_awake_asked(on: bool) -> str:
     if on:
         return "This Mac does not sleep while it is on power, so jobs run on time."
     return "This Mac may sleep while it is on power."
+
+
+# What a challenge says of when a yes takes macOS's own box, by the choice.
+AUTHENTICATION_ASKED = {
+    "sensitive": "Permanent deletion, automatic sending by jobs and new permissions"
+    " require authentication.",
+    "all": "Every approval requires authentication.",
+    "never": "No approval requires authentication.",
+}
+
+
+def emptied_for_good(things: int) -> str:
+    """Say in a challenge that emptying the list cannot be undone."""
+    named = "1 item is" if things == 1 else f"{things} items are"
+    return f"{named} permanently deleted. This can't be undone."
 
 
 def keep_here_asked(on: bool, held: int) -> str:

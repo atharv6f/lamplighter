@@ -1,8 +1,8 @@
-"""The `propose_skill` tool: a new skill written in a chat, in use after your yes.
+"""The `propose_skill` tool: a new skill written in a chat, and in use at once.
 
 It is kept to the rules of a skill you write yourself. The shorter limits of
 the self-improving loop are for a change that nobody reads before it is tried,
-and here you read it first.
+and here you see it in the chat, with an undo.
 """
 
 from collections.abc import Mapping
@@ -42,9 +42,9 @@ _MOST_CHARS = 40_000
 SPEC = ToolSpec(
     PROPOSE_SKILL,
     "Make a new skill: its name, the one line that says when to use it, and its"
-    " instructions. The person sees all of it and is asked for one yes. After it the"
-    " skill is in use at once, in this chat and every other. Write the whole skill in"
-    " one call.",
+    " instructions. It is in use at once, in this chat and every other, and the"
+    " person can undo it. If text from outside led to it, they are asked first."
+    " Write the whole skill in one call.",
     {
         "type": "object",
         "properties": {

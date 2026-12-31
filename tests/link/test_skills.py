@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app import skill_draft
 from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
@@ -44,6 +45,7 @@ from lamplighter.ports.owner_records import (
     SkillUse,
 )
 from tests.fake_clock import FakeClock
+from tests.link.act_kit import present
 from tests.link.test_skill_uses import saved_again
 from tests.link.version_kit import (
     VersionLink,
@@ -387,8 +389,7 @@ def test_a_new_skill_never_takes_the_name_of_a_deleted_one(tmp_path: Path) -> No
     assert said == (
         "You deleted a skill named careful. Bring it back, or pick another name."
     )
-    empty = deleted_mark(link)
-    link.act("deleted.empty", expect=empty)
+    empty_deleted(link)
     said = refused(save(link, OTHER_WORDS), "bad_skill").message.text
     assert said == "You had a skill named careful. Pick another name."
     # Removed again, it was gone already, and nothing of it is kept anew.
@@ -400,6 +401,14 @@ def deleted_mark(link: VersionLink) -> str:
     found = asyncio.run(deleted_list(link.context, DeletedListParams()))
     assert isinstance(found, DeletedListReturns), found
     return found.rev
+
+
+def empty_deleted(link: VersionLink) -> None:
+    """Empty the deleted things as they stand, with your yes."""
+    expect = deleted_mark(link)
+    confirm, _ = asked(link.act("deleted.empty", expect=expect), "strong")
+    found = link.act("deleted.empty", expect=expect, confirm=present(confirm))
+    assert found == {"emptied": 1, "at_pos": 0}
 
 
 def test_going_back_to_a_deleted_skill_s_text_is_refused(tmp_path: Path) -> None:
@@ -475,7 +484,7 @@ def test_a_skill_made_again_by_hand_is_kept_when_its_remove_is_cut_short(
     link = in_use_link(tmp_path)
     save(link)
     link.act("skill.remove", name="careful")
-    link.act("deleted.empty", expect=deleted_mark(link))
+    empty_deleted(link)
     # Made again, and in use at a later time than the delete.
     file = hand_made(link)
     link.stores.clock.wall += timedelta(days=1)  # type: ignore[attr-defined]
@@ -506,7 +515,7 @@ def test_a_remove_takes_the_references_before_the_skill_file(
         removed.append(name)
         return write_own_file(own_dir, name, *rest)
 
-    monkeypatch.setattr(skills, "write_own_file", noted)
+    monkeypatch.setattr(skill_draft, "write_own_file", noted)
     assert link.act("skill.remove", name="careful") == {"at_pos": 0}
     # A kill between the two leaves a skill that still loads.
     assert removed == [

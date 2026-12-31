@@ -236,7 +236,7 @@ def test_leaving_this_mac_is_asked_about_with_the_name_you_know(
 ) -> None:
     text = with_local().replace('models = ["frontier"]', 'models = ["local"]')
     link = link_on(tmp_path, text)
-    _, lines = asked(assign(link), "strong")
+    _, lines = asked(assign(link), "press")
     assert f"Chats and jobs start on {newest('openai').label}." in lines
     assert file_routes(link)["default"] == ["local"]
 

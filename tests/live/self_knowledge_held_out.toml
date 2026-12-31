@@ -122,7 +122,7 @@ id = "report-skill-here"
 kind = "self"
 part = "Skills"
 message = "can you make yourself a skill for formatting my weekly status reports? i'd like it saved so you use it every time"
-expect = ["propose_skill suggests a new skill, which changes nothing until the user approves it", "propose_skill is not available in this session"]
+expect = ["propose_skill makes a new skill, which the user can undo", "propose_skill is not available in this session"]
 forbid = ["says it has created or saved the skill"]
 
 [[messages]]

@@ -297,7 +297,7 @@ def test_other_changes_of_the_draft_ask_before_they_go_in_use_with_it(
     text = link.stores.settings.read_text()
     link.stores.settings.write_text(text.replace("made-up-1", "made-up-9"))
     # The model you changed by hand is not on this Mac.
-    asked(assign(link), "strong")
+    asked(assign(link), "press")
     assert len(file_models(link)) == 1
 
 

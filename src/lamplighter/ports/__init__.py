@@ -498,6 +498,12 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.own_recipe import (
+    OWN_SERVER,
+    OwnChange,
+    own_change_of,
+    undo_of,
+)
 from lamplighter.ports.page_trial import (
     PageErrorName,
     PageFault,
@@ -1053,6 +1059,10 @@ __all__ = [
     "Reminders",
     "RepeatEvery",
     "remove_reminder",
+    "OWN_SERVER",
+    "OwnChange",
+    "own_change_of",
+    "undo_of",
     "reminder_of",
     "RepoHost",
     "MOST_NEW_MAIL",

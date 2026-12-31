@@ -587,7 +587,7 @@ def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) ->
     )
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
     assert (code, screen) == (1, "")
-    assert errors == "policy.rules[4] (no_fetch): web_fech is not a listed tool\n"
+    assert errors == "policy.rules[5] (no_fetch): web_fech is not a listed tool\n"
 
 
 def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(

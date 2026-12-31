@@ -118,6 +118,7 @@ from lamplighter.app.opened_folders import (
     UndoInFolders,
 )
 from lamplighter.app.other_version import other_version
+from lamplighter.app.own_undo import OwnStores, OwnUndo
 from lamplighter.app.owner import (
     Owner,
     day_zone,
@@ -235,6 +236,7 @@ from lamplighter.ports import (
     BlobStore,
     Channel,
     Clock,
+    Compensator,
     ConfigStore,
     Conversations,
     DiskFolderStore,
@@ -1186,7 +1188,8 @@ class _Service:
         return await keys_settled(self._signing, self._teller, log)
 
     def _proofs(self) -> ProofsNow:
-        return NO_KEY if self._signing is None else self._signing.proofs()
+        proofs = NO_KEY if self._signing is None else self._signing.proofs()
+        return replace(proofs, asked_at=self._settings.get().authentication)
 
     async def _key_used(self, key_id: str, at: str) -> Failure | None:
         # Only a service with keys takes a signature, so only it counts one.
@@ -1389,6 +1392,7 @@ class _Service:
             waiting=waiting,
             carried=frozenset(working_sessions(self._readies)),
             proofs=self._proofs().for_questions,
+            asked_at=self._settings.get().authentication,
         )
 
     async def _link_status(self, safe: bool) -> Status | Failure:
@@ -1995,7 +1999,7 @@ class _Service:
             sign_in_state=self._sign_in_state,
             undoer=tooling.undoer,
             screen=models.screen,
-            compensator=tooling.connectors.compensator,
+            compensator=self._undone_by(tooling.connectors.compensator),
             place_names=tooling.connectors.place_names,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
@@ -2295,13 +2299,35 @@ class _Service:
             self._told_zone,
         )
 
+    def _undone_by(self, others: Compensator | None) -> Compensator:
+        # A change of a skill or a job is taken back here, and all else by `others`.
+        own = OwnStores(
+            skills=self._version_stores(),
+            jobs=self._opened.saved_jobs,
+            clock=self._parts.clock,
+            skills_changed=self._tell_of_versions,
+        )
+        return OwnUndo(own, others)
+
     def _skill_tools(self) -> tuple[ToolProvider, ...]:
-        # The tools that write a skill write your draft too. A service a test
-        # builds with no wiring has no settings file to read a draft from.
+        # The tools that write a skill write your draft too.
+        stores = self._version_stores()
+        if stores is None:
+            return ()
+        deleted = self._opened.stores.deleted
+        return (SkillTools(stores, deleted, self._tell_of_versions),)
+
+    def _tell_of_versions(self) -> None:
+        # A client with a page of any of these open hears of the change.
+        self._opened.signals.collections_changed(VERSION_COLLECTIONS)
+
+    def _version_stores(self) -> VersionStores | None:
+        # A service a test builds with no wiring has no settings file to read a
+        # draft from.
         wiring = self._parts.wiring
         if wiring is None:
-            return ()
-        stores = VersionStores(
+            return None
+        return VersionStores(
             settings=wiring.settings_file,
             own_dir=Path(self._config.context.own_dir),
             writes_done=writes_done_file(self._config.store.dir),
@@ -2311,9 +2337,6 @@ class _Service:
             clock=self._parts.clock,
             revision=self._parts.code_revision,
         )
-        # A client with a page of any of these open hears of the change.
-        told = partial(self._opened.signals.collections_changed, VERSION_COLLECTIONS)
-        return (SkillTools(stores, self._opened.stores.deleted, told),)
 
     async def _skill_problem(self, name: str) -> str | Failure | None:
         # A job runs on the active config, whatever the chat that sets it up
