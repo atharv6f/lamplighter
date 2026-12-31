@@ -264,6 +264,10 @@ def test_marks_added_one_by_one_have_the_same_limit() -> None:
     at = marked(marks=[OVER_50 | {"name": f"Mark {at}"} for at in range(20)])
     more = inserted(at, Place(the(at, "Receipts"), LAST), {"marks": [OVER_50]})
     assert "at most 20 marks" in problems(more)
+    # One of them again is no mark more.
+    again = {"marks": [OVER_50 | {"name": "Mark 3", "color": "blue"}]}
+    at = after(at, inserted(at, Place(the(at, "Receipts"), LAST), again))
+    assert len(tables(at)[0].marks) == 20
 
 
 def test_a_mark_without_an_answer_is_told_of_after_the_save() -> None:
@@ -278,9 +282,10 @@ def test_a_mark_without_an_answer_is_told_of_after_the_save() -> None:
 
 
 def test_a_column_a_mark_adds_up_keeps_its_type() -> None:
-    at = marked(marks=[OVER_50 | {"formula": "=SUM([Amount])>9"}])
-    plain = {"total": None, "type": "text"}
-    said = problems(rewritten(at, the(at, "Amount"), plain))
+    amount = {"name": "Amount", "type": "money", "currency": "$"}
+    mark = OVER_50 | {"formula": "=SUM([Amount])>9"}
+    at = made(json.dumps({"name": "A", "columns": [amount], "marks": [mark]}))
+    said = problems(rewritten(at, the(at, "Amount"), {"type": "text"}))
     assert "adds up Amount" in said
 
 
