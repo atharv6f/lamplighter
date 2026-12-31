@@ -66,6 +66,11 @@ def why_sent_back(
     return harness_texts.sent_back(reasons) if reasons else None
 
 
+def is_only_how_it_went(note: str) -> bool:
+    """Say whether a reply went back only as its job's run never said how it went."""
+    return note == harness_texts.sent_back((harness_texts.JOB_END_UNSAID,))
+
+
 def _days_look_wrong(
     text: str, view: RunView, effects: Sequence[Effect], heard: Heard
 ) -> str | None:

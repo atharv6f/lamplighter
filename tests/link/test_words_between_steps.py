@@ -85,3 +85,29 @@ def test_a_jobs_result_written_beside_its_ending_is_told_once(
     assert [each.text.text for each in replies] == [whole]
     # With nothing told before it, the text is all answer.
     assert (replies[0].answer or replies[0].text).text == last
+
+
+def _replies_of_a_job(*script: ScriptedReply) -> list[str]:
+    life = JobLife()
+    items = _items(life.events(life.run(*script)))
+    return [item.text.text for item in items if isinstance(item, ReplyItem)]
+
+
+def test_a_reply_that_may_be_cut_replaces_no_whole_result() -> None:
+    (call,) = ends().parts
+    beside = ScriptedReply((TextPart(RESULT), call), "tool_calls")
+    cut = RESULT.removesuffix(" euros a day.")
+    (text,) = _replies_of_a_job(beside, ScriptedReply((TextPart(cut),), "other"))
+    assert text.startswith(f"{RESULT}\n\n{cut}")
+
+
+def test_a_result_given_back_only_to_say_how_it_went_is_not_lost() -> None:
+    assert _replies_of_a_job(says(RESULT), ends(), says("Done.")) == [
+        f"{RESULT}\n\nDone."
+    ]
+    assert _replies_of_a_job(says(RESULT), ends(), says(RESULT)) == [RESULT]
+
+
+def test_a_reply_given_back_for_what_it_says_is_not_told() -> None:
+    claim = "I've saved the plan to plan.md."
+    assert _replies_of_a_job(says(claim), ends(), says("Done.")) == ["Done."]

@@ -47,6 +47,11 @@ def is_cut(reply: Reply) -> bool:
     return stopped and not tool_calls(reply)
 
 
+def may_be_cut(reply: Reply) -> bool:
+    """Say whether the reply stopped for a reason the server did not name."""
+    return isinstance(reply.end, StopEvent) and reply.end.reason == "other"
+
+
 def is_refused(reply: Reply) -> bool:
     """Say whether the model declined to answer."""
     return isinstance(reply.end, StopEvent) and reply.end.reason == "refused"

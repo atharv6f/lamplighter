@@ -140,7 +140,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 - A page you open from a button. The address was yours or the web's, but a web page can link to a harmful one. The site is shown on the button's line, so read it before you press.
 - A picture in a page the model writes in one of your accounts, such as a Notion page. Its address can carry your words, and they leave the Mac when the service or you load the picture. Such a page asks first only when others can see it.
 - Data that leaves by an outward action you approve. The question shows the full address, so check it.
-- A page that changes what the model tells you. Taint stops actions, not words. A reply can be wrong because a page lied.
+- A page that changes what the model tells you. Taint stops actions, not words. A reply can be wrong because a page lied. The reply of a job also leaves out a text the model wrote on its way, when a later one tells each of its lines, with the same numbers and names. What was left out stands with the run's steps in the app.
 - A program on the Mac running as you, which can read the key from the Keychain.
 - A program on the Mac running as you, which can ask Lamplighter's small app for Reminders to add a reminder. It can also have a reminder of Lamplighter's taken out, if it knows that one's key. The small app reads no reminder's words out to anyone.
 - A reminder that others see. It goes in your usual list in Reminders, and macOS doesn't tell an app whether you share that list. If you do, the people you share it with see the reminder too, and nothing asks you first.

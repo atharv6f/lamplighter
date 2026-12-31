@@ -2,7 +2,7 @@
 
 import pytest
 
-from lamplighter.core.told_again import is_told_again, without_what_comes_again
+from lamplighter.core.told_again import without_what_comes_again
 
 DIGEST = """Three mails need you today.
 - Priya asks whether Thursday at 15:00 suits the painter.
@@ -52,8 +52,50 @@ def test_a_result_told_again_in_two_later_texts_is_left_out() -> None:
     assert without_what_comes_again([DIGEST, head], tail) == (head,)
 
 
-def test_a_short_text_goes_only_when_the_same_words_stand_alone_again() -> None:
-    assert is_told_again("Nothing new.", "Nothing new.")
-    assert is_told_again("Nothing new.", "I looked.\n\nNothing new.")
-    # An answer, not a repeat, though the later text has its words too.
-    assert not is_told_again("Yes, Thursday.", "Thursday suits, yes, says Priya.")
+@pytest.mark.parametrize(
+    "own",
+    [
+        "Warning: do not pay Marcus, his mail looks forged.",
+        "The transfer to Marcus did not go through.",
+        "I could not read Ann's mail.",
+        "Pay 9800 EUR to Bo.",
+        "The landlord needs someone at home before tonight.",
+        "No.",
+    ],
+)
+def test_a_result_with_a_line_of_its_own_stays(own: str) -> None:
+    for said in (f"{DIGEST}\n{own}", f"{own} {DIGEST}"):
+        assert without_what_comes_again([said], DIGEST) == (said,)
+
+
+@pytest.mark.parametrize(
+    ("said", "last"),
+    [
+        # The same words, and another name, another number or the other way round.
+        ("Priya needs you tonight.", "Marcus needs you tonight."),
+        ("The mill is free and costs 300 euros.", "The mill is free, costs 450 euros."),
+        ("The painter did not come today.", "The painter did come today."),
+        # Each line alone holds too little.
+        ("The painter came and wants money today.", "The painter came.\nMoney today."),
+        (
+            "1. 房东需要您回家\n2. 图书馆的书到期了",
+            "1. 明天的火车晚点\n2. 天气很好",
+        ),
+    ],
+)
+def test_what_only_looks_the_same_stays(said: str, last: str) -> None:
+    assert without_what_comes_again([said], last) == (said,)
+
+
+@pytest.mark.parametrize(
+    ("said", "last"),
+    [
+        ("Nothing new.", "Nothing new."),
+        ("Nothing new.", "I looked.\n\nNothing new."),
+        ("今天没有新消息", "今天没有新消息"),
+        ("It never came.", "It never came."),
+        ("---\nThe mill is free.", "The mill is free."),
+    ],
+)
+def test_a_short_text_told_again_goes(said: str, last: str) -> None:
+    assert without_what_comes_again([said], last) == ()

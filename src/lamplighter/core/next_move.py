@@ -79,6 +79,7 @@ from lamplighter.core.reply_shape import (
     is_refused,
     is_stopped,
     is_whole,
+    may_be_cut,
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
@@ -112,7 +113,6 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     SavedProof,
-    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
@@ -1536,9 +1536,9 @@ def _said(view: RunView, reply: Reply) -> str:
     # tells you: a reply may answer a question, then call a tool, and say
     # only what the tool did at the end.
     said, shown = view.said_before, _shown(reply)
-    if view.trigger in JOB_TRIGGERS:
+    if view.trigger in JOB_TRIGGERS and not may_be_cut(reply):
         # A job's model is asked for its whole reply after it said how the job went,
-        # and often had written it already.
+        # and often had written it already. One that may be cut replaces nothing.
         said = without_what_comes_again(said, shown)
     return "\n\n".join(text for text in (*said, shown) if text)
 
@@ -1547,7 +1547,7 @@ def _shown(reply: Reply) -> str:
     # A reply that stopped for a reason the server did not name may be
     # whole or not, so it is sent with a line saying it may be cut.
     text = final_text(reply)
-    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+    if may_be_cut(reply):
         return f"{text}\n\n{CUT_REPLY_LINE}"
     return text
 

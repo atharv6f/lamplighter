@@ -472,6 +472,28 @@ def test_the_answer_of_a_job_is_its_last_text_whatever_its_reply_left_out(
     assert _item(fold(state, event), ReplyItem).answer == marked(last, "model")
 
 
+@pytest.mark.parametrize(
+    ("last", "text", "answer"),
+    [
+        # Saved before a job's reply left anything out.
+        (RESULT, f"{RESULT}\n\n{RESULT}\n\n{RESULT}", RESULT),
+        # Stopped as it wrote the result once more, and stopped between two steps.
+        (RESULT[:60], f"{RESULT}\n\n{RESULT}\n\n{RESULT[:60]}", RESULT[:60]),
+        ("", f"{RESULT}\n\n{RESULT}", ""),
+    ],
+)
+def test_the_answer_of_a_job_whose_reply_left_nothing_out_is_its_last_text(
+    last: str, text: str, answer: str
+) -> None:
+    log = Log()
+    state = fold(_started(log, "job"), log.run(trigger="job")).fold
+    newest = NewestReply(seq=9, calls=(), said="", last_words=last)
+    state = replace(state, said=(RESULT, RESULT), reply=newest)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, "text": text})
+    assert _item(fold(state, event), ReplyItem).answer == marked(answer, "model")
+
+
 def test_a_reply_of_a_run_whose_steps_hold_no_words_is_all_answer() -> None:
     log = Log()
     assert _item(fold(_started(log), _ready(log)), ReplyItem).answer is None

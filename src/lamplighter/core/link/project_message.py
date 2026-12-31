@@ -199,9 +199,12 @@ def _above_question(words: str, choice: records.ChoiceItem) -> str:
 
 def _answer_alone(words: str, fold: SessionFold) -> records.MarkedText | None:
     said = fold.said
-    if fold.run is not None and fold.run.trigger in JOB_TRIGGERS:
-        # A job's reply left out what a later text of its run told again.
-        last = "" if fold.reply is None else fold.reply.last_words
+    last = "" if fold.reply is None else fold.reply.last_words
+    all_of_it = "\n\n".join(text for text in (*said, last) if text)
+    of_a_job = fold.run is not None and fold.run.trigger in JOB_TRIGGERS
+    if of_a_job and not words.startswith(all_of_it):
+        # A job's reply left out what a later text of its run told again. One of a
+        # run you stopped, or that may be cut, or an older one, left nothing out.
         said = without_what_comes_again(said, last)
     return _after_steps(words, said)
 
