@@ -133,7 +133,7 @@ Who can change them:
 | The system prompt | In the settings | No | No: the settings folder is protected |
 | The texts that come with the code | Only by changing the code | No | No: the checkout is protected |
 | `AGENTS.md` | Yes | No | No: your own folder is protected |
-| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, makes a skill with `propose_skill`, and changes lines of a skill in use with `change_skill`, each only on your yes. Either is used at once, also in the chat it was asked for in. A chat kept on this Mac does so too, and the question says that every chat can then use it |
+| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, makes a skill with `propose_skill`, and changes lines of a skill in use with `change_skill`, each with an undo in the chat. It asks you first when text from outside may have led to it. Either is used at once, also in the chat it was asked for in. A chat kept on this Mac does so too, and the question says that every chat can then use it |
 | The memory index | With `lamplighter memory` | No | With `remember` and `forget`, some held for your review |
 
 A run started under some texts is never carried on under others. The texts that come with the code are part of the config id, so a new revision that changes them ends a run left open across the upgrade, as a change to the settings does.
