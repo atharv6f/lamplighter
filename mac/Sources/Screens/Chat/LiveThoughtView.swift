@@ -65,9 +65,13 @@ private struct LastLines<Content: View>: View {
             .clipped()
             .mask {
                 VStack(spacing: 0) {
+                    // Between two paragraphs only the feet of a line are left at the
+                    // top, and those are hidden whole.
                     LinearGradient(
-                        colors: [whole > most ? .clear : .black, .black], startPoint: .top,
-                        endPoint: .bottom
+                        stops: [
+                            .init(color: whole > most ? .clear : .black, location: 0.35),
+                            .init(color: .black, location: 1),
+                        ], startPoint: .top, endPoint: .bottom
                     )
                     .frame(height: lineHeight)
                     Color.black
