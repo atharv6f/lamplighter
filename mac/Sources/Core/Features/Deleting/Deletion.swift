@@ -70,6 +70,9 @@ public enum DeletableName: Sendable, Equatable {
     var state: ActState { get }
     /// Why it can't be deleted yet. Nil when it can.
     var notYet: AppWords? { get }
+    /// What was to go too and is still there, once the rest is deleted. Nil when
+    /// nothing is.
+    var leftBehind: AppWords? { get }
     /// The owner said yes. Returns once the act has its answer, or none.
     func delete() async
 }
@@ -77,6 +80,9 @@ public enum DeletableName: Sendable, Equatable {
 extension Deletion {
     /// Its one act's state.
     public var state: ActState { control.state }
+
+    /// Nil: one act deletes it all or nothing.
+    public var leftBehind: AppWords? { nil }
 }
 
 /// A deletion whose act needs nothing but what it deletes.
@@ -108,13 +114,6 @@ public final class PlainDeletion<
     public func delete() async {
         await control.press(params)
     }
-}
-
-/// The deletion of a job.
-@MainActor public func deletion(ofJob job: JobId, acts: ActRunner) -> any Deletion {
-    PlainDeletion(
-        of: .job(job), named: .record(jobsName(job)), by: Calls.jobRemove,
-        JobRemoveParams(job: job), acts: acts)
 }
 
 /// The deletion of a new job, or of a change to one, that is not saved.

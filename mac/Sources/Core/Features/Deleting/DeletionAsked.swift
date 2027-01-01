@@ -43,11 +43,12 @@ import Observation
     /// was saved: the stream keeps the page behind it true, and after a
     /// dropped connection every page is read again.
     public func came(to state: ActState, navigation: Navigation) {
-        guard let thing = asked?.deletion.thing else { return }
+        guard let deletion = asked?.deletion else { return }
         switch state {
         case .done:
-            end()
-            navigation.deleted(thing)
+            // What was to go too and stayed is said first, until the owner closes it.
+            if deletion.leftBehind == nil { end() }
+            navigation.deleted(deletion.thing)
         case .ended(.forgotten):
             end()
         default: break

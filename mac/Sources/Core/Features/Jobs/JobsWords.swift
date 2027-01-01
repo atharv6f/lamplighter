@@ -54,6 +54,10 @@ public enum JobsWords {
     public static let resume: AppWords = "Resume"
     /// Lets a job that is over go on.
     public static let startAgain: AppWords = "Start it again"
+    /// Ends the job.
+    public static let end: AppWords = "End"
+    /// Under that, what it does.
+    public static let endNote: AppWords = "Stops, and moves to Finished"
     /// Opens the chat the job was set up in.
     public static let openFirstChat: AppWords = "Open the first chat"
     /// Over what the job did, newest first.

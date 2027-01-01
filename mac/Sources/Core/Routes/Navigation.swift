@@ -213,6 +213,7 @@ import Words
     public func deleted(_ thing: Deletable) {
         switch (thing, current) {
         case (.job(let gone), .job(let shown, result: _)) where shown == gone: openTop(.jobs)
+        case (.job(let gone), .jobHow(let shown)) where shown == gone: openTop(.jobs)
         case (.skill(let gone), .skill(let shown)) where shown == gone: openTop(.skills)
         case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
         case (.artifact(let gone, _), .artifact(let session, let shown)) where shown == gone:

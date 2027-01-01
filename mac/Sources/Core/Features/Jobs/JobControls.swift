@@ -1,6 +1,7 @@
 // What a job's page can do: turn the job off, which takes power away and is a
 // press; turn it back on, which gives it standing power again and always takes
-// the stronger confirmation; and run it once now. Turning it on carries the
+// the stronger confirmation; and run it once now. It can also end the job, which a press
+// undoes for one that runs again and again. Turning it on carries the
 // mark of the job as the page drew it, so a job that changed since is not
 // turned on unseen. Undoing its last change carries that mark too. The page also tells the service that the owner has seen the
 // result it shows. For the newest that takes "New" from the job's card.
@@ -15,6 +16,8 @@ import Observation
     public let pausing: ActControl<JobPauseParams, JobPauseReturns>?
     /// Turns it back on.
     public let resuming: ActControl<JobResumeParams, JobResumeReturns>?
+    /// Ends it.
+    public let ending: ActControl<JobEndParams, JobEndReturns>?
     /// Runs it once now, beside its schedule.
     public let runningNow: ActControl<JobRunNowParams, JobRunNowReturns>?
     /// Puts it back as it was before its last change.
@@ -32,6 +35,7 @@ import Observation
         self.job = job
         pausing = acts?.control(for: Calls.jobPause)
         resuming = acts?.control(for: Calls.jobResume)
+        ending = acts?.control(for: Calls.jobEnd)
         runningNow = acts?.control(for: Calls.jobRunNow)
         puttingBack = acts?.control(for: Calls.jobPutBack)
         seeing = acts?.control(for: Calls.runMarkSeen)
@@ -49,6 +53,7 @@ import Observation
     public func leave() {
         resuming?.leave()
         pausing?.leave()
+        ending?.leave()
         runningNow?.leave()
         puttingBack?.leave()
         seeing?.leave()
@@ -65,6 +70,11 @@ import Observation
         } else {
             await pausing?.press(JobPauseParams(job: job))
         }
+    }
+
+    /// "End". Its runs and all it made stay.
+    public func end() async {
+        await ending?.press(JobEndParams(job: job))
     }
 
     /// "Undo the last change". The service answers with what comes back, and the

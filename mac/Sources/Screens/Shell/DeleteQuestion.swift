@@ -142,7 +142,7 @@ struct DeleteEntry: View {
     }
 }
 
-/// "Delete this job?"
+/// "Delete this job?", and for one whose page couldn't go with it, that it stayed.
 private struct DeleteQuestion<Asked: Deletion>: View {
     let deletion: Asked
     let context: ScreenContext
@@ -153,32 +153,45 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         } line: {
             VStack(alignment: .leading, spacing: Space.related) {
                 if let name = deletion.name { DeletedName(name: name) }
-                consequence
+                if let leftBehind = deletion.leftBehind {
+                    Phrase(leftBehind, .askWhy)
+                } else {
+                    consequence
+                }
                 PageActAfter(control: deletion.control, pressAgain: nil)
                 if deletion.state == .ended(.notSent) {
                     Phrase(DeletingWords.notSent, .askWhy)
                 }
             }
         } actions: {
-            ActButton(
-                DeletingWords.cancel, kind: .line, state: .ready, action: context.cancelDelete
-            )
-            // Escape reaches it wherever Tab took the keyboard. The question
-            // itself hears the key only while it holds the keyboard.
-            .keyboardShortcut(.cancelAction)
-            // Sent, so there is nothing left to cancel.
-            .disabled(isSending)
-            ActButton(
-                deletion.thing.yes, kind: .remove,
-                state: isSending ? .sending : .ready, action: press
-            )
-            // Not at an end without being on its way: no answer came, and the
-            // lines above offer to try again.
-            .disabled(deletion.notYet != nil || !deletion.state.isAtAnEnd)
+            if deletion.leftBehind != nil { closes } else { answers }
         }
         .ignoresSafeArea()
         // However it was done: at once, or after "Try again".
         .onChange(of: deletion.state) { _, state in context.deleteCame(to: state) }
+    }
+
+    private var closes: some View {
+        ActButton(DeletingWords.close, kind: .line, state: .ready, action: context.cancelDelete)
+            .keyboardShortcut(.cancelAction)
+    }
+
+    @ViewBuilder private var answers: some View {
+        ActButton(
+            DeletingWords.cancel, kind: .line, state: .ready, action: context.cancelDelete
+        )
+        // Escape reaches it wherever Tab took the keyboard. The question
+        // itself hears the key only while it holds the keyboard.
+        .keyboardShortcut(.cancelAction)
+        // Sent, so there is nothing left to cancel.
+        .disabled(isSending)
+        ActButton(
+            deletion.thing.yes, kind: .remove,
+            state: isSending ? .sending : .ready, action: press
+        )
+        // Not at an end without being on its way: no answer came, and the
+        // lines above offer to try again.
+        .disabled(deletion.notYet != nil || !deletion.state.isAtAnEnd)
     }
 
     /// What happens with it, or why it can't go yet. For a skill also the
@@ -189,6 +202,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             Phrase(notYet, .askWhy)
         } else {
             Phrase(deletion.thing.consequence, .askWhy)
+            if let job = deletion as? JobDeletion {
+                JobPageToo(deletion: job, context: context)
+            }
             if case .skill(let skill) = deletion.thing {
                 JobsStopWithoutLine(skill: skill, context: context)
             }
@@ -205,6 +221,36 @@ private struct DeleteQuestion<Asked: Deletion>: View {
 
     private func press() {
         Task { await deletion.delete() }
+    }
+}
+
+/// The switch that deletes the page a job keeps up to date with it. Nothing for a job
+/// that keeps none, or one whose page was deleted already.
+private struct JobPageToo: View {
+    @Bindable var deletion: JobDeletion
+    let context: ScreenContext
+
+    private var read: JobGetParams { JobGetParams(job: deletion.job) }
+
+    var body: some View {
+        // A stack holds the read, since a job not read yet has no view.
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            if let kept, let words = JobDeletionWords.also(kept) {
+                Toggle(isOn: $deletion.withPage) { Phrase(words, .askWhy) }
+                    .toggleStyle(.canvasSwitch)
+                    .disabled(!deletion.state.isAtAnEnd)
+                if kept == .page { Phrase(JobDeletionWords.sheetStays, .note) }
+            }
+        }
+        .padding(.top, Space.related)
+        .holdingRead(Calls.jobGet, read, in: context.source.loader)
+    }
+
+    private var kept: ArtifactType? {
+        guard case .loaded(let answer) = context.source.loader.state(Calls.jobGet, read),
+            answer.job.keeps != nil
+        else { return nil }
+        return answer.kept?.artifact.type
     }
 }
 

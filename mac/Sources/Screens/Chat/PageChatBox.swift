@@ -49,15 +49,18 @@ struct PageChatBox<After: View, Controls: View>: View {
 struct PageChatStartBox<Controls: View>: View {
     let prompt: AppWords
     @Bindable var start: PageChatStart
+    /// A chat the page is about already, which the message then goes into.
+    let goingOnIn: SessionId?
     let context: ScreenContext
     @ViewBuilder let controls: Controls
 
     init(
-        _ prompt: AppWords, start: PageChatStart, context: ScreenContext,
-        @ViewBuilder controls: () -> Controls = { EmptyView() }
+        _ prompt: AppWords, start: PageChatStart, goingOnIn: SessionId? = nil,
+        context: ScreenContext, @ViewBuilder controls: () -> Controls = { EmptyView() }
     ) {
         self.prompt = prompt
         self.start = start
+        self.goingOnIn = goingOnIn
         self.context = context
         self.controls = controls()
     }
@@ -79,9 +82,9 @@ struct PageChatStartBox<Controls: View>: View {
         .holdingModels(in: context.source.loader)
     }
 
-    /// What the page's thing goes to. The chat over the box was told already.
+    /// What the page's thing goes to. A chat that goes on was told already.
     private var sendsOut: AccountLine? {
-        start.answer == nil ? context.source.loader.sendsOut(start.thing) : nil
+        start.answer == nil && goingOnIn == nil ? context.source.loader.sendsOut(start.thing) : nil
     }
 
     private var stop: (() -> Void)? {
@@ -91,7 +94,7 @@ struct PageChatStartBox<Controls: View>: View {
 
     private func send() {
         let sendOut = sendsOut != nil
-        Task { await start.send(sendOut: sendOut) }
+        Task { await start.send(sendOut: sendOut, to: goingOnIn) }
     }
 }
 
