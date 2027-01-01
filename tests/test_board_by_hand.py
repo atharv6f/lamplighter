@@ -7,6 +7,7 @@ from itertools import count
 import pytest
 
 from lamplighter.adapters.whiteboards import WhiteboardForm
+from lamplighter.core.artifact_changes import Edited, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import ArtifactAt, JsonObject, JsonValue, NewPartId, Unreadable
 from tests.artifact_kit import part_id
@@ -157,6 +158,28 @@ def test_a_chat_is_told_what_stands_by_what_and_no_place() -> None:
     assert shown(done(after, {"boxes": moved}))["drawings"][0]["near"] == "b5"
 
 
+def test_a_board_drawn_by_hand_can_be_copied_as_it_was_read() -> None:
+    at = board()
+    looks: JsonObject = {
+        part(at, "b4").part_id: {"at": place(600, 0)},
+        part(at, "b6").part_id: {"at": place(610, 90)},
+    }
+    drawn: JsonObject = {"drawings": [{"points": [[600, 0], [640, 9]]}]}
+    after = done(at, {"boxes": looks, "add": drawn})
+    read = asyncio.run(FORM.shown(after, None))
+    assert '"near"' in read and '"drawings"' in read and '"groups"' in read
+    words = part(after, "b4").body["text"]
+    new = read.replace(f'"text": "{words}"', '"text": "Ring them"')
+    change: JsonObject = {"do": "replace", "old": read, "new": new}
+    edited = asyncio.run(
+        edits_for({"whiteboard": FORM}, after, since(after, after), [change], new_ids())
+    )
+    assert isinstance(edited, Edited), edited
+    now = with_edits(after, edited.edits)
+    assert part(now, "b4").body["text"] == "Ring them"
+    assert now.parts[-1] == after.parts[-1]
+
+
 def test_a_chat_s_change_leaves_places_colors_and_drawings() -> None:
     at = board()
     looks: JsonObject = {part(at, "b3").part_id: {"at": place(1, 2), "color": "rose"}}
@@ -175,7 +198,9 @@ def test_a_full_board_and_a_key_that_is_taken_are_refused() -> None:
     }
     assert by_hand(at, {"add": many}) == "A board has at most 60 boxes."
     twice: JsonObject = {"boxes": [{"id": "b1", "text": "x", "at": place(0, 0)}]}
-    assert by_hand(at, {"add": twice}) == "There are two boxes with the id b1."
+    assert by_hand(at, {"add": twice}) == (
+        "There is a box b1 already. Give a new one an id of its own, such as b7."
+    )
     lines: list[JsonValue] = [{"points": [[0, 0], [1, 1]]}] * 201
     assert by_hand(at, {"add": {"drawings": lines}}) == (
         "A board has at most 200 drawings."

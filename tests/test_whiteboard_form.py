@@ -304,7 +304,7 @@ def test_more_is_put_into_a_group_and_may_join_what_is_there() -> None:
     assert part(after, "b7").parent == group.part_id
     assert len(after.parts) == len(at.parts) + 2
     assert insert({"boxes": [{"id": "b1", "text": "Again"}]}) == Unreadable(
-        ("There are two boxes with the id b1.",)
+        ("There is a box b1 already. Give a new one an id of its own, such as b7.",)
     )
     assert insert({}) == Unreadable(("Give the boxes or arrows to add.",))
     many = [{"id": f"n{number}", "text": "More"} for number in range(60)]

@@ -74,6 +74,17 @@ class TabbedForm:
         """Give a tab with all in it, or what the part's own form says."""
         return self._reach(at, part_id, lambda form, view: form.scope(view, part_id))
 
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        """Give each tab with this name or of this type, and each part in one."""
+        if not tabs_of(at):
+            return self.forms[self.own].called(at, name)
+        said, found = name.casefold(), list[str]()
+        for tab in tabs_of(at):
+            if said in (tab.type, tab.name.casefold(), f"tab {tab.name}".casefold()):
+                found.append(tab.part_id)
+            found += self.forms[tab.type].called(tab_view(at, tab), name)
+        return tuple(found)
+
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give a tab with all in it, or what the part's own form says."""
         return self._reach(at, part_id, lambda form, view: form.carried(view, part_id))
