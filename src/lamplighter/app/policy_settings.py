@@ -102,16 +102,16 @@ def check_rules(rules: Sequence[Rule], entries: Mapping[str, ToolEntry]) -> None
     lists none, so the same settings must start every chat. Its class is
     checked whenever it is listed. A helper's tool passes too: whether it is
     listed follows the settings of the browser and the helpers, and a rule that
-    refuses websites must still stand when one is switched on.
+    refuses websites must still stand when one is switched on. So does a shell's,
+    since the settings that ship have a rule for it and not every set of tools has one.
     """
     for place, rule in enumerate(rules, start=1):
         if rule.tool is None:
             continue
         where = f"policy.rules[{place}] ({rule.id})"
         entry = entries.get(rule.tool)
-        if entry is None and (
-            is_connector_name(rule.tool) or rule.tool in _HELPER_TOOLS
-        ):
+        own = rule.tool in _HELPER_TOOLS or rule.tool in _SHELL_TOOLS
+        if entry is None and (own or is_connector_name(rule.tool)):
             continue
         if entry is None:
             raise ValueError(f"{where}: {rule.tool} is not a listed tool")
@@ -231,5 +231,6 @@ def _check_first(where: str, first: str) -> None:
 SHIPPED_RULES = (
     Rule("reads", "allow", action_class="read"),
     Rule("file_changes", "allow", action_class="reversible_write"),
+    Rule("commands", "allow", tool="shell"),
     Rule("changes_with_an_undo", "allow", action_class="compensable"),
 )

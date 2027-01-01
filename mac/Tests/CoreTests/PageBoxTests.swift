@@ -27,6 +27,27 @@ import Testing
     for route in without { #expect(pageBoxPrompt(route) == nil, "\(route)") }
 }
 
+@Test(
+    arguments: [
+        (Route.sentAndChanged, BoxPage.sentAndChanged),
+        (.sentOne(EffectId(rawValue: 1)), .sentAndChanged),
+        (.connections, .connections), (.connector(server: "gmail"), .connections),
+        (.settings(.deleted), .deleted), (.settings(.models), .settings),
+        (.settings(.permissions), .settings), (.status, nil),
+        (.folder(FolderId(rawValue: "f")), nil),
+    ] as [(Route, BoxPage?)])
+func aBoxKnowsWhichPageItIsOn(route: Route, page: BoxPage?) {
+    #expect(BoxPage(route) == page)
+}
+
+@Test func theBoxesOfItsOwnPagesSayWhatCanBeAsked() {
+    #expect(pageBoxPrompt(.connections) == "Ask, or connect something")
+    #expect(pageBoxPrompt(.settings(.models)) == "Ask, or change a setting")
+    #expect(pageBoxPrompt(.settings(.deleted)) == "Ask Lamplighter")
+    #expect(pageBoxPrompt(.sentAndChanged) == "Ask about anything it did")
+    #expect(pageBoxPrompt(.sentOne(EffectId(rawValue: 1))) == "Ask about this")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aChatStartedOnAFoldersPageIsFiledThere()
     async throws
 {

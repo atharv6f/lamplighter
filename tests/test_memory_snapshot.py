@@ -117,6 +117,7 @@ def test_the_first_run_saves_the_index_before_run_started() -> None:
         "hash": hashlib.sha256(built.text.encode("utf-8")).hexdigest(),
         "private": False,
         "budget_tokens": 2_000,
+        "skills": [],
     }
     # Both are about the person and confirmed at once, so the id decides.
     assert built.listed == (TEA.id, FISH.id)

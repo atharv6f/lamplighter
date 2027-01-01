@@ -15,7 +15,7 @@ enum SkillsViews {
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = [
-        pickList, picked, homePickList, homePicked, byTheCard,
+        pickList, picked, homePickList, homePicked,
     ]
     /// The bodies it plugs into the ask card.
     @MainActor static let cardBodies: [CardBodyLine] = [cardBody]

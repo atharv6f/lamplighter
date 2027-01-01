@@ -614,14 +614,14 @@ def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools is about 17,500 tokens at 1 byte a token,
-    # which is over a limit of 14,000. At 2 bytes a token the front is half as
-    # large, about 8,750, and one and a half of them fit in the same limit.
-    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 14_000")
+    # The front of the built-in tools is about 18,700 tokens at 1 byte a token,
+    # which is over a limit of 14,500. At 2 bytes a token the front is half as
+    # large, about 9,350, and one and a half of them fit in the same limit.
+    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 14_500")
     one = least.replace("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 1")
-    with pytest.raises(ValueError, match="can take 14000 tokens at once"):
+    with pytest.raises(ValueError, match="can take 14500 tokens at once"):
         load_config(write(tmp_path, one))
-    assert load_config(write(tmp_path, least)).context.max_prompt_tokens == 14_000
+    assert load_config(write(tmp_path, least)).context.max_prompt_tokens == 14_500
 
 
 def test_the_smallest_window_a_model_can_have_holds_the_shipped_front(

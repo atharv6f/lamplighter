@@ -66,7 +66,6 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     Deps,
@@ -108,7 +107,7 @@ from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
-from tests.settings_text import with_profile
+from tests.settings_text import GOOD, with_profile
 from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 from tests.stub_tools import StubTools
 from tests.test_rollout_rule import RULE_FILE
@@ -345,14 +344,12 @@ def served(
 
     rollout = in_use(config)
     configs = InMemoryConfigStore(refused_config)
-    skills = SkillProposals(rollout, configs, clock, ids, REVISION, str(folder))
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
         job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
             folder, saved, zone, phone, accounts, skill, places, clock
         ),
-        skill_tools=skills,
         clock=clock,
         ids=ids,
         name_finder=FakeNameFinder(),
@@ -442,17 +439,17 @@ def wired_as_main(made: Served) -> Served:
     )
 
 
-def wired_to_watch(made: Served) -> Served:
+def wired_to_watch(made: Served, settings: str = GOOD) -> Served:
     """Give the service `made` wired as `main` does, but for the version in use.
 
     A watch reads the mark of every page, and the version's pages read the
     config in use from the store and your draft from the settings file. The
     config of a test's service runs made-up models, which neither may hold,
     so for a client that watches, as your terminal does, those pages show
-    settings of their own.
+    settings of their own, `settings`.
     """
     others = tuple(wire for wire in WIRES if wire is not wire_version)
-    wires = (*others, made_up_version(made.folder / "made-up-version"))
+    wires = (*others, made_up_version(made.folder / "made-up-version", settings))
     wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)

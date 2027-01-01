@@ -46,7 +46,7 @@ struct MemoryHeldCardView: View {
                 ) { Task { await page.decide(card, keep: true) } }
             }
             if isOpen { MemoryOpenFact(fact: card.id, page: page, context: context) }
-            MemoryAfter(control: control, zone: context.zone)
+            MemoryAfter(control: control)
         }
         .onWhiteSheet(padding: Space.inCard)
     }

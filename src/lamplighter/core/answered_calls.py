@@ -15,6 +15,7 @@ class AnsweredCall:
 
     `seq` is the result's. `is_error` is True for anything but a call that
     worked. `harness` is the word of an answer the harness gave itself.
+    `model_s` is the call before you changed it, None when you didn't.
     """
 
     seq: int
@@ -23,6 +24,13 @@ class AnsweredCall:
     text: str
     is_error: bool
     harness: str | None = None
+    model_s: ToolCallPart | None = None
+
+    @property
+    def as_made(self) -> ToolCallPart:
+        """Give the call as it was made, so that it can be found again."""
+        made = self.model_s
+        return ToolCallPart("", self.name, self.arguments) if made is None else made
 
 
 def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
@@ -50,7 +58,7 @@ def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
             call = _taken(waiting, call_id)
             harness = event.payload.get("harness")
             if call is not None:
-                call = as_it_ran(call, intents.pop(call_id, {}))
+                made, call = call, as_it_ran(call, intents.pop(call_id, {}))
                 yield AnsweredCall(
                     event.seq,
                     call.name,
@@ -58,6 +66,7 @@ def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
                     str(event.payload.get("text", "")),
                     event.payload.get("is_error") is not False,
                     harness if isinstance(harness, str) else None,
+                    None if call is made else made,
                 )
 
 

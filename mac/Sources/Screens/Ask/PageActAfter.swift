@@ -9,7 +9,6 @@ import SwiftUI
 /// The card and the lines after one act of a page.
 struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
     /// Presses the control again, with the params the page shows now. None
     /// where the page's own button is right under these lines and does it, so
     /// there are never two for one press.
@@ -20,13 +19,12 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
     var tryAgain: (@MainActor () async -> Void)?
 
     init(
-        control: ActControl<Params, Returns>, zone: DrawingZone,
+        control: ActControl<Params, Returns>,
         confirm: (@MainActor () async -> Void)? = nil,
         tryAgain: (@MainActor () async -> Void)? = nil,
         pressAgain: (@MainActor () -> Void)?
     ) {
         self.control = control
-        self.zone = zone
         self.confirm = confirm
         self.tryAgain = tryAgain
         self.pressAgain = pressAgain
@@ -35,7 +33,7 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: {
                     Task {
                         if let confirm { await confirm() } else { await control.pressConfirming() }

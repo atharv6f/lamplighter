@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.action import card_hash
 from lamplighter.core.changed_call import may_change
+from lamplighter.core.deletes import deletes_for_good
 from lamplighter.core.kind_of_yes import strictest
 from lamplighter.core.policy import (
     CARRIED_OVER,
@@ -56,6 +57,11 @@ class Change:
     code_reason: CodeReason | None
 
     @property
+    def deletes(self) -> bool:
+        """Say whether it deletes for good."""
+        return deletes_for_good(self.action, self.decision.rule_id)
+
+    @property
     def summary(self) -> str:
         """Give what you are shown of it."""
         action = self.action
@@ -75,7 +81,9 @@ def may_share(entry: ToolEntry, decision: Decision) -> bool:
         decision.decision == "ask"
         and decision.rule_id not in _ASKED_ALONE
         and entry.action_class != "read"
-        and not (entry.standing or entry.checked_first or entry.saves_first)
+        # How much of a yes a change on an own page takes is known only from its plan.
+        and not (entry.standing or entry.own_pages)
+        and not (entry.checked_first or entry.saves_first)
         # Its file is made only in its own turn.
         and entry.sheet_into is None
     )
@@ -109,6 +117,9 @@ def shared_fields(
         **places[0],
         "summary": card_summary(changes),
         "code_reason": strictest([change.code_reason for change in changes]),
+        "deletes": all(change.deletes for change in changes),
+        # One touch covers them all, so the gravest says what it takes.
+        "sensitive": any(change.deletes for change in changes),
         "card_hash": card_hash([change.action.action_hash for change in changes]),
         "may_change": may_change(changes[0].call.pick, changes[0].entry, spec),
         "also": also,

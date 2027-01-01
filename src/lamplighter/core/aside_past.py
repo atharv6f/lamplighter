@@ -12,6 +12,7 @@ from lamplighter.core.put_aside import (
     ASKED_AGAIN,
     FOLLOW_UP,
     LEFT_UNDONE,
+    NOTHING_CAME_OF_IT,
     PutAside,
     put_aside_at,
 )
@@ -97,8 +98,9 @@ def _held_words(instead: Sequence[AnsweredCall], end: _End) -> str:
     # What came of the texts written in the place of one that was held is what came
     # of the change. One that went out, or may have, counts before all others, or
     # the job's next run would send the same again.
-    if not instead:
-        return WAITS if end in ("open", "cut") else HELD_BACK
+    if all(each.harness in NOTHING_CAME_OF_IT for each in instead):
+        # Once a follow-up ended well without it, one more asks about it.
+        return HELD_BACK if end == "over" else WAITS
     out = [each for each in instead if _may_be_out(each)]
     return _words((out or instead)[-1], end)
 

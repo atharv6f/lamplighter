@@ -54,7 +54,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
     #expect(
         safetyRecordOutcome(answered)
             == SafetyRecordOutcome(
-                said: "Asked, stronger confirmation.",
+                said: "Asked.",
                 ending: QuestionWords.ending.shown(QuestionEnding.yes)))
 }
 

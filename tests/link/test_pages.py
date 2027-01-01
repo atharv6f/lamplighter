@@ -472,7 +472,7 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     assert file.count("<iframe") == 1 and 'sandbox="allow-scripts"' in file
     assert "&quot;Exercise&quot;: &quot;Squat&quot;" in file
     # A page finds here all it finds in the app.
-    for name in ("rows", "save", "add", "remove", "behind", "ask", "onChange"):
+    for name in ("rows", "save", "add", "remove", "behind", "ask", "act", "onChange"):
         assert f"{name}: " in file
     assert "get today()" in file
     # The policy stands in front of everything the page wrote.

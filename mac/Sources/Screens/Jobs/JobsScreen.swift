@@ -26,7 +26,7 @@ struct JobsScreen: View {
         let loader = context.source.loader
         PlacePage(
             JobsWords.jobs, width: .wide, action: { newJob },
-            foot: { ListPageChatBox(JobsWords.whatToLookAfter, context: context) }
+            foot: { ListPageChatBox(JobsWords.whatToLookAfter, page: .jobs, context: context) }
         ) {
             if context.source.store.status?.pausedSince != nil {
                 JobsPausedNotice(context: context)
@@ -85,7 +85,7 @@ private struct JobsPausedNotice: View {
             }
             if let resume = pauseSwitch.resume {
                 PageActAfter(
-                    control: resume, zone: context.zone,
+                    control: resume,
                     tryAgain: { await resume.tryAgain() },
                     pressAgain: { Task { await pauseSwitch.flipped(to: false) } })
             }

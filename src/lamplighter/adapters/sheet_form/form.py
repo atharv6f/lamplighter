@@ -18,8 +18,10 @@ from lamplighter.adapters.sheet_form.problems import (
 from lamplighter.adapters.sheet_form.reading import (
     TableReader,
     as_marks,
+    is_color_alone,
     place_after,
     read_json,
+    without_colors,
 )
 from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
 from lamplighter.adapters.sheet_form.showing import (
@@ -31,6 +33,7 @@ from lamplighter.adapters.sheet_form.showing import (
     table_shown,
     tables_written,
 )
+from lamplighter.adapters.sheet_form.view import is_view, with_view
 from lamplighter.core.sheet import (
     MARK,
     NUMBER,
@@ -425,8 +428,18 @@ def _inside(tables: Sequence[SheetTable], after: str) -> Place:
 
 
 def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
-    """Read parts to add to a table: lists of them by name, or rows alone."""
+    """Read parts to add to a table: lists of them by name, or rows alone.
+
+    A model asked to show only some rows often adds a filter, as it would add a
+    row. It means the table's own filter, which is then written anew. In the same way
+    it adds a color, or none, to a row that is there.
+    """
     table = reader.known
+    if isinstance(value, Mapping) and is_view(table, value):
+        return with_view(table, value, reader.problems)
+    row = next((row for row in table.rows if row.part_id == after), None)
+    if row is not None and is_color_alone(value):
+        return reader.with_row(row, value)
     pieces: Mapping[str, JsonValue] = {"rows": value}
     if isinstance(value, Mapping):
         named = any(isinstance(value.get(name), list) for name in _PIECES)
@@ -442,8 +455,10 @@ def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
         more = reader.numbers(table, as_list(pieces["numbers"], "`numbers`"))
         table = _with_numbers(table, more, after)
     if "marks" in pieces:
-        marks = reader.marks(table, as_list(pieces["marks"], "`marks`"))
-        table = _with_marks(table, marks, after)
+        listed = as_list(pieces["marks"], "`marks`")
+        marks = reader.marks(table, listed)
+        # No marks at all are never added: they are what takes every color off.
+        table = _with_marks(table, marks, after) if listed else without_colors(table)
     if "rows" in pieces:
         rows = as_list(pieces["rows"], "`rows`")
         table = reader.with_more_rows(rows, after, table)

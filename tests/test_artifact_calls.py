@@ -10,9 +10,10 @@ import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.scripted_model import ScriptedReply
-from lamplighter.core import ArtifactParts, artifact_replies
+from lamplighter.core import ArtifactParts, artifact_replies, artifact_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
+from lamplighter.core.artifact_replies import FOLLOWS_A_SHEET
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -22,6 +23,8 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
     ArtifactEdit,
+    ArtifactForm,
+    ArtifactType,
     ByRun,
     Failure,
     JsonObject,
@@ -49,6 +52,7 @@ from tests.artifact_kit import YOU
 from tests.documents.kit import id_of, whole
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
+from tests.page_kit import page_form
 from tests.run_history import SESSION, SPEC, inbound
 from tests.sheet_kit import NO_EXCEL
 
@@ -157,7 +161,25 @@ def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
     row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
     change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
     saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
-    assert "- the total of Cost: 54" in saved
+    assert "- the total of Cost: 54" in saved and "Taken out" not in saved
+    change = {"do": "remove", "part": row}
+    saved = chat.one(call("change_artifact", id=at, version=2, changes=[change]))
+    assert "Taken out now:\n- row: Taxi" in saved
+    assert "- the total of Cost: 30" in saved
+
+
+def test_a_document_beside_a_sheet_is_told_how_a_number_follows(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    read = call("read_artifact", id=artifact_id)
+    assert FOLLOWS_A_SHEET not in chat.one(read, session="first")
+    sheet = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    add: JsonObject = {"do": "add_tab", "type": "sheet", "name": "Costs", "text": sheet}
+    chat.run(change(artifact_id, 1, add))
+    once, again = chat.run(read, read, session="other")
+    assert FOLLOWS_A_SHEET in plain_text(once)
+    assert FOLLOWS_A_SHEET not in plain_text(again)
 
 
 @pytest.mark.parametrize(
@@ -576,6 +598,23 @@ def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
     assert "read it once more" not in plain_text(result)
 
 
+def test_who_reads_a_page_is_told_once_what_a_page_can_do(chat: ArtifactChat) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    pages = page_form(chat.world.library)
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = (
+        "<html><head><title>Plan</title></head><body><p>Bring cups.</p></body></html>"
+    )
+    (made,) = chat.run(call("make_artifact", type="page", title="Plan", text=page))
+    read = call("read_artifact", id=saved(made)[0])
+    first, again = chat.run(read, read, session="other")
+    assert pages.how_to in plain_text(first)
+    assert pages.how_to not in plain_text(again)
+
+
 # --- change
 
 
@@ -680,8 +719,6 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
 @pytest.mark.parametrize(
     ("asked", "says"),
     [
-        ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
-        ({"do": "replace", "old": "e", "new": "x"}, "times"),
         (
             {"do": "replace", "old": "noon"},
             "replace needs old, the words in it now, and new",
@@ -707,6 +744,49 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert whole(now(chat, artifact_id)) == PLAN
 
 
+@pytest.mark.parametrize(
+    ("wrong", "says"),
+    [
+        ({"old": "supper"}, 'The words "supper" aren\'t there.'),
+        ({"old": "e"}, "times"),
+    ],
+)
+def test_a_change_whose_words_are_not_found_is_the_only_one_to_make_again(
+    chat: ArtifactChat, wrong: JsonObject, says: str
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    last: JsonObject = {"do": "add", "after": "last", "text": "Bring cups."}
+    asked: JsonObject = {"do": "replace", "new": "x", **wrong}
+
+    (result,) = chat.run(change(artifact_id, 1, good, asked, last))
+
+    text = str(result["text"])
+    assert text.startswith("Saved. ") and result["is_error"] is False
+    told = text.split("All but this was changed. Make only this again:\n")[1]
+    assert told.startswith("Change 2: ") and says in told.split("\n")[0]
+    after = now(chat, artifact_id)
+    assert after.version == 2
+    assert whole(after) == PLAN.replace("noon", "one") + "\n\nBring cups."
+
+
+def test_words_looked_for_in_the_wrong_part_are_told_with_the_part_they_are_in(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    at = now(chat, artifact_id)
+    bread, meet = id_of(at, "Bread"), id_of(at, "We meet")
+    wrong: JsonObject = {"do": "replace", "part": bread, "old": "noon", "new": "one"}
+
+    (result,) = chat.run(change(artifact_id, 1, wrong))
+
+    assert result["is_error"] is True
+    assert result["text"] == (
+        f'Nothing was changed. The words "noon" aren\'t in {bread}. They are in {meet}.'
+    )
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
 @pytest.mark.parametrize("earlier", ["remove", "write"])
 def test_a_change_that_an_earlier_one_is_in_the_way_of_is_told_so(
     chat: ArtifactChat, earlier: str
@@ -721,11 +801,11 @@ def test_a_change_that_an_earlier_one_is_in_the_way_of_is_told_so(
     bread: JsonObject = {"do": "replace", "old": "Bread", "new": "Cake"}
     said = chat.one(change(artifact_id, 1, first, bread))
     assert "aren't there" in said and "It could be made alone" in said
+    assert whole(now(chat, artifact_id)) == PLAN
     never: JsonObject = {"do": "replace", "old": "supper", "new": "x"}
     assert "made alone" not in chat.one(
         change(artifact_id, 1, first, never), session="again"
     )
-    assert whole(now(chat, artifact_id)) == PLAN
 
 
 def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> None:

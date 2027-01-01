@@ -78,6 +78,8 @@ public enum SendOutWords {
         case .gmail: "Gmail"
         case .word: "Word"
         case .pages: "Pages"
+        case .calendar: "Google Calendar"
+        case .slack: "Slack"
         default: nil
         }
     }
@@ -100,6 +102,7 @@ public enum SendOutWords {
     public static func line(
         _ send: ArtifactSend, of type: ArtifactType, now: Date, in zone: DrawingZone
     ) -> [MemoryPiece] {
+        if type == .page { return lineOfAPage(send, now: now, in: zone) }
         let place = name(of: send.place, for: type) ?? "another app"
         switch send.state {
         case .starting, .asking: return [.words(gettingReady)]
@@ -121,6 +124,24 @@ public enum SendOutWords {
             ]
         case .notSent: return [.words("Nothing was sent.")]
         default: return [.words(unsure(send.place))]
+        }
+    }
+
+    /// How far something is that a page's button proposed.
+    private static func lineOfAPage(
+        _ send: ArtifactSend, now: Date, in zone: DrawingZone
+    ) -> [MemoryPiece] {
+        let words = PageActWords(send.place)
+        switch send.state {
+        case .starting, .asking: return [.words(gettingReady)]
+        case .sending: return [.words(words.doing)]
+        case .sent:
+            let at = ", " + nearMoment(send.at.date, now: now, in: zone)
+            guard let to = send.to else { return [.words(words.done + at)] }
+            return [.words("Emailed "), .record(RecordText(to.text)), .words(at)]
+        case .takenBack: return [.words(words.undone)]
+        case .notSent: return [.words(words.notDone)]
+        default: return [.words(words.unsure)]
         }
     }
 
@@ -156,6 +177,44 @@ public enum SendOutWords {
         case .gmail: "It may not have gone out. Look in Sent in Gmail."
         case .notion: "It may not have been added. Look in your Notion."
         default: "It may not have been made. Look in your Google Drive."
+        }
+    }
+
+    /// What is said of a page's act in each app.
+    private struct PageActWords {
+        let doing: AppWords
+        let done: AppWords
+        let undone: AppWords
+        let notDone: AppWords
+        let unsure: AppWords
+
+        init(_ place: SendPlace) {
+            switch place {
+            case .calendar:
+                doing = "Adding the event…"
+                done = "Event added"
+                undone = "The event was deleted."
+                notDone = "No event was added."
+                unsure = "The event may not have been added. Look in Google Calendar."
+            case .notion:
+                doing = "Adding the page…"
+                done = "Page added to Notion"
+                undone = "The page is in the trash of your Notion."
+                notDone = "No page was added."
+                unsure = SendOutWords.unsure(.notion)
+            case .slack:
+                doing = "Sending the message…"
+                done = "Message sent"
+                undone = "The message was deleted."
+                notDone = "Nothing was sent."
+                unsure = "It may not have gone out. Look in Slack."
+            default:
+                doing = "Sending the email…"
+                done = "Email sent"
+                undone = "The email was deleted."
+                notDone = "Nothing was sent."
+                unsure = SendOutWords.unsure(.gmail)
+            }
         }
     }
 

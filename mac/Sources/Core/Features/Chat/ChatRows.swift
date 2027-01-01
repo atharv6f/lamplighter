@@ -40,6 +40,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case use(UseItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
+    /// What the run's answer opens of Lamplighter's own pages.
+    case ownPages(OwnPagesRow)
     /// The offer to do the same again every week.
     case keepGoing(KeepGoingRow)
     /// A job set up in the chat, which goes on by itself now.
@@ -64,6 +66,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .handed(let item): "handed:" + item.id.rawValue
         case .use(let item): "use:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
+        case .ownPages(let row): "pages:" + row.run.rawValue
         case .keepGoing(let row): "offer:" + row.id.rawValue
         case .keptJob(let row): "kept:" + row.id.rawValue
         case .changedJob(let row): "changed:" + row.id.rawValue
@@ -82,7 +85,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .changedJob:
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .changedJob,
+            .ownPages:
             false
         }
     }
@@ -118,7 +122,8 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine),
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine), (.reply, .ownPages),
+            (.ownPages, .runLine), (.artifact, .ownPages),
             (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
             (.artifact, .artifact), (.artifact, .notice), (.artifact, .runLine),
             (.artifact, .working):

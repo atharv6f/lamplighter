@@ -3,6 +3,7 @@
 // what the thing is and its id. On a page that lists them the chat is on
 // nothing. A start that is refused keeps what was typed.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -147,6 +148,102 @@ func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     #expect(start.hasMessage)
     start.draft = "Which skill packs a bag?"
     #expect(start.hasMessage)
+}
+
+/// A source whose service the test plays, for a box whose answers come over it.
+@MainActor private final class BoxRig {
+    let transport = PipeTransport(listeningOn: [loaderSocket])
+    let source: Source
+    let runner: ActRunner
+
+    init() {
+        let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+        source = Source(
+            role: LinkRole(rawValue: "service"), transport: transport, clock: clock,
+            log: LogList(), appVersion: "0.0.1")
+        runner = ActRunner(
+            client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+            presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
+    }
+
+    func connect() async -> PipeFarEnd {
+        async let connecting = source.client.connect(path: loaderSocket)
+        let farEnd = await transport.nextFarEnd()
+        let hello = await sentCall(farEnd)
+        await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "sessions"])))
+        _ = await connecting
+        return farEnd
+    }
+}
+
+/// A box whose answers come over it, with the message it was sent answered by
+/// the service.
+@MainActor private func answeredHere(_ rig: BoxRig, _ farEnd: PipeFarEnd, _ page: BoxPage) async
+    -> (PageChatStart, Navigation, [String: Json])
+{
+    let navigation = Navigation(top: .connections)
+    let start = PageChatStart(
+        on: nil, page: page, beginning: "New: ", acts: rig.runner, navigation: navigation,
+        answersHere: { OpenChat(session: $0, source: rig.source, acts: rig.runner) })
+    start.draft = "What is connected?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    return (start, navigation, line)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func anAnswerComesOverTheBoxOfThePageAndTheChatKnowsThePage() async {
+    let rig = BoxRig()
+    let farEnd = await rig.connect()
+    let (start, navigation, line) = await answeredHere(rig, farEnd, .connections)
+    #expect(params(line)["about"] == about("page", "connections"))
+    #expect(start.answer?.session == SessionId(rawValue: "made-up-new"))
+    #expect(navigation.trail == [.connections])
+    #expect(start.draft.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func whatIsSentWhileAnAnswerIsOpenGoesToItsChat() async {
+    let rig = BoxRig()
+    let farEnd = await rig.connect()
+    let (start, _, _) = await answeredHere(rig, farEnd, .settings)
+    start.draft = "And the other one?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.send"))
+    #expect(params(line)["session"] == .string("made-up-new"))
+    #expect(params(line)["text"] == .string("And the other one?"))
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
+    await sent
+    // Nothing was saved, so the words are back in the box.
+    #expect(start.draft == "And the other one?")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aClosedAnswerLeavesTheBoxAsItBeganAndTheNextMessageStartsAnotherChat() async {
+    let rig = BoxRig()
+    let farEnd = await rig.connect()
+    let (start, navigation, _) = await answeredHere(rig, farEnd, .skills)
+    start.closeAnswer()
+    #expect(start.answer == nil && start.draft == "New: ")
+    #expect(navigation.trail == [.connections])
+    start.draft = "What else?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.start"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anAnswerOpensAsItsChat() async {
+    let rig = BoxRig()
+    let farEnd = await rig.connect()
+    let (start, navigation, _) = await answeredHere(rig, farEnd, .deleted)
+    start.openAnswer()
+    #expect(start.answer == nil)
+    #expect(navigation.trail == [.connections, .chat(SessionId(rawValue: "made-up-new"))])
 }
 
 private func row(about: OpenThing) -> MessageRow {

@@ -148,7 +148,7 @@ private struct MemoryForgottenRow: View {
                 ) { Task { await page.bringBack(fact) } }
             }
             MemoryAfter(
-                control: page.undos[fact], zone: context.zone,
+                control: page.undos[fact],
                 tryAgain: { await page.tryBringBackAgain(fact) })
         }
         .padding(.vertical, Space.blocks)

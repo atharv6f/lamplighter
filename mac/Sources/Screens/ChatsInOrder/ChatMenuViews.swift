@@ -53,7 +53,7 @@ private struct ChatMenuPlaces: View {
         place(.mac, ChatsInOrderWords.thisMac)
         place(.phone, ChatsInOrderWords.yourPhone)
         if let control = move.control {
-            ChatsInOrderActAfter(control: control, zone: context.zone) {
+            ChatsInOrderActAfter(control: control) {
                 await move.move(
                     to: session.replyPlace == .mac ? .phone : .mac, from: session.replyPlace)
             }
@@ -149,7 +149,7 @@ private struct ChatMenuFolders: View {
             MenuEntry(ChatsInOrderWords.takeOutOfFolder) { file(in: nil) }
         }
         if let control = move.control {
-            ChatsInOrderActAfter(control: control, zone: context.zone) {}
+            ChatsInOrderActAfter(control: control) {}
                 .padding(.horizontal, Space.blocks)
         }
         MenuRule()
@@ -168,7 +168,7 @@ private struct ChatMenuFolders: View {
                     naming = false
                 })
             if let control = move.naming.control {
-                ChatsInOrderActAfter(control: control, zone: context.zone) {}
+                ChatsInOrderActAfter(control: control) {}
                     .padding(.horizontal, Space.blocks)
             }
         } else {

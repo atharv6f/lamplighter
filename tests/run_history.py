@@ -96,6 +96,7 @@ SPEC = RunSpec(
     routes=(Route("default", "always", (MODEL_NAME,)),),
     private=False,
     system_texts=("You are a made-up helper.",),
+    skills=(),
     context=CONTEXT,
     max_steps=40,
     max_seconds=1_200,

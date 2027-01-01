@@ -69,6 +69,9 @@ def _line_words(line: records.UndoLine, most_paths: int | None) -> list[str]:
         return _makes_up_lines(name, line)
     if line.reminder is not None:
         return [f"  {name}: take it out of Reminders"]
+    if line.own_change is not None:
+        was = line.own_change.was
+        return [f"  {name}: {'put it back' if was is None else escaped(was)}"]
     if not line.paths:
         # A command that changed nothing undo looks at: it is only marked.
         return [f"  {name}: nothing to put back"]

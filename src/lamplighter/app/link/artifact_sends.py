@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActHandler, ActRow, Plan, Prepared, Saved
 from lamplighter.app.link.artifact_files import (
     MEDIA_TYPES,
@@ -30,6 +31,7 @@ from lamplighter.app.link.sheets import not_worked_out, owner_day
 from lamplighter.core.accounts import is_connector_name, server_of
 from lamplighter.core.context_build import unwrapped
 from lamplighter.core.link import marked, timeline_of
+from lamplighter.core.page_proposal import ProposalRefused, proposed_call
 from lamplighter.ports import (
     ActChange,
     ArtifactAt,
@@ -54,6 +56,9 @@ _NO_FILE = "No copy with a file has that id."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 _KEPT_HERE = "All work is kept on this Mac. Turn that off in Settings to send this."
 _WHO_TO = "people: an email needs someone to go to, and nothing else has any."
+_ONLY_A_PAGE = "what: a page's button needs it, and nothing else has one."
+_ALL_IN_WHAT = "what: it says all there is, so no account and no people go with it."
+_ONE_AT_A_TIME = "The last thing this page asked for still waits for an answer."
 _MOST_WHY = 500
 # What each type is sent out as. Google turns each into a file of its own kind.
 _FILES: Mapping[ArtifactType, records.ArtifactFile] = {
@@ -66,6 +71,7 @@ _PRESSED: Mapping[records.SendPlace, str] = {
     "notion": "Put a copy of “{title}” in Notion",
     "gmail": "Email “{title}” from Gmail",
 }
+_PROPOSED = "Do what a button on “{title}” proposes"
 # Apps on this Mac, where a copy is only opened. Nothing is sent, so you aren't asked.
 _OPENED_HERE = frozenset[records.SendPlace]({"word", "pages"})
 _STATE_OF: Mapping[EffectState, records.SendState] = {
@@ -92,15 +98,16 @@ class SendParts:
 
 @dataclass(frozen=True)
 class _Made:
-    """What is sent: the call, and the file it holds, if it holds one.
+    """What is sent: the call, the file it holds, if it holds one, and what was pressed.
 
-    `title` names the tab too, for a copy of one.
+    `from_page` says that a page's script wrote what is in the call.
     """
 
     at: ArtifactAt
-    title: str
     call: HandedCall
     file: HandedFile | None
+    pressed: str
+    from_page: bool = False
 
 
 async def _prepared(
@@ -108,8 +115,10 @@ async def _prepared(
 ) -> ActHandler | Refusal | Failure:
     """Make what is sent, before the act's lock is taken, since a file takes a while."""
     del client
-    if bool(params.people) != (params.place == "gmail"):
+    if params.what is None and bool(params.people) != (params.place == "gmail"):
         return refusal("bad_request", _WHO_TO)
+    if params.what is not None and (params.people or params.account):
+        return refusal("bad_request", _ALL_IN_WHAT)
     here = params.place in _OPENED_HERE
     if context.settings.held.get().keep_here and not here:
         return refusal("all_kept_here", _KEPT_HERE)
@@ -119,6 +128,8 @@ async def _prepared(
     title, at = title_with_tab(at, params.tab), tab_in(at, params.tab)
     if isinstance(at, Refusal):
         return at
+    if (at.head.type == "page") != (params.what is not None):
+        return refusal("bad_request", _ONLY_A_PAGE)
     if here:
         if at.head.type != "document":
             return refusal("no_such", _NOT_THERE)
@@ -135,6 +146,14 @@ async def _prepared(
 async def _made(
     context: LinkContext, params: records.ArtifactSendParams, at: ArtifactAt, title: str
 ) -> _Made | Refusal | Failure:
+    if params.what is not None:
+        proposed = proposed_call(params.place, params.what)
+        if isinstance(proposed, ProposalRefused):
+            return refusal("bad_change", proposed.why)
+        return _Made(at, proposed, None, _PROPOSED.format(title=title), from_page=True)
+    if params.place not in _PRESSED:
+        return refusal("no_such", _NOT_THERE)
+    pressed = _PRESSED[params.place].format(title=title)
     if params.place == "notion":
         # Only a document reads as a page. A sheet's words would be its cells.
         form = context.own.get(SendParts).forms.get(at.head.type)
@@ -145,14 +164,14 @@ async def _made(
             "content": form.written(at, form.scope(at, None)),
         }
         call = HandedCall("notion", "create_page", {"pages": [page]}, params.account)
-        return _Made(at, title, call, None)
+        return _Made(at, call, None, pressed)
     file = await _file(context, at, title)
     if isinstance(file, Refusal | Failure):
         return file
     if params.place == "google_drive":
         copy: JsonObject = {"title": title, "file": file.argument}
         call = HandedCall("drive", "save_copy", copy, params.account)
-        return _Made(at, title, call, file)
+        return _Made(at, call, file, pressed)
     email: JsonObject = {
         "to": list(params.people or ()),
         "subject": title,
@@ -160,7 +179,7 @@ async def _made(
         "file": file.argument,
     }
     call = HandedCall("gmail", "send_file", email, params.account)
-    return _Made(at, title, call, file)
+    return _Made(at, call, file, pressed)
 
 
 async def _file(
@@ -193,15 +212,19 @@ async def _plan(
     gone = await unseen(context, params.artifact)
     if gone is not None:
         return gone
+    if made.from_page:
+        waits = await _last_one_waits(context, params.artifact, params.tab)
+        if waits is not None:
+            return waits
     now = utc_text(context.clock.now())
     row = handed_row(
         made.call,
         request_id=params.request_id,
-        text=_PRESSED[params.place].format(title=made.title),
+        text=made.pressed,
         now=now,
-        # The artifact is yours, whoever's words are in it, and you see on the card
-        # what goes where. You pressed for this very call.
-        outside=False,
+        # An artifact is yours, whoever's words are in it, and you pressed for this
+        # very call. What a page proposes is its script's pick, which you didn't see.
+        outside=made.from_page,
         private=made.at.head.private,
     )
     refused = unfit(row, context.own.get(HandedCallParts).max_record_bytes)
@@ -222,6 +245,27 @@ async def _plan(
     )
     change = ActChange(accept=(row,), send=send)
     return Plan(Saved(change, result), state="", session_id=send.session_id)
+
+
+async def _last_one_waits(
+    context: LinkContext, artifact: str, tab: str | None
+) -> Refusal | Failure | None:
+    """Refuse a second question of a page, which could hide behind the first.
+
+    A copy of another tab may be newer. One without a tab was made before there
+    were any, maybe by this very page.
+    """
+    kept = context.own.get(KeptThings)
+    sends = await kept.artifacts.sends.of(artifact)
+    if isinstance(sends, Failure):
+        return sends
+    for send in [each for each in sends if each.tab in (tab, None)][:1]:
+        is_open = await kept.sends.is_open(send)
+        if isinstance(is_open, Failure):
+            return is_open
+        if is_open:
+            return refusal("run_open", _ONE_AT_A_TIME)
+    return None
 
 
 async def _opens(

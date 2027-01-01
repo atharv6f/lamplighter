@@ -31,6 +31,7 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.link import JobsParts, OwnParts
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
@@ -39,12 +40,11 @@ from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
-from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.skill_adding import FoundSkills
-from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.undo_parts import UndoParts, nothing_put_back
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
@@ -245,6 +245,11 @@ def connector_parts(loop: Loop) -> ConnectorParts:
     `tests/link/test_connectors.py` builds a made-up server.
     """
     del loop
+    return no_accounts()
+
+
+def no_accounts() -> ConnectorParts:
+    """Give the connectors' parts of someone who connected nothing."""
     return ConnectorParts(
         "/made-up/own",
         "/made-up/store",
@@ -330,12 +335,15 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
     ),
-    lambda loop: IdleFolds(),
+    lambda loop: AttentionSessions(),
     # No lane runs on the tests' link, so work runs at once.
     lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
     # No work folder either, so no undo can be worked out.
     lambda loop: UndoParts(
-        service=lambda: None, own=None, shown=ShownPlans(loop.clock)
+        service=lambda: None,
+        own=None,
+        shown=ShownPlans(loop.clock),
+        own_page_takes=nothing_put_back,
     ),
     # No coding sessions on the tests' link, so no copy.
     lambda loop: LinkCoding(

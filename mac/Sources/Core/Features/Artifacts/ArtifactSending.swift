@@ -76,6 +76,10 @@ public enum SendStep: Sendable, Equatable {
     private var madeHere: Set<SendId> = []
     /// The copies whose line the owner closed.
     private var closed: Set<SendId> = []
+    /// What a button on the page proposes to do in `place`. Nil for a copy.
+    private var proposal: Proposal?
+    /// The page's script, which waits to hear whether that was done.
+    private var page: Waiting?
     /// An older copy that the owner went back to.
     private var wentBackTo: SendId?
 
@@ -83,6 +87,20 @@ public enum SendStep: Sendable, Equatable {
     public private(set) var couldNotOpen = false
 
     @ObservationIgnored private let tabs: ArtifactTabs
+    /// What is proposed, as JSON text, and the page's version that did.
+    private struct Proposal {
+        let form: String
+        let version: Int
+    }
+
+    /// A page that waits, and the copy it waits for once there is one.
+    private struct Waiting {
+        /// The tab it is in.
+        let tab: PartId?
+        var send: SendId?
+        let tell: CheckedContinuation<PageAnswer, Never>
+    }
+
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
     @ObservationIgnored private let apps: (any DocumentApps)?
@@ -105,7 +123,7 @@ public enum SendStep: Sendable, Equatable {
         if let place = placeHere {
             if press != nil, !saidNoAccount { return .pressed }
             if let app = needed(by: place) { return .needsApp(app) }
-            return place == .gmail && people == nil ? .whoTo : .pressed
+            return isMissingPeople ? .whoTo : .pressed
         }
         guard let copy = shownCopy else { return nil }
         // One that is only opened on this Mac has no session, and asks nothing.
@@ -127,6 +145,11 @@ public enum SendStep: Sendable, Equatable {
         return madeHere.contains(copy.id) || isThere || !isSettled ? copy : nil
     }
 
+    /// Whether what is on its way is a page's proposal, and no copy.
+    public var isProposal: Bool { proposal != nil }
+
+    private var isMissingPeople: Bool { place == .gmail && people == nil && !isProposal }
+
     /// The app to connect before a copy can go to a place. Nil when an account of
     /// it is ready, and while the accounts are not known, when the service says.
     private func needed(by place: SendPlace) -> AppNeeded? {
@@ -145,6 +168,8 @@ public enum SendStep: Sendable, Equatable {
         case .googleDrive: "drive"
         case .notion: "notion"
         case .gmail: "gmail"
+        case .calendar: "calendar"
+        case .slack: "slack"
         default: nil
         }
     }
@@ -168,6 +193,63 @@ public enum SendStep: Sendable, Equatable {
         self.place = place
         tab = tabs.chosen
         await goOn(version: version)
+    }
+
+    /// A button on the page in this tab proposes something. The service asks the
+    /// owner, and the page hears whether it was done once nothing more can come of it.
+    public func propose(
+        _ place: SendPlace, _ form: String, in itsTab: PartId?, version: Int
+    ) async -> PageAnswer {
+        // The owner went to another tab meanwhile, where the question isn't about
+        // anything they see.
+        guard itsTab == tabs.chosen else { return .done("false") }
+        guard placeHere == nil, page == nil || page?.tab != itsTab else {
+            return .refused(MadePageWords.actsOneAtATime.text)
+        }
+        // Only one page is open at a time, so one of another tab waits no more.
+        leave()
+        pageClosed()
+        self.place = place
+        tab = itsTab
+        proposal = Proposal(form: form, version: version)
+        return await withCheckedContinuation { continuation in
+            page = Waiting(tab: itsTab, tell: continuation)
+            Task { await goOn(version: version) }
+        }
+    }
+
+    /// Tells the page that waits what came of it, once the service says so. A
+    /// change nobody can tell of wasn't done, as far as the page knows: the owner
+    /// reads the rest over the page.
+    public func tellThePage() {
+        guard let its = page?.send, let made = ofEveryTab.first(where: { $0.id == its }) else {
+            return
+        }
+        switch made.state {
+        case .sent, .takenBack: answerThePage(.done("true"))
+        case .notSent, .unknown: answerThePage(.done("false"))
+        default: break
+        }
+    }
+
+    /// Whether the page's last press still waits for the owner. Until then the page
+    /// takes no presses.
+    public var isAskingForThePage: Bool {
+        if isProposal, placeHere != nil { return true }
+        guard let state = shownCopy?.state else { return false }
+        return [.starting, .asking].contains(state)
+    }
+
+    /// The refusals of a proposal that only who wrote the page can mend.
+    private static let forThePage = ["bad_change", "run_open", "bad_request", "too_large"]
+
+    /// The page is gone from the screen, and nobody waits any more.
+    public func pageClosed() { answerThePage(.done("false")) }
+
+    private func answerThePage(_ answer: PageAnswer) {
+        let waited = page
+        page = nil
+        waited?.tell.resume(returning: answer)
     }
 
     /// An account of the app became ready: the copy the owner pressed for goes on.
@@ -196,15 +278,15 @@ public enum SendStep: Sendable, Equatable {
 
     /// Hands the copy over, once nothing is missing.
     private func goOn(version: Int) async {
-        guard let place, needed(by: place) == nil, place != .gmail || people != nil,
+        guard let place, needed(by: place) == nil, !isMissingPeople,
             press?.state.isAtAnEnd != false
         else { return }
         let control = acts.control(for: Calls.artifactSend)
         press = control
         await control.press(
             ArtifactSendParams(
-                artifact: read.artifact, version: version, place: place, people: people,
-                tab: tab))
+                artifact: read.artifact, version: proposal?.version ?? version, place: place,
+                people: people, tab: tab, what: proposal?.form))
         await came(of: control)
     }
 
@@ -215,6 +297,14 @@ public enum SendStep: Sendable, Equatable {
         await came(of: press)
     }
 
+    /// The press came to an end by itself, as when its answer was late or the link
+    /// came back.
+    public func pressChanged() async {
+        if let press { await came(of: press) }
+    }
+
+    /// Goes on from a press that came to an end. Two can hear of the same end, and
+    /// only the first does something.
     private func came(of control: SendControl) async {
         guard control === press else { return }
         if case .refused(let refusal) = control.state, refusal.refusal?.reason == "no_account" {
@@ -222,13 +312,23 @@ public enum SendStep: Sendable, Equatable {
             saidNoAccount = true
             return
         }
-        guard case .done = control.state, let made = control.result else { return }
-        madeHere.insert(made.send)
+        if isProposal, case .refused(let refused) = control.state,
+            let refusal = refused.refusal, Self.forThePage.contains(refusal.reason)
+        {
+            // It is for whoever wrote the page, and the owner can do nothing.
+            answerThePage(.refused(refusal.message.text))
+            return leave()
+        }
+        guard case .done = control.state, let made = control.result,
+            madeHere.insert(made.send).inserted
+        else { return }
+        page?.send = made.send
         wentBackTo = nil
         await readAgain()
         await open(made.send)
         guard control === press else { return }
         leave()
+        tellThePage()
     }
 
     /// Opens the copy made for an app on this Mac, once its file is there.
@@ -296,13 +396,18 @@ public enum SendStep: Sendable, Equatable {
 
     /// The owner left the send before anything was asked.
     public func leave() {
+        // Nobody knows whether the service has it, so the page isn't told "no".
+        let isUnsure = [.notConfirmed, .ended(.forgotten)].contains(press?.state)
         press?.leave()
         press = nil
         place = nil
         tab = nil
+        proposal = nil
         people = nil
         saidNoAccount = false
         typedPeople = ""
+        guard page?.send == nil else { return }
+        answerThePage(isUnsure ? .refused(ActWords.notConfirmed.text + ".") : .done("false"))
     }
 
     /// The owner closed the line of a copy.

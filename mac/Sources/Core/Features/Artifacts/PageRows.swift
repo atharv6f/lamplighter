@@ -8,7 +8,7 @@ import Words
 
 /// What a page's script asks of the app.
 struct PageAsk: Decodable {
-    /// What to do: `rows`, `add`, `write`, `remove` or `ask`.
+    /// What to do: `rows`, `add`, `write`, `remove`, `ask` or `act`.
     let what: String
     /// The table's name.
     let table: String?
@@ -18,6 +18,10 @@ struct PageAsk: Decodable {
     let cells: String?
     /// The words for the chat.
     let text: String?
+    /// The app that something is to be done in.
+    let place: SendPlace?
+    /// What is to be done there, as the JSON text of an object.
+    let form: String?
 }
 
 /// What the page's script gets back.
@@ -27,6 +31,9 @@ public enum PageAnswer: Sendable, Equatable {
     /// It didn't, and why.
     case refused(String)
 }
+
+/// Asks the owner about what a page proposes, and says whether it was done.
+public typealias PageProposes = @MainActor (SendPlace, String) async -> PageAnswer
 
 /// The rows of one page while it is open.
 @MainActor public final class PageRows {
@@ -42,6 +49,9 @@ public enum PageAnswer: Sendable, Equatable {
     public var changed: @MainActor () -> Void = {}
     /// Puts words in the message box of the chat beside the page.
     public var writes: (@MainActor (String) -> Void)?
+    /// Asks the owner about what the page proposes to do in an account. Nil
+    /// where nothing can be done.
+    public var proposes: PageProposes?
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
     /// Whether the page ever asked for its rows.
@@ -62,7 +72,7 @@ public enum PageAnswer: Sendable, Equatable {
     private let now: @MainActor () -> ContinuousClock.Instant
     private var pressedAt: ContinuousClock.Instant?
     /// Whether the last press of a button hasn't put words in the message box
-    /// yet. One press puts them there once.
+    /// yet, or proposed something. One press does one of them once.
     private var mayWrite = false
     /// The sheet's version the next save is made on: the one the page read,
     /// or a later one that differs from it only by what was saved here.
@@ -135,6 +145,7 @@ public enum PageAnswer: Sendable, Equatable {
             return await rows()
         }
         if ask.what == "ask" { return write(ask.text ?? "") }
+        if ask.what == "act" { return await propose(ask) }
         guard let kind = Self.kinds[ask.what], let table = ask.table else {
             return .refused(MadePageWords.cannotAsk.text)
         }
@@ -169,6 +180,27 @@ public enum PageAnswer: Sendable, Equatable {
         mayWrite = false
         writes(words)
         return .done("null")
+    }
+
+    /// The apps a page can propose something in.
+    private static let places: Set<SendPlace> = [.gmail, .calendar, .notion, .slack]
+
+    /// Puts what the page proposes to the owner, whose question stands outside
+    /// the page. The page hears only whether it was done.
+    private func propose(_ ask: PageAsk) async -> PageAnswer {
+        guard let proposes, let place = ask.place, Self.places.contains(place),
+            let form = ask.form
+        else { return .refused(MadePageWords.cannotAsk.text) }
+        guard wasJustPressed, mayWrite else {
+            return .refused(MadePageWords.asksAfterAPress.text)
+        }
+        mayWrite = false
+        let answer = await proposes(place, form)
+        // The owner's yes was a press too, so the page may save what came of it.
+        if answer == .done("true") { pressed() }
+        // A press on the page while it waited was about what stood there then.
+        mayWrite = false
+        return answer
     }
 
     private static let kinds: [String: PageSaveKind] = [

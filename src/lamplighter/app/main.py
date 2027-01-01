@@ -548,7 +548,6 @@ from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
@@ -2464,7 +2463,6 @@ def service_parts(
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
     revision = code_revision(REPO_ROOT)
-    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
@@ -2481,7 +2479,6 @@ def service_parts(
             places,
             clock,
         ),
-        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,

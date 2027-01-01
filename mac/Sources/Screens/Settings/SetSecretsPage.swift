@@ -67,7 +67,7 @@ struct SetSecretsPage: View {
             SettingsScanView(scan: state.scan)
             if let control = presses.scan {
                 SettingsActAfter(
-                    control: control, zone: context.zone,
+                    control: control,
                     confirm: { await control.pressConfirming() },
                     pressAgain: { await presses.startScan() })
             }
@@ -327,7 +327,7 @@ struct SecretAddPage: View {
             }
             if let control = presses.scan {
                 SettingsActAfter(
-                    control: control, zone: context.zone,
+                    control: control,
                     confirm: { await control.pressConfirming() },
                     pressAgain: { await presses.startScan() })
             }

@@ -16,13 +16,17 @@ private func json(_ text: String) throws -> Json {
 }
 
 /// One row of the ledger.
-private func action(_ effect: Int, state: String = "done", command: String? = nil) -> String {
+private func action(
+    _ effect: Int, state: String = "done", command: String? = nil, own: String? = nil
+) -> String {
     let target = madeUpWords("f\(effect).txt", source: "model")
     let line = command.map { madeUpWords($0, source: "model") } ?? "null"
+    let change = own.map { #"{"line": \#(madeUpWords($0)), "page": "usage"}"# } ?? "null"
     return #"""
         {"effect": \#(effect), "step": "st1", "tool": "edit_file",
          "action_class": "reversible_write", "target": \#(target), "command": \#(line),
-         "state": "\#(state)", "outward": false, "seen_by_others": false, "paths": 1}
+         "state": "\#(state)", "outward": false, "seen_by_others": false, "paths": 1,
+         "own_change": \#(change)}
         """#
 }
 
@@ -53,20 +57,20 @@ private let fileAfter = #"{"path_kind": "file", "hash": "b", "body": {"id": "b2"
         case .shown(let rows) = try page(
             ledger: [
                 action(1), action(2, state: "failed"),
-                action(3, state: "unknown", command: "mv a b"),
+                action(3, state: "unknown", command: "mv a b"), action(4, own: "Made-up limit."),
             ],
             paths: [:])
     else {
         Issue.record("no changes")
         return
     }
-    #expect(rows.map(\.target.text) == ["f1.txt", "f2.txt", "mv a b"])
+    #expect(rows.map(\.target.text) == ["f1.txt", "f2.txt", "mv a b", "Made-up limit."])
     #expect(
         rows.map(\.state) == [
-            nil, .words("Didn't happen"), .words("May not have happened"),
+            nil, .words("Didn't happen"), .words("May not have happened"), nil,
         ])
     // An action's paths not yet read are reading.
-    #expect(rows.map(\.paths) == [.reading, .reading, .reading])
+    #expect(rows.map(\.paths) == [.reading, .reading, .reading, .reading])
 }
 
 @MainActor @Test func eachPathSaysWhatHappenedToItAndWhereItsContentsAre() throws {

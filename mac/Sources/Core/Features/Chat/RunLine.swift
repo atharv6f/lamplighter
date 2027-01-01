@@ -25,7 +25,7 @@ public struct RunLine: Sendable, Equatable {
     public let tookOver: String?
     /// The skills the run used, each a link to the skill.
     public let skills: [SkillName]
-    /// Whether each of its changes may have a card with an Undo of its own:
+    /// Whether each of its changes may have a card of its own, with an Undo:
     /// under the chat's newest run, once it ended.
     public let listsUndo: Bool
     /// The run's last reply, which "Copy" copies, or nil when the run gave
@@ -123,6 +123,7 @@ func afterRun(
     } else {
         saysItStopped = false
     }
+    if let pages = ownPagesRow(run.id, steps: steps) { rows.append(.ownPages(pages)) }
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
@@ -178,7 +179,8 @@ private func runLine(
         run: run.id, result: result.flatMap { $0.isGood ? nil : $0 }, failed: failedChanges(steps),
         changed: offersUndo ? changesOf(run, steps: steps) : nil,
         tookOver: run.totals?.tookOver, skills: run.totals?.skills ?? [],
-        listsUndo: offersUndo && run.changes <= RunUndo.mostLines && session.run == run.id,
+        listsUndo: (offersUndo || changedItsOwnPages(steps)) && !undoInEnding
+            && run.changes <= RunUndo.mostLines && session.run == run.id,
         reply: reply,
         took: run.endedAt.map {
             // Never "0s": something was done, however quick.
@@ -192,6 +194,12 @@ private func runLine(
 /// change back, nothing is left to offer.
 public func runOffersUndo(_ run: Run) -> Bool {
     run.canUndo && run.changes > 0
+}
+
+/// Whether a step changed something on one of Lamplighter's own pages. What is
+/// so after it is said in its own sentence, also when no undo is left.
+private func changedItsOwnPages(_ steps: [StepItem]) -> Bool {
+    steps.contains { $0.label == "changed_lamplighter" && $0.state == .done }
 }
 
 /// How many of the run's changes failed, or nil when none did. Blocked steps are

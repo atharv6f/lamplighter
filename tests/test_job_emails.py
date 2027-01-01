@@ -4,7 +4,7 @@ import pytest
 
 from lamplighter.core import TurnEnd, job_run_spec, send_step
 from lamplighter.core.approval_step import Waiting
-from lamplighter.core.aside_past import HELD_BACK, came_of_it
+from lamplighter.core.aside_past import WAITS, came_of_it
 from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.send_checks import ToSend
 from lamplighter.ports import (
@@ -112,12 +112,12 @@ def test_the_reading_is_told_whose_mail_it_is(
     assert told == [f"whoever reads the mail of {MIRA}, sent with Mail"]
 
 
-def test_an_email_that_was_held_and_left_is_known_as_held(club: Club) -> None:
+def test_an_email_that_was_held_and_left_waits_for_you(club: Club) -> None:
     row = club.writes(email(body=f"{TOLD} Paul took the money."))
     club.follow(row, HELD, says("I left it."))
     first = next(e.run_id for e in club.events(row) if e.type == "run_started")
     assert first is not None
-    assert [one.words for one in came_of_it(club.events(row), first)] == [HELD_BACK]
+    assert [one.words for one in came_of_it(club.events(row), first)] == [WAITS]
 
 
 def test_a_held_email_says_why_when_you_are_asked_after_your_message(

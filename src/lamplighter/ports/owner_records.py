@@ -118,7 +118,8 @@ type RunId = str
 # The row of one action in the action ledger.
 type EffectId = int
 
-# The id of a copy of an artifact that was sent out.
+# The id of a copy of an artifact that was sent out, or of what a page's button
+# proposed.
 type SendId = str
 
 # An id the client makes for one act, new for each act and kept for its repeats. A UUID
@@ -331,10 +332,11 @@ ANSWER_STYLE_VALUES: tuple[AnswerStyle, ...] = (
 )
 
 # What a message can be about.
-type AboutKind = Literal["job", "fact"]
+type AboutKind = Literal["job", "fact", "page"]
 ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
     "job",
     "fact",
+    "page",
 )
 
 # What a session is for.
@@ -1180,6 +1182,50 @@ REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
     "year",
 )
 
+# A page of the app that a row, a button or a line of a change opens.
+type OwnPage = Literal[
+    "needs_you",
+    "sent_and_changed",
+    "connections",
+    "deleted",
+    "general",
+    "models",
+    "permissions",
+    "privacy",
+    "notifications",
+    "usage",
+    "phone",
+    "chat",
+    "job",
+    "skill",
+    "fact",
+    "artifact",
+    "folder",
+]
+OWN_PAGE_VALUES: tuple[OwnPage, ...] = (
+    "needs_you",
+    "sent_and_changed",
+    "connections",
+    "deleted",
+    "general",
+    "models",
+    "permissions",
+    "privacy",
+    "notifications",
+    "usage",
+    "phone",
+    "chat",
+    "job",
+    "skill",
+    "fact",
+    "artifact",
+    "folder",
+)
+
+# What a press on a button under a step does, when it does more than open a page.
+type PageAct = Literal["delete"]
+PAGE_ACT_VALUES: tuple[PageAct, ...] = ("delete",)
+
 # What a search found.
 type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
 FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
@@ -1190,14 +1236,18 @@ FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
     "skill",
 )
 
-# Where a copy of an artifact can go.
-type SendPlace = Literal["google_drive", "notion", "gmail", "word", "pages"]
+# Where a copy of an artifact can go, and where a page's button can do something.
+type SendPlace = Literal[
+    "google_drive", "notion", "gmail", "word", "pages", "calendar", "slack"
+]
 SEND_PLACE_VALUES: tuple[SendPlace, ...] = (
     "google_drive",
     "notion",
     "gmail",
     "word",
     "pages",
+    "calendar",
+    "slack",
 )
 
 # How far a copy is.
@@ -1233,6 +1283,15 @@ PERMISSION_KIND_VALUES: tuple[PermissionKind, ...] = (
     "read_websites",
     "save_drafts",
     "run_commands",
+)
+
+# When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a
+# yes.
+type Authentication = Literal["sensitive", "all", "never"]
+AUTHENTICATION_VALUES: tuple[Authentication, ...] = (
+    "sensitive",
+    "all",
+    "never",
 )
 
 # What kind of failure a refusal is. These are the code's own kinds.
@@ -1370,9 +1429,9 @@ SKILL_STATE_VALUES: tuple[SkillState, ...] = (
 )
 
 # Why a skill someone else wrote is refused whole.
-type UnsafeSkill = Literal["installs", "loads_later", "hides_text"]
+type UnsafeSkill = Literal["runs_download", "loads_later", "hides_text"]
 UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
-    "installs",
+    "runs_download",
     "loads_later",
     "hides_text",
 )
@@ -1965,7 +2024,7 @@ class OpenThing:
     # What it is.
     about_kind: AboutKind
 
-    # The job's or the fact's id.
+    # The job's or the fact's id, or the page's name.
     id: str
 
 
@@ -3717,8 +3776,8 @@ class JobDraft:
     # True when saving it sends words that are kept on this Mac to another model.
     sends_out: bool | None = None
 
-    # What saving it will take: a press when it only takes power away, else the stronger
-    # confirmation.
+    # What saving it will take: the stronger confirmation when it lets the job do more
+    # by itself, such as send to one more place, else a press.
     level: ConfirmLevel
 
     # When it was drafted.
@@ -5095,10 +5154,11 @@ class Question:
     # When it closes. The service closes it; the client only shows the time.
     expires_at: Time
 
-    # `press` or `strong`.
+    # `press` or `strong`, as the owner's setting `authentication` has it now.
     level: ConfirmLevel
 
-    # Why it needs the stronger confirmation, when it does.
+    # The gravest thing about the change, for a channel that asks for a typed code. Null
+    # when a press is enough there.
     why_strong: StrongReason | None = None
 
     # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
@@ -5118,6 +5178,11 @@ class Question:
 
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
+
+    # The proofs the service takes for a yes with `always`, which gives Lamplighter more
+    # power, so it can need one where a plain yes needs none. Empty when it needs none.
+    # Null when `always` is null or the question has ended.
+    accepts_always: tuple[ProofKind, ...] | None = None
 
     # The question as the harness wrote it, for a chat that has only text: its first
     # line, then each argument on a line of its own. A client that draws the arguments
@@ -5183,9 +5248,9 @@ class Question:
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
 
-    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
-    # lists `signature` and `always` is not null. It is another text than `sign`, so a
-    # yes can never be made into an "always".
+    # The exact text a `signature` proof signs for a yes with `always`, when
+    # `accepts_always` lists `signature`. It is another text than `sign`, so a yes can
+    # never be made into an "always".
     sign_always: str | None = None
 
     # The exact text a `signature` proof signs for a yes with `read_only`, when
@@ -5217,9 +5282,6 @@ class Question:
     # whole.
     proposes_job: JobDraft | None = None
 
-    # For a question that saves a skill: the skill's text, whole.
-    proposes_skill: MarkedText | None = None
-
     # For a push: the changed files, each one that can run code marked.
     changed_files: tuple[ChangedFile, ...] | None = None
 
@@ -5246,6 +5308,14 @@ class Question:
 
     # Where the answer came from.
     ended_on: Place | None = None
+
+    # The change on one of Lamplighter's own pages its yes makes. Null for every other
+    # question.
+    own_change: OwnChange | None = None
+
+    # Whether a yes deletes something for good. Null for a question saved before it said
+    # so.
+    deletes: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5370,6 +5440,11 @@ class CallChanges:
 
     # The id of the account to make it in, when it is another.
     account: str | None = None
+
+    # Leave this one out: the rest are said yes to, and this one no. Only where the
+    # question is put for several, never for all of them, and with nothing else changed
+    # in it.
+    leave_out: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5662,6 +5737,10 @@ class ActionRow:
     # How many paths it changed in the work folder.
     paths: int
 
+    # What is so now on one of Lamplighter's own pages, when it changed one. Null for
+    # any other action.
+    own_change: OwnChange | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PathState:
@@ -5776,6 +5855,10 @@ class StepItem:
     # nothing.
     left_out: tuple[LeftOutThing, ...] | None = None
 
+    # Rows and buttons that open pages, from a look at one or a change only the owner
+    # can make. Null when there are none.
+    pages: tuple[PageLink, ...] | None = None
+
     # The artifact it made or changed. Null when it saved none.
     artifact: ArtifactId | None = None
 
@@ -5863,6 +5946,11 @@ class UndoLine:
     # line has false for `makes_up`: the reminder is gone after it, as if it was never
     # set.
     reminder: ReminderSet | None = None
+
+    # The change on one of Lamplighter's own pages, when it was one. Such a line has
+    # false for `makes_up`. An undo that gives Lamplighter more power again takes the
+    # stronger confirmation.
+    own_change: OwnChange | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5959,6 +6047,46 @@ class SentChange:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageLink:
+    """A row or a button under a step that opens a page of Lamplighter's own. The
+    harness writes it from what is saved."""
+
+    # The page.
+    page: OwnPage
+
+    # The one thing on it to open: a chat, a job, an account, a step to answer. Null
+    # opens the page.
+    id: str | None = None
+
+    # What the row says first, such as a job's name or a button's words.
+    title: MarkedText
+
+    # One thing more about it, such as what a waiting question asks.
+    note: MarkedText | None = None
+
+    # What a press does in place of only opening it.
+    act: PageAct | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnChange:
+    """A change a chat made, or asks to make, on one of Lamplighter's own pages. The
+    harness writes the line from what is saved, never from the model's words."""
+
+    # What is so after it, in one sentence.
+    line: MarkedText
+
+    # What it was before, in the page's words. Null when that says nothing.
+    was: str | None = None
+
+    # The page it is on.
+    page: OwnPage
+
+    # The one thing on the page it is about.
+    id: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
     """One thing the words were found in. Each thing is given once, however many
     places in it hold the words."""
@@ -5999,7 +6127,8 @@ class SearchHit:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactSend:
-    """A copy of an artifact that the owner pressed to send out."""
+    """A copy of an artifact that the owner pressed to send out. For a page, what a
+    button on it proposed."""
 
     # Its id.
     id: SendId
@@ -6142,6 +6271,26 @@ class OwnerSettings:
     # Whether the Mac is kept from sleeping on power, so jobs run on time. Its display
     # may still sleep. Null from a service older than this field.
     stay_awake: bool | None = None
+
+    # Whether the app shows a notification when a question needs the owner's answer.
+    # True unless set. Null from a service older than this field.
+    tell_questions: bool | None = None
+
+    # Whether the app shows a notification when a job can't do its work. True unless
+    # set. Null from a service older than this field.
+    tell_job_trouble: bool | None = None
+
+    # Whether the app shows a notification when a job has news. True unless set. Null
+    # from a service older than this field.
+    tell_job_news: bool | None = None
+
+    # Whether the app shows a notification when a long answer is ready. True unless set.
+    # Null from a service older than this field.
+    tell_long_answers: bool | None = None
+
+    # When a yes takes the stronger confirmation. Null from a service older than this
+    # field.
+    authentication: Authentication | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6500,8 +6649,22 @@ class SkillVersion:
     # Who wrote it.
     author: SkillAuthor
 
+    # The ask in a chat that made it, when one did.
+    from_chat: SkillFromChat | None = None
+
     # The text.
     text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillFromChat:
+    """What one ask in a chat did to a skill. All it changed is one version."""
+
+    # The chat.
+    session: SessionId
+
+    # What changed, in Lamplighter's words, a line for each time it saved.
+    said: tuple[MarkedText, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6544,9 +6707,24 @@ class FoundSkill:
     # The sites its texts name, by their host.
     websites: tuple[MarkedText, ...]
 
-    # The files that are not added, by name: programs, pictures and any other file that
-    # is no text.
+    # The lines that have something installed, in the order they stand. The owner
+    # decides by them.
+    installs: tuple[SkillInstall, ...]
+
+    # The files that are not added, by name: programs, pictures, and texts its
+    # instructions don't name.
     left_out: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillInstall:
+    """A line of a skill someone else wrote that has something installed."""
+
+    # The file the line stands in.
+    file: MarkedText
+
+    # The line.
+    line: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -10459,8 +10637,7 @@ class JobPutBackReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # Which.
     job: JobId
@@ -10478,8 +10655,7 @@ class JobResumeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeReturns:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -13123,7 +13299,10 @@ class ArtifactSendParams:
     no model takes part. Nothing leaves this Mac before the owner says yes to the
     question that its session then asks. For an app on this Mac it only makes the
     file, which the client then opens there, and asks nobody. `no_such` when an
-    artifact of this type can't go there."""
+    artifact of this type can't go there. For a page it sends no copy: it asks the
+    owner about `what` a button on the page proposes, whose words count as outside
+    ones. `bad_change` when what it proposes isn't whole, and `run_open` while the
+    page's last one waits for an answer."""
 
     # Which.
     artifact: ArtifactId
@@ -13144,6 +13323,13 @@ class ArtifactSendParams:
     # The tab to send, by its id. An artifact with tabs is sent one tab at a time.
     tab: PartId | None = None
 
+    # What a page's button proposes, as the JSON text of an object. Only for a page,
+    # which needs it and has no account or people beside it. For `gmail` it has `to`,
+    # `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may
+    # have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack`
+    # `channel` and `text`.
+    what: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -13158,7 +13344,10 @@ class ArtifactSendReturns:
     no model takes part. Nothing leaves this Mac before the owner says yes to the
     question that its session then asks. For an app on this Mac it only makes the
     file, which the client then opens there, and asks nobody. `no_such` when an
-    artifact of this type can't go there."""
+    artifact of this type can't go there. For a page it sends no copy: it asks the
+    owner about `what` a button on the page proposes, whose words count as outside
+    ones. `bad_change` when what it proposes isn't whole, and `run_open` while the
+    page's last one waits for an answer."""
 
     # The copy.
     send: SendId
@@ -13333,6 +13522,21 @@ class SettingsSetParams:
 
     # Keep the Mac from sleeping on power.
     stay_awake: bool | None = None
+
+    # Show a notification when a question needs the owner's answer.
+    tell_questions: bool | None = None
+
+    # Show a notification when a job can't do its work.
+    tell_job_trouble: bool | None = None
+
+    # Show a notification when a job has news.
+    tell_job_news: bool | None = None
+
+    # Show a notification when a long answer is ready.
+    tell_long_answers: bool | None = None
+
+    # When a yes takes the stronger confirmation.
+    authentication: Authentication | None = None
 
     # The settings as the owner saw them.
     rev: Rev
@@ -13725,6 +13929,9 @@ class SkillGetReturns:
 
     # For a skill someone else wrote, the sites its texts name. Empty for any other.
     websites: tuple[MarkedText, ...]
+
+    # The ask in a chat that made the text in use, when one did.
+    from_chat: SkillFromChat | None = None
 
     # Its earlier texts, newest first.
     versions: tuple[SkillVersion, ...]
@@ -14838,9 +15045,12 @@ CALLS = {
         capability="deleted",
         params=DeletedEmptyParams,
         returns=DeletedEmptyReturns,
-        confirm="press",
+        confirm="strong",
         safe_mode="works",
-        reasons=("changed_since_shown",),
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
     ),
     "record.events": CallRow(
         name="record.events",
@@ -15090,7 +15300,7 @@ CALLS = {
         capability="improvement",
         params=CandidateTryParams,
         returns=CandidateTryReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="refused",
         reasons=(
             "confirmation_needed",
@@ -15105,7 +15315,7 @@ CALLS = {
         capability="improvement",
         params=CandidatePromoteParams,
         returns=CandidatePromoteReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15139,7 +15349,7 @@ CALLS = {
         capability="improvement",
         params=ImprovementGoBackParams,
         returns=ImprovementGoBackReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15182,7 +15392,7 @@ CALLS = {
         capability="configs",
         params=ConfigUseDraftParams,
         returns=ConfigUseDraftReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15398,7 +15608,7 @@ CALLS = {
         capability="jobs",
         params=JobResumeParams,
         returns=JobResumeReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -16293,7 +16503,7 @@ CALLS = {
         capability="undo",
         params=UndoApplyParams,
         returns=UndoApplyReturns,
-        confirm="press",
+        confirm="service",
         safe_mode="refused",
         reasons=(
             "changed_since_shown",
@@ -16352,6 +16562,8 @@ CALLS = {
             "no_account",
             "all_kept_here",
             "not_worked_out",
+            "bad_change",
+            "run_open",
         ),
     ),
     "artifact.sends": CallRow(

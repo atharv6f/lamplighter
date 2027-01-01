@@ -8,7 +8,7 @@ from dataclasses import replace
 from itertools import count
 from typing import cast
 
-from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_edits import object_in, with_edits
 from lamplighter.core.artifact_tabs import (
     LONGEST_NAME,
     MOST_TABS,
@@ -70,7 +70,7 @@ def _added(
     change: JsonObject,
     new_id: NewPartId,
 ) -> _Edits:
-    kind = cast(ArtifactType, change.get("type"))
+    kind = cast(ArtifactType, change.get("type") or _type_shown(change))
     form = forms.get(kind)
     if form is None:
         return _no(f"add_tab needs type, one of {', '.join(forms)}.")
@@ -85,6 +85,24 @@ def _added(
     after = tab_holding(at, beside)
     place = after.part_id if after else FIRST if beside == FIRST else LAST
     return (tab_part(tab, place), *into_tab(parts, tab.part_id))
+
+
+# A field that only one type's text has.
+_TYPE_OF: Mapping[str, ArtifactType] = {
+    "columns": "sheet",
+    "tables": "sheet",
+    "boxes": "whiteboard",
+}
+
+
+def _type_shown(change: JsonObject) -> ArtifactType | None:
+    """Give the type that the text of a new tab shows, when it wasn't said.
+
+    A model whose text was refused sends it right the next time, and often leaves out
+    the type that it gave before.
+    """
+    fields = object_in(_said(change, "text") or "")
+    return next((kind for field, kind in _TYPE_OF.items() if field in fields), None)
 
 
 def _first_parts(

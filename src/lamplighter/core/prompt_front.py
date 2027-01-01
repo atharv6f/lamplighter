@@ -35,6 +35,9 @@ FIXED_TEXTS = (
 )
 
 
+_INDEX_START = "<available_skills>"
+
+
 @dataclass(frozen=True, slots=True)
 class SkillEntry:
     """One skill in the index: its name and its description, from its header."""
@@ -58,8 +61,8 @@ def front_texts(
     standing instructions, the skills index and the facts about Lamplighter,
     in that order.
 
-    A text that would be empty is left out: instructions that are None or
-    only spaces and line breaks, and the index when there is no skill.
+    Instructions that are None or only spaces and line breaks are left out.
+    The index is there with no skill too, so a chat's own list has its place.
     The facts come after your files, since yours are about the work and the
     facts are only for reference, and they stay the same for every run of a
     code revision, so a session's memory index can still be put last.
@@ -71,10 +74,13 @@ def front_texts(
         texts.append(
             f"<standing_instructions>\n{instructions}\n</standing_instructions>"
         )
-    if skills:
-        texts.append(skills_index(skills))
-    texts.append(ABOUT_LAMPLIGHTER)
-    return tuple(texts)
+    return (*texts, skills_index(skills), ABOUT_LAMPLIGHTER)
+
+
+def with_skills(texts: Sequence[str], skills: Sequence[SkillEntry]) -> tuple[str, ...]:
+    """Give the system texts with the index of these skills in place of theirs."""
+    index = skills_index(skills)
+    return tuple(index if text.startswith(_INDEX_START) else text for text in texts)
 
 
 def texts_for(texts: Sequence[str], model: NamedModel) -> tuple[str, ...]:
@@ -114,6 +120,4 @@ def skills_index(skills: Sequence[SkillEntry]) -> str:
         "</description></skill>"
         for skill in sorted(skills, key=lambda skill: skill.name)
     ]
-    return "\n".join(
-        ["<available_skills>", *lines, "</available_skills>", LOAD_SKILL_LINE]
-    )
+    return "\n".join([_INDEX_START, *lines, "</available_skills>", LOAD_SKILL_LINE])

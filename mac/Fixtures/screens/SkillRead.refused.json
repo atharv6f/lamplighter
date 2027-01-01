@@ -356,7 +356,7 @@
   "reads": [],
   "local": {
     "skills.refused": {
-      "why": "installs",
+      "why": "runs_download",
       "file": {
         "source": "outside",
         "text": "SKILL.md",

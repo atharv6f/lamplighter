@@ -108,6 +108,8 @@ def row_label(table: SheetTable, row: SheetRow, this_year: int) -> str:
 def table_written(table: SheetTable) -> str:
     """Give a table as a model writes it, with each row on a line of its own."""
     names = table.names_in_formulas()
+    # On one line, as a read shows it, so that a change finds the words it copied.
+    looked_at = view_written(table)
     pieces = [
         f'"name": {_json(table.name)}',
         *([f'"note": {_json(table.note)}'] if table.note else []),
@@ -126,7 +128,7 @@ def table_written(table: SheetTable) -> str:
             if table.marks
             else []
         ),
-        *(f"{_json(key)}: {_json(said)}" for key, said in view_written(table).items()),
+        *([_json(looked_at)[1:-1]] if looked_at else []),
         _listed("rows", [row_written(each, table.columns) for each in table.rows]),
     ]
     return "{" + ",\n".join(pieces) + "}"
@@ -178,7 +180,9 @@ def table_shown(
         said = _json(mark_written(mark, names))
         lines.append(f"{mark.part_id} {said}{_true_in(values, mark)}")
     if table.filters or table.sort is not None:
-        lines.append(f"How its rows are looked at: {_json(view_written(table))}")
+        # With the table's id, or a change names the last column, which stands above.
+        said = _json(view_written(table))
+        lines.append(f"How the rows of {table.part_id} are looked at: {said}")
     lines += _hidden_told(table, seen, this_year)
     lines += _rows_shown(table, values, this_year, first)
     return "\n".join(lines)

@@ -1,4 +1,4 @@
-// The canvas's buttons. A button is drawn in one of six kinds, at the full
+// The canvas's buttons. A button is drawn in one of seven kinds, at the full
 // height or the small one. A button that cannot be pressed is drawn in the
 // canvas's "off" look, whatever its kind, so the look and the state cannot
 // disagree. A button that can be pressed takes a shade while the pointer is
@@ -23,6 +23,9 @@ public enum ButtonKind: Sendable {
     /// Something that removes or ends what cannot be had back: fail-coloured
     /// words in a thin border.
     case remove
+    /// The yes to such a thing, on the card that asks for it: white words on the
+    /// colour of a failure.
+    case delete
 }
 
 /// The canvas's two heights of button.
@@ -88,6 +91,7 @@ public struct CanvasButtonStyle: ButtonStyle {
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
         case .remove: (Palette.fail, Palette.sheet, Palette.failLine)
+        case .delete: (Palette.white, Palette.fail, Palette.fail)
         }
     }
 
@@ -96,7 +100,7 @@ public struct CanvasButtonStyle: ButtonStyle {
     var shade: Color {
         switch kind {
         case .line, .soft, .nightInk, .remove: Palette.ink
-        case .ink, .night: Palette.white
+        case .ink, .night, .delete: Palette.white
         }
     }
 }

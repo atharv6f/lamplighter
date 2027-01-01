@@ -204,7 +204,7 @@ private struct SetDeveloperOwnSettings: View {
         }
         if let control = presses.port {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 }

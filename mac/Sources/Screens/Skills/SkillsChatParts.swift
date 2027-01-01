@@ -1,14 +1,8 @@
 // The skills' parts in a chat. Over the composer, the list a "/" opens, and
 // in the composer the skill picked for the next message ("ChatSkillPick").
 // The home page's composer has the same two, for a chat's first message.
-// On the card of a question that saves a skill, the skill's text, and by
-// the card "Write it yourself", "All skills" and "Put it in use now, without
-// a trial" ("SkillNew", "SkillUnmeasured").
-//
-// The canvas draws the two links above the card and the control on it, by
-// its answers. A body on the card is made once with no way to open a page,
-// and the chat hands the question on as its own item, whose parts are drawn
-// under the card: so all three sit there, as the jobs' links do.
+// On the card of a question that makes a skill, the line that says when it is
+// used, and its text behind a press ("SkillNew").
 
 import Core
 import Design
@@ -38,12 +32,7 @@ extension SkillsViews {
         AnyView(SkillsHomePicked())
     }
 
-    /// The links and the control by the card.
-    @MainActor static let byTheCard = PartViewLine(line: SkillsRoutes.byTheCard) { context in
-        AnyView(SkillsByTheCard(context: context))
-    }
-
-    /// The skill's text on the card.
+    /// The skill on the card.
     @MainActor static let cardBody = CardBodyLine(
         line: SkillsRoutes.cardBodyPart, field: .skill
     ) { question, _ in
@@ -225,9 +214,9 @@ private struct SkillsPickedLine: View {
 
     var body: some View {
         if let skill = picking.pickedSkill {
-            HStack(spacing: Space.related) {
-                Phrase(SkillsWords.pickedFor, .said)
-                RecordTextView(RecordText(skill.rawValue), role: .said)
+            LinkChipFace(icon: .book) {
+                Phrase(SkillsWords.pickedFor, .linkChipDetail)
+                RecordTextView(RecordText(skill.rawValue), role: .linkChip)
                 IconButton(.close, SkillsWords.dropPick, size: .small) {
                     picking.pickedSkill = nil
                 }
@@ -236,63 +225,23 @@ private struct SkillsPickedLine: View {
     }
 }
 
-/// The skill's text on its question's card, as it came.
+/// A new skill on its question's card. The card's heading has its name.
 struct SkillsCardBodyView: View {
-    let skill: SkillsCardBody
+    @Bindable var skill: SkillsCardBody
 
     var body: some View {
         if let text = skill.text {
-            MarkedTextView(text, role: .exact, outsideLabel: ShellWords.fromOutside)
-        }
-    }
-}
-
-/// "Write it yourself", "All skills", and "Put it in use now, without a
-/// trial" with the lines after its act, under the card of a question that
-/// saves a skill.
-struct SkillsByTheCard: View {
-    let context: ScreenContext
-    @Environment(\.chatItem) private var item
-    @State private var unmeasured: SkillUnmeasured
-
-    init(context: ScreenContext) {
-        self.context = context
-        _unmeasured = State(
-            initialValue: SkillUnmeasured(
-                acts: context.acts, suggestion: skillsLocalSuggestion(context.local)))
-    }
-
-    var body: some View {
-        if case .question(let question) = item, question.proposesSkill != nil {
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                HStack(spacing: Space.inCard) {
-                    if context.opens(.newSkill) {
-                        ChatLink(SkillsWords.writeItYourself) { context.navigation.open(.newSkill) }
-                    }
-                    if context.opens(.skills) {
-                        ChatLink(SkillsWords.allSkills) { context.navigation.openTop(.skills) }
-                    }
-                    ChatLink(SkillsWords.putInUseNow) { Task { await unmeasured.press() } }
-                        .disabled(unmeasured.control == nil)
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                if let usedWhen = skill.usedWhen {
+                    MarkedTextView(usedWhen, role: .pairValue, outsideLabel: ShellWords.fromOutside)
                 }
-                if let off = unmeasured.offBecause { Phrase(off, .note) }
-                if let control = unmeasured.control {
-                    PageActAfter(control: control, zone: context.zone) {
-                        Task { await unmeasured.press() }
-                    }
+                TextLink(skill.showsText ? SkillsWords.hideItsText : SkillsWords.showItsText) {
+                    skill.showsText.toggle()
+                }
+                if skill.showsText {
+                    MarkedTextView(text, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onDisappear { unmeasured.control?.leave() }
         }
     }
-}
-
-/// The suggestion a fixture of the scripted link names for the control, or
-/// none, as on a live service.
-private func skillsLocalSuggestion(_ local: [String: Json]) -> (id: ConfigId, rev: Rev)? {
-    guard case .string(let id) = local["skills.unmeasured_candidate"],
-        case .string(let rev) = local["skills.unmeasured_candidate_rev"]
-    else { return nil }
-    return (ConfigId(rawValue: id), Rev(rawValue: rev))
 }

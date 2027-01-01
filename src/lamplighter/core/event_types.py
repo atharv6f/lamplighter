@@ -21,6 +21,9 @@ CANCELLED = "cancelled"
 # The account each call of an account's tool goes to, and why.
 ACCOUNT_PICKED = "account_picked"
 REPLY_READY = "reply_ready"
+# Whether your newest message, read again by itself, asks for a change on one of
+# Lamplighter's own pages that a chat which has read outside text wants to make.
+SECOND_READING = "second_reading"
 # A whole reply given back to the model, once in a run, as the record says otherwise.
 REPLY_SENT_BACK = "reply_sent_back"
 ROUTE_DECIDED = "route_decided"
@@ -139,4 +142,5 @@ READ_VERSION = {
     SESSION_BROUGHT_BACK: 1,
     SESSION_EMPTIED: 1,
     PINGS_BEGAN: 1,
+    SECOND_READING: 1,
 }

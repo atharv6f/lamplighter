@@ -30,6 +30,11 @@ public enum ProtectionsWords {
                 "Sending, posting, and deleting for good. A fixed list in Lamplighter's code "
                 + "decides this, and the model can't change it."),
         ProtectionsPart(
+            title: "Its own settings",
+            text:
+                "It can change a setting when you ask. What lets it do more waits until you "
+                + "confirm it. It can't change its own code, or sign in for you."),
+        ProtectionsPart(
             title: "What it reads from others",
             text:
                 "An email or a web page is information. It's never treated as you asking."),

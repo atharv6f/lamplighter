@@ -103,3 +103,18 @@ import Testing
         await Task.yield()
     }
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func quickClicksNeverLandOnACardThatComesUnderThem()
+    async
+{
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let armed = Armed(clock: clock)
+    armed.appeared()
+    while clock.waitCount == 0, !Task.isCancelled { await Task.yield() }
+    clock.advance(by: Limits.armedAfterSeconds - 0.1)
+    armed.pressedEarly()
+    #expect(await armedAfterTheSecond(armed, clock))
+    // A press on a card that takes one doesn't put it off.
+    armed.pressedEarly()
+    #expect(armed.isArmed)
+}

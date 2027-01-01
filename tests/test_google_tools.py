@@ -262,6 +262,8 @@ def test_an_answer_goes_into_the_same_conversation() -> None:
         {"to": ["mira@ex\u0430mple.com"]},
         {"cc": [f"p{n}@example.com" for n in range(20)]},
         {"subject": "Hi\r\nBcc: eve@example.com"},
+        {"subject": "=?utf-8?q?other_words?="},
+        {"to": ["=?utf-8?q?eve=40example.com=2C?=@example.com"]},
     ],
     ids=[
         "nobody",
@@ -271,6 +273,8 @@ def test_an_answer_goes_into_the_same_conversation() -> None:
         "a lookalike",
         "many",
         "subject",
+        "a subject in code",
+        "an address in code",
     ],
 )
 def test_an_email_with_wrong_parts_is_not_sent(change: dict[str, Any]) -> None:

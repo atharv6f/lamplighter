@@ -85,11 +85,17 @@ struct ArtifactPanel: View {
         }
         _versions = State(initialValue: versions)
         _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
-        _sending = State(
-            initialValue: context.acts.map {
-                ArtifactSending(
-                    of: tabs, loader: context.source.loader, acts: $0, apps: context.documents)
-            })
+        let sending = context.acts.map {
+            ArtifactSending(
+                of: tabs, loader: context.source.loader, acts: $0, apps: context.documents)
+        }
+        _sending = State(initialValue: sending)
+        let proposes = sending.map { sending -> ShownPage.Proposes in
+            { [weak sending] place, form, tab, version in
+                await sending?.propose(place, form, in: tab, version: version)
+                    ?? .done("false")
+            }
+        }
         _back = State(
             initialValue: context.acts.map {
                 ComingBack(
@@ -105,7 +111,7 @@ struct ArtifactPanel: View {
         _page = State(
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
-                writes: writes))
+                writes: writes, proposes: proposes))
     }
 
     var body: some View {
@@ -123,7 +129,7 @@ struct ArtifactPanel: View {
                 .zIndex(1)
             }
             VStack(spacing: 0) {
-                ArtifactRenameLines(rename: rename, zone: context.zone)
+                ArtifactRenameLines(rename: rename)
                 if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
                 {
                     SendingStrip(
@@ -202,6 +208,7 @@ struct ArtifactPanel: View {
         .onDisappear {
             beside.comments.closed(beside.read.artifact)
             rename.cancel()
+            sending?.pageClosed()
         }
     }
 
@@ -423,6 +430,7 @@ struct ArtifactPanel: View {
                 PageView(
                     artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
                 )
+                .overlay { if sending?.isAskingForThePage == true { HeldPage() } }
             } else if shown.type == .whiteboard {
                 BoardView(
                     shown: shown,

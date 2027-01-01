@@ -3,9 +3,12 @@
 import dataclasses
 
 from lamplighter.core.worker_queue import (
+    ANSWERED,
     CHAT,
+    GAVE_WAY,
     JOB,
     OTHER,
+    UNDO,
     Place,
     ReadySessions,
     place_of,
@@ -46,6 +49,13 @@ def test_a_message_from_a_chat_puts_its_session_first() -> None:
     assert place_of([row("telegram", LATER)], None, EARLY) == Place(CHAT, LATER)
     assert place_of([row("terminal", LATER)], None, EARLY) == Place(CHAT, LATER)
     assert place_of([row("mac", LATER)], None, EARLY) == Place(CHAT, LATER)
+
+
+def test_an_answer_of_yours_puts_its_session_before_every_run() -> None:
+    answer = dataclasses.replace(row("mac", LATER, "n2"), kind="approval_answer")
+    place = place_of([row("jobs", EARLY), answer], LATEST, EARLY)
+    assert place == Place(ANSWERED, LATER)
+    assert Place(UNDO, LATEST) < place < Place(GAVE_WAY, EARLY)
 
 
 def test_a_jobs_session_you_replied_to_goes_with_the_chats() -> None:

@@ -131,7 +131,7 @@ private func place(of session: Session?) -> SafetyRecordPlace? {
 
 /// The decision in the code's own terms. A rule that decided names itself
 /// and what it decided, with the kind of action it allowed; a question no
-/// rule allowed says so; a yes that needs the stronger confirmation adds the
+/// rule allowed says so; a question about something grave adds the
 /// code's reason.
 func safetyRecordWhy(_ row: DecisionRow) -> String {
     guard row.modeTo == nil else { return "mode change" }
@@ -165,7 +165,7 @@ func safetyRecordOutcome(_ row: DecisionRow) -> SafetyRecordOutcome {
 }
 
 private func askedOutcome(_ row: DecisionRow) -> SafetyRecordOutcome {
-    let asked: AppWords = row.strong == nil ? "Asked." : "Asked, stronger confirmation."
+    let asked: AppWords = "Asked."
     guard let ending = row.ending else {
         return SafetyRecordOutcome(said: asked + " Waiting", ending: nil)
     }

@@ -63,10 +63,11 @@ def may_change(
 
     A read is left as it is, and so is what has a form of its own to change it
     in: a job, a skill, and a saved change to push. A press on a page is about
-    the one part of it that was looked at.
+    the one part of it that was looked at. A change on one of Lamplighter's own
+    pages takes the yes of just that change, and another one may take more.
     """
     fixed = entry.standing or entry.checked_first or entry.saves_first
-    if fixed or entry.action_class == "read":
+    if fixed or entry.own_pages or entry.action_class == "read":
         return None
     accounts = () if pick is None else _other_accounts(pick, entry, spec)
     return {"schema": takes_the_file(entry), "accounts": to_plain(accounts)}
@@ -110,7 +111,8 @@ def changed_hash(shown: str, changes: Sequence[ChangedCall]) -> str:
         return shown
     ordered = sorted(changes, key=lambda each: each.call_index)
     mine: list[JsonValue] = [
-        [each.call_index, saved_json(each.arguments), each.account] for each in ordered
+        [each.call_index, saved_json(each.arguments), each.account, each.left_out]
+        for each in ordered
     ]
     text = canonical_json(["changed_by_you", shown, mine])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

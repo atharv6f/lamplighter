@@ -1,6 +1,7 @@
 """Whiteboards: what a model writes becomes parts, and a change only what differs."""
 
 import json
+from dataclasses import replace
 from itertools import count
 
 import pytest
@@ -383,6 +384,19 @@ def test_faults_name_a_box_left_alone_and_an_answer_not_given() -> None:
     assert "doesn't say its answer" in answer
     assert next(p.part_id for p in wrong.parts if p.kind == "arrow") in answer
     assert part(wrong, "b3").part_id in alone
+    # After the next save it has stood alone for a while, and is so on purpose.
+    later = replace(wrong, version=wrong.version + 1)
+    assert run(FORM.faults(later)) == (answer,)
+
+
+def test_words_with_no_box_may_stand_alone() -> None:
+    boxes = [
+        {"id": "b1", "text": "Pack"},
+        {"id": "b2", "text": "Send"},
+        {"id": "b3", "text": "Orders", "shape": "text"},
+    ]
+    at = board({"boxes": boxes, "arrows": [{"from": "b1", "to": "b2"}]})
+    assert run(FORM.faults(at)) == ()
 
 
 def test_each_part_has_a_word_and_a_label() -> None:

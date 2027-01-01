@@ -6,7 +6,7 @@ while you read the plan.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TextIO
 
@@ -26,6 +26,11 @@ ENDED_EARLY = (
 )
 UNDONE = "Undo finished: {undone} put back, {left} left as they are."
 LEFT_ITEM = "  effect {effect_id}: {why}"
+# The terminal can't check that it is you, as Touch ID does for the app.
+TAKES_A_TOUCH = (
+    "This would let Lamplighter do more than now, so it takes your touch."
+    " Undo it in the Lamplighter app. Nothing was undone."
+)
 # The refusals that say only that a turn went on past the service's wait.
 _WAIT_AGAIN = "work_going_on"
 
@@ -91,6 +96,8 @@ async def _undo(
         if isinstance(applied, records.UndoApplyReturns):
             print(_done_text(applied), file=talk.out)
             return 0
+        if applied.challenge is not None:
+            return _refused(TAKES_A_TOUCH, talk)
         if applied.reason != "changed_since_shown":
             return _refused(_words(applied), talk)
         # Something in the plan's scope changed since you read it: read
@@ -125,13 +132,17 @@ async def _apply(
     """Carry out the plan you read, and give what was put back, or the refusal.
 
     A refusal saves nothing, so the ask keeps its request's id while a
-    turn goes on.
+    turn goes on. The yes you typed is the press that some undos ask for.
     """
     params = records.UndoApplyParams(
         session=session_id, plan_hash=plan_hash, request_id=request_id
     )
     while True:
         found = await link.act("undo.apply", owner_wire.to_wire(params))
+        asked = found.challenge if isinstance(found, Refusal) else None
+        if asked is not None and asked.level == "press" and params.confirm is None:
+            params = replace(params, confirm=records.Confirm(challenge=asked.id))
+            continue
         if not (isinstance(found, Refusal) and found.reason == _WAIT_AGAIN):
             break
     if isinstance(found, Refusal):

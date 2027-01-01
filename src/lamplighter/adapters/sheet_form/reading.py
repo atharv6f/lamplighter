@@ -75,6 +75,11 @@ _TABLE_KEYS = frozenset(
 )
 
 
+_COLOR_OF_NO_ROW = (
+    f"A row's own color is written to the id of that row, one change for each:"
+    f' write with part and text {{"{MARK_OF_ROW}": "yellow"}}, or null for none.'
+)
+
 # A formula whose own quotes end the JSON's text: after them something other
 # than the next field, item or end follows.
 _OPEN_FORMULA = re.compile(r'"=[^"\\\n]*"(?!\s*[,}\]])')
@@ -90,11 +95,27 @@ def read_json(text: str) -> JsonValue:
     if bare.startswith("```"):
         bare = bare.partition("\n")[2].rstrip().removesuffix("```")
     try:
-        return cast(JsonValue, json.loads(bare, parse_constant=_no_constant))
+        return cast(
+            JsonValue,
+            json.loads(bare, parse_constant=_no_constant, object_pairs_hook=_each_once),
+        )
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
         quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
         raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
+
+
+def _each_once(fields: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+    """Give an object, or end the reading when it has a field twice.
+
+    Only the last of the two would count, and nobody would be told of the other.
+    """
+    said = dict(fields)
+    if len(said) < len(fields):
+        names = [name for name, _ in fields]
+        twice = next(name for name in names if names.count(name) > 1)
+        raise Unfit(f'One object has "{twice[:40]}" twice. Write it once.')
+    return said
 
 
 def _no_constant(name: str) -> float:
@@ -106,6 +127,17 @@ def as_marks(marks: tuple[SheetMark, ...]) -> tuple[SheetMark, ...]:
     if len(marks) > MOST_MARKS:
         raise Unfit(f"A table has at most {MOST_MARKS} marks.")
     return marks
+
+
+def without_colors(table: SheetTable) -> SheetTable:
+    """Give the table with no mark, and with no row that keeps one of its own."""
+    rows = tuple(replace(row, mark=None) for row in table.rows)
+    return replace(table, marks=(), rows=rows)
+
+
+def is_color_alone(value: JsonValue) -> bool:
+    """Say whether the text of a row holds only its color, or that it has none."""
+    return isinstance(value, Mapping) and set(value) == {MARK_OF_ROW}
 
 
 def place_after(
@@ -331,8 +363,7 @@ class TableReader:
         """Give the table with these marks. With none, no row keeps its own either."""
         if values:
             return replace(table, marks=as_marks(self.marks(table, values)))
-        rows = tuple(replace(row, mark=None) for row in table.rows)
-        return replace(table, marks=(), rows=rows)
+        return without_colors(table)
 
     def marks(
         self, table: SheetTable, values: Sequence[JsonValue]
@@ -442,6 +473,9 @@ class TableReader:
         One whose key is there already is written over that row instead, unless it
         says that it is new.
         """
+        if any(map(is_color_alone, values)):
+            # It would make an empty row, and the row that was meant stay as it is.
+            raise Unfit(_COLOR_OF_NO_ROW)
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
         rows = {row.part_id: row for row in table.rows}
         more: dict[str, SheetRow] = {}

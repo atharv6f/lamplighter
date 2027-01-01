@@ -22,7 +22,7 @@ private struct IntoViewMark: NSViewRepresentable {
 
 /// The view behind the one to show. It draws nothing and takes no click.
 final class IntoViewMarkView: NSView {
-    /// Whether it has scrolled: it does once, as it appears, so the owner's
+    /// Whether it has scrolled: it does so only as it appears, so the owner's
     /// own scrolling afterwards is never undone.
     private var scrolled = false
 
@@ -32,7 +32,13 @@ final class IntoViewMarkView: NSView {
         super.viewDidMoveToWindow()
         guard window != nil, !scrolled else { return }
         // Its size is known only once the layout pass that placed it is over.
-        Task { @MainActor [weak self] in self?.comeIntoView() }
+        Task { @MainActor [weak self] in
+            self?.comeIntoView()
+            // The page may grow for it only after that, and a scroll stops at the
+            // page's end. So it scrolls again once the page has its new height.
+            try? await Task.sleep(for: .milliseconds(100))
+            self?.comeIntoView()
+        }
     }
 
     private func comeIntoView() {

@@ -131,7 +131,12 @@ private func answers() -> [HeldAnswer] {
     #expect(
         try await comesTrue {
             window.contentView?.layoutSubtreeIfNeeded()
-            let reached = "return document.querySelector('td[tabindex=\"0\"]')?.textContent"
+            // The page is drawn once before it is known that the owner may write in it,
+            // and only then again with a dot at each row's end.
+            let reached = """
+                return document.querySelector('button.dot')
+                    && document.querySelector('td[tabindex="0"]')?.textContent
+                """
             return await ask(page(in: window.contentView), reached) == "Alma"
         })
     let found = try #require(page(in: window.contentView))
