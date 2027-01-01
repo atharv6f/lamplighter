@@ -33,7 +33,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.goes_to import goes_to
 from lamplighter.core.handed_call import HANDED, always_asked
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
-from lamplighter.core.job_sends import HeldBefore, Sending, line_of
+from lamplighter.core.job_sends import HeldBefore, RunFellShort, Sending, line_of
 from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
@@ -181,7 +181,7 @@ async def decide_and_run(
     leaving: Leaving,
     slip: Decision | None = None,
     following: Sequence[NextCall] = (),
-    sending: Sending | HeldBefore | None = None,
+    sending: Sending | HeldBefore | RunFellShort | None = None,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -714,7 +714,7 @@ def _decided(
     spec: RunSpec,
     mode: PermissionMode,
     leaving: Leaving,
-    sending: Sending | HeldBefore | None = None,
+    sending: Sending | HeldBefore | RunFellShort | None = None,
 ) -> Decision:
     if leaving.unread is not None:
         # A name may be in it, and you are told of no name here, so neither
@@ -739,14 +739,14 @@ def _decided(
         private_details=leaving.details,
         held_back=leaving.held_back,
         repeat=view.repeats.of(action.target, action.reply_seq),
-        job_line=isinstance(sending, Sending),
+        job_line=isinstance(sending, Sending | RunFellShort),
         in_job=in_job,
         page_given=leaving.page_given,
         carried_over=leaving.carried_over is not None,
     )
     try:
         found = decide(action, context, spec.rules)
-        if isinstance(sending, Sending) and found.rule_id == JOB_LINE:
+        if isinstance(sending, Sending | RunFellShort) and found.rule_id == JOB_LINE:
             return sending.answer(found)
         decision = _asked_all_the_same(view, found)
         if isinstance(sending, HeldBefore):

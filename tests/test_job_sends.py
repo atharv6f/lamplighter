@@ -149,6 +149,17 @@ def test_a_run_that_could_not_finish_asks(club: Club) -> None:
     row = club.writes(post(), ending="could_not_finish")
     assert isinstance(club.follow(row), Waiting)
     assert club.posted == []
+    (card,) = club.cards(row)
+    assert "by itself, but its run said that it could not finish" in card
+
+
+def test_after_a_bad_run_your_own_rule_still_gives_its_reason() -> None:
+    rule = Rule("mine", "ask", tool=SEND)
+    club = Club(with_rules(rule, spec=WAITING))
+    row = club.writes(post(), ending="could_not_finish")
+    assert isinstance(club.follow(row), Waiting)
+    (card,) = club.cards(row)
+    assert "The rule mine asks for it" in card and "by itself" not in card
 
 
 def test_with_a_message_of_yours_in_the_chat_you_are_asked(club: Club) -> None:
@@ -451,10 +462,16 @@ def test_the_next_run_is_told_what_came_of_a_text_that_was_held(club: Club) -> N
     assert club.posted == [(CLUB, TOLD)] and came(club, row) == ["it was done"]
 
 
-def test_the_next_run_is_told_that_a_held_text_was_left(club: Club) -> None:
+def test_a_held_text_that_its_model_drops_is_put_to_you(club: Club) -> None:
     row = club.writes(post(f"{TOLD} Paul took the money."))
-    club.follow(row, HELD, says("I left it."))
-    assert came(club, row) == [HELD_BACK]
+    assert isinstance(club.follow(row, HELD, says("I left it.")), TurnEnd)
+    assert len(club.waiting(row)) == 1
+    # With no second reading, so it can't be held and dropped for ever.
+    assert isinstance(club.follow(row), Waiting)
+    (card,) = club.cards(row)
+    assert "Paul took the money" in card and "held when it was read first" in card
+    after_your_no(club, row, DONE)
+    assert club.posted == [] and club.waiting(row) == []
 
 
 def test_the_next_run_is_told_that_a_text_was_left_after_two_were_held(
@@ -636,3 +653,5 @@ def test_a_job_whose_check_found_a_fault_asks(
     monkeypatch.setattr(club.loop.log, "read", with_a_fault)
     assert isinstance(club.follow(row), Waiting)
     assert club.posted == [] and club.reads(row) == []
+    (card,) = club.cards(row)
+    assert "by itself, but the check of its run found a fault" in card
