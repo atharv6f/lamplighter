@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.core.change_meant import meant
+from lamplighter.core.change_meant import meant, with_ids
 from lamplighter.ports import (
     COLUMN,
     FIRST,
@@ -89,7 +89,8 @@ async def edits_for(
     that was asked or nothing. `changes` have passed the tool's schema.
     """
     at, edits, settled = now, list[ArtifactEdit](), frozenset[str]()
-    for number, change in enumerate(changes, start=1):
+    for number, given in enumerate(changes, start=1):
+        change = with_ids(form, (apart.before, at), given)
         asked = _Asked(form, at, apart, change, new_id, settled)
         done = await _one(asked)
         if isinstance(done, Failure):

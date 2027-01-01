@@ -88,6 +88,12 @@ class Problems:
         return (*self.found[:_MOST_PROBLEMS], *more)
 
 
+_AS_JSON = (
+    ' Write a row as {"rows": [{"its column": "its value"}]}, or one cell of a row'
+    ' that is named as part as {"its column": "its value"}.'
+)
+
+
 def read_json(text: str) -> JsonValue:
     """Give the value a text holds, also when it stands in a block of code."""
     bare = text.strip()
@@ -98,7 +104,7 @@ def read_json(text: str) -> JsonValue:
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
         quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
-        raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
+        raise Unfit(f"The text is not JSON.{where}{quotes}{_AS_JSON}") from wrong
 
 
 def _no_constant(name: str) -> float:

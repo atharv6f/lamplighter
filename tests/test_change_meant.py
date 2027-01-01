@@ -368,7 +368,15 @@ def test_an_arrow_may_name_a_box_by_its_part_s_id() -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "Customer sends it back",
+        "Add a box for the customer",
+        "Connect b2 to the customer",
+        "The courier brings it back to b1",
+        "Order comes in",
+        "Customer pays\nCustomer signs",
+        "Note: closed on Sunday",
+        "b2 -> b9",
+        "b1 -> b2 -> b1",
+        "arrow from b1 to b3, and b3 to b2 with text yes",
         "b3|Customer sends it back|box\narrows|b2->b3",
         f"{BACK} and it is drawn with {TO_BACK}",
         f"{BACK}\n{TO_BACK[:-5]}",
@@ -401,3 +409,166 @@ def test_a_box_or_an_arrow_that_lacks_something_says_what(text: str, says: str) 
 def test_only_a_whiteboard_needs_no_place_for_what_is_added() -> None:
     said = why_not(letter(), {"do": "add", "text": "Bye."})
     assert "Give after or before" in said and "first or last" in said
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        ("b3: Customer signs for it", "Arrow: b2 to b3"),
+        ("Customer signs for it", "Courier brings it -> Customer signs for it"),
+        ("b3: Customer signs for it\nb2 -> b3",),
+        ("b3: Customer signs for it\nb2 -> Customer signs for it",),
+        ("Customer signs for it", "arrow from b2 to b3"),
+    ],
+)
+def test_plain_words_that_name_one_box_or_arrow_are_drawn(said: Sequence[str]) -> None:
+    adds: list[JsonObject] = [{"do": "add", "part": "b2", "text": said[0]}]
+    adds += [{"do": "add", "after": "b3", "text": each} for each in said[1:]]
+    board = json.loads(after(steps(), *adds))
+    assert board["boxes"][-1] == {"id": "b3", "text": "Customer signs for it"}
+    assert board["arrows"][-1] == {"from": "b2", "to": "b3"}
+    assert len(board["boxes"]) == 3 and len(board["arrows"]) == 2
+
+
+def test_the_words_of_an_arrow_stand_after_its_end() -> None:
+    at = after(steps(), {"do": "add", "text": "b2 → b1: sent back"})
+    last = {"from": "b2", "to": "b1", "text": "sent back"}
+    assert json.loads(at)["arrows"][-1] == last
+
+
+def test_an_end_that_two_boxes_could_be_is_not_chosen() -> None:
+    twin = '{"id": "b3", "text": "Order comes in"}'
+    arrow: JsonObject = {"do": "add", "text": "Order comes in -> b2"}
+    said = why_not(steps(), {"do": "add", "text": twin}, arrow)
+    assert "Give only what is new" in said
+
+
+# --- a part by another name than its id
+
+
+def test_a_box_may_be_named_by_its_own_id_or_without_the_p() -> None:
+    at = steps()
+    for part in ("b2", id_of(at, "Courier brings it").removeprefix("p-")):
+        words: JsonObject = {"do": "replace", "part": part, "old": "Courier"}
+        assert "A van brings it" in after(at, {**words, "new": "A van"})
+        assert "Courier" not in after(at, {"do": "remove", "part": part})
+
+
+def test_a_box_s_own_id_is_the_box_the_model_read() -> None:
+    before = steps()
+    box = id_of(before, "Courier brings it")
+    form = CASES["whiteboard"]().form
+    boxes = cast(list[JsonValue], STEPS["boxes"])
+    other: JsonObject = {"id": "b2", "text": "Somebody else drew this"}
+    now = before
+    for kept in (boxes[:1], [boxes[0], other]):
+        text = json.dumps({"way": "down", "boxes": kept})
+        edits = asyncio.run(form.rewrite(now, (), text, ids_from(300 + len(kept))))
+        assert isinstance(edits, tuple)
+        now = replace(with_edits(now, edits), version=now.version + 1)
+    out: JsonObject = {"do": "remove", "part": "b2"}
+    done = asyncio.run(edits_for(form, now, since(before, now), [out], ids_from(900)))
+    assert isinstance(done, Refused) and f"{box} was taken out since" in done.why
+
+
+def test_a_box_whose_id_is_last_does_not_take_the_word_from_the_end() -> None:
+    board = {"boxes": [{"id": "last", "text": "Order", "group": "Shop"}]}
+    at = made(CASES["whiteboard"]().form, json.dumps(board))
+    said = json.loads(after(at, {"do": "add", "after": "last", "text": BACK}))
+    assert "group" not in said["boxes"][-1]
+
+
+def test_a_row_may_be_named_as_what_it_is_called() -> None:
+    words: JsonObject = {
+        "do": "replace",
+        "part": "row noor",
+        "old": "Tea",
+        "new": "Jam",
+    }
+    at = sheet("May")
+    assert "Jam" in after(at, words)
+    assert "Brings" not in after(at, {"do": "remove", "part": "column Brings"})
+    for part in ("Noor", "column Noor", "row Nobody"):
+        assert "is no part's id" in why_not(at, {**words, "part": part})
+    assert "is no part's id" in why_not(sheet("May", "June"), words)
+
+
+def test_what_is_read_with_ids_can_be_copied_as_the_old_words() -> None:
+    at = steps()
+    shown = asyncio.run(CASES["whiteboard"]().form.shown(at, None))
+    assert isinstance(shown, str) and '"groups"' in shown
+    words: JsonObject = {"do": "replace", "old": shown}
+    new = shown.replace("Courier", "A van")
+    assert json.loads(after(at, {**words, "new": new}))["boxes"][1]["text"] == (
+        "A van brings it"
+    )
+
+
+def test_after_true_beside_a_part_means_after_that_part() -> None:
+    at = letter()
+    add: JsonObject = {"do": "add", "after": "true", "text": "- A lamp"}
+    chair = id_of(at, "A chair")
+    assert "- A chair\n- A lamp\n- Soup" in after(at, {**add, "part": chair})
+    assert '"true" is no part' in why_not(at, add)
+
+
+# --- a piece for the end of a page
+
+
+@pytest.mark.parametrize("end", ["", "\n</body>\n</html>"])
+@pytest.mark.parametrize("place", [{}, {"after": "last"}, {"part": "page"}])
+def test_html_that_is_added_to_a_page_stands_at_its_end(
+    place: JsonObject, end: str
+) -> None:
+    case = CASES["page"]()
+    top = f"<!doctype html><html><body>\n{case.text}" if end else case.text
+    line = '<p id="note">The tip is not in it.</p>'
+    said = after(made(case.form, top + end), {"do": "add", **place, "text": line})
+    assert said == f"{top}\n{line}{end}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [".note { color: red }", "<title>Tips</title><p>None</p>", "Tip <b>not</b> in it"],
+)
+def test_what_is_no_piece_of_a_page_is_not_added(text: str) -> None:
+    case = CASES["page"]()
+    at = made(case.form, case.text)
+    assert "A page is one part" in why_not(at, {"do": "add", "text": text})
+    first = {"do": "add", "after": "first", "text": "<p>Hi</p>"}
+    assert "A page is one part" in why_not(at, first)
+
+
+# --- a slide with rules of its own
+
+THANKS = '<section class="thanks"><h1>Thank you</h1></section>'
+
+
+def test_a_slide_brings_the_rules_for_its_own_class() -> None:
+    case = CASES["slides"]()
+    at = made(case.form, case.text)
+    rules = ".thanks { padding: 90px }\n.thanks h1, h1.thanks { color: var(--accent) }"
+    said = after(
+        at, {"do": "add", "after": "last", "text": f"<style>{rules}</style>{THANKS}"}
+    )
+    assert rules in said and said.endswith("Thank you</h1></section>")
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "h1 { color: red }",
+        ".thanks h1, p { color: red }",
+        "section:not(.thanks) { color: red }",
+        ".thanks ~ section { color: red }",
+        ".split { color: red }",
+    ],
+)
+def test_a_rule_that_reaches_the_other_slides_is_not_taken_with_a_slide(
+    rule: str,
+) -> None:
+    case = CASES["slides"]()
+    at = made(case.form, case.text)
+    text = f"<style>{rule}</style>{THANKS}"
+    said = why_not(at, {"do": "add", "after": "last", "text": text})
+    assert "only rules for classes that no other slide has" in said

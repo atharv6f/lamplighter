@@ -23,6 +23,11 @@ _FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
 _FONT = re.compile(r"(?<![\w-])font(?:-family)?\s*:([^;}]*)", re.I)
 _FONT_OF_THE_LOOK = re.compile(r"var\(\s*--(heading|text)-font\b|^\s*inherit\b", re.I)
 
+_NAME = re.compile(r"[\w-]+")
+_CLASS = re.compile(r"\.([\w-]+)")
+# Such a rule can name a new class and still change what stands outside it.
+_REACHES_OUT = re.compile(r"[+~]|:(not|has|is|where)\b", re.I)
+
 
 def clean_css(css: str) -> str:
     """Give a style without its comments, which can hide a word from a check."""
@@ -73,4 +78,18 @@ def turned(css: str) -> tuple[str, ...]:
     return (
         "Don't turn or stretch anything with rotate, scale, skew, zoom or "
         "writing-mode: a file would lose it. Set its size and place instead.",
+    )
+
+
+def only_for_new(css: str, deck: str) -> bool:
+    """Say whether each rule is for a class that the text of the deck never names."""
+    used = set(_NAME.findall(deck))
+    picks = [
+        pick
+        for rule in css.split("}")
+        for pick in rule.partition("{")[0].split(",")
+        if pick.strip()
+    ]
+    return not any(
+        _REACHES_OUT.search(pick) or set(_CLASS.findall(pick)) <= used for pick in picks
     )

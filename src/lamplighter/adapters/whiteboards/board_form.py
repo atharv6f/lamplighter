@@ -8,6 +8,7 @@ from lamplighter.adapters.board_text import (
     Board,
     board_text,
     free_key,
+    pieces_in,
     quoted,
     read_added,
     read_board,
@@ -24,6 +25,7 @@ from lamplighter.adapters.whiteboards.board_parts import (
     dragged_place,
     kept_board,
 )
+from lamplighter.adapters.whiteboards.board_words import pieces_in_words
 from lamplighter.ports import (
     LAST,
     AddPart,
@@ -99,6 +101,11 @@ class WhiteboardForm:
         ids = tuple(part.part_id for part in at.parts)
         return ids if part_id is None or part_id in ids else ()
 
+    def called(self, at: ArtifactAt, name: str) -> str | None:
+        """Give the part of the box with this key, such as `b5`."""
+        part = kept_board(at.parts).boxes.get(name)
+        return None if part is None else part.part_id
+
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give a part with what is under it. The board itself can't go.
 
@@ -140,9 +147,10 @@ class WhiteboardForm:
         """Give the edits that add boxes and arrows, into a group or beside all."""
         kept = kept_board(at.parts)
         named = {part.part_id: key for key, part in kept.boxes.items()}
-        more = read_added(text, tuple(kept.boxes), named)
-        if more is None:
+        pieces = pieces_in(text) or pieces_in_words(text, kept.board.boxes, named)
+        if pieces is None:
             return Unreadable((_how_to_add(kept.board),))
+        more = read_added(pieces, tuple(kept.boxes), named)
         if isinstance(more, Unreadable):
             return more
         if not more.boxes and not more.arrows:

@@ -16,6 +16,7 @@ from lamplighter.core.page_rows import (
 )
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.ports import (
+    FIRST,
     LAST,
     AddPart,
     ArtifactAt,
@@ -47,13 +48,18 @@ _FENCED = re.compile(r"\s*```[a-z]*\n(.*?)\n?```\s*", re.DOTALL)
 # What only a whole file has. A page may be saved without them.
 _WHOLE_FILE = re.compile(r"<(?:!doctype|html)\b", re.IGNORECASE)
 
+# What a page has once. A text with one of these is a page of its own.
+_HEAD_OF_A_PAGE = re.compile(r"<(?:!doctype|html|head|title|body)\b", re.IGNORECASE)
+_END = re.compile(r"(?:</body\s*>\s*)?(?:</html\s*>\s*)?\Z", re.IGNORECASE)
+
 _ONLY_A_PIECE = (
     "That is only a piece of the page, and it would stand in place of all of it."
     " Send the whole page, from its first line to its last."
 )
 _ONE_PART = (
-    "A page is one part. To put something in, use replace with words that are"
-    " there, or write the whole page."
+    "A page is one part, and add puts a piece of HTML at its end. To put something"
+    " elsewhere or change its style, use replace with words that are there, or write"
+    " the whole page."
 )
 
 
@@ -92,6 +98,10 @@ class PageForm:
         return tuple(
             part.part_id for part in at.parts if part_id in (None, part.part_id)
         )
+
+    def called(self, at: ArtifactAt, name: str) -> None:
+        """Give nothing: the one part of a page has no other name."""
+        return None
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give nothing: the one part of a page can't go."""
@@ -142,8 +152,23 @@ class PageForm:
     async def insert(
         self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-        """Refuse it: a page has no place for a second part."""
-        return Unreadable((_ONE_PART,))
+        """Put a piece of HTML at the end of the page, its only clear place."""
+        fenced = _FENCED.fullmatch(text)
+        piece = (text if fenced is None else fenced[1]).strip()
+        (part,) = at.parts
+        # Anything but tags at the top, such as a rule for the style, would be shown.
+        if (
+            place.after == FIRST
+            or not piece.startswith("<")
+            or _HEAD_OF_A_PAGE.search(piece)
+            or len(piece) > MOST_PAGE_CHARS
+        ):
+            return Unreadable((_ONE_PART,))
+        html = _html(part)
+        ends = _END.search(html)
+        here = len(html) if ends is None else ends.start()
+        whole = f"{html[:here].rstrip()}\n{piece}\n{html[here:]}".rstrip()
+        return await self.rewrite(at, (part.part_id,), whole, new_id)
 
     def arranged(
         self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject

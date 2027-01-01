@@ -90,9 +90,11 @@ def read_board(text: str) -> Board | Unreadable:
 
 
 def read_added(
-    text: str, known: Collection[str], named: Mapping[str, str]
-) -> Board | Unreadable | None:
-    """Give the boxes and arrows to add to a board, or None when it is no JSON.
+    pieces: Sequence[Mapping[str, object]],
+    known: Collection[str],
+    named: Mapping[str, str],
+) -> Board | Unreadable:
+    """Give the boxes and arrows to add to a board, out of the pieces of a text.
 
     A model writes them as a board of only what is new, or as the boxes and
     arrows alone, one after another. An object with an end is an arrow, and any
@@ -101,9 +103,6 @@ def read_added(
     a model that has read the board may write an arrow's end that way.
     An arrow may name a known box, and a new box may not take its key.
     """
-    pieces = _pieces_in(text)
-    if pieces is None:
-        return None
     if len(pieces) > MOST_BOXES + MOST_ARROWS:
         return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
     reader = _Reader()
@@ -195,7 +194,7 @@ def _json_in(text: str) -> Mapping[str, object] | None:
     return cast(Mapping[str, object], value) if isinstance(value, dict) else None
 
 
-def _pieces_in(text: str) -> list[Mapping[str, object]] | None:
+def pieces_in(text: str) -> list[Mapping[str, object]] | None:
     """Give the JSON objects of a text, one after another or in a list.
 
     None when anything but spaces and commas stands between two of them: those

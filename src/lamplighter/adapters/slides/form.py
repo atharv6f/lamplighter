@@ -107,6 +107,10 @@ class SlidesForm:
             if part_id is None or part_id in (part.part_id, part.parent)
         )
 
+    def called(self, at: ArtifactAt, name: str) -> None:
+        """Give nothing: a slide and its boxes have no names but their ids."""
+        return None
+
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give the parts that go with this one: those a change of it may touch."""
         return self.scope(at, part_id)
@@ -168,12 +172,13 @@ class SlidesForm:
                 return Unreadable(rules.wrong)
             if rules is not None:
                 return _with_rules(at, rules)
-            slides = read_slides(text)
-            if isinstance(slides, NotSlides):
-                return Unreadable(slides.wrong)
-            drafts = [_slide_draft(each) for each in slides]
+            more = read_slides(text, self.written(at, self.scope(at, None)))
+            if isinstance(more, NotSlides):
+                return Unreadable(more.wrong)
+            drafts = [_slide_draft(each) for each in more.slides]
             after = _front(at) if place.after == FIRST else place.after
-            return added(drafts, None, after, new_id)
+            styled = _with_rules(at, more.css) if more.css else ()
+            return (*styled, *added(drafts, None, after, new_id))
         for part in at.parts:
             if part.part_id == place.parent and part.kind == SLIDE:
                 saved = _saved_slide(at, part)

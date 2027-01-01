@@ -6,11 +6,21 @@ is read. One with two is refused, in words that say what to send.
 """
 
 import re
+from collections.abc import Sequence
 
-from lamplighter.ports import LAST, ArtifactAt, ArtifactForm, JsonObject, JsonValue
+from lamplighter.ports import (
+    FIRST,
+    LAST,
+    ArtifactAt,
+    ArtifactForm,
+    JsonObject,
+    JsonValue,
+    is_part_id,
+)
 
 # How a text with parts under it opens: a heading's marks, a tag, or JSON.
 _OPENING = re.compile(r"\s*(?:```json\s*)?(#+(?= )|<\w+|\{)")
+_SHOWN_IDS = re.compile(r',\s*"part": "p-[a-z0-9]{12}"|,\s*"groups": \[[^\]]*\]')
 _BOX = re.compile(r'"id"\s*:\s*"([^"]+)"')
 _TWO_TEXTS = (
     "{do} takes its words in text alone, and here new says something else. Give all"
@@ -43,8 +53,50 @@ def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject 
     to_all = form.type in (change.get("part"), change.get("after"))
     if do == "add" and to_all and _has_tables_to_choose(form, at):
         return _WHICH_TABLE
-    plain = _with_place(form, dict(change))
+    plain = _with_place(form, {**change, **_as_written(form, change)})
     return plain if do == "replace" else _with_text(form, at, plain)
+
+
+def with_ids(
+    form: ArtifactForm, known: Sequence[ArtifactAt], change: JsonObject
+) -> JsonObject:
+    """Put a part's id where a model gave the part's own name, such as `b5`.
+
+    `known` is the artifact as the model read it, then as it is now. What it read
+    comes first, since the name may be another part's by now.
+    """
+    ids = {
+        name: _id_of(form, known, said)
+        for name in ("part", "after", "before")
+        if isinstance(said := change.get(name), str)
+    }
+    return {**change, **ids}
+
+
+def _id_of(form: ArtifactForm, known: Sequence[ArtifactAt], said: str) -> str:
+    if is_part_id(said) or said in (FIRST, LAST, form.type):
+        return said
+    for at in known:
+        if any(part.part_id == f"p-{said}" for part in at.parts):
+            return f"p-{said}"
+        if part_id := form.called(at, said):
+            return part_id
+    return said
+
+
+def _as_written(form: ArtifactForm, change: JsonObject) -> JsonObject:
+    """Take out the ids that read_artifact shows in a whiteboard's text.
+
+    A model copies them with the words it was shown, and the board's own text has
+    none.
+    """
+    if form.type != "whiteboard":
+        return {}
+    return {
+        name: _SHOWN_IDS.sub("", said)
+        for name in ("old", "new", "text")
+        if isinstance(said := change.get(name), str)
+    }
 
 
 def _with_text(
@@ -97,16 +149,20 @@ def _with_place(
 ) -> dict[str, JsonValue]:
     """Read the type, such as `whiteboard`, in place of an id as all of it.
 
-    A whiteboard has no order, so what is added to one needs no place.
+    A whiteboard has no order and a page is one part, so what is added to one needs
+    no place.
     """
     whole = change.get("part") == form.type
     if whole:
         del change["part"]
     if change["do"] != "add":
         return change
+    if change.get("after") == "true" and "part" in change:
+        # The part is named, and this only says that it goes after it.
+        del change["after"]
     if change.get("after") == form.type:
         change["after"] = LAST
     named = any(name in change for name in ("part", "after", "before"))
-    if not named and (whole or form.type == "whiteboard"):
+    if not named and (whole or form.type in ("whiteboard", "page")):
         change["after"] = LAST
     return change
