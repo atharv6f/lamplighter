@@ -31,7 +31,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ByLamplighter,
     Failure,
-    LookUp,
+    SavedLookUp,
     SavedVersion,
     artifact_part_id_for,
     utc_text,
@@ -66,7 +66,7 @@ class _Found:
     """The look-ups made, what each gave, and when."""
 
     sheet: str
-    look_ups: tuple[LookUp, ...]
+    look_ups: tuple[SavedLookUp, ...]
     answers: tuple[Answered, ...]
     at: str
 
@@ -107,14 +107,14 @@ async def _sheet_of(
 
 async def _look_ups_of(
     context: LinkContext, sheet: ArtifactAt | None
-) -> tuple[LookUp, ...] | Failure:
+) -> tuple[SavedLookUp, ...] | Failure:
     if sheet is None:
         return ()
     library = context.own.get(ArtifactParts).library
     return await library.look_ups(sheet.head.artifact_id)
 
 
-def _when(look_ups: Sequence[LookUp]) -> str | None:
+def _when(look_ups: Sequence[SavedLookUp]) -> str | None:
     # The oldest, since rows of each are in the sheet.
     return min((each.looked_at for each in look_ups), default=None)
 
@@ -197,7 +197,7 @@ async def _written(
 
 
 def _answer(
-    version: int, look_ups: Sequence[LookUp], *, changed: bool
+    version: int, look_ups: Sequence[SavedLookUp], *, changed: bool
 ) -> ArtifactUpdateNowReturns:
     when = _when(look_ups)
     if when is None:
@@ -235,7 +235,7 @@ async def _save(
     request_id: str,
     sheet: ArtifactAt,
     edits: tuple[ArtifactEdit, ...],
-    look_ups: tuple[LookUp, ...],
+    look_ups: tuple[SavedLookUp, ...],
 ) -> SavedVersion | Failure:
     artifacts = context.own.get(ChangeParts).artifacts
     form = artifacts.forms["sheet"]

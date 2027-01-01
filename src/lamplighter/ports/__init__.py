@@ -56,7 +56,7 @@ from lamplighter.ports.artifact_library import (
     TakenOutRow,
     YourHand,
 )
-from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, LookUp
+from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, SavedLookUp
 from lamplighter.ports.artifact_sends import (
     ArtifactSend,
     ArtifactSends,
@@ -974,7 +974,7 @@ __all__ = [
     "ArtifactLibrary",
     "TakenOutRow",
     "FilledColumn",
-    "LookUp",
+    "SavedLookUp",
     "YourHand",
     "ArtifactPart",
     "ArtifactVersion",

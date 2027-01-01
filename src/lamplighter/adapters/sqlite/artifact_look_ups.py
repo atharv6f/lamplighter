@@ -4,20 +4,20 @@ import json
 import sqlite3
 from collections.abc import Sequence
 
-from lamplighter.ports import LookUp, from_stored, saved_json
+from lamplighter.ports import SavedLookUp, from_stored, saved_json
 
 
-def look_ups_of(c: sqlite3.Connection, artifact_id: str) -> tuple[LookUp, ...]:
+def look_ups_of(c: sqlite3.Connection, artifact_id: str) -> tuple[SavedLookUp, ...]:
     """Give the look-ups of a sheet, in the order they are to be run again."""
     rows = c.execute(
         "SELECT look_up FROM artifact_look_ups WHERE artifact_id = ? ORDER BY number",
         (artifact_id,),
     )
-    return tuple(from_stored(LookUp, json.loads(row[0])) for row in rows)
+    return tuple(from_stored(SavedLookUp, json.loads(row[0])) for row in rows)
 
 
 def keep_look_ups(
-    c: sqlite3.Connection, artifact_id: str, given: Sequence[LookUp]
+    c: sqlite3.Connection, artifact_id: str, given: Sequence[SavedLookUp]
 ) -> None:
     """Keep the look-ups given, in place of the same ones and of an older run's.
 

@@ -26,8 +26,8 @@ from lamplighter.ports import (
     Failure,
     FilledColumn,
     JsonObject,
-    LookUp,
     NewPartId,
+    SavedLookUp,
     ToolSpec,
 )
 
@@ -148,7 +148,7 @@ class SheetFill:
     """What a call does to the sheet, and the look-up to keep with it."""
 
     filled: Filled
-    look_up: LookUp
+    look_up: SavedLookUp
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +159,7 @@ class FillCall:
     arguments: JsonObject
     log: EventLog
     blobs: BlobStore
-    kept: tuple[LookUp, ...]
+    kept: tuple[SavedLookUp, ...]
 
 
 async def sheet_fill(
@@ -246,8 +246,8 @@ def _look_up(
     table: SheetTable,
     columns: tuple[FilledColumn, ...],
     answer: LastAnswer,
-) -> LookUp:
-    return LookUp(
+) -> SavedLookUp:
+    return SavedLookUp(
         table=table.part_id,
         tool=str(call.arguments["tool"]),
         arguments=answer.arguments,
@@ -259,7 +259,9 @@ def _look_up(
     )
 
 
-def _beside(look_up: LookUp, kept: tuple[LookUp, ...]) -> tuple[LookUp, ...]:
+def _beside(
+    look_up: SavedLookUp, kept: tuple[SavedLookUp, ...]
+) -> tuple[SavedLookUp, ...]:
     """Give the other look-ups of the same run that the sheet keeps."""
     return tuple(
         each
@@ -268,7 +270,7 @@ def _beside(look_up: LookUp, kept: tuple[LookUp, ...]) -> tuple[LookUp, ...]:
     )
 
 
-def _take_each_others(look_up: LookUp, beside: tuple[LookUp, ...]) -> bool:
+def _take_each_others(look_up: SavedLookUp, beside: tuple[SavedLookUp, ...]) -> bool:
     """Say whether this look-up or another would take the other's rows out."""
     return any(
         look_up.takes_out_rest or each.takes_out_rest

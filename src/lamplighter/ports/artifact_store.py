@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from lamplighter.ports.artifact_comments import NewCommentLine
-from lamplighter.ports.artifact_look_up import LookUp
+from lamplighter.ports.artifact_look_up import SavedLookUp
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.read_gate import Asker
@@ -228,7 +228,7 @@ class ArtifactChange:
     outside: bool
     line: str = ""
     comment_line: NewCommentLine | None = None
-    look_ups: tuple[LookUp, ...] = ()
+    look_ups: tuple[SavedLookUp, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -22,8 +22,8 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     Failure,
-    LookUp,
     NewPartId,
+    SavedLookUp,
     TakeOutPart,
 )
 
@@ -55,7 +55,7 @@ def table_of(at: ArtifactAt, table: str) -> SheetTable | None:
 async def filled(
     form: ArtifactForm,
     at: ArtifactAt,
-    look_up: LookUp,
+    look_up: SavedLookUp,
     answer: str,
     zone: tzinfo,
     new_id: NewPartId,
@@ -82,7 +82,7 @@ async def filled(
     return Filled(edited, len(found.rows), found.without_key)
 
 
-def _key_problem(table: SheetTable, look_up: LookUp) -> str | None:
+def _key_problem(table: SheetTable, look_up: SavedLookUp) -> str | None:
     keys = {column.part_id: column.name for column in table.columns if column.key}
     if not keys:
         return NO_KEY_COLUMN

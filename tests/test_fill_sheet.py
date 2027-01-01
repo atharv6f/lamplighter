@@ -13,7 +13,7 @@ from lamplighter.core.artifact_tools import artifact_entries, job_artifact_entri
 from lamplighter.core.left_as_yours import KeptYours
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.sheet_filling import Filled
-from lamplighter.ports import LookUp, ToolCallPart, WriteCells
+from lamplighter.ports import SavedLookUp, ToolCallPart, WriteCells
 from tests.artifact_chat import plain_text
 from tests.artifact_kit import ARTIFACT, change, done
 from tests.job_page_kit import JobPage
@@ -51,7 +51,7 @@ class Gym(JobPage):
         """Run the next day with these calls, and give what the last one answers."""
         return plain_text(self.calls(*asked)[-1])
 
-    def look_ups(self) -> tuple[LookUp, ...]:
+    def look_ups(self) -> tuple[SavedLookUp, ...]:
         found = run(self.world.library.look_ups(SHEET_ID))
         assert isinstance(found, tuple), found
         return found

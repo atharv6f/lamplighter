@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from lamplighter.core.accounts import Account, server_of
 from lamplighter.core.connector_grant import GrantedSet, sets_for
 from lamplighter.core.policy import Rule, table_decision
-from lamplighter.ports import Failure, LookUp, ServerQuestion, ToolProvider
+from lamplighter.ports import Failure, SavedLookUp, ServerQuestion, ToolProvider
 
 # Somebody looks at the round arrow meanwhile.
 _LONGEST_WAIT_S = 60.0
@@ -46,7 +46,7 @@ class Answered:
 
 
 async def look_up_again(
-    reads: ReadsInUse, look_up: LookUp, private: bool
+    reads: ReadsInUse, look_up: SavedLookUp, private: bool
 ) -> Answered | NoAnswer:
     """Give what the tool answers now to the very call the run made.
 

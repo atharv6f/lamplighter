@@ -19,7 +19,7 @@ from lamplighter.ports import (
     FoundArtifact,
     JsonObject,
     Look,
-    LookUp,
+    SavedLookUp,
     YourHand,
     by_from_json,
     check_search,
@@ -183,7 +183,7 @@ class SqliteArtifactLibrary:
         """Give what you wrote and took out yourself, as it was at a version."""
         return self._read(lambda c: your_hand(c, artifact_id, version))
 
-    async def look_ups(self, artifact_id: str) -> tuple[LookUp, ...] | Failure:
+    async def look_ups(self, artifact_id: str) -> tuple[SavedLookUp, ...] | Failure:
         """Give what last filled the tables of a sheet, in order, or none."""
         return self._read(lambda c: look_ups_of(c, artifact_id))
 

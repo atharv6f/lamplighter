@@ -27,7 +27,7 @@ from lamplighter.ports import (
     ByLamplighter,
     Failure,
     FilledColumn,
-    LookUp,
+    SavedLookUp,
     ServerQuestion,
     TakeOutPart,
     WriteCells,
@@ -74,11 +74,13 @@ class Arrow:
         self.sets: tuple[GrantedSet, ...] = (GYM_SET,)
         self.presses = 0
 
-    def look_up(self, tool: str = FIND, week: int = 3, rest: bool = False) -> LookUp:
+    def look_up(
+        self, tool: str = FIND, week: int = 3, rest: bool = False
+    ) -> SavedLookUp:
         parts = self.world.now(SHEET_ID).parts
         ids = {part.name: part.part_id for part in parts}
         places = {"Day": "start.dateTime", "Exercise": "what", "Weight": "kilos"}
-        return LookUp(
+        return SavedLookUp(
             ids["Training"],
             tool,
             {"week": week},
@@ -89,7 +91,7 @@ class Arrow:
             RAN_AT,
         )
 
-    def keep(self, *look_ups: LookUp) -> None:
+    def keep(self, *look_ups: SavedLookUp) -> None:
         self.world.changes += 1
         made = change(change_id=f"run-{self.world.changes}")
         made = dataclasses.replace(made, artifact_id=SHEET_ID, look_ups=look_ups)
@@ -157,7 +159,7 @@ class Arrow:
         assert (self.world.now(SHEET_ID), self.kept()) == before
         return found.message.text
 
-    def kept(self) -> tuple[LookUp, ...]:
+    def kept(self) -> tuple[SavedLookUp, ...]:
         found = run(self.world.library.look_ups(SHEET_ID))
         assert isinstance(found, tuple)
         return found

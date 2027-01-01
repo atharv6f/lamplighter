@@ -22,7 +22,7 @@ class FilledColumn:
 
 
 @dataclass(frozen=True, slots=True)
-class LookUp:
+class SavedLookUp:
     """One call of a read tool, and how its answer became the rows of a table.
 
     `table` is the part's id. `rows_at` is where the list is in the answer, and
@@ -42,7 +42,7 @@ class LookUp:
     looked_at: str
     only_here: bool = False
 
-    def same_call(self, other: "LookUp") -> bool:
+    def same_call(self, other: "SavedLookUp") -> bool:
         """Say whether both look the same thing up for the same table."""
         return (self.table, self.tool, self.arguments, self.rows_at) == (
             other.table,

@@ -14,7 +14,7 @@ from itertools import islice
 from typing import Final, cast
 
 from lamplighter.core.sheet import SheetColumn
-from lamplighter.ports import MOST_CELL_CHARS, JsonObject, JsonValue, LookUp
+from lamplighter.ports import MOST_CELL_CHARS, JsonObject, JsonValue, SavedLookUp
 
 NOT_JSON = (
     "{tool} answered in plain words, and only an answer in JSON can be read by code."
@@ -66,7 +66,7 @@ _NOTHING: Final = _Nothing()
 
 
 def rows_found(
-    answer: str, look_up: LookUp, columns: Mapping[str, SheetColumn], zone: tzinfo
+    answer: str, look_up: SavedLookUp, columns: Mapping[str, SheetColumn], zone: tzinfo
 ) -> FoundRows | NotRows:
     """Give the rows of an answer. `columns` are the table's, by their ids.
 
@@ -95,7 +95,7 @@ def rows_found(
     return FoundRows(tuple(kept), len(rows) - len(kept))
 
 
-def names_not_there(answer: str, look_up: LookUp) -> str | None:
+def names_not_there(answer: str, look_up: SavedLookUp) -> str | None:
     """Say which of the places named are in nothing that was found, or None.
 
     It is for the model that names them the first time. Later on, a thing that
@@ -121,7 +121,7 @@ def names_not_there(answer: str, look_up: LookUp) -> str | None:
     )
 
 
-def _things(answer: str, look_up: LookUp) -> Sequence[JsonValue] | NotRows:
+def _things(answer: str, look_up: SavedLookUp) -> Sequence[JsonValue] | NotRows:
     """Give the list the look-up names."""
     try:
         whole = cast(JsonValue, json.loads(answer))

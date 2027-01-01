@@ -11,7 +11,7 @@ from lamplighter.ports import (
     FilledColumn,
     JsonObject,
     JsonValue,
-    LookUp,
+    SavedLookUp,
     SavedVersion,
 )
 from tests.artifact_kit import (
@@ -28,7 +28,7 @@ from tests.artifact_kit import (
 )
 from tests.sqlite.helpers import run
 
-WEEK_ONE = LookUp(
+WEEK_ONE = SavedLookUp(
     table=part_id(1),
     tool="gym__list_sessions",
     arguments={"week": 1, "who": ["Sam", None]},
@@ -49,7 +49,7 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 
 def keep(
-    world: World, *look_ups: LookUp, change_id: str = ""
+    world: World, *look_ups: SavedLookUp, change_id: str = ""
 ) -> SavedVersion | Failure:
     """Save a change with no edits and these look-ups."""
     world.changes += 1
@@ -57,13 +57,13 @@ def keep(
     return run(world.store.save(dataclasses.replace(made, look_ups=look_ups)))
 
 
-def kept(world: World, artifact_id: str = ARTIFACT) -> tuple[LookUp, ...]:
+def kept(world: World, artifact_id: str = ARTIFACT) -> tuple[SavedLookUp, ...]:
     found = run(world.library.look_ups(artifact_id))
     assert isinstance(found, tuple), found
     return found
 
 
-def asking(**arguments: JsonValue) -> LookUp:
+def asking(**arguments: JsonValue) -> SavedLookUp:
     return dataclasses.replace(WEEK_ONE, arguments=arguments)
 
 

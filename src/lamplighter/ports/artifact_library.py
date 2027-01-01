@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from lamplighter.ports.artifact_look_up import LookUp
+from lamplighter.ports.artifact_look_up import SavedLookUp
 from lamplighter.ports.artifact_store import ArtifactType, Look
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
@@ -181,7 +181,7 @@ class ArtifactLibrary(Protocol):
         """Give what you wrote and took out yourself, as it was at a version."""
         ...
 
-    async def look_ups(self, artifact_id: str) -> tuple[LookUp, ...] | Failure:
+    async def look_ups(self, artifact_id: str) -> tuple[SavedLookUp, ...] | Failure:
         """Give what last filled the tables of a sheet, in order, or none."""
         ...
 

@@ -17,8 +17,8 @@ from lamplighter.ports import (
     ByRun,
     FilledColumn,
     JsonObject,
-    LookUp,
     NewEvent,
+    SavedLookUp,
     ShapePart,
     TakeOutPart,
     ToolCallPart,
@@ -341,7 +341,7 @@ def test_a_job_sent_out_goes_on_after_update_now(
     here.said(here.changing(here.add(squat(62))))
     send_out(here)
     column = here.column_id("Weight")
-    looked_up = LookUp(
+    looked_up = SavedLookUp(
         table=here.world.now(SHEET_ID).parts[0].part_id,
         tool="gym__list_sessions",
         arguments={},

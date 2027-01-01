@@ -12,7 +12,7 @@ from lamplighter.core.look_up_rows import (
     rows_found,
 )
 from lamplighter.core.sheet import CellForm, SheetColumn
-from lamplighter.ports import FilledColumn, JsonObject, JsonValue, LookUp
+from lamplighter.ports import FilledColumn, JsonObject, JsonValue, SavedLookUp
 
 WEST = timezone(timedelta(hours=-8))
 DAY = SheetColumn("p-1", "Day", CellForm("date"), key=True)
@@ -20,19 +20,19 @@ WHAT = SheetColumn("p-2", "What", CellForm("text"))
 COUNT = SheetColumn("p-3", "Count", CellForm("number"))
 
 
-def look_up(rows_at: str = "found", **found_at: str) -> LookUp:
+def look_up(rows_at: str = "found", **found_at: str) -> SavedLookUp:
     places = found_at or {"day": "day", "what": "what"}
     ids = {"day": "p-1", "what": "p-2", "count": "p-3"}
     columns = tuple(FilledColumn(ids[name], at) for name, at in places.items())
-    return LookUp("p-0", "mail__find", {}, rows_at, columns, False, "s-1", "now")
+    return SavedLookUp("p-0", "mail__find", {}, rows_at, columns, False, "s-1", "now")
 
 
-def read(answer: JsonValue, asked: LookUp | None = None) -> FoundRows | NotRows:
+def read(answer: JsonValue, asked: SavedLookUp | None = None) -> FoundRows | NotRows:
     columns = {each.part_id: each for each in (DAY, WHAT, COUNT)}
     return rows_found(json.dumps(answer), asked or look_up(), columns, WEST)
 
 
-def one(thing: JsonObject, asked: LookUp | None = None) -> JsonObject:
+def one(thing: JsonObject, asked: SavedLookUp | None = None) -> JsonObject:
     found = read({"found": [{"day": "2026-01-10", **thing}]}, asked)
     assert isinstance(found, FoundRows), found
     return found.rows[0]

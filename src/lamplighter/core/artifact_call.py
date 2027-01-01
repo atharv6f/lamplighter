@@ -78,8 +78,8 @@ from lamplighter.ports import (
     JsonValue,
     LeftOut,
     Look,
-    LookUp,
     NewArtifact,
+    SavedLookUp,
     SavedVersion,
     ScheduledJob,
     SetLook,
@@ -561,7 +561,7 @@ class _Change:
     apart: Since
     edited: Edited
     yours: tuple[KeptYours, ...]
-    look_ups: tuple[LookUp, ...] = ()
+    look_ups: tuple[SavedLookUp, ...] = ()
     told: str = ""
 
 
@@ -649,7 +649,7 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
     if isinstance(read, str):
         return _not_changed(read)
     now, apart = read
-    look_ups, told = tuple[LookUp, ...](), ""
+    look_ups, told = tuple[SavedLookUp, ...](), ""
     if work.name == FILL_SHEET:
         fill = await _fill(work, form, now)
         if isinstance(fill, SheetFill):
