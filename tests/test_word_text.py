@@ -67,7 +67,7 @@ class OfParts:
     """A reader that gives these parts for any file."""
 
     def __init__(self, *parts: PartDraft) -> None:
-        self.found = ReadWordFile(parts)
+        self.found = ReadWordFile(parts, (None,) * len(parts))
 
     async def read(self, data: bytes) -> ReadWordFile | Failure:
         return self.found

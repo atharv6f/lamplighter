@@ -43,6 +43,12 @@ extra_authorization = { access_type = "offline", prompt = "select_account consen
 name = "gmail"
 about = "Read your mail, write drafts, send an email once the user says yes, and star messages."
 
+# No chat or job is given this one: the app sends a file when you press for it.
+[[set]]
+name = "files"
+about = "Send an email with a file that the app made."
+by_hand = true
+
 [[tool]]
 name = "search_threads"
 class = "read"
@@ -96,6 +102,14 @@ target = ["to"]
 [tool.sends]
 to = "to"
 texts = ["subject", "body"]
+
+[[tool]]
+name = "send_file"
+server_tool = "google_api/send_file"
+set = "files"
+class = "external_message"
+seen_by_others = true
+target = ["to"]
 
 [[tool]]
 name = "star"

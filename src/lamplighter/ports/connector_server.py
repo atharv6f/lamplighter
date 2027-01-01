@@ -190,10 +190,15 @@ class SendRule:
 
 @dataclass(frozen=True, slots=True)
 class ConnectorSet:
-    """A set of a server's tools, which a run loads whole: its full name and about."""
+    """A set of a server's tools, which a run loads whole: its full name and about.
+
+    The tools of one that is `by_hand` are for what you press in the app. No
+    chat or job is given them.
+    """
 
     full_name: str
     about: str
+    by_hand: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,6 +2,7 @@
 // was on, and the marks last as long as the page does.
 
 import AppKit
+import LinkRecords
 import Testing
 import WebKit
 
@@ -73,7 +74,8 @@ private let html = """
                 <text x="10" y="180" font-size="100" aria-label="Other words">March 2026</text></svg>`
             """, arguments: [:], contentWorld: .page)
         try await press("text", in: view)
-        let press = SaidPress(part: nil, label: "March 2026", words: "", before: "", after: "")
+        let press = SaidPress(
+            part: nil, at: "body > svg", label: "March 2026", words: "", before: "", after: "")
         #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
     }
 
@@ -98,16 +100,24 @@ private let html = """
         let heard = Heard()
         let (page, view, window) = try await opened(heard)
         defer { window.close() }
-        let marks = PageMarks(pressed: part, working: [], changed: [part], follow: part).text
+        let marks = PageMarks(
+            pressed: PageMark(key: PageMark.pressed, part: part, marked: nil),
+            comments: [PageMark(key: "c1", part: part, marked: nil)]
+        ).text
         _ = try await page.call("mark", of: CommentScript.name, with: marks)
-        #expect(try await marked(in: view) == "changed pressed")
-        #expect(try await comesTrue { heard.said.contains(.place(0)) })
+        #expect(try await marked(in: view) == "comment pressed")
+        #expect(
+            try await comesTrue {
+                heard.said.contains {
+                    if case .places(let now) = $0 { now["c1"]?.top == 0 } else { false }
+                }
+            })
         // New elements in place of the marked ones, as a whiteboard draws.
         _ = try await view.callAsyncJavaScript(
             "document.body.innerHTML = '<p data-part=\(part)>Bring rolls</p>'", arguments: [:],
             contentWorld: .page)
-        #expect(try await comesTrue { try await marked(in: view) == "changed pressed" })
-        let none = PageMarks(pressed: nil, working: [], changed: [], follow: nil).text
+        #expect(try await comesTrue { try await marked(in: view) == "comment pressed" })
+        let none = PageMarks().text
         _ = try await page.call("mark", of: CommentScript.name, with: none)
         #expect(try await marked(in: view) == "")
     }
@@ -121,5 +131,67 @@ private let html = """
             arguments: [:], contentWorld: .page)
         #expect(
             try await comesTrue { heard.said.filter { $0 == .began }.count == 2 }, "\(heard.said)")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aThingInAPageOfNoPartsIsFoundAgainByWhereItStands()
+        async throws
+    {
+        let heard = Heard()
+        let (page, view, window) = try await opened(heard)
+        defer { window.close() }
+        _ = try await view.callAsyncJavaScript(
+            """
+            document.body.innerHTML = `<main><h1>Runs</h1>
+                <div class="card" style="height: 100px"><b>Monday</b></div>
+                <div class="card" style="height: 100px"><b>Tuesday</b></div></main>`
+            """, arguments: [:], contentWorld: .page)
+        // The words stand in a line of the card, and the card is what is meant.
+        try await press("main > div:nth-of-type(2) b", in: view)
+        let at = "body > main > div:nth-of-type(2)"
+        let press = SaidPress(part: nil, at: at, label: "Tuesday", words: "", before: "", after: "")
+        #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
+        let marks = PageMarks(comments: [
+            PageMark(
+                key: "c1", part: part,
+                marked: MarkedWords(before: "", words: "Tuesday", after: "", at: at))
+        ])
+        _ = try await page.call("mark", of: CommentScript.name, with: marks.text)
+        let words = "return document.querySelector('[data-lamplighter]')?.textContent"
+        func markedWords() async throws -> String? {
+            try await view.callAsyncJavaScript(words, arguments: [:], contentWorld: .page)
+                as? String
+        }
+        #expect(try await markedWords() == "Tuesday")
+        // Another look of the same card is the same card.
+        _ = try await view.callAsyncJavaScript(
+            "document.querySelectorAll('div')[1].outerHTML = '<div class=\"done\">Rest</div>'",
+            arguments: [:], contentWorld: .page)
+        #expect(try await comesTrue { try await markedWords() == "Rest" })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theWordsOfACommentAreMarkedWhereTheyWereChosen()
+        async throws
+    {
+        let heard = Heard()
+        let (page, view, window) = try await opened(heard)
+        defer { window.close() }
+        _ = try await view.callAsyncJavaScript(
+            "document.body.innerHTML = '<p data-part=\(part)>Rent is due. <b>Rent</b> is high.</p>'",
+            arguments: [:], contentWorld: .page)
+        let marks = PageMarks(comments: [
+            PageMark(
+                key: "c1", part: part,
+                marked: MarkedWords(before: "Rent is due. ", words: "Rent", after: " is high."))
+        ])
+        _ = try await page.call("mark", of: CommentScript.name, with: marks.text)
+        let found =
+            try await view.callAsyncJavaScript(
+                """
+                const [range] = CSS.highlights.get('lamplighter-comment')
+                return range.toString() + ' in ' + range.startContainer.parentNode.localName
+                """, arguments: [:], contentWorld: .page) as? String
+        #expect(found == "Rent in b")
+        // The words alone are marked, and not all of the part.
+        #expect(try await marked(in: view) == "")
     }
 }

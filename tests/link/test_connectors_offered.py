@@ -38,13 +38,14 @@ def test_each_account_is_offered_with_what_it_needs_first(bench: Bench) -> None:
     assert {name: (each.needs, each.keys_of) for name, each in found.items()} == {
         "gmail": ("client_id_and_secret", ()),
         "calendar": ("client_id_and_secret", ()),
+        "drive": ("client_id_and_secret", ()),
         "notion": ("nothing", ()),
         "slack": ("client_id", ()),
         "github": ("token", ()),
     }
-    assert [len(each.steps) for each in found.values()] == [3, 3, 1, 3, 3]
+    assert [len(each.steps) for each in found.values()] == [3, 3, 3, 1, 3, 3]
     # With a key given before there is only the sign-in, and a token is typed anew.
-    assert [len(each.again) for each in found.values()] == [1, 1, 1, 1, 3]
+    assert [len(each.again) for each in found.values()] == [1, 1, 1, 1, 1, 3]
 
 
 def signs_in(bench: Bench, server: str, who: SignedInAs) -> None:
