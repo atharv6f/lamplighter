@@ -267,7 +267,9 @@ def _offered(model: CatalogModel, name: str | None) -> ProviderModel:
     return ProviderModel(
         name=model.id,
         label=model.label,
+        window=model.window,
         input_price=None if prices is None else prices.input_uncached,
+        cached_price=None if prices is None else prices.cache_read,
         output_price=None if prices is None else prices.output,
         model=name,
     )
@@ -278,7 +280,9 @@ def _written(entry: ModelEntry, labels: Mapping[str, str]) -> ProviderModel:
     return ProviderModel(
         name=_id(entry),
         label=labels.get(entry.name, entry.name),
+        window=entry.profile.window,
         input_price=None if prices is None else prices.input_uncached,
+        cached_price=None if prices is None else prices.cache_read,
         output_price=None if prices is None else prices.output,
         model=entry.name,
     )

@@ -5821,6 +5821,10 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether it sees images.
     public let images: Bool?
 
+    /// For a model on this Mac, the most tokens it takes in at once. Null for a paid model, whose
+    /// account says it.
+    public let window: Int?
+
     /// How much it can be told to think, from the least. Empty for a model with no such choice, or
     /// when nothing says which it has.
     public let thinking: [Thinking]
@@ -5829,7 +5833,7 @@ public struct Model: Codable, Sendable, Equatable {
     public let app: ModelApp?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, thinking: [Thinking], app: ModelApp? = nil) {
+    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, window: Int? = nil, thinking: [Thinking], app: ModelApp? = nil) {
         self.name = name
         self.label = label
         self.shownAs = shownAs
@@ -5841,6 +5845,7 @@ public struct Model: Codable, Sendable, Equatable {
         self.weightsHash = weightsHash
         self.keySet = keySet
         self.images = images
+        self.window = window
         self.thinking = thinking
         self.app = app
     }
@@ -5857,6 +5862,7 @@ public struct Model: Codable, Sendable, Equatable {
         case weightsHash = "weights_hash"
         case keySet = "key_set"
         case images
+        case window
         case thinking
         case app
     }
@@ -5876,6 +5882,9 @@ public struct AppModel: Codable, Sendable, Equatable {
     /// Its size on the disk, if the app says.
     public let sizeBytes: Int?
 
+    /// The most tokens it takes in at once, if the app says.
+    public let window: Int?
+
     /// Why it cannot be used, when it cannot.
     public let unfit: UnfitReason?
 
@@ -5886,11 +5895,12 @@ public struct AppModel: Codable, Sendable, Equatable {
     public let canDelete: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
+    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, window: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
         self.name = name
         self.label = label
         self.shownAs = shownAs
         self.sizeBytes = sizeBytes
+        self.window = window
         self.unfit = unfit
         self.model = model
         self.canDelete = canDelete
@@ -5901,6 +5911,7 @@ public struct AppModel: Codable, Sendable, Equatable {
         case label
         case shownAs = "shown_as"
         case sizeBytes = "size_bytes"
+        case window
         case unfit
         case model
         case canDelete = "can_delete"
@@ -5994,8 +6005,14 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     /// The name to show.
     public let label: String
 
+    /// The most tokens it takes in at once.
+    public let window: Int
+
     /// What a million tokens it reads cost, when none is cached.
     public let inputPrice: Money?
+
+    /// What a million tokens it reads cost, when they are cached.
+    public let cachedPrice: Money?
 
     /// What a million tokens it writes cost.
     public let outputPrice: Money?
@@ -6004,10 +6021,12 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, inputPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
+    public init(name: String, label: String, window: Int, inputPrice: Money? = nil, cachedPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
         self.name = name
         self.label = label
+        self.window = window
         self.inputPrice = inputPrice
+        self.cachedPrice = cachedPrice
         self.outputPrice = outputPrice
         self.model = model
     }
@@ -6015,7 +6034,9 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case window
         case inputPrice = "input_price"
+        case cachedPrice = "cached_price"
         case outputPrice = "output_price"
         case model
     }

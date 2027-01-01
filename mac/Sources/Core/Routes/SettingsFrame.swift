@@ -41,7 +41,7 @@ extension SettingsPage {
     public var entry: SettingsEntry {
         switch self {
         case .general, .deleted, .shortcuts, .instructions: .general
-        case .models: .models
+        case .models, .allModels: .models
         case .permissions: .permissions
         case .notifications: .notifications
         case .usage, .usageLimits: .usage
@@ -57,6 +57,7 @@ extension SettingsPage {
     public var reachedFrom: (page: SettingsPage, words: AppWords)? {
         switch self {
         case .deleted, .shortcuts, .instructions: (.general, SettingsEntry.general.words)
+        case .allModels: (.models, SettingsEntry.models.words)
         case .modelTest: (.developer, SettingsEntry.developer.words)
         case .usageLimits: (.usage, SettingsEntry.usage.words)
         case .privacyLeft, .protections, .secrets, .signedConfirmation:

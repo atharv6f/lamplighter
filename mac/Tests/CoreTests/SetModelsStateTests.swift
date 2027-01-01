@@ -189,6 +189,19 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
         ])
 }
 
+@MainActor @Test func aModelOnThisMacSaysHowBigItIsWhenItsAppDoes() throws {
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([], main: nil),
+            apps: onApps(
+                [
+                    AppModel(
+                        name: "a", label: "Fits 7B", sizeBytes: 4_700_000_000, canDelete: false),
+                    AppModel(name: "b", label: "Small 2B", canDelete: false),
+                ], .ollama)))
+    #expect(page.onThisMac.map(\.place) == ["5 GB", "Ollama"])
+}
+
 @MainActor @Test func aRenamedModelKeepsItsOwnNameToGoBackTo() throws {
     let local = Model(
         name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true, priced: false,
