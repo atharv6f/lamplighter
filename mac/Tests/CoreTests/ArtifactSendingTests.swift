@@ -526,7 +526,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
     @Test(.timeLimit(.minutes(1))) func anAppThatIsMissingIsConnectedFirstOrLeft() async {
         let desk = await Desk(accounts: [madeUpConnector("notion")])
         let asked = Task { await desk.sending.propose(.gmail, email, in: nil, version: 4) }
-        while desk.sending.place == nil { await Task.yield() }
+        while desk.sending.place == nil, !Task.isCancelled { await Task.yield() }
         // The email says who it goes to, so nobody is asked for that.
         #expect(
             desk.sending.step(asked: [:])
@@ -550,7 +550,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
         }
         let params = await desk.take([copy("k-1", .asking, place: .gmail, tab: plan)])
         #expect(params["tab"] == .string(plan.rawValue))
-        while !desk.sending.isAskingForThePage { await Task.yield() }
+        while !desk.sending.isAskingForThePage, !Task.isCancelled { await Task.yield() }
         desk.tabs.show(costs)
         #expect(!desk.sending.isAskingForThePage)
         async let read: Void = desk.sending.readAgain()
@@ -576,7 +576,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
         let desk = await Desk(accounts: [madeUpConnector("notion")])
         await desk.hasTabs()
         let first = Task { await desk.sending.propose(.gmail, email, in: plan, version: 1) }
-        while desk.sending.place == nil { await Task.yield() }
+        while desk.sending.place == nil, !Task.isCancelled { await Task.yield() }
         desk.tabs.show(costs)
         #expect(!desk.sending.isAskingForThePage)
         let second = Task {
