@@ -12,6 +12,7 @@ from lamplighter.adapters.openai_chat.parts import (
     signature_part,
     summary_part,
 )
+from lamplighter.adapters.openai_chat.repeats import RepeatWatch
 from lamplighter.adapters.openai_chat.swallowed import (
     as_it_ended,
     give_back_swallowed,
@@ -65,6 +66,7 @@ _SPLIT_CALL = "a tool call came in pieces split by another part"
 # Why a call's arguments could not be read. The model is told so.
 _TWO_VALUES = "an argument was written twice, with two values"
 _RAN_ON = "a text in it was not ended before the next call began"
+_NO_END = "the same text came in it again and again, so it was stopped and not run"
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
@@ -77,7 +79,9 @@ class Reading:
     model asked for. `failure` builds a failure of the adapter, and
     `failure_for_error` the one for an error inside a stream. `usage` reads
     the token counts. `tags_thoughts` says that its thinking stands in the
-    text, between tags.
+    text, between tags. `stops_repeats` says that a call that only repeats itself is
+    ended here. A server that counts for money tells its counts last, so a reply
+    ended before that would have no known cost.
     """
 
     made_by: str
@@ -86,6 +90,7 @@ class Reading:
     failure_for_error: Callable[[object], Failure]
     usage: Callable[[dict[str, Any]], Usage]
     tags_thoughts: bool = False
+    stops_repeats: bool = False
 
 
 def local_reading(model: str) -> Reading:
@@ -96,6 +101,7 @@ def local_reading(model: str) -> Reading:
         failure=failure,
         failure_for_error=lambda error: failure_for_error(_STREAM_ERROR_STATUS, error),
         usage=_usage,
+        stops_repeats=True,
     )
 
 
@@ -169,6 +175,7 @@ class ReplyAssembler:
         self._reply = _Reply()
         self._reason: str | None = None
         self._usage: Usage | None = None
+        self._watch = RepeatWatch()
 
     def feed(self, event: SseEvent) -> list[ModelEvent]:
         """Take one event of the stream and give the model events it completes."""
@@ -240,7 +247,8 @@ class ReplyAssembler:
         if calls:
             events += self._kept_back()
         for call in calls:
-            events += self._call_piece(as_object(call))
+            if not self.finished:
+                events += self._call_piece(as_object(call))
         return events
 
     def _content(self, text: object) -> list[ModelEvent]:
@@ -290,7 +298,21 @@ class ReplyAssembler:
         arguments = function.get("arguments")
         if isinstance(arguments, str):
             opened.text += arguments
+            if self._reading.stops_repeats and self._watch.sees_no_end(opened.text):
+                return [*events, *self._stopped_in(opened)]
         return events
+
+    def _stopped_in(self, opened: _Open) -> list[ModelEvent]:
+        """End the reply in a call that has no end. The model is told why."""
+        self._open = None
+        self.finished = True
+        made = call_id(
+            opened.call_id, self._reply.ids, self._body, self._reply.calls + 1
+        )
+        part = ToolCallPart(made, opened.name, None, opened.text, _NO_END)
+        usage = [UsageEvent(self._usage)] if self._usage else []
+        stop = StopEvent("tool_calls", "repeated itself", self._model, skipped=0)
+        return [ToolCallEvent(opened.index, part), *usage, stop]
 
     def _into_call(
         self, wire_index: int | None, call_id: object
@@ -319,6 +341,7 @@ class ReplyAssembler:
         self, kind: _Kind, wire_index: int | None
     ) -> tuple[_Open, list[ModelEvent]]:
         events = self._close()
+        self._watch = RepeatWatch()
         # The index is given when the part opens, so indexes come in order
         # with no gaps whatever closes when.
         self._open = _Open(kind=kind, index=self._parts, wire_index=wire_index)
