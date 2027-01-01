@@ -16,7 +16,7 @@ from lamplighter.core.put_aside import (
     ASKED_AGAIN,
     FOLLOW_UP,
     PutAside,
-    not_reached,
+    not_told_of,
     put_aside_at,
     still_undone,
 )
@@ -95,12 +95,13 @@ def _left(
     view: RunView,
     ending: Ending,
 ) -> dict[int, PutAside]:
-    # One that ended well has left only the calls that its first reply had no
-    # room for: after a yes that came late, its model chose not to go on. One
-    # that you stopped, or that failed, asks no more.
+    # One that ended well has left the calls that its first reply had no room for,
+    # and a text that was held and that its model then dropped: you would never hear
+    # that it didn't go out. After a yes that came late, its model chose not to go
+    # on. One that you stopped, or that failed, asks no more.
     run_id = open_run_id(view)
     if ending.run_reason == "done":
-        return not_reached(events, run_id)
+        return not_told_of(events, run_id)
     if ending.run_detail not in ASKED_AGAIN:
         return {}
     undone = still_undone(events, run_id)

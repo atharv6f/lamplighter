@@ -6,8 +6,9 @@ never an entry, and neither is a rehearsal's, which does nothing in the
 world, nor a helper's, whose end its parent run takes up. Pure.
 """
 
-from collections.abc import Sequence, Set
+from collections.abc import Callable, Sequence, Set
 from datetime import datetime, timedelta
+from typing import TypeGuard
 
 from lamplighter.core.found_run import FOUND
 from lamplighter.core.job_ending import words_that_end
@@ -26,6 +27,8 @@ OVER_LINE = "A job says it is finished."
 # How long a run that failed, or left you something to do, stays in the list when
 # you do not mark it seen.
 FAILED_SHOWN = timedelta(days=30)
+# Before every saved time, for a run that is an entry at some time or other.
+_ANY_TIME = ""
 
 
 def run_entries(
@@ -57,12 +60,9 @@ def run_entries(
     entries = asked + _over_entries(folds, jobs, now)
     for fold in folds:
         session, run = fold.session, _run_told(fold)
-        if session is None or run is None or run.seen or run.ended_at is None:
+        if session is None or not _can_be_told(run, session):
             continue
-        job = session.job
-        if session.session_kind not in _WHERE or (job is not None and job.rehearsal):
-            continue
-        kind = _kind(run, since, _run_again(run, job, newest_of_job))
+        kind = _kind(run, since, _run_again(run, session.job, newest_of_job))
         if kind == "failed_run" or (kind is not None and run.id not in asking):
             entries.append(_entry(kind, session, run))
     entries.extend(_found_entries(folds, since, asking))
@@ -83,6 +83,35 @@ def _found_entries(
     ]
 
 
+def may_need_you(fold: SessionFold) -> bool:
+    """Say whether a session's run or its question can be an entry at any time."""
+    session, run = fold.session, _run_told(fold)
+    if session is None:
+        return False
+    if fold.choice is not None or fold.found_runs:
+        return True
+    return _can_be_told(run, session) and _kind(run, _ANY_TIME, False) is not None
+
+
+def runs_that_tell_the_rest(folds: Sequence[SessionFold]) -> Sequence[SessionFold]:
+    """Give the sessions of one job that `run_entries` holds its others against.
+
+    They are the one with its newest run, the one it asked you something in last,
+    and the one whose ended run is the newest.
+    """
+    newest_of: tuple[Callable[[SessionFold], str | None], ...] = (
+        _told_start,
+        lambda fold: fold.job_asked_at,
+        lambda fold: None if fold.job_run is None else fold.job_run.started_at,
+    )
+    # The first of those from one moment, as `run_entries` takes it.
+    return [
+        max(having, key=lambda fold: of(fold) or "")
+        for of in newest_of
+        if (having := [fold for fold in folds if of(fold)])
+    ]
+
+
 def _run_told(fold: SessionFold) -> records.Run | None:
     # What a job's run put aside is asked about by a run that follows it. That
     # one says nothing of how the job went, so the job's run still tells it,
@@ -93,6 +122,15 @@ def _run_told(fold: SessionFold) -> records.Run | None:
     if run is None or run.trigger != FOLLOW_UP or _failed(run):
         return run
     return fold.job_run or run
+
+
+def _can_be_told(
+    run: records.Run | None, session: records.Session
+) -> TypeGuard[records.Run]:
+    if run is None or run.seen or run.ended_at is None:
+        return False
+    rehearsed = session.job is not None and session.job.rehearsal
+    return session.session_kind in _WHERE and not rehearsed
 
 
 def _asked_entries(
@@ -204,14 +242,19 @@ def _newest_starts(folds: Sequence[SessionFold]) -> dict[str, str]:
     # The start of each job's newest run, in any of its sessions.
     newest: dict[str, str] = {}
     for fold in folds:
-        session, run = fold.session, _run_told(fold)
-        if session is None or run is None or session.job is None:
+        session, start = fold.session, _told_start(fold)
+        if session is None or session.job is None or start is None:
             continue
         name = session.job.job
-        if session.job.rehearsal or newest.get(name, "") >= run.started_at:
-            continue
-        newest[name] = run.started_at
+        newest[name] = max(newest.get(name, ""), start)
     return newest
+
+
+def _told_start(fold: SessionFold) -> str | None:
+    # A rehearsal is no run of the job that another could come after.
+    run, session = _run_told(fold), fold.session
+    rehearsed = session and session.job and session.job.rehearsal
+    return None if run is None or rehearsed else run.started_at
 
 
 def _run_again(
