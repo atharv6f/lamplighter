@@ -86,6 +86,7 @@ def say(bench: Bench, comment_id: str, words: str) -> None:
         marked=None,
         text=words,
         session=None,
+        written_in_chat=True,
         request_id=bench.request(),
     )
     assert isinstance(bench.act("artifact.comment", params), dict)
@@ -121,6 +122,7 @@ async def add(bench: Bench, comment_id: str, words: str) -> None | Failure:
             at_version=1,
             marked=None,
             session_id=None,
+            written_in_chat=True,
             text=words,
             by=YOU,
             asker="you",

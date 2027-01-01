@@ -287,8 +287,11 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
     /// The chat it is shown in.
     public let session: SessionId?
 
+    /// Whether you wrote it in the chat, or at the part itself.
+    public let writtenInChat: Bool
+
     /// Makes the record from its fields.
-    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil) {
+    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil, writtenInChat: Bool) {
         self.comment = comment
         self.artifact = artifact
         self.part = part
@@ -296,6 +299,7 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
         self.marked = marked
         self.text = text
         self.session = session
+        self.writtenInChat = writtenInChat
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -306,6 +310,7 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
         case marked
         case text
         case session
+        case writtenInChat = "written_in_chat"
     }
 }
 

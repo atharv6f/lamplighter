@@ -514,6 +514,7 @@
    ],
    "marked": {
     "after": "made-up text",
+    "at": "made-up text",
     "before": "made-up text",
     "words": "made-up text"
    },
@@ -521,7 +522,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "written_in_chat": true
   }
  },
  "ArtifactCommentParams": {
@@ -529,13 +531,15 @@
   "comment": "made-up CommentId",
   "marked": {
    "after": "made-up text",
+   "at": "made-up text",
    "before": "made-up text",
    "words": "made-up text"
   },
   "part": "made-up PartId",
   "session": "made-up SessionId",
   "text": "made-up text",
-  "version": 7
+  "version": 7,
+  "written_in_chat": true
  },
  "ArtifactCommentReplyParams": {
   "after": 7,
@@ -566,6 +570,7 @@
    ],
    "marked": {
     "after": "made-up text",
+    "at": "made-up text",
     "before": "made-up text",
     "words": "made-up text"
    },
@@ -573,7 +578,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "written_in_chat": true
   }
  },
  "ArtifactCommentReturns": {
@@ -600,6 +606,7 @@
    ],
    "marked": {
     "after": "made-up text",
+    "at": "made-up text",
     "before": "made-up text",
     "words": "made-up text"
    },
@@ -607,7 +614,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "written_in_chat": true
   }
  },
  "ArtifactCommentUndoParams": {
@@ -640,6 +648,7 @@
    ],
    "marked": {
     "after": "made-up text",
+    "at": "made-up text",
     "before": "made-up text",
     "words": "made-up text"
    },
@@ -647,7 +656,8 @@
    "parts": [
     "made-up PartId"
    ],
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "written_in_chat": true
   }
  },
  "ArtifactCommentsParams": {
@@ -677,6 +687,7 @@
     ],
     "marked": {
      "after": "made-up text",
+     "at": "made-up text",
      "before": "made-up text",
      "words": "made-up text"
     },
@@ -684,7 +695,8 @@
     "parts": [
      "made-up PartId"
     ],
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "written_in_chat": true
    }
   ],
   "rev": "made-up Rev"
@@ -2656,6 +2668,7 @@
   ],
   "marked": {
    "after": "made-up text",
+   "at": "made-up text",
    "before": "made-up text",
    "words": "made-up text"
   },
@@ -2663,7 +2676,8 @@
   "parts": [
    "made-up PartId"
   ],
-  "session": "made-up SessionId"
+  "session": "made-up SessionId",
+  "written_in_chat": true
  },
  "CommentLine": {
   "at": "2026-12-09T22:15:04Z",
@@ -6570,6 +6584,7 @@
  },
  "MarkedWords": {
   "after": "made-up text",
+  "at": "made-up text",
   "before": "made-up text",
   "words": "made-up text"
  },
@@ -12335,6 +12350,7 @@
     ],
     "marked": {
      "after": "made-up text",
+     "at": "made-up text",
      "before": "made-up text",
      "words": "made-up text"
     },
@@ -12342,7 +12358,8 @@
     "parts": [
      "made-up PartId"
     ],
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "written_in_chat": true
    }
   ],
   "rev": "made-up Rev"
