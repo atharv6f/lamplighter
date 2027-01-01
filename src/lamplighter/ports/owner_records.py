@@ -504,6 +504,73 @@ ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
     "never",
 )
 
+# The picture in an account's round mark.
+type AccountSymbol = Literal[
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+]
+ACCOUNT_SYMBOL_VALUES: tuple[AccountSymbol, ...] = (
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+)
+
+# The colour of an account's round mark.
+type AccountColour = Literal["olive", "plum", "amber", "teal", "blue", "rust"]
+ACCOUNT_COLOUR_VALUES: tuple[AccountColour, ...] = (
+    "olive",
+    "plum",
+    "amber",
+    "teal",
+    "blue",
+    "rust",
+)
+
 # What kind of thing was deleted. It names the thing together with its id.
 type DeletedKind = Literal[
     "artifact", "chat", "comment", "fact", "folder", "job", "skill"
@@ -1434,7 +1501,7 @@ class ArtifactChangeAsked:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MarkedWords:
     """The words of a part that a comment is about, with a few on each side to find
-    them by."""
+    them by. Or one thing in a page, and what it says."""
 
     # What stands before them.
     before: str
@@ -1444,6 +1511,10 @@ class MarkedWords:
 
     # What stands after them.
     after: str
+
+    # For one thing in a page: where it stands there, as a CSS selector of names and
+    # places only, at most 400 characters. Its `words` may then be empty.
+    at: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1492,6 +1563,10 @@ class Comment:
 
     # The chat it is shown in.
     session: SessionId | None = None
+
+    # Whether you wrote it in the chat, where its answer is read too. False for one
+    # written at the part itself.
+    written_in_chat: bool
 
     # Whether what it changed is still in the artifact, so an Undo has something to take
     # back.
@@ -2302,6 +2377,12 @@ class Connector:
 
     # Whether it is the app's main account, used when nothing else decides.
     main: bool
+
+    # The picture the owner picked for it. Left out for the first letter of its name.
+    symbol: AccountSymbol | None = None
+
+    # The colour the owner picked for it. Left out for the one that goes by its name.
+    colour: AccountColour | None = None
 
     # Whether it can be used.
     state: ConnectorState
@@ -4488,6 +4569,10 @@ class Model:
     # Whether it sees images.
     images: bool | None = None
 
+    # For a model on this Mac, the most tokens it takes in at once. Null for a paid
+    # model, whose account says it.
+    window: int | None = None
+
     # How much it can be told to think, from the least. Empty for a model with no such
     # choice, or when nothing says which it has.
     thinking: tuple[Thinking, ...]
@@ -4512,6 +4597,9 @@ class AppModel:
 
     # Its size on the disk, if the app says.
     size_bytes: int | None = None
+
+    # The most tokens it takes in at once, if the app says.
+    window: int | None = None
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
@@ -4582,8 +4670,14 @@ class ProviderModel:
     # The name to show.
     label: str
 
+    # The most tokens it takes in at once.
+    window: int
+
     # What a million tokens it reads cost, when none is cached.
     input_price: Money | None = None
+
+    # What a million tokens it reads cost, when they are cached.
+    cached_price: Money | None = None
 
     # What a million tokens it writes cost.
     output_price: Money | None = None
@@ -4628,6 +4722,32 @@ class ModelOffer:
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SuggestedModel:
+    """The model to suggest for this Mac."""
+
+    # Its name without its size, such as Qwen4.
+    short: str
+
+    # The name to show.
+    label: str
+
+    # Its repository on Hugging Face, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # What it takes on the disk.
+    size_bytes: int
 
     # Whether it is on this Mac already, from an earlier download.
     here: bool
@@ -6927,6 +7047,9 @@ class ArtifactCommentParams:
     # The chat it is shown in.
     session: SessionId | None = None
 
+    # Whether you wrote it in the chat, or at the part itself.
+    written_in_chat: bool
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -8530,9 +8653,9 @@ class ConnectorSetAnswersReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeParams:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # Which account.
     server: str
@@ -8546,6 +8669,12 @@ class ConnectorChangeParams:
     # True makes it the app's main account.
     main: bool | None = None
 
+    # The picture that marks it.
+    symbol: AccountSymbol | None = None
+
+    # The colour of its mark.
+    colour: AccountColour | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -8556,9 +8685,9 @@ class ConnectorChangeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeReturns:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -11630,6 +11759,31 @@ class ModelAssignFromProviderReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestParams:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestReturns:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # This Mac's memory.
+    memory_bytes: int
+
+    # The least memory that any model to suggest runs well in.
+    least_memory_bytes: int
+
+    # The model. Null when this Mac has less memory than that, and from a service that
+    # downloads no models.
+    suggested: SuggestedModel | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -15647,6 +15801,16 @@ CALLS = {
             "failed_try",
         ),
     ),
+    "model.suggest": CallRow(
+        name="model.suggest",
+        kind="read",
+        capability="models",
+        params=ModelSuggestParams,
+        returns=ModelSuggestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "model.search": CallRow(
         name="model.search",
         kind="read",
@@ -16840,6 +17004,7 @@ CAPABILITIES = {
             "model.providers",
             "model.other_providers",
             "model.assign_from_provider",
+            "model.suggest",
             "model.search",
             "model.downloads",
             "model.download",

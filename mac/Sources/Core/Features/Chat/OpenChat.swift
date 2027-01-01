@@ -101,8 +101,9 @@ import Words
         answering = ChatAnswering(session: session, acts: acts)
         forNewChats = NewChatsPresses(acts: acts, loader: source.loader)
         afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
-        comments = ChatComments(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments = ChatComments(
+            session: session, acts: acts, loader: source.loader, unsent: unsent)
         comments.takeBack = { [unsent] text in
             guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
             unsent.text = text
@@ -172,7 +173,7 @@ import Words
     /// into an empty composer.
     public func send() async {
         guard let sends, canSend else { return }
-        if comments.pressed != nil, attachments?.all.isEmpty != false {
+        if comments.takeTheNext, attachments?.all.isEmpty != false {
             return await sendComment()
         }
         let text = draft
@@ -195,7 +196,11 @@ import Words
         let text = draft
         draft = ""
         pickedSkill = nil
-        await comments.send(text)
+        guard comments.answering != nil else { return await comments.send(text) }
+        guard await !comments.reply(text) else { return }
+        // No row holds a reply that was not saved, so its words go back, before
+        // what was typed since.
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and

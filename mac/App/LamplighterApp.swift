@@ -26,7 +26,6 @@ struct LamplighterApp: App {
     var body: some Scene {
         Window("Lamplighter", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
-                .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
         }
@@ -84,6 +83,7 @@ private struct MainWindow: View {
             startService: startService, backToMine: backToMine,
             tryAgain: { app.watcher.tryAgain() }
         )
+        .keepsItsWindowFrame(as: "Lamplighter main window", settingUp: app.isSettingUp)
         .onAppear {
             app.bringWindowForward = open
             dockAndMenuBar.windowOpened(

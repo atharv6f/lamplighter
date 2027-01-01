@@ -59,6 +59,7 @@ def comment(
         at_version=1,
         marked=None if marked is None else MarkedWords("", marked, ""),
         session_id=None,
+        written_in_chat=True,
         lines=(first, *more),
     )
 

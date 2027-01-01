@@ -11,8 +11,9 @@ import Words
 public enum Deletable: Sendable, Hashable {
     /// A chat.
     case chat(SessionId)
-    /// Several chats picked together, by how many.
-    case chats(Int)
+    /// Several chats, by how many go, which ones they are, and how many of
+    /// those stay since they aren't finished.
+    case chats(Int, ChatGroup, staying: Int)
     /// A job.
     case job(JobId)
     /// A new job that is not saved, or a change to one.
@@ -29,6 +30,16 @@ public enum Deletable: Sendable, Hashable {
     case artifact(ArtifactId, ArtifactType)
     /// Everything deleted that could still come back.
     case everythingDeleted
+}
+
+/// Which chats are deleted together.
+public enum ChatGroup: Sendable, Hashable {
+    /// Those the owner ticked.
+    case picked
+    /// Those of one folder, which itself stays.
+    case inFolder
+    /// Every one.
+    case all
 }
 
 /// The words that name what is deleted, under the question.

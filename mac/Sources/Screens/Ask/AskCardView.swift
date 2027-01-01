@@ -20,6 +20,8 @@ struct AskFacts {
     let pick: ProofPick?
     /// The zone times are drawn in.
     let zone: DrawingZone
+    /// The marks of the owner's accounts, by their ids.
+    var stamps: [String: AccountStamp] = [:]
 }
 
 /// A question, in its card, or in one line once it ended.
@@ -146,7 +148,8 @@ struct AskCardView: View {
                         severalRow(change, at: place)
                     } else if card.drawsByName(change) {
                         ChangeView(
-                            card: card, change: change, place: place, takesChanges: takesChanges)
+                            card: card, change: change, place: place, stamps: facts.stamps,
+                            takesChanges: takesChanges)
                     }
                 }
                 ForEach(CardField.allCases.filter { bodies[$0] != nil }, id: \.self) { field in
@@ -168,7 +171,10 @@ struct AskCardView: View {
                 QuestionHeadingView(heading: change.heading, role: .itemTitle, inRow: true)
             }
             .disabled(!card.canLeaveOut || !takesChanges)
-            ChangeView(card: card, change: change, place: place, takesChanges: takesChanges)
+            ChangeView(
+                card: card, change: change, place: place, stamps: facts.stamps,
+                takesChanges: takesChanges
+            )
                 .padding(.leading, TickBox.side + Space.blocks)
                 .opacity(isIn.wrappedValue ? 1 : 0.5)
         }
@@ -335,6 +341,7 @@ private struct ChangeView: View {
     let card: QuestionCard
     let change: AskedChange
     let place: Int
+    let stamps: [String: AccountStamp]
     /// Whether what the owner writes can still go with their answer.
     let takesChanges: Bool
 
@@ -345,7 +352,7 @@ private struct ChangeView: View {
                 // The app has no question of its own for it, so its title names nothing.
                 if case .harness = change.heading { tool }
                 ForEach(layout.people) { row($0) }
-                AskedAccountChoice(card: card, change: change)
+                AskedAccountChoice(card: card, change: change, stamps: stamps)
                 ForEach(layout.short) { row($0) }
             }
             ForEach(layout.long) { long($0) }
@@ -420,6 +427,7 @@ private struct ChangeView: View {
 private struct AskedAccountChoice: View {
     let card: QuestionCard
     let change: AskedChange
+    let stamps: [String: AccountStamp]
     @State private var isOpen = false
 
     var body: some View {
@@ -428,7 +436,8 @@ private struct AskedAccountChoice: View {
             let picked = card.edits.account(of: change.step)
             let opens = !others.isEmpty && card.isOpen && card.answer != nil
             let line = AskedAccountLine(
-                head: AskedAccountHead(picked ?? asked), isEmail: change.isEmail, opens: opens)
+                head: AskedAccountHead(picked ?? asked, stamps: stamps), isEmail: change.isEmail,
+                opens: opens)
             if !opens {
                 line
             } else {
@@ -521,6 +530,7 @@ private struct AskedAccountLine: View {
             Phrase(isEmail ? QuestionWords.from : QuestionWords.account, .pairName)
                 .frame(minWidth: nameWidth, alignment: .leading)
             HStack(spacing: Space.related) {
+                AccountStampView(head.stamp, size: .chip)
                 if isEmail, let person = head.person {
                     RecordTextView(person, role: .pairValue)
                 } else {

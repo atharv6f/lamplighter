@@ -74,6 +74,12 @@ func jobWillReach(_ job: Job, accounts: [Connector]) -> JobsLine {
     }
 }
 
+/// What the card of a draft says the job will reach. Nil for a change to a job, whose
+/// lines say what is different.
+func jobsCardReach(_ draft: JobDraft, accounts: [Connector]) -> JobsLine? {
+    draft.before == nil ? jobWillReach(draft.job, accounts: accounts) : nil
+}
+
 /// The places the owner let it send to with nobody looking first, by their names.
 /// Nil when there is none.
 private func jobSendsTo(_ job: Job) -> JobsLine? {

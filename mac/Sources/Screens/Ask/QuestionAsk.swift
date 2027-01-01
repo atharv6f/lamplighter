@@ -81,9 +81,19 @@ struct QuestionAsk: View {
             facts: AskFacts(
                 maySend: context.state.maySend(
                     Calls.questionAnswer.row, offered: context.source.store.facts),
-                pick: pick, zone: context.zone),
+                pick: pick, zone: context.zone,
+                stamps: accountStamps(
+                    in: context.source.loader.state(
+                        Calls.connectorList, ConnectorListParams()))),
             bodies: kept.bodies, remindTomorrow: remindTomorrow
         )
+        .background {
+            // Only for a question about an account: its mark is on the card.
+            if namesAnAccount, context.memoryOffered.contains("connectors") {
+                Color.clear.holdingRead(
+                    Calls.connectorList, ConnectorListParams(), in: context.source.loader)
+            }
+        }
         // The page may hand the question again after the card was made, as a
         // row drawn again once it scrolls back, with what the stream brought
         // since.
@@ -114,6 +124,8 @@ struct QuestionAsk: View {
         else { return nil }
         return { Task { await needsYou.putOff(entry, now: context.now(), zone: context.zone) } }
     }
+
+    private var namesAnAccount: Bool { kept.card.changes.contains { $0.account != nil } }
 
     private var kept: QuestionAsks.Kept {
         asks.card(for: question, from: context.source, runner: context.acts, plugged: plugged)

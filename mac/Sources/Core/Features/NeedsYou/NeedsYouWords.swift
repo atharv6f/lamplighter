@@ -1,4 +1,4 @@
-// The words of what needs the owner: the group in the side menu, and the card
+// The words of what needs the owner: the list in the side menu, and the card
 // on the page of the chat, the job or the account that waits.
 
 import Foundation
@@ -6,10 +6,10 @@ import Words
 
 /// The words of what needs the owner.
 public enum NeedsYouWords {
-    /// Over the group, and on each card.
+    /// On the list's tab, and on each card.
     public static let needsYou: AppWords = "Needs you"
-    /// Shows the rows past the first five.
-    public static func more(_ count: Int) -> AppWords { countWords(count) + " more" }
+    /// In place of the list while it is empty.
+    public static let nothing: AppWords = "Nothing needs you"
     /// Puts a thing off until tomorrow morning.
     public static let later: AppWords = "Remind me tomorrow"
     /// In place of the card of a thing put off, before the way to bring it

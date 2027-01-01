@@ -8,7 +8,7 @@ made in: `gmail__search_threads` to the model, `gmail2__search_threads` in the l
 
 from dataclasses import dataclass
 
-from lamplighter.ports.owner_records import AccountUse
+from lamplighter.ports.owner_records import AccountColour, AccountSymbol, AccountUse
 
 # A connector tool's model name is `<server>__<tool>`. No built-in tool,
 # memory tool or job tool has two underscores in a row in its name.
@@ -21,7 +21,7 @@ class Account:
 
     `title` is what the app is called, `name` what you call the account, and
     `address` whose it is, as its service says. `company` says that an
-    organization runs it.
+    organization runs it. `symbol` and `colour` are the mark you picked for it.
     """
 
     id: str
@@ -32,6 +32,8 @@ class Account:
     use: AccountUse = "fits"
     main: bool = True
     company: bool = False
+    symbol: AccountSymbol | None = None
+    colour: AccountColour | None = None
 
     @property
     def called(self) -> str:

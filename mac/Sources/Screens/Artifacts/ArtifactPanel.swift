@@ -148,9 +148,9 @@ struct ArtifactPanel: View {
             }
             await call("mark", marks)
         }
-        .task(id: Drawn(page: openPage, began: 0, text: beside.partToShow ?? "")) {
-            guard openPage != nil, let part = beside.partToShow else { return }
-            await call("show", part)
+        .task(id: Drawn(page: openPage, began: 0, text: beside.placeToShow ?? "")) {
+            guard openPage != nil, let place = beside.placeToShow else { return }
+            await call("show", place)
             beside.comments.cameIntoView()
         }
         .onChange(of: openPage) { _, openPage in
@@ -176,6 +176,11 @@ struct ArtifactPanel: View {
                     await open.tryAgain()
                     return if case .shown(let now) = open.state { now.artifact.title } else { nil }
                 }
+            }
+        }
+        .onAppear {
+            if case .string(let comment) = context.local["artifact.comment_open"] {
+                beside.comments.open(CommentId(rawValue: comment))
             }
         }
         .onDisappear {
@@ -280,6 +285,7 @@ struct ArtifactPanel: View {
                     Task { await sending?.start(place, version: shown.version) }
                 },
                 make: makes(from: shown))
+            CommentsMenu(beside: beside)
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
@@ -336,7 +342,7 @@ struct ArtifactPanel: View {
                         await open.tryAgain()
                     }, beside: [commentScript], appears: { document = $0 }
                 )
-                .overlay { CommentCardsView(beside: beside, context: context) }
+                .overlay { CommentsOverPage(beside: beside, context: context) }
             } else if shown.artifact.type == .document, let acts {
                 ScriptedPageView(
                     shown: shown,
@@ -346,7 +352,7 @@ struct ArtifactPanel: View {
                     }, beside: [commentScript, CodeCopyScript.script()],
                     appears: { document = $0 }
                 )
-                .overlay { CommentCardsView(beside: beside, context: context) }
+                .overlay { CommentsOverPage(beside: beside, context: context) }
             } else if slidesText != nil {
                 ScriptedPageView(
                     shown: shown,
@@ -359,11 +365,7 @@ struct ArtifactPanel: View {
                         slides.page = $0
                     }
                 )
-                // There a part is pressed only to write about it.
-                .onChange(of: beside.comments.pressed) { _, part in
-                    if part != nil { typeInTheComposer() }
-                }
-                .overlay { CommentCardsView(beside: beside, context: context) }
+                .overlay { CommentsOverPage(beside: beside, context: context) }
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(
                     artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
@@ -377,10 +379,10 @@ struct ArtifactPanel: View {
                     },
                     beside: [commentScript], appears: { document = $0 }
                 )
-                .overlay { CommentCardsView(beside: beside, context: context) }
+                .overlay { CommentsOverPage(beside: beside, context: context) }
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look), page: document)
-                    .overlay { CommentCardsView(beside: beside, context: context) }
+                    .overlay { CommentsOverPage(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }

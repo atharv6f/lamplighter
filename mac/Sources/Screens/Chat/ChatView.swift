@@ -329,8 +329,11 @@ struct ChatView: View {
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
         }
-        if let part = chat.comments.pressed {
-            PressedPartLine(part: part) { chat.comments.letGo() }
+        if chat.comments.takeTheNext {
+            let part = chat.comments.pressed
+            PressedPartLine(
+                label: part?.label ?? chat.comments.answering?.label, marked: part?.shownMarked
+            ) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -584,11 +587,13 @@ private struct ChatComposerView<Plugged: View>: View {
     }
 
     /// What Escape does while the keyboard is in the box: lets go of the part
-    /// pressed, or stops the run at work. With neither, it is for whatever
-    /// else takes it.
+    /// pressed or the answer replied to, or stops the run at work. With
+    /// neither, it folds an open comment, or is for whatever else takes it.
     private var escape: (() -> Void)? {
-        if chat.comments.pressed != nil { return { chat.comments.letGo() } }
-        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else { return nil }
+        if chat.comments.takeTheNext { return { chat.comments.letGo() } }
+        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else {
+            return chat.comments.opened == nil ? nil : { chat.comments.fold() }
+        }
         return { Task { await chat.stopRun(run) } }
     }
 
@@ -618,7 +623,7 @@ private struct ChatComposerView<Plugged: View>: View {
             },
             send: {
                 if let menu { ChatAnswerMenu(menu: menu, chat: chat, context: context) }
-                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
+                if let run = composer.stops, !chat.hasDraft, !chat.comments.takeTheNext {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }

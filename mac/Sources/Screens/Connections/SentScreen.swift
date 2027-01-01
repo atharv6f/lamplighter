@@ -214,7 +214,7 @@ struct SentOneScreen: View {
                     if let account = state.account {
                         HStack(spacing: Space.related) {
                             AccountStampView(account.stamp, size: .chip)
-                            RecordTextView(account.line ?? account.name, role: .said)
+                            RecordTextView(account.appAndPerson, role: .said)
                         }
                     }
                 }

@@ -164,7 +164,8 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     }
 }
 
-/// The words of a part that a comment is about, with a few on each side to find them by.
+/// The words of a part that a comment is about, with a few on each side to find them by. Or one
+/// thing in a page, and what it says.
 public struct MarkedWords: Codable, Sendable, Equatable {
     /// What stands before them.
     public let before: String
@@ -175,17 +176,23 @@ public struct MarkedWords: Codable, Sendable, Equatable {
     /// What stands after them.
     public let after: String
 
+    /// For one thing in a page: where it stands there, as a CSS selector of names and places only,
+    /// at most 400 characters. Its `words` may then be empty.
+    public let at: String?
+
     /// Makes the record from its fields.
-    public init(before: String, words: String, after: String) {
+    public init(before: String, words: String, after: String, at: String? = nil) {
         self.before = before
         self.words = words
         self.after = after
+        self.at = at
     }
 
     private enum CodingKeys: String, CodingKey {
         case before
         case words
         case after
+        case at
     }
 }
 
@@ -251,6 +258,10 @@ public struct Comment: Codable, Sendable, Equatable {
     /// The chat it is shown in.
     public let session: SessionId?
 
+    /// Whether you wrote it in the chat, where its answer is read too. False for one written at the
+    /// part itself.
+    public let writtenInChat: Bool
+
     /// Whether what it changed is still in the artifact, so an Undo has something to take back.
     public let changed: Bool
 
@@ -261,13 +272,14 @@ public struct Comment: Codable, Sendable, Equatable {
     public let lines: [CommentLine]
 
     /// Makes the record from its fields.
-    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, changed: Bool, parts: [PartId], lines: [CommentLine]) {
+    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, writtenInChat: Bool, changed: Bool, parts: [PartId], lines: [CommentLine]) {
         self.id = id
         self.artifact = artifact
         self.part = part
         self.label = label
         self.marked = marked
         self.session = session
+        self.writtenInChat = writtenInChat
         self.changed = changed
         self.parts = parts
         self.lines = lines
@@ -280,6 +292,7 @@ public struct Comment: Codable, Sendable, Equatable {
         case label
         case marked
         case session
+        case writtenInChat = "written_in_chat"
         case changed
         case parts
         case lines
@@ -1779,6 +1792,12 @@ public struct Connector: Codable, Sendable, Equatable {
     /// Whether it is the app's main account, used when nothing else decides.
     public let main: Bool
 
+    /// The picture the owner picked for it. Left out for the first letter of its name.
+    public let symbol: AccountSymbol?
+
+    /// The colour the owner picked for it. Left out for the one that goes by its name.
+    public let colour: AccountColour?
+
     /// Whether it can be used.
     public let state: ConnectorState
 
@@ -1798,7 +1817,7 @@ public struct Connector: Codable, Sendable, Equatable {
     public let toolsHash: Hash
 
     /// Makes the record from its fields.
-    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
+    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, symbol: AccountSymbol? = nil, colour: AccountColour? = nil, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
         self.server = server
         self.service = service
         self.title = title
@@ -1806,6 +1825,8 @@ public struct Connector: Codable, Sendable, Equatable {
         self.address = address
         self.use = use
         self.main = main
+        self.symbol = symbol
+        self.colour = colour
         self.state = state
         self.signedInSince = signedInSince
         self.signInEnds = signInEnds
@@ -1822,6 +1843,8 @@ public struct Connector: Codable, Sendable, Equatable {
         case address
         case use
         case main
+        case symbol
+        case colour
         case state
         case signedInSince = "signed_in_since"
         case signInEnds = "sign_in_ends"
@@ -5651,6 +5674,10 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether it sees images.
     public let images: Bool?
 
+    /// For a model on this Mac, the most tokens it takes in at once. Null for a paid model, whose
+    /// account says it.
+    public let window: Int?
+
     /// How much it can be told to think, from the least. Empty for a model with no such choice, or
     /// when nothing says which it has.
     public let thinking: [Thinking]
@@ -5659,7 +5686,7 @@ public struct Model: Codable, Sendable, Equatable {
     public let app: ModelApp?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, thinking: [Thinking], app: ModelApp? = nil) {
+    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, window: Int? = nil, thinking: [Thinking], app: ModelApp? = nil) {
         self.name = name
         self.label = label
         self.shownAs = shownAs
@@ -5671,6 +5698,7 @@ public struct Model: Codable, Sendable, Equatable {
         self.weightsHash = weightsHash
         self.keySet = keySet
         self.images = images
+        self.window = window
         self.thinking = thinking
         self.app = app
     }
@@ -5687,6 +5715,7 @@ public struct Model: Codable, Sendable, Equatable {
         case weightsHash = "weights_hash"
         case keySet = "key_set"
         case images
+        case window
         case thinking
         case app
     }
@@ -5706,6 +5735,9 @@ public struct AppModel: Codable, Sendable, Equatable {
     /// Its size on the disk, if the app says.
     public let sizeBytes: Int?
 
+    /// The most tokens it takes in at once, if the app says.
+    public let window: Int?
+
     /// Why it cannot be used, when it cannot.
     public let unfit: UnfitReason?
 
@@ -5716,11 +5748,12 @@ public struct AppModel: Codable, Sendable, Equatable {
     public let canDelete: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
+    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, window: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
         self.name = name
         self.label = label
         self.shownAs = shownAs
         self.sizeBytes = sizeBytes
+        self.window = window
         self.unfit = unfit
         self.model = model
         self.canDelete = canDelete
@@ -5731,6 +5764,7 @@ public struct AppModel: Codable, Sendable, Equatable {
         case label
         case shownAs = "shown_as"
         case sizeBytes = "size_bytes"
+        case window
         case unfit
         case model
         case canDelete = "can_delete"
@@ -5824,8 +5858,14 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     /// The name to show.
     public let label: String
 
+    /// The most tokens it takes in at once.
+    public let window: Int
+
     /// What a million tokens it reads cost, when none is cached.
     public let inputPrice: Money?
+
+    /// What a million tokens it reads cost, when they are cached.
+    public let cachedPrice: Money?
 
     /// What a million tokens it writes cost.
     public let outputPrice: Money?
@@ -5834,10 +5874,12 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, inputPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
+    public init(name: String, label: String, window: Int, inputPrice: Money? = nil, cachedPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
         self.name = name
         self.label = label
+        self.window = window
         self.inputPrice = inputPrice
+        self.cachedPrice = cachedPrice
         self.outputPrice = outputPrice
         self.model = model
     }
@@ -5845,7 +5887,9 @@ public struct ProviderModel: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case window
         case inputPrice = "input_price"
+        case cachedPrice = "cached_price"
         case outputPrice = "output_price"
         case model
     }
@@ -5918,6 +5962,51 @@ public struct ModelOffer: Codable, Sendable, Equatable {
         case label
         case sizeBytes = "size_bytes"
         case unfit
+        case here
+    }
+}
+
+/// The model to suggest for this Mac.
+public struct SuggestedModel: Codable, Sendable, Equatable {
+    /// Its name without its size, such as Qwen4.
+    public let short: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Its repository on Hugging Face, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The path its file has on this Mac once it is here.
+    public let name: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// Whether it is on this Mac already, from an earlier download.
+    public let here: Bool
+
+    /// Makes the record from its fields.
+    public init(short: String, label: String, repo: String, file: String, name: String, sizeBytes: Int, here: Bool) {
+        self.short = short
+        self.label = label
+        self.repo = repo
+        self.file = file
+        self.name = name
+        self.sizeBytes = sizeBytes
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case short
+        case label
+        case repo
+        case file
+        case name
+        case sizeBytes = "size_bytes"
         case here
     }
 }

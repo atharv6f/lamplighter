@@ -84,7 +84,10 @@ struct JobFormReviewView: View {
                         + JobsLine([.record(jobsName(draft.job.id))]) + "?"))
         } content: {
             // What is not read whole is said where the button is off for it.
-            JobsCardView(card: card, reaches: nil, reading: .whole)
+            JobsCardView(
+                card: card,
+                reaches: flow.reviewReaches(accounts: context.source.loader.ownersAccounts),
+                reading: .whole)
         } actions: {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 if let gotWrong = flow.reviewGotWrong { Outcome(.fail, gotWrong) }

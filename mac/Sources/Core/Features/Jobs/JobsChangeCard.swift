@@ -5,9 +5,10 @@
 import LinkRecords
 import Words
 
-/// The app's question for a change of a job, with the job's name in it.
+/// The app's question for a change of a job, with the job's name in it: the one it
+/// has now, since a new one stands among the lines as a change.
 func jobsChangeHeading(_ draft: JobDraft) -> JobsLine {
-    let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
+    let name = JobsLine([.record(jobsName(draft.before ?? draft.job))])
     guard draft.changed == ["enabled"] else {
         return JobsLine("Update the job ") + name + "?"
     }

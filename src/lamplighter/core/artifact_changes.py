@@ -99,7 +99,9 @@ async def edits_that_fit(
     wrong. Sent back whole, it writes all fifteen again, which on this Mac
     takes a minute. Every other reason refuses them all, above all a part that
     somebody else changed: a save gives the model a newer version, and with
-    that it could write over their words without having read them.
+    that it could write over their words without having read them. So do words
+    that an earlier change of the call took away: saved, it would leave the
+    owner without what the later one was to keep.
     """
     at, edits, not_made = now, list[ArtifactEdit](), list[str]()
     for number, change in enumerate(changes, start=1):
@@ -107,11 +109,14 @@ async def edits_that_fit(
         done = await _one(_Asked(form, at, apart, change, new_id))
         if isinstance(done, Failure):
             return done
-        if isinstance(done, _WordsNotFound):
+        if isinstance(done, (_WordsNotFound, Refused)):
+            alone = await _one(_Asked(form, now, apart, change, new_id))
+            if isinstance(alone, tuple):
+                return Refused(f"{where}{done.why} {_AN_EARLIER_ONE}")
+            if isinstance(done, Refused):
+                return Refused(where + done.why)
             not_made.append(where + done.why)
             continue
-        if isinstance(done, Refused):
-            return Refused(where + done.why)
         if isinstance(done, Unreadable):
             return Refused("\n".join(done.problems))
         at = with_edits(at, done)
@@ -139,6 +144,14 @@ async def edits_for(
         return Refused(done.not_made[0])
     return done
 
+
+# Told only that the words aren't there, a model that could see them in what it had
+# read sent the same again until its run was ended.
+_AN_EARLIER_ONE = (
+    "It could be made alone: an earlier change of this call is in its way. Leave one"
+    " of the two out. A heading is taken out or written with its whole section, and"
+    " write without a part writes everything."
+)
 
 # Only the end is looked at, so a call may take all out and add something else.
 _LEAVES_NOTHING = (

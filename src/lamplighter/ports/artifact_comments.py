@@ -16,12 +16,16 @@ type CommentState = Literal["waiting", "asks", "done", "kept", "undone"]
 class MarkedWords:
     """The words a comment is about, with a few on each side.
 
-    They are kept, so the comment can be shown when its part is gone.
+    They are kept, so the comment can be shown when its part is gone. `at` is
+    set for one thing in a page, which has no parts of its own: where it stood
+    in the page, as a CSS selector. Its words are then what it said, and may
+    be empty.
     """
 
     before: str
     words: str
     after: str
+    at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +48,9 @@ class NewComment:
     """A comment to save, with its first line, which waits for an answer.
 
     `part_id` is None for a comment on the whole artifact. `at_version` is
-    the version you saw. `session_id` is the chat it is shown in.
+    the version you saw. `session_id` is the chat it is shown in, and
+    `written_in_chat` is False for one written at the part itself, whose
+    answer is read there.
     """
 
     comment_id: str
@@ -53,6 +59,7 @@ class NewComment:
     at_version: int
     marked: MarkedWords | None
     session_id: str | None
+    written_in_chat: bool
     text: str
     by: ChangedBy
     asker: Asker
@@ -79,6 +86,7 @@ class ArtifactComment:
     at_version: int
     marked: MarkedWords | None
     session_id: str | None
+    written_in_chat: bool
     lines: tuple[CommentLine, ...]
 
 

@@ -60,6 +60,7 @@ struct SkillsPage: View {
         VStack(alignment: .leading, spacing: Space.cards) {
             ForEach(shelf.cards) { SkillsCardView(card: $0, context: context) }
             TileGrid(items: shelf.tiles, columns: 3) { SkillsTileView(tile: $0, context: context) }
+                .tourSpot(.page)
         }
     }
 
