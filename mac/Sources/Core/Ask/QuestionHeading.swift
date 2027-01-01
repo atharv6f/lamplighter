@@ -74,8 +74,8 @@ extension Question {
     var ownHeading: QuestionHeading? {
         if let draft = proposesJob, draft.watch != nil {
             guard draft.before == nil else { return .setsUp(checkChangeHeading(draft)) }
-            return .setsUp(
-                JobsLine("Start the check ") + JobsLine([.record(jobsName(draft.job))]) + "?")
+            // Its name comes with the row after the yes, and is mostly the chat's own.
+            return .setsUp(JobsLine(CheckWords.startThis))
         }
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }

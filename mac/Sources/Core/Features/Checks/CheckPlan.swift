@@ -94,14 +94,14 @@ extension WatchWords {
     }
 }
 
-/// "Update the check The lease?"
+/// "Update The lease?"
 func checkChangeHeading(_ draft: JobDraft) -> JobsLine {
     let name = JobsLine([.record(jobsName(draft.job))])
     return switch checkTurn(draft) {
-    case .ends: JobsLine("End the check ") + name + "?"
-    case .pauses: JobsLine("Pause the check ") + name + "?"
-    case .turnsOn: JobsLine("Turn on the check ") + name + "?"
-    case nil: JobsLine("Update the check ") + name + "?"
+    case .ends: JobsLine("End ") + name + "?"
+    case .pauses: JobsLine("Pause ") + name + "?"
+    case .turnsOn: JobsLine("Turn on ") + name + "?"
+    case nil: JobsLine("Update ") + name + "?"
     }
 }
 

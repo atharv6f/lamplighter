@@ -45,7 +45,7 @@ private func cardTitle(_ draft: JobDraft) throws -> String? {
             "Tells", "you", "about", "[the lease],", "[right away].",
         ])
     #expect(plan.yes == "Start")
-    #expect(try cardTitle(ChecksMadeUp.draft()) == "Start the check The lease?")
+    #expect(try cardTitle(ChecksMadeUp.draft()) == "Start this check?")
     #expect(plan.rows.map { shown($0.label) } == ["repairs", "At night"])
     #expect(plan.rows.map { shown($0.value) } == ["[at 6 PM]", "[nothing]"])
     #expect(plan.lastMonth == "It would have told you 5 times")
@@ -76,10 +76,10 @@ private func cardTitle(_ draft: JobDraft) throws -> String? {
 
 @Test func aChangeSaysWhatItDoesToTheCheck() throws {
     let changes: [([String: Json], [String: Json], String, String)] = [
-        ([:], [:], "Update the check The lease?", "Update"),
-        ([:], ["enabled": .bool(false)], "Pause the check The lease?", "Pause"),
-        (["enabled": .bool(false)], [:], "Turn on the check The lease?", "Turn on"),
-        ([:], ["ended_at": .string("2026-12-09T14:00:00Z")], "End the check The lease?", "End it"),
+        ([:], [:], "Update The lease?", "Update"),
+        ([:], ["enabled": .bool(false)], "Pause The lease?", "Pause"),
+        (["enabled": .bool(false)], [:], "Turn on The lease?", "Turn on"),
+        ([:], ["ended_at": .string("2026-12-09T14:00:00Z")], "End The lease?", "End it"),
     ]
     for (before, after, title, yes) in changes {
         let draft = ChecksMadeUp.draft(before: before, after)

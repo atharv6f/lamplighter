@@ -11,6 +11,8 @@ public enum CheckWords {
     public static let alsoInJobs: AppWords = "Also in Jobs, with your other checks"
     /// In the list, while a check has said nothing.
     public static let nothingYet: AppWords = "Nothing yet"
+    /// The title of the card that asks about a new check.
+    public static let startThis: AppWords = "Start this check?"
     /// The yes to a new check.
     public static let start: AppWords = "Start"
     /// The yes to a change that turns one back on.

@@ -93,9 +93,11 @@ struct CheckPlanView: View {
 private enum CheckTextPlace {
     case sentence, line
 
+    // The sentence is set as the reply above the card is, so that the card's title
+    // stands out from it.
     var role: TextRole {
         switch self {
-        case .sentence: TextRole(.title, Palette.ink)
+        case .sentence: TextRole(.reading, Palette.ink)
         case .line: TextRole(.body, Palette.ink)
         }
     }
@@ -103,7 +105,7 @@ private enum CheckTextPlace {
     /// For words that can be pressed.
     var wordRole: TextRole {
         switch self {
-        case .sentence: TextRole(.title, Palette.teal)
+        case .sentence: TextRole(.reading, Palette.teal)
         case .line: TextRole(.body, Palette.teal)
         }
     }
