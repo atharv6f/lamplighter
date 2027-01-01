@@ -175,17 +175,14 @@ async def _fill(you: Talk, model: AfterScript) -> None:
     held = await you.read("settings.get", records.SettingsGetReturns)
     await you.act("settings.set", zone="UTC", rev=held.rev)
     await you.act("folder.create", name="House")
-    # The app may run commands from the start, and then a wish to allow them asks
-    # nothing.
-    kinds = await you.read("rule.list", records.RuleListReturns)
-    asks = await you.act(
-        "permission.set",
-        kind="run_commands",
-        decision="ask",
-        draft_hash=kinds.draft_hash,
-    )
-    assert not isinstance(asks, Refusal), asks
-    model.script.moves[:] = [change("set", "run_commands", "allow")]
+    # What the chats may ask about is set to ask first, or there is nothing to allow.
+    for kind in ("run_commands", "read_websites"):
+        kinds = await you.read("rule.list", records.RuleListReturns)
+        asks = await you.act(
+            "permission.set", kind=kind, decision="ask", draft_hash=kinds.draft_hash
+        )
+        assert not isinstance(asks, Refusal), asks
+    model.script.moves[:] = [change("set", "read_websites", "allow")]
     await you.question(await you.start(WAITS))
     model.script.moves[:] = ["We'll go on Saturday."]
     gone = await you.start(GONE)

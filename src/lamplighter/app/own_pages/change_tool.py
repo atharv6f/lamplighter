@@ -44,6 +44,13 @@ ASKS_TO_DELETE = (
 )
 NO_PAGE = "There is no page {what}. These are there: {names}."
 IS_SO = "It is so already, so nothing was changed: {line}"
+# A second question for it would only stand beside the first, and a change made at
+# once would answer the first for you.
+ASKED_ALREADY = (
+    "This very change waits for the person's yes already, in another chat. Nothing"
+    " was changed. Only they can answer, and they see a button that opens that chat."
+    " Say so in one short sentence, and don't ask for the change again."
+)
 DONE = "Done, and the person sees it under your reply: {line}"
 CHANGED_MEANWHILE = "This changed meanwhile, so nothing was done. Look at it again."
 _OUTPUT_CAP = 2_000
@@ -115,8 +122,9 @@ _SPEC = ToolSpec(
     " from now on, that is a setting: what to ask first or never do, when to notify"
     " them, how long your work may run, or the time zone they are in. Call this for"
     " it, because a promise or something remembered changes nothing. For what"
-    " only the person can do, such as keys, signing in again, or turning off the"
-    " fingerprint check, which is Touch ID, use open_page."
+    " only the person can do, such as answering a question that waits, keys, signing"
+    " in again, pairing a phone, or turning off the fingerprint check, which is"
+    " Touch ID, use open_page."
     " Never repeat a key they typed. A question, a wish they don't act on, or"
     " something said about someone else is no ask: answer it and change nothing. Look"
     " at the page first. If a model could mean this chat or every chat, change this"
@@ -213,6 +221,13 @@ class ChangeTool:
         if isinstance(found, ToolResult | Failure):
             return found
         change, takes = found
+        waits = await needs_you.asked_already(asking, change.shown)
+        if isinstance(waits, Failure):
+            return waits
+        if waits is not None:
+            return ToolResult(
+                ASKED_ALREADY, is_error=False, effect="none", pages=(waits,)
+            )
         return Plan(
             target=self.target(name, arguments),
             probe=_probe(change, takes),

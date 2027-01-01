@@ -49,7 +49,8 @@ _SCHEMA: JsonObject = {
             "description": "settings: every setting, such as the models, the limits"
             " on money and on how long work may run, the time zone jobs run in,"
             " notifications, keeping this Mac awake and what may be done without"
-            " asking. needs_you: what waits for the person."
+            " asking. needs_you: what waits for the person, such as a question they"
+            " speak of."
             " sent_and_changed: what left this Mac. connections: the accounts and"
             " what may be done in each. deleted: what can still come back. chats:"
             " this chat's name and folder.",

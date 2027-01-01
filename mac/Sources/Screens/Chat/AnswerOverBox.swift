@@ -84,6 +84,8 @@ struct AnswerOverBox: View {
         }
     }
 
+    /// It starts at the question and stays there while the answer is written, so the
+    /// answer is read from its first word. The fade says that it goes on.
     private func talk(_ state: ChatState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.blocks) {
@@ -105,8 +107,6 @@ struct AnswerOverBox: View {
             shownTo = now
         }
         .fadesAtFoot(hasMoreBelow: whole - (shownTo ?? most) > 1)
-        // While an answer is written, its newest words are in view.
-        .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: min(whole, most))
     }

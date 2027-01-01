@@ -128,3 +128,23 @@ async def _put_off(you: Talk) -> str | None:
     found = await you.read("attention.list", records.AttentionListReturns)
     [entry] = found.entries
     return entry.put_off_until
+
+
+def test_a_change_that_waits_already_is_not_asked_for_again(short_tmp: Path) -> None:
+    asked = change("set", "run_commands", "allow")
+
+    async def scene(you: Talk) -> None:
+        first = await you.start("Stop asking me before you run commands.")
+        question = await you.question(first)
+        chat = await you.start("Say yes to that commands question for me.")
+        [told] = await you.results(chat)
+        assert told.startswith("This very change waits for the person's yes already")
+        [step] = await you.steps(chat)
+        assert step.pages is not None
+        assert [(each.page, each.id) for each in step.pages] == [("chat", first)]
+        assert (await you.question(first)).id == question.id
+        # The first one's own yes still makes it.
+        await you.answer(first, "yes", touched=True)
+        assert "may run commands without asking" in (await you.results(first))[-1]
+
+    play(short_tmp, Script([asked, asked]), scene)

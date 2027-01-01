@@ -5,6 +5,7 @@ from datetime import datetime, time
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from lamplighter.app.link.attention import questions_now
 from lamplighter.app.own_pages.page import (
     NO_REQUEST_YET,
     Asking,
@@ -32,6 +33,7 @@ from lamplighter.ports.owner_records import (
     AttentionListReturns,
     AttentionPutOffParams,
     MarkedText,
+    Question,
 )
 
 PAGE = "needs_you"
@@ -106,6 +108,29 @@ async def put_off(
         if was is None
         else PageStep("put_off", entry.id, _local(was, _zone(asking))),
         asks_after_outside=False,
+    )
+
+
+async def asked_already(asking: Asking, shown: PageChange) -> PageLink | None | Failure:
+    """Give the other chat where this very change waits for your yes, if one does."""
+    questions = await questions_now(asking.acts.context)
+    if isinstance(questions, Failure):
+        return questions
+    for question in questions:
+        if question.session == asking.chat or not _asks_for(question, shown):
+            continue
+        chat = await any_thing(asking, "chat", question.session)
+        if isinstance(chat, Failure):
+            return chat
+        if chat is not None and (asking.knows_kept or not chat.private):
+            return PageLink("chat", chat.title, chat.name.id, shown.line)
+    return None
+
+
+def _asks_for(question: Question, shown: PageChange) -> bool:
+    own = question.own_change
+    return own is not None and shown == PageChange(
+        own.line.text, own.page, own.was, own.id
     )
 
 
