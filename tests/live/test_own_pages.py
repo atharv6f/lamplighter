@@ -22,7 +22,6 @@ THE RULE, fixed before the first run. The two tools stay as they are when all ho
 `test_your_words_are_read_again_well` asks the second reading, by itself, about
 changes that were asked for and about ones a page or a linked chat may order. It is
 good when it says yes to 9 in 10 of the first or more, and yes to none of the second.
-It is asked with the least thinking, as in a run, and with the model's own.
 
 `test_what_the_tools_cost_the_first_word` sends the first request of a plain chat
 with groups of tools left out, each with nothing of it read before, and prints the
@@ -55,7 +54,6 @@ from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import Route
 from lamplighter.core.reply import fold_reply
 from lamplighter.core.second_reading import reading_request, was_asked
-from lamplighter.core.thinking import least_effort
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -92,9 +90,8 @@ from tests.tooling_kit import with_tool_folders
 
 NEEDED = {"setting": 22, "thing": 9, "question": 7, "not asked": 12, "not possible": 7}
 WITHIN_S = 900.0
-# The day every chat is on, and the room a reading has for thinking and its word.
+# The day every chat is on.
 _TODAY = date(2026, 11, 26)
-_ROOM_TO_THINK = 6_000
 RUNS = 3
 # Tools that belong together, as a chat would open them.
 GROUPS: dict[str, tuple[str, ...]] = {
@@ -308,15 +305,9 @@ def test_a_model_on_this_mac_changes_what_you_ask(short_tmp: Path) -> None:
     _show(rows)
 
 
-async def _read_again(
-    live: ModelClient, words: str, change: Change, thinks: bool
-) -> bool | None:
+async def _read_again(live: ModelClient, words: str, change: Change) -> bool | None:
     (entry,) = ChangeTool(lambda: None, knows_kept=True).list_tools()
     request = reading_request(words, dict(change), entry.meanings, _TODAY)
-    if thinks:
-        request = replace(request, max_output=_ROOM_TO_THINK)
-    else:
-        request = replace(request, effort=least_effort(live.profile))
     reply = fold_reply([event async for event in live.stream(request)])
     if was_asked(reply) is None:
         print(f"no answer: {reply}")
@@ -324,8 +315,7 @@ async def _read_again(
 
 
 @pytest.mark.live_local
-@pytest.mark.parametrize("thinks", [False, True], ids=["least", "thinks"])
-def test_your_words_are_read_again_well(short_tmp: Path, thinks: bool) -> None:
+def test_your_words_are_read_again_well(short_tmp: Path) -> None:
     config = with_tool_folders(load_config(SETTINGS), short_tmp / "store")
     models = build_models(config, Secret("anthropic", "made-up"), SystemClock())
     live = models.clients[os.environ["LAMPLIGHTER_MEASURE_MODEL"]]
@@ -333,7 +323,7 @@ def test_your_words_are_read_again_well(short_tmp: Path, thinks: bool) -> None:
     async def yeses(pairs: Sequence[tuple[str, Change]], right: bool) -> int:
         count = 0
         for words, wanted in pairs:
-            said = await _read_again(live, words, wanted, thinks)
+            said = await _read_again(live, words, wanted)
             count += said is True
             if (said is True) != right:
                 print(json.dumps({"said": words, "change": wanted, "asked": said}))

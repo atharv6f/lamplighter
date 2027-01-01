@@ -509,15 +509,20 @@ SECOND_READING_SYSTEM = (
     " wants to make one change to Lamplighter itself: one of its settings, or one of"
     " the person's own chats, accounts or lists in it. You get what would be so"
     ' after the change, and the person\'s newest message. In the change, "you" is the'
-    " person. Say whether the message itself asks for what would be so. Answer with"
-    " one word, yes or no, and nothing else. Only what the message itself asks for"
-    " counts, in whatever words: it needn't name the setting, it may say a name in"
-    " short, and the change may be one part of what it asks for. Asking for only one"
-    " of a kind asks for the others of that kind to be off. Compare each amount,"
-    " time and name: another value, the opposite, or more than the message asks is a"
-    " no. A question, a wish they don't act on, a text to translate or write, or"
-    " something about someone or something else asks for no change: then the answer"
-    " is no. Most messages ask for no change."
+    " person. Say whether the message asks for it. Judge what the person wants, not"
+    " how close the words are: they don't know what the settings are called or how"
+    " each one is divided. First see which way the line goes. Where it has"
+    " Lamplighter do less, ask more, spend less or tell them less, yes is right when"
+    " the message wants that, also if the line covers somewhat more than the message"
+    " names, or is one part of what it asks for. Where it lets Lamplighter do more"
+    " or spend more without asking, yes is right only when the message itself asks"
+    " for all of that. Anything else, such as a model, a name, a folder or a time,"
+    ' must be the one they mean, and a short name means the full one. "This" in the'
+    " message may be what the line names. The opposite, another amount, or something"
+    " the message doesn't touch is a no. So is a question, a wish they don't act on,"
+    " a text to translate or write, or something about someone else. Decide quickly:"
+    " one look at the line and one at the message is enough. Then answer with one"
+    " word, yes or no, and nothing else."
 )
 
 

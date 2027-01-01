@@ -19,6 +19,7 @@ from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
 from lamplighter.core.model_step import ask_aside, reply_payload
 from lamplighter.core.offer_replay import typed_part
 from lamplighter.core.policy import NOT_ASKED_FOR, Decision
+from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import final_text, is_stopped
 from lamplighter.core.route_table import NamedModel
@@ -27,7 +28,6 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_links import links_of
-from lamplighter.core.thinking import least_effort
 from lamplighter.ports import (
     USER_MESSAGE,
     Event,
@@ -41,7 +41,9 @@ from lamplighter.ports import (
     utc_text,
 )
 
-MAX_OUTPUT = 1_500
+# Room for the model's own thinking. With the least it can think, the one of this Mac
+# didn't see which way a change goes. Most readings take two seconds.
+MAX_OUTPUT = 3_000
 DEADLINE_MS = 120_000
 # What its last line says. A model of this Mac often wrote the call of a tool as text
 # here, and a word can't be written wrong.
@@ -164,8 +166,7 @@ async def read_again(
     named = spec.model(view.route.model)
     day = deps.clock.now().astimezone(deps.zone() or UTC).date()
     request = reading_request(words, call.call.arguments or {}, entry.meanings, day)
-    # It thinks as little as it can: the answer is one word.
-    request = replace(request, effort=least_effort(named.profile))
+    request = replace(request, max_output=own_output(named.profile, MAX_OUTPUT))
     reply = await ask_aside(session_id, named, request, spec, deps)
     if reply is None or reply == "gave_way":
         return None
