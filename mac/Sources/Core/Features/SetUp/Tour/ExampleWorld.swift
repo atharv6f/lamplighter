@@ -49,8 +49,10 @@ struct NoProofs: PresenceCheck, KeySigner, FingerWait {
     func forget(key id: String) async {}
 }
 
-/// Switches that stay as they start.
+/// Switches and a look that stay as they start.
 struct UnsetSwitches: AppSettings {
     func value(of setting: AppSetting) -> Bool { setting.startingValue }
     func set(_ setting: AppSetting, to value: Bool) {}
+    func look() -> AppLook { .sameAsTheMac }
+    func set(look: AppLook) {}
 }
