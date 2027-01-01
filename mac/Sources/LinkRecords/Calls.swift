@@ -2385,7 +2385,7 @@ public enum Calls {
             name: "undo.apply",
             kind: CallKind.act,
             capability: "undo",
-            confirm: "press",
+            confirm: "service",
             safeMode: "refused",
             reasons: ["changed_since_shown", "run_open"]))
 

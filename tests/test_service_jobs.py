@@ -665,6 +665,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         on_jobs,
         (skills,),
         lambda: ZoneInfo("UTC"),
+        lambda: None,
     )
     blobs = stores.stores.blobs
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)

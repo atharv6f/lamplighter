@@ -422,8 +422,13 @@ public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = AboutKind(rawValue: "fact")
 
+    /// One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's
+    /// name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`,
+    /// `artifacts`, `memory` or `skills`.
+    public static let page = AboutKind(rawValue: "page")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact]
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact, AboutKind.page]
 }
 
 /// What a session is for.
@@ -2479,6 +2484,88 @@ public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
+}
+
+/// A page of the app that a row, a button or a line of a change opens.
+public struct OwnPage: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Needs you.
+    public static let needsYou = OwnPage(rawValue: "needs_you")
+
+    /// Sent and changed.
+    public static let sentAndChanged = OwnPage(rawValue: "sent_and_changed")
+
+    /// Connections, or one account's page.
+    public static let connections = OwnPage(rawValue: "connections")
+
+    /// Deleted.
+    public static let deleted = OwnPage(rawValue: "deleted")
+
+    /// Settings, General.
+    public static let general = OwnPage(rawValue: "general")
+
+    /// Settings, Models.
+    public static let models = OwnPage(rawValue: "models")
+
+    /// Settings, Permissions.
+    public static let permissions = OwnPage(rawValue: "permissions")
+
+    /// Settings, Privacy.
+    public static let privacy = OwnPage(rawValue: "privacy")
+
+    /// Settings, Notifications.
+    public static let notifications = OwnPage(rawValue: "notifications")
+
+    /// Usage, with the limits.
+    public static let usage = OwnPage(rawValue: "usage")
+
+    /// The phone's page.
+    public static let phone = OwnPage(rawValue: "phone")
+
+    /// A chat.
+    public static let chat = OwnPage(rawValue: "chat")
+
+    /// A job's page.
+    public static let job = OwnPage(rawValue: "job")
+
+    /// A skill's page.
+    public static let skill = OwnPage(rawValue: "skill")
+
+    /// A fact on Memory.
+    public static let fact = OwnPage(rawValue: "fact")
+
+    /// An artifact.
+    public static let artifact = OwnPage(rawValue: "artifact")
+
+    /// A folder of chats.
+    public static let folder = OwnPage(rawValue: "folder")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [OwnPage] = [OwnPage.needsYou, OwnPage.sentAndChanged, OwnPage.connections, OwnPage.deleted, OwnPage.general, OwnPage.models, OwnPage.permissions, OwnPage.privacy, OwnPage.notifications, OwnPage.usage, OwnPage.phone, OwnPage.chat, OwnPage.job, OwnPage.skill, OwnPage.fact, OwnPage.artifact, OwnPage.folder]
+}
+
+/// What a press on a button under a step does, when it does more than open a page.
+public struct PageAct: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It asks to delete the chat, as the chat's own menu does.
+    public static let delete = PageAct(rawValue: "delete")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageAct] = [PageAct.delete]
 }
 
 /// What a search found.

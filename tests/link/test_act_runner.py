@@ -36,6 +36,7 @@ from lamplighter.app.link import (
     Unchanged,
     Written,
 )
+from lamplighter.app.link.act_runner import ActLook
 from lamplighter.core import NO_KEY, ProofsNow
 from lamplighter.core.link import Challenges, Difference, LevelRow
 from lamplighter.core.link.challenges import LIFETIME
@@ -384,6 +385,53 @@ def _challenge(found: object) -> str:
     refused = _refused(found, "confirmation_needed")
     assert refused.challenge is not None
     return refused.challenge.id
+
+
+# An act for a chat, on the yes you gave there.
+
+
+def _given(bench: Bench, call: str, level: ConfirmLevel, **params: JsonValue) -> object:
+    record = owner_wire.read_request(CALLS[call].params, params)
+    return asyncio.run(bench.runner.run_on_your_yes(call, record, "chat", level))
+
+
+def test_a_look_says_what_an_act_takes_and_does_nothing(bench: Bench) -> None:
+    before = bench.dump()
+
+    def look(call: str, **params: JsonValue) -> object:
+        record = owner_wire.read_request(CALLS[call].params, params)
+        return asyncio.run(bench.runner.look(call, record, "chat"))
+
+    mode = {"session": "s-1", "request_id": "r-1"}
+    assert look("session.set_mode", mode="auto", **mode) == ActLook(
+        "press", ("The mode goes to auto.",)
+    )
+    assert look("session.set_mode", mode="read_only", **mode) == ActLook(
+        "none", ("The mode goes to read_only.",)
+    )
+    found = look("job.run_now", job="j-none", request_id="r-1")
+    assert _refused(found, "no_such")
+    assert bench.dump() == before and bench.saves == []
+
+
+def test_an_act_runs_on_the_yes_given_and_never_on_less(bench: Bench) -> None:
+    params: dict[str, JsonValue] = {"session": "s-1", "mode": "auto"}
+    call = "session.set_mode"
+    less = _given(bench, call, "none", request_id="r-1", **params)
+    _refused(less, "challenge_gone")
+    assert bench.saves == []
+    _answer(_given(bench, call, "press", request_id="r-2", **params))
+    bench.world.read_outside = True
+    # It takes a touch now, since the look and the yes.
+    more = _given(bench, call, "press", request_id="r-3", **params)
+    _refused(more, "challenge_gone")
+    _answer(_given(bench, call, "strong", request_id="r-4", **params))
+
+
+def test_a_strong_act_done_for_a_chat_never_takes_the_key(bench: Bench) -> None:
+    params: dict[str, JsonValue] = {"id": "rule-1", "draft_hash": "a" * 64}
+    _answer(_given(bench, "rule.remove", "strong", request_id="r-1", **params))
+    assert len(bench.saves) == 1
 
 
 # A repeat changes nothing and gives the first result.

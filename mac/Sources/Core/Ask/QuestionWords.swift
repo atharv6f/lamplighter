@@ -136,6 +136,8 @@ public enum QuestionWords {
     /// The line the Mac's prompt shows for a strong yes when the summary is
     /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
     public static let promptReason: AppWords = "Confirm an action"
+    /// Beside what is so before a change to one of Lamplighter's own pages.
+    public static let now: AppWords = "Now"
     /// Under a channel's id: a wrong one looks just like the right one.
     public static let onlyChannelID: AppWords = "Channel name unknown"
     /// The yes to less than was asked: the folder is opened, and nothing in it changes.

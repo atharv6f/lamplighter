@@ -27,6 +27,7 @@ from lamplighter.core.undo_plan import (
 )
 from lamplighter.core.undo_saved import PLAN_TYPE, plan_bytes, saved_plan
 from lamplighter.ports import (
+    OWN_PAGES_SERVER,
     OWN_SERVER,
     OWNER_BITS,
     UNDO_TOOL,
@@ -287,8 +288,8 @@ async def _made_up_for(
 
 def _compensating(action: Action, recipe: JsonObject) -> Action:
     # The call reaches a server outside this Mac, which others may see, but for a
-    # skill or a job of ours.
-    leaves = recipe["server"] != OWN_SERVER
+    # skill, a job or a page of ours.
+    leaves = recipe["server"] not in (OWN_SERVER, OWN_PAGES_SERVER)
     return replace(
         action,
         action_class="compensable",

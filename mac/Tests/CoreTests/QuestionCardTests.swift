@@ -645,3 +645,24 @@ private func skillQuestion(changes: String) -> Question {
     let unknown = rig.card(question(["label": .null, "arguments": .array([])]))
     #expect(unknown.drawsByName(unknown.changes[0]))
 }
+
+@MainActor @Test func aChangeToItsOwnPagesSaysInTheTitleWhatWouldBeSo() {
+    // The body has only what is so before it, never what would be after.
+    let line: Json = .object([
+        "text": .string("Gmail asks before it sends."), "source": .string("harness"),
+        "unseen": .array([]), "cut": .bool(false),
+    ])
+    let asked = question([
+        "label": .string("changed_lamplighter"),
+        "own_change": .object([
+            "line": line, "was": .string("Gmail sends by itself."),
+            "page": .string("connections"), "id": .string("gmail"),
+        ]),
+        "arguments": .array([.object(["name": .string("do"), "value": line])]),
+    ])
+    let card = ActRig().card(asked)
+    let after = MarkedText(
+        text: "Gmail asks before it sends.", source: .harness, unseen: [], cut: false)
+    #expect(card.heading == .asks("Make this change?", target: after))
+    #expect(card.drawsByName(card.changes[0]))
+}

@@ -363,6 +363,8 @@ def _kept_beside(name: str, result: ToolResult | Failure) -> dict[str, JsonValue
         fields["left_out"] = [to_plain(thing) for thing in result.left_out]
     if result.use is not None:
         fields["use"] = to_plain(result.use)
+    if result.pages:
+        fields["pages"] = [to_plain(page) for page in result.pages]
     return fields
 
 

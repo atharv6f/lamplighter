@@ -58,6 +58,7 @@ extension QuestionCard {
     /// card draw. The tool is, where the app has no question of its own for it.
     public func drawsByName(_ change: AskedChange) -> Bool {
         if case .harness = change.heading { return true }
+        if change.was != nil { return true }
         return change.account != nil || !change.edit.isEmpty || !named(in: change).isEmpty
     }
 

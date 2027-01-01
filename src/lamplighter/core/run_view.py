@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Literal
 
 from lamplighter.core.account_picks import SavedPick, pick_of
@@ -34,6 +35,7 @@ from lamplighter.core.event_types import (
     REPLY_SENT_BACK,
     ROUTE_DECIDED,
     SCREEN_RESULT,
+    SECOND_READING,
     SESSION_STARTED,
     SPEND_NOTED,
     TOOL_INTENT,
@@ -448,6 +450,10 @@ class RunView:
     job's own briefs name. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
+    `second_readings` say whether you asked for a change on Lamplighter's own
+    pages, by the seq of the reply that wants it and the call's place in it. None
+    is one the model gave no answer for.
+
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
     session has saved a memory index: private ones, others, or both.
@@ -557,6 +563,7 @@ class RunView:
     first_attempt_config_id: str | None = None
     step: int = 0
     gave_way: int = 0
+    second_readings: Mapping[tuple[int, int], bool | None] = MappingProxyType({})
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -623,6 +630,9 @@ class _Tally:
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
     put_aside: list[int] = dataclasses.field(default_factory=list[int])
+    second_readings: dict[tuple[int, int], bool | None] = dataclasses.field(
+        default_factory=dict[tuple[int, int], bool | None]
+    )
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -817,6 +827,7 @@ def _run_view(
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         gave_way=tally.gave_way,
+        second_readings=tally.second_readings,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
@@ -1037,10 +1048,7 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, how many facts it has proposed for memory, its copy's save,
-    # the reply given back to the model, and the time its screening took,
-    # which the first event of each batch carries. So does what a reading of a
-    # text before it is sent cost, which the run's own limit holds too.
+    # ending, and what it noted on its way.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -1071,7 +1079,15 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             footer=_footer(event),
             asked_instead=_asked_instead(event),
         )
-    elif event.type == MEMORY_CANDIDATE:
+    else:
+        _count_note(tally, event)
+
+
+def _count_note(tally: _Tally, event: Event) -> None:
+    # What a run noted on its way: a fact proposed, a screening, a save of its
+    # copy, a reply given back, and your words read again. The first event of
+    # each batch of a screening carries the time it took.
+    if event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
     elif event.type == SCREEN_RESULT:
         tally.used_ms += event.duration_ms or 0
@@ -1080,6 +1096,10 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
         _give_back(tally, event)
+    elif event.type == SECOND_READING:
+        place = _whole(event, "reply_seq"), _whole(event, "call_index")
+        asked = event.payload.get("asked")
+        tally.second_readings[place] = asked if isinstance(asked, bool) else None
 
 
 def _give_back(tally: _Tally, event: Event) -> None:
