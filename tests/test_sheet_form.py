@@ -781,6 +781,15 @@ def test_a_replace_with_a_table_s_rows_is_still_told_of_write() -> None:
     assert changed(at, {**asked, "text": FILTER, "new": "filter"}) is None
 
 
+def test_a_few_new_words_for_a_column_are_told_of_the_old_ones() -> None:
+    at = made(RECEIPTS)
+    words: list[JsonObject] = [
+        {"do": "replace", "part": the(at, "Share"), "new": "Part"}
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), words, ids_from(500)))
+    assert isinstance(done, Refused) and "replace needs old" in done.why
+
+
 def test_a_row_of_a_table_with_a_column_named_filter_is_a_row() -> None:
     at = made('{"name": "Coffee", "columns": [{"name": "Filter"}], "rows": []}')
     table = tables(at)[0].part_id
