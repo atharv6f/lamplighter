@@ -150,6 +150,18 @@ def test_a_piece_of_a_page_is_not_taken_for_the_page() -> None:
     assert after(at, {"do": "write", "new": whole}) == whole
 
 
+def test_words_of_a_page_are_found_whatever_their_place_is_called() -> None:
+    case = CASES["page"]()
+    at = made(case.form, case.text)
+    words: JsonObject = {"do": "replace", "part": "script", "old": case.old}
+    wanted = case.text.replace(case.old, case.new)
+    assert after(at, {**words, "new": case.new}) == wanted
+    write: JsonObject = {"do": "write", "part": "script", "text": wanted}
+    assert '"script" is no part' in why_not(at, write)
+    no_such: JsonObject = {**words, "part": "p-000000000999", "new": case.new}
+    assert "No part has the id" in why_not(at, no_such)
+
+
 def test_a_row_may_give_only_a_cell_as_new() -> None:
     at = sheet("May")
     cell = '{"Brings": "Cake"}'
@@ -310,10 +322,25 @@ def test_a_table_can_be_written_and_one_of_its_rows_taken_out() -> None:
     assert "Spring" in said and "Ivo" in said and "Noor" not in said
 
 
-@pytest.mark.parametrize("named", ["part", "after"])
-def test_what_is_added_to_a_sheet_of_two_tables_must_name_one(named: str) -> None:
+def test_cells_for_one_row_with_no_old_words_are_written_in_it() -> None:
+    at = sheet("May")
+    cell: JsonObject = {"do": "replace", "new": '{"Brings": "Cake"}'}
+    said = after(at, {**cell, "part": id_of(at, "Noor")})
+    assert "Noor" in said and "Cake" in said and "Tea" not in said and "Ivo" in said
+    for more in (
+        {},
+        {"part": id_of(at, "May")},
+        {"part": id_of(at, "Noor"), "new": "Cake"},
+    ):
+        assert "replace needs old" in why_not(at, {**cell, **more})
+
+
+@pytest.mark.parametrize("place", [{"part": "sheet"}, {"after": "sheet"}, {}])
+def test_what_is_added_to_a_sheet_of_two_tables_must_name_one(
+    place: JsonObject,
+) -> None:
     more = '{"rows": [["Marit", "Soup"]]}'
-    add: JsonObject = {"do": "add", named: "sheet", "text": more}
+    add: JsonObject = {"do": "add", **place, "text": more}
     assert "Marit" in after(sheet("May"), add)
     two = sheet("May", "June")
     may = id_of(two, "May")

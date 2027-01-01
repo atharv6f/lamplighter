@@ -52,8 +52,14 @@ def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject 
     do = change.get("do")
     if do not in ("replace", "write", "add"):
         return change
+    if _is_a_row_anew(form, at, change):
+        return {"do": "write", "part": change["part"], "text": change["new"]}
     to_all = form.type in (change.get("part"), change.get("after"))
-    if do == "add" and to_all and _has_tables_to_choose(form, at):
+    if (
+        do == "add"
+        and (to_all or not _names_a_place(change))
+        and _has_tables_to_choose(form, at)
+    ):
         return _WHICH_TABLE
     plain = _with_place(form, {**change, **_as_written(form, change)})
     return plain if do == "replace" else _with_text(form, at, plain)
@@ -155,15 +161,44 @@ def _has_tables_to_choose(form: ArtifactForm, at: ArtifactAt) -> bool:
     return form.type == "sheet" and sum(part.parent is None for part in at.parts) > 1
 
 
+def _names_a_place(change: JsonObject) -> bool:
+    return any(name in change for name in ("part", "after", "before"))
+
+
+def _is_a_row_anew(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> bool:
+    """Say whether a replace in a sheet gives cells of one row, and no old words.
+
+    A row, a column or a number keeps what its text leaves out, so to write it
+    takes nothing else out.
+    """
+    part, new = change.get("part"), change.get("new")
+    return (
+        change.get("do") == "replace"
+        and form.type == "sheet"
+        and isinstance(part, str)
+        and isinstance(new, str)
+        and new.lstrip().startswith("{")
+        and not change.keys() & {"old", "text"}
+        and len(form.scope(at, part)) == 1
+    )
+
+
 def _with_place(
     form: ArtifactForm, change: dict[str, JsonValue]
 ) -> dict[str, JsonValue]:
     """Read the type, such as `whiteboard`, in place of an id as all of it.
 
-    A whiteboard has no order and a page is one part, so what is added to one needs
-    no place.
+    A whiteboard has no order, a page is one part, and a sheet's new rows go under
+    the others, so what is added to one needs no place. A page's words are in its one
+    part, whatever a model calls the place they stand in, such as `script`.
     """
-    whole = change.get("part") == form.type
+    part = change.get("part")
+    whole = part == form.type or (
+        form.type == "page"
+        and change["do"] == "replace"
+        and isinstance(part, str)
+        and not is_part_id(part)
+    )
     if whole:
         del change["part"]
     if change["do"] != "add":
@@ -173,7 +208,8 @@ def _with_place(
         del change["after"]
     if change.get("after") == form.type:
         change["after"] = LAST
-    named = any(name in change for name in ("part", "after", "before"))
-    if not named and (whole or form.type in ("whiteboard", "page")):
+    if not _names_a_place(change) and (
+        whole or form.type in ("whiteboard", "page", "sheet")
+    ):
         change["after"] = LAST
     return change
