@@ -245,7 +245,9 @@ def _one_change(types: Sequence[ArtifactType]) -> JsonObject:
             "part": _part("The part to change."),
             # Before the texts: a model writes the fields in this order, and
             # one that had written a place never went back to the text.
-            "after": _part("A part's id, first or last."),
+            "after": _part(
+                "A part's id, first or last. With no place, what is new goes last."
+            ),
             "before": _part("A part's id."),
             "type": {
                 "type": "string",
@@ -259,7 +261,11 @@ def _one_change(types: Sequence[ArtifactType]) -> JsonObject:
                 "maxLength": _MOST_TEXT_CHARS,
                 "description": "The words in their place. Empty takes them out.",
             },
-            "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
+            "text": _text(
+                "The new text, written as in make. For a whiteboard or a sheet it is"
+                " JSON.",
+                _MOST_TEXT_CHARS,
+            ),
         },
         "do",
     )

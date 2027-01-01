@@ -4,6 +4,8 @@ from dataclasses import dataclass, replace
 
 from lamplighter.adapters.slides.slide_css import (
     clean_css,
+    only_for_new,
+    without_rules_of,
     wrong_in_css,
 )
 from lamplighter.adapters.slides.slide_parts import (
@@ -61,12 +63,21 @@ def read_deck(text: str) -> Deck | NotSlides:
     return NotSlides(tuple(wrong)) if wrong else Deck(css, tuple(slides))
 
 
-def read_slides(text: str) -> tuple[Slide, ...] | NotSlides:
-    """Read one or more slides without a style, to add to a deck."""
+def read_slides(text: str, deck: str) -> Deck | NotSlides:
+    """Read one or more slides to add to a deck, with rules for them alone.
+
+    `deck` is all of it as it is. A rule that it has already is left out, and one
+    that could reach the other slides is refused here: a model that only adds a
+    slide didn't mean to change them.
+    """
     read = read_tags(text)
-    wrong = [*read.wrong]
-    if read.css:
-        wrong.append("Change the style in its own part, not beside a slide.")
+    css = without_rules_of(clean_css(read.css), clean_css(read_tags(deck).css))
+    wrong = [*read.wrong, *wrong_in_css(css)]
+    if not only_for_new(css, deck):
+        wrong.append(
+            "Beside a slide, give only rules for classes that no other slide has."
+            " Change the deck's style in its own part."
+        )
     if not read.tags or any(tag.name != "section" for tag in read.tags):
         wrong.append("Write each slide as one <section>.")
         return NotSlides(tuple(wrong))
@@ -75,7 +86,7 @@ def read_slides(text: str) -> tuple[Slide, ...] | NotSlides:
         slide, faults = _slide(section)
         slides.append(slide)
         wrong.extend(faults)
-    return NotSlides(tuple(wrong)) if wrong else tuple(slides)
+    return NotSlides(tuple(wrong)) if wrong else Deck(css, tuple(slides))
 
 
 def read_slide_again(text: str, before: Slide) -> Slide | NotSlides:

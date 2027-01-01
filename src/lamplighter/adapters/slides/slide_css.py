@@ -23,6 +23,11 @@ _FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
 _FONT = re.compile(r"(?<![\w-])font(?:-family)?\s*:([^;}]*)", re.I)
 _FONT_OF_THE_LOOK = re.compile(r"var\(\s*--(heading|text)-font\b|^\s*inherit\b", re.I)
 
+_NAME = re.compile(r"[\w-]+")
+_CLASS = re.compile(r"\.([\w-]+)")
+# Such a rule can name a new class and still change what stands outside it.
+_REACHES_OUT = re.compile(r"[+~&\[]|:(not|has|is|where)\b", re.I)
+
 
 def clean_css(css: str) -> str:
     """Give a style without its comments, which can hide a word from a check."""
@@ -73,4 +78,39 @@ def turned(css: str) -> tuple[str, ...]:
     return (
         "Don't turn or stretch anything with rotate, scale, skew, zoom or "
         "writing-mode: a file would lose it. Set its size and place instead.",
+    )
+
+
+def without_rules_of(css: str, deck: str) -> str:
+    """Leave out each rule that the deck's style has already, word for word.
+
+    Set once more, it would stand after the others and win over them.
+    """
+    there = {" ".join(rule.split()) for rule in _rules(deck)}
+    return "".join(r for r in _rules(css) if " ".join(r.split()) not in there).strip()
+
+
+def _rules(css: str) -> list[str]:
+    """Give each rule with all that stands in it, and what is left at the end."""
+    rules, start, depth = list[str](), 0, 0
+    for at, sign in enumerate(css):
+        depth += (sign == "{") - (sign == "}")
+        if sign == "}" and depth <= 0:
+            rules.append(css[start : at + 1])
+            start = at + 1
+    return [*rules, css[start:]]
+
+
+def only_for_new(css: str, deck: str) -> bool:
+    """Say whether each rule is for a class that the text of the deck never names.
+
+    What is left open at the end would reach into the rules that are added later.
+    """
+    *rules, rest = css.split("}")
+    if rest.strip():
+        return False
+    used = set(_NAME.findall(deck))
+    picks = [pick for rule in rules for pick in rule.partition("{")[0].split(",")]
+    return not any(
+        _REACHES_OUT.search(pick) or set(_CLASS.findall(pick)) <= used for pick in picks
     )

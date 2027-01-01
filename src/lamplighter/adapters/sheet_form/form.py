@@ -1,7 +1,7 @@
 """What a model writes a sheet as, and how a change of it becomes edits."""
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import date
@@ -129,6 +129,15 @@ class SheetForm:
         row_id = part_id.partition(".")[0]
         return tuple(
             part.part_id for part in at.parts if row_id in (part.part_id, part.parent)
+        )
+
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        """Give the parts a name such as `row Noor` or `column Cost` is of."""
+        return tuple(
+            part_id
+            for table in tables_of(at)
+            for part_id, said in _names_in(table, self.today().year)
+            if said.casefold() == name.casefold()
         )
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
@@ -308,6 +317,23 @@ class SheetForm:
             lines = results_shown(table, values, seen, self.today().year)
             found += [f"{of}{line}" for line in lines]
         return tuple(found)
+
+
+def _names_in(table: SheetTable, this_year: int) -> Iterator[tuple[str, str]]:
+    """Give each part of a table with what it is and its name, such as `row Noor`."""
+    yield table.part_id, f"table {table.name}"
+    for column in table.columns:
+        yield column.part_id, f"column {column.name}"
+    for number in table.numbers:
+        yield number.part_id, f"number {number.name}"
+    for mark in table.marks:
+        yield mark.part_id, f"mark {mark.name}"
+    if any(column.key for column in table.columns):
+        for row in table.rows:
+            label = row_label(table, row, this_year)
+            # "row 3" can be the third one as well.
+            if not label.isdigit():
+                yield row.part_id, f"row {label}"
 
 
 def _read(
