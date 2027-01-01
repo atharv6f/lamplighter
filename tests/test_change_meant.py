@@ -474,8 +474,19 @@ def test_words_alone_are_given_back_as_the_box_to_send() -> None:
     assert '"text": "..."' in why_not(at, {**words, "new": "Sign. " * 100})
 
 
-def test_a_place_in_a_document_must_be_given() -> None:
-    said = why_not(letter(), {"do": "add", "text": "Bye."})
+def test_what_is_new_in_a_document_with_no_place_goes_last() -> None:
+    at = letter()
+    add: JsonObject = {"do": "add", "text": "## Rain\n\nWe meet in the hall."}
+    once = after(at, add)
+    assert once.rstrip().endswith("Marit.\n\n## Rain\n\nWe meet in the hall.")
+    # A model sends the same once more now and then.
+    assert "there already" in why_not(at, add, add)
+    assert after(at, add, {**add, "after": "last"}).count("## Rain") == 2
+
+
+def test_where_a_part_is_moved_to_must_be_given() -> None:
+    at = letter()
+    said = why_not(at, {"do": "move", "part": id_of(at, "Soup")})
     assert "Give after or before" in said and "first or last" in said
 
 

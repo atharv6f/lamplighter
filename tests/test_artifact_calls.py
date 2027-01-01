@@ -729,7 +729,7 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
-        ({"do": "add", "text": "x"}, "Give after or before"),
+        ({"do": "add"}, "needs text"),
         ({"do": "add", "after": "last", "before": "first", "text": "x"}, "no part's"),
         ({"do": "move", "after": "last"}, "needs part"),
     ],

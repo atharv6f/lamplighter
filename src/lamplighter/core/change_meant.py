@@ -54,6 +54,10 @@ _WHICH_TABLE = (
     "The sheet has several tables. To put something in one, give that table's id as"
     " part. To add a table, use after last."
 )
+_SAID_AGAIN = (
+    "These words are there already. To have them there twice, say where with after or"
+    " before."
+)
 _IN_A_TAB = " Give the tab's id as part with it."
 
 
@@ -79,6 +83,8 @@ def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject 
     within = _within(form, at, change)
     if do == "add" and _leaves_the_table_open(within, change):
         return _WHICH_TABLE + (_IN_A_TAB if tabs_of(at) else "")
+    if do == "add" and _says_it_again(form, at, change):
+        return _SAID_AGAIN
     plain = _with_place(within, {**change, **_as_written(within, change)})
     if do == "replace":
         return _with_cells(within, plain)
@@ -238,6 +244,17 @@ def _leaves_the_table_open(within: _Within, change: JsonObject) -> bool:
     return tables > 1 and (names_all or not _names_a_place(change))
 
 
+def _says_it_again(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> bool:
+    """Say whether an add with no place only holds words that are there already.
+
+    A model that has just added something sends it once more now and then.
+    """
+    said = change.get("text") or change.get("new")
+    if _names_a_place(change) or not isinstance(said, str) or not said.strip():
+        return False
+    return said.strip() in form.written(at, form.scope(at, None))
+
+
 def _names_a_place(change: JsonObject) -> bool:
     return any(name in change for name in ("part", "after", "before"))
 
@@ -245,8 +262,7 @@ def _names_a_place(change: JsonObject) -> bool:
 def _with_place(within: _Within, change: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Read the type, such as `whiteboard`, in place of an id as all of it.
 
-    A whiteboard has no order, a page is one part, a sheet's new rows go under the
-    others, and the tool says that new slides go last. So none of them needs a place.
+    What is added with no place goes last, as the tool says.
     A page's words are in its one part, whatever a model calls the place they stand in,
     such as `script`.
     """
@@ -269,8 +285,6 @@ def _with_place(within: _Within, change: dict[str, JsonValue]) -> dict[str, Json
         return change
     if change.get("after") == within.type:
         change["after"] = LAST
-    if not _names_a_place(change) and (
-        whole or within.type in ("whiteboard", "page", "sheet", "slides")
-    ):
+    if not _names_a_place(change):
         change["after"] = LAST
     return change
