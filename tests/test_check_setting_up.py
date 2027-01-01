@@ -8,16 +8,18 @@ import pytest
 
 from lamplighter.app.check_asked import END_PASSED, NO_TIMES, ONE_SOURCE
 from lamplighter.app.check_setting_up import (
+    ASK_FIRST,
     ID_USED,
     NO_ZONE,
     NOT_HERE,
-    NOT_SAID,
     SET_UP_CHECK,
     CheckSetups,
     may_live_in,
     new_id,
 )
+from lamplighter.core import asking_run_spec
 from lamplighter.core.arguments_check import unsupported
+from lamplighter.core.asking import ASK_YOU
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.ports import (
     AtTimes,
@@ -44,6 +46,7 @@ from tests.check_desk import (
 )
 from tests.memory_kit import YOU
 from tests.question_kit import DONE
+from tests.run_history import SPEC
 from tests.sqlite.helpers import AT
 from tests.test_transcript import event
 from tests.watch_kit import CHAT, check_job
@@ -193,7 +196,7 @@ def test_pages_need_a_time_and_a_safe_address(
 
 
 def test_it_needs_something_to_look_at_and_a_zone(desk: CheckDesk) -> None:
-    bare = {key: LEASE[key] for key in ("what_to_tell", "name", "tells")}
+    bare = {key: LEASE[key] for key in ("name", "tells")}
     assert "Say what it looks at" in refusal(desk, bare)
     desk.zone = None
     assert refusal(desk, LEASE) == NO_ZONE
@@ -245,8 +248,27 @@ def test_a_check_of_another_chat_or_account_is_no_reason_either(
     assert desk.told[-1].startswith("Started") and len(desk.bench.jobs()) == 2
 
 
-def test_a_bare_source_is_asked_about_before_a_check_of_it(desk: CheckDesk) -> None:
-    assert refusal(desk, {**LEASE, "what_to_tell": "not_said"}) == NOT_SAID
+def test_each_new_check_is_turned_back_once_to_weigh_a_question(
+    desk: CheckDesk,
+) -> None:
+    desk.write("Watch it.", calls(SET_UP_CHECK, LEASE))
+    assert desk.told == [ASK_FIRST] and len(desk.questions) == 1
+    desk.write("yes", DONE)
+    desk.write("And this page.", calls(SET_UP_CHECK, PAGE))
+    desk.write("yes", DONE)
+    assert desk.told.count(ASK_FIRST) == 2 and len(desk.checks) == 2
+
+
+def test_it_is_not_turned_back_after_a_question(tmp_path: Path) -> None:
+    desk = CheckDesk(tmp_path, asking_run_spec(SPEC))
+    question: JsonObject = {
+        "question": "What should reach you?",
+        "answers": ["Every email", "Only what I must do"],
+        "after_the_answer": "you_do_it",
+    }
+    desk.write("Watch the office.", calls(ASK_YOU, question))
+    desk.write("Only what I must do", calls(SET_UP_CHECK, LEASE))
+    assert ASK_FIRST not in desk.told and len(desk.questions) == 1
 
 
 def test_last_month_is_kept_only_after_a_look_in_this_turn(desk: CheckDesk) -> None:
@@ -283,7 +305,7 @@ def test_a_number_beside_another_tools_answer_is_not_kept(desk: CheckDesk) -> No
         "last_month": 5,
     }
     desk.write("Name it so, and watch.", named, calls(SET_UP_CHECK, bills))
-    assert "Changed the check" in desk.told[-1]
+    assert "Changed the check" in desk.told[-2]
     assert whole_of(desk.questions[-1])["last_month"] is None
 
 
@@ -316,7 +338,8 @@ def test_an_id_taken_while_the_card_was_open_saves_nothing(desk: CheckDesk) -> N
 
 
 def test_the_store_has_the_last_word_on_an_id(desk: CheckDesk) -> None:
-    desk.write("Hello.", DONE)
+    desk.write("Watch it.", calls(SET_UP_CHECK, LEASE))
+    desk.write("no", DONE)
     tool = CheckSetups(desk.parts, lambda: "UTC")
     marks: JsonObject = {"from_chat": CHAT, "from_run": "r", "outside": False}
     asked: JsonObject = {**LEASE, **marks, "private": False}
@@ -335,7 +358,8 @@ def test_the_store_has_the_last_word_on_an_id(desk: CheckDesk) -> None:
 def test_an_id_taken_at_the_very_save_is_said_so(
     desk: CheckDesk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    desk.write("Hello.", DONE)
+    desk.write("Watch it.", calls(SET_UP_CHECK, LEASE))
+    desk.write("no", DONE)
     taken = dataclasses.replace(check_job(), id="the-lease", from_chat="another")
     assert asyncio.run(desk.bench.saved.put(JobPut(taken, None, YOU), AT)) is None
 

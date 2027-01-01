@@ -79,7 +79,6 @@ ASKED_FIRST = (
     "Tell me when Rosa or the building office emails about the lease or repairs."
 )
 THE_LEASE: JsonObject = {
-    "what_to_tell": "they_said_it",
     "name": "The lease",
     "email": {"account": "gmail", "senders": [ROSA, OFFICE]},
     "tells": [{"about": "the lease"}, {"about": "repairs"}],
@@ -92,7 +91,8 @@ PERSON = (
     " answer of your own in at most fifteen words, with only what is in your note. Do"
     " so too in place of a ready answer that only says you will type it, and when the"
     " ready answers leave out an amount, a name or a time in your note that it asks"
-    " about. If the note says nothing about it, write: You choose. Write the answer and"
+    " about. A ready answer that says something else than your note is not what you"
+    " want. If the note says nothing about it, write: You choose. Write the answer and"
     " nothing else."
 )
 
@@ -205,7 +205,11 @@ async def _change(folder: Path, wish: Wish) -> dict[str, object]:
 async def _started(chat: LiveChat, models: ModelSet) -> None:
     """Set up the lease's check in the chat, with the model's part written here."""
     turns = (
-        ScriptedReply((ToolCallPart("call-0", SET_UP_CHECK, THE_LEASE),), "tool_calls"),
+        *(
+            ScriptedReply((ToolCallPart(each, SET_UP_CHECK, THE_LEASE),), "tool_calls")
+            # The first is turned back, to look once more whether to ask.
+            for each in ("call-0", "call-1")
+        ),
         ScriptedReply((TextPart("It's on. I'll tell you here."),), "end"),
     )
     played = {
@@ -232,7 +236,7 @@ def _question(events: Sequence[Event]) -> dict[str, object] | None:
         ready = asked_of(cast(JsonObject, call)).answers
         return {**call, "answers": list(ready)}
     said = final_text(events).strip()
-    return {"question": said, "answers": []} if said.endswith("?") else None
+    return {"question": said, "answers": []} if "?" in said else None
 
 
 def _ended(ended: Turned) -> str:

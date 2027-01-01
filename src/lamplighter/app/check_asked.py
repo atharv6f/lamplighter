@@ -107,8 +107,8 @@ TELLING_FIELDS: JsonObject = {
         "maxItems": 4,
         "description": "What is worth telling them, a few words each, such as the"
         " lease and repairs. Keep each amount, place and name they gave, such as a"
-        " used desk in town under $90. [] only for whatever can't wait, in all their"
-        " new email.",
+        " used desk in town under $90. [] when they want whatever is urgent or can't"
+        " wait in all their new email: a look has a rule of its own for that.",
         "items": {
             "type": "object",
             "properties": {

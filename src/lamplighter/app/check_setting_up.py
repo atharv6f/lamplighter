@@ -19,7 +19,8 @@ from lamplighter.app.check_asked import (
 )
 from lamplighter.app.job_tools_parts import JobToolsParts, refused
 from lamplighter.app.saved_jobs import set_up_jobs
-from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.asking import ASKED
+from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.job_state import job_state
 from lamplighter.core.watch_words import WatchWords, watch_words
 from lamplighter.ports import (
@@ -56,15 +57,24 @@ HAS_ONE = (
     "This chat has a check on that already, {id}: {words} Change that one with"
     " change_check."
 )
-NOT_SAID = (
-    "Nothing is set up yet: they named only where it comes from, and not what is worth"
-    " telling. Ask that first with ask_you, with several, and call this once they have"
-    " answered."
+# A model that fills in a check guesses what is worth telling and doesn't notice. Asked
+# beside the check whether they had said it, it answered yes 29 times of 31. So code
+# turns the first try back once, unless you were asked something before it.
+ASK_FIRST = (
+    "Not set up yet. Look at it once more: do their own words say which ones they want"
+    " to hear of? Words such as Tell me about my gym, or Let me know when a flat comes"
+    " up, name only a source or a kind of thing. Then only they know whether they mean"
+    " every one, only what they must act on, or only what is past some amount. If it is"
+    " so here, ask that now with ask_you, with several, and with amounts in the answers"
+    " where amounts matter, and set it up once they have answered. If their words do"
+    " say it, as in when the rent drops under $900 or when my order has shipped, ask"
+    " nothing and send this same call again."
 )
 STARTED = (
     "Started the check {id}. {words} What it finds it tells here. The card shows all"
     " of this, so one short sentence is enough."
 )
+_STARTED_BEGINS = STARTED.partition("{")[0]
 _PROBE_KIND = "check_saved"
 _OUTPUT_CAP = 2_000
 _MOST_ID_CHARS = 36
@@ -97,17 +107,6 @@ _SPEC = ToolSpec(
     {
         "type": "object",
         "properties": {
-            # It comes first, so that the model decides it before it writes the rest.
-            "what_to_tell": {
-                "type": "string",
-                "enum": ["they_said_it", "they_answered", "not_said"],
-                "description": "How you know what is worth telling. they_said_it when"
-                " their own words name it, such as the contract, a price or every new"
-                " one. they_answered after ask_you, also when they left it to you."
-                " not_said when they named only where it comes from, such as my bank"
-                " account, the school or answers to my ad: then ask with ask_you first,"
-                " and don't guess it.",
-            },
             "name": {
                 "type": "string",
                 "minLength": 1,
@@ -124,7 +123,7 @@ _SPEC = ToolSpec(
                 " in a search of that email. Left out when you didn't search.",
             },
         },
-        "required": ["what_to_tell", "name", "tells"],
+        "required": ["name", "tells"],
         "additionalProperties": False,
     },
 )
@@ -133,9 +132,12 @@ _SPEC = ToolSpec(
 @dataclass(frozen=True, slots=True)
 class _Asked:
     # The job of the check a call asks for, and how often it would have told you.
+    # `was_weighed` says that you were asked something for it, or that the model was
+    # told to weigh whether to ask.
     job: ScheduledJob
     last_month: int | None
     words: WatchWords
+    was_weighed: bool
 
 
 class CheckSetups:
@@ -184,11 +186,11 @@ class CheckSetups:
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
         """Give the check as it would be saved, or why it can't be."""
-        if arguments["what_to_tell"] == "not_said":
-            return refused(NOT_SAID)
         asked = await self._asked(arguments)
         if not isinstance(asked, _Asked):
             return asked
+        if not asked.was_weighed:
+            return refused(ASK_FIRST)
         said = asked.words.text
         if asked.last_month is not None:
             said = f"{said} Last month: {asked.last_month}."
@@ -280,7 +282,7 @@ class CheckSetups:
                 HAS_ONE.format(id=same.id, words=self._words(same, now).text)
             )
         last_month = _counted(arguments, job.watch, events)
-        return _Asked(job, last_month, self._words(job, now))
+        return _Asked(job, last_month, self._words(job, now), _was_weighed(events))
 
     def _job_of(
         self, arguments: JsonObject, chat: str, used: Collection[str]
@@ -360,6 +362,21 @@ def _share_a_source(one: Watch, other: Watch) -> bool:
         return False
     ats = [{each.at.casefold() for each in watch.looks_at} for watch in (one, other)]
     return bool(ats[0] & ats[1]) or (one.is_wide and other.is_wide)
+
+
+def _was_weighed(events: Sequence[Event]) -> bool:
+    # Since the chat's last check started: what was asked for that one says nothing of
+    # the next.
+    for event in reversed(events):
+        if event.type == REPLY_READY and event.payload.get("run_detail") == ASKED:
+            return True
+        if event.type == TOOL_RESULT:
+            text = str(event.payload.get("text"))
+            if text == ASK_FIRST:
+                return True
+            if text.startswith(_STARTED_BEGINS):
+                return False
+    return False
 
 
 def _counted(

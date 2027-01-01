@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.app.check_changing import CHANGE_CHECK, CheckChanges
-from lamplighter.app.check_setting_up import SET_UP_CHECK, CheckSetups
+from lamplighter.app.check_setting_up import ASK_FIRST, SET_UP_CHECK, CheckSetups
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import GrantedSet, RunSpec, run_turn
 from lamplighter.ports import (
@@ -15,9 +15,11 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     JsonValue,
+    ModelRequest,
     ScheduledJob,
     ToolCallPart,
     ToolResult,
+    ToolResultPart,
     ToolSpec,
     utc_text,
 )
@@ -34,13 +36,11 @@ ROSA: JsonObject = {"name": "Rosa", "address": "rosa@larkspur.example"}
 OFFICE: JsonObject = {"name": "the building office", "address": "larkspur.example"}
 PASSPORTS: JsonObject = {"name": "the page", "address": "https://passports.example/t"}
 LEASE: JsonObject = {
-    "what_to_tell": "they_said_it",
     "name": "The lease",
     "email": {"account": "gmail", "senders": [ROSA, OFFICE]},
     "tells": [{"about": "the lease"}],
 }
 PAGE: JsonObject = {
-    "what_to_tell": "they_said_it",
     "name": "Passport times",
     "pages": {"pages": [PASSPORTS], "times": ["08:00"], "days": ["mon", "fri"]},
     "tells": [{"about": "free times in January"}],
@@ -64,7 +64,7 @@ class CheckDesk:
         self.clock = JumpingClock()
         self.search_fails = False
         self.written = 0
-        model = ModelByRequest(lambda request: self.script.pop(0))
+        model = ModelByRequest(self._next)
         loop = in_memory(model, self.clock)
         self.parts = dataclasses.replace(
             self.bench.parts(), log=loop.log, clock=self.clock
@@ -74,6 +74,19 @@ class CheckDesk:
         )
         tools = JoinedTools(self._mail(), checks)
         self.loop = dataclasses.replace(loop, tools=tools)
+
+    def _next(self, request: ModelRequest) -> ScriptedReply:
+        # Told to look once more whether to ask, it sends the same call again.
+        newest = request.messages[-1].parts
+        if any(
+            isinstance(part, ToolResultPart) and part.text == ASK_FIRST
+            for part in newest
+        ):
+            (call,) = self._last.parts
+            assert isinstance(call, ToolCallPart)
+            return asks(dataclasses.replace(call, id=f"{call.id}-again"))
+        self._last = self.script.pop(0)
+        return self._last
 
     def _mail(self) -> ScriptedTools:
         async def answer(arguments: JsonObject) -> ToolResult:

@@ -433,6 +433,10 @@ def test_a_tool_of_the_same_name_is_refused() -> None:
         "I'll type it",
         "Somewhere else \u2014 I\u2019ll type it",
         "Let me paste the link",
+        "Shows in a city I'll name",
+        "Paste the page's address",
+        "Paste the address",
+        "Tell me the union's name and I'll find it",
     ],
 )
 def test_a_ready_answer_that_only_says_you_will_type_is_left_out(useless: str) -> None:

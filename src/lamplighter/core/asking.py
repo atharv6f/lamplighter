@@ -38,10 +38,12 @@ ASKED = "asked"
 # What your press of Skip sends. The app sends it word for word.
 SKIPPED = "Skip this one."
 
-# A ready answer that only says that an answer will be typed.
+# A ready answer that only says that an answer will be typed, or asks for one.
 _WILL_TYPE = re.compile(
     r"\b(?:i['’]ll|i will|let me) "
-    r"(?:(?:type|paste|enter)\b|tell you\b|write (?:it|my own)\b)",
+    r"(?:(?:type|paste|enter|name)\b|tell you\b|write (?:it|my own)\b)"
+    r"|^(?:paste|enter|type) (?:it|the|my)\b"
+    r"|^tell me\b.*\b(?:i['’]ll|i will)\b",
     re.IGNORECASE,
 )
 
