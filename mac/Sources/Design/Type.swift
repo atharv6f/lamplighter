@@ -103,6 +103,25 @@ public struct TextStyle: Sendable, Equatable {
     public static let brand = TextStyle(
         family: .titles, weight: .regular, size: 19, lineHeight: 24, tracking: 0)
 
+    // The set-up's own five. Its window shows one sentence and a button or
+    // two on a drawing, so it sets them larger than any page does.
+
+    /// The first words the app ever says.
+    public static let hello = TextStyle(
+        family: .titles, weight: .regular, size: 46, lineHeight: 52, tracking: 0)
+    /// What the man on the street says.
+    public static let spoken = TextStyle(
+        family: .titles, weight: .regular, size: 36, lineHeight: 42, tracking: 0)
+    /// The line after his first words, and what he says on the tour.
+    public static let spokenAfter = TextStyle(
+        family: .titles, weight: .regular, size: 33, lineHeight: 41, tracking: 0)
+    /// The words of a button and of a sign there.
+    public static let streetButton = TextStyle(
+        family: .words, weight: .semibold, size: 21, lineHeight: 26, tracking: 0)
+    /// The smaller lines there.
+    public static let streetSmall = TextStyle(
+        family: .words, weight: .regular, size: 18, lineHeight: 26, tracking: 0)
+
     /// The nine styles and the app's name, for the tests and the gallery.
     public static let all: [TextStyle] = [
         .greeting, .pageTitle, .title, .heading, .answer, .reading, .body, .small, .code, .brand,

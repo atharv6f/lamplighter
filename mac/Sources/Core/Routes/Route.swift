@@ -11,6 +11,8 @@ public enum Route: Sendable, Hashable {
     case home
     case menuBar
     case setUp(SetUpPage)
+    /// A stop of the tour that follows the set-up.
+    case tour(TourStop)
     // Chats.
     case search
     case chat(SessionId)
@@ -88,9 +90,29 @@ public enum Route: Sendable, Hashable {
     case safetyRecord
 }
 
-/// A page of the first set-up.
+/// A step of the first-time set-up, in the order they come.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
-    case welcome, model, onThisMac, ready
+    case welcome
+    /// Looks for a model that is on this Mac already.
+    case checkMac
+    /// Asks for a model.
+    case chooseModel
+    /// Offers apps to connect.
+    case connectApps
+    case ready
+}
+
+/// A stop of the tour after the set-up, in the order they come.
+public enum TourStop: String, Sendable, Hashable, CaseIterable {
+    case chat, jobs, memory, skills
+
+    /// Where the tour begins.
+    public static let first = TourStop.chat
+
+    /// The stop after this one, or nil at the last.
+    public var next: TourStop? {
+        Self.allCases.drop { $0 != self }.dropFirst().first
+    }
 }
 
 /// A page of the settings.
@@ -118,7 +140,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
-    case home, menuBar, setUp
+    case home, menuBar, setUp, tour
     case search, chat, chatAround, chatDetails, runStep, runChanges, runDetails, undoPlan, artifact,
         artifactAlone
     case folder, leaveSafeMode
@@ -174,6 +196,7 @@ extension Route {
         case .home: .home
         case .menuBar: .menuBar
         case .setUp: .setUp
+        case .tour: .tour
         case .search: .search
         case .chat: .chat
         case .chatAround: .chatAround

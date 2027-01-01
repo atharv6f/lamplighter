@@ -101,7 +101,7 @@ async def connector_add(
 async def connector_change(
     context: LinkContext, params: ConnectorChangeParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan a new name for an account, when it is used, or making it the main one."""
+    """Plan a new name or mark for an account, its use, or making it the main one."""
     parts = context.own.get(ConnectorParts)
     files = parts.files_of(params.server)
     if isinstance(files, Refusal):
@@ -121,7 +121,7 @@ async def connector_change(
     chosen = with_a_main(
         tuple(
             replace(
-                row,
+                _with_mark(row, params),
                 use=use if row.id == before.id else row.use,
                 main=row.id == before.id
                 if params.main and row.service == before.service
@@ -132,13 +132,28 @@ async def connector_change(
     )
     after = row_named(chosen, before.id)
     assert after is not None, "an account with files has a row"
-    was = {"name": before.name, "use": before.use, "main": before.main}
-    now = {"name": after.name or before.name, "use": after.use, "main": after.main}
+    was = {
+        "name": before.name,
+        "use": before.use,
+        "main": before.main,
+        "symbol": before.symbol,
+        "colour": before.colour,
+    }
+    now = {
+        "name": after.name or before.name,
+        "use": after.use,
+        "main": after.main,
+        "symbol": after.symbol,
+        "colour": after.colour,
+    }
     changed = [field for field in was if was[field] != now[field]]
 
     async def write() -> object:
         write_rows(parts.store_dir, chosen)
-        await parts.changed()
+        # No run is told an account's mark, and building the connectors again
+        # would cut a call that one is making.
+        if not {"symbol", "colour"}.issuperset(changed):
+            await parts.changed()
         change = ThingChange(
             thing=ThingName("account", before.id),
             what="changed",
@@ -161,6 +176,19 @@ async def connector_change(
         statement=(
             marked(f"Let Lamplighter use {before.called} {_WHEN[use]}?", "harness"),
         ),
+    )
+
+
+def _with_mark(row: AccountRow, params: ConnectorChangeParams) -> AccountRow:
+    # The row with the mark you picked, when it is the account you named.
+    if row.id != params.server:
+        return row
+    # The letter is what an account has with no picture picked.
+    picked = None if params.symbol == "letter" else params.symbol
+    return replace(
+        row,
+        symbol=row.symbol if params.symbol is None else picked,
+        colour=params.colour or row.colour,
     )
 
 

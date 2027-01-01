@@ -2904,6 +2904,7 @@
  "Connector": {
   "address": "made-up text",
   "approved_at": "2026-12-09T22:15:04Z",
+  "colour": "rust",
   "main": true,
   "name": "made-up text",
   "server": "made-up text",
@@ -2911,6 +2912,7 @@
   "sign_in_ends": "2026-12-09T22:15:04Z",
   "signed_in_since": "2026-12-09T22:15:04Z",
   "state": "down",
+  "symbol": "lamp",
   "title": "made-up text",
   "tools": 7,
   "tools_hash": "made-up Hash",
@@ -2939,9 +2941,11 @@
   "at_pos": 7
  },
  "ConnectorChangeParams": {
+  "colour": "rust",
   "main": true,
   "name": "made-up text",
   "server": "made-up text",
+  "symbol": "lamp",
   "use": "private"
  },
  "ConnectorChangeReturns": {
@@ -2955,6 +2959,7 @@
   "connector": {
    "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "colour": "rust",
    "main": true,
    "name": "made-up text",
    "server": "made-up text",
@@ -2962,6 +2967,7 @@
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "symbol": "lamp",
    "title": "made-up text",
    "tools": 7,
    "tools_hash": "made-up Hash",
@@ -2992,6 +2998,7 @@
   "connector": {
    "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "colour": "rust",
    "main": true,
    "name": "made-up text",
    "server": "made-up text",
@@ -2999,6 +3006,7 @@
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "symbol": "lamp",
    "title": "made-up text",
    "tools": 7,
    "tools_hash": "made-up Hash",
@@ -3064,6 +3072,7 @@
    {
     "address": "made-up text",
     "approved_at": "2026-12-09T22:15:04Z",
+    "colour": "rust",
     "main": true,
     "name": "made-up text",
     "server": "made-up text",
@@ -3071,6 +3080,7 @@
     "sign_in_ends": "2026-12-09T22:15:04Z",
     "signed_in_since": "2026-12-09T22:15:04Z",
     "state": "down",
+    "symbol": "lamp",
     "title": "made-up text",
     "tools": 7,
     "tools_hash": "made-up Hash",
@@ -7670,6 +7680,21 @@
  },
  "ModelStopTestReturns": {
   "at_pos": 7
+ },
+ "ModelSuggestParams": {},
+ "ModelSuggestReturns": {
+  "at_pos": 7,
+  "least_memory_bytes": 7,
+  "memory_bytes": 7,
+  "suggested": {
+   "file": "made-up text",
+   "here": true,
+   "label": "made-up text",
+   "name": "made-up text",
+   "repo": "made-up text",
+   "short": "made-up text",
+   "size_bytes": 7
+  }
  },
  "ModelTestParams": {
   "app": "lamplighter",
@@ -15400,6 +15425,15 @@
    "rule": "made-up text"
   },
   "since": "2026-12-09T22:15:04Z"
+ },
+ "SuggestedModel": {
+  "file": "made-up text",
+  "here": true,
+  "label": "made-up text",
+  "name": "made-up text",
+  "repo": "made-up text",
+  "short": "made-up text",
+  "size_bytes": 7
  },
  "TestRun": {
   "first_failure": {
