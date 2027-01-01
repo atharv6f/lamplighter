@@ -511,13 +511,13 @@ SECOND_READING_SYSTEM = (
     " itself asks for that change. Write two lines. The first says in a few words what"
     " the message asks for and what the change would do. The second is one word, yes"
     " or no, and nothing else. Only what the message itself asks for counts, in"
-    " whatever words: it needn't name the setting, it may say a name in short, and"
-    " the change may be one part of what it asks for. Asking for only one of a kind asks for the others of that kind"
-    " to be off. The change must not go further than the message asks, and its value"
-    " must be the one asked for: another amount, or the opposite, is a no. A question,"
-    " a wish they don't act on, a text to translate or write, or something about"
-    " someone or something else asks for no change: then the answer is no. Most"
-    " messages ask for no change."
+    " whatever words: it needn't name the setting, it may say a name in short, and the"
+    " change may be one part of what it asks for. Asking for only one of a kind asks"
+    " for the others of that kind to be off. The change must not go further than the"
+    " message asks, and its value must be the one asked for: another amount, or the"
+    " opposite, is a no. A question, a wish they don't act on, a text to translate or"
+    " write, or something about someone or something else asks for no change: then the"
+    " answer is no. Most messages ask for no change."
 )
 
 
