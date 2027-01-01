@@ -1,4 +1,4 @@
-# The Xcode project for the two apps, the small app inside one of them, and the UI test, as text. XcodeGen
+# The Xcode project for the two apps, the small apps inside one of them, and the UI test, as text. XcodeGen
 # turns it into Lamplighter.xcodeproj, which is not checked in: `make
 # mac-project` makes it. The apps' code lives in the Swift package beside
 # this file. Each app target holds only its `main` file and its Info.plist.
@@ -68,7 +68,34 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      # So does the small app that asks Pages.
+      - target: LamplighterPages
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     scheme: {}
+
+  # The small app that asks Pages for an open document. The owner's app has no
+  # entitlement, and an app needs one to ask another. The trial app has none:
+  # a trial never reaches the owner's documents.
+  LamplighterPages:
+    type: application
+    platform: macOS
+    sources: [PagesApp]
+    settings:
+      base:
+        PRODUCT_NAME: Lamplighter Pages
+        PRODUCT_MODULE_NAME: PagesApp
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.pages
+        INFOPLIST_FILE: PagesApp/Info.plist
+        # Under the hardened runtime macOS asks the owner whether one app may ask
+        # another only for an app with this one entitlement.
+        CODE_SIGN_ENTITLEMENTS: PagesApp/PagesApp.entitlements
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        SKIP_INSTALL: YES
 
   # The small app that puts reminders in the owner's lists. macOS lets an app
   # into Reminders and asks the owner about it by its name, and the service is

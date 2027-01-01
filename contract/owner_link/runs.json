@@ -19,7 +19,8 @@
     "follow_up": "The service asking about what a job's run put aside for the owner's yes, once its reply is out.",
     "sub_run": "A helper run started by another run.",
     "shadow": "A rehearsal beside a real job, which does nothing in the world.",
-    "comment": "A comment of the owner's on an artifact."
+    "comment": "A comment of the owner's on an artifact.",
+    "handed": "One call the app handed over, with no model asked."
    }
   },
   "RunState": {

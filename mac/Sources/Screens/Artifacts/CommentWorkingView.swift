@@ -16,7 +16,7 @@ struct CommentWorking: View {
     var body: some View {
         // None is known while the comment waits for its turn.
         let work = context.source.store.commentWork[comment]
-        VStack(alignment: .leading, spacing: Space.inControl) {
+        VStack(alignment: .leading, spacing: Space.related) {
             if let work {
                 ForEach(work.steps.indices, id: \.self) { index in
                     if let did = CommentWords.did(work.steps[index]) { NoteLine(did) }

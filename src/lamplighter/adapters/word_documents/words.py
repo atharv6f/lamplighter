@@ -15,7 +15,7 @@ from docx.oxml.ns import nsdecls, qn
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
-from lamplighter.ports import JsonValue
+from lamplighter.ports import PART_BOOKMARK, JsonValue
 
 LINK_STYLE = "Hyperlink"
 CODE_STYLE = "Code words"
@@ -54,6 +54,22 @@ def write_words(paragraph: Paragraph, runs: JsonValue) -> None:
         address = clean(str(saved.get("link", "")))
         if _ADDRESS.fullmatch(address):
             _link(paragraph, run, address)
+
+
+def name_part(paragraph: Paragraph, part_id: str, number: int) -> None:
+    """Put a bookmark round the words that says which part they are.
+
+    Pages and Word keep it while the words are written anew or put elsewhere, so
+    a file that comes back can be told part from part. No app shows it. `number`
+    is another one for each bookmark of the file.
+    """
+    name = quoted(PART_BOOKMARK + part_id.removeprefix("p-"))
+    start = parse_xml(
+        f'<w:bookmarkStart {nsdecls("w")} w:id="{number}" w:name={name}/>'
+    )
+    end = parse_xml(f'<w:bookmarkEnd {nsdecls("w")} w:id="{number}"/>')
+    paragraph._element.get_or_add_pPr().addnext(start)
+    paragraph._element.append(end)
 
 
 def _link(paragraph: Paragraph, run: Run, address: str) -> None:

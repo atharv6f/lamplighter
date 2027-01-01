@@ -87,7 +87,7 @@ public enum AlertStep: Sendable, Equatable {
     /// Whether the store was caught up when it was last looked at.
     private var wasCaughtUp = false
 
-    /// Every text a notification says while the Mac hides its own.
+    /// Every text the Mac may show while it hides what a notification says.
     nonisolated public static let whenHidden: [AppWords] =
         AlertKind.allCases.map(\.words) + [severalWhenHidden]
 

@@ -101,8 +101,9 @@ import Words
         answering = ChatAnswering(session: session, acts: acts)
         forNewChats = NewChatsPresses(acts: acts, loader: source.loader)
         afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
-        comments = ChatComments(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments = ChatComments(
+            session: session, acts: acts, loader: source.loader, unsent: unsent)
         comments.takeBack = { [unsent] text in
             guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
             unsent.text = text
@@ -172,7 +173,7 @@ import Words
     /// into an empty composer.
     public func send() async {
         guard let sends, canSend else { return }
-        if comments.pressed != nil, attachments?.all.isEmpty != false {
+        if comments.takeTheNext, attachments?.all.isEmpty != false {
             return await sendComment()
         }
         let text = draft
@@ -192,7 +193,11 @@ import Words
     private func sendComment() async {
         let text = draft
         draft = ""
-        await comments.send(text)
+        guard comments.answering != nil else { return await comments.send(text) }
+        guard await !comments.reply(text) else { return }
+        // No row holds a reply that was not saved, so its words go back, before
+        // what was typed since.
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and
@@ -238,6 +243,20 @@ import Words
         guard !links.tooMany else { return }
         comments.letGo()
         draft = hasWords ? draft + "\n\n" + words : words
+    }
+
+    /// The owner pressed "Slides" or "Whiteboard" under "Make from this". The
+    /// message links the artifact, so the chat can read it and the new one can be
+    /// traced to it. Where that would send a kept artifact to a paid model, the
+    /// message waits in the box instead, under the line that says so.
+    public func make(_ type: ArtifactType, from artifact: Artifact) async {
+        let words = SendOutWords.make(type)
+        let link = DraftLink(artifact)
+        guard source.loader.willBeSent([link], to: source.paidModel(of: session)) == nil else {
+            return write(words.text, fromAPage: artifact)
+        }
+        await sends?.send(words.text, links: [link])
+        takeBack()
     }
 
     /// The owner pressed "Change" beside the line that says the mode blocked

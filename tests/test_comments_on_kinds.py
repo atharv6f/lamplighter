@@ -4,6 +4,7 @@ import json
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -28,7 +29,8 @@ from lamplighter.ports import (
     Unreadable,
     WriteCells,
 )
-from tests.artifact_kit import ARTIFACT, PLAIN, YOU, part_id
+from tests.artifact_kit import ARTIFACT, PLAIN, YOU, open_world, part_id
+from tests.page_kit import PAGE_PART, make_page, page_form
 from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
 
@@ -74,7 +76,10 @@ def board() -> ArtifactAt:
 
 
 def message(
-    form: ArtifactForm, at: ArtifactAt, part: str | None, marked: str | None = None
+    form: ArtifactForm,
+    at: ArtifactAt,
+    part: str | None,
+    marked: str | MarkedWords | None = None,
 ) -> str | None:
     """Give what the helper of a comment on a part reads."""
     on = ArtifactComment(
@@ -82,8 +87,9 @@ def message(
         artifact_id=ARTIFACT,
         part_id=part,
         at_version=1,
-        marked=None if marked is None else MarkedWords("", marked, ""),
+        marked=MarkedWords("", marked, "") if isinstance(marked, str) else marked,
         session_id=None,
+        written_in_chat=True,
         lines=(CommentLine(1, "at", YOU, "waiting", "Is this right?", None),),
     )
     found = comment_message(
@@ -130,6 +136,27 @@ def test_a_comment_on_a_row_shows_the_sheet_the_row_and_the_cell() -> None:
     ) in said
     assert '"formula": "=[Price]*0.1"' in said
     assert "p-0" not in said
+
+
+@pytest.mark.parametrize(
+    ("words", "says"), [("Add a run", 'It says: "Add a run"'), ("", "It has no words.")]
+)
+def test_a_comment_on_a_thing_in_a_page_says_where_it_is(
+    tmp_path: Path, words: str, says: str
+) -> None:
+    world = open_world(tmp_path)
+    make_page(world.store, world.library)
+    page = run(world.library.get(ARTIFACT))
+    assert isinstance(page, ArtifactAt)
+    thing = MarkedWords("", words, "", at="body > button:nth-of-type(2)")
+    told = message(page_form(world.library), page, PAGE_PART, thing)
+    world.connection.close()
+    assert told is not None
+    where = "They mean one thing in it, the one at `body > button:nth-of-type(2)`."
+    all_of_it = (
+        "A change is still the whole page written anew, and not this thing alone."
+    )
+    assert f"{where} {says}\n{all_of_it}" in told
 
 
 def test_a_helper_changes_the_cells_of_its_row_alone() -> None:

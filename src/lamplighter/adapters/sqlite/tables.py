@@ -275,6 +275,18 @@ TABLES = (
         rows_of={"comment": "comment_id = :id"},
         in_order="number",
     ),
+    # Kept with its artifact, whose own store takes the row away.
+    Table(
+        "artifact_sends",
+        json=("file", "settled"),
+        plain=(
+            "send_id",
+            "artifact_id",
+            "place",
+            "made_at",
+            "session_id",
+        ),
+    ),
     Table(
         "deleted_things",
         json=("kept",),
