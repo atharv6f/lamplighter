@@ -18,12 +18,15 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     Plan,
+    job_fields,
+    job_from_fields,
     job_from_json,
     job_json,
     layout_fields,
     layout_from_fields,
     layout_problem,
 )
+from tests.job_life_kit import VENUE
 from tests.job_tools_kit import JobsBench
 from tests.test_job_changing import changed, planned
 
@@ -111,6 +114,7 @@ def saved(**changes: JsonValue) -> JsonObject:
 )
 def test_a_damaged_layout_is_not_read(fields: JsonValue) -> None:
     assert layout_problem(fields) is not None
+    assert isinstance(job_from_fields({**job_fields(VENUE), "layout": fields}), str)
 
 
 def test_a_layout_is_read_back_as_it_was_saved() -> None:

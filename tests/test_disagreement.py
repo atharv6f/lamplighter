@@ -133,7 +133,7 @@ def test_the_question_of_the_model_comes_first() -> None:
     same = replace(own, text="Is acme still on?")
     assert asked_at_the_end(same, (ACME, BOLT), ()).about == (ACME.about,)
     # A short name inside another word is not named, and the next run asks.
-    short = replace(own, text="Did you also see it?")
+    short = replace(own, text="Did you also see the final list?")
     assert asked_at_the_end(short, (one("Al", "“Closed”"),), ()).about == ()
 
 
