@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from lamplighter.adapters import SystemClock
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.core.event_types import TOOL_RESULT
@@ -41,10 +42,24 @@ from tests.live.test_job_endings import GivesWay
 from tests.use_month import JOBS, Month
 from tests.use_questions import QUESTIONS, Asked, Truth
 
+# When every question is asked: a Wednesday evening in the middle of a month. On
+# the first day of a month or a week, "this month" or "this week" holds too little
+# to have an answer.
+ASKED_AT = datetime(2026, 12, 16, 20, 15, tzinfo=UTC)
 TIMES_ASKED = 2
 SEED = 26
 # What the reply says in place of an answer when the model is away.
 NO_ANSWER = ("isn't answering", "answer in time")
+
+
+class ClockFrom(SystemClock):
+    """The Mac's clock, set to another day and going on from there."""
+
+    def __init__(self, start: datetime) -> None:
+        self._ahead = start - datetime.now(UTC)
+
+    def now(self) -> datetime:
+        return super().now() + self._ahead
 
 
 class MonthsFolders:
@@ -125,12 +140,13 @@ def test_a_model_on_this_mac_gives_the_right_number(
             break
         folder = tmp_path / str(number)
         (folder / "jobs").mkdir(parents=True)
-        month = Month(datetime.now(UTC))
+        month = Month(ASKED_AT)
         # A model on this Mac asks for no key, so a made-up one is never sent.
         chat = LiveChat(
             folder,
             Secret("anthropic", "made-up"),
             model=os.environ["LAMPLIGHTER_MEASURE_MODEL"],
+            clock=ClockFrom(ASKED_AT),
         )
         tool = months_tool(folder / "jobs", month)
         row = asyncio.run(one_chat(chat, tool, month, each))

@@ -83,7 +83,7 @@ class LiveChat:
     `model` names one model of the settings to run on alone, in place of
     the settings' routes. `drop_texts` are system texts to take out of the
     run's spec, for a run under an older prompt. `web` is made-up web access, in
-    place of none.
+    place of none. `clock` is the time the chat goes by, in place of the Mac's.
     """
 
     def __init__(
@@ -94,6 +94,7 @@ class LiveChat:
         model: str | None = None,
         drop_texts: Sequence[str] = (),
         web: WebAccess | None = None,
+        clock: Clock | None = None,
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -116,7 +117,7 @@ class LiveChat:
         for found in seed:
             shutil.copyfile(found, items / found.name)
         self.key = key
-        self.clock: Clock = SystemClock()
+        self.clock: Clock = clock or SystemClock()
         opened = sqlite_stores(real / "store", self.config, self.clock, guarded(key))
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
