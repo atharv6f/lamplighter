@@ -30,15 +30,6 @@ struct TabRow: View {
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(Palette.line).frame(height: 1).allowsHitTesting(false)
                 }
-                .overlayPreferenceValue(OpenTabSpot.self, alignment: .topLeading) { spot in
-                    if let menu, let tab = tabs.tabs.first(where: { $0.id == menu }) {
-                        // Over the row, since what scrolls cuts off what it holds.
-                        GeometryReader { row in
-                            menuOf(tab).fixedSize().offset(
-                                x: spot.map { max(row[$0].minX, 0) } ?? 0, y: rowHeight - 4)
-                        }
-                    }
-                }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: TabWords.tabs.text))
         }
@@ -95,7 +86,7 @@ struct TabRow: View {
             }
             if isOpen, tabs.canChange, tabs.naming != tab.id {
                 IconButton(.down, TabWords.menu, size: .small) { menu = tab.id }
-                    .anchorPreference(key: OpenTabSpot.self, value: .bounds) { $0 }
+                    .menuOverPage(isOpen: menu == tab.id, edge: .leading) { menuOf(tab) }
             }
         }
         .frame(height: rowHeight)
@@ -164,15 +155,6 @@ struct TabRow: View {
             Task { await tabs.move(tab.id, to: at + 1) }
         }
         return (at > 0 ? [left] : []) + (at + 1 < tabs.tabs.count ? [right] : [])
-    }
-}
-
-/// Where the button with the open tab's menu is.
-private struct OpenTabSpot: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
     }
 }
 
@@ -246,20 +228,16 @@ struct AddTabButton: View {
 
     var body: some View {
         IconButton(.plus, TabWords.add) { open.toggle() }
-            .overlay(alignment: .topLeading) {
-                if open {
-                    PageMenu(close: { open = false }) {
-                        ForEach(TabKinds.all, id: \.rawValue) { type in
-                            if let words = ArtifactWords.kind(type) {
-                                MenuEntry(words, icon: TabKinds.icon(type)) {
-                                    open = false
-                                    Task { await tabs.add(type) }
-                                }
+            .menuOverPage(isOpen: open, edge: .leading) {
+                PageMenu(close: { open = false }) {
+                    ForEach(TabKinds.all, id: \.rawValue) { type in
+                        if let words = ArtifactWords.kind(type) {
+                            MenuEntry(words, icon: TabKinds.icon(type)) {
+                                open = false
+                                Task { await tabs.add(type) }
                             }
                         }
                     }
-                    .fixedSize()
-                    .offset(y: 40)
                 }
             }
     }

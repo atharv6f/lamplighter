@@ -51,6 +51,7 @@ final class ArtifactTabsUITests: XCTestCase {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn), entry)
         }
         keepPicture(of: app, "tab_menu")
+        assertWhole(["Rename", "Duplicate", "Delete"], in: app)
         app.buttons["Rename"].click()
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         app.typeKey(.escape, modifierFlags: [])
@@ -59,6 +60,7 @@ final class ArtifactTabsUITests: XCTestCase {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn), entry)
         }
         keepPicture(of: app, "add_a_tab")
+        assertWhole(["Document", "Sheet", "Slides", "Page", "Whiteboard"], in: app)
         app.typeKey(.escape, modifierFlags: [])
 
         // A right click has them too, and moves a tab without a drag.
@@ -67,11 +69,20 @@ final class ArtifactTabsUITests: XCTestCase {
         XCTAssertFalse(app.menuItems["Move left"].exists)
         app.typeKey(.escape, modifierFlags: [])
 
-        app.buttons["Save as"].firstMatch.click()
+        app.buttons["Send or save"].firstMatch.click()
         for heading in ["Save all tabs as", "Only “Budget”"] {
             XCTAssertTrue(app.staticTexts[heading].waitForExistence(timeout: drawn), heading)
         }
         keepPicture(of: app, "save_tabs")
+    }
+
+    /// A menu near the window's edge gives way, so that nothing of it is cut off.
+    @MainActor private func assertWhole(_ entries: [String], in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        for entry in entries {
+            let place = app.buttons[entry].firstMatch.frame
+            XCTAssertTrue(window.contains(place), "\(entry) is at \(place) in \(window)")
+        }
     }
 
     @MainActor private func keepPicture(of app: XCUIApplication, _ name: String) {

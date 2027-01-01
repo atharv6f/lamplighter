@@ -142,6 +142,7 @@ struct ArtifactPanel: View {
             }
             .overlay(alignment: .leading) { edge }
         }
+        .drawsOpenMenu()
         .needs(width: Self.leastWidth)
         .background(Palette.bg)
         .accessibilityElement(children: .contain)
