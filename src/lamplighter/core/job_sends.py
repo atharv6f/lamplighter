@@ -29,6 +29,7 @@ from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.send_call import place_in, text_in
 from lamplighter.core.send_checks import ReadText, ToSend
 from lamplighter.core.shared_words import shown_words
 from lamplighter.core.user_message import before_of
@@ -56,8 +57,10 @@ _NOT_LET = ("declined", "expired")
 class Sending:
     """A call that one of the job's lines covers, and what is known of its text.
 
-    `read` is None until the text was read. `held_before` says that an earlier
-    text to this place was held in the open run.
+    `read` is None until the text was read. `words_looked_at` says that an earlier
+    text to this place was held in the open run, so the model was told once of words
+    that weren't read, and is not told again. `held_before` says that one was held for
+    more than new words: only that uses up the one time it may write the text again.
     """
 
     line: SendLine
@@ -65,6 +68,7 @@ class Sending:
     text: str
     job: ScheduledJob
     read: SendRead | None
+    words_looked_at: bool
     held_before: bool
 
     def answer(self, allowed: Decision) -> Decision:
@@ -102,11 +106,12 @@ async def line_of(
     None for a job that was paused, ended, removed or changed since.
     """
     rule, given = entry.sends, call.call.arguments
-    if rule is None or given is None or set(given) != {rule.to, rule.text}:
+    if rule is None or given is None or set(given) != {rule.to, *rule.texts}:
         return None
     if deps.jobs is None or deps.saved_jobs is None:
         return None
-    if not isinstance(given[rule.text], str):
+    to = place_in(given[rule.to])
+    if to is None or text_in(given, rule.texts) is None:
         return None
     row = await deps.jobs.of_session(session_id)
     if row is None or isinstance(row, Failure):
@@ -121,7 +126,6 @@ async def line_of(
     # is no yes to what this one wrote.
     if told_text(job) != told_text(job_of(row)):
         return None
-    to = given[rule.to]
     lines = (e for e in job.sends if e.tool == call.call.name and e.to == to)
     line = next(lines, None)
     return None if line is None else (line, job)
@@ -161,7 +165,7 @@ async def sending_of(
         effect
         for effect in sent
         if effect.action.tool == line.tool
-        and effect.action.args.get(place) == line.to
+        and place_in(effect.action.args.get(place)) == line.to
         and effect.state != _NOT_SENT
         and not _is_of(effect, call)
     ]
@@ -169,14 +173,15 @@ async def sending_of(
         return None
     arguments = call.call.arguments or {}
     read = None
-    held_before = False
+    looked_at = held = False
     for one in _reads(events, view.run_id):
         if (one.call_id, one.reply_seq) == (call.call.id, call.reply_seq):
             read = one
         elif (one.tool, one.to) == (line.tool, line.to) and one.reasons:
-            held_before = True
-    text = cast(str, arguments[entry.sends.text])
-    return Sending(line, entry.sends, text, job, read, held_before)
+            looked_at = True
+            held = held or not one.only_new_words
+    text = cast(str, text_in(arguments, entry.sends.texts))
+    return Sending(line, entry.sends, text, job, read, looked_at, held)
 
 
 def held_before(
@@ -186,7 +191,8 @@ def held_before(
     given = call.call.arguments
     if entry.sends is None or given is None:
         return None
-    place, text = given.get(entry.sends.to), given.get(entry.sends.text)
+    place = place_in(given.get(entry.sends.to))
+    text = text_in(given, entry.sends.texts)
     for read in reversed(reads_of_sends(events)):
         if (read.tool, read.to, read.text) == (call.call.name, place, text):
             return HeldBefore(read.reasons) if read.reasons else None
@@ -198,10 +204,11 @@ def _you_said_no(events: Sequence[Event], call: OpenCall, entry: ToolEntry) -> b
     if entry.sends is None or call.call.arguments is None:
         return False
     place = entry.sends.to
+    to = place_in(call.call.arguments.get(place))
     return any(
         answered.harness in _NOT_LET
         and answered.name == call.call.name
-        and answered.arguments.get(place) == call.call.arguments.get(place)
+        and place_in(answered.arguments.get(place)) == to
         for answered in answered_calls(events)
     )
 
@@ -273,10 +280,16 @@ def to_send(sending: Sending, events: Sequence[Event], spec: RunSpec) -> ToSend:
         text=sending.text,
         # The model was told the day with the brief, and may name it.
         job="\n".join((told_text(sending.job), *_told_times(events))),
-        readers=f"everyone in {sending.line.name} on {app}",
+        readers=_readers(sending, app),
         read=tuple(_read_in(events)),
         only_from=server if whose is not None and whose.company else None,
     )
+
+
+def _readers(sending: Sending, app: str) -> str:
+    if sending.rule.look_up is None:
+        return f"whoever reads the mail of {sending.line.to}, sent with {app}"
+    return f"everyone in {sending.line.name} on {app}"
 
 
 def _told_times(events: Sequence[Event]) -> Iterator[str]:

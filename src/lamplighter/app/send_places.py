@@ -3,9 +3,11 @@
 A model gives the place and its name, and a stranger may have told it which. So code
 asks the account itself what the place is called, when a job is proposed and again at
 your yes. Where the account doesn't say that this name is this place and no other,
-no such line is made, and each message goes on asking.
+no such line is made, and each message goes on asking. An email address has no other
+name to ask for: it is shown to you as it stands.
 """
 
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -14,8 +16,8 @@ from lamplighter.core.policy import ACCOUNT_ANSWER, Rule, table_decision
 from lamplighter.ports import (
     Failure,
     JsonValue,
+    LookUp,
     SendLine,
-    SendRule,
     ToolProvider,
     ToolResult,
     from_stored,
@@ -45,6 +47,14 @@ NOT_LOOKED_UP = (
     "{account} couldn't be asked for the place now. Try again later, or leave out"
     " sends: the person is asked each time."
 )
+NO_ADDRESS = (
+    "{to} is not one plain email address, such as mira@example.com. Give the address"
+    " alone, one for each place."
+)
+
+# One address and nothing else, in plain letters: one of another alphabet can look
+# like a person you know.
+ONE_ADDRESS = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 
 # The names of the tools of each account that the job may use, by what it is called.
 type Accounts = Mapping[str, Sequence[str]]
@@ -119,11 +129,14 @@ class SendPlaces:
         if tools is None or len(able) != 1:
             return CANT_SEND.format(account=asked.account)
         ((tool, rule),) = able
+        look_up = rule.look_up
+        if look_up is None:
+            return _as_it_stands(tool, asked)
         if self._kept_here():
             return KEPT_HERE
-        if _asks_first(rule.look_up, rules):
+        if _asks_first(look_up.tool, rules):
             return ASK_FIRST.format(account=asked.account)
-        there = await _is_there(tools, rule, asked)
+        there = await _is_there(tools, look_up, asked)
         if there is None:
             return NOT_LOOKED_UP.format(account=asked.account)
         if not there:
@@ -131,17 +144,25 @@ class SendPlaces:
         return SendLine(tool, asked.to, asked.name, asked.most)
 
 
+def _as_it_stands(tool: str, asked: _Asked) -> SendLine | str:
+    # Nothing can say whose address it is, so you are shown the address and no name
+    # that a model or a stranger gave it.
+    if ONE_ADDRESS.fullmatch(asked.to) is None:
+        return NO_ADDRESS.format(to=asked.to)
+    return SendLine(tool, asked.to, asked.to, asked.most)
+
+
 def _asks_first(look_up: str, rules: Sequence[Rule]) -> bool:
     found = table_decision(look_up, "read", {}, rules)
     return found.decision == "deny" or found.rule_id == ACCOUNT_ANSWER
 
 
-async def _is_there(tools: ToolProvider, rule: SendRule, asked: _Asked) -> bool | None:
+async def _is_there(tools: ToolProvider, look_up: LookUp, asked: _Asked) -> bool | None:
     # Whether the account says that the place has this name, and no other place has,
     # or None when it gave no answer. What it said instead is the account's own
     # words, which nothing here may give as this app's.
     query = bare_name(asked.name)
-    answer = await tools.call(rule.look_up, {rule.query: query})
+    answer = await tools.call(look_up.tool, {look_up.query: query})
     if not isinstance(answer, ToolResult) or answer.is_error:
         return None
-    return place_called(asked.name, asked.to, answer.text, rule)
+    return place_called(asked.name, asked.to, answer.text, look_up)
