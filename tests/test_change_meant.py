@@ -404,16 +404,15 @@ def test_boxes_and_arrows_may_stand_one_after_another(text: str) -> None:
 def test_an_arrow_may_name_a_box_by_its_part_s_id() -> None:
     at = steps()
     ends = json.dumps({"from": id_of(at, "Courier brings it"), "to": "b3"})
-    said = json.loads(after(at, {"do": "add", "text": f"{BACK}\n{ends}"}))
-    assert said["arrows"][-1] == {"from": "b2", "to": "b3"}
+    # A model leaves the "p-" out now and then.
+    for written in (ends, ends.replace("p-", "")):
+        said = json.loads(after(at, {"do": "add", "text": f"{BACK}\n{written}"}))
+        assert said["arrows"][-1] == {"from": "b2", "to": "b3"}
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "Customer sends it back",
-        "Please add a box for the customer",
-        "No changes needed",
         "q1: plan the launch",
         "b3: Customer signs → b2",
         "b3: Order comes in\nOrder comes in -> b2",
@@ -450,6 +449,29 @@ def test_what_is_no_box_and_no_arrow_is_told_how_to_add_one(text: str) -> None:
 )
 def test_a_box_or_an_arrow_that_lacks_something_says_what(text: str, says: str) -> None:
     assert says in why_not(steps(), {"do": "add", "text": text})
+
+
+@pytest.mark.parametrize(
+    "words", ["Customer sends it back", "Please add a box for it", "No changes needed"]
+)
+def test_words_alone_are_never_drawn(words: str) -> None:
+    said = why_not(steps(), {"do": "add", "text": words})
+    assert said.startswith("Words alone are not read.") and words in said
+
+
+def test_words_alone_are_given_back_as_the_box_to_send() -> None:
+    at = steps()
+    place = id_of(at, "Order comes in")
+    words: JsonObject = {"do": "add", "after": place, "new": "The customer signs"}
+    said = why_not(at, words)
+    given = said[said.index("{") : said.rindex("}") + 1]
+    assert json.loads(given) == {
+        "boxes": [{"id": "b3", "text": "The customer signs"}],
+        "arrows": [{"from": "b1", "to": "b3"}],
+    }
+    assert "The customer signs" in after(at, {**words, "new": given})
+    # No box could hold this, so it is not told to send it.
+    assert '"text": "..."' in why_not(at, {**words, "new": "Sign. " * 100})
 
 
 def test_a_place_in_a_document_must_be_given() -> None:
@@ -737,25 +759,61 @@ def test_after_true_beside_a_part_means_after_that_part() -> None:
 # --- what is left open, and what is not
 
 
+def test_a_new_column_written_as_the_table_never_takes_the_others_out() -> None:
+    at = sheet("May", "June")
+    columns = [{"name": "Paid by", "type": "text"}]
+    may = id_of(at, "May")
+    write: JsonObject = {
+        "do": "write",
+        "part": may,
+        "text": json.dumps({"columns": columns}),
+    }
+    assert "leaves out columns that are there" in why_not(at, write)
+    # As it is told to do.
+    added = after(at, {**write, "do": "add"})
+    assert "Paid by" in added and added.count('"Noor"') == 2
+    # With rows it says all of the table.
+    whole = {"columns": columns, "rows": [{"Paid by": "Ivo"}]}
+    written = after(at, {**write, "text": json.dumps(whole)})
+    assert "Ivo" in written
+
+
+def test_columns_may_go_from_a_table_with_no_rows() -> None:
+    at = made(CASES["sheet"]().form, json.dumps({**table("May"), "rows": []}))
+    write: JsonObject = {"do": "write", "text": '{"columns": [{"name": "Day"}]}'}
+    assert "Who" not in after(at, write)
+
+
+def test_a_rule_the_deck_has_already_may_stand_beside_a_slide() -> None:
+    at = made(CASES["slides"]().form, DECK)
+    style = "<style>:root  { --on-accent: #ffffff; }</style>"
+    slide = "<section><h1>Thank you</h1></section>"
+    said = after(at, {"do": "add", "after": "last", "text": style + slide})
+    assert said == after(at, {"do": "add", "after": "last", "text": slide})
+    other: JsonObject = {"do": "add", "after": "last"}
+    white = style.replace("#ffffff", "#000000") + slide
+    assert "Beside a slide" in why_not(at, {**other, "text": white})
+
+
 def test_slides_with_no_place_go_last() -> None:
     at = made(CASES["slides"]().form, DECK)
     said = after(at, {"do": "add", "text": "<section><h1>Thank you</h1></section>"})
     assert said.rstrip().endswith("<h1>Thank you</h1></section>")
 
 
-def test_a_remove_that_names_nothing_holds_no_other_change_back() -> None:
+@pytest.mark.parametrize("do", ["remove", "replace"])
+def test_a_change_that_says_nothing_holds_no_other_back(do: str) -> None:
     at = letter()
+    empty: JsonObject = {"do": do}
     lamp: JsonObject = {"do": "add", "after": "last", "text": "Bring a lamp."}
     forms: Forms = {"document": CASES["document"]().form}
     done = asyncio.run(
-        edits_that_fit(
-            forms, at, since(at, at), [{"do": "remove"}, lamp], ids_from(900)
-        )
+        edits_that_fit(forms, at, since(at, at), [empty, lamp], ids_from(900))
     )
     assert isinstance(done, Edited)
-    assert done.not_made == ("Change 1: remove needs part.",)
+    assert len(done.not_made) == 1 and f"Change 1: {do} needs" in done.not_made[0]
     assert len(with_edits(at, done.edits).parts) == len(at.parts) + 1
-    assert why_not(at, {"do": "remove"}) == "remove needs part."
+    assert f"{do} needs" in why_not(at, empty)
 
 
 def test_a_box_may_be_written_as_its_words_alone() -> None:

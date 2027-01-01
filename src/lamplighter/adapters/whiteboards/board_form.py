@@ -1,10 +1,12 @@
 """The form of a whiteboard: how a model writes, reads and changes one."""
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.adapters.board_text import (
+    LONGEST_TEXT,
     Board,
     board_text,
     free_key,
@@ -159,7 +161,8 @@ class WhiteboardForm:
         named = {part.part_id: key for key, part in kept.boxes.items()}
         pieces = pieces_in(text) or pieces_in_words(text, kept.board.boxes, named)
         if pieces is None:
-            return Unreadable((_how_to_add(kept.board),))
+            after = named.get(place.beside or "")
+            return Unreadable((_how_to_add(kept.board, text.strip(), after),))
         more = read_added(pieces, kept.board, named)
         if isinstance(more, Unreadable):
             return more
@@ -254,13 +257,29 @@ class WhiteboardForm:
         return ()
 
 
-def _how_to_add(board: Board) -> str:
-    """Show the text that adds a box to this very board, with ids that fit it."""
+# What names boxes, or is more than one line of words, is no text of one new box.
+_NOT_ONE_BOX = re.compile(r"[{}\[\]|\n]|->|→|\b[a-z]\d{1,3}\b|^arrow\b", re.I)
+
+
+def _how_to_add(board: Board, said: str, after: str | None) -> str:
+    """Show the text that adds a box to this very board, with ids that fit it.
+
+    Words alone are never drawn, since they can be an order as well. A model that was
+    told only how a box is written sent them again. So it is given them as a box, and
+    says by sending it that it means one.
+    """
+    may_be_one = 0 < len(said) <= LONGEST_TEXT and not _NOT_ONE_BOX.search(said)
     free = free_key([box.key for box in board.boxes])
-    new: dict[str, JsonValue] = {"boxes": [{"id": free, "text": "..."}]}
+    words = said if may_be_one else "..."
+    new: dict[str, JsonValue] = {"boxes": [{"id": free, "text": words}]}
     if board.boxes:
-        new["arrows"] = [{"from": board.boxes[-1].key, "to": free}]
-    return f"Give only what is new, as JSON such as {json.dumps(new)}."
+        new["arrows"] = [{"from": after or board.boxes[-1].key, "to": free}]
+    example = json.dumps(new, ensure_ascii=False)
+    if may_be_one:
+        return (
+            f"Words alone are not read. To have these stand in a box, send {example}."
+        )
+    return f"Give only what is new, as JSON such as {example}."
 
 
 def _group_at(kept: KeptBoard, parent: str | None) -> str:

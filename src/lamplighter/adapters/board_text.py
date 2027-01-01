@@ -123,7 +123,8 @@ def read_added(
     keys = {*known, *(box.key for box in new)}
 
     def key_of(end: str) -> str:
-        return end if end in keys else named.get(end, end)
+        # A model copies a part's id without its "p-" now and then.
+        return end if end in keys else named.get(end, named.get(f"p-{end}", end))
 
     joined = tuple(
         Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text) for arrow in arrows

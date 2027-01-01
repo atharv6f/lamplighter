@@ -178,6 +178,11 @@ def _made(asked: Asked) -> list[ScriptedReply]:
     ]
 
 
+def _first(asked: Asked) -> str:
+    title, text = MADE[asked.type]
+    return f"Make a {asked.type} called {title} with this in it:\n\n{text}"
+
+
 async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
     """Make the artifact, switch to the model on this Mac, and ask for the change."""
     chat = LiveChat(folder, Secret("anthropic", "no-key-is-asked-for"))
@@ -200,7 +205,7 @@ async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
     models = dataclasses.replace(models, clients={"frontier": other, "local": local})
     try:
         chat.spec = dataclasses.replace(spec, routes=(_only("frontier"),))
-        begun = await chat.say(models, "m0", "Make this for me, please.")
+        begun = await chat.say(models, "m0", _first(asked))
         assert isinstance(begun, TurnEnd), begun
         before = len(await chat.events())
         chat.spec = dataclasses.replace(spec, routes=(_only("local"),))
@@ -209,16 +214,25 @@ async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
         events = await chat.events()
         (old,) = _saved(events[:before])
         after = await world.library.get(str(old["id"]))
+        assert isinstance(after, ArtifactAt), after
+        versions = [
+            await world.library.get_at(after.head.artifact_id, number)
+            for number in range(2, after.version + 1)
+        ]
     finally:
         await models.close()
         chat.stores.close()
         world.connection.close()
-    assert isinstance(after, ArtifactAt), after
     # It may have put a tab beside what was there.
     form = TabbedForm(forms, asked.type)
     text = form.written(after, form.scope(after, None))
     refused = _refused(events[before:])
-    lost = [words for words in asked.stays if words.lower() not in text.lower()]
+    # What is gone for one version is lost too, though the model may write it again.
+    texts = [
+        form.written(each, form.scope(each, None)).lower()
+        for each in _all_read(versions)
+    ]
+    lost = [w for w in asked.stays if any(w.lower() not in each for each in texts)]
     return {
         "type": asked.type,
         "said": asked.text,
@@ -231,6 +245,12 @@ async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
         "reply": final_text(events[before:]),
         "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def _all_read(versions: Sequence[object]) -> list[ArtifactAt]:
+    read = [each for each in versions if isinstance(each, ArtifactAt)]
+    assert len(read) == len(versions), versions
+    return read
 
 
 def _forms(world: World) -> dict[ArtifactType, ArtifactForm]:

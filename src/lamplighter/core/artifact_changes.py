@@ -110,9 +110,9 @@ async def edits_that_fit(
     """Give the edits for the changes, less those that miss what they are for.
 
     A model that asks for fifteen changes often has the words of one a little
-    wrong, or a remove that names nothing. Sent back whole, it writes all fifteen
-    again, which on this Mac takes a minute. Every other reason refuses them all,
-    above all a part that somebody else changed: a save gives the model a newer
+    wrong, or a change that says nothing but where. Sent back whole, it writes all
+    fifteen again, which on this Mac takes a minute. Every other reason refuses them
+    all, above all a part that somebody else changed: a save gives the model a newer
     version, and with that it could write over their words without having read
     them. So do words that an earlier change of the call took away: saved, it would
     leave the owner without what the later one was to keep.
@@ -333,7 +333,8 @@ async def _replace(asked: _Asked) -> _Done:
     if old is None or new is None:
         # Never guessed to be the whole part anew: "$750" for a sentence with a
         # price in it would take the sentence out.
-        return Refused(_NEEDS_OLD)
+        says_nothing = old is None and new is None
+        return _LeftOut(_NEEDS_OLD) if says_nothing else Refused(_NEEDS_OLD)
     scope = asked.form.scope(asked.at, asked.said("part"))
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
@@ -469,6 +470,8 @@ async def _write(asked: _Asked) -> _Done:
         return Refused("The text says nothing. To take a part out, use remove.")
     if isinstance(done, tuple) and (left := _rows_left_out(asked, text, done)):
         return Refused(_LEAVES_ROWS_OUT.format(rows=left))
+    if isinstance(done, tuple) and _leaves_columns_out(asked, text, done):
+        return Refused(_LEAVES_COLUMNS_OUT)
     return done
 
 
@@ -504,6 +507,31 @@ def _rows_left_out(asked: _Asked, text: str, edits: Sequence[ArtifactEdit]) -> i
     gone = {edit.part_id for edit in edits if isinstance(edit, TakeOutPart)}
     rows = sum(part.part_id in gone and part.kind == ROW for part in asked.at.parts)
     return 0 if '"columns"' in text else rows
+
+
+_LEAVES_COLUMNS_OUT = (
+    "This text leaves out columns that are there, and their cells would go. To add a"
+    ' column, use add with {"columns": [{ ... }]} and the table as part. To take one'
+    " out, use remove. To have these columns alone, write the table with its `rows`"
+    " too."
+)
+
+
+def _leaves_columns_out(
+    asked: _Asked, text: str, edits: Sequence[ArtifactEdit]
+) -> bool:
+    """Say whether a text without rows would take a column with its cells out.
+
+    A model gives only the new column this way, and all the others would be lost.
+    """
+    gone = {edit.part_id for edit in edits if isinstance(edit, TakeOutPart)}
+    tables = {
+        part.parent
+        for part in asked.at.parts
+        if part.kind == COLUMN and part.part_id in gone
+    }
+    have_rows = any(p.kind == ROW and p.parent in tables for p in asked.at.parts)
+    return have_rows and '"rows"' not in text
 
 
 def _takes_all_out(edits: Sequence[ArtifactEdit], roots: Sequence[str]) -> bool:

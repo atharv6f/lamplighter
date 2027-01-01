@@ -81,6 +81,26 @@ def turned(css: str) -> tuple[str, ...]:
     )
 
 
+def without_rules_of(css: str, deck: str) -> str:
+    """Leave out each rule that the deck's style has already, word for word.
+
+    Set once more, it would stand after the others and win over them.
+    """
+    there = {" ".join(rule.split()) for rule in _rules(deck)}
+    return "".join(r for r in _rules(css) if " ".join(r.split()) not in there).strip()
+
+
+def _rules(css: str) -> list[str]:
+    """Give each rule with all that stands in it, and what is left at the end."""
+    rules, start, depth = list[str](), 0, 0
+    for at, sign in enumerate(css):
+        depth += (sign == "{") - (sign == "}")
+        if sign == "}" and depth <= 0:
+            rules.append(css[start : at + 1])
+            start = at + 1
+    return [*rules, css[start:]]
+
+
 def only_for_new(css: str, deck: str) -> bool:
     """Say whether each rule is for a class that the text of the deck never names.
 
