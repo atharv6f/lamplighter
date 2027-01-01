@@ -33,6 +33,23 @@ def job_app_entries(
     )
 
 
+def runs_that_say_what_is_needed(
+    folds: Sequence[SessionFold],
+) -> Sequence[SessionFold]:
+    """Give the sessions of one job that `job_app_entries` reads.
+
+    They are each one that asked for an app, and the newest one whose run ended,
+    since what was asked before it no longer counts.
+    """
+    ended = [
+        fold
+        for fold in folds
+        if _job_of(fold) and fold.run is not None and fold.run.ended_at is not None
+    ]
+    newest = [max(ended, key=_began)] if ended else []
+    return [*(fold for fold in folds if fold.wanted), *newest]
+
+
 def still_needs(job: ScheduledJob, service: str) -> bool:
     """Say whether a job has no account of the app and wasn't told to do without."""
     has = any(is_account_of(server_of(tool), service) for tool in job.connector_tools)
@@ -45,12 +62,18 @@ def _sessions_of_jobs(
     # Each job's sessions, the newest first.
     found: dict[str, list[SessionFold]] = {}
     for fold in folds:
-        job = None if fold.session is None else fold.session.job
-        if job is not None and not job.rehearsal and job.job in jobs:
-            found.setdefault(job.job, []).append(fold)
+        job = _job_of(fold)
+        if job is not None and job in jobs:
+            found.setdefault(job, []).append(fold)
     for sessions in found.values():
         sessions.sort(key=_began, reverse=True)
     return found
+
+
+def _job_of(fold: SessionFold) -> str | None:
+    # A rehearsal's run asks for nothing that the job itself needs.
+    job = None if fold.session is None else fold.session.job
+    return None if job is None or job.rehearsal else job.job
 
 
 def _began(fold: SessionFold) -> str:
