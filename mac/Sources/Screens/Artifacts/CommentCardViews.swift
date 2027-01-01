@@ -152,7 +152,8 @@ private struct FoldedComment: View {
         RoundCommentButton(CommentWords.unfold, action: open) {
             switch card.state {
             case .working where card.onItsWay == nil || card.onItsWay == .sending:
-                Spinner(now: now).frame(width: 14, height: 14)
+                // It is drawn for a card, twice as wide as a mark has room for.
+                Spinner(now: now).scaleEffect(0.5).frame(width: 14, height: 14)
             case .asks, .working:
                 IconView(.talk, size: .size15).foregroundStyle(Palette.amber)
             case .done:
