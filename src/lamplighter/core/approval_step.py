@@ -746,11 +746,14 @@ def _decided(
     )
     try:
         found = decide(action, context, spec.rules)
-        if isinstance(sending, Sending | RunFellShort) and found.rule_id == JOB_LINE:
+        if isinstance(sending, Sending) and found.rule_id == JOB_LINE:
             return sending.answer(found)
         decision = _asked_all_the_same(view, found)
         if isinstance(sending, HeldBefore):
             return sending.answer(decision)
+        if isinstance(sending, RunFellShort) and found.rule_id == JOB_LINE:
+            # No reading looked for what it carries over, so that is said below.
+            decision = sending.answer(found)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.

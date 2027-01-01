@@ -29,10 +29,12 @@ from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.right_of_way import GaveWay
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
+    ChangedCall,
     Event,
     Failure,
     JsonObject,
     OccurrenceRow,
+    SavedProof,
     ToldLine,
     ToolCallPart,
     saved_json,
@@ -45,13 +47,17 @@ from tests.send_kit import (
     CLUB,
     FINE,
     LINE,
+    NOTES,
+    READ,
     SEND,
+    SLACK,
     TOLD,
     WAITING,
     Club,
     finds,
     post,
 )
+from tests.test_changed_call import pressed
 from tests.test_put_aside import killed_at
 
 DONE = says("I told the book club.")
@@ -160,6 +166,35 @@ def test_after_a_bad_run_your_own_rule_still_gives_its_reason() -> None:
     assert isinstance(club.follow(row), Waiting)
     (card,) = club.cards(row)
     assert "The rule mine asks for it" in card and "by itself" not in card
+
+
+def test_a_run_that_never_said_how_it_went_asks(club: Club) -> None:
+    look = asks(ToolCallPart("r1", READ, {}))
+    row = club.run(look, asks(post()), says("The text is written."), says("It is."))
+    assert isinstance(club.follow(row), Waiting)
+    (card,) = club.cards(row)
+    assert "its run ended without saying how the job went" in card
+
+
+def test_after_a_bad_run_a_detail_bound_for_an_organization_is_named_alone() -> None:
+    whose = dataclasses.replace(SLACK, company=True)
+    notes, slack = WAITING.connector_sets
+    sets = (notes, dataclasses.replace(slack, account=whose))
+    club = Club(dataclasses.replace(WAITING, connector_sets=sets))
+    club.tools.texts[NOTES] = "Paul's phone is 415-555-0134."
+    text = post("Paul is on 415-555-0134.")
+    row = club.writes(text, post(to="C999", call_id="c2"), ending="could_not_finish")
+    assert isinstance(club.follow(row), Waiting)
+    (card,) = club.cards(row)
+    assert "415-555-0134 from" in card and "C999" not in card
+
+
+def test_after_a_bad_run_one_question_still_holds_all_its_texts(club: Club) -> None:
+    more = post("Bring cake.", call_id="c2")
+    row = club.writes(post(), more, ending="could_not_finish")
+    assert isinstance(club.follow(row), Waiting)
+    (card,) = club.cards(row)
+    assert TOLD in card and "Bring cake." in card
 
 
 def test_with_a_message_of_yours_in_the_chat_you_are_asked(club: Club) -> None:
@@ -465,7 +500,7 @@ def test_the_next_run_is_told_what_came_of_a_text_that_was_held(club: Club) -> N
 def test_a_held_text_that_its_model_drops_is_put_to_you(club: Club) -> None:
     row = club.writes(post(f"{TOLD} Paul took the money."))
     assert isinstance(club.follow(row, HELD, says("I left it.")), TurnEnd)
-    assert len(club.waiting(row)) == 1
+    assert len(club.waiting(row)) == 1 and came(club, row) == [WAITS]
     # With no second reading, so it can't be held and dropped for ever.
     assert isinstance(club.follow(row), Waiting)
     (card,) = club.cards(row)
@@ -474,13 +509,39 @@ def test_a_held_text_that_its_model_drops_is_put_to_you(club: Club) -> None:
     assert club.posted == [] and club.waiting(row) == []
 
 
-def test_the_next_run_is_told_that_a_text_was_left_after_two_were_held(
+def test_the_next_run_is_told_that_a_held_text_is_over_when_nobody_will_be_asked(
+    club: Club,
+) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    short = dataclasses.replace(follow_up_spec(job_run_spec(club.spec)), max_steps=1)
+    club.turn(row, short, HELD, asks(ToolCallPart("r9", READ, {})))
+    assert club.waiting(row) == [] and came(club, row) == [HELD_BACK]
+
+
+def test_a_text_you_change_before_your_yes_is_not_asked_about_again(
+    club: Club,
+) -> None:
+    row = club.writes(post(to="C999"))
+    club.follow(row)
+    (asked,) = [e.payload for e in club.events(row) if e.type == "approval_asked"]
+    yes = pressed(asked, club.now(), ChangedCall(0, {"text": "Bring cake."}))
+    there = SavedProof("presence", by="touch_id")
+    club.put_in(
+        dataclasses.replace(yes, conversation=row.session_id or "", proof=there)
+    )
+    spec = follow_up_spec(job_run_spec(club.spec))
+    assert isinstance(club.turn(row, spec, DONE), TurnEnd)
+    assert club.posted == [("C999", "Bring cake.")]
+    assert club.waiting(row) == [] and came(club, row) == ["it was done"]
+
+
+def test_the_next_run_is_told_that_a_text_waits_after_two_were_held(
     club: Club,
 ) -> None:
     row = club.writes(post(f"{TOLD} With pancakes."))
     second = asks(post(f"{TOLD} Paul has it.", call_id="c9"))
     club.follow(row, FINE, second, HELD, says("I left it."))
-    assert came(club, row) == [HELD_BACK]
+    assert came(club, row) == [WAITS]
 
 
 def test_the_next_run_is_told_that_a_text_held_twice_waits_for_you(
@@ -496,7 +557,7 @@ def test_one_held_text_says_nothing_of_another_that_went_out(club: Club) -> None
     row = club.writes(post(), post(f"{TOLD} Paul took the money.", call_id="c2"))
     club.follow(row, FINE, HELD, says("I left the second."))
     assert club.posted == [(CLUB, TOLD)]
-    assert came(club, row) == ["it was done", HELD_BACK]
+    assert came(club, row) == ["it was done", WAITS]
 
 
 @contextmanager

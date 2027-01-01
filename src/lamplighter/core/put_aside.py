@@ -44,6 +44,9 @@ ASKED_AGAIN = (YOUR_MESSAGE, NEWER_RUN, "config_changed", "config_reverted")
 # The answers after which a call of a follow-up was not done and you did not
 # say no to it. One that ran on a late yes is answered again by its own result.
 LEFT_UNDONE = ("not_run", "superseded", "late_yes")
+# The same for a text written in the place of one that was held, where a refusal
+# settles nothing either.
+NOTHING_CAME_OF_IT = (*LEFT_UNDONE, "denied")
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +174,7 @@ def _held_and_left(run: Sequence[Event], every: Iterable[PutAside]) -> set[Chang
     return {
         key
         for key, instead in held_back(run, {one.key for one in every}).items()
-        if all(each.harness in (*LEFT_UNDONE, "denied") for each in instead)
+        if all(each.harness in NOTHING_CAME_OF_IT for each in instead)
     }
 
 

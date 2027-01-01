@@ -878,8 +878,9 @@ async def _by_the_jobs_lines(
         found = await covered(call)
         if isinstance(found, Failure):
             return found
-        if found is not None or held_before(call, shown[call.call.name], events):
-            # A send that a line covers has no place in a question, and one that
+        held_then = held_before(call, shown[call.call.name], events)
+        if isinstance(found, Sending) or held_then:
+            # A send that goes by a line has no place in a question, and one that
             # was held is asked about alone, with the reasons.
             break
         after.append(call)
