@@ -93,7 +93,7 @@ final class ChatAskUITests: XCTestCase {
                 + " Window: \(app.windows.firstMatch.frame). Field: \(subject.frame)")
 
         // The way back puts the model's words in place again.
-        app.buttons["Cancel"].click()
+        app.buttons["Discard changes"].click()
         XCTAssertTrue(subject.waitForNonExistence(timeout: drawn))
         XCTAssertTrue(change.exists)
         change.click()

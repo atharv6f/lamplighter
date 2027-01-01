@@ -80,12 +80,40 @@ struct AskCardView: View {
         return ApprovalCard {
             QuestionHeadingView(heading: card.heading, role: .askTitle)
         } menu: {
-            menu(controls)
+            HStack(spacing: Space.related) {
+                edit(controls)
+                menu(controls)
+            }
         } content: {
             if showsReason { reason }
             changesBox
         } actions: {
             actions(controls)
+        }
+    }
+
+    /// Opens the fields to write in, and then lets go of what was written. It
+    /// stands beside the title, since it is no answer.
+    @ViewBuilder private func edit(_ controls: AnswerControls) -> some View {
+        if question.answerWaiting == nil, drawsAnswers(controls.no) {
+            if card.edits.isOpen {
+                Button {
+                    card.cancelChanges()
+                } label: {
+                    PressWords(QuestionWords.discardChanges)
+                }
+                .buttonStyle(.press(.link))
+                .disabled(!takesChanges)
+            } else if card.canChangeWords, controls.yes != .cannotReadWhole {
+                Button {
+                    card.changeWords()
+                } label: {
+                    PressWords(QuestionWords.edit, icon: .edit)
+                }
+                .buttonStyle(.press(.link))
+                .accessibilityLabel(Text(verbatim: QuestionWords.editRequest.text))
+                .disabled(!takesChanges)
+            }
         }
     }
 
@@ -262,20 +290,6 @@ struct AskCardView: View {
     private func answers(_ controls: AnswerControls) -> some View {
         let words = askWords(for: question)
         return ApprovalButtons {
-            if card.edits.isOpen {
-                Button(QuestionWords.cancelEdit.text) { card.cancelChanges() }
-                    .buttonStyle(.canvas(.soft))
-                    .padding(.leading, -Space.inCard)
-                    .disabled(!takesChanges)
-            } else if card.canChangeWords, controls.yes != .cannotReadWhole {
-                Button(QuestionWords.edit.text) { card.changeWords() }
-                    .buttonStyle(.canvas(.soft))
-                    // Its words stand under the card's, without a border to line up.
-                    .padding(.leading, -Space.inCard)
-                    .accessibilityLabel(Text(verbatim: QuestionWords.editRequest.text))
-                    .disabled(!takesChanges)
-            }
-        } answers: {
             answer(words.no, .no, kind: .line, control: controls.no) { await card.pressNo() }
             if card.opensOnlyToRead {
                 answer(QuestionWords.onlyToRead, .readOnly, kind: .line, control: controls.yes) {
