@@ -216,6 +216,42 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(try await comesTrue { written == ["Plan my week"] })
     }
 
+    @Test(.timeLimit(.minutes(1))) func aButtonProposesAndHearsOnlyWhetherItWasDone()
+        async throws
+    {
+        let rig = try await Rig()
+        var proposed: [String] = []
+        let html = """
+            <button id="send" style="position:fixed;inset:0">Send</button>
+            <script>
+            send.onclick = () => lamplighter.act('gmail', { to: ['lee@halyard.example'] })
+                .then(done => { document.title = 'done ' + (done === true) })
+                .catch(error => { document.title = error.message })
+            </script>
+            """
+        let loaded = LoadedPage(
+            html, of: page, version: 1, loader: rig.loader, acts: rig.acts,
+            proposes: { place, form in
+                proposed.append(place.rawValue + " " + form)
+                return .done("true")
+            })
+        await loaded.walled.open(html)
+        let view = try #require(loaded.walled.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(await loaded.walled.opened())
+        _ = await ask(view, "send.click()")
+        #expect(
+            try await comesTrue {
+                await ask(view, "return document.title")?.hasPrefix("Lamplighter can be") == true
+            })
+        #expect(proposed.isEmpty)
+        try press(view)
+        #expect(
+            try await comesTrue { await ask(view, "return document.title") == "done true" })
+        #expect(proposed == [#"gmail {"to":["lee@halyard.example"]}"#])
+    }
+
     @Test(.timeLimit(.minutes(1))) func todayIsTheDayOnThisMac() async throws {
         let loaded = try await Rig().load("<p>One</p>")
         #expect(await loaded.opensOutOfSight(size: CGSize(width: 600, height: 400)))

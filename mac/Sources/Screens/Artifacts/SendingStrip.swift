@@ -93,6 +93,7 @@ struct SendingStrip: View {
         ) { _ in
             Task { await back.look(at: sending.copies) }
         }
+        .onChange(of: sending.copies) { sending.tellThePage() }
         .onChange(of: undo.putBack) { Task { await sending.readAgain() } }
     }
 
@@ -152,7 +153,9 @@ struct SendingStrip: View {
     /// Opens an email with the file in the owner's own email app, where Gmail
     /// isn't connected. Nil for another app, which has nothing in its place.
     private func inMail(_ app: AppNeeded) -> (() async -> Bool)? {
-        guard sending.place == .gmail, let kind = files.first else { return nil }
+        guard sending.place == .gmail, !sending.isProposal, let kind = files.first else {
+            return nil
+        }
         return {
             guard let file = await kind.make() else { return false }
             return openInMail(file, subject: shown.artifact.title)
@@ -256,7 +259,9 @@ private struct SendLine: View {
             buttons
             IconButton(.close, ChatWords.closePanel, action: close)
         }
-        if copy.state == .sent, copy.version < shown.version, copy.place != .gmail {
+        if copy.state == .sent, copy.version < shown.version, copy.place != .gmail,
+            shown.artifact.type != .page
+        {
             Phrase(SendOutWords.changedSince, .note)
         }
         if back.comesBack(copy) {

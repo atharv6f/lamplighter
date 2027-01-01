@@ -2405,7 +2405,10 @@ public enum Calls {
     /// Send a copy of an artifact out. It makes the file and hands the call over, and no model
     /// takes part. Nothing leaves this Mac before the owner says yes to the question that its
     /// session then asks. For an app on this Mac it only makes the file, which the client then
-    /// opens there, and asks nobody. `no_such` when an artifact of this type can't go there.
+    /// opens there, and asks nobody. `no_such` when an artifact of this type can't go there. For a
+    /// page it sends no copy: it asks the owner about `what` a button on the page proposes, whose
+    /// words count as outside ones. `bad_change` when what it proposes isn't whole, and `run_open`
+    /// while the page's last one waits for an answer.
     public static let artifactSend =
         Call<ArtifactSendParams, ArtifactSendReturns>(
         row: CallRow(
@@ -2414,7 +2417,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_account", "all_kept_here", "not_worked_out"]))
+            reasons: ["no_account", "all_kept_here", "not_worked_out", "bad_change", "run_open"]))
 
     /// The copies of an artifact that the owner pressed to send out, newest first, with how far
     /// each is.

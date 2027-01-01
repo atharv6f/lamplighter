@@ -22,14 +22,20 @@ import Words
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let other: PageScript?
     @ObservationIgnored private let writes: (@MainActor (String) -> Void)?
+    @ObservationIgnored private let proposes: Proposes?
 
-    /// `beside` is another script of the app's own, for every version, and
-    /// `writes` puts words in the message box beside the page.
+    /// Asks the owner about what a version of the page proposes.
+    typealias Proposes = @MainActor (SendPlace, String, Int) async -> PageAnswer
+
+    /// `beside` is another script of the app's own, for every version, `writes`
+    /// puts words in the message box beside the page, and `proposes` asks the
+    /// owner about what it would do in an account.
     init(
         loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
-        writes: (@MainActor (String) -> Void)? = nil
+        writes: (@MainActor (String) -> Void)? = nil, proposes: Proposes? = nil
     ) {
         self.writes = writes
+        self.proposes = proposes
         self.loader = loader
         self.acts = acts
         self.other = other
@@ -88,13 +94,19 @@ import Words
     private func load(_ old: LoadedPage, of artifact: ArtifactId) -> LoadedPage {
         LoadedPage(
             old.html, of: artifact, version: old.version, in: old.sheet, loader: loader,
-            acts: acts, beside: other, writes: writes)
+            acts: acts, beside: other, writes: writes, proposes: proposing(old.version))
     }
 
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
             html, of: shown.artifact.id, version: shown.version, in: shown.rowsSheet,
-            loader: loader, acts: acts, beside: other, writes: writes)
+            loader: loader, acts: acts, beside: other, writes: writes,
+            proposes: proposing(shown.version))
+    }
+
+    private func proposing(_ version: Int) -> PageProposes? {
+        guard let proposes else { return nil }
+        return { place, form in await proposes(place, form, version) }
     }
 
     private func turn(to next: LoadedPage) {

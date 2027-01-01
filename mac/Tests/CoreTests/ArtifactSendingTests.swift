@@ -309,3 +309,96 @@ func anotherVersionOrASettledCopyIsMadeAnew(version: Int, settled: Bool) async {
     let question = MadeUp.question("q-1", session: itsSession.rawValue)
     #expect(desk.sending.step(asked: [question.id: question]) == .copy(opened("k-1")))
 }
+
+// What a button on a page proposes.
+
+private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"At noon."}"#
+
+@MainActor @Suite struct PageProposalTests {
+    /// Has the page propose the email, and takes the press with this copy there.
+    private func proposed(_ desk: Desk) async -> (Task<PageAnswer, Never>, [String: Json]) {
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        let params = await desk.take([copy("k-1", .asking, place: .gmail)])
+        return (asked, params)
+    }
+
+    /// The copy is this far now.
+    private func became(_ state: SendState, _ desk: Desk) async {
+        async let read: Void = desk.sending.readAgain()
+        _ = await desk.answer("artifact.sends") {
+            resultLine($0, desk.listed([copy("k-1", state, place: .gmail)]))
+        }
+        await read
+        desk.sending.tellThePage()
+    }
+
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [(SendState.sent, "true"), (.notSent, "false"), (.unknown, "false")])
+    func thePageHearsOnlyWhetherItWasDone(_ end: SendState, _ said: String) async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, params) = await proposed(desk)
+        #expect(params["what"] == .string(email) && params["version"] == .int(4))
+        // It names nobody else and no account beside what is on the card.
+        #expect(params["people"] == nil && params["account"] == nil)
+        await became(.sending, desk)
+        let question = MadeUp.question("q-1", session: itsSession.rawValue)
+        #expect(desk.sending.step(asked: [question.id: question]) == .asking(question))
+        await became(end, desk)
+        #expect(await asked.value == .done(said))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSecondOneIsRefusedWhileTheFirstWaits() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, _) = await proposed(desk)
+        #expect(
+            await desk.sending.propose(.gmail, email, version: 4)
+                == .refused(MadePageWords.actsOneAtATime.text))
+        await became(.notSent, desk)
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFormThatIsWrongIsThePagesToMend() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, "{}", version: 4) }
+        _ = await desk.answer("artifact.send") {
+            refusalLine($0, madeUpRefusal("bad_change", kind: .invalidInput))
+        }
+        #expect(await asked.value == .refused("made-up words"))
+        #expect(desk.sending.step(asked: [:]) == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anAppThatIsMissingIsConnectedFirstOrLeft() async {
+        let desk = await Desk(accounts: [madeUpConnector("notion")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        while desk.sending.place == nil { await Task.yield() }
+        // The email says who it goes to, so nobody is asked for that.
+        #expect(
+            desk.sending.step(asked: [:])
+                == .needsApp(AppNeeded(service: "gmail", title: "Gmail")))
+        desk.sending.leave()
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aClosedPageIsWaitedForNoMore() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, _) = await proposed(desk)
+        desk.sending.pageClosed()
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test func eachAppSaysHowFarItIs() {
+        let said = { (place: SendPlace, state: SendState) in
+            line(copy("k-1", state, place: place), of: .page)
+        }
+        #expect(said(.calendar, .sending) == "Adding the event…")
+        #expect(said(.calendar, .sent).hasPrefix("Event added, "))
+        #expect(said(.calendar, .takenBack) == "The event was deleted.")
+        #expect(said(.notion, .sent).hasPrefix("Page added to Notion, "))
+        #expect(said(.slack, .notSent) == "Nothing was sent.")
+        #expect(said(.slack, .unknown) == "It may not have gone out. Look in Slack.")
+        #expect(
+            line(copy("k-1", .sent, place: .gmail, to: "lee@halyard.example"), of: .page)
+                .hasPrefix("Emailed lee@halyard.example, "))
+    }
+}

@@ -74,11 +74,22 @@ public enum SendStep: Sendable, Equatable {
     private var madeHere: Set<SendId> = []
     /// The copies whose line the owner closed.
     private var closed: Set<SendId> = []
+    /// What a button on the page proposes to do in `place`, as JSON text. Nil for
+    /// a copy.
+    private var proposal: String?
+    /// The page's script, which waits to hear whether that was done.
+    private var page: Waiting?
     /// An older copy that the owner went back to.
     private var wentBackTo: SendId?
 
     /// Whether the app on this Mac did not open the copy made for it.
     public private(set) var couldNotOpen = false
+
+    /// A page that waits, and the copy it waits for once there is one.
+    private struct Waiting {
+        var send: SendId?
+        let tell: CheckedContinuation<PageAnswer, Never>
+    }
 
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
@@ -100,7 +111,7 @@ public enum SendStep: Sendable, Equatable {
         if let place {
             if press != nil, !saidNoAccount { return .pressed }
             if let app = needed(by: place) { return .needsApp(app) }
-            return place == .gmail && people == nil ? .whoTo : .pressed
+            return isMissingPeople ? .whoTo : .pressed
         }
         guard let copy = shownCopy else { return nil }
         // One that is only opened on this Mac has no session, and asks nothing.
@@ -118,6 +129,11 @@ public enum SendStep: Sendable, Equatable {
         let isSettled = [.sent, .notSent, .takenBack].contains(copy.state)
         return madeHere.contains(copy.id) || isThere || !isSettled ? copy : nil
     }
+
+    /// Whether what is on its way is a page's proposal, and no copy.
+    public var isProposal: Bool { proposal != nil }
+
+    private var isMissingPeople: Bool { place == .gmail && people == nil && !isProposal }
 
     /// The app to connect before a copy can go to a place. Nil when an account of
     /// it is ready, and while the accounts are not known, when the service says.
@@ -137,6 +153,8 @@ public enum SendStep: Sendable, Equatable {
         case .googleDrive: "drive"
         case .notion: "notion"
         case .gmail: "gmail"
+        case .calendar: "calendar"
+        case .slack: "slack"
         default: nil
         }
     }
@@ -158,6 +176,43 @@ public enum SendStep: Sendable, Equatable {
         if await openedAgain(in: place, version: version) { return }
         self.place = place
         await goOn(version: version)
+    }
+
+    /// A button on the page proposes something. The service asks the owner, and the
+    /// page hears whether it was done once nothing more can come of it.
+    public func propose(_ place: SendPlace, _ form: String, version: Int) async -> PageAnswer {
+        guard self.place == nil, page == nil else {
+            return .refused(MadePageWords.actsOneAtATime.text)
+        }
+        self.place = place
+        proposal = form
+        return await withCheckedContinuation { continuation in
+            page = Waiting(tell: continuation)
+            Task { await goOn(version: version) }
+        }
+    }
+
+    /// Tells the page that waits what came of it, once the service says so. A
+    /// change nobody can tell of wasn't done, as far as the page knows: the owner
+    /// reads the rest over the page.
+    public func tellThePage() {
+        guard let its = page?.send, let made = copies.first(where: { $0.id == its }) else {
+            return
+        }
+        switch made.state {
+        case .sent, .takenBack: answerThePage(.done("true"))
+        case .notSent, .unknown: answerThePage(.done("false"))
+        default: break
+        }
+    }
+
+    /// The page is gone from the screen, and nobody waits any more.
+    public func pageClosed() { answerThePage(.done("false")) }
+
+    private func answerThePage(_ answer: PageAnswer) {
+        let waited = page
+        page = nil
+        waited?.tell.resume(returning: answer)
     }
 
     /// An account of the app became ready: the copy the owner pressed for goes on.
@@ -186,14 +241,15 @@ public enum SendStep: Sendable, Equatable {
 
     /// Hands the copy over, once nothing is missing.
     private func goOn(version: Int) async {
-        guard let place, needed(by: place) == nil, place != .gmail || people != nil,
+        guard let place, needed(by: place) == nil, !isMissingPeople,
             press?.state.isAtAnEnd != false
         else { return }
         let control = acts.control(for: Calls.artifactSend)
         press = control
         await control.press(
             ArtifactSendParams(
-                artifact: read.artifact, version: version, place: place, people: people))
+                artifact: read.artifact, version: version, place: place, people: people,
+                what: proposal))
         await came(of: control)
     }
 
@@ -211,13 +267,22 @@ public enum SendStep: Sendable, Equatable {
             saidNoAccount = true
             return
         }
+        if isProposal, case .refused(let refused) = control.state,
+            let refusal = refused.refusal, ["bad_change", "run_open"].contains(refusal.reason)
+        {
+            // It is for whoever wrote the page, and the owner can do nothing.
+            answerThePage(.refused(refusal.message.text))
+            return leave()
+        }
         guard case .done = control.state, let made = control.result else { return }
         madeHere.insert(made.send)
+        page?.send = made.send
         wentBackTo = nil
         await readAgain()
         await open(made.send)
         guard control === press else { return }
         leave()
+        tellThePage()
     }
 
     /// Opens the copy made for an app on this Mac, once its file is there.
@@ -286,9 +351,11 @@ public enum SendStep: Sendable, Equatable {
         press?.leave()
         press = nil
         place = nil
+        proposal = nil
         people = nil
         saidNoAccount = false
         typedPeople = ""
+        if page?.send == nil { answerThePage(.done("false")) }
     }
 
     /// The owner closed the line of a copy.

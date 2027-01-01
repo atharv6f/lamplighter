@@ -6,7 +6,7 @@ made-up tools.
 
 import asyncio
 import dataclasses
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -73,6 +73,7 @@ class MadeUpApps:
     """The one tool of each account that a send uses. A ToolProvider."""
 
     accounts: tuple[Account, ...]
+    tools: Mapping[str, str] = field(default_factory=lambda: TOOLS)
     done: list[tuple[str, JsonObject]] = field(
         default_factory=list[tuple[str, JsonObject]]
     )
@@ -84,7 +85,9 @@ class MadeUpApps:
         anything: JsonObject = {"type": "object", "properties": {}}
         return tuple(
             ToolEntry(
-                ToolSpec(f"{each.id}__{TOOLS[each.service]}", "Send it.", anything),
+                ToolSpec(
+                    f"{each.id}__{self.tools[each.service]}", "Send it.", anything
+                ),
                 action_class="compensable",
                 output_cap=8_000,
                 taints=True,
@@ -94,6 +97,9 @@ class MadeUpApps:
             )
             for each in self.accounts
         )
+
+    def _name(self, account: Account) -> str:
+        return f"{account.id}__{self.tools[account.service]}"
 
     def target(self, name: str, arguments: JsonObject) -> str:
         del arguments
@@ -205,10 +211,14 @@ def desk_with(
     make: MakeFile,
     accounts: Sequence[Account],
     more: Iterable[object] = (),
+    tools: Mapping[str, str] = TOOLS,
 ) -> Desk:
-    """Give a desk for the document that is in the store. `more` are other parts."""
+    """Give a desk for the artifact that is in the store.
+
+    `more` are other parts, and `tools` the one tool of each app.
+    """
     stores = bench.context.own.get(KeptThings).artifacts
-    apps = MadeUpApps(tuple(accounts))
+    apps = MadeUpApps(tuple(accounts), tools)
     ledger = SqliteEffectLedger(bench.connection, bench.clock, LIMIT)
     loop = dataclasses.replace(
         in_memory(ModelByRequest(no_model), clock=bench.clock, tools=apps),
@@ -218,7 +228,7 @@ def desk_with(
         ledger=ledger,
     )
     sets = tuple(
-        GrantedSet(f"{a.id}.all", "It.", (f"{a.id}__{TOOLS[a.service]}",), a)
+        GrantedSet(f"{a.id}.all", "It.", (f"{a.id}__{tools[a.service]}",), a)
         for a in accounts
     )
     old = bench.context.own
