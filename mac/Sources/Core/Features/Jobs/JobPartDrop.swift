@@ -5,6 +5,10 @@
 import Foundation
 import LinkRecords
 
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+
 /// Where the parts and the sides of a job's page are drawn.
 public struct JobPageFrames: Sendable {
     /// Each part on the page now.
