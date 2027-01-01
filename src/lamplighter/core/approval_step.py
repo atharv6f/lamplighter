@@ -21,6 +21,7 @@ from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
 from lamplighter.core.artifact_call import run_artifact_call
 from lamplighter.core.artifact_tools import ARTIFACT_TARGET, ARTIFACT_TOOL_NAMES
+from lamplighter.core.attached_sheet import AttachedSheet, attached_of
 from lamplighter.core.changed_call import may_change, read_may_change, your_version
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
@@ -182,6 +183,7 @@ async def decide_and_run(
     slip: Decision | None = None,
     following: Sequence[NextCall] = (),
     sending: Sending | HeldBefore | None = None,
+    attached: AttachedSheet | None = None,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -204,14 +206,15 @@ async def decide_and_run(
     reply that may be asked about in the same question. `sending` is how a line
     of the job covers the call, with its text read already, or why its text was
     held earlier. A standing call goes on with its session's marks in its
-    arguments, which the model is not asked for.
+    arguments, which the model is not asked for, and a call that names a sheet
+    with the file in `attached`.
     """
     call = as_made = move.call
     if call.intents:
         first = call.intents[0].payload
         fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
         return await _read(session_id, view, call, entry, spec, deps, fields)
-    move = _with_session_marks(session_id, move, entry, view, spec)
+    move = _as_code_completes_it(session_id, move, entry, view, spec, attached)
     call = move.call
     action = _action(session_id, call, entry, spec, deps)
     if move.approved is not None:
@@ -492,6 +495,21 @@ async def decide_and_run_reads(
     return await decide_and_run(
         session_id, view, alone, entry, spec, deps, mode, leaving[0]
     )
+
+
+def _as_code_completes_it(
+    session_id: str,
+    move: RunCall,
+    entry: ToolEntry,
+    view: RunView,
+    spec: RunSpec,
+    attached: AttachedSheet | None,
+) -> RunCall:
+    # With what the model is not asked for: the marks of a standing call, or the
+    # file of the sheet it named. The saved reply keeps the call as it was made.
+    if attached is not None:
+        return replace(move, call=attached.put_in(move.call))
+    return _with_session_marks(session_id, move, entry, view, spec)
 
 
 def _with_session_marks(
@@ -1035,6 +1053,7 @@ async def ask(
         "only_on_mac": needed.only_on_mac or not card.whole,
         **_told(action, shown),
         **place,
+        **attached_of(call, entry),
         **_details_kept(decision),
     }
     if needed.reason is not None:

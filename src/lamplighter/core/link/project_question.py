@@ -7,6 +7,7 @@ reply that made the call, and the question's own event.
 from dataclasses import replace
 
 from lamplighter.core.account_picks import SavedPick
+from lamplighter.core.attached_sheet import as_asked
 from lamplighter.core.changed_call import MayChange, form_of, read_may_change
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
@@ -263,7 +264,7 @@ def _call_of(
         return None
     if not _whole(place) or not 0 <= place < len(reply.calls):
         return None
-    call = reply.calls[place]
+    call = as_asked(reply.calls[place], payload)
     return (reply.seq, place, call) if payload.get("call_id") == call.id else None
 
 

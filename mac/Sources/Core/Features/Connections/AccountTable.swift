@@ -134,7 +134,16 @@ private let gmail = AccountEntry(
         ToolGroup(
             title: "Write drafts", detail: nil,
             icon: .write,
-            tools: [KnownTool(name: "create_draft", actionClass: .compensable, canUndo: true)]),
+            tools: [
+                KnownTool(name: "create_draft", actionClass: .compensable, canUndo: true)
+            ]),
+        // Of its own, so that a job with drafts alone is still said to write them.
+        ToolGroup(
+            title: "Attach sheets to drafts", detail: "As Excel files",
+            icon: .write,
+            tools: [
+                KnownTool(name: "draft_with_sheet", actionClass: .compensable, canUndo: true)
+            ]),
         ToolGroup(
             title: "Send email", detail: "Sent as you, and can't be undone",
             icon: .send,

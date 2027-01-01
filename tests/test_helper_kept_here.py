@@ -28,6 +28,7 @@ from tests.ladder_kit import on_this_mac
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_EXCEL
 from tests.test_comment_desk import made
 from tests.test_run_rules import DONE
 
@@ -79,6 +80,7 @@ def _parts(desk: Desk) -> ArtifactParts:
         {"document": PlainForm()},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
 
 

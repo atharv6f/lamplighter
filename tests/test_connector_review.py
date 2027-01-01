@@ -25,6 +25,7 @@ from lamplighter.app.connector_file import MappingFile, mapping_path, read_mappi
 from lamplighter.app.connector_review import ReviewParts, review_command, review_lines
 from lamplighter.app.connector_switches import read_answers, switches_path
 from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
     ConfirmRule,
     ConnectorServer,
     Failure,
@@ -36,7 +37,14 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import START, FakeClock
 from tests.test_connector_approval import BOARD_NAME, NAMED_FILE, TOOLS
-from tests.test_connector_file import HTTP_FILE, SENDS, URL, limits, with_confirm
+from tests.test_connector_file import (
+    HTTP_FILE,
+    SENDS,
+    SHEET_INTO,
+    URL,
+    limits,
+    with_confirm,
+)
 from tests.test_mcp_provider import NotesServer
 
 TOKEN = "made-up-token-1"
@@ -478,6 +486,21 @@ def test_a_tool_a_job_may_send_with_says_how(tmp_path: Path) -> None:
         "  A job may send with it by itself, to a place you agree to with the job:"
         " title names the place, body is the text, and notes__list_notes looks the"
         " place up."
+    ) in review.said
+
+
+def test_a_tool_that_attaches_a_sheet_says_what_goes_out(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    note = tool_named("create_note")
+    note["inputSchema"]["properties"]["file"] = HANDED_FILE_SCHEMA
+    note["inputSchema"]["required"].append("file")
+    review.server.tools[1] = note
+    review.write(HTTP_FILE.replace('target = ["title"]', SHEET_INTO))
+    review.run()
+    assert (
+        "  The model names a sheet. The app makes its Excel file and sends that as"
+        " file."
     ) in review.said
 
 

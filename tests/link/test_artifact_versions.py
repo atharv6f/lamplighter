@@ -51,6 +51,7 @@ from tests.artifact_kit import (
     text,
 )
 from tests.link.test_notices import context_of
+from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -72,6 +73,7 @@ def context(world: World) -> LinkContext:
         {},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])

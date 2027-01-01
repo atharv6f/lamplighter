@@ -50,6 +50,7 @@ from tests.documents.kit import id_of, whole
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
 from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_EXCEL
 
 BRIEF = SubRunBrief("sess-child", "read_pages", "Look.", 10, 60, 1_000, 0, 1, {})
 PLAN = "# Picnic\n\nWe meet at noon.\n\n## Food\n\n- Bread\n- Soup"
@@ -948,6 +949,7 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
         FORMS,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     with pytest.raises(Killed):
         chat.run(asked)

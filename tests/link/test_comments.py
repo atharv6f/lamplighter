@@ -63,6 +63,7 @@ from tests.comment_kit import PlainForm
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked, refused, run
 from tests.page_kit import PAGE_PART, make_page, make_sheet, page_form
+from tests.sheet_kit import NO_EXCEL
 from tests.things_kit import things_with
 
 ONE, TWO, THREE = ids(1, 2, 3)
@@ -229,6 +230,7 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
         {"document": PlainForm(), "page": page_form(world.library)},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     things = things_with({"artifact": ArtifactReader(world.library), "chat": chats})
     link = linked(

@@ -50,6 +50,8 @@ class ToolEntry:
     `in_work_folder` says a change writes in the run's work folder, so it
     never runs beside another such change. `sends` says how a job may send
     with the tool by itself, to a place you agreed to, or is None.
+    `sheet_into` says that a call names a sheet, whose Excel file code makes and
+    puts in the argument of this name, or is None.
     """
 
     spec: ToolSpec
@@ -65,6 +67,7 @@ class ToolEntry:
     beside_others: bool = False
     in_work_folder: bool = False
     sends: SendRule | None = None
+    sheet_into: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

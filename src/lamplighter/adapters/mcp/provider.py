@@ -228,6 +228,7 @@ def _entry(row: ConnectorRow) -> ToolEntry:
         # several reads can wait on one server together.
         beside_others=row.action_class == "read",
         sends=row.sends,
+        sheet_into=row.sheet_into,
     )
 
 

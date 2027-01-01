@@ -55,7 +55,7 @@ from tests.page_kit import (
     make_page,
     make_sheet,
 )
-from tests.sheet_kit import TODAY, FailingCalculator
+from tests.sheet_kit import NO_EXCEL, TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -87,6 +87,7 @@ def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkConte
         {"sheet": SHEETS},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     own = OwnParts(
         [
